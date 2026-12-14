@@ -19,6 +19,7 @@ vi.mock("@/app/actions/league", actionModule);
 import { TeamsClient } from "@/components/TeamsClient";
 import { PairBuilder } from "@/components/PairBuilder";
 import { LeagueSettings } from "@/components/LeagueSettings";
+import { AbsentPair } from "@/components/AbsentPair";
 import { PlayoffDecision } from "@/components/PlayoffDecision";
 
 /**
@@ -89,13 +90,27 @@ describe("the League section's controls shut when the tournament is completed", 
   });
 
   it("LeagueSettings: Save is disabled and marked when locked, live otherwise", () => {
-    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, canEdit: true };
+    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, absentPair: "loses" as const, canEdit: true };
     const shut = renderToStaticMarkup(<LeagueSettings {...props} locked />);
     const open = renderToStaticMarkup(<LeagueSettings {...props} locked={false} />);
     expect(shut).toContain(mark);
     expect(shut).toMatch(/<button[^>]*disabled=""[^>]*>Save league settings<\/button>/);
     expect(open).not.toContain(mark);
     expect(open).not.toMatch(/<button[^>]*disabled=""[^>]*>Save league settings<\/button>/);
+  });
+
+  it("AbsentPair: both its presses are disabled and marked when locked, live otherwise", () => {
+    const pairs = [{ id: "t1", name: "zz-One" }, { id: "t2", name: "zz-Two" }] as const;
+    for (const [recorded, word] of [[false, "Didn&#x27;t turn up"], [true, "Put it back"]] as const) {
+      const shut = renderToStaticMarkup(<AbsentPair matchId="m1" pairs={pairs} recorded={recorded} locked />);
+      const open = renderToStaticMarkup(<AbsentPair matchId="m1" pairs={pairs} recorded={recorded} locked={false} />);
+      const pressShut = new RegExp(`<button[^>]*disabled=""[^>]*>${word}</button>`);
+      expect(shut, word).toContain(mark);
+      expect(shut, word).toMatch(pressShut);
+      expect(open, word).toContain(`>${word}</button>`);
+      expect(open, word).not.toContain(mark);
+      expect(open, word).not.toMatch(pressShut);
+    }
   });
 
   it("PlayoffDecision: the decision is disabled and marked when locked, live otherwise", () => {

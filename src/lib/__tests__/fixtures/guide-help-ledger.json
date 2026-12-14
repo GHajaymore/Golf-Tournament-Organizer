@@ -346,7 +346,7 @@
 {"k":"guide:special:steps:rained off? change that round's played on date.","t":"rained off? change that round's played on date. once the tournament is launched, moving a round's day (or clea","w":86},
 {"k":"guide:special:h:a league of clubs","t":"a league of clubs","w":4},
 {"k":"guide:special:steps:clubs that each put up pairs every week:","t":"clubs that each put up pairs every week: make each club a flight with its members in it, and each week a round","w":30},
-{"k":"guide:special:steps:on teams & pairs, under league, choose how","t":"on teams & pairs, under league, choose how it is scored — a point a match, a point a hole with a bonus for the","w":257},
+{"k":"guide:special:steps:on teams & pairs, under league, choose how","t":"on teams & pairs, under league, choose how it is scored — a point a match, a point a hole with a bonus for the","w":269},
 {"k":"guide:special:steps:each week, on that round's tab: pick two","t":"each week, on that round's tab: pick two names from a club's list and press nominate pair, in the order the pa","w":132},
 {"k":"guide:special:steps:in a league, the pairs on teams &","t":"in a league, the pairs on teams & pairs are changed only in the league section: the side cards above it only s","w":69},
 {"k":"guide:special:steps:the table counts a meeting as played once","t":"the table counts a meeting as played once every four-ball in it has a result, not when it is drawn. a four-bal","w":59},
@@ -1330,5 +1330,18 @@
 {"k":"help:which-rounds-count:a final can be scored another","t":"a final can be scored another way, after a cut.","w":10},
 {"k":"help:which-rounds-count:then the final decides. missed the","t":"then the final decides. missed the cut? you place behind.","w":10},
 {"k":"help:sign:the other round today is one","t":"the other round today is one press away, over your card.","w":11},
-{"k":"help:money:several rounds? it names the one","t":"several rounds? it names the one your side game is for.","w":11}
+{"k":"help:money:several rounds? it names the one","t":"several rounds? it names the one your side game is for.","w":11},
+{"k":"guide:special:steps:a club that puts up fewer pairs. once","t":"a club that puts up fewer pairs. once the league says how many pairs a club puts up, the pair left with nobody","w":113},
+{"k":"guide:special:steps:a pair that does not turn up. under","t":"a pair that does not turn up. under this week's meetings on teams & pairs, press didn't turn up on the match, ","w":119},
+{"k":"guide:special:steps:a pair that will not be coming. until","t":"a pair that will not be coming. until its match has a score you can withdraw the pair and nominate another: th","w":67},
+{"k":"guide:special:steps:with an odd number of clubs, one rests","t":"with an odd number of clubs, one rests each week and gets nothing for it. the week says which: “stonebridge si","w":24},
+{"k":"guide:special:steps:clubs level on points are put in order","t":"clubs level on points are put in order by the matches between them, with every meeting they have played added ","w":41},
+{"k":"help:pair-missing","t":"League of clubs: what if a pair is missing?","w":9},
+{"k":"help:pair-missing:the other pair did not turn","t":"the other pair did not turn up? tell whoever runs the night.","w":12},
+{"k":"help:pair-missing:they record it. your pair wins","t":"they record it. your pair wins the match.","w":8},
+{"k":"help:pair-missing:your league may say it is","t":"your league may say it is halved, or played later.","w":10},
+{"k":"help:pair-missing:neither pair came? it is not","t":"neither pair came? it is not played, and gives no points.","w":11},
+{"k":"help:pair-missing:the other club put up fewer","t":"the other club put up fewer pairs? yours may win unopposed.","w":11},
+{"k":"help:pair-missing:only your partner is missing? you","t":"only your partner is missing? you can play alone.","w":9},
+{"k":"help:pair-missing:your partner may join you before","t":"your partner may join you before any hole starts.","w":9}
 ]

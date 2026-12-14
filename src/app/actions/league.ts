@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
@@ -8,17 +9,34 @@ import { archiveRefusalFor, assertEventWritable } from "@/lib/services/club-arch
 import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { cleanLeagueDrawRequest } from "@/lib/domain/league-draw-payload";
-import { cleanNomination, cleanPairId, cleanPlayoffDecision } from "@/lib/domain/league-payload";
+import { cleanAbsentPair, cleanNomination, cleanPairId, cleanPlayoffDecision } from "@/lib/domain/league-payload";
+import {
+  ABSENT_PAIR_LABEL,
+  BOTH_ABSENT,
+  absenceOf,
+  absenceWritten,
+  absentPairAnswerFor,
+  absentPairChanged,
+  absentPairNow,
+  holesWerePlayed,
+  isAbsentPairAnswer,
+  weeksUpToTheLastOver,
+} from "@/lib/domain/absent-pair";
+import { ABSENT_PAIR_RULE_CHANGED, PAIR_ABSENCE_TAKEN_BACK, PAIR_ABSENT } from "@/lib/domain/confirm-again";
+import { matchResultStored } from "@/lib/domain/committee-figure";
+import { noResult } from "@/lib/domain/clear-scores";
+import { takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { seatLatePair } from "@/lib/services/league-seat";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { drawMeeting, leagueWeekMeetings } from "@/lib/domain/league-draw";
+import { drawMeeting, leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
-import { REDRAW_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
+import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { needsTeams } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
-import { leagueMeetings, leaguePlayoffs, leagueSeason } from "@/lib/services/league";
+import { leagueMeetings, leaguePlayoffs, leagueSeason, leagueWeeks } from "@/lib/services/league";
 import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 
 /**
@@ -102,7 +120,7 @@ export async function nominatePair(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { id: true },
+    select: { id: true, holes: true, closedAt: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
 
@@ -193,6 +211,10 @@ export async function nominatePair(
   });
   const byId = new Map(players.map((p) => [p.id, p.name]));
 
+  // Scored already, the week cannot be drawn again: a pair named now takes the match that is waiting for one.
+  const takesAMatch = stage.closedAt === null && (await redrawRefusalFor(eventId, stageId)) !== null;
+  const season = takesAMatch ? (await leagueSeason(eventId)).season : [];
+
   // THE PAIR, ITS TWO PLAYERS AND ITS FIGURE, OR NONE OF THEM. A failure part-way used to leave a pair of one, or a pair
   // at the wrong allowance, that the captain could not put up again ("already in a pair this week").
   const busy = await refusedIfBusy(() =>
@@ -222,12 +244,14 @@ export async function nominatePair(
       // A pair put up in a Best Ball week already under way plays the figure for its own shape, never the format's
       // own its players froze at while on no side (golfpro-f1515-1): the one rule `addTeamMember` asks.
       for (const playerId of clean) await joinerTakesSideFigure(tx, eventId, pair.id, playerId);
+      if (takesAMatch) await seatLatePair(tx, { eventId, stage, clubId, pairId: pair.id, season });
       return null;
     }, SIDE_WRITE_TRANSACTION),
   );
   if (busy) return busy;
 
   revalidatePath("/teams");
+  if (takesAMatch) boardChanged(eventId);
   return { ok: true };
 }
 
@@ -238,6 +262,13 @@ export async function nominatePair(
  * has already played is not removed silently — its scorecards would go with
  * it, and a captain undoing Thursday on Friday should be told rather than
  * obeyed.
+ *
+ * PLAYED IS A CARD OR A RESULT (H8, F1). This asked for a card and nothing
+ * else, so a match kept by tapping, conceded, or given as a final result went
+ * with the pair, and the points with it. It asks the match now, the way a
+ * redraw does. And a pair that HAS NOT played takes its match with it: left
+ * behind, a match against nobody kept the week one short of finished for ever,
+ * and once anybody else had scored no redraw could take it away.
  */
 export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
   const eventId = await requireStaff();
@@ -265,8 +296,131 @@ export async function withdrawPair(pairIdArg: string): Promise<LeagueResult> {
     };
   }
 
-  await prisma.team.delete({ where: { id: pairId } });
+  const drawn = await prisma.match.findMany({
+    where: { eventId, OR: [{ teamAId: pairId }, { teamBId: pairId }] },
+    select: { id: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, absentSide: true },
+  });
+  const opponents = drawn.map((m) => (m.teamAId === pairId ? m.teamBId : m.teamAId));
+  const against = await prisma.teamScorecard.findMany({ where: { eventId, teamId: { in: opponents } }, select: { strokes: true } });
+  if (against.some((c) => hasAStroke(c.strokes))) {
+    return { ok: false, error: `The pair playing ${pair.name} has a score on its card. Clear the scores before taking the pair down.` };
+  }
+  if (drawn.some((m) => m.absentSide !== "")) {
+    return { ok: false, error: `${pair.name}: somebody is recorded as not turning up for this match. Put the match back before taking the pair down.` };
+  }
+  if (drawn.some(matchResultStored)) {
+    return { ok: false, error: `${pair.name} has a result. Clear the match before taking the pair down.` };
+  }
+
+  const busy = await refusedIfBusy(() =>
+    prisma.$transaction(async (tx) => {
+      await lockEventFirst(tx, eventId);
+      const completed = await refuseIfCompleted(eventId, "sides", "withdraw a pair", tx);
+      if (completed) return completed;
+      // The matches as they were read: one scored in between is not taken, and the pair stays for the press to be made again.
+      for (const m of drawn) {
+        const gone = await tx.match.deleteMany({ where: { id: m.id, eventId, holes: m.holes, forfeitedBy: "", absentSide: "" } });
+        if (gone.count === 0) throw new ScoredMeanwhile();
+      }
+      await tx.team.delete({ where: { id: pairId } });
+      return null;
+    }, SIDE_WRITE_TRANSACTION),
+  ).catch((e: unknown) => {
+    if (e instanceof ScoredMeanwhile) return { ok: false as const, error: `${pair.name} has just been given a score. Clear it before taking the pair down.` };
+    throw e;
+  });
+  if (busy) return busy;
   revalidatePath("/teams");
+  if (drawn.length > 0) boardChanged(eventId);
+  return { ok: true };
+}
+
+/** Thrown to undo a withdrawal whose match was scored while it was being taken down. */
+class ScoredMeanwhile extends Error {}
+
+/**
+ * A PAIR DID NOT TURN UP (ruling 7, 14 Dec 2026), said on the match by whoever is running the night.
+ *
+ * `absentArg` is the pair that is not there, "both" when neither is, or "" to put the match back. What it costs is the
+ * league's own answer for that week (`absentPairAnswerFor`): the Rules', that the pair loses (Rule 5.3a), unless the
+ * league has chosen another. It is written as the result it is (`absenceWritten`), so the table, the board and the
+ * round's progress read it like any other.
+ *
+ * A match with a score on it was started by both pairs, so it is refused here: one that walks in is a concession, and
+ * that is Score entry's.
+ */
+export async function markAbsentPair(matchIdArg: string, absentArg: string): Promise<LeagueResult> {
+  const eventId = await requireStaff();
+  const asked = cleanAbsentPair(matchIdArg, absentArg);
+  if (!asked.ok) return { ok: false, error: asked.error };
+  const { matchId, absent } = asked.value;
+  const locked = await refuseIfCompleted(eventId, "sides", "record a pair that did not turn up");
+  if (locked) return locked;
+
+  const match = await prisma.match.findFirst({
+    where: { id: matchId, eventId },
+    select: { id: true, stageId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, resultOnly: true, absentSide: true },
+  });
+  const [event, stage, sides] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueAbsentPair: true } }),
+    prisma.stage.findFirst({ where: { id: match?.stageId ?? "", eventId }, select: { holes: true } }),
+    prisma.team.findMany({
+      where: { eventId, id: { in: [match?.teamAId ?? "", match?.teamBId ?? ""] }, clubGroupId: { not: null } },
+      select: { id: true, name: true },
+    }),
+  ]);
+  if (!match || !stage || !event || sides.length !== 2 || !isLeaguePointsSystem(event.leaguePoints)) {
+    return { ok: false, error: "That match is not in this league." };
+  }
+  const nameOf = (id: string) => sides.find((s) => s.id === id)?.name ?? "that pair";
+  if (absent !== "" && absent !== BOTH_ABSENT && !sides.some((s) => s.id === absent)) {
+    return { ok: false, error: "That pair is not in this match." };
+  }
+
+  const standing = absenceOf(match);
+  if (absent === "" && !standing) return { ok: true };
+  if (absent !== "" && (holesWerePlayed(match) || (!standing && matchResultStored(match)))) {
+    return { ok: false, error: `${nameOf(match.teamAId)} v ${nameOf(match.teamBId)} already has a result. Clear it on Score entry first.` };
+  }
+  const cards = await prisma.teamScorecard.findMany({ where: { eventId, stageId: match.stageId, teamId: { in: sides.map((s) => s.id) } }, select: { strokes: true } });
+  if (absent !== "" && cards.some((c) => hasAStroke(c.strokes))) {
+    return { ok: false, error: `${nameOf(match.teamAId)} v ${nameOf(match.teamBId)} has a score on a card, so both pairs turned up.` };
+  }
+
+  const holes = holesPlayed(stage.holes);
+  const session = await getSession();
+  const answer = absentPairAnswerFor(event.leagueAbsentPair, match.stageId);
+  const written =
+    absent === ""
+      ? // Holes put on it since it was lost are the match being played, and stay.
+        { ...noResult(holes), ...(holesWerePlayed(match) ? { holes: match.holes } : {}), resultOnly: "", enteredBy: "" }
+      : {
+          ...noResult(holes),
+          ...absenceWritten(absent, answer, holes),
+          scoredAt: new Date(),
+          enteredBy: session?.name ?? "",
+        };
+  const saved = await takeBackAwardsWith(eventId, absent === "" ? PAIR_ABSENCE_TAKEN_BACK : PAIR_ABSENT, async (tx) => {
+    const completed = await refuseIfCompleted(eventId, "sides", "record a pair that did not turn up", tx);
+    if (completed) return completed;
+    // As it was read: a score saved on a phone in between is the match, and is never written over.
+    const now = await tx.match.updateMany({
+      where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide },
+      data: written,
+    });
+    if (now.count === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
+  });
+  if (!saved.ok) return saved;
+  await logAudit(
+    eventId,
+    absent === "" ? "league.absent.undo" : "league.absent",
+    absent === ""
+      ? `${nameOf(match.teamAId)} v ${nameOf(match.teamBId)}: put back, to be played`
+      : `${nameOf(match.teamAId)} v ${nameOf(match.teamBId)}: ${absent === BOTH_ABSENT ? "neither pair turned up" : `${nameOf(absent)} did not turn up (${ABSENT_PAIR_LABEL[answer]})`}`,
+    { matchId },
+  );
+  revalidatePath("/", "layout");
+  boardChanged(eventId);
   return { ok: true };
 }
 
@@ -303,6 +457,8 @@ export async function setLeagueSettings(input: {
   matchBonus: unknown;
   pairs: unknown;
   playoffs: unknown;
+  /** What happens to a pair that does not turn up. Left out, it stays as it is. */
+  absentPair?: unknown;
 }): Promise<LeagueResult> {
   const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
@@ -331,22 +487,49 @@ export async function setLeagueSettings(input: {
   if (!isLeaguePlayoffSize(playoffs)) {
     return { ok: false, error: "Play-offs are for 2, 4 or 8 clubs, or none." };
   }
+  const absentAnswer = input.absentPair;
+  if (absentAnswer !== undefined && !isAbsentPairAnswer(absentAnswer)) {
+    return { ok: false, error: "Pick one of the listed answers for a pair that does not turn up." };
+  }
 
   const before = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true },
+    select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true, leagueAbsentPair: true },
   });
   if (!before) return { ok: false, error: "Tournament not found." };
 
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      leaguePoints: points,
-      leagueMatchBonus: bonus,
-      leaguePairs: pairs,
-      leaguePlayoffClubs: playoffs,
-    },
-  });
+  const data = { leaguePoints: points, leagueMatchBonus: bonus, leaguePairs: pairs, leaguePlayoffClubs: playoffs };
+  if (absentAnswer === undefined || absentAnswer === absentPairNow(before.leagueAbsentPair)) {
+    await prisma.event.update({ where: { id: eventId }, data });
+  } else {
+    /**
+     * CHANGED MID-SEASON, IT APPLIES FROM THAT WEEK ON: the weeks already over keep the answer they were played under,
+     * and a pair already marked absent in a week still going is judged by the new one.
+     */
+    const leagueAbsentPair = absentPairChanged(before.leagueAbsentPair, absentAnswer, weeksUpToTheLastOver(await leagueWeeks(eventId)));
+    const marked = await prisma.match.findMany({
+      where: { eventId, absentSide: { notIn: ["", BOTH_ABSENT] } },
+      select: { id: true, stageId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, resultOnly: true, absentSide: true },
+    });
+    const judged = marked.filter((m) => absenceOf(m) !== null && !holesWerePlayed(m) && absentPairAnswerFor(leagueAbsentPair, m.stageId) !== absentPairAnswerFor(before.leagueAbsentPair, m.stageId));
+    const lengthOf = new Map((await prisma.stage.findMany({ where: { eventId }, select: { id: true, holes: true } })).map((s) => [s.id, holesPlayed(s.holes)]));
+    const write = async (tx: Prisma.TransactionClient) => {
+      await tx.event.update({ where: { id: eventId }, data: { ...data, leagueAbsentPair } });
+      for (const m of judged) {
+        await tx.match.updateMany({
+          where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
+          data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
+        });
+      }
+    };
+    if (judged.length === 0) await prisma.$transaction(write);
+    else {
+      const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, write);
+      if (!saved.ok) return saved;
+    }
+    await logAudit(eventId, "league-absent-pair", `A pair that does not turn up: ${ABSENT_PAIR_LABEL[absentPairNow(before.leagueAbsentPair)]} -> ${ABSENT_PAIR_LABEL[absentAnswer]}`);
+    boardChanged(eventId);
+  }
   await logAudit(
     eventId,
     "league-settings",
@@ -368,6 +551,11 @@ export type LeagueDrawResult =
       playoff: string | null;
       /** Pairs left without an opponent because the other club put up fewer. */
       unmatched: number;
+      /**
+       * The meetings a club is short in, where the league has said how many pairs a club puts up: one sentence each,
+       * naming who wins for want of opponents (ruling 10(a)). Absent when there is none. Those pairs are in `unmatched` too.
+       */
+      short?: { said: string[]; wins: number };
     }
   | {
       ok: false;
@@ -481,8 +669,10 @@ export async function drawLeagueWeek(
     let missing = 0;
     for (const earlier of before) {
       const held = await leagueMeetings(eventId, earlier, system, bonus);
-      if (playoffRound === 0) missing += Math.max(0, meetingsAWeek - held.length);
-      const open = held.filter((m) => !m.complete);
+      // A meeting neither club turned up for has no result and waits for none: it was never played, like a week not drawn.
+      const played = held.filter((m) => !m.notPlayed);
+      if (playoffRound === 0) missing += Math.max(0, meetingsAWeek - played.length);
+      const open = played.filter((m) => !m.complete);
       if (open.length > 0) {
         return {
           ok: false,
@@ -537,6 +727,15 @@ export async function drawLeagueWeek(
   }
 
   const draws = meetings.map(([a, b]) => drawMeeting(pairsOf(a), pairsOf(b)));
+  const perClub = (await prisma.event.findUnique({ where: { id: eventId }, select: { leaguePairs: true } }))?.leaguePairs ?? 0;
+  const clubName = (id: string) => clubs.find((c) => c.id === id)?.name ?? "A club";
+  const paired = new Set(draws.flatMap((d) => d.matches.flat()));
+  const shorts = meetings.flatMap(([a, b]) =>
+    [[a, b], [b, a]].flatMap(([own, other]) => {
+      const wins = unopposedPairs(pairsOf(own), pairsOf(other), paired, perClub).length;
+      return wins > 0 ? [{ said: noPairWords(clubName(other), pairsOf(other).length, clubName(own), wins), wins }] : [];
+    }),
+  );
   const total = draws.reduce((n, d) => n + d.matches.length, 0);
   if (total === 0) {
     return {
@@ -631,6 +830,7 @@ export async function drawLeagueWeek(
     byeClub: clubs.find((c) => c.id === bye)?.name ?? null,
     playoff: roundName,
     unmatched: draws.reduce((n, d) => n + d.unmatched.length, 0),
+    ...(shorts.length > 0 ? { short: { said: shorts.map((s) => s.said), wins: shorts.reduce((n, s) => n + s.wins, 0) } } : {}),
   };
 }
 

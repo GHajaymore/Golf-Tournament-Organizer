@@ -464,6 +464,8 @@ export const FULL_ONLY = [
   "e2e/hydration-recorder.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",
+  // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
+  "e2e/a-pair-that-did-not-turn-up.spec.ts",
   "e2e/interclub-draw-the-week.spec.ts",
   "e2e/interclub-league.spec.ts",
   "e2e/joining-a-club-refusals.spec.ts",

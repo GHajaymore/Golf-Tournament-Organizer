@@ -1,0 +1,143 @@
+import "dotenv/config";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
+import { prisma as appPrisma } from "@/lib/db";
+
+/**
+ * THE SAME PRESSES ON REAL ROWS (rulings 7 and 10, and H8's F1): what only the database decides.
+ *
+ * A withdrawn pair takes its members and its unplayed match with it, and no scored match ever goes. A pair marked absent
+ * while a score is being saved on a phone never writes over the score. And a whole night, pressed in order, adds up by
+ * hand: two clubs, three pairs each, eighteen holes, a hole a point and two for the match.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts
+ */
+const prisma = new PrismaClient();
+const TAG = "zz-absent-pair-audit";
+const session = { email: `${TAG}@example.invalid`, name: `${TAG} organizer`, eventId: "", role: "admin", viewRole: "admin" };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+
+const { drawLeagueWeek, markAbsentPair, nominatePair, setLeagueSettings, withdrawPair } = await import("@/app/actions/league");
+const { leagueTable } = await import("@/lib/services/league");
+
+const clubs: string[] = [];
+const players: string[][] = [[], []];
+let week = "";
+
+async function cleanup() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+const pairsOf = (club: number) => prisma.team.findMany({ where: { eventId: session.eventId, stageId: week, clubGroupId: clubs[club] }, orderBy: { seed: "asc" }, select: { id: true } });
+const matches = () => prisma.match.findMany({ where: { eventId: session.eventId, stageId: week }, orderBy: { id: "asc" } });
+const matchOf = async (pair: string) => (await matches()).find((m) => [m.teamAId, m.teamBId].includes(pair))!;
+const points = async () => {
+  const { rows } = await leagueTable(session.eventId, "holes-and-match", 2);
+  return clubs.map((id) => rows.find((r) => r.clubId === id)!).map((r) => `${r.points} P${r.played} W${r.won}`);
+};
+const put = (club: number, k: number) => nominatePair(week, clubs[club], players[club].slice(k * 2, k * 2 + 2));
+
+beforeAll(async () => {
+  await cleanup();
+  const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" }, select: { id: true } });
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id, name: `${TAG} league`, shape: "series", format: "stroke", formationRule: "balanced", status: "live", launchedAt: new Date(),
+      dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 0,
+      shareToken: randomBytes(12).toString("hex"), registrationToken: randomBytes(8).toString("hex"),
+      leaguePoints: "holes-and-match", leagueMatchBonus: 2, leaguePairs: 3,
+    },
+    select: { id: true },
+  });
+  session.eventId = event.id;
+  week = (await prisma.stage.create({ data: { eventId: event.id, position: 0, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", matchKeptBy: "holes" }, select: { id: true } })).id;
+  for (const c of [0, 1]) {
+    clubs.push((await prisma.group.create({ data: { eventId: event.id, name: `${TAG} club ${c}`, position: c }, select: { id: true } })).id);
+    for (let i = 0; i < 6; i += 1) {
+      const row = await prisma.player.create({
+        data: { eventId: event.id, name: `${TAG} ${c}-${i}`, email: `${TAG}.${c}.${i}@example.invalid`, handicap: 10, handicapType: "18", seed: c * 6 + i + 1, status: "confirmed", groupId: clubs[c] },
+        select: { id: true },
+      });
+      players[c].push(row.id);
+    }
+  }
+}, 120_000);
+
+afterAll(async () => {
+  try {
+    await cleanup();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+describe("one night, pressed in order", () => {
+  it("draws three, one club a pair short; the pair with nobody to play wins twenty once somebody has scored", async () => {
+    for (const k of [0, 1, 2]) expect(await put(0, k)).toEqual({ ok: true });
+    for (const k of [0, 1]) expect(await put(1, k)).toEqual({ ok: true });
+    expect(await drawLeagueWeek(week)).toMatchObject({
+      ok: true, matches: 2, unmatched: 1, short: { said: [`${TAG} club 1 have no third pair, so ${TAG} club 0 win that match.`], wins: 1 },
+    });
+    expect(await points(), "nothing before the week's first score").toEqual(["0 P0 W0", "0 P0 W0"]);
+
+    // The second match: club 1's pair is not there. Eighteen holes and the match, 20.
+    const absent = (await pairsOf(1))[1].id;
+    const second = await matchOf(absent);
+    expect(await markAbsentPair(second.id, absent)).toEqual({ ok: true });
+    expect(await points(), "20 for the absent pair and 20 for the pair nobody was put up against").toEqual(["40 P0 W0", "0 P0 W0"]);
+  });
+
+  it("a third pair named late takes the match that was waiting, and the free win goes", async () => {
+    expect(await put(1, 2)).toEqual({ ok: true });
+    const [own, theirs] = [(await pairsOf(0))[2].id, (await pairsOf(1))[2].id];
+    const third = (await matches()).filter((m) => [m.teamAId, m.teamBId].includes(theirs));
+    expect(third).toHaveLength(1);
+    expect([third[0].teamAId, third[0].teamBId].sort()).toEqual([own, theirs].sort());
+    expect(await points()).toEqual(["20 P0 W0", "0 P0 W0"]);
+  });
+
+  it("a pair taken out before its first score goes whole: side, members and match, and nobody else's", async () => {
+    const gone = (await pairsOf(1))[2].id;
+    expect(await withdrawPair(gone)).toEqual({ ok: true });
+    expect(await prisma.teamMember.count({ where: { teamId: gone } })).toBe(0);
+    expect(await matches()).toHaveLength(2);
+    expect(await put(1, 2)).toEqual({ ok: true });
+    expect(await matches()).toHaveLength(3);
+  });
+
+  it("a match scored in the moment between the look and the write is neither deleted nor written over", async () => {
+    const pair = (await pairsOf(1))[2].id;
+    const match = await matchOf(pair);
+    const tapped = JSON.stringify(["A", ...Array(17).fill(null)]);
+    const tap = async () => {
+      await prisma.match.update({ where: { id: match.id }, data: { holes: tapped } });
+    };
+    // The press has read the match and is about to open its transaction; the phone's hole lands first.
+    const open = appPrisma.$transaction.bind(appPrisma) as unknown as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(appPrisma, "$transaction").mockImplementation((async (...args: unknown[]) => {
+      await tap();
+      return open(...args);
+    }) as never);
+    try {
+      expect(await markAbsentPair(match.id, pair)).toMatchObject({ ok: false, error: expect.stringContaining("just been changed") });
+      await prisma.match.update({ where: { id: match.id }, data: { holes: match.holes } });
+      expect(await withdrawPair(pair)).toMatchObject({ ok: false, error: expect.stringContaining("just been given a score") });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: match.id } })).toMatchObject({ holes: tapped, absentSide: "", forfeitedBy: "" });
+    expect(await prisma.team.count({ where: { id: pair } })).toBe(1);
+  });
+
+  it("halved from this week on once the league says so, stored as a Final result and worth ten each", async () => {
+    const second = await matchOf((await pairsOf(1))[1].id);
+    expect(await setLeagueSettings({ points: "holes-and-match", matchBonus: 2, pairs: 3, playoffs: 0, absentPair: "halve" })).toEqual({ ok: true });
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({ forfeitedBy: "", holes: JSON.stringify(Array(18).fill("H")) });
+    expect(await points()).toEqual(["10 P0 W0", "10 P0 W0"]);
+    expect(await markAbsentPair(second.id, "")).toEqual({ ok: true });
+    expect(await points()).toEqual(["0 P0 W0", "0 P0 W0"]);
+  });
+});

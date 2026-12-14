@@ -52,6 +52,12 @@ export const SIDE_GAME_RULES_FROM = new Date(RULES_CORRECTED_ON);
 /** A cup cut short is settled on the points played (`cupBoard`): its Committee was told so when it made the results final. Asked of the completion. */
 export const CUP_SETTLED_FROM = new Date(RULES_CORRECTED_ON);
 
+/** A league pair whose opponents were not put up wins its match (`unopposedPairs`). Asked of the completion. */
+export const LEAGUE_UNOPPOSED_FROM = new Date(RULES_CORRECTED_ON);
+
+/** Two clubs level on points are separated on every meeting between them, not on the last (`leagueTable`). Asked of the completion. */
+export const LEAGUE_EVERY_MEETING_FROM = new Date(RULES_CORRECTED_ON);
+
 /** What the dates above are asked of. */
 export interface CompletedOn {
   status: string;

@@ -473,6 +473,25 @@ export function eventRibbon(input: { completed: boolean; first: Place | null }):
 }
 
 /**
+ * THE STORY OF A LEAGUE OF CLUBS, off its table and its play-offs. `top` is the table's first place, shared only where
+ * the league's whole order leaves the clubs level; `byOrder` where it was that order, and not the points, that put one
+ * club first.
+ */
+export function leagueStory(input: { over: boolean; top: Place | null; champion: string; playoffs: boolean; byOrder: boolean }): string[] {
+  const { over, top, champion, playoffs, byOrder } = input;
+  if (!top || top.names.length === 0) return champion ? [`${champion} won the play-offs.`] : [];
+  const who = listWords(top.names);
+  const several = top.names.length > 1;
+  const on = top.figure ? ` on ${top.figure}` : "";
+  const order = byOrder ? " Clubs level on points are placed by the league's own order." : "";
+  if (champion) return [`${champion} won the play-offs. ${who} finished ${several ? "level at the top" : "top"} of the season table${on}.${order}`];
+  if (!over) return [`${who} ${several ? "lead" : "leads"} the table${on}, with the league still to finish.${order}`];
+  if (playoffs) return [`${who} finished ${several ? "level at the top" : "top"} of the season table${on}. The play-offs have no winner.${order}`];
+  if (several) return [`${who} finished level at the top${on}. A tie for first place is the committee's to settle.`];
+  return [`${who} won the league${on}.${order}`];
+}
+
+/**
  * THE STORY OF A TOURNAMENT, told from the results alone, until the organizer
  * writes their own: who won and on what, who was second, and — where there was
  * more than one round — each round's result as the board words it. Nothing a

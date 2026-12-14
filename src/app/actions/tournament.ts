@@ -4120,6 +4120,8 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
   const stillOut = !forfeitedBy && !matchIsOver(holes, startHole);
   const data = {
     forfeitedBy,
+    // Nobody is "not turning up" once the concession that said so is taken off, or another is recorded in its place.
+    absentSide: "",
     // Recording a forfeit settles the match, so it is scored and dated like
     // any other result. UNDOING one restores the card's own state rather
     // than wiping it: the confirmation columns are left exactly as they

@@ -1491,6 +1491,14 @@ model Event {
    */
   leaguePlayoffClubs    Int     @default(0)
   /**
+   * What happens to a pair that does not turn up (ruling 7, 14 Dec 2026):
+   * empty is the Rules' answer, the pair loses. Otherwise a JSON object of the
+   * league's answer now and the answer each week already over was played under,
+   * because a change applies from that week on. Read and written through
+   * domain/absent-pair.ts only.
+   */
+  leagueAbsentPair      String  @default("")
+  /**
    * Who locks a result: "staff" holds every submitted card for organizer
    * review; "players" keeps the two-player confirmation with a 24h
    * auto-confirm. Defaults to staff — auto-confirming an unreviewed score is
@@ -2482,6 +2490,16 @@ model Match {
    * (domain/result-only.ts), never parsed by hand.
    */
   resultOnly  String @default("")
+  /**
+   * WHO DID NOT TURN UP, in a league of clubs (ruling 7, 14 Dec 2026): the
+   * absent side's Team id, "both", or "" for nobody. What it is worth is
+   * stored as the result it is (a concession, a halved Final result, or
+   * nothing), so every reader of a match knows it already; this says why, for
+   * the screen and for the committee to put it back. Read through `absenceOf`
+   * (domain/absent-pair.ts), never compared by hand: a match scored since is
+   * simply the match that was played.
+   */
+  absentSide  String @default("")
 
   /**
    * The venue this particular match was played at.

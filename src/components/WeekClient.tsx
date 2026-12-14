@@ -216,6 +216,8 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
    * does this: one rule, three screens.
    */
   const sideBasis = view.basis;
+  // Sides that met in matches: placed on them, so the table prints them.
+  const sidesMeet = view.sides.some((s) => s.matches !== null);
   /** The holes the table's longest total is over — the season so far. */
   const mostHoles = Math.max(0, ...view.standings.map((r) => r.holes ?? 0));
 
@@ -555,7 +557,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
               <span className="text-muted" style={{ fontSize: 13 }}>
                 {/* Counted in sides, because that is what returned a card.
                     "8 played" beside a foursomes reads as eight players. */}
-                {view.sides.filter((s) => s.played > 0).length} of {view.sides.length} sides in
+                {view.sides.filter((s) => (s.matches ? s.matches.played : s.played) > 0).length} of {view.sides.length} sides in
               </span>
             }
           >
@@ -568,12 +570,19 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                     {/* Not Gross twice on a gross round — the same rule the
                         player table above states: "no handicap is involved, so
                         a net column would be a column of the same numbers". */}
-                    {view.basis !== "gross" && (
-                      <th style={thNum}>Gross</th>
+                    {/* A night of matches is placed on the matches, so it prints them: the card decides nothing there. */}
+                    {sidesMeet ? (
+                      ["Won", "Lost", "Halved", "Points"].map((h) => (
+                        <th key={h} style={thNum}>
+                          {h}
+                        </th>
+                      ))
+                    ) : (
+                      <>
+                        {view.basis !== "gross" && <th style={thNum}>Gross</th>}
+                        <th style={thNum}>{WEEK_BASIS_COLUMN[sideBasis]}</th>
+                      </>
                     )}
-                    <th style={thNum}>
-                      {WEEK_BASIS_COLUMN[sideBasis]}
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -585,7 +594,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                       <td style={{ ...td, fontWeight: s.position === 1 ? 600 : 400 }}>
                         <div>
                           {s.name}
-                          {s.played > 0 && s.played < view.holes && (
+                          {!s.matches && s.played > 0 && s.played < view.holes && (
                             <span className="text-muted" style={{ fontSize: 13, marginLeft: 6 }}>
                               thru {s.played}
                             </span>
@@ -602,12 +611,21 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                           </div>
                         )}
                       </td>
-                      {view.basis !== "gross" && (
-                        <td style={num}>{s.played > 0 ? sideGrossCell(s) : "—"}</td>
+                      {s.matches ? (
+                        <>
+                          <td style={num}>{s.matches.wins}</td>
+                          <td style={num}>{s.matches.losses}</td>
+                          <td style={num}>{s.matches.halved}</td>
+                          <td style={{ ...num, fontWeight: 600 }}>{s.matches.played > 0 ? s.matches.points : "—"}</td>
+                        </>
+                      ) : (
+                        <>
+                          {view.basis !== "gross" && <td style={num}>{s.played > 0 ? sideGrossCell(s) : "—"}</td>}
+                          <td style={{ ...num, fontWeight: 600 }}>
+                            {s.played > 0 && rankedFigureKnown(sideBasis, s) ? valueOnBasis(sideBasis, s) : "—"}
+                          </td>
+                        </>
                       )}
-                      <td style={{ ...num, fontWeight: 600 }}>
-                        {s.played > 0 && rankedFigureKnown(sideBasis, s) ? valueOnBasis(sideBasis, s) : "—"}
-                      </td>
                     </tr>
                   ))}
                 </tbody>

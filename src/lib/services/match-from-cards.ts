@@ -38,11 +38,12 @@ import type { MatchOfTheSheet } from "@/lib/domain/match-start";
  * where it is the organizer's and outlives whatever the players save. Spread
  * into the write of a typed RESULT (`applyMatchResult`, `savePlayMatchResult`,
  * a file of results); a hole or a stroke card hands it to `scoreOverConcession`,
- * which takes a concession off only where the card is won.
+ * which takes a concession off only where the card is won. Who did not turn up goes with it (`Match.absentSide`, a league's
+ * reason for the result it had): the pair turned up after all, and the match has a result of its own.
  */
-export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?: string }> {
+export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?: string; absentSide?: string }> {
   const m = await prisma.match.findUnique({ where: { id: matchId }, select: { stage: { select: { type: true } } } });
-  return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "" };
+  return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "", absentSide: "" };
 }
 
 /** The cards are in and no result can be worked from them: no course card, or one with no stroke index. Words for a person. */

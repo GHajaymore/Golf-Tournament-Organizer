@@ -16,9 +16,10 @@ import { placesOnCountback } from "../domain/round-competition";
 import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
 import { teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { isLeaguePointsSystem, leagueHolesRuleFor, unopposedPoints } from "../domain/league-meeting";
 import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
+import { unopposedThisWeek } from "./league-unopposed";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -929,7 +930,7 @@ export async function teamMatchBoard(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { leaguePoints: true, leagueMatchBonus: true, status: true, completedAt: true },
+      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true },
     }),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, teeSheet: true } }),
   ]);
@@ -944,17 +945,21 @@ export async function teamMatchBoard(
       wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
       roundClosed,
       rule,
+      weekHoles: holes,
     }),
   );
 
-
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
+  // A league pair with nobody put up against it wins, here as in the clubs' table.
+  const unopposed = event && isLeaguePointsSystem(event.leaguePoints) ? await unopposedThisWeek(eventId, stageId, event, roundClosed) : null;
+  const win = unopposedPoints(holes, system, event?.leagueMatchBonus);
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
     system,
     // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
     rule === "whole-card" ? undefined : event?.leagueMatchBonus,
+    unopposed?.counts ? unopposed.pairs.map((u) => ({ teamId: u.teamId, points: win })) : [],
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

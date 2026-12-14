@@ -1,7 +1,34 @@
+import { Fragment, type ReactNode } from "react";
+import { absenceWords, DID_NOT_TURN_UP, NOT_PLAYED } from "@/lib/domain/absent-pair";
+import { noPairWords } from "@/lib/domain/league-draw";
 import { matchIsOver, resolveMatch } from "@/lib/domain/match";
 import { nassauPointsWaitingWords } from "@/lib/domain/result-only";
-import { nassauPointsWaiting, nineUnfinished, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
-import type { LeagueMeeting } from "@/lib/services/league";
+import { forfeitThatCounts, nassauPointsWaiting, nineUnfinished, pairingHolesWon, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import type { LeagueMeeting, LeaguePairing } from "@/lib/services/league";
+
+/** What the Match column says of a four-ball nobody played out: who was missing, or that it was conceded (H8, F6). */
+function settledWithoutPlay(p: LeaguePairing, system: LeaguePointsSystem): string | null {
+  if (p.absence) {
+    if (p.absence.who === "both") return NOT_PLAYED;
+    return p.absence.answer === "loses" ? DID_NOT_TURN_UP : p.absence.answer === "halve" ? "Halved" : "—";
+  }
+  return forfeitThatCounts(p, system) ? "Conceded" : null;
+}
+
+/** The sentence under it. Neither pair coming is already said whole in the column. */
+function whySettled(p: LeaguePairing, system: LeaguePointsSystem): string | null {
+  if (p.absence) return p.absence.who === "both" ? null : absenceWords(p.absence, { a: p.aName, b: p.bName });
+  const loser = forfeitThatCounts(p, system);
+  return loser ? `${loser === "A" ? p.aName : p.bName} conceded.` : null;
+}
+
+/** "Hollow Pines have no third pair, so Northgate win that match.", once for each club that is short. */
+function shortSaid(m: LeagueMeeting): string[] {
+  return [...new Set(m.unopposed.map((u) => u.clubId))].map((clubId) => {
+    const wins = m.unopposed.filter((u) => u.clubId === clubId);
+    return noPairWords(wins[0].shortClubName, wins[0].shortNamed, wins[0].clubName, wins.length);
+  });
+}
 
 /**
  * ONE WEEK'S MEETINGS: six clubs against six, six four-balls apiece.
@@ -22,9 +49,15 @@ import type { LeagueMeeting } from "@/lib/services/league";
 export function LeagueMeetings({
   meetings,
   system,
+  desk,
 }: {
   meetings: LeagueMeeting[];
   system: LeaguePointsSystem;
+  /**
+   * What the desk may press on a four-ball, drawn under it, or null where the card is only read (the week's page, which
+   * members open). REQUIRED, so a third screen must say which it is.
+   */
+  desk: ((pairing: LeaguePairing, homeFirst: boolean) => ReactNode) | null;
 }) {
   if (meetings.length === 0) {
     return (
@@ -64,11 +97,17 @@ export function LeagueMeetings({
               tee. How many a meeting should have is the league's own setting
               — six is one club's choice, not a rule — so this says nothing at
               all until somebody has declared a number. */}
-          {m.short && (
-            <div className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
-              {m.pairings.length} of {m.expectedPairings} pairs nominated
-            </div>
-          )}
+          {m.unopposed.length > 0
+            ? shortSaid(m).map((said) => (
+                <div key={said} className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
+                  {said}
+                </div>
+              ))
+            : m.short && (
+                <div className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
+                  {m.pairings.length} of {m.expectedPairings} pairs nominated
+                </div>
+              )}
 
           <div style={{ overflowX: "auto", marginTop: 10 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 420 }}>
@@ -100,8 +139,13 @@ export function LeagueMeetings({
                   const homePts = homeFirst ? a : b;
                   const awayPts = homeFirst ? b : a;
 
+                  const settled = settledWithoutPlay(p, system);
+                  const why = whySettled(p, system);
+                  const press = desk?.(p, homeFirst);
+
                   return (
-                    <tr key={i}>
+                    <Fragment key={i}>
+                    <tr>
                       <td>{homeName}</td>
                       <td style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
                         {/* Unplayed reads as a dash rather than "all square",
@@ -117,11 +161,12 @@ export function LeagueMeetings({
 
                             A match still out says how it stands and how far it
                             has got. It said "T", whatever the score. */}
-                        {matchIsOver(p.holes, p.startHole)
-                          ? resolved.resultText
-                          : resolved.played > 0
-                            ? `${resolved.lead === 0 ? "AS" : `${Math.abs(resolved.lead)} UP`} thru ${resolved.played}`
-                            : "—"}
+                        {settled ??
+                          (matchIsOver(p.holes, p.startHole)
+                            ? resolved.resultText
+                            : resolved.played > 0
+                              ? `${resolved.lead === 0 ? "AS" : `${Math.abs(resolved.lead)} UP`} thru ${resolved.played}`
+                              : "—")}
                         {/* A match won before the 18th reads finished, and under a Nassau a point may still be out. */}
                         {nine && (
                           <div className="text-muted" style={{ fontSize: 13 }}>
@@ -146,6 +191,40 @@ export function LeagueMeetings({
                         )}
                       </td>
                     </tr>
+                    {(why || press) && (
+                      <tr>
+                        <td colSpan={4}>
+                          {why && (
+                            <div className="text-muted" style={{ fontSize: 13 }}>
+                              {why}
+                            </div>
+                          )}
+                          {press}
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
+                  );
+                })}
+                {/* A pair with nobody put up against it wins (ruling 10(a)). Its points go in with the week's first score:
+                    until then the other club may still name a pair, and the week is drawn again. */}
+                {m.unopposed.map((u) => {
+                  const home = u.clubId === m.clubAId;
+                  return (
+                    <tr key={u.teamId}>
+                      <td>{home ? u.name : "No pair"}</td>
+                      <td style={{ textAlign: "center" }}>Unopposed</td>
+                      <td>{home ? "No pair" : u.name}</td>
+                      <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
+                        {m.unopposedCounts ? (
+                          <>
+                            {(home ? u.points : 0).toFixed(2)} &ndash; {(home ? 0 : u.points).toFixed(2)}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
@@ -153,7 +232,7 @@ export function LeagueMeetings({
           </div>
 
           {/* Why a row reads a dash under Points. A Nassau says it in its own words below. */}
-          {m.pairings.some((p) => !p.finished && p.rule !== "whole-card" && !(system === "nassau" && (nineUnfinished(p) || p.resultOnly))) && (
+          {m.pairings.some((p) => !p.finished && p.absence === null && p.rule !== "whole-card" && !(system === "nassau" && (nineUnfinished(p) || p.resultOnly))) && (
             <div className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
               A four-ball&rsquo;s points count when it is finished.
             </div>

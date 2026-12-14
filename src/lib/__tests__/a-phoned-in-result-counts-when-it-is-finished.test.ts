@@ -45,7 +45,7 @@ function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NI
 
 /** Read back as on a reload: held off the board if disputed, then the table's reading. */
 const readBack = (row: ReturnType<typeof storedRow>, roundClosed: boolean, wentOff = 1) =>
-  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout" });
+  teamMatchPairingFromRow(onBoard(row), { wentOff, roundClosed, rule: "to-the-closeout", weekHoles: 18 });
 
 function table(row: ReturnType<typeof storedRow>, system: LeaguePointsSystem, roundClosed: boolean, wentOff = 1) {
   const rows = teamMatchStandings(["t1", "t2"], [readBack(row, roundClosed, wentOff)], system);
@@ -211,7 +211,7 @@ describe("what decides a pairing is REQUIRED, so a table written later cannot re
     const src = readSource("src/lib/domain/league-meeting.ts");
     const at = src.indexOf("export interface PairingCard {");
     const body = src.slice(at, src.indexOf("\n}", at));
-    for (const field of ["holes", "startHole", "rule", "roundClosed", "forfeitedBy", "resultOnly"]) expect(body).toContain(`\n  ${field}: `);
+    for (const field of ["holes", "startHole", "rule", "roundClosed", "forfeitedBy", "weekHoles", "resultOnly"]) expect(body).toContain(`\n  ${field}: `);
     expect(body).not.toMatch(/\w\?:/);
     // CONTROL: the check sees an optional field.
     expect("  resultOnly?: ResultOnly | null;").toMatch(/\w\?:/);

@@ -106,6 +106,11 @@ export interface PairingCard {
   /** The side that forfeited (`Match.forfeitedBy`, whichever side's id it names), or null. */
   forfeitedBy: PairingSide | null;
   /**
+   * How many holes the week is played over. A match nobody has started holds no hole to count them by, and a pair that
+   * did not come to the tee of a nine-hole week concedes nine, not eighteen (`forfeitPoints`).
+   */
+  weekHoles: number;
+  /**
    * The match came in as a Final result, and the nines its caller gave (`readResultOnly`); null for a card. Its holes
    * are a margin written out (QS2), so nothing here may read a nine off them.
    */
@@ -158,6 +163,7 @@ const POINTS_CORRECTIONS = {
   "play-order": PLAY_ORDER_CORRECTED,
   "side-pars": "a side takes the strokes for tees of a higher par",
   "to-the-closeout": "holes played after a match was won no longer count",
+  "unopposed": "a pair whose opponents were not put up wins its match",
 } as const;
 
 export type PointsCorrection = keyof typeof POINTS_CORRECTIONS;
@@ -372,7 +378,7 @@ function decidedOnTheCard(p: PairingCard, system: LeaguePointsSystem): boolean {
  * live is not decided: a forfeit there counts, and concedes only what is undecided (`forfeitPoints`). A Final result
  * IS a decided match, its nines played and only not reported, so a forfeit never hands a waiting nine to the other side.
  */
-function forfeitThatCounts(p: PairingCard, system: LeaguePointsSystem): PairingSide | null {
+export function forfeitThatCounts(p: PairingCard, system: LeaguePointsSystem): PairingSide | null {
   return p.rule === "whole-card" || p.resultOnly || decidedOnTheCard(p, system) ? null : p.forfeitedBy;
 }
 
@@ -400,17 +406,25 @@ export function pairingFinished(p: PairingCard, system: LeaguePointsSystem): boo
 }
 
 /**
- * A FORFEITED PAIRING'S POINTS (Golf Pro, 8 Dec 2026). The holes on the card stand, and every hole not played is
- * conceded to the side that did not forfeit (a conceded hole is a hole won, Rule 3.2b(1)), so a no-show is 18-0, and
- * under Nassau a nine decided on the card stands and the rest go to the winner, 3-0 for a no-show.
+ * A FORFEITED PAIRING'S POINTS (Golf Pro, 8 Dec 2026), and the ONE answer to what a forfeited match pays: one conceded,
+ * one whose pair did not turn up, and one whose opponents were never put up (`unopposedPoints`). The holes on the card
+ * stand, and every hole not played is conceded to the side that did not forfeit (a conceded hole is a hole won, Rule
+ * 3.2b(1)), so a no-show is 18-0, and under Nassau a nine decided on the card stands and the rest go to the winner, 3-0
+ * for a no-show. `weekHoles` is REQUIRED: an untouched card says nothing about how long the round is, so a nine-hole
+ * week was paid eighteen holes (14 Dec 2026).
  */
-function forfeitPoints(p: PairingCard, system: LeaguePointsSystem, loser: PairingSide, matchBonus: number): [number, number] {
+export function forfeitPoints(
+  p: Pick<PairingCard, "holes" | "startHole" | "rule" | "resultOnly">,
+  weekHoles: number,
+  system: LeaguePointsSystem,
+  loser: PairingSide,
+  matchBonus: number = DEFAULT_MATCH_BONUS,
+): [number, number] {
   const winner: PairingSide = loser === "A" ? "B" : "A";
   const toSides = (w: number, l: number): [number, number] => (winner === "A" ? [w, l] : [l, w]);
   if (system === "match") return toSides(1, 0);
 
-  // An empty card says nothing about how long the round is; it is an untouched eighteen, as a match row is made.
-  const holes = p.holes.length > 0 ? p.holes : new Array<HoleResult>(18).fill(null);
+  const holes = Array.from({ length: weekHoles }, (_, i): HoleResult => p.holes[i] ?? null);
   if (system === "nassau") {
     let a = 0;
     let b = 0;
@@ -427,6 +441,14 @@ function forfeitPoints(p: PairingCard, system: LeaguePointsSystem, loser: Pairin
   const [a, b] = split(won.a, won.b, won.halved, 1);
   const [ca, cb] = toSides(notPlayed + (system === "holes-and-match" ? matchBonus : 0), 0);
   return [a + ca, b + cb];
+}
+
+/**
+ * A PAIR WHOSE OPPONENTS WERE NOT PUT UP (ruling 10(a), 14 Dec 2026): a side that is not there loses (Rule 5.3a), so the
+ * pair that is wins, by exactly what a match conceded before play pays. Who they are is `unopposedPairs`.
+ */
+export function unopposedPoints(weekHoles: number, system: LeaguePointsSystem, matchBonus: number = DEFAULT_MATCH_BONUS): number {
+  return forfeitPoints({ holes: [], startHole: 1, rule: "to-the-closeout", resultOnly: null }, weekHoles, system, "B", matchBonus)[0];
 }
 
 /**
@@ -450,7 +472,7 @@ export function finishedPairingPoints(
   if (p.rule === "whole-card") return pairingPoints(p, system, matchBonus);
   if (!pairingFinished(p, system)) return [0, 0];
   const loser = forfeitThatCounts(p, system);
-  return loser ? forfeitPoints(p, system, loser, matchBonus) : pairingPoints(p, system, matchBonus);
+  return loser ? forfeitPoints(p, p.weekHoles, system, loser, matchBonus) : pairingPoints(p, system, matchBonus);
 }
 
 /** The same of its holes won and lost, the committee's countback, so the two move together. */

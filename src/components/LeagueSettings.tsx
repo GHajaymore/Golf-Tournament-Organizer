@@ -13,6 +13,13 @@ import {
   type LeaguePointsSystem,
 } from "@/lib/domain/league-meeting";
 import {
+  ABSENT_PAIR_ANSWERS,
+  ABSENT_PAIR_HELP,
+  ABSENT_PAIR_LABEL,
+  ABSENT_PAIR_SETTING,
+  type AbsentPairAnswer,
+} from "@/lib/domain/absent-pair";
+import {
   isLeaguePlayoffSize,
   LEAGUE_PLAYOFF_LABEL,
   LEAGUE_PLAYOFF_SIZES,
@@ -35,6 +42,7 @@ export function LeagueSettings({
   matchBonus,
   pairs,
   playoffs,
+  absentPair,
   canEdit,
   locked,
 }: {
@@ -48,6 +56,8 @@ export function LeagueSettings({
   matchBonus: number;
   pairs: number;
   playoffs: number;
+  /** What happens to a pair that does not turn up, as it stands (ruling 7). */
+  absentPair: AbsentPairAnswer;
   canEdit: boolean;
 }) {
   const [system, setSystem] = useState<LeaguePointsSystem | "">(points);
@@ -56,6 +66,7 @@ export function LeagueSettings({
   const [playoffSize, setPlayoffSize] = useState<LeaguePlayoffSize>(
     isLeaguePlayoffSize(playoffs) ? playoffs : 0,
   );
+  const [absent, setAbsent] = useState<AbsentPairAnswer>(absentPair);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   /** Whether the panel is open. Starts open while the league is off; see the note at `<details>`. */
@@ -79,6 +90,7 @@ export function LeagueSettings({
           // screen goes as stored: it used to refuse the save from hiding.
           ...leagueSettingsToSend({ system, bonus, pairs: count }, { matchBonus, pairs }),
           playoffs: playoffSize,
+          absentPair: absent,
         }),
       );
       if (result.ok) setSaved(true);
@@ -189,8 +201,8 @@ export function LeagueSettings({
             className="text-muted"
             style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}
           >
-            Used to flag a club that is short on the night. Changing the scoring
-            re-scores every week already played.
+            A club that puts up fewer loses the matches it has no pair for. At 0 no
+            club is short. Changing the scoring re-scores every week already played.
           </p>
         </div>
       )}
@@ -221,6 +233,35 @@ export function LeagueSettings({
             {playoffSize === 0
               ? "The season table is the final word."
               : `The last ${Math.log2(playoffSize) === 1 ? "team round is the final" : `${Math.log2(playoffSize)} team rounds are the play-offs`}, and the table counts only the weeks before. Seeds follow the season table, in the order it is printed; a level play-off meeting is settled on a play-off hole.`}
+          </p>
+        </div>
+      )}
+
+      {system !== "" && (
+        <div className="field">
+          <label htmlFor="league-absent">{ABSENT_PAIR_SETTING}</label>
+          <select
+            id="league-absent"
+            className="input"
+            value={absent}
+            disabled={!canEdit || pending || locked}
+            onChange={(e) => {
+              setAbsent(e.target.value as AbsentPairAnswer);
+              touched();
+            }}
+          >
+            {ABSENT_PAIR_ANSWERS.map((a) => (
+              <option key={a} value={a}>
+                {ABSENT_PAIR_LABEL[a]}
+              </option>
+            ))}
+          </select>
+          <p
+            className="text-muted"
+            style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.55 }}
+          >
+            {ABSENT_PAIR_HELP[absent]}
+            {absent !== absentPair && " Weeks already over keep the answer they were played under."}
           </p>
         </div>
       )}

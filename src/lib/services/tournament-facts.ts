@@ -14,6 +14,7 @@ import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
+import { matchIsDone } from "../domain/absent-pair";
 import { playsOffForThird } from "../domain/third-place";
 import { contestTitle } from "../domain/contest-board";
 import { contestsToConfirmAgain } from "./confirm-again";
@@ -377,7 +378,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       db.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
       db.match.findMany({
         where: inEvents,
-        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
+        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, absentSide: true },
       }),
       db.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
       db.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
@@ -494,7 +495,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         cutFed: s.cutEnabled,
         cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "") : null,
         matches: own.length,
-        matchesOver: own.filter((m) => storedMatchIsOver(m, m.startHole)).length,
+        matchesOver: own.filter((m) => matchIsDone(m, m.startHole)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),

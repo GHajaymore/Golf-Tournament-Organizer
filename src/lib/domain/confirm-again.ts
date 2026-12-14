@@ -28,6 +28,10 @@ export const MATCH_CLEARED: Cause = "a match was cleared";
 export const CONCESSION_TAKEN_BACK: Cause = "a concession was taken back";
 /** The same thing done the other way round (G4, 13 Dec 2026): nothing was reopened, and the result has still moved. */
 export const CONCESSION_RECORDED: Cause = "a concession was recorded";
+/** A league pair that did not come to the tee, and the same thing undone or re-judged (domain/absent-pair.ts). */
+export const PAIR_ABSENT: Cause = "a pair was recorded as not turning up";
+export const PAIR_ABSENCE_TAKEN_BACK: Cause = "a match a pair had not turned up for was put back";
+export const ABSENT_PAIR_RULE_CHANGED: Cause = "the league changed what happens to a pair that does not turn up";
 export const SCORE_CORRECTED: Cause = "a score was corrected";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";

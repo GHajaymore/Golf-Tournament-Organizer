@@ -15,6 +15,8 @@
 export const noResult = (holes: number) => ({
   holes: JSON.stringify(new Array(holes).fill(null)),
   forfeitedBy: "",
+  // Who did not turn up went with the result it was recorded as (domain/absent-pair.ts).
+  absentSide: "",
   scoreStatus: "pending",
   scoredAt: null,
   confirmedById: null,

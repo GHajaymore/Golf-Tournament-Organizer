@@ -37,6 +37,7 @@ import { isStraightKnockout } from "../stage-types";
 import { knockoutProgress, stillInTheDraw } from "../domain/bracket";
 import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
+import { clubsResult } from "./league-report";
 import { casualStanding } from "./casual-round";
 import { contestStatesFor } from "./expenses";
 import { stillToSettle } from "../domain/money-layout";
@@ -432,6 +433,10 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const confirmed = completed
     ? await prisma.honoursEntry.findFirst({ where: { eventId }, select: { championName: true, note: true } })
     : null;
+  // A LEAGUE OF CLUBS is won by a club, on its table and its play-offs (`clubsResult`): the board's rows are its players,
+  // none of whom has a match of their own.
+  const clubs = casual || knockout ? null : await clubsResult(eventId, over, confirmed);
+  if (clubs) first = clubs.first;
   if (confirmed) first = { names: [confirmed.championName], figure: first?.names.includes(confirmed.championName) ? first.figure : "" };
 
   const stages = playingStages(state.stages);
@@ -442,11 +447,13 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const recap = recapParagraphs(event.reportRecap);
   // Each round's result has its own table now (`rounds` below), so the story
   // told from the results says who won and leaves the rounds to the table.
-  const story = recap.length ? recap : eventStory({ completed: over, first, second, rounds: [] });
+  const story = recap.length ? recap : clubs ? clubs.story : eventStory({ completed: over, first, second, rounds: [] });
 
   // The leaderboard, the whole field: a club sends this to everybody, and
   // everybody looks for themselves. Gross AND net wherever there are strokes.
-  const columns = team
+  const columns = clubs
+    ? clubs.columns
+    : team
     ? teamBasis === "stableford"
       ? ["Points", "Gross"]
       : ["Gross", "Net"]
@@ -539,7 +546,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // ── Flights: each flight's winner, from the reader Prizes and Today use ──
   const rowById = new Map(rows.map((r) => [r.id, r]));
   const flights =
-    individual && !knockout && state.groups.length > 1
+    individual && !knockout && !clubs && state.groups.length > 1
       ? flightStandings(state).flatMap((f) => {
           const top = f.rows.filter((r) => r.rank === 1);
           if (top.length === 0) return [];
@@ -582,7 +589,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   let movement: EventReport["movement"] = null;
   let climb: ReturnType<typeof movementStory>["climb"] = null;
   let movedRounds: MovementRound[] = [];
-  if (individual && !knockout && stages.length > 1) {
+  if (individual && !knockout && !clubs && stages.length > 1) {
     const moved = await movementRoundsFor(state, basis.isStableford ? "stableford" : basis.isNet ? "net" : "gross");
     if (moved.rounds.length > 1) {
       const words = (v: number) =>
@@ -708,7 +715,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // ── The rich report (2026-10-23): what it leads with, and its picture ────
   const playedRounds = counted.filter((s) => state.roundsWithResults.has(s.id)).length;
   const league = individual && !knockout && playedRounds >= 3 && (basis.isStableford || !basis.isStroke);
-  const baseKind: ReportKind = knockout ? "knockout" : team ? "team" : league ? "league" : !basis.isStroke ? "match" : basis.isStableford ? "stableford" : "stroke";
+  const baseKind: ReportKind = clubs ? "league" : knockout ? "knockout" : team ? "team" : league ? "league" : !basis.isStroke ? "match" : basis.isStableford ? "stableford" : "stroke";
   const kind: ReportKind = casual ? "casual" : baseKind;
   const casualLine = casual ? (await casualStanding(state)).matchLine : "";
   /**
@@ -718,7 +725,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * or points board with one winner; a match is won by a margin of its own.
    */
   const margin = (() => {
-    if (!over || (kind !== "stroke" && kind !== "stableford" && kind !== "league")) return "";
+    if (clubs || !over || (kind !== "stroke" && kind !== "stableford" && kind !== "league")) return "";
     if (!basis.isStroke) return "";
     const winners = rows.filter((r) => r.ranked && r.rank === ranks[0]);
     const next = rows.find((r) => r.ranked && r.rank === ranks[1]);
@@ -731,7 +738,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   // A casual match is summed up in the one line its own screen uses ("Bea Zed won 2&1").
   const lead = casualLine
     ? [{ label: "Overall", lines: [{ place: over ? "The match" : "So far", names: [casualLine], figure: "", how: "" }] }]
-    : state.tableIs === "so-far"
+    : clubs
+      ? clubs.lead
+      : state.tableIs === "so-far"
       ? []
       : await leadFor({
         state,
@@ -751,7 +760,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
         confirmedChampion: confirmed?.championName ?? "",
       });
   // A casual round's picture is its settle-up, drawn by the page itself.
-  const pictures = casual
+  // Nor is there one for a league of clubs: every picture is drawn from the players' own rows.
+  const pictures = casual || clubs
     ? { hero: null, holeStrip: null }
     : await picturesFor({
         state,
@@ -844,7 +854,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     story,
     storyByOrganizer: recap.length > 0,
     facts,
-    rankedBy: totals?.none
+    rankedBy: clubs
+      ? clubs.rankedBy
+      : totals?.none
       ? ""
       : team
       ? `Ranked by ${teamBasis === "stableford" ? "Stableford points" : `${teamBasis} strokes`}${totals ? ", every round added together" : ""}`
@@ -854,13 +866,15 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A knockout's table is the round that seeded the draw, and says so. A
     // STRAIGHT knockout has no such round (2026-10-23: a draw of 129 printed
     // "The qualifying round" over 129 rows of dashes): its draw is the result.
-    boardTitle: knockout ? "The qualifying round" : team ? "The sides" : "The leaderboard",
-    totalNote: casual ? "" : (totals?.none ?? board.totalNote),
+    boardTitle: clubs ? "The league table" : knockout ? "The qualifying round" : team ? "The sides" : "The leaderboard",
+    totalNote: casual || clubs ? "" : (totals?.none ?? board.totalNote),
     columns,
     // No empty tables (the report while it is played): sides only once one has
     // played, players only once there is a result — and never for a straight
     // knockout, whose draw is its result.
-    rows: team
+    rows: clubs
+      ? clubs.rows
+      : team
       ? sides.some((s) => s.played > 0)
         ? sideRows
         : []

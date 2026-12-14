@@ -13,7 +13,7 @@ import type { WeekView } from "@/lib/services/week-view";
  */
 const side = (over: Record<string, unknown>) => ({
   teamId: "t1", name: "Zz Side", members: ["Zz Ann", "Zz Bob"], memberIds: ["a", "b"], memberPlaying: [], playingHandicap: 7,
-  gross: 91, net: 777, points: 55, played: 18, toPar: 9, place: null, position: null, ...over,
+  gross: 91, net: 777, points: 55, played: 18, toPar: 9, place: null, position: null, matches: null, ...over,
 });
 
 function cells(basis: "net" | "stableford", s: Record<string, unknown>): string[] {

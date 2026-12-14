@@ -5,7 +5,7 @@ import { aggregateStroke, emptyAgg, netOf } from "../domain/stroke-agg";
 import { holesToWinRound } from "../domain/round-unit";
 import { skinsPotFor, type SkinsPotView } from "./skins-pot";
 import { isSkinsScope, skinsGameLabel, type SkinsScope } from "../domain/skins-pot";
-import { roundIsStroke } from "../stage-types";
+import { boardKindForRound, roundIsStroke } from "../stage-types";
 import {
   loadEventState,
   playingStages,
@@ -19,7 +19,8 @@ import { movementBetween, type WeekRow } from "../domain/week-movement";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { isManualFormat, needsTeams, boardKind, stablefordTableFor } from "../formats";
 import { skinsBoard, nassauBoard, type SkinsBoard, type NassauMatchRow } from "./points-standings";
-import { teamStandings, type TeamStanding } from "./teams";
+import { teamMatchBoard, teamStandings, type TeamStanding } from "./teams";
+import { holesPlayed } from "../domain/handicap";
 import {
   weekBasis,
   directionOnBasis,
@@ -79,7 +80,14 @@ export interface WeekResult {
  * distinction the player table draws by dropping the absent, and printing
  * "8th" against a side with no score is a result the club never played for.
  */
-export type WeekSide = TeamStanding & { position: number | null };
+export type WeekSide = TeamStanding & {
+  position: number | null;
+  /**
+   * The side's matches, on a night of matches: what its place is made of. Null on a night decided on the cards, where
+   * the figures above decide it.
+   */
+  matches: { played: number; wins: number; halved: number; losses: number; points: number } | null;
+};
 
 /** One skins game on one round: which game it is, and how it finished. */
 export interface SkinsGame {
@@ -316,8 +324,23 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * sides are sorted, and it breaks a tie by countback on the side's card as
    * the individual board does (Ajay's ruling of 2026-09-26, boards print the
    * countback place). Sides level on that as well still share.
+   *
+   * A NIGHT OF MATCHES IS PLACED ON THE MATCHES (H8, F5), as the leaderboard
+   * has placed it since 2026-09-22: this table read the cards whatever the
+   * round was, so a pair that lost 1 down stood first on the better net while
+   * the pair that beat it stood fifth. `teamMatchBoard` is that board's answer.
    */
-  const sides: WeekSide[] = sideRows.map((s) => ({ ...s, position: s.place }));
+  const matchRows =
+    team && boardKindForRound(stage.format, stage.type) === "team-match"
+      ? await teamMatchBoard(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights)
+      : null;
+  const sides: WeekSide[] = matchRows
+    ? matchRows.flatMap((r) => {
+        const side = sideRows.find((s) => s.teamId === r.teamId);
+        const { played, wins, halved, losses, points } = r;
+        return side ? [{ ...side, position: played > 0 ? r.rank : null, matches: { played, wins, halved, losses, points } }] : [];
+      })
+    : sideRows.map((s) => ({ ...s, position: s.place, matches: null }));
 
   /**
    * WHETHER A NIGHT HAS BEEN PLAYED, ASKED THE WAY THAT NIGHT IS SCORED.
@@ -382,7 +405,10 @@ export async function weekViewFor(eventId: string, wantedStageId?: string): Prom
    * Four kinds of night, one function, both callers.
    */
   const wasPlayed = (s: { id: string; type: string; format: string }): boolean => {
-    if (needsTeams(s.format)) return teamCards.some((c) => c.stageId === s.id);
+    // A side's night is a card filed, or a match with a result: a week kept by tapping, or one conceded, files no card (H8, F2).
+    if (needsTeams(s.format)) {
+      return teamCards.some((c) => c.stageId === s.id) || state.matches.some((m) => m.stageId === s.id && matchSettled(m));
+    }
     // A Nassau's three bets live on the match, whatever the stage type says.
     if (boardKind(s.format) === "nassau") {
       return state.matches.some((m) => m.stageId === s.id && matchSettled(m));

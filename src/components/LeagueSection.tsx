@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/db";
 import { flightsIn, nominationsFor } from "@/lib/services/league-nomination";
-import { leagueMeetings, leaguePlayoffs, leagueTable } from "@/lib/services/league";
+import { leagueMeetings, leaguePlayoffs, leagueRestingClub, leagueTable, type LeaguePairing } from "@/lib/services/league";
+import { AbsentPair } from "@/components/AbsentPair";
+import { absentPairNow } from "@/lib/domain/absent-pair";
+import { sitsOutWords } from "@/lib/domain/league-draw";
 import {
   isLeaguePointsSystem,
   LEAGUE_POINTS_LABEL,
@@ -62,11 +65,13 @@ export async function LeagueSection({
       leagueMatchBonus: true,
       leaguePairs: true,
       leaguePlayoffClubs: true,
+      leagueAbsentPair: true,
     },
   });
 
   const matchBonus = event?.leagueMatchBonus ?? 2;
   const pairs = event?.leaguePairs ?? 0;
+  const absentPair = absentPairNow(event?.leagueAbsentPair ?? "");
 
   /**
    * A LEAGUE IS SWITCHED ON, NOT INFERRED. Flights and a four-ball round are
@@ -96,6 +101,7 @@ export async function LeagueSection({
           matchBonus={matchBonus}
           pairs={pairs}
           playoffs={event?.leaguePlayoffClubs ?? 0}
+          absentPair={absentPair}
           canEdit={canEdit}
           locked={lock !== null}
         />
@@ -104,13 +110,25 @@ export async function LeagueSection({
   }
   const system: LeaguePointsSystem = event.leaguePoints;
 
-  const [meetings, table, nominations, drawn, playoffs] = await Promise.all([
+  const [meetings, table, nominations, drawn, playoffs, resting] = await Promise.all([
     leagueMeetings(eventId, stageId, system, matchBonus),
     leagueTable(eventId, system, matchBonus),
     Promise.all(clubs.map((c) => nominationsFor(eventId, stageId, c.id))),
     prisma.match.count({ where: { eventId, stageId } }),
     leaguePlayoffs(eventId, system, matchBonus),
+    leagueRestingClub(eventId, stageId),
   ]);
+
+  /**
+   * The desk's own control, under a four-ball nobody has put a hole on, or one somebody is recorded as missing from. A
+   * four-ball under way was started by both pairs, and the server refuses it too.
+   */
+  const desk = (p: LeaguePairing, homeFirst: boolean) => {
+    if (p.absence === null && (p.finished || p.holes.some((h) => h !== null))) return null;
+    const a = { id: p.aId, name: p.aName };
+    const b = { id: p.bId, name: p.bName };
+    return <AbsentPair matchId={p.matchId} pairs={homeFirst ? [a, b] : [b, a]} recorded={p.absence !== null} locked={lock !== null} />;
+  };
 
   /**
    * THE PLAY-OFF MEETINGS SOMEBODY HAS TO DECIDE, or has decided.
@@ -174,6 +192,7 @@ export async function LeagueSection({
         matchBonus={matchBonus}
         pairs={pairs}
         playoffs={event?.leaguePlayoffClubs ?? 0}
+        absentPair={absentPair}
         canEdit={canEdit}
         locked={lock !== null}
       />
@@ -203,10 +222,12 @@ export async function LeagueSection({
       <h3 style={{ fontSize: 15, margin: "28px 0 10px" }}>
         This week&rsquo;s meetings
       </h3>
-      <LeagueMeetings
-        meetings={meetings}
-        system={system}
-      />
+      {resting && (
+        <p className="text-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
+          {sitsOutWords(resting)}.
+        </p>
+      )}
+      <LeagueMeetings meetings={meetings} system={system} desk={desk} />
 
       <h3 style={{ fontSize: 15, margin: "28px 0 10px" }}>
         {playoffs ? "Season table" : "League table"}

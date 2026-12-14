@@ -121,7 +121,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     // event, not setting it up. Deleting one still refuses.)
     // (`removeStage` left it on 2026-11-08, J12 PR 7b: deleting a round asks the rounds rule — swept below.)
     // B115b: the league's four writes ask `refuseIfCompleted`, so the League section's controls must know the lock too.
-    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
+    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "markAbsentPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
       expect(locked.has(a), `${a} should refuse a locked tournament`).toBe(true);
     }
     for (const f of [
@@ -135,6 +135,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       "src/components/PairBuilder.tsx",
       "src/components/LeagueSettings.tsx",
       "src/components/PlayoffDecision.tsx",
+      "src/components/AbsentPair.tsx",
     ]) {
       expect(found.has(f), `${f} should be found calling a lock-refusing action`).toBe(true);
     }

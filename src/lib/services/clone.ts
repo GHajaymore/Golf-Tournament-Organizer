@@ -132,6 +132,8 @@ export const CLONED_EVENT_FIELDS = [
   "leagueMatchBonus",
   "leaguePairs",
   "leaguePlayoffClubs",
+  // What happens to a pair that does not turn up. Any week it names is the old season's, whose id no new week has.
+  "leagueAbsentPair",
   /**
    * Travels with the course, which IS copied.
    *

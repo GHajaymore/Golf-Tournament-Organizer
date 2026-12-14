@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { sitsOutWords } from "@/lib/domain/league-draw";
 
 /**
  * DRAW THIS WEEK: which clubs meet, and pair against pair.
@@ -49,10 +50,13 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
       setAsked(null);
       setAgreed({ replace: false, shortSeason: false });
       const parts = [`${res.matches} ${res.matches === 1 ? "four-ball" : "four-balls"} drawn.`];
-      if (res.byeClub) parts.push(`${res.byeClub} sits out this week.`);
-      if (res.unmatched > 0) {
+      if (res.byeClub) parts.push(`${sitsOutWords(res.byeClub)}.`);
+      // Where the league says how many pairs a club puts up, a pair with nobody to play wins its match and is named.
+      if (res.short) parts.push(...res.short.said);
+      const idle = res.unmatched - (res.short?.wins ?? 0);
+      if (idle > 0) {
         parts.push(
-          `${res.unmatched} ${res.unmatched === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
+          `${idle} ${idle === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
         );
       }
       setNote(parts.join(" "));

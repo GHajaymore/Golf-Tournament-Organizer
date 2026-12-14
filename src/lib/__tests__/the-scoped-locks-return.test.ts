@@ -223,6 +223,7 @@ describe("drawing a league week is refused only once completed (B115)", () => {
   it.each([
     ["nominatePair", "nominate a pair"],
     ["withdrawPair", "withdraw a pair"],
+    ["markAbsentPair", "record a pair that did not turn up"],
     ["setLeagueSettings", "change the league's settings"],
     ["setPlayoffHoleWinner", "record a play-off result"],
   ])("%s asks refuseIfCompleted(eventId, \"sides\", \"%s\"), returns it, and before any read or write", (name, what) => {

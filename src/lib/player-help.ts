@@ -438,6 +438,21 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    // A PAIR THAT IS NOT THERE (rulings 7 and 10 of 14 Dec 2026): Rule 5.3a for the pair, Rule 23.4 for one partner.
+    id: "pair-missing",
+    question: "League of clubs: what if a pair is missing?",
+    href: "/me/board",
+    steps: [
+      "The other pair did not turn up? Tell whoever runs the night.",
+      "They record it. Your pair wins the match.",
+      "Your league may say it is halved, or played later.",
+      "Neither pair came? It is not played, and gives no points.",
+      "The other club put up fewer pairs? Yours may win unopposed.",
+      "Only your partner is missing? You can play alone.",
+      "Your partner may join you before any hole starts.",
+    ],
+  },
+  {
     id: "weeks",
     question: "How do I say which league weeks I'm playing?",
     href: "/me/calendar",
@@ -608,7 +623,7 @@ export function helpLineLabels(line: string): string[] {
  * page is four short lists and not one of twenty-seven. `player-help.test.ts` holds every topic to exactly one group.
  */
 export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[] }[] = [
-  { title: "Before play", ids: ["enter", "tee-time", "tees", "weeks", "season", "casual", "withdraw", "joined-late", "player-link"] },
+  { title: "Before play", ids: ["enter", "tee-time", "tees", "weeks", "pair-missing", "season", "casual", "withdraw", "joined-late", "player-link"] },
   {
     title: "On the course",
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],

@@ -3,7 +3,8 @@ import "server-only";
 import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
-import { boardKindForRound, hasKnockoutStage, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
+import { matchIsDone } from "../domain/absent-pair";
+import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   playersInMatch,
@@ -1420,7 +1421,7 @@ export async function loadEventStateUncached(
      */
     db.team.findMany({
       where: { eventId },
-      select: { id: true, stageId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
+      select: { id: true, stageId: true, clubGroupId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
     }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
@@ -1731,7 +1732,7 @@ export async function loadEventStateUncached(
       closed: s.closedAt != null || event.status === "completed",
       ...(roundIsStroke(s.type, s.format)
         ? { cardsIn: cardsIn({ ...progress, unit: "cards" }, isMatch(event.shape)), owed: progress.total }
-        : { cardsIn: own.filter((m) => storedMatchIsOver(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
+        : { cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length, owed: isKnockoutRound(s.type) ? 0 : own.length }),
       cutWaits: cutWaitsInto(playRounds[index + 1]),
     });
   };
@@ -2048,16 +2049,32 @@ export async function loadEventStateUncached(
      * play every round read 0 of 0 and never reached Final. And a side nobody
      * is left on owes the round nothing, as a withdrawn player's card does not;
      * nor does a side with nobody on it and no card.
+     *
+     * AND WHERE THE SIDES MEET IN MATCHES, A SIDE IS IN WHEN ITS MATCH IS OVER
+     * (H8, F2). A four-ball won 5&4 stops at the 14th and its card never fills,
+     * so a finished league week read "8 of 12 in" for ever; one kept by tapping
+     * holds no card at all and read none. A match conceded, or one a pair did
+     * not turn up for, is over too (`matchIsDone`). A league pair with no match
+     * in a week already drawn has nothing to hand in: its win, if it has one,
+     * is its opponents' not being there.
      */
     if (needsTeams(s.format)) {
+      const drawn = isHeadToHead(s.type) ? matches.filter((m) => m.stageId === s.id && m.teamAId !== "" && m.teamBId !== "") : [];
       const counts = sidesOfRound(teamSides, s.id)
         .map((t) => {
           const card = cardOfSide(s, t);
-          return { ...card, owes: t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status)) };
+          const own = drawn.filter((m) => m.teamAId === t.id || m.teamBId === t.id);
+          const unopposed = drawn.length > 0 && own.length === 0 && t.clubGroupId !== null && card.begun === 0;
+          const inField = t.members.length === 0 ? card.begun > 0 : t.members.some((m) => !hasLeftTheField(m.player.status));
+          return {
+            begun: card.begun > 0 || own.some((m) => matchIsDone(m, m.startHole) || matchSettled(m)),
+            cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),
+            owes: inField && !unopposed,
+          };
         })
         .filter((side) => side.owes);
       return {
-        started: counts.filter((side) => side.begun > 0).length,
+        started: counts.filter((side) => side.begun).length,
         certified: counts.filter((side) => side.cardIn).length,
         approved: 0,
         disputed: 0,

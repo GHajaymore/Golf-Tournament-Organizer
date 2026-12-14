@@ -48,6 +48,8 @@ const SCORE_ACTIONS = [
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
+  // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.
+  "league.absent", "league.absent.undo",
   // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
   "honours.confirm-again",
   // Who keeps a group's card, moved by a take-over or a hand-over (2026-11-04).
@@ -75,7 +77,7 @@ const ROUND_ACTIONS = [
   "tee-sheet.changed",
 ];
 const SETTINGS_ACTIONS = [
-  "rotate-share-token", "rotate-registration-token", "league-settings", "round-codes-on",
+  "rotate-share-token", "rotate-registration-token", "league-settings", "league-absent-pair", "round-codes-on",
   // The copy's first line: who made it from which tournament, games and all (2026-10-24).
   "copy-tournament",
   // Who may read the final report, who sees its amounts, and a player's name
