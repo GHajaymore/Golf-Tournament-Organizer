@@ -26,6 +26,12 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
 
 const PHONES = [320, 375, 393] as const;
 const DESKTOPS = [1139, 1280] as const;
+/**
+ * HOW MUCH OF THE PAGE A PHONE REALLY SHOWS: its browser's bars take the rest. At 800px tall the open page's email
+ * box was inside the "screen" with the fault put back whole (breaks/1784-2, B2 and B4 not caught).
+ */
+const SEEN: Record<number, number> = { 320: 454, 375: 553, 393: 659 };
+const tall = (width: number) => SEEN[width] ?? 800;
 
 async function insideTheScreen(page: Page, selector: string, what: string, top = 0) {
   await expect
@@ -107,7 +113,7 @@ test.describe("F-WALK-3: Sign in on the landing page lands on the form", () => {
       const phone = (PHONES as readonly number[]).includes(width);
       test.skip(testInfo.project.name === "small-phone" && width !== 320, "one phone project per width set");
       test.skip(phone ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone widths on the phone projects, desktop widths on desktop");
-      await page.setViewportSize({ width, height: 800 });
+      await page.setViewportSize({ width, height: tall(width) });
       const res = await page.goto("/");
       expect(res?.status(), "/ did not render").toBeLessThan(400);
       await landingSettled(page);
@@ -136,7 +142,7 @@ test.describe("F-WALK-3: a fresh load of the sign-in address lands on the form",
       test(`${path} at ${width}px wide`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name === "small-phone", "393 and 1280 only");
         test.skip(width === 393 ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone width on the phone project, desktop width on desktop");
-        await page.setViewportSize({ width, height: 800 });
+        await page.setViewportSize({ width, height: tall(width) });
         const res = await page.goto(path);
         expect(res?.status(), `${path} did not render`).toBeLessThan(400);
         await landingSettled(page);
