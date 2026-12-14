@@ -1,0 +1,1543 @@
+[
+ {
+  "what": "F1 a downloaded CSV loses its byte-order mark, so Excel garbles the accents again",
+  "file": "src/lib/domain/csv-export.ts",
+  "from": "return `${BYTE_ORDER_MARK}${toCsv(rows)}${endWithNewline ? \"\\r\\n\" : \"\"}`;",
+  "to": "return `${toCsv(rows)}${endWithNewline ? \"\\r\\n\" : \"\"}`;",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F2 a conceded Nassau leg reads 'in play' again",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "`${nameOf(res.winner as \"A\" | \"B\")} won it, conceded`",
+  "to": "\"in play\"",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F2 the Nassau balance names the wrong side as up",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "return balance === 0 ? \"\" : `${balance > 0 ? aName : bName} up ${Math.abs(balance)}`;",
+  "to": "return balance === 0 ? \"\" : `${balance < 0 ? aName : bName} up ${Math.abs(balance)}`;",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F2 the Nassau file goes back to the bare margin text, 'in play' for a given leg",
+  "file": "src/app/(app)/reports/page.tsx",
+  "from": "const words = legWords(s, r.aName, r.bName, r.completed);",
+  "to": "const words = (legWords(s, r.aName, r.bName, r.completed), s.result?.resultText || \"in play\");",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F3 the drafted match-play line quotes this stage's points, not the total the board ranks on",
+  "file": "src/lib/domain/standings-facts.ts",
+  "from": "${pts(st.totalPoints)} pts from",
+  "to": "${pts(st.points)} pts from",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F4 the league picture crowns the first row of a shared first place",
+  "file": "src/lib/domain/report-graphics.ts",
+  "from": "const { leaders, who } = leadersByPlace(input.rows.filter((r) => r.place));",
+  "to": "const { leaders, who } = leadersByPlace(input.rows.filter((r) => r.place).slice(0, 1));",
+  "unit": [
+   "src/lib/__tests__/a-picture-names-every-leader-and-every-tied-hole.test.ts"
+  ]
+ },
+ {
+  "what": "F5 the hole strip names only the first of the holes that tie for hardest",
+  "file": "src/lib/domain/report-graphics.ts",
+  "from": "const hardest = scored.filter((c) => tenths(c) === most);",
+  "to": "const hardest = scored.filter((c) => tenths(c) === most).slice(0, 1);",
+  "unit": [
+   "src/lib/__tests__/a-picture-names-every-leader-and-every-tied-hole.test.ts"
+  ]
+ },
+ {
+  "what": "share card: a match record is printed won-halved-lost again, against the board's columns",
+  "file": "src/lib/format.ts",
+  "from": "return `${s.wins}-${s.losses}-${s.ties}`;",
+  "to": "return `${s.wins}-${s.ties}-${s.losses}`;",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "share card: the legend that says how to read a record is dropped",
+  "file": "src/lib/domain/results-card.ts",
+  "from": "? RECORD_LEGEND : \"\"",
+  "to": "? \"\" : \"\"",
+  "unit": [
+   "src/lib/__tests__/a-picture-names-every-leader-and-every-tied-hole.test.ts"
+  ]
+ },
+ {
+  "what": "cup file: an open cup reads as a bare score line again, with no 'so far'",
+  "file": "src/lib/domain/cup.ts",
+  "from": "return r.outcome === \"won\" || r.outcome === \"halved\" ? r.scoreLine : cupResultNote(r);",
+  "to": "return r.scoreLine;",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "S5 the sides table's cells go back to the old order: the lost column shows halves",
+  "file": "src/components/TeamMatchLeaderboard.tsx",
+  "from": "<td>{r.losses}</td>",
+  "to": "<td>{r.halved}</td>",
+  "unit": [
+   "src/lib/__tests__/the-match-tables-read-won-lost-halved.test.tsx"
+  ]
+ },
+ {
+  "what": "S5 the singles table's lost cell shows halves",
+  "file": "src/components/LeaderboardTable.tsx",
+  "from": "<td style={{ textAlign: \"center\", ...num }}>{r.losses}</td>",
+  "to": "<td style={{ textAlign: \"center\", ...num }}>{r.ties}</td>",
+  "unit": [
+   "src/lib/__tests__/the-match-tables-read-won-lost-halved.test.tsx"
+  ]
+ },
+ {
+  "what": "M2 Today's line for a player's side goes back to won, halved, lost",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "`Won ${myMatchSide.wins}, lost ${myMatchSide.losses}, halved ${myMatchSide.halved}.`",
+  "to": "`Won ${myMatchSide.wins}, halved ${myMatchSide.halved}, lost ${myMatchSide.losses}.`",
+  "spec": "e2e/status-four-ball-match-board.spec.ts"
+ },
+ {
+  "what": "S1 a completed tournament's unfinished Nassau leg reads 'in play' again",
+  "file": "src/app/(app)/reports/page.tsx",
+  "from": "return legIsOpen(s) && !r.completed ? `in play: ${words}` : words;",
+  "to": "return legIsOpen(s) ? `in play: ${words}` : words;",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "F1 a pair with a tapped, conceded or Final result is taken down again, and the result with it",
+  "file": "src/app/actions/league.ts",
+  "from": "  if (drawn.some(matchResultStored)) {",
+  "to": "  if (drawn.some((m) => matchResultStored(m) && m.id === \"\")) {",
+  "also": [
+   {
+    "from": "where: { id: m.id, eventId, holes: m.holes, forfeitedBy: \"\", absentSide: \"\" }",
+    "to": "where: { id: m.id, eventId }"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F1 the unplayed match is left behind when its pair goes",
+  "file": "src/app/actions/league.ts",
+  "from": "      for (const m of drawn) {\n        const gone",
+  "to": "      for (const m of drawn.slice(drawn.length)) {\n        const gone",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F1 a match scored while its pair is being taken down is deleted",
+  "file": "src/app/actions/league.ts",
+  "from": "where: { id: m.id, eventId, holes: m.holes, forfeitedBy: \"\", absentSide: \"\" }",
+  "to": "where: { id: m.id, eventId }",
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F2 a round of matches is counted in full cards again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "          cardIn: card.cardIn || (own.length > 0 && own.every((m) => matchIsDone(m, m.startHole))),",
+  "to": "          cardIn: card.cardIn,",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F2 a week kept by tapping is not played on its own sheet, for want of a card",
+  "file": "src/lib/services/week-view.ts",
+  "from": "      return teamCards.some((c) => c.stageId === s.id) || state.matches.some((m) => m.stageId === s.id && matchSettled(m));",
+  "to": "      return teamCards.some((c) => c.stageId === s.id);",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F3 the report of a finished league names its players again",
+  "file": "src/lib/services/event-report.ts",
+  "from": "  const clubs = casual || knockout ? null : await clubsResult(eventId, over, confirmed);",
+  "to": "  const clubs = casual || knockout || over ? null : await clubsResult(eventId, over, confirmed);",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F4 head-to-head reads the last meeting between two clubs, not every one",
+  "file": "src/lib/domain/league-order.ts",
+  "from": "own?.set(y, (everyMeeting ? (own.get(y) ?? 0) : 0) + n);",
+  "to": "own?.set(y, (everyMeeting ? 0 : 0) + n);",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F4 a season already completed is reordered by the new reading",
+  "file": "src/lib/services/league.ts",
+  "from": "  const everyMeeting = !completedBefore(event ?? { status: \"\", completedAt: null }, LEAGUE_EVERY_MEETING_FROM);",
+  "to": "  const everyMeeting = event === null || !completedBefore({ status: \"\", completedAt: null }, LEAGUE_EVERY_MEETING_FROM);",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F5 the week's sheet places match-night sides on their net strokes",
+  "file": "src/lib/services/week-view.ts",
+  "from": "boardKindForRound(stage.format, stage.type) === \"team-match\"",
+  "to": "boardKindForRound(stage.format, stage.type) === \"manual\"",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "F6 a conceded four-ball reads a dash in the Match column",
+  "file": "src/components/LeagueMeetings.tsx",
+  "from": "  return forfeitThatCounts(p, system) ? \"Conceded\" : null;",
+  "to": "  return forfeitThatCounts(p, system) ? \"—\" : null;",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "10(a) a pair wins for want of opponents though the league never said how many a club puts up",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "  if (perClub <= 0 || own.length === 0 || other.length === 0) return [];\n  return own.filter((id) => !drawn.has(id)).slice(0, Math.max(0, Math.min(perClub, own.length) - other.length));",
+  "to": "  if (own.length === 0 || other.length === 0) return [];\n  return own.filter((id) => !drawn.has(id)).slice(0, Math.max(0, Math.min(perClub || own.length, own.length) - other.length));",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "10(a) a pair put up beyond the league's number wins too",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": ".slice(0, Math.max(0, Math.min(perClub, own.length) - other.length));",
+  "to": ".slice(0, Math.max(0, own.length - other.length));",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "10(a) a club that put up nobody at all loses the whole meeting",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "  if (perClub <= 0 || own.length === 0 || other.length === 0) return [];",
+  "to": "  if (perClub <= 0 || own.length === 0) return [];",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "10(a) the win is in the table before anybody has scored",
+  "file": "src/lib/services/league-unopposed.ts",
+  "from": "  return { pairs, counts: begun };",
+  "to": "  return { pairs, counts: begun || pairs.length > 0 };",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10(b) the resting club is not named once the week is drawn",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "  if (week < 0 || clubIds.length % 2 === 0) return null;",
+  "to": "  if (week < 0 || clubIds.length % 2 === 0 || playing.size > 0) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "7 a forfeit in a nine-hole week pays eighteen holes",
+  "file": "src/lib/domain/league-meeting.ts",
+  "from": "  const holes = Array.from({ length: weekHoles }, (_, i): HoleResult => p.holes[i] ?? null);",
+  "to": "  const holes = Array.from({ length: Math.max(weekHoles, 18) }, (_, i): HoleResult => p.holes[i] ?? null);",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "7 the pair that DID turn up loses the match",
+  "file": "src/app/actions/league.ts",
+  "from": "          ...absenceWritten(absent, answer, holes),",
+  "to": "          ...absenceWritten(absent === BOTH_ABSENT ? absent : absent === match.teamAId ? match.teamBId : match.teamAId, answer, holes),",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "7 neither pair came, and the round still waits for the match",
+  "file": "src/lib/domain/absent-pair.ts",
+  "from": "  return storedMatchIsOver(m, startHole) || bothPairsAbsent(m);",
+  "to": "  return storedMatchIsOver(m, startHole) || (bothPairsAbsent(m) && startHole < 1);",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "7 a match with a score on a card is given away to an absence",
+  "file": "src/app/actions/league.ts",
+  "from": "  if (absent !== \"\" && cards.some((c) => hasAStroke(c.strokes))) {",
+  "to": "  if (absent !== \"\" && cards.length < 0) {",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "7 a score saved on a phone in the same moment is written over by the absence",
+  "file": "src/app/actions/league.ts",
+  "from": "      where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide },",
+  "to": "      where: { id: matchId, eventId },",
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "7 a setting changed in mid-season judges the weeks already over",
+  "file": "src/lib/domain/absent-pair.ts",
+  "from": "  return Object.hasOwn(kept, stageId) ? kept[stageId] : now;",
+  "to": "  return Object.hasOwn(kept, stageId) && stageId === \"\" ? kept[stageId] : now;",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts",
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "7 a pair named in place of one taken out never gets the match that is waiting",
+  "file": "src/app/actions/league.ts",
+  "from": "      if (takesAMatch) await seatLatePair(",
+  "to": "      if (takesAMatch && season.length < 0) await seatLatePair(",
+  "unit": [
+   "src/lib/__tests__/a-league-season-worked-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M2 a pair that won unopposed is taken out, and its win with it",
+  "file": "src/app/actions/league.ts",
+  "from": "      if (drawn.length === 0 && (await wonUnopposed(tx, eventId, pair))) {",
+  "to": "      if (drawn.length < 0 && (await wonUnopposed(tx, eventId, pair))) {",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "M2 a pair with nobody to play cannot be taken out before the week's first score either",
+  "file": "src/app/actions/league.ts",
+  "from": "  return week.counts && week.pairs.some((u) => u.teamId === pair.id);",
+  "to": "  return week.pairs.some((u) => u.teamId === pair.id);",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "M3 neither pair came, and the player's own round never ends",
+  "file": "src/lib/services/tournament.ts",
+  "from": "            done: own.length > 0 && own.every((m) => matchIsDone(m, m.startHole)),",
+  "to": "            done: own.length > 0 && own.every((m) => storedMatchIsOver(m, m.startHole)),",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "M3 neither pair came, and the week's money waits for the match",
+  "file": "src/lib/services/expenses.ts",
+  "from": "    if (bothPairsAbsent(m)) return true;",
+  "to": "    if (bothPairsAbsent(m)) return false;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "M3 neither pair came, and their four players still owe the pot a card",
+  "file": "src/lib/services/round-field.ts",
+  "from": "over: over(m.holes, m.startHole) || bothPairsAbsent(m), players:",
+  "to": "over: over(m.holes, m.startHole) || (bothPairsAbsent(m) && m.startHole < 1), players:",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "M3 neither pair came, and Score entry waits for the match",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "finished: own.filter((m) => matchIsDone(m, m.startHole)).length",
+  "to": "finished: own.filter((m) => matchIsDone(m, m.startHole) && m.absentSide === \"\").length",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "S1 the week's sheet counts a side by its finished matches, not by what is still owed",
+  "file": "src/lib/services/week-view.ts",
+  "from": "in: sideIn.get(r.teamId) ?? null };",
+  "to": "in: played > 0 };",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "S2 a stroke saved while the pair is being taken out is deleted with it",
+  "file": "src/app/actions/league.ts",
+  "from": "      if (ownCard || theirCards.some((c) => hasAStroke(c.strokes))) throw new ScoredMeanwhile();",
+  "to": "      if (ownCard && theirCards.length < 0) throw new ScoredMeanwhile();",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "S3 an unopposed win is paid over eighteen holes in a nine-hole week",
+  "file": "src/lib/services/league-unopposed.ts",
+  "from": "unopposedPoints(holesPlayed(stage.holes), scoring.system",
+  "to": "unopposedPoints(Math.max(18, holesPlayed(stage.holes)), scoring.system",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "leaving the club's staff ends no event seat",
+  "file": "src/lib/services/access.ts",
+  "from": "  if (seats.length === 0) return { handedOver: [] };",
+  "to": "  if (seats.length >= 0) return { handedOver: [] };",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "an event left with no organizer is given nobody",
+  "file": "src/lib/services/access.ts",
+  "from": "  if (heir && takes.size > 0) {",
+  "to": "  if (heir && takes.size > 99) {",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a person made a Member keeps the events they were put on one by one",
+  "file": "src/app/actions/organization.ts",
+  "from": "      runsTheClub(fresh.role) && !runsTheClub(next)",
+  "to": "      runsTheClub(fresh.role) && !runsTheClub(next) && !next",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "somebody leaves as the only organizer without choosing who takes the events",
+  "file": "src/app/actions/organization.ts",
+  "from": "      if (!chosen) {\n        return { ok: false as const,",
+  "to": "      if (!chosen && takers.length > 99) {\n        return { ok: false as const,",
+  "also": [
+   {
+    "from": "      heir = { email: chosen.email, name: chosen.name };",
+    "to": "      heir = chosen ? { email: chosen.email, name: chosen.name } : { email: session.email, name: session.name };"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the question before a removal does not name the events with no other organizer",
+  "file": "src/lib/domain/staff-leaving.ts",
+  "from": "  const n = seats.alone.length;",
+  "to": "  const n = seats.alone.length * 0;",
+  "unit": [
+   "src/lib/domain/__tests__/staff-leaving.test.ts"
+  ]
+ },
+ {
+  "what": "the team cup is not on the list of screens that are the standings",
+  "file": "src/lib/tournament-settings.ts",
+  "from": "new Set([\"leaderboard\", \"bracket\", \"week\", \"cup\"])",
+  "to": "new Set([\"leaderboard\", \"bracket\", \"week\"])",
+  "unit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.test.ts"
+  ]
+ },
+ {
+  "what": "the menu asks about the board and the bracket only",
+  "file": "src/lib/nav.ts",
+  "from": "    if (STANDINGS_SCREENS.has(key)) return",
+  "to": "    if (STANDINGS_SCREENS.has(key) && key !== \"cup\" && key !== \"week\") return",
+  "unit": [
+   "src/lib/__tests__/nav-lifecycle.test.ts"
+  ]
+ },
+ {
+  "what": "the door of a console screen does not ask about the standings",
+  "file": "src/lib/page-helpers.ts",
+  "from": "  await refuseStandingsKeptFromPlayers(session, key);",
+  "to": "  if (!key) await refuseStandingsKeptFromPlayers(session, key);",
+  "spec": "e2e/a-private-board-is-private.spec.ts"
+ },
+ {
+  "what": "a player's own standing carries his place while the board is kept from him",
+  "file": "src/lib/services/me.ts",
+  "from": "  const position = held ? \"\" : positionLabel(rows, playerId);",
+  "to": "  const position = held && !playerId ? \"\" : positionLabel(rows, playerId);",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "and his place in the flight",
+  "file": "src/lib/services/me.ts",
+  "from": "flightPlace: playerId && !held ? ",
+  "to": "flightPlace: playerId ? ",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the voice answer says the place while the standings are held",
+  "file": "src/lib/domain/voice-query.ts",
+  "from": "      if (ctx.standingsHeld) return STANDINGS_HELD;",
+  "to": "      if (ctx.standingsHeld && !ctx.position) return STANDINGS_HELD;",
+  "unit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.test.ts"
+  ]
+ },
+ {
+  "what": "the cup's card on Today prints the score while the standings are held",
+  "file": "src/components/MyCup.tsx",
+  "from": "      {held ? (",
+  "to": "      {held && mine.length === 0 ? (",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ]
+ },
+ {
+  "what": "the final report is handed to a player before the standings are published",
+  "file": "src/lib/services/event-report.ts",
+  "from": "  if (audience.kind === \"player\" && !(await boardOpenToPlayers(eventId))) return null;",
+  "to": "  if (audience.kind === \"player\" && !eventId && !(await boardOpenToPlayers(eventId))) return null;",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "low gross and low net do not wait for the standings",
+  "file": "src/lib/services/expenses.ts",
+  "from": "        if (lens?.held && ranksTheBoard(game)) {",
+  "to": "        if (lens?.held && !game.id && ranksTheBoard(game)) {",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player is shown everybody's balance",
+  "file": "src/lib/services/expenses.ts",
+  "from": "  const his = (...ids: string[]) => !lens || (!!me && ids.includes(me.id));",
+  "to": "  const his = (...ids: string[]) => !lens || !!me || ids.length === 0;",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "another group's game is shown to everybody",
+  "file": "src/lib/domain/pot-audience.ts",
+  "from": "  if (group) return group.playerIds.some((id) => me.has(id));",
+  "to": "  if (group) return group.playerIds.length > 0;",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a group's skins card names who else is up while the standings are held",
+  "file": "src/lib/domain/skins-pot.ts",
+  "from": "  const shares = (view.result?.shares ?? []).filter((s) => mine.has(s.playerId));",
+  "to": "  const shares = (view.result?.shares ?? []).filter((s) => mine.size >= 0 && s.playerId);",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ]
+ },
+ {
+  "what": "a round code keeps a card for somebody who has left the field",
+  "file": "src/lib/play-auth.ts",
+  "from": "  if (player.status !== \"confirmed\") return",
+  "to": "  if (player.status === \"pending\") return",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a cost is taken from somebody who is not in the event",
+  "file": "src/lib/domain/expense-entry.ts",
+  "from": "  return input.isStaff || (input.inField && input.entry === \"anyone\");",
+  "to": "  return input.isStaff || input.entry === \"anyone\";",
+  "unit": [
+   "src/lib/__tests__/who-adds-a-shared-cost.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a contest is joined by whichever entry is first at the address",
+  "file": "src/app/actions/contests.ts",
+  "from": "  const mine = [...(await myPlayerIds(session.eventId, session.email))];",
+  "to": "  const mine = [...(await myPlayerIds(session.eventId, session.email)), ...(await prisma.player.findMany({ where: { eventId: session.eventId, email: { equals: session.email, mode: \"insensitive\" } }, select: { id: true } })).map((p) => p.id)];",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "somebody who has left the field is not told why he cannot post",
+  "file": "src/lib/domain/messaging.ts",
+  "from": "  if (ctx.leftPlayerId && ctx.role === \"player\" &&",
+  "to": "  if (ctx.leftPlayerId && ctx.role !== \"player\" &&",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a contest's winner who asked not to be named is named on the public board",
+  "file": "src/components/PublicContests.tsx",
+  "from": "await publicCopy(eventId, await contestBoard(eventId, stageId))",
+  "to": "(await Promise.all([contestBoard(eventId, stageId), publicCopy(eventId, null)]))[0]",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the event's public page sums up a report kept for its players",
+  "file": "src/app/live/[token]/event/page.tsx",
+  "from": "  const report = reportReady && reportPublic ? ",
+  "to": "  const report = reportReady || reportPublic ? ",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ]
+ },
+ {
+  "what": "the public board links a report kept for its players",
+  "file": "src/components/PublicBoard.tsx",
+  "from": "    reportOpenToPublic(event.leaderboardVisibility === \"public\", event.reportVisibility) &&",
+  "to": "    (reportOpenToPublic(event.leaderboardVisibility === \"public\", event.reportVisibility) || !!event.id) &&",
+  "unit": [
+   "src/lib/__tests__/a-player-keeps-his-own-figures.test.tsx"
+  ]
+ },
+ {
+  "what": "a result is disputed by somebody who has left the field",
+  "file": "src/lib/services/match-access.ts",
+  "from": "  return isInMatch(match, await myPlayerIds(eventId, email));",
+  "to": "  const { prisma } = await import(\"../db\");\n  const { byAddress } = await import(\"../domain/my-entry\");\n  const own = await prisma.player.findMany({ where: { eventId, ...byAddress(email) }, select: { id: true } });\n  return isInMatch(match, [...(await myPlayerIds(eventId, email)), ...own.map((p) => p.id)]);",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a cost is changed by somebody who is not in the event",
+  "file": "src/app/actions/expenses.ts",
+  "from": "  if (changing) return { ok: false, error: changing };",
+  "to": "  if (changing && !session.email) return { ok: false, error: changing };",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a cost is taken away by somebody who is not in the event",
+  "file": "src/app/actions/expenses.ts",
+  "from": "  if (removing) return { ok: false, error: removing };",
+  "to": "  if (removing && !session.email) return { ok: false, error: removing };",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a payment is undone by somebody who is not in the event",
+  "file": "src/app/actions/expenses.ts",
+  "from": "  if (undoing) return { ok: false, error: undoing };",
+  "to": "  if (undoing && !session.email) return { ok: false, error: undoing };",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "an Edit is offered that the press would refuse",
+  "file": "src/lib/services/expenses.ts",
+  "from": "      canEdit: inIt && canChangeExpense(",
+  "to": "      canEdit: canChangeExpense(",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "an Undo is offered that the press would refuse",
+  "file": "src/lib/services/expenses.ts",
+  "from": "      canRemove: inIt && canUndoSettlement(",
+  "to": "      canRemove: canUndoSettlement(",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a payment says what was owed while the pots wait for the standings",
+  "file": "src/lib/services/expenses.ts",
+  "from": "      owedCents: lens?.held ? null : s.owedCents,",
+  "to": "      owedCents: s.owedCents,",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a payment says whether it cleared the debt while the pots wait for the standings",
+  "file": "src/lib/services/expenses.ts",
+  "from": "      clearedItsDebt: lens?.held || s.owedCents == null ? null",
+  "to": "      clearedItsDebt: s.owedCents == null ? null",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the press that removes somebody from the club ends no event seat",
+  "file": "src/app/actions/organization.ts",
+  "from": "    const ended = await endSeatsWith(tx, org.organizationId, member.user.email, actor, \"was removed from the club\");",
+  "to": "    const ended = member.id ? NOTHING_ENDED : await endSeatsWith(tx, org.organizationId, member.user.email, actor, \"was removed from the club\");",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "somebody added again as a Member keeps the events they ran",
+  "file": "src/app/actions/organization.ts",
+  "from": "      runsTheClub(existingMembership?.role) && !runsTheClub(role)",
+  "to": "      runsTheClub(existingMembership?.role) && !runsTheClub(role) && !cleanEmail",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player is given the players' report while the standings are held",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "  return (await boardOpenToPlayers(eventId)) ? ",
+  "to": "  return (await boardOpenToPlayers(eventId)) || !!email ? ",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "answering a request to join lowers the role somebody already holds",
+  "file": "src/app/actions/join.ts",
+  "from": "      update: {},",
+  "to": "      update: { role: granted },",
+  "audit": [
+   "src/lib/__tests__/asking-to-be-let-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "answering a request to join no longer raises a Member to Admin",
+  "file": "src/app/actions/join.ts",
+  "from": "admin: [\"member\", \"guest\"]",
+  "to": "admin: [\"guest\"]",
+  "audit": [
+   "src/lib/__tests__/asking-to-be-let-in.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Today tells somebody watching that a board kept from players is open to read",
+  "file": "src/app/(player)/me/page.tsx",
+  "from": "${boardShown ? \" — the board is open to read\" : \"\"}",
+  "to": "${boardShown || !me.playerId ? \" — the board is open to read\" : \"\"}",
+  "spec": "e2e/a-private-board-is-private.spec.ts"
+ },
+ {
+  "what": "QA1 the table cut breaks a tie on the nine-hole figure as it is stored",
+  "file": "src/lib/services/regroup.ts",
+  "from": "handicap: eighteenHoleFigure(p), seed: p.seed, groupId: p.groupId",
+  "to": "handicap: eighteenHoleFigure(p) * 0 + p.handicap, seed: p.seed, groupId: p.groupId",
+  "unit": [
+   "src/lib/__tests__/the-next-round-is-drawn-for-who-plays-it.test.ts"
+  ]
+ },
+ {
+  "what": "QA2 a match elsewhere is priced on the nine-hole figure as it is stored",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "eighteenHoleFigure(player) : null",
+  "to": "eighteenHoleFigure({ ...player, handicapType: \"18\" }) : null",
+  "unit": [
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts"
+  ]
+ },
+ {
+  "what": "QA3 the kind alone loses the association's source",
+  "file": "src/app/actions/player-index.ts",
+  "from": "index === f.from && f.stored.handicapSource === \"ghin\" ? \"ghin\" : \"manual\"",
+  "to": "index === f.from && f.stored.handicapSource === \"none\" ? \"ghin\" : \"manual\"",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA4 a stored 14.25 cannot have its kind put right",
+  "file": "src/app/actions/player-index.ts",
+  "from": "index === f.from ? null : indexDecimalRefusal(index)",
+  "to": "indexDecimalRefusal(index)",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA5 the count of replaced nine-hole indexes takes in the ones the file said",
+  "file": "src/app/actions/roster.ts",
+  "from": "if (said === null && held?.handicapSource !== \"none\"",
+  "to": "if (held?.handicapSource !== \"none\"",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA6 a second line for one person is compared with the figure before the file",
+  "file": "src/app/actions/roster.ts",
+  "from": "heldById.set(existingId, heldIndex(now));",
+  "to": "heldById.set(existingId, held ?? heldIndex(now));",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA7 Add an entry forgets that the member's 6.8 is nine-hole",
+  "file": "src/app/actions/tournament.ts",
+  "from": "kindOfFigure(input.handicap, saidIndex, heldByMember)",
+  "to": "kindOfFigure(input.handicap, saidIndex, heldByMember && null)",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA8 the entry file's preview drops the 9",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], \"handicapType\")) ?? \"18\";",
+  "to": "const handicapType = (saidHandicapType(cell(read.table, read.table.rows[p.row], \"handicapType\")) && \"18\") || \"18\";",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA9 a club that takes the association's index only lets an entry switch 18 to 9",
+  "file": "src/lib/services/roster.ts",
+  "from": "handicap: askedInEighteens(input, existing)",
+  "to": "handicap: input.handicap",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA10 the field made eighteen-hole can be doubled a second time",
+  "file": "src/lib/domain/stored-index.ts",
+  "from": "handicap: eighteenHoleFigure(p), handicapType: \"18\"",
+  "to": "handicap: eighteenHoleFigure(p), handicapType: p.handicapType ?? \"18\"",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "QA11 the flight's average is of the nine-hole figure as it is stored",
+  "file": "src/components/GroupingControls.tsx",
+  "from": "avg(flightPlayers.map((p) => eighteenHoleFigure(p)))",
+  "to": "avg(flightPlayers.map((p) => eighteenHoleFigure({ ...p, handicapType: \"18\" })))",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "QA12 knockout flights by index are cut on the nine-hole figure as it is stored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "handicapIndex: !row || row.handicapSource === \"none\" ? null : eighteenHoleFigure(row),",
+  "to": "handicapIndex: !row || row.handicapSource === \"none\" ? null : eighteenHoleFigure({ ...row, handicapType: \"18\" }),",
+  "unit": [
+   "src/lib/__tests__/a-knockout-draw-never-moves.test.ts"
+  ]
+ },
+ {
+  "what": "a league week with no course card loaded counts no holes, so a tapped match and an absent pair are paid short",
+  "file": "src/lib/services/league.ts",
+  "from": "on.pars.length || holesPlayed(stage.holes);",
+  "to": "on.pars.length;",
+  "audit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a season completed before the rule gains an unopposed win (assertion A in qa-gate-1795)",
+  "file": "src/lib/services/league-unopposed.ts",
+  "from": "if (!(event.leaguePairs > 0) || completedBefore(event, LEAGUE_UNOPPOSED_FROM)) return NOBODY;",
+  "to": "if (!(event.leaguePairs > 0)) return NOBODY;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "a match played after all still says its pair did not turn up (assertion B in qa-gate-1795)",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "{ forfeitedBy: \"\", absentSide: \"\" }",
+  "to": "{ forfeitedBy: \"\" }",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "an absent pair's opponents are paid eighteen holes in the pairs' table of a nine-hole week (assertion C in qa-gate-1795)",
+  "file": "src/lib/services/teams.ts",
+  "from": "weekHoles: holes,",
+  "to": "weekHoles: 18,",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "the team-match file prints halves under Lost (assertion D in qa-gate-1795)",
+  "file": "src/app/(app)/reports/page.tsx",
+  "from": "            String(s.losses),\n            String(s.halved),",
+  "to": "            String(s.halved),\n            String(s.losses),",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "the standings file prints halves under Lost (assertion D in qa-gate-1795)",
+  "file": "src/components/ReportsClient.tsx",
+  "from": "String(r.wins), String(r.losses), String(r.ties)",
+  "to": "String(r.wins), String(r.ties), String(r.losses)",
+  "unit": [
+   "src/lib/__tests__/what-a-file-or-a-message-says-is-what-the-board-says.test.ts"
+  ]
+ },
+ {
+  "what": "a player's copy of the final report lists everybody's balance",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "const ownOnly = audience.kind === \"player\" && !isMatch(state.event.shape);",
+  "to": "const ownOnly = false;",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "who pays whom is listed while the pots wait for the standings",
+  "file": "src/lib/services/expenses.ts",
+  "from": "transfers: payeesHeld ? [] : transfers.filter(",
+  "to": "transfers: transfers.filter(",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a payment between two other players is shown to a third (assertion E in qa-gate-1795)",
+  "file": "src/lib/services/expenses.ts",
+  "from": "settlements: settlements.filter((s) => his(s.fromPlayerId, s.toPlayerId)).map(",
+  "to": "settlements: settlements.map(",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round's money names everybody who is up while the standings are held",
+  "file": "src/lib/services/expenses.ts",
+  "from": "const his = (playerId: string) => !lens?.held || playerId === me?.id;",
+  "to": "const his = (_playerId: string) => true;",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a result is confirmed by somebody who has left the field",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const mine = await myPlayerIds(eventId, session.email);\n    const sides = [match.teamAId, match.teamBId].filter(Boolean) as string[];",
+  "to": "    const mine = new Set((await prisma.player.findMany({ where: { eventId, email: session.email }, select: { id: true } })).map((p) => p.id));\n    const sides = [match.teamAId, match.teamBId].filter(Boolean) as string[];",
+  "audit": [
+   "src/lib/__tests__/in-the-field-is-one-answer.audit.test.ts"
+  ]
+ },
+ {
+  "what": "somebody who takes their own club role away hands the events they alone run back to themselves",
+  "file": "src/app/actions/organization.ts",
+  "from": "const self = !!actor && actor.email.trim().toLowerCase() === target.trim().toLowerCase();",
+  "to": "const self = false;",
+  "audit": [
+   "src/lib/__tests__/leaving-a-club-ends-every-event-seat.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA MUST 1: a pair named once the week has a score wins a match nobody played",
+  "file": "src/app/actions/league.ts",
+  "from": "if (await wonUnopposed(tx, eventId, { id: pair.id, stageId })) throw new NobodyToPlay();",
+  "to": "if ((await wonUnopposed(tx, eventId, { id: pair.id, stageId })) && eventId === \"\") throw new NobodyToPlay();",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "QA MUST 2: a week closed with nothing played pays the pair with no opponents",
+  "file": "src/lib/services/league-unopposed.ts",
+  "from": "    matches.some(matchResultStored) ||",
+  "to": "    stage.closedAt != null || matches.some(matchResultStored) ||",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "a pair is put up in a week marked finished, and ends another pair's win without a match",
+  "file": "src/app/actions/league.ts",
+  "from": "\"no pair can be added\", \"nominate the pair\");\n      if (finished) return finished;",
+  "to": "\"no pair can be added\", \"nominate the pair\");\n      if (finished && eventId === \"\") return finished;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "a pair is taken out of a week marked finished, and its opponents win a match nobody played",
+  "file": "src/app/actions/league.ts",
+  "from": "\"no pair can be taken out\", \"withdraw the pair\");\n      if (finished) return finished;",
+  "to": "\"no pair can be taken out\", \"withdraw the pair\");\n      if (finished && eventId === \"\") return finished;",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "a pair idle in each club pays both of them",
+  "file": "src/lib/domain/league-draw.ts",
+  "from": "Math.min(perClub, own.length) - other.length",
+  "to": "perClub - other.length",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts",
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a card level after eighteen takes a concession off",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "concessionRefusal(holes, startHole) === null) return {};",
+  "to": "concessionRefusal(holes, startHole) === null && !matchIsOver(holes, startHole)) return {};",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one stroke by card takes a concession off",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "forfeitedBy: row.forfeitedBy, also })",
+  "to": "forfeitedBy: \"\", also })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one hole at the desk, or from a player's older page, takes a concession off",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: owner.forfeitedBy, also:",
+  "to": "forfeitedBy: \"\", also:",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one hole from a round code's older page takes a concession off",
+  "file": "src/app/actions/play.ts",
+  "from": "forfeitedBy: match.forfeitedBy, also: concession })",
+  "to": "forfeitedBy: \"\", also: concession })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a file of holes takes a concession off",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: now.forfeitedBy, also })",
+  "to": "forfeitedBy: \"\", also })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a venue put right takes a concession and its day off",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "forfeitedBy: match.forfeitedBy, also: await",
+  "to": "forfeitedBy: \"\", also: await",
+  "unit": [
+   "src/lib/__tests__/a-corrected-venue-takes-the-prize-back.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a concession recorded while the desk's hole was on its way is written over",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: owner.forfeitedBy, ...(startedFrom",
+  "to": "...(startedFrom",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C2 Undo concession is drawn only on a finished card",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{(resolution.complete || !!active.forfeitedBy) && (reviews",
+  "to": "{resolution.complete && (reviews",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 undone on an unfinished card, the sign-off and the day stay behind",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const stillOut = !forfeitedBy && !matchIsOver(holes, startHole);",
+  "to": "const stillOut = !forfeitedBy && !matchIsOver(holes, startHole) && startHole < 0;",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C3 a sign's strokes are ranked on the round's card, not the match's",
+  "file": "src/lib/services/print-matches.ts",
+  "from": "low, card.strokeIndex) });",
+  "to": "low, matchPlayCard(venue, null, stage, state.event).strokeIndex) });",
+  "audit": [
+   "src/lib/__tests__/print-kit-paper-equals-screen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C3 a sign's strokes are counted from the 1st",
+  "file": "src/lib/services/print-kit.ts",
+  "from": "strokesByNine(fig.shots, p.firstHole)",
+  "to": "strokesByNine(fig.shots, p.firstHole * 0 + 1)",
+  "audit": [
+   "src/lib/__tests__/print-kit-paper-equals-screen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN the cut's field is declared below the rounds that ask it (the order the two branches had)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "  const cutFields = new Map<string, ReadonlySet<string> | null>();",
+  "to": "  // (declared lower down)",
+  "also": [
+   {
+    "from": "  function cutMadeInto(s: { id: string }): boolean {",
+    "to": "  const cutFields = new Map<string, ReadonlySet<string> | null>();\n  function cutMadeInto(s: { id: string }): boolean {"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN a player's part in Round 2 asks whether the cut stands, not whether it was recorded",
+  "file": "src/lib/services/tournament.ts",
+  "from": "his: !field || field.has(playerId),",
+  "to": "his: !cutMadeInto(s) || !field || field.has(playerId),",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN Round 1 is finished with its cut still to make",
+  "file": "src/lib/services/tournament.ts",
+  "from": "cutWaits: cutWaitsInto(playRounds[index + 1]),",
+  "to": "cutWaits: cutWaitsInto(playRounds[index + 1]) && index < 0,",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN the cut reads as made while Round 1 is open again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return cutField(s.id, \"made\") !== null;",
+  "to": "return cutField(s.id, \"recorded\") !== null;",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "S1 more than half the field out on Round 2 moves nothing: one no-show holds the desk on Round 1 (C1)",
+  "file": "src/lib/domain/current-round.ts",
+  "from": "at.map((r) => r.underWay).lastIndexOf(true)",
+  "to": "at.map((r) => r.underWay && r.finished).lastIndexOf(true)",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes"
+ },
+ {
+  "what": "S2 the address opens only the round a player has reached: the no-show's press for Round 2 does nothing (C3)",
+  "file": "src/lib/domain/my-card-round.ts",
+  "from": "(i === now || today(r) || (i < now && r.ownCard && r.begun))",
+  "to": "(i === now || (i < now && r.ownCard && r.begun))",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes"
+ },
+ {
+  "what": "D1 a side game started on Money goes on the board's round, not on the player's own",
+  "file": "src/app/(player)/me/money/page.tsx",
+  "from": "const round = own ?? state?.boardStage ??",
+  "to": "const round = state?.boardStage ?? own ??",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/the-current-round-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "D1b a player's Rules are the board's round's, not his own",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "const stage = own ?? state.boardStage ??",
+  "to": "const stage = state.boardStage ?? own ??",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D2 Score entry does not name the round in its address, so a save moves the secretary to Round 2",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.dayRounds.some((s) => s.id === activeStage.id)",
+  "to": "state.dayRounds.some((s) => s.id === activeStage.id && s.id === \"zz\")",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "foursomes morning and afternoon",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D3 a four-ball partner goes on when the side's card is in, not his own",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {",
+  "to": "if (s.format === \"zz\" && !oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D3b a hole a partner picked up on is a hole still to write down",
+  "file": "src/lib/services/tournament.ts",
+  "from": "typeof strokes[h] === \"number\" || picks[h] === true)",
+  "to": "typeof strokes[h] === \"number\" || (picks[h] === true && h > 99))",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D4 a cup player's Score entry opens the morning match never finished, not the session he has begun",
+  "file": "src/lib/services/cup.ts",
+  "from": "mySessions.find((s) => s.id === state.roundOfTheDay?.id) ??",
+  "to": "mySessions.find((s) => s.id === state.roundOfTheDay?.id && s.id === \"zz\") ??",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D1 Round 1 opened again takes players off their Round 2 card",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return (cutWaitsInto(s) && cutField(s.id, \"recorded\") === null) || qualifiersWait;",
+  "to": "return cutWaitsInto(s) || qualifiersWait;",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "Q1 a final nobody finished names the best player who missed the cut as its winner (needs the head that carries the Q1 fix)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (over && !inIt.some((r) => r.ranked)) return rows;",
+  "to": "if (over && inIt.length < 0) return rows;",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 level counts go to the later round's way, so the other day's winner takes the event",
+  "file": "src/lib/domain/overall-rounds.ts",
+  "from": "if (best === null || n > counts.get(best)!) best = kind;",
+  "to": "if (best === null || n >= counts.get(best)!) best = kind;",
+  "unit": [
+   "src/lib/domain/__tests__/overall-rounds.test.ts",
+   "src/lib/__tests__/totals-over-several-rounds.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 a round rained off is counted as one of the most",
+  "file": "src/lib/domain/overall-rounds.ts",
+  "from": "const held = own.filter((s) => kept.has(s));",
+  "to": "const held = own.filter((s) => kept.has(s) || kept.size >= 0);",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 the board opens on the total while a round of its own is being played",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return state.overallRounds.alone.find((s) => s.id === round.id) ?? null;",
+  "to": "return state.overallRounds.alone.find((s) => s.id === round.id && s.id === \"\") ?? null;",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1775 a Nassau with a nine nobody gave holds the settle-up for good after the event is completed",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ended.completed) return false;",
+  "to": "if (ended.completed && !ended.roundClosed) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/a-match-ended-early-pays-its-bet.test.ts"
+  ]
+ },
+ {
+  "what": "#1775 a pot whose winner was disqualified is paid back as nobody's the moment the round is closed",
+  "file": "src/lib/domain/money-layout.ts",
+  "from": "if (!named && input.takenBack && !input.eventCompleted) return \"confirm-again\";",
+  "to": "if (!named && input.takenBack && !input.eventCompleted && !input.roundClosed) return \"confirm-again\";",
+  "unit": [
+   "src/lib/__tests__/matrix-money-finality.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-disqualified-winner-is-confirmed-again.audit.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 the Committee's own figure is worked again where the match is at another course",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "if (!row || typeof row.frozen !== \"number\" || typeof row.override === \"number\") return false;",
+  "to": "if (!row || typeof row.frozen !== \"number\") return false;",
+  "unit": [
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts",
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 a match at another course is given the strokes of the round's course (A065's index ignored)",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "return typeof row.frozenIndex === \"number\" && Number.isFinite(row.frozenIndex);",
+  "to": "return typeof row.frozenIndex === \"number\" && row.frozenIndex > 900;",
+  "unit": [
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts",
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 a side sharing one ball is given the par strokes of both partners, not their average",
+  "file": "src/lib/round-allowance.ts",
+  "from": "return partners.reduce((sum, n) => sum + n, 0) / partners.length;",
+  "to": "return partners.reduce((sum, n) => sum + n, 0);",
+  "unit": [
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1780 a cut is made while an earlier round it counts is still open",
+  "file": "src/lib/domain/cut-ready.ts",
+  "from": "return before.filter((r) => !r.closedAt && facts.played(r.id) &&",
+  "to": "return before.filter((r) => r.closedAt && facts.played(r.id) &&",
+  "unit": [
+   "src/lib/domain/__tests__/cut-field.test.ts",
+   "src/lib/__tests__/the-cut-and-who-plays-next.test.ts"
+  ]
+ },
+ {
+  "what": "#1780 after the cut is made a qualifier withdraws, and the board lights the next player as through",
+  "file": "src/lib/services/tournament.ts",
+  "from": "} else if (whoTheCutSent) {",
+  "to": "} else if (whoTheCutSent && whoTheCutSent.size < 0) {",
+  "unit": [
+   "src/lib/__tests__/the-cut-and-who-plays-next.test.ts"
+  ]
+ },
+ {
+  "what": "a figure corrected on Entries keeps the kind held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "kindOfFigure(patch.handicap, saidKind(patch.handicapType), player)",
+  "to": "kindOfFigure(player.handicap, saidKind(patch.handicapType), player)",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "an entry file forgets that the member's 6.8 is nine-hole",
+  "file": "src/app/actions/tournament.ts",
+  "from": "memberId ? nineHoleMembers.get(memberId) : null",
+  "to": "memberId && nineHoleMembers.size < 0 ? nineHoleMembers.get(memberId) : null",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "C8: sides are drawn on the nine-hole figure as it is stored",
+  "file": "src/app/actions/teams.ts",
+  "from": "snakeDraw(inEighteens(players),",
+  "to": "snakeDraw(inEighteens(players.map((p) => ({ ...p, handicapType: \"18\" }))),",
+  "unit": [
+   "src/lib/__tests__/matrix-nine-hole-index-every-door.test.ts"
+  ]
+ },
+ {
+  "what": "a player's second payment of the same amount is answered from the ledger while the standings are held",
+  "file": "src/app/actions/expenses.ts",
+  "from": "(held || Math.min(",
+  "to": "((held && recorded < 0) || Math.min(",
+  "audit": [
+   "src/lib/__tests__/a-payment-is-recorded-once.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a pair named as the week's first score lands asks about the score before its turn, and gets no match",
+  "file": "src/app/actions/league.ts",
+  "from": "  let takesAMatch = false;",
+  "to": "  let takesAMatch = false;\n  const before = (await redrawRefusalFor(eventId, stageId)) !== null;",
+  "also": [
+   {
+    "from": "      takesAMatch = (await redrawRefusalUnderLock(tx, eventId, stageId)) !== null;",
+    "to": "      takesAMatch = before;"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "the guide says no pair can be added once the week has a score unless one is waiting",
+  "file": "src/lib/guide-steps.ts",
+  "from": "name a pair only where one is waiting for an opponent: one that would win with nobody to play is refused.",
+  "to": "a pair can be added only where one is waiting for an opponent.",
+  "unit": [
+   "src/lib/__tests__/a-pair-that-did-not-turn-up.test.ts"
+  ]
+ },
+ {
+  "what": "an entry not yet in the field is given the players' copy of the report",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "status: { in: [\"confirmed\", ...LEFT_THE_FIELD] }",
+  "to": "status: { in: [\"confirmed\", \"pending\", \"waitlisted\", ...LEFT_THE_FIELD] }",
+  "audit": [
+   "src/lib/__tests__/a-private-board-is-private-everywhere.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F1 Teams & pairs changes a cup's pair again (a side by its id)",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "return pair > 0 ? CUP_PAIRS_DOOR : null;",
+  "to": "return pair > 99 ? CUP_PAIRS_DOOR : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F1 Teams & pairs makes a side in a cup session again",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "type: TEAM_SESSION } })) > 0 ? CUP_PAIRS_DOOR : null;",
+  "to": "type: TEAM_SESSION } })) > 99 ? CUP_PAIRS_DOOR : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F1 the cards on Teams & pairs have their controls back on a cup (unit)",
+  "file": "src/components/TeamsClient.tsx",
+  "from": "const readOnly = league || cup;",
+  "to": "const readOnly = league;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 a player in a lineup may be moved, at both doors",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "return inLineupWords(player.name, his.map((h) => h.m.kind), his.length);",
+  "to": "return his.length > 99 ? inLineupWords(player.name, his.map((h) => h.m.kind), his.length) : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3 a player who has played is told to remove the match",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "const begun = his.find((h) => h.m.begun);",
+  "to": "const begun = his.find((h) => h.m.begun && h.m.id === \"\");",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 anybody in a lineup may go anywhere, not only back to the team his match was made for",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "h.team !== player.groupId && (toGroupId === h.team || toGroupId === \"\")",
+  "to": "h.team !== \"\"",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3 nobody goes back to his own team, so a played point stays lost",
+  "file": "src/lib/services/cup-lineup.ts",
+  "from": "h.team !== player.groupId && (toGroupId === h.team || toGroupId === \"\")",
+  "to": "h.team === \"\"",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 Team cup does not ask again under the lock",
+  "file": "src/app/actions/cup.ts",
+  "from": "if (now) return { ok: false, error: now };",
+  "to": "if (now && now === \"\") return { ok: false, error: now };",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3 Flights does not ask again under the lock",
+  "file": "src/lib/services/regroup.ts",
+  "from": "return says ? { ok: false, error: says } : null;",
+  "to": "return says === \"\" ? { ok: false, error: says } : null;",
+  "unit": [
+   "src/lib/__tests__/the-cup-lineup-has-one-door.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/every-door-that-changes-a-lineup.audit.test.ts"
+  ]
+ }
+]
