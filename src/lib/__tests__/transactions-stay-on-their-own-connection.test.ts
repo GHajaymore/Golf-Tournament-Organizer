@@ -496,8 +496,7 @@ describe("a transaction stays on its own connection", () => {
       const [file, text] = key.split("  ");
       expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
     }
-    // And the one named as pure is: nothing in its file waits for anything, or names the database.
-    expect(readSource("src/lib/domain/skins-pot.ts")).not.toMatch(/\bprisma\b|\basync\b|\bawait\b|\bPromise\b/);
+    // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
   });
 });
 
