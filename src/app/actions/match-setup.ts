@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db";
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { logAudit } from "@/lib/services/action-shared";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { basisFor } from "@/lib/domain/week-basis";
 import { roundPotKey } from "@/lib/domain/skins-pot";
 import { revalidatePath } from "next/cache";
@@ -505,9 +506,8 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
         groupId: group.id,
         name: p.name,
         email,
-        handicap: p.handicap,
-        handicapType: "18",
-        handicapSource: "manual",
+        // The setup screen asks for, and offers, an eighteen-hole index (`/match/new`).
+        ...storedIndex(p.handicap, "18", "manual"),
         seed: p.seed,
         status: "confirmed",
         // A member's roster row says whether she plays the ladies' set; a guest has none.

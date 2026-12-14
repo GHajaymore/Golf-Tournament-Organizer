@@ -380,9 +380,10 @@ export function RegistrationClient({
   // Whose Player link panel is open (J39/J40): one guest's at a time, under their row.
   const [linkFor, setLinkFor] = useState<string | null>(null);
   const [memberOffer, setMemberOffer] = useState<{ playerId: string; name: string; to: number; memberFrom: number; done?: string } | null>(null);
-  const commitIndex = (p: { id: string; name: string; handicap: number }, value: number) =>
+  // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13).
+  const commitIndex = (p: { id: string; name: string; handicap: number }, value: number, kind: "9" | "18") =>
     startTransition(async () => {
-      const res = await setPlayerIndex(p.id, { index: value, expectedFrom: p.handicap, alsoMember: false, reason: "" });
+      const res = await setPlayerIndex(p.id, { index: value, kind, expectedFrom: p.handicap, alsoMember: false, reason: "" });
       if (!res.ok) {
         setRowError(`${p.name}: ${res.error ?? "Couldn't save that handicap."}`, p.id);
         return;
@@ -390,7 +391,7 @@ export function RegistrationClient({
       setRowError("");
       const facts = await indexChangeFacts(p.id);
       setMemberOffer(
-        facts.ok && !facts.memberRefusal && facts.memberFrom != null && facts.memberFrom !== value
+        kind === "18" && facts.ok && !facts.memberRefusal && facts.memberFrom != null && facts.memberFrom !== value
           ? { playerId: p.id, name: p.name, to: value, memberFrom: facts.memberFrom }
           : null,
       );
@@ -399,6 +400,7 @@ export function RegistrationClient({
     startTransition(async () => {
       const res = await setPlayerIndex(offer.playerId, {
         index: offer.to,
+        kind: "18",
         expectedFrom: offer.to,
         alsoMember: true,
         reason: "Correction on Entries",
@@ -949,17 +951,23 @@ export function RegistrationClient({
                             return;
                           }
                           if (handicapRefused?.at === p.id) setHandicapRefused(null);
-                          if (typed.value !== p.handicap) commitIndex(p, typed.value);
+                          if (typed.value !== p.handicap) commitIndex(p, typed.value, p.handicapType === "9" ? "9" : "18");
                           else setRowError("");
                         }}
                       />
                       <select
                         className="input"
                         value={p.handicapType === "9" ? "9" : "18"}
-                        disabled={pending || !!doors.edit}
-                        aria-describedby={doors.edit ? lockSaid : undefined}
+                        // Open as long as the figure beside it is: behind the setup lock, an entry left on
+                        // "9h" took a new 18-hole index and doubled it, with no way here to say so.
+                        disabled={pending}
                         style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
-                        onChange={(e) => commitUpdate(p.id, { handicapType: e.target.value })}
+                        onChange={(e) => {
+                          const kind = e.target.value === "9" ? "9" : "18";
+                          // Nobody has given a figure: the choice is kept with no figure claimed, never as scratch.
+                          if (p.handicapSource === "none") commitUpdate(p.id, { handicapType: kind });
+                          else commitIndex(p, p.handicap, kind);
+                        }}
                         // The one static tooltip on this screen that was
                         // load-bearing. This select has no visible label at
                         // all — "18h"/"9h" beside a handicap number does not

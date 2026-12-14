@@ -1,4 +1,5 @@
-import { indexFigure } from "@/lib/domain/handicap-label";
+import { indexFigure, indexLabel } from "@/lib/domain/handicap-label";
+import type { IndexKind } from "@/lib/domain/stored-index";
 
 /**
  * CHANGING ONE PLAYER'S HANDICAP INDEX, AND WHAT IT MOVES (2026-10-16).
@@ -87,6 +88,14 @@ export function memberPushRefusal(facts: {
   return null;
 }
 
+/**
+ * A nine-hole figure never goes to Members from a tournament: the member record is what every later entry copies, and
+ * a Handicap Index is an eighteen-hole figure (Rules of Handicapping, 5.2).
+ */
+export function nineHolePushRefusal(name: string): string {
+  return `That is a nine-hole figure, and ${name}'s index on Members is an 18-hole one. Type the 18-hole index to change it there.`;
+}
+
 function list(labels: readonly string[]): string {
   if (labels.length <= 1) return labels.join("");
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
@@ -97,22 +106,25 @@ const strokes = (n: number) => (n < 0 ? `+${-n}` : String(n));
 export interface IndexChangeWords {
   name: string;
   from: number;
+  /** Which index each figure is: "6.8 (9)" is nine-hole, worth 13.6 over eighteen. */
+  fromKind: IndexKind;
   to: number;
+  toKind: IndexKind;
   plan: IndexChangePlan;
   /** A card is in for some round of this tournament: the rest of the field started on their figures. */
   fieldStarted: boolean;
   alsoMember: boolean;
   /** Other tournaments this player is entered in, and the figure each keeps. */
-  otherEntries: { name: string; handicap: number }[];
+  otherEntries: { name: string; handicap: number; handicapType: string }[];
 }
 
 /** What pressing Save will do, said before it is pressed. */
 export function indexChangePreview(w: IndexChangeWords): string {
-  const to = indexFigure(w.to);
+  const to = indexLabel({ handicap: w.to, handicapType: w.toKind });
   const parts: string[] = [];
   parts.push(
     w.plan.moves.length > 0
-      ? `Changes ${w.name}'s index from ${indexFigure(w.from)} to ${to} for ${list(w.plan.moves)} of this tournament.`
+      ? `Changes ${w.name}'s index from ${indexLabel({ handicap: w.from, handicapType: w.fromKind })} to ${to} for ${list(w.plan.moves)} of this tournament.`
       : `No round of this tournament is left to take ${to}.`,
   );
   if (w.plan.keepsPlayed.length > 0) {
@@ -126,14 +138,14 @@ export function indexChangePreview(w: IndexChangeWords): string {
   }
   if (w.alsoMember) {
     parts.push(`On Members, ${to} becomes ${w.name}'s index for every tournament they enter from now on.`);
-    for (const e of w.otherEntries) parts.push(`Their entry in ${e.name} keeps ${indexFigure(e.handicap)}.`);
+    for (const e of w.otherEntries) parts.push(`Their entry in ${e.name} keeps ${indexLabel(e)}.`);
   }
   return parts.join(" ");
 }
 
 /** What was done, said where Save was pressed. */
-export function indexChangeDone(w: { name: string; to: number; plan: IndexChangePlan; alsoMember: boolean }): string {
-  const to = indexFigure(w.to);
+export function indexChangeDone(w: { name: string; to: number; toKind: IndexKind; plan: IndexChangePlan; alsoMember: boolean }): string {
+  const to = indexLabel({ handicap: w.to, handicapType: w.toKind });
   const where = w.plan.moves.length > 0 ? ` for ${list(w.plan.moves)}` : "";
   const kept = w.plan.keepsPlayed.length > 0 ? ` ${list(w.plan.keepsPlayed)} kept ${w.plan.keepsPlayed.length === 1 ? "its figure" : "their figures"}.` : "";
   return `Done. ${w.name}'s index is ${to}${where}${w.alsoMember ? ", and on Members" : ""}.${kept}`;

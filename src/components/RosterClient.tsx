@@ -1010,6 +1010,7 @@ export function RosterClient({
                         memberId={m.id}
                         memberName={m.name}
                         currentHandicap={m.handicap}
+                        currentHandicapType={m.handicapType}
                         onClose={() => setRecordFor(null)}
                       />
                     </td>

@@ -102,7 +102,8 @@ export function RoundHandicaps({
       const f = await indexChangeFacts(r.playerId);
       if (f.ok) {
         setFacts(f);
-        setValue(indexFigure(f.from ?? 0));
+        // The box asks for an 18-hole index, so it opens on one: a nine-hole 6.8 is 13.6 here.
+        setValue(indexFigure(f.fromOverEighteen ?? f.from ?? 0));
       }
       return f;
     });
@@ -130,7 +131,9 @@ export function RoundHandicaps({
     return indexChangePreview({
       name: facts.name ?? r.name,
       from: facts.from ?? 0,
+      fromKind: facts.fromKind ?? "18",
       to: t.value,
+      toKind: "18",
       plan: facts.plan,
       fieldStarted: !!facts.fieldStarted,
       alsoMember: alsoMember && !facts.memberRefusal,
@@ -165,6 +168,7 @@ export function RoundHandicaps({
       async () => {
         const res = await setPlayerIndex(r.playerId, {
           index: t.value,
+          kind: "18",
           expectedFrom: facts.from ?? 0,
           alsoMember: alsoMember && !facts.memberRefusal,
           reason,
@@ -375,6 +379,13 @@ export function RoundHandicaps({
                       />
                     </div>
 
+                    {kind === "index" && facts?.ok && facts.fromKind === "9" && (
+                      <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
+                        {r.name} is entered on {indexFigure(facts.from ?? 0)} (9), a nine-hole index. That is{" "}
+                        {indexFigure(facts.fromOverEighteen ?? 0)} over eighteen holes. Type an 18-hole index here: it
+                        replaces the nine-hole one, and a nine-hole round uses half of it.
+                      </p>
+                    )}
                     {kind === "index" && facts?.ok && (
                       facts.memberRefusal ? (
                         <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>

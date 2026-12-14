@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { purgeEvents } from "@/lib/services/purge";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { clubToday } from "@/lib/domain/club-clock";
 import { formatDayRange } from "@/lib/domain/locale";
 import { eventLinks } from "@/lib/domain/event-page";
@@ -250,7 +251,7 @@ async function enterField(eventId: string) {
   for (const [seat, [name, handicap, gender]] of DEMO_FIELD.entries()) {
     players.push(
       await prisma.player.create({
-        data: { eventId, name, handicap, handicapType: "18", gender, seed: seat + 1, status: "confirmed" },
+        data: { eventId, name, ...storedIndex(handicap, "18", "manual"), gender, seed: seat + 1, status: "confirmed" },
         select: { id: true },
       }),
     );

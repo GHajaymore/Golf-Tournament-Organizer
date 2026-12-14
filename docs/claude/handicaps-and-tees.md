@@ -44,6 +44,13 @@ wrong, printed 14 where the Rule gives 13.
 - **Rounded ONCE; the only earlier rounding is the Rule's own, the nine-hole half index to a tenth (6.1b)**:
   `indexForHoles` halves an eighteen-hole index for nine holes and rounds it to the nearest tenth, .05 to the
   larger number (10.5 is 5.3, plus 2.1 is plus 1.0), before the slope; until 6 Dec 2026 it did not, "on purpose".
+- **An index is stored with its KIND, by one function** (`storedIndex(figure, kind, source)` in `domain/stored-index.ts`,
+  H13 5 to 7 and H17 F5, 13 Dec 2026). `handicapType` "9" is the older nine-hole index, worth twice itself over
+  eighteen; a Handicap Index is an eighteen-hole figure. Four doors wrote a new figure beside the old kind, or dropped
+  the kind, so 14.2 over a nine-hole 6.8 played off 28.4. `heldIndex(row)` copies all three columns; `kindOfFigure`
+  settles a figure nobody said the kind of (the same figure is still what it was, a new one is an eighteen's); a screen
+  that asks for an eighteen-hole index offers `eighteenHoleFigure(row)`. `an-index-is-stored-with-its-kind.test.ts`
+  refuses any other write; `matrix-nine-hole-index-every-door.test.ts` presses each door.
 
 **Why eleven thousand green tests could not see it, three ways:**
 

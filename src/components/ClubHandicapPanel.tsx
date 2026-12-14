@@ -5,7 +5,7 @@ import { FORMATS_THAT_FEED_IN_WORDS } from "@/lib/domain/handicap-feed";
 import { memberHandicapSuggestion, acceptClubHandicap } from "@/app/actions/roster";
 import type { MemberRecord } from "@/lib/services/handicap-record";
 import type { SkipReason } from "@/lib/domain/handicap-record";
-import { indexFigure } from "@/lib/domain/handicap-label";
+import { indexFigure, indexLabel } from "@/lib/domain/handicap-label";
 import { Icon } from "./Icon";
 
 /**
@@ -42,11 +42,14 @@ export function ClubHandicapPanel({
   memberId,
   memberName,
   currentHandicap,
+  currentHandicapType,
   onClose,
 }: {
   memberId: string;
   memberName: string;
   currentHandicap: number;
+  /** "9" where the figure on Members is a nine-hole index: said beside an 18-hole suggestion. */
+  currentHandicapType: string;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -127,7 +130,7 @@ export function ClubHandicapPanel({
             <>
               <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
                 <span className="text-muted" style={{ fontSize: 13 }}>
-                  Plays off <b>{indexFigure(currentHandicap)}</b> today
+                  Plays off <b>{indexLabel({ handicap: currentHandicap, handicapType: currentHandicapType })}</b> today
                 </span>
                 <span style={{ fontFamily: "var(--font-heading)", fontSize: 22, color: "var(--color-accent-200)" }}>
                   {indexFigure(record.suggestion.handicap)}
