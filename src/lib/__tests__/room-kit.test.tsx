@@ -148,11 +148,14 @@ describe("SetupRow: one test per state", () => {
     expect(words(out)).not.toContain("Use the standard");
   });
 
-  it("asks: lit, one plain question, nothing chosen, and the machine's word when launch waits for it", () => {
+  it("asks: lit, one plain question, nothing chosen, and no 'Required' under it: the green, the question and the dock already say so", () => {
     const out = html(room(row({ value: "", mark: "required-before-launch", dflt: null, onUseStandard: null })));
     expect(out).toContain('class="r-line is-asking"');
     expect(out).toContain('data-row-state="asks"');
-    expect(words(out)).toContain(`|${QUESTION}|${MARK_WORDS["required-before-launch"]}|Choose|`);
+    expect(words(out)).toContain(`|${QUESTION}|Choose|`);
+    expect(words(out)).not.toContain(MARK_WORDS["required-before-launch"]);
+    // Not lit, the same mark still says what launch waits for.
+    expect(words(html(room(row({ value: "", mark: "required-before-launch", dflt: null, asks: false, question: "Where do you meet?" }))))).toContain(MARK_WORDS["required-before-launch"]);
   });
 
   it("unset: an answer nobody is waiting for is not lit, though its editor has a heading", () => {
@@ -347,6 +350,13 @@ describe("Customise: the one disclosure", () => {
     expect(words(html(room(more())))).not.toContain("changed");
   });
 
+  it("open over a changed row it does not say 'All at the standard': it counts the changes", async () => {
+    drawn = await pressable(room(more({ changed: 1 }), { dock: <Dock line={NEXT} press={null} /> }));
+    drawn.press(press());
+    expect(drawn.text()).toContain("1 changed");
+    expect(drawn.text()).not.toContain("All at the standard.");
+  });
+
   it("opens on a press and stays open when a row inside it closes; folds on the next", async () => {
     drawn = await pressable(room(more(), { dock: <Dock line={NEXT} press={null} /> }));
     drawn.press(press());
@@ -470,6 +480,12 @@ describe("Dock: one primary and one line", () => {
     expect(html(room(row(), { dock, arriveOpen: { row: "tees", focus: false } }))).not.toContain("Decide later");
   });
 
+  it("a refusal is the one thing said: the dock's line steps aside for it", () => {
+    const both = <Dock line={{ says: "One question left: the tees." }} press={{ label: "Create tournament", problem: "Choose the tees, or Decide later." }} />;
+    expect(html(room(row(), { dock: both }))).not.toContain("One question left");
+    expect(html(room(row(), { dock: <Dock line={{ says: "One question left: the tees." }} press={{ label: "Create tournament" }} /> }))).toContain("One question left");
+  });
+
   it("refused: the button stays, drawn off and focusable, with the machine's sentence and the way out", () => {
     const out = html(room(null, { dock: <Dock line={null} press={{ label: "Publish to players", refused: { reason: "The tees are not chosen yet.", wayOut: { says: "Choose the tees", href: "/event" } } }} /> }));
     expect(out).toMatch(/<button[^>]*aria-disabled="true"[^>]*>\s*Publish to players/);
@@ -587,6 +603,29 @@ const inside = (query: string, selector: string) => {
 };
 
 describe("the measures (RD-01, section 2)", () => {
+  it("Decide later is offered: a quiet last option, the full width, no box, 44 high at every width", () => {
+    const out = html(<Choice name="set" label={QUESTION} value="later" options={[{ value: "Blue", says: "Blue" }, { value: "later", says: "Decide later", quiet: true }]} onPick={noop} across={3} />);
+    expect(out).toMatch(/<label class="r-option is-quiet"><input[^>]*checked/);
+    expect(out).toContain("Decide later");
+    expect(decl(" .r-option.is-quiet")["grid-column"]).toBe("1 / -1");
+    expect(decl(" .r-option.is-quiet")["min-height"]).toBe("44px");
+    expect(decl(" .r-option.is-quiet")["box-shadow"]).toBe("none");
+    expect(decl(" .r-option.is-quiet:has(input:checked)")["box-shadow"]).toBe("none");
+    expect(inside("min-width: 560px", " .r-choice > .r-option.is-quiet")["min-height"]).toBe("44px");
+  });
+
+  it("an icon is sized by its font, because the Icon sets its own width and height inline", () => {
+    for (const s of [" .r-state > svg", " .r-more-press > svg", " .r-dock-line > svg"]) expect(decl(s)["font-size"], s).toBe("20px");
+    for (const s of [" .r-fixed > svg", " .r-saved > svg", " .c-band > .c-right svg"]) expect(decl(s)["font-size"], s).toBe("16px");
+    for (const s of [" .r-state > svg", " .r-more-press > svg", " .r-dock-line > svg"]) expect(decl(s).width, s).toBeUndefined();
+  });
+
+  it("a refused button is in the body face, its reason is 14.5, and the way out is in the link colour", () => {
+    expect(decl(" .r-dock .refused-action .btn")["font-family"]).toBe("inherit");
+    expect(decl(" .r-dock .refused-action p")["font-size"]).toBe("14.5px !important");
+    expect(decl(" .r-dock .refused-action a").color).toBe("var(--color-link) !important");
+  });
+
   it("a phone: the label 82 wide with the answer beside it, rows of 64, answers of 16, sources of 13.5, targets of 44", () => {
     expect(decl(" .r-row")["grid-template-columns"]).toBe("82px minmax(0, 1fr) auto");
     expect(decl(" .r-row")["min-height"]).toBe("64px");

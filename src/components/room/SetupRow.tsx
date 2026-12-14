@@ -112,7 +112,7 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
   const closes = open && room.save === null && state !== "asks";
 
   const under = [state === "standard" && dflt ? opening(dflt.source) : null, detail].filter(Boolean).join(". ");
-  const needed = locked === null && (mark === "required" || mark === "required-before-launch") ? mark : null;
+  const needed = locked === null && (mark === "required" || mark === "required-before-launch") && state !== "asks" ? mark : null;
   return (
     <div
       className={`r-line${open ? " is-open" : ""}${state === "asks" ? " is-asking" : ""}`}

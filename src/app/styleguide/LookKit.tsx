@@ -27,7 +27,7 @@ const TEES: readonly ChoiceOption[] = [
   { value: "Yellow", says: "Yellow", note: "69.8 / 124" },
 ];
 /** Before the club has a standard, none is marked as one. */
-const UNASKED = TEES.map((t) => ({ ...t, standard: false }));
+const UNASKED: readonly ChoiceOption[] = [...TEES.map((t) => ({ ...t, standard: false })), { value: "later", says: "Decide later", quiet: true }];
 const KEEP: readonly ChoiceOption[] = [
   { value: "event", says: "Just this event" },
   { value: "standard", says: "Make this our standard for this course" },
@@ -161,9 +161,11 @@ function Create({ problem }: { problem?: string }) {
         editor={
           <>
             <Choice name={group} label={TEES_QUESTION} value={tees} options={UNASKED} onPick={setTees} across={3} />
-            <Tick checked={always} onPick={setAlways}>
-              Use these for every new event at Zz Hollow Pines
-            </Tick>
+            {tees !== "later" && (
+              <Tick checked={always} onPick={setAlways}>
+                Use these for every new event at Zz Hollow Pines
+              </Tick>
+            )}
           </>
         }
       />

@@ -14,6 +14,8 @@ export interface ChoiceOption {
   note?: string;
   /** The answer the app proposes: "· standard" after the words, never a colour alone. */
   standard?: boolean;
+  /** "Decide later": no box, the full width under the others; chosen, it keeps its dot and has no ring. */
+  quiet?: boolean;
 }
 
 export function Choice({
@@ -37,7 +39,7 @@ export function Choice({
   return (
     <div className={`r-choice across-${across}`} role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <label key={o.value} className="r-option">
+        <label key={o.value} className={`r-option${o.quiet ? " is-quiet" : ""}`}>
           <input type="radio" name={name} value={o.value} checked={o.value === value} onChange={() => onPick(o.value)} />
           <span className="r-option-words">
             <span className="r-option-says">

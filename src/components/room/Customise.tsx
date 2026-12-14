@@ -52,7 +52,7 @@ export function Customise({
         <span className="r-more-words">
           <span className="r-more-title">{title}</span>
           <span className="r-more-holds">
-            {shown ? opened : holds}
+            {shown ? (changed > 0 ? `${changed} changed` : opened) : holds}
             {!shown && changed > 0 && ` · ${changed} changed`}
           </span>
         </span>

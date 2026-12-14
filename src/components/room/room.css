@@ -199,6 +199,15 @@
   background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--color-rule-strong);
 }
+[data-look="card"] .r-option.is-quiet {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  background: none;
+  box-shadow: none;
+}
+[data-look="card"] .r-option.is-quiet:has(input:checked) {
+  box-shadow: none;
+}
 [data-look="card"] .r-option:has(input:checked) {
   box-shadow: inset 0 0 0 2.5px var(--color-link);
 }
@@ -304,8 +313,7 @@
   color: var(--color-text-muted);
 }
 [data-look="card"] .r-more-press > svg {
-  width: 20px;
-  height: 20px;
+  font-size: 20px;
   color: var(--color-link);
 }
 [data-look="card"] .r-more-rows {
@@ -337,8 +345,11 @@
   line-height: 1.42;
 }
 [data-look="card"] .r-state > svg {
-  width: 20px;
-  height: 20px;
+  font-size: 20px;
+}
+[data-look="card"] .r-fixed > svg,
+[data-look="card"] .r-saved > svg {
+  font-size: 16px;
 }
 [data-look="card"] .r-state-words {
   display: flex;
@@ -354,6 +365,10 @@
 }
 [data-look="card"] .r-state.is-locked {
   border-top: 1px solid var(--color-rule);
+  background: var(--color-surface-2);
+}
+[data-look="card"] .r-state:has(.r-press) {
+  padding-bottom: 4px;
 }
 [data-look="card"] .r-state.is-refused {
   box-shadow: inset 4px 0 0 var(--color-warning);
@@ -402,8 +417,7 @@
   color: var(--color-link);
 }
 [data-look="card"] .r-dock-line > svg {
-  width: 20px;
-  height: 20px;
+  font-size: 20px;
   color: var(--color-link);
 }
 [data-look="card"] .r-two {
@@ -449,6 +463,7 @@
   background: var(--color-surface-2);
   box-shadow: none;
   color: var(--color-text);
+  font-family: inherit;
   font-size: 17px;
   font-weight: 700;
   white-space: normal;
@@ -457,10 +472,12 @@
 }
 [data-look="card"] .r-dock .refused-action p {
   padding: 4px 0 4px 12px;
+  font-size: 14.5px !important;
   box-shadow: inset 4px 0 0 var(--color-warning);
   color: var(--color-text);
 }
 [data-look="card"] .r-dock .refused-action a {
+  color: var(--color-link) !important;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -503,6 +520,7 @@
     bottom: 0;
     background: var(--color-surface);
     border-radius: 0 0 12px 12px;
+    border-top-color: transparent;
     box-shadow: 0 0 0 1px var(--color-rule);
   }
   [data-look="card"] .r-foot {
@@ -531,6 +549,9 @@
   }
   [data-look="card"] .r-dock .refused-action {
     max-width: 420px;
+  }
+  [data-look="card"] .r-dock .refused-action .btn {
+    min-height: 48px;
   }
   [data-look="card"] .r-dock .r-state {
     padding: 12px 24px;
@@ -585,6 +606,9 @@
   [data-look="card"] .r-choice.across-3 > .r-option {
     min-height: 76px;
   }
+  [data-look="card"] .r-choice > .r-option.is-quiet {
+    min-height: 44px;
+  }
 }
 /* 320: the label sits above the answer. At 375 and wider they are side by side (the card there is 347px and more). */
 @container (max-width: 340px) {
@@ -612,6 +636,6 @@
     grid-column: 1 / -1;
   }
   [data-look="card"] .r-standard .r-press {
-    padding: 0;
+    padding: 0 8px 0 0;
   }
 }

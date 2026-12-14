@@ -42,8 +42,9 @@ export const BLOCKED_LINE = "Save or cancel this line first.";
 export function Dock({ line, press }: { line: DockLine | null; press: DockPress | null }) {
   const room = useRoom();
   const { save } = room;
-  const says: DockLine | null = room.blocked ? { says: BLOCKED_LINE } : save ? null : line;
   const problem = save ? save.problem : press?.problem;
+  // A refusal is the one thing said: the line steps aside for it.
+  const says: DockLine | null = room.blocked ? { says: BLOCKED_LINE } : save || problem ? null : line;
   if (!says && !save && !press) return null;
   return (
     <div className="r-dock" data-dock="">

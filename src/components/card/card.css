@@ -58,6 +58,9 @@
   font-size: 13px;
   font-weight: 700;
 }
+[data-look="card"] .c-band > .c-right svg {
+  font-size: 16px;
+}
 [data-look="card"] .c-club {
   font-size: 12px;
   font-weight: 700;
