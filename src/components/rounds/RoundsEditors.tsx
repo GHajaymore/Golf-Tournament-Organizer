@@ -206,11 +206,14 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
 /* ------------------------------------------------------------------ Scoring and Allowance */
 
 /** "Which rounds?", drawn only when there is more than one answer. */
-export function Which({ name, options, value, onPick, stays }: { name: string; options: readonly ChoiceOption[]; value: string; onPick: (v: string) => void; stays: string }) {
+export function Which({ name, options, value, onPick, stays, then }: { name: string; options: readonly ChoiceOption[]; value: string; onPick: (v: string) => void; stays: string; /** The heading over the answers that follow: two lists of choices never run into each other. */ then: string }) {
+  const asks = options.length > 1;
   return (
     <>
-      {options.length > 1 && <Choice name={name} label="Which rounds?" value={value} options={options} onPick={onPick} across={options.length === 2 ? 2 : 1} />}
+      {asks && <Also says="Which rounds?" />}
+      {asks && <Choice name={name} label="Which rounds?" value={value} options={options} onPick={onPick} across={options.length === 2 ? 2 : 1} />}
       {stays && <Note>{stays}</Note>}
+      {asks && <Also says={then} />}
     </>
   );
 }
@@ -287,7 +290,9 @@ export function CutEditor({ draft, into, rounds, flights, everyoneIn, onChange }
   const cuts = draft.how === "count" || draft.how === "percent";
   return (
     <>
+      {rounds.length > 1 && <Also says="Which round is it for?" />}
       {rounds.length > 1 && <Choice name={`${fid}-into`} label="Which round?" value={draft.into} options={rounds} onPick={(v) => onChange({ ...draft, into: v })} across={rounds.length === 2 ? 2 : 1} />}
+      {rounds.length > 1 && <Also says="Who goes through" />}
       <Choice
         name={`${fid}-who`}
         label={`Who plays ${into}?`}
@@ -427,7 +432,9 @@ export function CarryEditor({ draft, into, rounds, detail, onChange }: { draft: 
   const fid = useId();
   return (
     <>
+      {rounds.length > 1 && <Also says="Into which round?" />}
       {rounds.length > 1 && <Choice name={`${fid}-into`} label="Into which round?" value={draft.into} options={rounds} onPick={(v) => onChange({ ...draft, into: v })} across={rounds.length === 2 ? 2 : 1} />}
+      {rounds.length > 1 && <Also says={`Do points carry into ${into}?`} />}
       <Choice
         name={`${fid}-carry`}
         label={`Do points carry into ${into}?`}

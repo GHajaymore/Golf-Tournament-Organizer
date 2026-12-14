@@ -518,6 +518,7 @@ export function RoundsCard(p: RoundsCardProps) {
       value={a.which}
       onPick={choose((which: string) => setTerm({ row, which, pick: null, typed: "" }))}
       stays={staysWords(a.stays.filter((r) => r.cards > 0).map((r) => ({ label: r.label, short: shortIn(from, r) })))}
+      then={row === "scoring" ? "The score that wins" : "The allowance"}
     />
   );
 

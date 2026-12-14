@@ -304,6 +304,38 @@ describe("one line at a time", () => {
   });
 });
 
+describe("two questions in one editor", () => {
+  const heads = (seeds: readonly Seed[], row: string) => [...html(seeds, { asked: row }).matchAll(/class="cr-label">([^<]+)</g)].map((m) => m[1]);
+  const inOrder = (out: string, parts: readonly string[]) => parts.map((p) => out.indexOf(p));
+
+  it("each list of answers has its own heading on the screen, over it", () => {
+    for (const [row, then] of [["scoring", "The score that wins"], ["allowance", "The allowance"]] as const) {
+      const two = [round(1), round(2)];
+      expect(heads(two, row).slice(0, 2), row).toEqual(["Which rounds?", then]);
+      const out = html(two, { asked: row });
+      const at = inOrder(out, ['class="cr-label">Which rounds?<', `name="which-${row}"`, `class="cr-label">${then}<`]);
+      expect(at, row).toEqual([...at].sort((a, b) => a - b));
+      expect(at, row).not.toContain(-1);
+      // One round: there is nothing to choose between, so neither heading is drawn.
+      expect(heads([round(1)], row), row).toEqual([]);
+    }
+  });
+
+  it("the cut asks which round it is for, then who goes through, and only where there is more than one", () => {
+    const three = [round(1), round(2, { cut: { cutEnabled: true } }), round(3)];
+    expect(heads(three, "cut").slice(0, 2)).toEqual(["Which round is it for?", "Who goes through"]);
+    expect(heads([round(1), round(2, { cut: { cutEnabled: true } })], "cut")).not.toContain("Which round is it for?");
+  });
+
+  it("carried points ask the same way", () => {
+    const rr = { type: "Round Robin", format: "Match Play" };
+    const asked = heads([round(1, rr), round(2, rr), round(3, rr)], "carry");
+    expect(asked[0]).toBe("Into which round?");
+    expect(asked[1]).toMatch(/^Do points carry into Round [23]\?$/);
+    expect(heads([round(1, rr), round(2, rr)], "carry")).toEqual([]);
+  });
+});
+
 describe("a round with scores", () => {
   const played = [round(1, { cards: 24 })];
 
