@@ -277,13 +277,22 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
        * nothing scored, "End this event early…" is drawn GREYED, with "Nothing has been scored yet, so there is no result to
        * complete", and a click on it waits for ever (the 240 s timeout). A real season is completed with scores in, so the
        * drawn pair has one hole won and one stroke of a card, so the round holds a result whichever way the machine reads it.
+       * It comes in after the pairs are named and is cleared before one is named again: a week with a score takes no new
+       * pair unless one is waiting for an opponent (`nominatePair`, 14 Dec 2026).
        */
-      await prisma.teamScorecard.create({
-        data: { eventId, stageId: round.id, teamId: drawn[0], playerId: ids["Aldwick Five"], strokes: JSON.stringify([4, ...new Array(17).fill(null)]) },
+      const blank: (string | null)[] = new Array(17).fill(null);
+      const match = await prisma.match.create({
+        data: { eventId, stageId: round.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: drawn[0], teamBId: drawn[1], holes: JSON.stringify([null, ...blank]) },
+        select: { id: true },
       });
-      await prisma.match.create({
-        data: { eventId, stageId: round.id, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: drawn[0], teamBId: drawn[1], holes: JSON.stringify(["A", ...new Array(17).fill(null)]) },
-      });
+      const scoreTheWeek = async () => {
+        await prisma.teamScorecard.create({ data: { eventId, stageId: round.id, teamId: drawn[0], playerId: ids["Aldwick Five"], strokes: JSON.stringify([4, ...blank]) } });
+        await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify(["A", ...blank]) } });
+      };
+      const clearTheWeek = async () => {
+        await prisma.teamScorecard.deleteMany({ where: { eventId, stageId: round.id } });
+        await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify([null, ...blank]) } });
+      };
       const status = async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { status: true } })).status;
       expect(await status(), "the fixture's league is not live").toBe("live");
       const pairs = () => prisma.team.findMany({ where: { eventId, stageId: round.id, clubGroupId: { not: null }, name: { notIn: DRAWN } }, select: { name: true }, orderBy: { name: "asc" } });
@@ -306,7 +315,7 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       };
       await pick("Aldwick One", "Aldwick Two");
       await nominate.click();
-      await expect(page.getByText("Aldwick One / Aldwick Two"), "the nominated pair is not on the screen").toBeVisible({ timeout: 20_000 });
+      await expect(rowOf(page, "Aldwick One / Aldwick Two"), "the nominated pair is not on the screen").toBeVisible({ timeout: 20_000 });
       await expect.poll(pairCount, { message: "Nominate pair wrote nothing" }).toBe(1);
 
       await rowOf(page, "Aldwick One / Aldwick Two").getByRole("button", { name: "Withdraw" }).click();
@@ -326,7 +335,8 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       const kept = await pairs();
       const savedSettings = await settings();
 
-      // ── 2. In another tab, the tournament is completed ──
+      // ── 2. The week's first score is in, and in another tab the tournament is completed ──
+      await scoreTheWeek();
       const other = await context.newPage();
       await other.goto(`/dashboard?bust=${Date.now()}`);
       await pressComplete(other);
@@ -362,6 +372,18 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       await page.reload();
       await expect(page.getByText("Clubs, pairs and meetings")).toBeVisible({ timeout: 30_000 });
       await expect(banner(page), "the banner stayed after Reopen").toHaveCount(0);
+      // Completing finished the week, and reopening the event leaves it finished: the press says so, and what to untick.
+      await pick("Aldwick Three", "Aldwick Four");
+      await page.getByRole("button", { name: /Nominate pair/ }).first().click();
+      await expect(page.getByText(/This week is finished, so no pair can be added\. Untick/), "a finished week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
+      // Unticked, it still has its score: a scored week takes no new pair, and says so; with the score cleared the same press nominates.
+      await prisma.stage.update({ where: { id: round.id }, data: { closedAt: null } });
+      await page.getByRole("button", { name: /Nominate pair/ }).first().click();
+      await expect(page.getByText(/This week already has a score and nobody is waiting for an opponent/), "a scored week took a pair, or refused it in silence").toBeVisible({ timeout: 20_000 });
+      expect(await pairCount(), "a pair was written into a scored week").toBe(1);
+      await clearTheWeek();
+      await page.reload();
+      await expect(page.getByText("Clubs, pairs and meetings")).toBeVisible({ timeout: 30_000 });
       await pick("Aldwick Three", "Aldwick Four");
       await page.getByRole("button", { name: /Nominate pair/ }).first().click();
       await expect.poll(pairCount, { message: "after Reopen the pair was not nominated" }).toBe(2);

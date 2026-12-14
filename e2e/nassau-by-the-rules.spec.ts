@@ -25,6 +25,11 @@ import { seedCasual, teardownCasual } from "./casual-fixture.mjs";
  * One handover pays the net of the three bets: sum of (+stake won, -stake lost).
  */
 
+// Eighteen holes tapped and saved one by one, with five page loads, take 22 to 29.6 seconds on GitHub's phones (main and three other
+// runs, 13-14 Dec 2026), and the default budget is 30: run 49237700761 reached it on the last page load, with every save answered and
+// nothing waiting. So the limit is twice what the card takes, and a press that hangs still fails.
+test.describe.configure({ timeout: 60_000 });
+
 test.beforeAll(async () => {
   const { session } = await seedCasual();
   process.env.NASSAU_SESSION = session;

@@ -107,6 +107,11 @@ describe("a flight's first place", () => {
     expect(said.places.map((p) => p.groupId)).toEqual([""]);
   });
 
+  it("level overall and in their flight, the same two, and no play-off said yet: it is asked once, for the tournament", () => {
+    const b = [r("Ann", 1, 64, "B"), r("Bea", 1, 64, "B"), r("Cat", 3, 70, "A")];
+    expect(settle(b, [], ["A", "B"]).places.map((p) => p.groupId)).toEqual([""]);
+  });
+
   it("two of one flight level overall with a third who won it: their own flight is still theirs to play off for", () => {
     const b = [r("Ann", 1, 64, "B"), r("Bea", 2, 64, "B"), r("Cat", 3, 64, "A")];
     const said = settle(b, [fact("Cat", ["Ann", "Bea", "Cat"])], ["A", "B"]);
