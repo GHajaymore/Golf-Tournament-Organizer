@@ -610,6 +610,8 @@ export const FULL_ONLY = [
   "e2e/the-boards-agree.spec.ts",
   "e2e/the-bot-check-cannot-shut-the-door.spec.ts",
   "e2e/the-cut-a-round-is-played-for.spec.ts",
+  // Hunt H7 (13 Dec): a round of pairs redrawn pair against pair and asked first, the flight winners drawn twice, a sheet saved before the cut refused at Publish.
+  "e2e/the-next-round-is-for-those-who-play-it.spec.ts",
   "e2e/tournament-access.spec.ts",
   "e2e/tournaments-copied-switched-deleted.spec.ts",
   "e2e/typed-before-load.spec.ts",

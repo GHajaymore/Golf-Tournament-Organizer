@@ -25,7 +25,9 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { roundReadyForCut, cutProgress, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
+import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
+import { cutFieldOf, type CutMoment } from "../domain/cut-field";
+import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
@@ -518,6 +520,7 @@ export interface EventState {
   accounts: Awaited<ReturnType<typeof prisma.account.findMany>>;
   players: DbPlayer[];
   confirmed: DbPlayer[];
+
   waitlist: DbPlayer[];
   groups: DbGroup[];
   stages: DbStage[];
@@ -703,6 +706,8 @@ export interface EventState {
     noCard: string[];
     /** The same players, by id: whether a percentage cut counts them is worked out from these (`cutIfTheyStarted`). */
     noCardIds: string[];
+    /** The round is finished already, and the cut set after that has not been made: it is owed, and may be held (H7 F6). */
+    owed: boolean;
   } | null;
   strokeStandings: StrokeStanding[];
   /**
@@ -846,11 +851,16 @@ export interface EventState {
    */
   roundFieldSize: (stageId: string) => number | null;
   /**
-   * Whether the cut into this round has been made (`cutHasBeenMade`), from the
-   * rows already loaded — the same answer `strokeCutField` gives the player app.
-   * Once it has, the round's field is whoever holds a card for it.
+   * Whether the cut into this round has been made: `cutField(stageId, "made")`
+   * is not null.
    */
   cutMade: (stageId: string) => boolean;
+  /**
+   * WHO IS IN A ROUND A CUT WAS MADE INTO (`cutFieldOf`, the one answer), from
+   * the rows already loaded; null where no cut decides it. "made" or "recorded":
+   * see `CutMoment`.
+   */
+  cutField: (stageId: string, moment: CutMoment) => ReadonlySet<string> | null;
   /**
    * Holes this player has on ONE round's card (2026-10-08).
    *
@@ -896,9 +906,21 @@ export interface EventState {
    * under "ties go through", and wherever the line falls in a gap. Nobody in
    * one is in `advancingIds`, and nobody in one may be told they are out: the
    * board marks them `tiedAtCut`, and the cut cannot be made until they are
-   * settled (`strokeCutOutcome`, `strokeCutRefusal`).
+   * settled (`strokeCutOutcome`, `strokeCutJudged`).
    */
   cutTiesUndecided: CutTie[];
+  /**
+   * The cut the board's round decides HAS BEEN MADE (`cutField`), so `advancingIds`
+   * is who it sent through and are still in the field: no more a forecast, and
+   * nothing at the line is still to be decided (H7 F9).
+   */
+  cutLineIsFinal: boolean;
+  /**
+   * Whether the line the board lights is drawn across the whole field or in each flight: the cut's own setting where the
+   * round decides a cut, else the knockout's (`event.qualifyMode`). The notes read the knockout's for both, so a cut of two
+   * a flight told a club that the third in Gold and the second in Silver were tied for the last place.
+   */
+  cutLineScope: "overall" | "perFlight";
   /**
    * How many results are waiting for a sign-off, across the whole tournament.
    *
@@ -1577,7 +1599,6 @@ export async function loadEventStateUncached(
   // stage's starting points. The final stage's numbers are the tournament's
   // standings; a single Round Robin stage behaves exactly as before.
   const rrStages = roundRobinStages(stages);
-  const domainPlayers = confirmed.map((p) => toDomainPlayer(p, hcpOf(p)));
   /**
    * EACH MATCH'S OWN CARD for its toughest-holes countback (J26) — the venue
    * it was played on, not the tournament's. `countbackCardsFor` is the one
@@ -1611,11 +1632,23 @@ export async function loadEventStateUncached(
   // the end left `overall` holding the last round's standings, which is why a
   // played Round 1 showed as zeroes while Round 2 was nominally current.
   const chainTo = activeRrIdx >= 0 ? activeRrIdx : rrStages.length - 1;
+  /**
+   * THE FLIGHTS A STANDING IS OF (`flightsAsOf`, H7 F3 and F10): the round's own, where a round drawn since has put the
+   * survivors in new ones and everybody else in none. `confirmed` keeps today's, for the screens that set flights up.
+   * The table here is the ACTIVE round's, whichever round is picked, so it has Round 1's flights only until Round 2 is the active one.
+   */
+  const flightIds = new Set(groups.map((g) => g.id));
+  const fieldAsOf = (position: number, field: DbPlayer[]): DbPlayer[] => {
+    const then = flightsAsOf(rrStages, matches, flightIds, position);
+    return then.size > 0 ? field.map((p) => ({ ...p, groupId: then.get(p.id) ?? p.groupId })) : field;
+  };
+  const tableField = fieldAsOf(activeStage?.position ?? 0, confirmed);
+  const domainPlayers = tableField.map((p) => toDomainPlayer(p, hcpOf(p)));
 
   let carried: Record<string, number> = {};
   let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
   let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+    const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
     const ranked = computeStandings(gp, [], scoring);
     return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
   });
@@ -1629,7 +1662,7 @@ export async function loadEventStateUncached(
 
     overall = computeStandings(domainPlayers, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
     groupStandings = groups.map((g) => {
-      const gp = confirmed.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
+      const gp = tableField.filter((p) => p.groupId === g.id).map((p) => toDomainPlayer(p, hcpOf(p)));
       const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
@@ -1826,8 +1859,14 @@ export async function loadEventStateUncached(
    * `done` is kept as an alias of `certified` so every existing reader keeps
    * compiling while they are moved over one at a time.
    */
-  /** See `cutHasBeenMade`: one answer for the board, the money and the player app. */
-  const cutMadeInto = (s: { id: string }): boolean => cutHasBeenMade(stages, s.id);
+  /** `cutFieldOf` on this event's rows: one answer for the board, the money and the player app. */
+  const cutFields = new Map<string, ReadonlySet<string> | null>();
+  const cutField = (stageId: string, moment: CutMoment): ReadonlySet<string> | null => {
+    const key = `${moment} ${stageId}`;
+    if (!cutFields.has(key)) cutFields.set(key, cutFieldOf(stages, scorecards, { matches, sides: teamSides }, stageId, moment));
+    return cutFields.get(key) ?? null;
+  };
+  const cutMadeInto = (s: { id: string }): boolean => cutField(s.id, "made") !== null;
   const roundProgress = (s: DbStage) => {
     /**
      * A TEAM ROUND FILES ITS CARDS SOMEWHERE ELSE, and is counted in SIDES.
@@ -2530,10 +2569,10 @@ export async function loadEventStateUncached(
    */
   const cutAfter = new Map<string, string>();
   for (const round of playRounds) {
-    if (!strokeRoundIds.has(round.id) || !cutMadeInto(round)) continue;
+    const field = strokeRoundIds.has(round.id) ? cutField(round.id, "made") : null;
+    if (!field) continue;
     // The round the cut was taken out of, which need not be the one beside it (`cutFeederOf`).
     const feeder = cutFeederOf(playRounds, round.id)!.feeder;
-    const field = new Set(scorecards.filter((c) => c.stageId === round.id).map((c) => c.playerId));
     for (const p of confirmed) {
       if (!field.has(p.id) && !cutAfter.has(p.id)) cutAfter.set(p.id, nameOfRound(feeder.id));
     }
@@ -2556,8 +2595,8 @@ export async function loadEventStateUncached(
   // Started = a hole entered; the committee's NR mark (RULING started-mark) is to be added to this test.
   const firstStrokeRound = [...strokeRounds].reverse().find((r) => cutMadeInto(r)) ?? strokeRounds[0];
   const madeCutFields = playRounds
-    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id) && cutMadeInto(r))
-    .map((r) => new Set(scorecards.filter((c) => c.stageId === r.id).map((c) => c.playerId)));
+    .filter((r, i) => i > 0 && strokeRoundIds.has(r.id))
+    .flatMap((r) => cutField(r.id, "made") ?? []);
   const teedOffFirst = new Set(
     firstStrokeRound
       ? [...scorecards, ...joinedMatchCards]
@@ -2565,7 +2604,9 @@ export async function loadEventStateUncached(
           .map((c) => c.playerId)
       : [],
   );
-  const cutStarters: CutCandidate[] = [...confirmed, ...withdrawnPlayed]
+  // The last round these add up says which flights the stroke standings are read by.
+  const cardsPosition = throughPosition ?? strokeRounds[strokeRounds.length - 1]?.position ?? activeStage?.position ?? 0;
+  const cutStarters: CutCandidate[] = fieldAsOf(cardsPosition, [...confirmed, ...withdrawnPlayed])
     .filter((p) => teedOffFirst.has(p.id) && !cutAfter.has(p.id) && madeCutFields.every((f) => f.has(p.id)))
     .map((p) => ({ id: p.id, groupId: p.groupId ?? null }));
 
@@ -2686,8 +2727,9 @@ export async function loadEventStateUncached(
    * On gross or net in a Stableford event, a card with a pick-up has no figure to place (`hasAStrokeTotal`): it is listed
    * beneath the field, without a place, and keeps its place on the points.
    */
+  const cardsField = fieldAsOf(cardsPosition, confirmed);
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
-  const byFigure: StrokeStanding[] = confirmed
+  const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
     .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
     .sort((x, y) => {
@@ -2911,6 +2953,7 @@ export async function loadEventStateUncached(
   // → `cutDecidedBy`), the answer the rules sheet prints — past a medal too.
   const cut = currentRoundCutOf(playRounds, activePlayIdx);
   const cutRule = cut?.rule ?? null;
+  const whoTheCutSent = cut ? cutField(cut.next.id, "made") : null;
   // Whether anybody CAN advance — see `EventState.qualifying`.
   const qualifying = hasKnockout || !!cutRule;
   {
@@ -2927,6 +2970,15 @@ export async function loadEventStateUncached(
      */
     if (!cut || !cutRule) {
       advancingIds = hasKnockout ? qualifierIds : new Set<string>();
+    } else if (whoTheCutSent) {
+      /**
+       * ONCE THE CUT IS MADE THE BOARD LIGHTS WHO IT SENT THROUGH, worked out
+       * again by nobody (H7 F9). It ranked the players still in the field, so a
+       * qualifier who withdrew lit the next player on the list as going through,
+       * who was in no round; and a cut to the top 40% was taken a second time, of
+       * the players the first had left.
+       */
+      advancingIds = new Set(confirmed.filter((p) => whoTheCutSent.has(p.id)).map((p) => p.id));
     } else {
       // A cut on a CARD is lit off the stroke standings, a cut on a TABLE off
       // the chained standings — asked of `cut.kind` alone, never of the
@@ -3340,7 +3392,7 @@ export async function loadEventStateUncached(
         }
       : boardProgressOfCards;
 
-  // Counted over the cards `strokeCutRefusal` judges — the field's, less anybody
+  // Counted over the cards `strokeCutJudged` judges — the field's, less anybody
   // who has left it — so the prompt appears exactly when closing the round would
   // be allowed. A player with no card is not waited on: they miss the cut, and
   // the prompt counts them against the field `roundProgress` reads for "Cards in".
@@ -3360,15 +3412,17 @@ export async function loadEventStateUncached(
    */
   const noCardIn = (r: DbStage): Player[] => {
     const own = cutCards(r);
-    const holders = new Set(own.map((c) => c.playerId));
-    const field = cutMadeInto(r) ? confirmed.filter((p) => holders.has(p.id)) : confirmed;
+    const made = cutField(r.id, "made");
+    const field = confirmed.filter((p) => !made || made.has(p.id));
     const out = outOn(r.id);
     const played = new Set(own.filter((c) => hasAnyHole(c.strokes)).map((c) => c.playerId));
     return field.filter((p) => !played.has(p.id) && !out.has(p.id));
   };
   const cardless = readyCut ? noCardIn(readyCut.feeder) : [];
+  // A round the committee has finished is over, however many never played it: its owed cut is asked for at once.
+  const owed = !!readyCut?.feeder.closedAt;
   const cutReady =
-    readyCut && cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10))
+    readyCut && (owed || cardless.length <= Math.max(3, Math.ceil(confirmed.length / 10)))
       ? {
           feederId: readyCut.feeder.id,
           feederName: roundKicker(readyCut.feeder.description, roundLabel(stages, readyCut.feeder.id) || "This round"),
@@ -3376,6 +3430,7 @@ export async function loadEventStateUncached(
           nextName: roundKicker(readyCut.next.description, roundLabel(stages, readyCut.next.id) || "the next round"),
           noCard: cardless.map((p) => p.name),
           noCardIds: cardless.map((p) => p.id),
+          owed,
         }
       : null;
 
@@ -3387,6 +3442,7 @@ export async function loadEventStateUncached(
     accounts,
     players,
     confirmed,
+
     waitlist,
     groups,
     stages,
@@ -3471,6 +3527,7 @@ export async function loadEventStateUncached(
       const s = playRounds.find((r) => r.id === stageId);
       return !!s && cutMadeInto(s);
     },
+    cutField,
     roundThru: (playerId: string, stageId: string) => strokeAgg.get(playerId)?.holesPlayedByStage.get(stageId) ?? 0,
     outOn,
     advancingCount,
@@ -3478,6 +3535,8 @@ export async function loadEventStateUncached(
     qualifierIds: hasKnockout ? qualifierIds : new Set<string>(),
     qualifying,
     cutTiesUndecided,
+    cutLineIsFinal: whoTheCutSent !== null,
+    cutLineScope: cutRule?.scope ?? (event.qualifyMode === "overall" ? "overall" : "perFlight"),
     pendingConfirmations,
     reviewing,
     resultsIn: played,
@@ -3636,10 +3695,10 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   const asRanked = (r: { toPar: number; gross: number; net: number; parKnown?: boolean }) =>
     toParOnBasis(r, netBoard);
 
+  // Off the rows themselves, whose players stand in the flights that standing is of (`flightsAsOf`), not in today's.
+  const listed: { id: string; groupId?: string | null }[] = (state.boardIsStroke ? state.strokeStandings : state.overall).map((r) => r.player);
   const flightByPlayer = new Map(
-    state.groups.flatMap((g, i) =>
-      state.confirmed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const),
-    ),
+    state.groups.flatMap((g, i) => listed.filter((p) => p.groupId === g.id).map((p) => [p.id, flightLabel(g.name, i)] as const)),
   );
   // A casual round keeps its players in one group so the round has somewhere
   // to hang its tee and its code. That group is plumbing, not a flight: the
@@ -3683,11 +3742,12 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
         advancing: state.advancingIds.has(r.player.id),
         groupId: r.player.groupId,
       }));
+  // Once the cut is made there is nothing to play off: whoever is level with the last of them was settled, or went through too.
   const tied = new Set(
-    cutLineTies(
+    (state.cutLineIsFinal ? [] : cutLineTies(
       rankedForCut,
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
-    ).flatMap((t) => t.playerIds),
+      state.cutLineScope,
+    )).flatMap((t) => t.playerIds),
   );
   // AND A STROKE CUT'S TIE THE COMMITTEE HAS STILL TO SETTLE (2026-10-23).
   // Nobody in it is lit, so the shared-place reading above cannot see it: the
@@ -3865,10 +3925,13 @@ export interface Highlight {
  * result the draw is frozen (`event.bracketDraw`) and has answered it. The
  * seeded Summer Knockout printed that sentence to its players on 2026-09-26
  * directly above a draw with both named players already in it.
+ *
+ * NOR ONCE THE CUT IS MADE (H7 F9): a play-off recorded and the cut made, the
+ * board of the round it was taken on still said "the app has not".
  */
 export function computeHighlights(state: EventState): Highlight[] {
   const all = highlightsOf(state);
-  return state.drawFrozen ? all.filter((h) => h.kind !== "cut") : all;
+  return state.drawFrozen || state.cutLineIsFinal ? all.filter((h) => h.kind !== "cut") : all;
 }
 
 /**
@@ -3996,7 +4059,7 @@ function highlightsOf(state: EventState): Highlight[] {
       });
       return out;
     }
-    const lastIn = state.qualifyingSettled || !lineDrawn ? undefined : advancing[advancing.length - 1];
+    const lastIn = state.qualifyingSettled || state.cutLineIsFinal || !lineDrawn ? undefined : advancing[advancing.length - 1];
     /**
      * ON THE BOARD'S OWN BASIS, like the Leader line above (2026-09-28). This
      * always quoted the net, so a GROSS championship read "holds the final
@@ -4036,7 +4099,7 @@ function highlightsOf(state: EventState): Highlight[] {
         groupId: s.player.groupId,
         advancing: state.advancingIds.has(s.player.id),
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
       stableford,
     );
     /**
@@ -4056,7 +4119,7 @@ function highlightsOf(state: EventState): Highlight[] {
         advancing: state.advancingIds.has(s.player.id),
         groupId: s.player.groupId,
       })),
-      state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+      state.cutLineScope,
     );
     if (tiedAtLine.length > 0) {
       const nameOf = (id: string) => scored.find((s) => s.player.id === id)?.player.name ?? "—";
@@ -4161,7 +4224,7 @@ function highlightsOf(state: EventState): Highlight[] {
   // watch. Once the knockout is under way nobody is on a bubble: the
   // qualifiers are in the draw and half of them are out of it again.
   const advancing = state.overall.filter((rp) => state.advancingIds.has(rp.player.id));
-  const lastIn = state.qualifyingSettled ? undefined : advancing[advancing.length - 1];
+  const lastIn = state.qualifyingSettled || state.cutLineIsFinal ? undefined : advancing[advancing.length - 1];
   if (lastIn) {
     out.push({ icon: "🎯", title: "Qualification watch", text: `${lastIn.player.name} holds the final qualifying spot on ${fmt(lastIn.stats.totalPoints)} pts.` });
   }
@@ -4177,7 +4240,7 @@ function highlightsOf(state: EventState): Highlight[] {
       groupId: rp.player.groupId,
       advancing: state.advancingIds.has(rp.player.id),
     })),
-    state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+    state.cutLineScope,
     true,
   );
   if (bubble) {
@@ -4227,7 +4290,7 @@ function highlightsOf(state: EventState): Highlight[] {
           advancing: state.advancingIds.has(rp.player.id),
           groupId: rp.player.groupId,
         })),
-        state.event.qualifyMode === "overall" ? "overall" : "perFlight",
+        state.cutLineScope,
       ).flatMap((t) => t.playerIds),
     );
     const sharedPlace = sharedAtLine.has(bubble.firstOut.id) && sharedAtLine.has(bubble.lastIn.id);

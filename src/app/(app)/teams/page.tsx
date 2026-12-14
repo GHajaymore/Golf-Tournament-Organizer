@@ -19,7 +19,7 @@ import { generatesPairings } from "@/lib/stage-types";
 import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, scopeLockFor, completionLockFor, tournamentStatusNow } from "@/lib/services/tournament-status";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
-import { matchGeneratorPlace, leagueDrawPlace } from "@/lib/domain/draw-sections";
+import { drawControlsOf, matchGeneratorPlace, leagueDrawPlace } from "@/lib/domain/draw-sections";
 import { playersRoomFor } from "@/lib/services/players-room";
 import { PLAYER_TABS, cupTeamsHome, playerTabHref } from "@/lib/domain/players-tabs";
 import { PlayersTabs } from "@/components/players/PlayersTabs";
@@ -63,7 +63,7 @@ export default async function TeamsPage({
   const stages = await prisma.stage.findMany({
     where: { eventId: session.eventId },
     orderBy: { position: "asc" },
-    select: { id: true, position: true, type: true, format: true, description: true, handicapAllowance: true, allowanceWeights: true, countBest: true, holes: true },
+    select: { id: true, position: true, type: true, format: true, description: true, handicapAllowance: true, allowanceWeights: true, countBest: true, holes: true, cutEnabled: true },
   });
 
   const teamStages = stages.filter((s) => TEAM_FORMAT_NAMES.includes(s.format));
@@ -117,6 +117,11 @@ export default async function TeamsPage({
   const teeTimesShown = (await screensShownFor(session)).has("teeTimes");
   const roundForPlace = { type: active.type, format: active.format, hasSavedSheet: false };
   const matchesHere = !!told && matchGeneratorPlace(roundForPlace, told.status.family, teeTimesShown) === "teeTimes";
+  // A later round of sides is drawn by its own press (H7 F1): `drawControlsOf`, the one answer to which draw a round has.
+  const step = told?.status.step ?? "setting-up";
+  const drawnAsNextRound =
+    generatesPairings(active.type) &&
+    !drawControlsOf(active, { launched: step !== "setting-up", isFirst: stages[0]?.id === active.id, completed: step === "completed", league: isLeague }).teamMatches;
   // An interclub league's "Draw this week" (B110): the same screen, asked of its own place function.
   const leagueDrawMoved = !!told && leagueDrawPlace(roundForPlace, told.status.family, teeTimesShown) === "teeTimes";
   // Where the moved controls went: a preview viewer lands on the redesigned screen, not today's (B114).
@@ -183,6 +188,8 @@ export default async function TeamsPage({
         unassigned={unassigned}
         matchCount={matchCount}
         drawsMatches={generatesPairings(active.type)}
+        drawnAsNextRound={drawnAsNextRound}
+        forTheCut={active.cutEnabled}
         matchesHere={matchesHere}
         teeTimesHref={teeTimesHref}
         league={isLeague}

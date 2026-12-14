@@ -6,7 +6,7 @@ import { firstHoleForRound } from "../domain/hole-number";
 import { ALREADY_LAUNCHED } from "../domain/tournament-status";
 import { tournamentStatusNow } from "./tournament-status";
 import { notifyTeeTimesPublished } from "./tee-time-notify";
-import { sheetFieldFor } from "./sheet-field";
+import { sheetCutRefusal, sheetFieldFor } from "./sheet-field";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { logAudit } from "./action-shared";
 
@@ -17,8 +17,9 @@ import { logAudit } from "./action-shared";
  * `app/actions/tournament.ts`, through `adminForPress`) decides WHO may press and which tournament was shown, then calls
  * this with that tournament. It is the only caller (`launch-facts-built-once.test.ts`).
  *
- * A SHEET IS ASKED WHAT TEE TIMES' OWN PUBLISH ASKS: the size of its groups against today's field (`groupSizeRefusal`), so
- * this press cannot show players a sheet that button refuses. Refused whole: nothing is published.
+ * A SHEET IS ASKED WHAT TEE TIMES' OWN PUBLISH ASKS: whether it holds somebody who missed the cut (`sheetCutRefusal`), then
+ * the size of its groups against today's field (`groupSizeRefusal`), so this press cannot show players a sheet that button
+ * refuses. Refused whole: nothing is published.
  *
  * In ONE transaction, Event first (the lock order `lockEventFirst` keeps, docs/claude/lock-scopes.md):
  *
@@ -58,8 +59,8 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   // The one tee-sheet rule (`teeSheetChangeAllowed`) is not asked again here, and that is a fact, not a gap: it shuts a
   // sheet only once the tournament is COMPLETED, and the rule above has already refused anything launched.
 
-  const sizes = await tooManyInAGroup(eventId, answer.publishSheets);
-  if (sizes) return { ok: false, error: sizes };
+  const refused = await sheetRefusal(eventId, answer.publishSheets);
+  if (refused) return { ok: false, error: refused };
 
   const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
@@ -122,13 +123,15 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   return { ok: true, published: published.map((s) => s.label), said: publishedSaid(published, after) };
 }
 
-/** The first sheet with more in a group than may go off together, said with its round; null where every one is fine. */
-async function tooManyInAGroup(eventId: string, sheets: readonly { id: string; label: string }[]): Promise<string | null> {
+/** The first sheet Tee times' own Publish would refuse, in its words, said with its round; null where every one is fine. */
+async function sheetRefusal(eventId: string, sheets: readonly { id: string; label: string }[]): Promise<string | null> {
   if (sheets.length === 0) return null;
   const rows = await prisma.stage.findMany({ where: { eventId, id: { in: sheets.map((s) => s.id) } }, select: { id: true, teeSheet: true } });
   for (const sheet of sheets) {
     const stored = parseTeeSheet(rows.find((r) => r.id === sheet.id)?.teeSheet ?? "");
-    const said = stored ? groupSizeRefusal(stored, (await sheetFieldFor(eventId, sheet.id)).ids) : null;
+    const said = stored
+      ? ((await sheetCutRefusal(eventId, sheet.id, stored, "shown")) ?? groupSizeRefusal(stored, (await sheetFieldFor(eventId, sheet.id)).ids))
+      : null;
     if (said) return sheet.label ? `${sheet.label}: ${said}` : said;
   }
   return null;

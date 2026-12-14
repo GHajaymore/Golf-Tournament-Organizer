@@ -551,7 +551,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
  *
  * Read when the committee closes a round, never on a screen's every load: it
  * names people, which no tournament-wide count does. The field is the
- * CONFIRMED field, as the cut's refusal reads it (`strokeCutRefusal`): a
+ * CONFIRMED field, as the cut's refusal reads it (`strokeCutJudged`): a
  * withdrawn player's card stays on the record and is nobody's result. Which
  * cards are final is `cardsNotFinal`, the cut's own split, under the club's
  * own answer to "does the committee accept cards" (`allowsAutoConfirm`).

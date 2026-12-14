@@ -11,7 +11,7 @@ import { needsTeams, ranksIndividuals } from "@/lib/formats";
 import { roundIsStroke, isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
-import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
+import { toldCutField, cutFeederName } from "@/lib/services/stroke-cut";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
@@ -523,7 +523,7 @@ export async function meFor(
   // field's note. Null field means the round is open to everybody. Asked
   // before the tee group: somebody the cut left out has no tee time in it,
   // even on a sheet drawn before the cut was made (2026-10-09).
-  const cutField = await strokeCutField(state.event.id, stage.id);
+  const cutField = await toldCutField(state.event.id, stage.id);
   const madeIt = !cutField || cutField.has(playerId);
   const mine = (madeIt ? sheet?.groups.find((g) => g.playerIds.includes(playerId)) : null) ?? null;
   const group = mine
@@ -534,7 +534,7 @@ export async function meFor(
         // The course's number for it — the 12th, not "3", on a back nine.
         startHoleNumber: startHoleNumber(mine.startHole, firstHoleForRound(stage)),
         partners: mine.playerIds
-          .filter((id) => id !== playerId)
+          .filter((id) => id !== playerId && (!cutField || cutField.has(id)))
           .map((id) => state.confirmed.find((p) => p.id === id)?.name)
           .filter((n): n is string => !!n),
       }

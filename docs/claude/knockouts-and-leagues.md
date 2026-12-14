@@ -351,3 +351,52 @@ places, no final report. The Golf Product Lead's ruling, held by `settleCup` in 
 - One loader, `cupBoard`: its `tally`, `target`, `verdict` and match states are the settled ones once completed, so a
   reader never works the verdict out again. Test: `matrix-cup-cut-short.test.ts` (a second route: halve every match not
   played), `a-cup-cut-short-is-settled.audit.test.ts`.
+
+## Who plays the next round (hunt H7, 13 Dec 2026)
+
+Ten faults at the cut and the draw after it, each now one function with one answer:
+
+- **A later round of sides is drawn side against side.** "Draw Round 2's matches" drew a round of pairs as 28 singles, partners
+  against each other, over the pairs' six matches. `drawControlsOf` says which ONE press draws a round, `drawSideMatches`
+  (`services/draw-sides.ts`) writes it for both presses, and a cut of sides out of a round robin of sides is `sideCutOutcome` over
+  the pairs' own table. A side that goes through and is not in the next round is named (`sidesInNextRound`), never dropped.
+- **Any redraw asks first, with the number.** `generateNextRound(stageId, replace)` answers `needsConfirm` and `existing`; a round
+  with a score in it is still refused outright, before the question. A CONCEDED match counts as played here (`matchResultStored`,
+  inside `enteredCardCount`), and the refusal says so. **Generate flights** asks the same way (`matchesTheFlightsReplace`): it never
+  touches a round of sides, names a round it leaves to be drawn for its cut, and is refused over a result.
+- **A cut the app cannot make is refused where it is set**: `cutCannotBeMade`, asked by the set-up control, the press that sets a cut
+  and the press that makes one. It makes a cut between two medals of single players, or out of a round robin, and no other
+  (a cut of pairs between two medals is not built before launch: ruling 2a, `NO_CUT_AFTER_PAIRS`, word for word).
+- **A cut on several rounds asks for the earlier rounds to be finished first**, by name (`roundsToFinishFirst`). Only a finished round
+  can be missed, so with Round 1 open a player without a card for it was ranked on Round 2 alone. The app does not guess. The words
+  give the way on for a round that was stopped and will not count: clear its scores.
+- **A round stopped with cards part played asks before it decides a cut** (`shortForTheCut`, `shortCardsAsk`): how many have no full card,
+  and are therefore out. Where nobody has one there is no cut to make, so it is refused, or the round is finished and the answer says
+  that no cut was made and everybody is still in the next one (`cutNotMadeWords`).
+- **A first cut that would take out cards with scores on them asks, with the number and the names** (`cardsTakenOutAsk`), on the cut card and
+  at the press. A press that cannot ask (Draw Round 2, a round removed) does not make it, and Home's cut card waits with the question.
+- **"Done" is said only when it was done.** A cut set after its round was finished is made there and then, or the answer says what
+  holds it and Home keeps asking (`roundReadyForCut`); a player the cut leaves in because they have played is named (`cardsThatStay`).
+- **The flights a round was played in are read off its matches** (`flightsPlayedIn`, `flightsAsOf` in `domain/flights-then.ts`), never
+  off the player's column, which the draw after a cut rewrites. Read off the column, "top 1 of each flight" pressed twice gave a
+  second, different answer. **What is fixed and what is not (F10):** the draw, and a stroke play round's own standings, always read the
+  flights of their round. A round robin's board reads those of the round being PLAYED, so Round 1's flights stand on it only while a
+  Round 1 match is still to play; once the last one is in and Round 2 is drawn, the board is Round 2's, with Round 1 picked too, and
+  whoever missed the cut stands there in no flight. That was so before and is not changed here.
+- **Who is in a round after a cut is `cutFieldOf`** (`domain/cut-field.ts`), at one of TWO MOMENTS: `"made"` (the cut as it stands; null
+  while the round before is open again) for the sheet, the board and the pots, and `"recorded"` (what the players were told) for
+  what a player is let start, told or handed. `sheetCutRefusal` is the same question of a stored tee sheet: Save and Publish refuse
+  it by name. Into a round of MATCHES the cut is made by the draw and recorded nowhere else (`cutIsMadeByTheDraw`), so the field is who is
+  in the matches, a side's players where sides play, at both moments. Matches that hold everybody are not a cut's.
+- **A place won in the cut is kept by whoever won it**, a player or a side (`madeTheCutAndLeft`). They withdraw after the round is drawn: drawn
+  again, they are in it still, the opponent has a walkover, and the next one is not called up. Withdrawn before the cut, they never made it.
+- **A note about the line reads the cut's own setting** (`EventState.cutLineScope`), not the knockout's `qualifyMode`: two a flight, in an event
+  whose knockout counts the whole field, announced a play-off between two players who were not on the same line.
+- **Once the cut is made, the board lights who it sent through** (the cut's own field, less anybody who has left), not whoever the
+  table would send today, and it stops asking about the last place. A withdrawal after the cut moves nobody up.
+- **A play-off for the last place stands when a loser of it withdraws** (`settlesTie`): what was recorded still settles the tie among
+  those who are left.
+
+Tests, every figure worked by hand: `the-cut-and-who-plays-next.test.ts`, `the-next-round-is-drawn-for-who-plays-it.test.ts`,
+`a-sheet-holds-nobody-the-cut-left-out.test.ts` (the real actions over a database in memory), the sweep
+`who-is-in-a-cut-round-is-asked-one-way.test.ts`, and `e2e/the-next-round-is-for-those-who-play-it.spec.ts`.

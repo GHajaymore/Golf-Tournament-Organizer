@@ -51,9 +51,19 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
   const [refused, setRefused] = useState<string | null>(null);
+  // How many matches the press would remove, while the server's question is open (H7 F1).
+  const [replacing, setReplacing] = useState<number | null>(null);
   const pairings = generatesPairings(stage.type);
   const drawn = stage.matchCount > 0;
   const tie = stage.cutTie;
+  const draw = (replace: boolean) =>
+    startTransition(async () => {
+      setRefused(null);
+      const res = caughtUp(await generateNextRound(stage.id, replace));
+      const asks = !res.ok && "needsConfirm" in res;
+      setReplacing(asks ? res.existing : null);
+      if (!res.ok && !asks) setRefused(res.error);
+    });
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -63,14 +73,8 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
           style={{ minHeight: 44 }}
           // Not gated on the lock: drawing a round is running the event. The server
           // refuses — in words, shown below — a redraw of a round with scores in.
-          disabled={pending}
-          onClick={() =>
-            startTransition(async () => {
-              setRefused(null);
-              const res = caughtUp(await generateNextRound(stage.id));
-              if (!res.ok) setRefused(res.error);
-            })
-          }
+          disabled={pending || replacing !== null}
+          onClick={() => draw(false)}
         >
           <Icon name="arrows-clockwise" /> {pairings ? `${drawn ? "Redraw" : "Draw"} ${label}'s matches` : `Give out ${label}'s cards`}
         </button>
@@ -80,6 +84,25 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
           </span>
         )}
       </div>
+      {/* ASKED, WITH THE NUMBER, BEFORE ANYTHING DRAWN IS REMOVED: the same question, in the same words, as "Generate matches". */}
+      {replacing !== null && (
+        <div role="group" aria-label={`Replace ${label}'s matches?`} className="card elev-sm" style={{ gap: 8, borderLeft: "3px solid var(--color-accent)" }}>
+          <span className="card-title" style={{ fontSize: 14 }}>Replace {label}&apos;s matches?</span>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+            {label} already has {replacing} {replacing === 1 ? "match" : "matches"}. Drawing it again removes{" "}
+            {replacing === 1 ? "it" : "them"}
+            {stage.cutEnabled ? " and draws the round from the standings as they are now." : " and draws the round afresh."}
+          </p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} disabled={pending} onClick={() => draw(true)}>
+              Replace {replacing === 1 ? "it" : "them"}
+            </button>
+            <button type="button" className="btn btn-secondary" style={{ minHeight: 44 }} disabled={pending} onClick={() => setReplacing(null)}>
+              Keep {replacing === 1 ? "it" : "them"}
+            </button>
+          </div>
+        </div>
+      )}
       {refused && (
         <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> Not drawn. {refused}

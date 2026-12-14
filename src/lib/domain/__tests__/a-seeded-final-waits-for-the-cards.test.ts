@@ -254,8 +254,8 @@ describe("follow-up: a player with no card holds the final until the round is cl
     const fieldCards = [card(18, "approved"), card(18, "approved"), BLANK];
     expect(cutBlockers(fieldCards, STAFF).total).toBe(0);
     const rounds = [
-      { id: "r1", type: "Stroke Play Round", format: "Stroke Play", cutEnabled: false, closedAt: null },
-      { id: "r2", type: "Stroke Play Round", format: "Stroke Play", cutEnabled: true, closedAt: null },
+      { id: "r1", type: "Stroke Play Round", format: "Stroke Play", cutEnabled: false, cutMadeAt: null, closedAt: null },
+      { id: "r2", type: "Stroke Play Round", format: "Stroke Play", cutEnabled: true, cutMadeAt: null, closedAt: null },
     ];
     expect(roundReadyForCut(rounds, () => cutProgress(fieldCards, STAFF))?.feeder.id).toBe("r1");
   });

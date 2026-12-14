@@ -87,7 +87,7 @@ const EXEMPT: Record<string, string> = {
   // Not rendered at all while setup is locked — asserted below.
   "src/components/DescribeTournament.tsx": "not rendered when locked",
   // WA-7: `setRoundClosed` now asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`). Completing closes every round.
-  "src/components/CutReadyCard.tsx": "drawn only while the feeder round is open (`cutReady` skips a closed feeder, and completing closes every round)",
+  "src/components/CutReadyCard.tsx": "drawn only while the round the cut feeds is open (`cutReady` asks for a finished feeder's cut only where it is still owed), and completing closes every round",
   "src/components/CutOutOfStepCard.tsx": "drawn only for a cut round still open (`cutNowOf` skips a closed one, and completing closes every round)",
   "src/components/RoundReadyCard.tsx": "drawn only for a round ready to close, never on a completed tournament (the dashboard's `readyToClose` is null when `event.status === \"completed\"`)",
   "src/components/DisqualifiedInDrawAdvice.tsx":

@@ -35,7 +35,7 @@ import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { expiryNotice, expiryShort, hoursLeft } from "@/lib/domain/round-expiry";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
-import { cutFeederName, strokeCutField } from "@/lib/services/stroke-cut";
+import { cutFeederName, toldCutField } from "@/lib/services/stroke-cut";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 
 /**
@@ -319,7 +319,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
     }
 
     // A round a cut was made into: whoever it left out has no card to keep, and `savePlayCard` refuses one.
-    const cutField = cardStage ? await strokeCutField(event.id, cardStage.id) : null;
+    const cutField = cardStage ? await toldCutField(event.id, cardStage.id) : null;
     if (cardStage && cutField && !cutField.has(session.playerId)) {
       return (
         <PlayClient

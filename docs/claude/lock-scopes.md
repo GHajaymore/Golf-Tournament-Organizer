@@ -147,7 +147,7 @@ before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.
 event's lock, so a clear could delete a round that had just become final, and a round could be closed and cut on cards that had just gone.
 Now each takes `lockEventFirst` as its transaction's first statement and asks its checks AFTER it, on `tx`:
 
-- `setRoundClosed`: completion, `strokeCutRefusal`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
+- `setRoundClosed`: completion, `strokeCutJudged`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
   transaction, so a round is never closed without its cut.
 - `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
 - A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.

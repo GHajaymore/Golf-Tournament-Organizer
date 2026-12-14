@@ -109,6 +109,22 @@ handicap readers became one (counted off the diff, not the inventory). The four
   changes; a re-made cut keeps a card somebody was told to play.
   `a-cut-is-made-once-for-every-reader.audit.test.ts`; 8 of 11 breaks caught on
   the first try, and the two the fixture could not see made it stronger.
+- **Who is in a round a cut was made into** (step 2, 13 Dec 2026): `cutFieldOf` in
+  `domain/cut-field.ts`, at the moment `"made"` or `"recorded"`. Nine readers wrote
+  "whoever holds a card for it" out again, and the published sheet, the printed kit
+  and the list of partners had no rule at all. A round of matches was nobody's field until
+  its draw was read too (`cutIsMadeByTheDraw`). `EventState.cutField`, `roundFieldFor`,
+  `sheetFieldFor` and `sheetCutRefusal` ask it.
+  `who-is-in-a-cut-round-is-asked-one-way.test.ts` refuses a second copy.
+- **Which press draws a round, and how a round of sides is written** (steps 2 and 7,
+  13 Dec 2026): `drawControlsOf` (`domain/draw-sections.ts`) and `drawSideMatches`
+  (`services/draw-sides.ts`). Two presses drew one round of pairs, and the second drew
+  its players as singles.
+- **Why no cut can be made into a round** (step 2, 13 Dec 2026): `cutCannotBeMade` in
+  `domain/cut-ready.ts`, asked where a cut is offered, set and made.
+- **The flights a round was played in** (step 7, 13 Dec 2026): `flightsPlayedIn` and
+  `flightsAsOf` in `domain/flights-then.ts`, off the round's own matches. A round robin's
+  board asks for the round being played, not the one picked (`knockouts-and-leagues.md`).
 - **Who a round is still waiting on** (steps 2 and 8): `roundFieldFor` in
   `services/round-field.ts`. The skins pot kept a second, coarser rule and
   waited for a player marked out that week, one a cut had left behind and a

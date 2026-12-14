@@ -12,7 +12,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { SideBetStart } from "@/components/SideBetStart";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { screenLocksFor } from "@/lib/services/tournament-status";
-import { parseTeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, teeSheetAsPlayed } from "@/lib/domain/tee-sheet";
 import { golfTermsForEvent } from "@/lib/services/organization";
 
 export const metadata = screenMetadata("/me/money");
@@ -132,8 +132,11 @@ export default async function MoneyPage() {
    * rather than at the two places below that used to parse it separately,
    * because two readers of one rule is how the second one comes to forget it.
    */
-  const publishedSheet =
+  const storedSheet =
     bettable?.teeSheetPublished ? parseTeeSheet(bettable.teeSheet ?? "") : null;
+  // Less anybody who missed the cut into the round: they are not in its groups, nor in a game made from one.
+  const madeTheCut = bettable ? state?.cutField(bettable.id, "recorded") : null;
+  const publishedSheet = storedSheet && madeTheCut ? teeSheetAsPlayed(storedSheet, madeTheCut) : storedSheet;
 
   /**
    * Names already spoken for on this round, and by WHICH game.
@@ -179,6 +182,7 @@ export default async function MoneyPage() {
     : [];
 
   const field = (state?.confirmed ?? [])
+    .filter((p) => !madeTheCut || madeTheCut.has(p.id))
     .map((p) => ({ id: p.id, name: p.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 

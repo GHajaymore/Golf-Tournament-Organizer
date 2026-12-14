@@ -196,18 +196,20 @@ describe("a busy Event lock refuses the whole press (B145)", () => {
     const f = await makeEvent();
     session.eventId = f.eventId;
     try {
-      // One recorded card, so each press discards something and says so on the record.
-      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageId, playerId: f.a1, strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
       const before = await prisma.match.count({ where: { eventId: f.eventId } });
+      expect(before, "the fixture's one drawn match, which the flights replace").toBe(1);
 
       inject.busy = true;
-      const regen = await regenGroups("balanced", "auto", 0, true).finally(() => (inject.busy = false));
+      const regen = await regenGroups("balanced", "auto", 0, true, before).finally(() => (inject.busy = false));
       expect(regen).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });
       expect(await audits(f.eventId, "regenerate-flights")).toBe(0);
       expect(await prisma.match.count({ where: { eventId: f.eventId } })).toBe(before);
-      expect(await regenGroups("balanced", "auto", 0, true)).toEqual({ ok: true });
+      expect(await regenGroups("balanced", "auto", 0, true, before)).toEqual({ ok: true });
       expect(await audits(f.eventId, "regenerate-flights")).toBe(1);
 
+      // One recorded card, so the resize discards something and says so; over it the flights are refused, yes or no.
+      await prisma.scorecard.create({ data: { eventId: f.eventId, stageId: f.stageId, playerId: f.a1, strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
+      expect(await regenGroups("balanced", "auto", 0, true, 99)).toEqual({ ok: false, error: "Round 1 has scores — clear them on Score entry first." });
       inject.busy = true;
       const resize = await applyManualCount(3, true).finally(() => (inject.busy = false));
       expect(resize).toEqual({ ok: false, error: REDRAW_BUSY_REFUSAL });

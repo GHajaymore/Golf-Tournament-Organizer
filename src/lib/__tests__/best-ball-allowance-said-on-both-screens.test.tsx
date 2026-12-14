@@ -57,7 +57,7 @@ function saidOn(sheet: BestBallSheetPriced | null, over: { type?: string; handic
   };
   const teams = textOf(
     renderToStaticMarkup(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: s.format }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: s.format }]} activeRoundId="r1"
         format={{ ...shared, desc: "", min: 2, max: 4, sharesOneCard: false, maxCountBest: 4 }}
         teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches={false} />,
     ),

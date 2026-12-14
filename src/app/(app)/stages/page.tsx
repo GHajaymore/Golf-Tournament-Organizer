@@ -69,6 +69,7 @@ import { shortDate } from "@/lib/domain/round-dates";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { groupsArePublished } from "@/lib/domain/group-keeping";
 import { keepsASeason } from "@/lib/domain/league-of";
+import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import { isStablefordRound } from "@/lib/domain/week-basis";
 import { StandingsOverCard } from "@/components/rounds/StandingsOverCard";
 
@@ -352,6 +353,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             };
           })(),
     matchCount: state.matches.filter((m) => m.stageId === s.id).length,
+    leagueWeek: needsTeams(s.format) && isLeaguePointsSystem(state.event.leaguePoints),
     courseId: s.courseId,
     nine: s.nine,
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the

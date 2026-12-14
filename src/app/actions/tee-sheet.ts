@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
-import { sheetFieldFor } from "@/lib/services/sheet-field";
+import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, reportBusy } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
@@ -174,10 +174,8 @@ export async function saveTeeSheet(
   // screen draws from them, and a caller sending anybody else is refused here.
   const cutField = await strokeCutField(session.eventId, stageId);
   const field = confirmed.map((p) => p.id).filter((id) => !cutField || cutField.has(id));
-  const confirmedIds = new Set(confirmed.map((p) => p.id));
-  if (cutField && clean.groups.some((g) => g.playerIds.some((id) => confirmedIds.has(id) && !cutField.has(id)))) {
-    return { ok: false, error: "That sheet includes a player who missed the cut — this round is for those who made it." };
-  }
+  const missed = await sheetCutRefusal(session.eventId, stageId, clean, publish === true ? "shown" : "not shown");
+  if (missed) return { ok: false, error: missed };
   const problems = validateTeeSheet(clean, new Set(field));
   if (problems.length) return { ok: false, error: problems[0] };
   // A group that has started (teed off by the club's clock, or a card in) stays as it was, scores or none, as the moves
@@ -245,6 +243,9 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
   // withdrawn player's id is publishable.
   if (published) {
     const stored = parseTeeSheet(stage.teeSheet ?? "");
+    // Nor one saved before a cut was made, with players the cut then left out: refused as Save refuses it, by name.
+    const missed = stored ? await sheetCutRefusal(session.eventId, stageId, stored, "shown") : null;
+    if (missed) return { ok: false, error: missed };
     const tooMany = stored ? groupSizeRefusal(stored, (await sheetFieldFor(session.eventId, stageId)).ids) : null;
     if (tooMany) return { ok: false, error: tooMany };
   }

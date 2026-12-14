@@ -27,7 +27,7 @@ import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
-import { MISSED_THE_CUT_REFUSAL, strokeCutField } from "@/lib/services/stroke-cut";
+import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { tappedOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
@@ -680,7 +680,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     if (theirs && isPartnerCardSigned(theirs.status)) return { ok: false, error: SIGNED_PARTNER_REFUSAL(target.name) };
   }
   // A round a cut has been made into belongs to the players who made it, at this door as at the console's (`assertMayKeepCard`).
-  const cutField = await strokeCutField(session.eventId, session.stageId);
+  const cutField = await toldCutField(session.eventId, session.stageId);
   if (cutField && !cutField.has(asked)) return { ok: false, error: MISSED_THE_CUT_REFUSAL };
   const stood = await resultsUnderAwards(session.eventId, session.stageId);
   let stored: (number | null)[] = [];

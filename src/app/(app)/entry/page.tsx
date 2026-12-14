@@ -1353,9 +1353,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
            * the card is what they are doing; a player does not.
            */
           teeGroups: (() => {
-            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? []).map(
-              (g) => ({ name: g.name, time: g.time, playerIds: g.playerIds }),
-            );
+            // Less anybody who missed the cut into the round: they have no card in it (`cutFieldOf`).
+            const made = state.cutField(stage.id, "recorded");
+            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? [])
+              .map((g) => ({ name: g.name, time: g.time, playerIds: g.playerIds.filter((id) => !made || made.has(id)) }))
+              .filter((g) => !made || g.playerIds.length > 0);
             // A casual round has no tee sheet, and without one entry scored a
             // single player at a time. Its players are the card — see
             // `casualCardGroups`. Staff only, as the sheet's draft is.
