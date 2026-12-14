@@ -1,0 +1,11 @@
+[
+  {
+    "what": "RD-07 the page draws the old screen when the new is shown",
+    "file": "src/app/(app)/event/page.tsx",
+    "from": "  if (eventShown) {",
+    "to": "  if (eventShown && Date.now() < 0) {",
+    "unit": [
+      "src/lib/__tests__/event-screen.test.tsx"
+    ]
+  }
+]
