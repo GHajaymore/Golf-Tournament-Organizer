@@ -315,7 +315,7 @@ test.describe("a league's sides lock only at completion (B115b)", () => {
       };
       await pick("Aldwick One", "Aldwick Two");
       await nominate.click();
-      await expect(page.getByText("Aldwick One / Aldwick Two"), "the nominated pair is not on the screen").toBeVisible({ timeout: 20_000 });
+      await expect(rowOf(page, "Aldwick One / Aldwick Two"), "the nominated pair is not on the screen").toBeVisible({ timeout: 20_000 });
       await expect.poll(pairCount, { message: "Nominate pair wrote nothing" }).toBe(1);
 
       await rowOf(page, "Aldwick One / Aldwick Two").getByRole("button", { name: "Withdraw" }).click();
