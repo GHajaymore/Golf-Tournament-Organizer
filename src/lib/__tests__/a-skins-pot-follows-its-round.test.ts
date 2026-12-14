@@ -88,6 +88,15 @@ describe("nine holes made eighteen", () => {
     expect(await paid(BACK_NINE, "back", false)).toEqual(BACK_NINE_PAYS);
   });
 
+  it("CONTROL: a pot that was eighteen from the start is not said to have changed, alone or beside one that did", async () => {
+    club(18, "full", "full");
+    expect([...(await potsNowOverEighteen("e"))]).toEqual([]);
+    club(9, "front", "front");
+    expect(await setStageHoles("r", 18)).toEqual({ ok: true, said: SAID });
+    addPot("always", "full", { net: false });
+    expect([...(await potsNowOverEighteen("e"))]).toEqual(["pot"]);
+  });
+
   it("no pot, or one nobody has agreed: the holes change and nothing is said of skins", async () => {
     club(9, "front", "front", { buyInCents: 0 });
     fake.db.SkinsEntry = [];

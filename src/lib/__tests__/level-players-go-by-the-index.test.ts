@@ -145,6 +145,8 @@ describe("the last place at a cut goes to the player the board has in front", ()
   it("the cut made, an index changed since moves nobody on the table it was made on", async () => {
     event({ handicap: 10.4 }, { handicap: 10.1 });
     expect(await generateNextRound("r2")).toEqual({ ok: true });
+    // Worked from the ruling: no points carried and no match played, so nobody on Round 2's board has a place.
+    expect([await placeOn("r1", "a1"), await placeOn("r1", "a2"), await placeOn("r1", "b2")], "the board is Round 2's now, and nobody has played it").toEqual([0, 0, 0]);
     F.set("Player", "a2", { handicap: 8.3 });
     expect(await placesAfterRoundOne()).toEqual([4, 3]);
     expect(await generateNextRound("r2", true)).toEqual({ ok: true });

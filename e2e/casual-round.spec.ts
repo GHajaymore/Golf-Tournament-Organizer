@@ -74,6 +74,8 @@ async function setUp(
   handicaps?: Array<number | string>,
   /** "Who keeps the card?": each player their own, pressed on the setup's one line (2026-11-05). */
   eachKeepsOwn = false,
+  /** "How many holes?": played over nine, the front or the back, pressed on the setup's own two lines. */
+  nineHoles?: "front" | "back",
 ) {
   const errors: string[] = [];
   // With the page it came from: "a screen threw" is no use without which one.
@@ -85,6 +87,12 @@ async function setUp(
   // One line, one phone for the group by default.
   await expect(page.getByRole("button", { name: "One phone for the group" })).toHaveAttribute("aria-pressed", "true");
   if (eachKeepsOwn) await page.getByRole("button", { name: "Each player their own" }).click();
+  if (nineHoles) {
+    await page.getByRole("button", { name: "9 holes", exact: true }).click();
+    await expect(page.getByRole("button", { name: "9 holes", exact: true }), "9 holes was pressed and is not chosen").toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: nineHoles === "front" ? "Front nine" : "Back nine", exact: true }).click();
+    await expect(page.getByRole("button", { name: nineHoles === "front" ? "Front nine" : "Back nine", exact: true })).toHaveAttribute("aria-pressed", "true");
+  }
 
   if (money) {
     await page.getByRole("button", { name: money.game, exact: true }).click();
@@ -608,6 +616,52 @@ test.describe("a casual round at the course", () => {
     const one = await roundScreen(page);
     expect(one).toContain(`${CAT} pays ${BEA} $10.00`);
     expect(one).toContain(`${ANN} pays ${BEA} $1.00`);
+  });
+
+  test("a skins game set up over nine holes and made eighteen", async ({ page }) => {
+    /**
+     * Set up as a front nine at $10 each (a $30 pot), then made 18 holes on the round's screen before a score is in.
+     * Everybody pars every hole but Bea, who birdies the 10th.
+     *
+     * By hand, Rules of Golf (skins: a hole is won outright by the lowest score, a tied hole carries): holes 1 to 9
+     * are all par, so tied, and carry; the 10th is Bea's birdie, so she takes it and the nine carried: 10 skins.
+     * Holes 11 to 18 are tied and win nothing. All 10 skins are Bea's, so she takes the whole $30 pot: +$20 net
+     * ($30 won less her $10 in). Ann and Cat won none: $0 won, -$10 net each. Two handovers, both to Bea, $10.00.
+     * Had the game stayed on the front nine nobody would win a skin, so this cannot pass by luck.
+     */
+    const SAID = "Skins is now played over all 18 holes.";
+    await setUp(page, "Stroke Play", false, [ANN, BEA, CAT], { game: "Skins", stake: "10" }, undefined, false, "front");
+
+    // The press: the round's one screen, under More, 9 holes is what it plays now and 18 holes is pressed.
+    await page.goto(`/entry?bust=${Date.now()}`);
+    const more = page.locator("summary", { hasText: /^More:/ });
+    await expect(more, "the round screen has no More line").toBeVisible();
+    await more.click();
+    const eighteen = page.getByRole("button", { name: "18 holes", exact: true });
+    await expect(eighteen, "the round's holes switch has not drawn").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "9 holes", exact: true }), "the round was not set up over nine holes").toHaveAttribute("aria-pressed", "true");
+    await eighteen.click();
+    await expect(eighteen, "18 holes was pressed and the round did not take it").toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+    await expect(page.getByRole("status").filter({ hasText: SAID }), "the press did not say what happened to the skins game").toBeVisible({ timeout: 30_000 });
+
+    // Before a score, the money page says the same of the pot.
+    await page.goto(`/group-games?bust=${Date.now()}`);
+    await expect(page.getByText(SAID).first(), "the money page does not say the pot is now over 18 holes").toBeVisible({ timeout: 30_000 });
+
+    await scoreHoles(page, (hole, card) => (hole === 10 && card === 1 ? -1 : 0));
+
+    await page.goto(`/group-games?bust=${Date.now()}`);
+    await expect(page.getByText(/10 skins actually won/).first(), "the money page has not drawn its skins line").toBeVisible({ timeout: 30_000 });
+    const text = await page.locator("main").innerText();
+    expect(text).toMatch(/3 × \$10\.00 = \$30\.00/);
+    const row = (name: string, skins: number, won: string, net: string) =>
+      new RegExp(`${name}\\s+${skins}\\s+${won}(\\.00)?\\s+${net}(\\.00)?\\b`);
+    expect(text, "Bea's row is not 10 skins, $30, +$20").toMatch(row(BEA, 10, "30", "\\+20"));
+    expect(text, "Ann's row is not 0 skins, $0, -$10").toMatch(row(ANN, 0, "0", "[-−]10"));
+    expect(text, "Cat's row is not 0 skins, $0, -$10").toMatch(row(CAT, 0, "0", "[-−]10"));
+    expect(text).toContain(`${ANN} pays ${BEA} $10.00`);
+    expect(text).toContain(`${CAT} pays ${BEA} $10.00`);
+    expect(text, "the sentence about the change is still on a settled pot").not.toContain(SAID);
   });
 
   test("the host who plays reads their own money and board as one round's", async ({ page }) => {
