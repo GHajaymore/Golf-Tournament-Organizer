@@ -1,0 +1,338 @@
+[
+ {
+  "what": "C1 a card level after eighteen takes a concession off",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "concessionRefusal(holes, startHole) === null) return {};",
+  "to": "concessionRefusal(holes, startHole) === null && !matchIsOver(holes, startHole)) return {};",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one stroke by card takes a concession off",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "forfeitedBy: row.forfeitedBy, also })",
+  "to": "forfeitedBy: \"\", also })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one hole at the desk, or from a player's older page, takes a concession off",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: owner.forfeitedBy, also:",
+  "to": "forfeitedBy: \"\", also:",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 one hole from a round code's older page takes a concession off",
+  "file": "src/app/actions/play.ts",
+  "from": "forfeitedBy: match.forfeitedBy, also: concession })",
+  "to": "forfeitedBy: \"\", also: concession })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a file of holes takes a concession off",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: now.forfeitedBy, also })",
+  "to": "forfeitedBy: \"\", also })",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a venue put right takes a concession and its day off",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "forfeitedBy: match.forfeitedBy, also: await",
+  "to": "forfeitedBy: \"\", also: await",
+  "unit": [
+   "src/lib/__tests__/a-corrected-venue-takes-the-prize-back.test.ts"
+  ]
+ },
+ {
+  "what": "C1 a concession recorded while the desk's hole was on its way is written over",
+  "file": "src/app/actions/tournament.ts",
+  "from": "forfeitedBy: owner.forfeitedBy, ...(startedFrom",
+  "to": "...(startedFrom",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C2 Undo concession is drawn only on a finished card",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{(resolution.complete || !!active.forfeitedBy) && (reviews",
+  "to": "{resolution.complete && (reviews",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 undone on an unfinished card, the sign-off and the day stay behind",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const stillOut = !forfeitedBy && !matchIsOver(holes, startHole);",
+  "to": "const stillOut = !forfeitedBy && !matchIsOver(holes, startHole) && startHole < 0;",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C3 a sign's strokes are ranked on the round's card, not the match's",
+  "file": "src/lib/services/print-matches.ts",
+  "from": "low, card.strokeIndex) });",
+  "to": "low, matchPlayCard(venue, null, stage, state.event).strokeIndex) });",
+  "audit": [
+   "src/lib/__tests__/print-kit-paper-equals-screen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C3 a sign's strokes are counted from the 1st",
+  "file": "src/lib/services/print-kit.ts",
+  "from": "strokesByNine(fig.shots, p.firstHole)",
+  "to": "strokesByNine(fig.shots, p.firstHole * 0 + 1)",
+  "audit": [
+   "src/lib/__tests__/print-kit-paper-equals-screen.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN the cut's field is declared below the rounds that ask it (the order the two branches had)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "  const cutFields = new Map<string, ReadonlySet<string> | null>();",
+  "to": "  // (declared lower down)",
+  "also": [
+   {
+    "from": "  function cutMadeInto(s: { id: string }): boolean {",
+    "to": "  const cutFields = new Map<string, ReadonlySet<string> | null>();\n  function cutMadeInto(s: { id: string }): boolean {"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN a player's part in Round 2 asks whether the cut stands, not whether it was recorded",
+  "file": "src/lib/services/tournament.ts",
+  "from": "his: !field || field.has(playerId),",
+  "to": "his: !cutMadeInto(s) || !field || field.has(playerId),",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN Round 1 is finished with its cut still to make",
+  "file": "src/lib/services/tournament.ts",
+  "from": "cutWaits: cutWaitsInto(playRounds[index + 1]),",
+  "to": "cutWaits: cutWaitsInto(playRounds[index + 1]) && index < 0,",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "JOIN the cut reads as made while Round 1 is open again",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return cutField(s.id, \"made\") !== null;",
+  "to": "return cutField(s.id, \"recorded\") !== null;",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "S1 more than half the field out on Round 2 moves nothing: one no-show holds the desk on Round 1 (C1)",
+  "file": "src/lib/domain/current-round.ts",
+  "from": "at.map((r) => r.underWay).lastIndexOf(true)",
+  "to": "at.map((r) => r.underWay && r.finished).lastIndexOf(true)",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes"
+ },
+ {
+  "what": "S2 the address opens only the round a player has reached: the no-show's press for Round 2 does nothing (C3)",
+  "file": "src/lib/domain/my-card-round.ts",
+  "from": "(i === now || today(r) || (i < now && r.ownCard && r.begun))",
+  "to": "(i === now || (i < now && r.ownCard && r.begun))",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes"
+ },
+ {
+  "what": "D1 a side game started on Money goes on the board's round, not on the player's own",
+  "file": "src/app/(player)/me/money/page.tsx",
+  "from": "const round = own ?? state?.boardStage ??",
+  "to": "const round = state?.boardStage ?? own ??",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "one player never comes",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/the-current-round-is-asked-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "D1b a player's Rules are the board's round's, not his own",
+  "file": "src/app/(player)/me/rules/page.tsx",
+  "from": "const stage = own ?? state.boardStage ??",
+  "to": "const stage = state.boardStage ?? own ??",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D2 Score entry does not name the round in its address, so a save moves the secretary to Round 2",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.dayRounds.some((s) => s.id === activeStage.id)",
+  "to": "state.dayRounds.some((s) => s.id === activeStage.id && s.id === \"zz\")",
+  "spec": "e2e/two-rounds-on-one-day.spec.ts",
+  "grep": "foursomes morning and afternoon",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D3 a four-ball partner goes on when the side's card is in, not his own",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (!oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {",
+  "to": "if (s.format === \"zz\" && !oneCardPerSide(s.format, s.scoreInput, s.scoringBasis)) {",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D3b a hole a partner picked up on is a hole still to write down",
+  "file": "src/lib/services/tournament.ts",
+  "from": "typeof strokes[h] === \"number\" || picks[h] === true)",
+  "to": "typeof strokes[h] === \"number\" || (picks[h] === true && h > 99))",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D4 a cup player's Score entry opens the morning match never finished, not the session he has begun",
+  "file": "src/lib/services/cup.ts",
+  "from": "mySessions.find((s) => s.id === state.roundOfTheDay?.id) ??",
+  "to": "mySessions.find((s) => s.id === state.roundOfTheDay?.id && s.id === \"zz\") ??",
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D1 Round 1 opened again takes players off their Round 2 card",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return (cutWaitsInto(s) && cutField(s.id, \"recorded\") === null) || qualifiersWait;",
+  "to": "return cutWaitsInto(s) || qualifiersWait;",
+  "unit": [
+   "src/lib/__tests__/two-rounds-on-one-day-with-a-cut.test.ts"
+  ]
+ },
+ {
+  "what": "Q1 a final nobody finished names the best player who missed the cut as its winner (needs the head that carries the Q1 fix)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "if (over && !inIt.some((r) => r.ranked)) return rows;",
+  "to": "if (over && inIt.length < 0) return rows;",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 level counts go to the later round's way, so the other day's winner takes the event",
+  "file": "src/lib/domain/overall-rounds.ts",
+  "from": "if (best === null || n > counts.get(best)!) best = kind;",
+  "to": "if (best === null || n >= counts.get(best)!) best = kind;",
+  "unit": [
+   "src/lib/domain/__tests__/overall-rounds.test.ts",
+   "src/lib/__tests__/totals-over-several-rounds.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 a round rained off is counted as one of the most",
+  "file": "src/lib/domain/overall-rounds.ts",
+  "from": "const held = own.filter((s) => kept.has(s));",
+  "to": "const held = own.filter((s) => kept.has(s) || kept.size >= 0);",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1778 the board opens on the total while a round of its own is being played",
+  "file": "src/lib/services/tournament.ts",
+  "from": "return state.overallRounds.alone.find((s) => s.id === round.id) ?? null;",
+  "to": "return state.overallRounds.alone.find((s) => s.id === round.id && s.id === \"\") ?? null;",
+  "unit": [
+   "src/lib/__tests__/the-final-the-rained-off-round-and-the-round-in-play.test.ts"
+  ]
+ },
+ {
+  "what": "#1775 a Nassau with a nine nobody gave holds the settle-up for good after the event is completed",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ended.completed) return false;",
+  "to": "if (ended.completed && !ended.roundClosed) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/a-match-ended-early-pays-its-bet.test.ts"
+  ]
+ },
+ {
+  "what": "#1775 a pot whose winner was disqualified is paid back as nobody's the moment the round is closed",
+  "file": "src/lib/domain/money-layout.ts",
+  "from": "if (!named && input.takenBack && !input.eventCompleted) return \"confirm-again\";",
+  "to": "if (!named && input.takenBack && !input.eventCompleted && !input.roundClosed) return \"confirm-again\";",
+  "unit": [
+   "src/lib/__tests__/matrix-money-finality.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-disqualified-winner-is-confirmed-again.audit.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 the Committee's own figure is worked again where the match is at another course",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "if (!row || typeof row.frozen !== \"number\" || typeof row.override === \"number\") return false;",
+  "to": "if (!row || typeof row.frozen !== \"number\") return false;",
+  "unit": [
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts",
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 a match at another course is given the strokes of the round's course (A065's index ignored)",
+  "file": "src/lib/domain/round-handicap.ts",
+  "from": "return typeof row.frozenIndex === \"number\" && Number.isFinite(row.frozenIndex);",
+  "to": "return typeof row.frozenIndex === \"number\" && row.frozenIndex > 900;",
+  "unit": [
+   "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts",
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1776 a side sharing one ball is given the par strokes of both partners, not their average",
+  "file": "src/lib/round-allowance.ts",
+  "from": "return partners.reduce((sum, n) => sum + n, 0) / partners.length;",
+  "to": "return partners.reduce((sum, n) => sum + n, 0);",
+  "unit": [
+   "src/lib/__tests__/match-strokes-between-sides-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "#1780 a cut is made while an earlier round it counts is still open",
+  "file": "src/lib/domain/cut-ready.ts",
+  "from": "return before.filter((r) => !r.closedAt && facts.played(r.id) &&",
+  "to": "return before.filter((r) => r.closedAt && facts.played(r.id) &&",
+  "unit": [
+   "src/lib/domain/__tests__/cut-field.test.ts",
+   "src/lib/__tests__/the-cut-and-who-plays-next.test.ts"
+  ]
+ },
+ {
+  "what": "#1780 after the cut is made a qualifier withdraws, and the board lights the next player as through",
+  "file": "src/lib/services/tournament.ts",
+  "from": "} else if (whoTheCutSent) {",
+  "to": "} else if (whoTheCutSent && whoTheCutSent.size < 0) {",
+  "unit": [
+   "src/lib/__tests__/the-cut-and-who-plays-next.test.ts"
+  ]
+ }
+]
