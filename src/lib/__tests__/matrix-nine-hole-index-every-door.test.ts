@@ -373,7 +373,7 @@ describe("a casual round: the member's index comes with the name", () => {
 describe("a casual round: a member nobody has an index for", () => {
   it("is offered with an empty box, never as 0, which is a scratch golfer", async () => {
     golfer("18", false);
-    Object.assign(member(), { handicap: 0, handicapSource: "none" });
+    Object.assign(member(), { handicap: 0, handicapSource: "none", email: session.email });
     expect(offered(await NewMatchPage())!.find((x) => x.id === "mP")!.handicap).toBe("");
     // CONTROL: a scratch golfer somebody entered is 0.
     Object.assign(member(), { handicapSource: "manual" });
