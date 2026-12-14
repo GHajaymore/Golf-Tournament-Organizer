@@ -367,7 +367,8 @@ test("a secretary runs a four-club league from its first week to its champion, a
       return cards.evaluateAll((els) =>
         els.map((card) => ({
           title: ((card.querySelector(".card-title") as HTMLElement | null)?.innerText ?? "").trim(),
-          rows: [...card.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => (td as HTMLElement).innerText.trim())),
+          // A four-ball is a row of four figures; the desk's "Didn't turn up" sits under it in a row of its own.
+          rows: [...card.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => (td as HTMLElement).innerText.trim())).filter((cells) => cells.length >= 4),
         })),
       );
     };

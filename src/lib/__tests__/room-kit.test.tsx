@@ -660,6 +660,7 @@ describe("the measures (RD-01, section 2)", () => {
     expect(decl(" .r-standard .r-press").padding).toBe("0 8px 0 0");
     expect(decl(" .r-said")["font-size"]).toBe("16px");
     expect(decl(" .r-source")["font-size"]).toBe("13.5px");
+    expect(decl(" .r-row > .c-lab")["font-size"], "the console's type floor is 13").toBe("13px");
     expect(decl(" .r-press")["min-height"]).toBe("44px");
     expect(decl(" .r-press")["min-width"]).toBe("44px");
     expect(decl(" .r-dock .c-primary")["min-height"]).toBe("54px");
