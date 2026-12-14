@@ -294,6 +294,18 @@ test.describe("@redesign Launch from the shell", () => {
       const page = await context.newPage();
       const home = new HomeScreen(page);
       await page.goto(consoleUrl("/stages", "build"));
+      await expect(page.locator("h1").first()).toBeVisible({ timeout: 30_000 });
+      // On a desktop the rail does not draw the refused button on a set-up screen (UI/UX, 14 Dec): its row "Publish to players" is the
+      // way to Home, where the refusal is said under the button. A phone still draws it under its strip, and is left as it was.
+      const rail = page.locator(".sh-rail");
+      if (await rail.isVisible()) {
+        const row = rail.getByRole("link", { name: "Publish to players" });
+        // CONTROL: the rail is drawn and its row is there, so no button is a finding and not a blank rail.
+        await expect(row, "the rail's Publish to players row is not drawn").toBeVisible();
+        await expect(rail.getByRole("button", { name: "Publish to players" }), "the rail draws a refused Publish button on Rounds & formats").toHaveCount(0);
+        await row.click();
+        await expect(page).toHaveURL(/\/dashboard/);
+      }
       const launch = home.launchButton();
       await expect(launch, "the refused Launch is not drawn").toBeVisible({ timeout: 30_000 });
       await expect(launch).toHaveAttribute("aria-disabled", "true");

@@ -391,7 +391,8 @@ export default async function EventPage({
           {/* Folded to one line once the tournament is launched (2026-10-05):
               setup is finished, and the list sat above the settings an
               organizer comes back to change. */}
-          <SetupChecklist items={checklist} currentPath="/event" folded={!!told && told.status.step !== "setting-up"} />
+          {/* Only an Organizer opens this screen, and no row refuses one. */}
+          <SetupChecklist items={checklist} shut={[]} currentPath="/event" folded={!!told && told.status.step !== "setting-up"} />
         </div>
       )}
 

@@ -22,6 +22,7 @@ import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
+import { shutTo } from "@/lib/domain/shut-doors";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
@@ -264,7 +265,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const casualShell = isMatch(event?.shape);
   // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S (the review of 14 Dec): once any room is shown, every organizer screen has the bar, and the rail
   // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
-  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections) : null;
+  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections, session.viewRole === "admin") : null;
   const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
   // Beside the theme, for the same reason: one club decision, a dozen readers.
   const fmt = session.eventId
@@ -294,6 +295,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     homeShown: merges.has("home"),
     publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
+    // The track's doors that refuse this person (an assistant, Event details): what is next is still said, without its button.
+    shut: track ? shutTo(track, session.viewRole) : [],
   };
 
   const sidebar = (

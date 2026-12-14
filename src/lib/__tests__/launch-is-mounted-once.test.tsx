@@ -70,7 +70,7 @@ function setup(f: TournamentFacts, refuse: boolean) {
 function pageOf(f: TournamentFacts, refuse: boolean, here: string, home: boolean, extraPress = false): string {
   const { status, next, track, publish } = setup(f, refuse);
   const shown: ReadonlySet<ScreenKey> = new Set<ScreenKey>(home ? ["home"] : []);
-  const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+  const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
   const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
   const stepper = <LifecycleStepper track={track} here={here} press={press} />;
   return renderToStaticMarkup(
@@ -134,7 +134,7 @@ describe("exactly one Launch control per page, and one Now press", () => {
 describe("who is offered the press", () => {
   const { track, publish } = setup(medal(), false);
   const draw = (over: Partial<Parameters<typeof LifecycleStepper>[0]["press"]> = {}) =>
-    renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, ...over }} />);
+    renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [], ...over }} />);
 
   it("the Organizer is offered Publish (it opens the dialog), staff with no dialog are offered none", () => {
     expect(draw()).toContain("Publish to players");
@@ -209,7 +209,7 @@ describe("the rail's Now offers Publish only when it can be pressed", () => {
     const f = medal();
     const { status, publish } = setup(f, refuse);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    return renderToStaticMarkup(<RailNow track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+    return renderToStaticMarkup(<RailNow track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [] }} />);
   }
   it("refused: no Publish button, no reason under it, and one link at most", () => {
     const html = rail(true);
@@ -257,7 +257,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const f = medal();
     const { status, publish } = setup(f, refuse);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+    const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
     return { next, html: renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here={here} press={press} />) };
   }
   for (const here of ["/stages", "/dashboard"]) {
@@ -281,7 +281,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const f = medal();
     const { status } = setup(f, false);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null }} />);
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: [] }} />);
     expect(launchControls(html)).toBe(0);
   });
 });
@@ -293,7 +293,7 @@ describe("a refused Launch SHOWS its reason at 320px, wrapped under the button (
     const f = medal();
     const { status, publish } = setup(f, true);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [] }} />);
     const id = html.match(/aria-describedby="(launch-offer-why-[a-z]+)"/)?.[1];
     expect(id, html).toBeTruthy();
     expect(html).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*Nobody is entered yet\\.[\\s\\S]*Open Players`));

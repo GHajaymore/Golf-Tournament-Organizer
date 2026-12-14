@@ -165,7 +165,9 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       const { club, event } = await ready(mark, "Spring Medal", [{ scoringBasis: "net", playedOn: PLAYED }], { noIndex: true });
       await signIn(context, baseURL!, club, event.id);
       const home = new HomeScreen(page);
-      await page.goto(consoleUrl("/event", "build"));
+      // Not Event details (it has its own foot, which sends her to Home to publish) and not Rounds & formats (the link leads there, so
+      // landing there would prove nothing): Entries, a set-up screen whose rail carries the press.
+      await page.goto(consoleUrl("/registration", "build"));
       await expect(home.launchButton(), "Publish to players is not offered in the shell").toBeEnabled({ timeout: 30_000 });
       await home.launchButton().click();
       const dialog = home.launchDialog();

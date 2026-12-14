@@ -32,11 +32,11 @@ const { TopBar } = await import("@/components/shell/TopBar");
  */
 
 const medal = (o: Partial<TournamentFacts> = {}): TournamentFacts => ({ ...FAMILY_FIXTURES.stroke(), startOn: "2026-11-28", endOn: "2026-11-29", ...o });
-const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null };
+const press = { mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: [] };
 
 function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; name?: string; keeps?: Record<string, string> } = {}): string {
   const flat = navForRole("admin", undefined, { hasTeamRound: true, isPlayerToo: true });
-  const nav = shellNav(lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role: "admin" }), track, flat);
+  const nav = shellNav(lifecycleNav(flat, track, { merges: new Set(SCREEN_KEYS), role: "admin" }), track, flat, true);
   return renderToStaticMarkup(
     <ConsoleFrame
       here={here}
@@ -51,7 +51,7 @@ function draw(track: LifecycleTrack, here: string, over: { canSwitch?: boolean; 
 /** With no event open (no track): the bar alone, as the layout draws it for the club's own screens. */
 function drawNoEvent(here: string, keeps?: Record<string, string>): string {
   const flat = navForRole("admin", undefined, {});
-  const nav = shellNav(flat, null, flat);
+  const nav = shellNav(flat, null, flat, true);
   return renderToStaticMarkup(
     <ConsoleFrame
       here={here}
@@ -315,7 +315,7 @@ describe("with every room still building, nothing changes for anybody", () => {
   const layout = readSource("src/app/(app)/layout.tsx");
   it("the frame is asked of the rooms' own switch, and without it the layout draws the sidebar alone", () => {
     // Once any room is shown the frame is the console's: every screen but a casual round's and a player's, and bar-only with no event.
-    expect(layout).toMatch(/const frame = merges\.size > 0 && !casualShell && session\.viewRole !== "player" \? shellNav\(sections, trackDrawn, flatSections\) : null;/);
+    expect(layout).toMatch(/const frame = merges\.size > 0 && !casualShell && session\.viewRole !== "player" \? shellNav\(sections, trackDrawn, flatSections, session\.viewRole === "admin"\) : null;/);
     expect(layout).toMatch(/\(frame \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)/);
     expect(layout).toMatch(/rail=\{trackDrawn && event \? \{/);
     // No address list is worked out on the server any more: which screens keep the sidebar is `KEEPS_SIDEBAR`, asked in the browser.
