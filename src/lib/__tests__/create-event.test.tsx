@@ -13,6 +13,9 @@ vi.mock("next/navigation", () => ({
   notFound: vi.fn(),
 }));
 
+// A mounted next/link asks for `self`, which a test has not: the same anchor, with its href.
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
+
 // Server actions stand in as no-ops, as in render.test.tsx: the component only holds references until something is clicked.
 function actionModule() {
   return new Proxy(
