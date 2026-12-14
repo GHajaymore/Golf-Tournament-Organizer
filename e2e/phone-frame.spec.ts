@@ -158,6 +158,8 @@ test("she opens More, Back shuts it, goes to a room from it and by a tab, and co
     await expect(page, "one Back did not return her to the room").toHaveURL(/\/registration\?stepper=1&build=1/, { timeout: 30_000 });
     await expect(tabs(page).locator('[aria-current="page"]')).toHaveText("Entries");
     await expect(sheet(page)).toBeHidden();
+    // And the room took the sheet's place in the history: the next Back is not a press that does nothing.
+    await entryIsGone(page);
 
     // A DOUBLE PRESS ON MORE: the sheet opens under the thumb, with Sign out there. The window is tall enough that the whole sheet shows, and
     // the sheet does not rise, so what is under the second press is the same every time.
