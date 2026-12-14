@@ -54,6 +54,8 @@ describe("a first place settled by a play-off", () => {
       "src/lib/services/honours.ts",
       "src/lib/services/side-finish.ts",
     ]);
+    // A final that was halved is the same question, asked where the match is read.
+    expect(holding(/\bsettleHalvedFinal\(/)).toEqual(["src/lib/domain/first-place.ts", "src/lib/services/tournament.ts"]);
     const table = readSource("src/lib/services/tournament.ts");
     expect(table.match(/\bsettleFirstPlaces</g), "once, whatever number of tables ask for it").toHaveLength(1);
     expect(table.match(/\breadPlayoffs\(/g)).toHaveLength(1);

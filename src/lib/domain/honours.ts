@@ -42,7 +42,10 @@ export type NoChampionReason =
   /** Level on a board whose first place is settled on Results (`asResultsSay`), or two sides level on every step. */
   | "shared"
   | "unconfirmed"
+  /** Its winner holds no place in the results any more. `choices` are whom the committee may name. */
   | "vacant"
+  /** Its final has no result, or could not be read as one, so nobody is first. `choices`, as above. */
+  | "unsettled"
   | "cup-halved"
   | "cup-not-played"
   | "cup-open";
@@ -72,6 +75,8 @@ export type ChampionSuggestion =
       tied: FinishingPosition[];
       /** Reason "shared", where the ones who share it are sides: the one line the board keeps for them, and on what. */
       sides?: { name: string; figure: string };
+      /** Reasons "vacant" and "unsettled": everybody the committee may give the title to (`forTheCommittee`). */
+      choices?: FinishingPosition[];
     };
 
 /** What each refusal means, in the words a committee needs. */
@@ -83,6 +88,7 @@ export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   shared: "They share first place. A play-off is recorded on Results.",
   unconfirmed: "Nobody has confirmed this result yet.",
   vacant: "The player who won holds no place in the results. The committee decides who has the title.",
+  unsettled: "Nobody is first on Results. The committee decides who has the title.",
   "cup-halved": "The cup was halved — neither team reached the points to win, so nobody is named on the board.",
   "cup-not-played": "No match was played, so the cup has no result and nobody is named on the board.",
   "cup-open": "The cup still has points to be decided. A team goes on the board once one of them has won it.",
@@ -164,6 +170,20 @@ export function asResultsSay(suggestion: ChampionSuggestion, playoff: { note: st
   if (suggestion.ok) return playoff ? { ...suggestion, playoff } : suggestion;
   return suggestion.reason === "tied" ? { ...suggestion, reason: "shared" } : suggestion;
 }
+
+/**
+ * NOBODY IS FIRST ON RESULTS, AND THE TITLE IS THE COMMITTEE'S TO GIVE (14 Dec 2026): the winner of the final or of the
+ * knockout was disqualified, or the final has no result. The board said so and had no press for it. `choices` are the players
+ * who hold a place, in order, and the committee names one of them. It stays a name on the board: Results still place nobody
+ * first, so the season and the prizes are not moved by it.
+ */
+export function forTheCommittee(suggestion: ChampionSuggestion, choices: readonly FinishingPosition[]): ChampionSuggestion {
+  if (suggestion.ok || suggestion.reason === "not-completed" || choices.length === 0) return suggestion;
+  return { ok: false, reason: suggestion.reason === "vacant" ? "vacant" : "unsettled", tied: [], choices: [...choices] };
+}
+
+/** The note of a champion the committee named where Results name nobody, unless it wrote its own. */
+export const NAMED_BY_THE_COMMITTEE = "Named by the committee";
 
 /**
  * THE WINNERS OF A PAIRS EVENT (ruling on F5, 14 Dec 2026): the side, by its players' names, with what it won on. No player

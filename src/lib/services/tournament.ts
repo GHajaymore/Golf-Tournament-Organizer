@@ -78,11 +78,12 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { playoffNote, readPlayoffs, settleFirstPlaces, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
+import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
+import { placesWithin } from "../domain/flight-places";
 import { OVERALL_VIEW, overallHasItsOwnTable, overallRounds, ownRoundHeading, ranksPlayersAlone, roundWithItsWay, totalNote, type OverallRounds } from "../domain/overall-rounds";
 import { carriedInto } from "../domain/carry";
 import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total";
-import { finalNote, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
+import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
 import { lineupHidden } from "../domain/cup-lineup";
@@ -940,6 +941,10 @@ export interface EventState {
    * placed on, and what the final was played from. Absent on every other state.
    */
   beforeTheFinal?: EventState;
+  /** The table stands and nobody has a place on it: its final has still to be won, or named nobody (`titleMatch`). Set by `resultView` and `afterItsFinal`. */
+  nobodyIsFirst?: true;
+  /** Each flight's own final, on a state whose board shows their table (`flightFinals`). Absent where no flight has one. */
+  flightFinals?: ReadonlyMap<string, FlightFinal>;
   /**
    * THE TABLE THE CUT IS TAKEN ON AND ITS ROUND, where the line lit on the board is read off another round's cards than the
    * table shows (`cutShownElsewhere`). Null for a cut off the match table, and where there is none.
@@ -4220,12 +4225,25 @@ const isSingles = (s: DbStage) => s.type === "Round Robin" && !roundIsStroke(s.t
 /** The last round played that gives each player a place of his own: on his card, or in the table of match points. */
 const lastThatPlaces = (played: readonly DbStage[]): DbStage | undefined => [...played].reverse().find((s) => ranksPlayersAlone(s) || isSingles(s));
 
-/** THE FINAL: where it stands, who won it, and the table the rounds before it left. */
-export interface TitleMatch extends FinalResult {
+/** One match for a first place: who won it, or that it is halved or still to be won, and the first place it left to a play-off. */
+interface FinalStands extends FinalResult {
   /** The two in it, the winner first where there is one; "" for each until they are known. */
   winnerId: string;
   loserId: string;
+  stageId: string;
+  /** Halved, the place the two share, with the play-off where the committee recorded one (`firstPlacesOf` lists it); null otherwise. */
+  firstPlace: FirstPlace | null;
+}
+
+/** THE FINAL: where it stands, who won it, and the table the rounds before it left. */
+export interface TitleMatch extends FinalStands {
   before: EventState;
+}
+
+/** ONE FLIGHT'S OWN FINAL, read the same way (`flightFinals`). */
+export interface FlightFinal extends TitleMatch {
+  groupId: string;
+  label: string;
 }
 
 /** The table a final after `placing` is played from, the state pointed at its round; null where those rounds have none. */
@@ -4241,8 +4259,102 @@ function tableBefore(state: EventState, placing: DbStage): EventState | null {
 }
 
 /** The place each player holds on a state's own table, cards or match points. */
-const placesHeld = (state: EventState): Map<string, number> =>
+export const placesHeld = (state: EventState): Map<string, number> =>
   state.boardIsStroke ? new Map(state.strokeStandings.filter((s) => s.ranked).map((s) => [s.player.id, s.rank])) : matchPlaces(state);
+
+/** One flight's places on a state's own table, by the rule every flight is numbered by (`placesWithin`); 0 is none. */
+function flightOnTheTable(state: EventState, groupId: string): { id: string; rank: number }[] {
+  if (state.boardIsStroke) {
+    return placesWithin(state.strokeStandings.filter((s) => s.player.groupId === groupId)).map((s) => ({ id: s.player.id, rank: s.ranked ? s.rank : 0 }));
+  }
+  const ranked = state.groupStandings.find((gs) => gs.group.id === groupId)?.ranked ?? [];
+  const places = matchPlaces(state, ranked);
+  return ranked.map((r) => ({ id: r.player.id, rank: places.get(r.player.id) ?? 0 }));
+}
+
+interface AfterTheRounds {
+  /** The table the last round that places players left. */
+  before: EventState;
+  rounds: DbStage[];
+  /** The single matches after it that may be for a first place, the last of them first. */
+  after: DbStage[];
+  completed: boolean;
+}
+
+/** The single matches a first place may turn on, the tournament's or a flight's, and the table they are played from. Null where none can (`titleMatch`). */
+function afterTheRounds(state: EventState): AfterTheRounds | null {
+  if (hasKnockoutStage(state.stages) || isLeaguePointsSystem(state.event.leaguePoints) || addsUpASeason(state.event)) return null;
+  if (boardRulesFor(state.event) === "as-published") return null;
+  const played = roundsPlayedIn(state);
+  const placing = lastThatPlaces(played);
+  if (!placing || played.some((s) => s.type === "Team Session")) return null;
+  const rounds = playingStages(state.stages);
+  const after = rounds.filter((s) => s.position > placing.position && singleMatchIs(s) !== "no").reverse();
+  const before = after.length > 0 ? tableBefore(state, placing) : null;
+  return before ? { before, rounds, after, completed: state.event.status === "completed" } : null;
+}
+
+interface SingleMatchAt {
+  match: ReturnType<typeof toDomainMatch> | null;
+  /** The two in it, or the two the committee named for it; empty until they are known. */
+  pair: string[];
+  outcome: ReturnType<typeof decidedOutcome>;
+}
+
+/**
+ * One of those matches, or null while it does not count: it counts from the moment it is drawn, or the rounds before it are
+ * all marked finished, and one with no hole played in an event made final was never played.
+ * All square, it is halved: the round robins' countback is theirs, and a single match goes on to extra holes.
+ */
+function singleMatchAt(state: EventState, { rounds, completed }: AfterTheRounds, stage: DbStage): SingleMatchAt | null {
+  const row = state.matches.find((m) => m.stageId === stage.id && m.playerAId && m.playerBId);
+  const match = row ? toDomainMatch(onBoard(row)) : null;
+  const begun = !!row && !!match && (heldFromBoard(row.scoreStatus) || !!match.forfeitedBy || match.holes.some((h) => h !== null));
+  const due = !!row || rounds.every((s) => s.position >= stage.position || s.closedAt != null);
+  if (completed ? !begun : !due) return null;
+  return { match, pair: match ? [match.playerAId, match.playerBId] : parseNamedPair(stage.singleMatchRule), outcome: match ? decidedOutcome(match) : null };
+}
+
+/**
+ * HOW A MATCH FOR A FIRST PLACE STANDS, the tournament's (`groupId` "") or a flight's. `held`: the places on the table it was
+ * played from. Halved, the two share it, until the committee says who won the play-off (`settleHalvedFinal`): then he won.
+ */
+function howItStands(
+  state: EventState,
+  stage: DbStage,
+  { match, pair, outcome }: SingleMatchAt,
+  held: ReadonlyMap<string, number>,
+  { groupId, label, completed }: { groupId: string; label: string; completed: boolean },
+): FinalStands {
+  const person = (id: string) => ({ id, name: state.players.find((p) => p.id === id)?.name ?? "" });
+  const open = { how: "", completed, stageId: stage.id, firstPlace: null };
+  if (!match || !outcome) return { ...open, is: "to-play", names: pair.map((id) => person(id).name), winnerId: "", loserId: "" };
+  const between = (a: string, b: string) => ({ ...open, names: [person(a).name, person(b).name], winnerId: a, loserId: b });
+  const [winnerId, loserId] = outcome === "B" ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
+  const over = between(winnerId, loserId);
+  if (!held.has(winnerId) || (outcome === "H" && !held.has(loserId))) return { ...over, is: "vacant" };
+  if (outcome !== "H") {
+    const how = match.forfeitedBy === loserId ? "by concession" : resolveMatch(match.holes, match.startHole).resultText.replace("UP", "up");
+    return { ...over, is: "won", how };
+  }
+  const firstPlace = settleHalvedFinal({ groupId, label, two: [person(winnerId), person(loserId)], score: HALVED_THE_FINAL, stageId: stage.id, stored: state.event.firstPlacePlayoffs });
+  if (!firstPlace.playoff) return { ...over, is: "halved", firstPlace };
+  const { winner, endedAt } = firstPlace.playoff;
+  return { ...between(winner.id, winner.id === winnerId ? loserId : winnerId), is: "won", how: inAPlayoff(endedAt), firstPlace };
+}
+
+/** Whether the event has two flights or more: with one, its first place is the tournament's. */
+const inFlights = (state: EventState): boolean => (state.groups?.length ?? 0) > 1;
+
+/** The flight these two stood first and second in, on the table their match was played from; null where there is none. */
+function flightOfThePair(before: EventState, pair: readonly string[]): { id: string; label: string; held: ReadonlyMap<string, number> } | null {
+  if (!inFlights(before) || pair.length < 2) return null;
+  for (const [i, group] of before.groups.entries()) {
+    const held = new Map(flightOnTheTable(before, group.id).flatMap((r) => (r.rank > 0 ? [[r.id, r.rank] as const] : [])));
+    if (pair.every((id) => (held.get(id) ?? 3) <= 2)) return { id: group.id, label: flightLabel(group.name, i), held };
+  }
+  return null;
+}
 
 /**
  * THE MATCH FOR THE TITLE (14 Dec 2026), or null where none decides the event: the last single match for first place
@@ -4258,47 +4370,79 @@ const placesHeld = (state: EventState): Map<string, number> =>
  */
 export function titleMatch(given: EventState): TitleMatch | null {
   const state = given.beforeTheFinal ?? given;
-  if (hasKnockoutStage(state.stages) || isLeaguePointsSystem(state.event.leaguePoints) || addsUpASeason(state.event)) return null;
-  if (boardRulesFor(state.event) === "as-published") return null;
-  const played = roundsPlayedIn(state);
-  const placing = lastThatPlaces(played);
-  if (!placing || played.some((s) => s.type === "Team Session")) return null;
-  const rounds = playingStages(state.stages);
-  const after = rounds.filter((s) => s.position > placing.position && singleMatchIs(s) !== "no").reverse();
-  const before = after.length > 0 ? tableBefore(state, placing) : null;
-  if (!before) return null;
+  const after = afterTheRounds(state);
+  if (!after) return null;
+  const { before, completed } = after;
   const places = placesHeld(before);
-  const completed = state.event.status === "completed";
-  const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "";
 
   let unsaid: TitleMatch | null = null;
-  for (const stage of after) {
-    const row = state.matches.find((m) => m.stageId === stage.id && m.playerAId && m.playerBId);
-    const match = row ? toDomainMatch(onBoard(row)) : null;
-    const begun = !!row && !!match && (heldFromBoard(row.scoreStatus) || !!match.forfeitedBy || match.holes.some((h) => h !== null));
-    const due = !!row || rounds.every((s) => s.position >= stage.position || s.closedAt != null);
-    if (completed ? !begun : !due) continue;
+  for (const stage of after.after) {
+    const at = singleMatchAt(state, after, stage);
+    if (!at) continue;
     const is = singleMatchIs(stage);
-    const pair = match ? [match.playerAId, match.playerBId] : parseNamedPair(stage.singleMatchRule);
-    // A semi-final's winner is not the champion, and the final it leads to is not here.
-    // All square, it is halved: the round robins' countback is theirs, and a single match goes on to extra holes.
-    const outcome = is !== "leads-to-one" && match ? decidedOutcome(match) : null;
+    const { pair, outcome } = at;
     if (is === "asks" && (pair.length < 2 || pair.some((id) => (places.get(id) ?? 3) > 2))) {
       // Two players the committee named, not the first two. It changes nothing, unless the leader of the rounds lost it.
       const beaten = outcome === "A" ? pair[1] : outcome === "B" ? pair[0] : "";
-      if (beaten && places.get(beaten) === 1) unsaid ??= { is: "unsaid", names: [nameOf(beaten)], how: "", completed, winnerId: "", loserId: "", before };
+      if (beaten && places.get(beaten) === 1) {
+        const names = [state.players.find((p) => p.id === beaten)?.name ?? ""];
+        unsaid ??= { is: "unsaid", names, how: "", completed, winnerId: "", loserId: "", stageId: stage.id, firstPlace: null, flight: flightOfThePair(before, pair)?.label, before };
+      }
       continue;
     }
-    if (!match || !outcome) return { is: "to-play", names: is === "leads-to-one" ? [] : pair.map(nameOf), how: "", completed, winnerId: "", loserId: "", before };
-    const [winnerId, loserId] = outcome === "B" ? [match.playerBId, match.playerAId] : [match.playerAId, match.playerBId];
-    const halved = outcome === "H";
-    const result = { names: [nameOf(winnerId), nameOf(loserId)], how: "", completed, winnerId, loserId, before };
-    if (!places.has(winnerId) || (halved && !places.has(loserId))) return { ...result, is: "vacant" };
-    if (halved) return { ...result, is: "halved" };
-    const how = match.forfeitedBy === loserId ? "by concession" : resolveMatch(match.holes, match.startHole).resultText.replace("UP", "up");
-    return { ...result, is: "won", how };
+    // A semi-final's winner is not the champion, and the final it leads to is not here.
+    const open = is === "leads-to-one" ? { match: null, pair: [], outcome: null } : at;
+    return { ...howItStands(state, stage, open, places, { groupId: "", label: "", completed }), before };
   }
   return unsaid;
+}
+
+const NO_FLIGHT_FINALS: ReadonlyMap<string, FlightFinal> = new Map();
+
+/**
+ * EACH FLIGHT'S OWN FINAL (14 Dec 2026), by the flight's id: a match the committee named between the two who stood first and
+ * second in one flight, read as the tournament's own is. A club with three flights runs three, and the prize list, the report
+ * and the boards went on naming the leader of the medal in each, the player who had lost his final among them.
+ *
+ * The first two of the tournament may be of one flight. Their match is the tournament's final; it is that flight's as well only
+ * where another flight has one, and otherwise the flight's prize stays the rounds'.
+ */
+export function flightFinals(given: EventState): ReadonlyMap<string, FlightFinal> {
+  const state = given.beforeTheFinal ?? given;
+  const after = inFlights(state) ? afterTheRounds(state) : null;
+  if (!after) return NO_FLIGHT_FINALS;
+  const { before, completed } = after;
+  const title = titleMatch(state);
+  const overall = title?.is === "unsaid" ? null : title;
+  const found = new Map<string, FlightFinal>();
+  for (const stage of after.after) {
+    const at = singleMatchIs(stage) === "asks" ? singleMatchAt(state, after, stage) : null;
+    const flight = at && flightOfThePair(before, at.pair);
+    if (!at || !flight || found.has(flight.id)) continue;
+    const { id: groupId, label, held } = flight;
+    // One match for both is settled once: a play-off said for the tournament is the flight's.
+    const stands = overall?.stageId === stage.id ? overall : howItStands(state, stage, at, held, { groupId, label, completed });
+    found.set(groupId, { ...stands, before, groupId, label });
+  }
+  if (found.size === 0 || (found.size === 1 && [...found.values()][0].stageId === overall?.stageId)) return NO_FLIGHT_FINALS;
+  return new Map(state.groups.flatMap((g) => (found.has(g.id) ? [[g.id, found.get(g.id)!] as const] : [])));
+}
+
+/** The state whose table the flights are placed on: the rounds' before any final, whatever round the board is on. */
+export const flightTable = (given: EventState, finals: ReadonlyMap<string, FlightFinal> = given.flightFinals ?? flightFinals(given)): EventState =>
+  [...finals.values()][0]?.before ?? given.beforeTheFinal ?? given;
+
+/**
+ * A FLIGHT'S PLACES: as the rounds left them, or as its own final did, its winner first and the player he beat second. Nobody
+ * has one while that final has still to be won. A final for the tournament's first place moves nobody in a flight.
+ */
+export function flightPlacesOf(given: EventState, groupId: string, finals: ReadonlyMap<string, FlightFinal> = given.flightFinals ?? flightFinals(given)): { id: string; rank: number }[] {
+  const final = finals.get(groupId);
+  const rows = flightOnTheTable(flightTable(given, finals), groupId);
+  if (!final) return rows;
+  const { is, winnerId, loserId } = final;
+  if (is !== "won" && is !== "halved") return rows.map((r) => ({ ...r, rank: 0 }));
+  return withTheFinal({ rows, who: (r) => r.id, holds: (r) => r.rank > 0, winnerId, loserId, halved: is === "halved" });
 }
 
 /** The rounds' table with the final read into it. Flights, and the prizes for the best score, stay as the rounds left them. */
@@ -4321,11 +4465,21 @@ function afterTheFinal({ before, is, winnerId, loserId }: TitleMatch): EventStat
 /**
  * A board on a final that is over, or on the round it was played from, shows the table it decided, its winner first. A final
  * given up before a hole was played never becomes the board's round. Any other board is where it was.
+ *
+ * While one has still to be won the board stays on its round, and where nobody is first it gives nobody a place
+ * (`nobodyIsFirst`), as the report does: the sentence under it says why.
  */
 export function afterItsFinal(state: EventState): EventState {
-  if (state.beforeTheFinal || decidedBy(state) !== "final") return state;
+  if (state.beforeTheFinal) return state;
+  const title = titleMatch(state);
+  const finals = flightFinals(state);
+  const played = title ?? [...finals.values()][0];
+  if (!played) return state;
   const on = state.boardStage;
-  return on?.type === "Single Match Stage" || on?.id === titleMatch(state)?.before.boardStage?.id ? resultView(state) : state;
+  if (on?.type !== "Single Match Stage" && on?.id !== played.before.boardStage?.id) return state;
+  const decided = title?.is === "won" || title?.is === "halved";
+  if (decided || ![title, ...finals.values()].some((m) => m?.is === "to-play")) return resultView(state);
+  return { ...state, ...(title ? { nobodyIsFirst: true } : {}), ...(finals.size > 0 ? { flightFinals: finals } : {}) };
 }
 
 export function decidedBy(state: EventState): DecidedBy {
@@ -4379,14 +4533,16 @@ export function resultView(state: EventState): EventState {
   const view = overallView(state);
   const by = decidedBy(view);
   const title = by === "final" || by === "nothing" ? titleMatch(view) : null;
+  const finals = flightFinals(view);
+  const withFlights = (on: EventState): EventState => (finals.size > 0 ? { ...on, flightFinals: finals } : on);
   // Not over yet, the table it is played from: nobody is first on it (`decidedBy`), and it is the one to show.
-  if (title) return by === "final" ? afterTheFinal(title) : title.before;
-  if (by === "overall") return onTheOverall(view);
-  if (by !== "matches") return view;
+  if (title) return withFlights(by === "final" ? afterTheFinal(title) : { ...title.before, nobodyIsFirst: true });
+  if (by === "overall") return withFlights(onTheOverall(view));
+  if (by !== "matches") return withFlights(view);
   const matches = roundsPlayedIn(view).filter((s) => !roundIsStroke(s.type, s.format)).reverse();
   // The last round of singles: its board is the table of match points. A team cup has none, and its own board.
   const round = matches.find((s) => s.type === "Round Robin" && boardKindForRound(s.format, s.type) !== "team-match") ?? matches[0];
-  return { ...view, ...pointedAt(round), boardProgress: view.progressOf(round) };
+  return withFlights({ ...view, ...pointedAt(round), boardProgress: view.progressOf(round) });
 }
 
 /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
@@ -4489,8 +4645,15 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
    * its caption, so this is one step from the board's own words rather than a
    * second opinion about the basis.
    */
-  const byRounds = state.beforeTheFinal ? placesHeld(state.beforeTheFinal) : null;
-  const before = (id: string) => (byRounds ? { rankBeforeFinal: byRounds.get(id) ?? 0 } : {});
+  // With nobody first the table keeps its order and gives no places: its leader's "1" said he had won.
+  const nobody = !!state.nobodyIsFirst;
+  const byRounds = state.beforeTheFinal || nobody ? placesHeld(state.beforeTheFinal ?? state) : null;
+  const finals = state.flightFinals;
+  const inFlight = finals ? new Map([...finals.keys()].flatMap((g) => flightPlacesOf(state, g, finals).map((r) => [r.id, r.rank] as const))) : null;
+  const before = (id: string) => ({
+    ...(byRounds ? { rankBeforeFinal: byRounds.get(id) ?? 0 } : {}),
+    ...(inFlight?.has(id) ? { flightPlace: inFlight.get(id)! } : {}),
+  });
   const netBoard = unitIsNet(state.strokeUnitLabel);
   const asRanked = (r: { toPar: number; gross: number; net: number; parKnown?: boolean }) =>
     toParOnBasis(r, netBoard);
@@ -4584,7 +4747,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
         ? { absent: outHere.has(s.player.id) && state.roundThru(s.player.id, state.boardStage!.id) === 0 }
         : {}),
       id: s.player.id,
-      rank: s.rank,
+      rank: nobody ? 0 : s.rank,
       ...before(s.player.id),
       ranked: s.ranked,
       // A stroke round's result IS the card, so holes returned is the answer.
@@ -4648,7 +4811,7 @@ function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
     const s = strokeBy.get(r.player.id);
     return {
       id: r.player.id,
-      rank: asPublished ? r.rank : (places.get(r.player.id) ?? 0),
+      rank: nobody ? 0 : asPublished ? r.rank : (places.get(r.player.id) ?? 0),
       ...before(r.player.id),
       // A match-play row is ranked on points, and it always has been. The
       // stroke columns beside it may be blank or short without costing anybody

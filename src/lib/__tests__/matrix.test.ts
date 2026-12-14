@@ -7773,7 +7773,7 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
 });
 
 import { finishingPositions } from "@/lib/services/finish-order";
-import { resultView } from "@/lib/services/tournament";
+import { flightPlacesOf, resultView } from "@/lib/services/tournament";
 /**
  * WHO IS FIRST WHERE A TOURNAMENT HOLDS CARDS AND MATCHES (14 Dec 2026): every order of six kinds of round, one to three
  * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match
@@ -7873,8 +7873,9 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
         for (const n of [3, 5, 28]) {
           // The player at each place of the table before it: p1 leads on cards, the last player on match points.
           const at = (place: number) => (kind === "medal" ? `p${place}` : `p${n + 1 - place}`);
-          const after = (a: string, b: string, holes: string, named: boolean) => {
+          const after = (a: string, b: string, holes: string, named: boolean, playoffWonBy = "") => {
             const state = stateOf([kind, "single"], stored, false, n);
+            if (playoffWonBy) state.event.firstPlacePlayoffs = JSON.stringify([{ group: "", winner: playoffWonBy, level: [a, b], rounds: ["r2"], ended: "" }]);
             if (named) state.stages[1].singleMatchRule = JSON.stringify({ kind: "named", a, b });
             Object.assign(state.matches[0], { playerAId: a, playerBId: b, holes });
             return orderOf(state);
@@ -7882,10 +7883,43 @@ describe("matrix: who is first where a tournament holds cards and matches", () =
           const asTheyWere = Array.from({ length: n }, (_, i) => `${i + 1} ${at(i + 1)}`);
           const said = `${kind}, stored ${stored}, ${n} players`;
           expect(after(at(1), at(2), halved, false), `halved: ${said}`).toEqual([`1 ${at(1)}`, `1 ${at(2)}`, ...asTheyWere.slice(2)]);
+          // Halved and played off: whoever won that is first and the other second, the rest as they were.
+          expect(after(at(1), at(2), halved, false, at(2)), `the second won the play-off: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+          expect(after(at(1), at(2), halved, false, at(1)), `the leader won the play-off: ${said}`).toEqual(asTheyWere);
           expect(after(at(3), at(1), wonByA, true), `the leader lost it: ${said}`).toEqual([]);
           expect(after(at(1), at(3), wonByA, true), `the leader won it: ${said}`).toEqual(asTheyWere);
           expect(after(at(3), at(2), wonByA, true), `the leader was not in it: ${said}`).toEqual(asTheyWere);
           expect(after(at(2), at(1), wonByA, true), `the first two, named: ${said}`).toEqual([`1 ${at(2)}`, `2 ${at(1)}`, ...asTheyWere.slice(2)]);
+        }
+  });
+
+  it("each flight's own final places its first two, moves nobody in the other, and the tournament's leader who lost his leaves nobody first", () => {
+    // A medal, then a match in each of two flights: the odd numbers in A and the even in B, so p1 and p3 play, and p2 and p4.
+    // First or second wins it, 10 and 8; or it is halved; or it was never played.
+    const HOLES = { first: [...Array(10).fill("A"), ...Array(8).fill(null)], second: [...Array(10).fill("B"), ...Array(8).fill(null)], halved: Array(18).fill("H"), none: Array(18).fill(null) };
+    type Went = keyof typeof HOLES;
+    const every = Object.keys(HOLES) as Went[];
+    for (const n of [4, 5, 28])
+      for (const a of every)
+        for (const b of every.filter((w) => w !== "none" || a !== "none")) {
+          const state = stateOf(["medal", "single", "single"], "stroke", false, n);
+          Object.assign(state, { groups: [{ id: "A", name: "A" }, { id: "B", name: "B" }] });
+          state.players.forEach((p, i) => Object.assign(p, { groupId: i % 2 === 0 ? "A" : "B" }));
+          [a, b].forEach((went, i) => {
+            const [one, two] = [`p${i + 1}`, `p${i + 3}`];
+            state.stages[i + 1].singleMatchRule = JSON.stringify({ kind: "named", a: one, b: two });
+            Object.assign(state.matches[i], { playerAId: one, playerBId: two, holes: JSON.stringify(HOLES[went]), scoreStatus: went === "none" ? "pending" : "approved" });
+          });
+          const said = `${n} players, A ${a}, B ${b}`;
+          const flight = (from: number, went: Went) => {
+            const ids = Array.from({ length: n }, (_, i) => i + 1).filter((p) => p % 2 === from % 2).map((p) => `p${p}`);
+            const [one, two, ...rest] = ids;
+            const top = went === "second" ? [`1 ${two}`, `2 ${one}`] : went === "halved" ? [`1 ${one}`, `1 ${two}`] : [`1 ${one}`, `2 ${two}`];
+            return [...top, ...rest.map((id, i) => `${i + 3} ${id}`)];
+          };
+          const placed = (g: string) => flightPlacesOf(state, g).map((r) => `${r.rank} ${r.id}`);
+          expect([placed("A"), placed("B")], said).toEqual([flight(1, a), flight(2, b)]);
+          expect(orderOf(state), said).toEqual(a === "second" ? [] : Array.from({ length: n }, (_, i) => `${i + 1} p${i + 1}`));
         }
   });
 

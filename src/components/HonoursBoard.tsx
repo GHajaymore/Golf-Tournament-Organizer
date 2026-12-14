@@ -5,7 +5,7 @@ import { inClubWords } from "@/lib/domain/golf-terms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmChampion, removeFromHonours } from "@/app/actions/roster";
-import { CHAMPION_REFUSAL, type ChampionSuggestion, type HonoursEntry } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, type ChampionSuggestion, type FinishingPosition, type HonoursEntry } from "@/lib/domain/honours";
 import { namesOf } from "@/lib/domain/first-place";
 import type { PendingChampion } from "@/lib/services/honours";
 import { ConfirmButton } from "./ConfirmButton";
@@ -28,6 +28,39 @@ function SharedTitle({
       </span>
       <button type="button" className="btn btn-secondary" style={{ fontSize: 13 }} disabled={busy} onClick={onConfirm}>
         <Icon name="seal-check" /> {sides ? "Put on the board" : tied.length > 2 ? "Put them all on the board" : "Put both on the board"}
+      </button>
+    </div>
+  );
+}
+
+/** Nobody is first on Results, so the committee says who has the title: one press, with nobody chosen for it. */
+function NameTheChampion({
+  eventName,
+  choices,
+  busy,
+  onConfirm,
+}: {
+  eventName: string;
+  choices: readonly FinishingPosition[];
+  busy: boolean;
+  onConfirm: (playerId: string) => void;
+}) {
+  const [chosen, setChosen] = useState("");
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13, minWidth: 0, flex: "1 1 200px", maxWidth: 320 }}>
+        <span>Who has the title?</span>
+        <select className="input" aria-label={`Who has the title? ${eventName}`} value={chosen} disabled={busy} onChange={(e) => setChosen(e.target.value)}>
+          <option value="">Choose a player</option>
+          {choices.map((p) => (
+            <option key={p.playerId} value={p.playerId}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44 }} disabled={busy} onClick={() => onConfirm(chosen)}>
+        <Icon name="seal-check" /> Put on the board
       </button>
     </div>
   );
@@ -282,9 +315,14 @@ export function HonoursBoard({
                   )}
                 </>
               ) : (
-                <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-                  {CHAMPION_REFUSAL[p.suggestion.reason]}
-                </p>
+                <>
+                  <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+                    {CHAMPION_REFUSAL[p.suggestion.reason]}
+                  </p>
+                  {p.suggestion.choices && (
+                    <NameTheChampion eventName={p.eventName} choices={p.suggestion.choices} busy={busy} onConfirm={(playerId) => confirm(p.eventId, playerId)} />
+                  )}
+                </>
               )}
             </div>
           ))}

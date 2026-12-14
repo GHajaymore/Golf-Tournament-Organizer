@@ -37,16 +37,25 @@ import type { FlightPlayoff } from "./first-place";
  *
  * A FLIGHT DECIDED BY A PLAY-OFF (ruling 1, 14 Dec 2026) puts its winner first, wherever the overall ranks have him: the
  * play-off was for this flight and for nothing else (`settleFirstPlaces` marks the rows). The others keep their order.
+ *
+ * A FLIGHT WITH A FINAL OF ITS OWN comes with its places on its rows (`flightPlacesOf` in services/tournament.ts): its winner
+ * first and the player he beat second, or nobody placed while it has still to be won.
  */
-export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPlayoff }>(rows: readonly T[]): T[] {
+export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPlayoff; flightPlace?: number }>(rows: readonly T[]): T[] {
+  if (rows.some((r) => r.flightPlace !== undefined)) return inPlaceOrder(rows.map((r) => ({ ...r, rank: r.flightPlace ?? 0 })));
   return placesAfterPlayoff(rows, (r) => r.flightPlayoff?.result === "won");
 }
+
+/** First place to last, and then whoever holds none. */
+const inPlaceOrder = <R extends { rank: number }>(rows: R[]): R[] => {
+  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
+  return rows.sort((a, b) => last(a.rank) - last(b.rank));
+};
 
 /** The rows as the rounds left them: a final for the tournament's first place moves nobody in a flight. */
 export function asTheRoundsLeft<R extends { rank: number; rankBeforeFinal?: number }>(rows: readonly R[]): R[] {
   if (!rows.some((r) => r.rankBeforeFinal !== undefined)) return [...rows];
-  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
-  return rows.map((r) => ({ ...r, rank: r.rankBeforeFinal ?? r.rank })).sort((a, b) => last(a.rank) - last(b.rank));
+  return inPlaceOrder(rows.map((r) => ({ ...r, rank: r.rankBeforeFinal ?? r.rank })));
 }
 
 /**

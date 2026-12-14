@@ -46,4 +46,6 @@ it("the words", () => {
   expect(said("to-play", ["Ann", "Bea"], "", true)).toBe("The final, Ann v Bea, has no result, so nobody is first.");
   expect(said("vacant", ["Bea", "Ann"])).toContain("The committee decides who has the title.");
   expect(said("unsaid", ["Ann"])).toBe("Ann led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.");
+  expect(finalNote({ is: "unsaid", names: ["Ann"], how: "", completed: false, flight: "Flight B" })).toBe("Ann led after the rounds and then lost the final of Flight B, so nobody is first in the tournament. The committee decides who has the title.");
+  expect(said("won", ["Bea", "Ann"], "in a play-off at the 19th")).toBe("Bea won the final in a play-off at the 19th, beating Ann.");
 });

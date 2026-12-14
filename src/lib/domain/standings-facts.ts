@@ -27,7 +27,7 @@ export function standingsFactLines(
   opts: { isStableford: boolean; unit: string; numbered?: boolean },
   limit = 10,
 ): { heading: string; lines: string[]; names: string[] } {
-  const placed = rows.filter((r) => r.ranked && r.started && r.rank > 0 && !r.cutScore);
+  const placed = rows.filter((r) => r.ranked && r.started && (r.rank > 0 || opts.numbered === false) && !r.cutScore);
   const shared = (rank: number) => placed.filter((r) => r.rank === rank).length > 1;
   const isNet = unitIsNet(opts.unit);
   const heading = opts.isStableford

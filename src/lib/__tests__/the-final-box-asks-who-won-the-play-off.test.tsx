@@ -62,6 +62,11 @@ describe("the question", () => {
     expect(html.match(/\bchecked\b/g)).toHaveLength(1);
     expect(html).toContain('value="2nd extra hole"');
   });
+  it("of a final that was halved, Change offers sharing it again: there is no countback to go back to", () => {
+    const html = box([{ ...SETTLED, ofAFinal: true }], true, true);
+    expect(html).toContain("They share first place");
+    expect(html).not.toContain("Use countback");
+  });
 });
 
 describe("the card that holds the box", () => {

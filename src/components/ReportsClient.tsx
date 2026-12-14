@@ -227,7 +227,8 @@ export function ReportsClient({
         const holds = (r: StandingRow) => r.rank > 0 && (!isStroke || r.ranked);
         const placed = placesWithin(inFlight.filter(holds));
         return [
-          ...placed.map((r) => [f, String(r.rank), r.name, scoreVal(r), status(r)]),
+          // A flight whose own final has still to be won places nobody.
+          ...placed.map((r) => [f, r.rank > 0 ? String(r.rank) : "", r.name, scoreVal(r), status(r)]),
           ...inFlight.filter((r) => !holds(r)).map((r) => [f, "", r.name, scoreVal(r), status(r)]),
         ];
       }),

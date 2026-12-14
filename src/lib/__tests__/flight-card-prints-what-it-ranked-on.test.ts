@@ -25,8 +25,11 @@ describe("the dashboard flight card", () => {
     expect(block).toMatch(/stablefordBoard\s*\?\s*`\$\{s\.points\} pts`/);
     // Decided by the same test the leaderboard card on this page uses, and by the TABLE the rows came from: the board's
     // round may be a medal beside a table of points (13 Dec 2026).
-    expect(src).toMatch(/const stablefordBoard = boardIsStableford\(state\)/);
-    // The leaderboard card's own, which moves on to the table a final decided once that is over; the flights stay the rounds'.
+    // The flights stay the rounds' where a final for the tournament has been played (`flightTable`).
+    expect(src).toMatch(/const flightsOn = flightTable\(leaders\);/);
+    expect(src).toMatch(/const stablefordBoard = boardIsStableford\(flightsOn\)/);
+    expect(block, "the places are the prize list's (`flightPlacesOf`), never numbered here").toMatch(/inFlightOrder\(group\.id, flightsOn\.strokeStandings\)/);
+    // The leaderboard card's own, which moves on to the table a final decided once that is over.
     expect(src).toMatch(/const leaders = afterItsFinal\(state\)/);
     expect(src).toMatch(/isStableford=\{boardIsStableford\(leaders\)\}/);
     expect(src).not.toMatch(/isStablefordRound\(/);

@@ -1,5 +1,5 @@
 import "server-only";
-import type { EventState, TitleMatch } from "./tournament";
+import type { EventState, FlightFinal, TitleMatch } from "./tournament";
 import { playingStages } from "./tournament";
 import type { LiveBoardView } from "./live-board";
 import { finishingPositions } from "./finish-order";
@@ -103,6 +103,8 @@ export async function leadFor(input: {
   firstPlaces: readonly FirstPlace[];
   /** The single match that decided first place, where one did: what the winner won is that, never his score before it. */
   theFinal: TitleMatch | null;
+  /** Each flight's own final, by the flight's id. */
+  finals: ReadonlyMap<string, FlightFinal>;
   confirmedNote: string;
   /** The champion the committee confirmed for the honours board — after a play-off, the one who won it. */
   confirmedChampion: string;
@@ -118,25 +120,29 @@ export async function leadFor(input: {
     if (!over) return [];
     const places = finishingPositions(state);
     const at = (rank: number) => places.filter((p) => p.rank === rank).map((p) => p.name);
-    const champion = at(1);
+    const won = at(1);
+    // Its winner holds no place any more: the player the committee gave the title to, who beat nobody in the final for it.
+    const given = won.length === 0 ? input.confirmedChampion.trim() : "";
+    const champion = given ? [given] : won;
     if (champion.length === 0) return [];
     const main = input.board.draws[0]?.view;
     const final = main?.rounds[main.rounds.length - 1]?.matches[0];
     const margin = final ? marginWords(input.margins.get(final.key)) : "";
-    const runnerUp = at(2);
+    const runnerUp = at(2).filter((n) => n !== given);
+    const beatenInTheSemis = at(3).filter((n) => n !== given);
     const lines: LeadLine[] = [
       {
         place: "Champion",
         names: champion,
-        figure: runnerUp.length ? `beat ${listWords(runnerUp)} in the final${margin}` : "",
+        figure: runnerUp.length && !given ? `beat ${listWords(runnerUp)} in the final${margin}` : "",
         how: note,
       },
       ...(runnerUp.length ? [{ place: "Runner-up", names: runnerUp, figure: "", how: "" }] : []),
-      ...(at(3).length
+      ...(beatenInTheSemis.length
         ? [
             {
-              place: at(3).length > 1 ? "Semi-finalists" : "Semi-finalist",
-              names: at(3),
+              place: beatenInTheSemis.length > 1 ? "Semi-finalists" : "Semi-finalist",
+              names: beatenInTheSemis,
               figure: "",
               how: "",
             },
@@ -189,9 +195,10 @@ export async function leadFor(input: {
     places: number,
     /** The first place these rows are placed for, where somebody was level for it. */
     first: FirstPlace | undefined,
+    /** The single match that decided it, the tournament's or this flight's. */
+    theFinal: TitleMatch | null,
   ): LeadLine[] => {
     const playoff = first?.playoff ?? null;
-    const theFinal = withNote ? input.theFinal : null;
     // A flight is the rounds' alone, the two who went on to the final with the rest (`flightStandings`).
     const countedBack = withNote ? state : (state.beforeTheFinal ?? state);
     const playedOff = new Set(playoff ? first!.level.map((p) => p.id) : []);
@@ -211,7 +218,7 @@ export async function leadFor(input: {
       // Never behind the winner of a play-off, whom no countback put there.
       const won = !!playoff && at.some((o) => o.row.id === playoff.winner.id);
       // Nor on a table of match points, whose players were never counted back on their cards.
-      const step = basis.isStroke && !won && at.length === 1 && below.length > 0 ? countedBack.countbackBetween(at[0].row.id, below[0].row.id) : null;
+      const step = basis.isStroke && !won && !finalist && at.length === 1 && below.length > 0 ? countedBack.countbackBetween(at[0].row.id, below[0].row.id) : null;
       out.push({
         place: leadPlaceWords(rank, at.length > 1, over),
         names: at.map((o) => o.row.name),
@@ -224,7 +231,8 @@ export async function leadFor(input: {
             : "",
         how: [
           [
-            won ? wonThePlayoff(playoff!.endedAt) : at.some((o) => playedOff.has(o.row.id)) ? LOST_THE_PLAYOFF : "",
+            // A play-off after a final that was halved is in how he won the final.
+            finalist ? "" : won ? wonThePlayoff(playoff!.endedAt) : at.some((o) => playedOff.has(o.row.id)) ? LOST_THE_PLAYOFF : "",
             !finalist || !theFinal ? "" : theFinal.is === "halved" ? HALVED_THE_FINAL : finalist.row.id === theFinal.winnerId ? wonTheFinal(theFinal.how) : LOST_THE_FINAL,
             step
               ? countbackWords(
@@ -252,6 +260,7 @@ export async function leadFor(input: {
     true,
     3,
     firstOf(""),
+    input.theFinal,
   );
   /**
    * A PLAY-OFF SAID ONLY ON THE HONOURS BOARD, as it was until 14 Dec 2026: the
@@ -289,10 +298,10 @@ export async function leadFor(input: {
         return row && r.rank > 0 ? [{ row, rank: r.rank }] : [];
       });
       // The tournament's own play-off settled the flight too where its winner beat somebody of his own flight in it.
-      const overallFirst = firstOf("");
+      const overallFirst = firstOf("")?.ofAFinal ? undefined : firstOf("");
       const beaten = new Set((overallFirst?.playoff ? overallFirst.level : []).map((p) => p.id));
       const same = ordered.some((o) => o.rank === 1 && o.row.id === overallFirst?.playoff?.winner.id) && ordered.filter((o) => beaten.has(o.row.id)).length > 1;
-      const lines = linesOf(ordered, false, places, firstOf(f.groupId) ?? (same ? overallFirst : undefined));
+      const lines = linesOf(ordered, false, places, firstOf(f.groupId) ?? (same ? overallFirst : undefined), input.finals.get(f.groupId) ?? null);
       if (lines.length) groups.push({ label: f.label, lines });
     }
   }

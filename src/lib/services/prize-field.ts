@@ -2,7 +2,7 @@ import "server-only";
 import { usesStandardBoard } from "@/lib/formats";
 import { flightStandings } from "@/lib/services/me";
 import { holdsPosition } from "@/lib/domain/shared-position";
-import { decidedBy, resultView, standingRows, type EventState } from "@/lib/services/tournament";
+import { decidedBy, flightFinals, resultView, standingRows, titleMatch, type EventState } from "@/lib/services/tournament";
 import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 
@@ -47,8 +47,12 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   const field = fieldFor(state);
   // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`), or where its rounds make
   // no total (`decidedBy`).
-  const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far" || decidedBy(state) === "nothing";
-  return { ...(noPlaces ? unplaced(field) : field), awardRefusal };
+  const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far";
+  const nobody = decidedBy(state) === "nothing";
+  if (!noPlaces && !nobody) return { ...field, awardRefusal };
+  // Nobody is first where the final named nobody, and a flight's prize is still the rounds' or its own final's.
+  const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
+  return { ...unplaced(field), ...(flightsStand ? { flights: field.flights } : {}), awardRefusal };
 }
 
 /** The same field with nobody placed, in name order: no result is final to order by. */

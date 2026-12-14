@@ -17,7 +17,7 @@ import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
-import { CHAMPION_REFUSAL, SHARED_TITLE } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
@@ -823,7 +823,7 @@ export async function acceptClubHandicap(
  */
 export async function confirmChampion(
   eventId: string,
-  /** Only for a tie. Must be one of the players who finished level. */
+  /** For a tie, one of the players who finished level; where nobody is first, one of those who hold a place. */
   playerId?: string,
   note = "",
 ): Promise<RosterResult & { championName?: string }> {
@@ -871,7 +871,14 @@ export async function confirmChampion(
     );
   }
 
-  // A tie is the ONE case a committee's choice is needed, and the choice is
+  // NOBODY FIRST ON RESULTS, its final without a winner: the committee names one of the players who hold a place.
+  if (suggestion.choices) {
+    const named = suggestion.choices.find((p) => p.playerId === playerId);
+    if (!named) return { ok: false, error: "Choose who has the title." };
+    return write([{ playerId: named.playerId, championName: named.name, note: note.trim() || NAMED_BY_THE_COMMITTEE }]);
+  }
+
+  // A tie is the other case a committee's choice is needed, and the choice is
   // still constrained to the players who actually finished level. Anything
   // else — an unfinished tournament, an empty board — is refused outright with
   // the reason, rather than accepting a name for a result that does not exist.

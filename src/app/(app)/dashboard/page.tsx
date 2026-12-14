@@ -12,12 +12,12 @@ import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { boardIsStableford, litAsAdvancing, matchPlaces, settingsOf } from "@/lib/services/tournament";
+import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
 import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
-import { afterItsFinal, standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
 import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
@@ -58,7 +58,6 @@ import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
 import { isMatch, reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor } from "@/lib/services/organization";
-import { placesWithin } from "@/lib/domain/flight-places";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
 import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
@@ -208,12 +207,20 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    *
    * `placesWithin` is the same rule the board's by-flight view and the flight
    * results CSV use. Unranked rows still report 0 — a player with no card has
-   * no place, and that is a different statement from being last.
+   * no place, and that is a different statement from being last. `flightPlacesOf`
+   * asks it, for this card, the prize list and the report alike.
    */
-  // The board's answer, like the table beneath it. `placesWithin` is fed from
-  // `strokeStandings`, which now holds the cards of the round on the board —
-  // so a flight card headed by match points under a leaderboard ranked on
-  // strokes was the same screen contradicting itself.
+  // Once a final is over, the table it decided, its winner first, as the leaderboard opens (`afterItsFinal`).
+  const leaders = afterItsFinal(state);
+  // The flights are the rounds' before it, or their own finals', in the order and the places the prize list has them.
+  const flightsOn = flightTable(leaders);
+  const inFlightOrder = <R extends { player: { id: string } }>(groupId: string, rows: readonly R[]): { row: R; rank: number }[] => {
+    const byId = new Map(rows.map((row) => [row.player.id, row] as const));
+    return flightPlacesOf(leaders, groupId).flatMap(({ id, rank }) => {
+      const row = byId.get(id);
+      return row ? [{ row, rank }] : [];
+    });
+  };
   /**
    * A STABLEFORD BOARD PRINTS POINTS, on this card as on the board above it.
    *
@@ -225,14 +232,14 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * follows: the figure printed is the figure the rows are ordered by. Same
    * test (`boardIsStableford`) the leaderboard card above uses.
    */
-  const stablefordBoard = boardIsStableford(state);
-  const flightColumns = state.boardIsStroke
+  const stablefordBoard = boardIsStableford(flightsOn);
+  const flightColumns = flightsOn.boardIsStroke
     ? state.groups.map((group) => ({
         group,
-        ranked: placesWithin(state.strokeStandings.filter((s) => s.player.groupId === group.id))
-          .map((s) => ({
+        ranked: inFlightOrder(group.id, flightsOn.strokeStandings)
+          .map(({ row: s, rank }) => ({
             player: s.player,
-            rank: s.ranked ? s.rank : 0,
+            rank,
             ranked: s.ranked,
             started: s.thru > 0 || !!s.cutScore,
             // To-par where there is a par, net where there is not — never the
@@ -250,20 +257,17 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 : "—",
           })),
       }))
-    : groupStandings.map((gs) => {
-        // The flight's own places, as the prize list gives them: nobody who met nobody holds one (`matchPlaces`).
-        const places = matchPlaces(state, gs.ranked);
-        return {
-          group: gs.group,
-          ranked: gs.ranked.map((r) => ({
-            player: r.player,
-            rank: places.get(r.player.id) ?? 0,
-            ranked: true,
-            started: places.has(r.player.id),
-            figure: pts(r.stats.totalPoints),
-          })),
-        };
-      });
+    : groupStandings.map((gs) => ({
+        group: gs.group,
+        // Nobody who met nobody holds a place (`matchPlaces`).
+        ranked: inFlightOrder(gs.group.id, gs.ranked).map(({ row: r, rank }) => ({
+          player: r.player,
+          rank,
+          ranked: true,
+          started: rank > 0,
+          figure: pts(r.stats.totalPoints),
+        })),
+      }));
 
   /**
    * Whether the round ON THE BOARD is scored by SIDES rather than players.
@@ -443,8 +447,6 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * the filesystem in `board-follows-the-round.audit.test.ts` instead of kept
    * as a list. It went red on this file the first time it ran.
    */
-  // Once a final is over, the table it decided, its winner first, as the leaderboard opens (`afterItsFinal`).
-  const leaders = afterItsFinal(state);
   const isStroke = leaders.boardIsStroke;
 
   /**

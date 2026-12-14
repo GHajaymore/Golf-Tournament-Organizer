@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   asResultsSay,
+  forTheCommittee,
   suggestChampion,
   suggestSideChampions,
   honoursYear,
@@ -99,7 +100,7 @@ describe("naming a champion", () => {
   it("has a sentence for every refusal it can return", () => {
     // A board that will not name somebody has to say why, or the committee is
     // left looking at a blank line.
-    for (const reason of ["not-completed", "no-results", "tied", "shared", "unconfirmed", "vacant"] as const) {
+    for (const reason of ["not-completed", "no-results", "tied", "shared", "unconfirmed", "vacant", "unsettled"] as const) {
       expect(CHAMPION_REFUSAL[reason], reason).toBeTruthy();
     }
   });
@@ -122,6 +123,16 @@ describe("the board writes what Results says (14 Dec 2026)", () => {
   it("a disqualified winner stays the committee's to decide", () => {
     const vacant = { ok: false as const, reason: "vacant" as const, tied: [] };
     expect(asResultsSay(vacant, null)).toEqual(vacant);
+  });
+
+  it("with nobody first, whoever holds a place is the committee's to choose from, and nobody is chosen for it", () => {
+    const places = [at(1, "zz Lee Marsh"), at(2, "zz Sam Okafor")];
+    const none = suggestChampion({ completed: true, vacant: false, positions: [] });
+    expect(forTheCommittee(none, places)).toEqual({ ok: false, reason: "unsettled", tied: [], choices: places });
+    expect(forTheCommittee({ ok: false, reason: "vacant", tied: [] }, places)).toEqual({ ok: false, reason: "vacant", tied: [], choices: places });
+    expect(forTheCommittee(none, []), "nobody to choose from").toEqual(none);
+    const open = suggestChampion({ completed: false, vacant: false, positions: places });
+    expect(forTheCommittee(open, places), "not over yet").toEqual(open);
   });
 });
 

@@ -15,7 +15,7 @@ import { holesPlayed } from "../domain/handicap";
 import { countbackCompare } from "../domain/stroke-countback";
 import { placesOnCountback } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { strokeHandicapResolver, type EventState } from "./tournament";
+import { strokeHandicapResolver, type EventState, type StrokeStanding } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { sideNamesOf } from "./side-names";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -355,13 +355,15 @@ export async function modifiedStablefordBoard(
 export async function modifiedStablefordOn(state: EventState): Promise<ModStablefordRow[]> {
   const stage = state.boardStage;
   if (!stage) return [];
+  // Nobody has a place while the final it leads to has still to be won.
+  const holds = (s: StrokeStanding) => s.ranked && !state.nobodyIsFirst;
   if (state.tableIs !== "overall" || state.strokeRounds.length < 2) {
     const round = state.strokeRounds.length === 1 ? state.strokeRounds[0] : stage;
     const card = state.strokeCourseFor(round.id);
     const rows = await modifiedStablefordBoard(state.event.id, round.id, card.pars, card.holeDifficulty);
     // …and where a final decided the event, the places are the table's it was read into (`afterTheFinal`).
-    if ((state.tableIs === "board" && !state.beforeTheFinal) || state.strokeUnit !== "modified Stableford points") return rows;
-    const at = new Map(state.strokeStandings.map((s, i) => [s.player.id, { i, place: s.ranked ? s.rank : null, cutScore: s.cutScore }]));
+    if ((state.tableIs === "board" && !state.beforeTheFinal && !state.nobodyIsFirst) || state.strokeUnit !== "modified Stableford points") return rows;
+    const at = new Map(state.strokeStandings.map((s, i) => [s.player.id, { i, place: holds(s) ? s.rank : null, cutScore: s.cutScore }]));
     return rows
       .map((r) => ({ ...r, place: at.get(r.playerId)?.place ?? null, cutScore: at.get(r.playerId)?.cutScore }))
       .sort((a, b) => (at.get(a.playerId)?.i ?? rows.length) - (at.get(b.playerId)?.i ?? rows.length));
@@ -375,7 +377,7 @@ export async function modifiedStablefordOn(state: EventState): Promise<ModStable
     points: s.points,
     played: s.thru,
     gross: s.gross,
-    place: s.ranked ? s.rank : null,
+    place: holds(s) ? s.rank : null,
     cutScore: s.cutScore,
   }));
 }

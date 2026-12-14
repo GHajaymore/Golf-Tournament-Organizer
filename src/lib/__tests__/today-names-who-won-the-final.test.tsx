@@ -43,10 +43,12 @@ function event(first: "singles" | "medal", winner: string, loser: string, row: o
   match("s1", winner, loser, 1, row);
 }
 /** The Leaders list as a screen reader says it: "1 you", "2 A4". */
-async function leaders(who: string): Promise<string[]> {
+async function page(who: string): Promise<string> {
   at.email = `${who}@example.invalid`;
-  const html = renderToStaticMarkup(await Today()).split('aria-label="Leaders"')[1] ?? "";
-  return html.split("Position ").slice(1).map((row) => row.split(",", 2).join(""));
+  return renderToStaticMarkup(await Today()).split('aria-label="Leaders"')[1]?.split("</ol>")[0] ?? "";
+}
+async function leaders(who: string): Promise<string[]> {
+  return (await page(who)).split("Position ").slice(1).map((row) => row.split(",", 2).join(""));
 }
 
 beforeEach(() => {
@@ -65,6 +67,13 @@ describe("the Leaders list on a player's Today", () => {
   it("and where the final was given up before a hole was played", async () => {
     event("singles", "a3", "a4", { holes: NOT_PLAYED, forfeitedBy: "a4" });
     expect((await leaders("a3")).slice(0, 2)).toEqual(["1 you", "2 A4"]);
+  });
+
+  it("numbers nobody while the final is still to be won, in the order the rounds left", async () => {
+    event("singles", "a4", "a3", { holes: NOT_PLAYED, scoreStatus: "pending" });
+    const drawn = await page("a3");
+    expect(drawn).not.toContain("Position ");
+    expect(drawn.split("Not ranked, ").slice(1, 4).map((row) => row.split(",")[0])).toEqual(["A4", "you", "A2"]);
   });
 
   it("CONTROL: the leader of the round robin who wins his final is first", async () => {

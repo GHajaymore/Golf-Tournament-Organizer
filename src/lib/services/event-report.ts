@@ -1,6 +1,6 @@
 import { prisma } from "../db";
 import { liveBoard, type LiveBoardView } from "./live-board";
-import { loadEventState, playingStages, resultView, titleMatch } from "./tournament";
+import { flightFinals, loadEventState, playingStages, resultView, titleMatch } from "./tournament";
 import { firstPlacesOf } from "./side-finish";
 import { OVERALL_VIEW, ranksPlayersAlone, roundWithItsWay } from "../domain/overall-rounds";
 import { roundOutcomesFor } from "./tournament-result";
@@ -35,6 +35,7 @@ import { placeTexts } from "../domain/flight-places";
 import { isStablefordRound } from "../domain/week-basis";
 import { namedAfterPlayers, sideTitles } from "../domain/side-name";
 import { LOST_THE_PLAYOFF } from "../domain/first-place";
+import { finalNote, HALVED_THE_FINAL, wonTheFinal } from "../domain/title-match";
 import { lookupFormat } from "../formats";
 import { marginWords } from "../domain/my-tie";
 import { isStraightKnockout } from "../stage-types";
@@ -451,6 +452,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     ? await prisma.honoursEntry.findMany({ where: { eventId }, orderBy: [{ confirmedAt: "asc" }, { championName: "asc" }], select: { championName: true, note: true } })
     : [];
   const confirmed = onTheBoard.length === 1 ? onTheBoard[0] : null;
+  // Nobody is first on Results and the committee has said who has the title (`forTheCommittee`): that is the winner, and why.
+  const given = title && !theFinal ? confirmed : null;
   // A LEAGUE OF CLUBS is won by a club, on its table and its play-offs (`clubsResult`): the board's rows are its players,
   // none of whom has a match of their own.
   const clubs = casual || knockout ? null : await clubsResult(eventId, over, confirmed);
@@ -464,6 +467,9 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // A halved final the committee has settled: the other of the two is second, and not the player third behind them both.
     const other = theFinal?.is === "halved" && names.length === 1 ? (held?.names ?? []).filter((n) => n !== names[0]) : [];
     if (other.length === 1) second = { names: other, figure: "" };
+    // The runner-up of a knockout whose title was given to him is its champion, and not second as well.
+    const behind = (second?.names ?? []).filter((n) => !names.includes(n));
+    if (second && behind.length < second.names.length) second = behind.length > 0 ? { ...second, names: behind } : null;
   }
   // Every reader here follows the places, which the play-off is already in (`settleFirstPlaces`): these are its words.
   const firstPlaces = placesKnown && (individual || team) && !knockout && !clubs ? await firstPlacesOf(state) : [];
@@ -477,7 +483,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const recap = recapParagraphs(event.reportRecap);
   // Each round's result has its own table now (`rounds` below), so the story
   // told from the results says who won and leaves the rounds to the table.
-  const story = recap.length ? recap : clubs ? clubs.story : eventStory({ completed: over, first, second, rounds: [], decided: playoff ? "play-off" : onTheBoard.length > 1 ? "shared" : theFinal?.is === "won" && first?.names[0] === theFinal.names[0] ? "final" : undefined, how: theFinal?.how ?? "" });
+  const story = recap.length ? recap : clubs ? clubs.story : eventStory({ completed: over, first, second, rounds: [], decided: theFinal?.is === "won" && first?.names[0] === theFinal.names[0] ? "final" : playoff ? "play-off" : onTheBoard.length > 1 ? "shared" : undefined, how: theFinal?.how ?? "" });
 
   // The leaderboard, the whole field: a club sends this to everybody, and
   // everybody looks for themselves. Gross AND net wherever there are strokes.
@@ -575,13 +581,17 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
 
   // ── Flights: each flight's winner, from the reader Prizes and Today use ──
   const rowById = new Map(rows.map((r) => [r.id, r]));
+  const finals = flightFinals(state);
   const flights =
     individual && !knockout && !clubs && state.groups.length > 1
       ? flightStandings(state).flatMap((f) => {
           const top = f.rows.filter((r) => r.rank === 1);
           if (top.length === 0) return [];
           const row = rowById.get(top[0].id);
-          return [{ label: f.label, names: top.map((t) => nameOf.get(t.id) ?? "").filter(Boolean), figure: row ? rowFigure(row, basis) : "" }];
+          // What he won with a final of the flight's own is that final, never his score before it.
+          const own = finals.get(f.groupId);
+          const figure = own ? (own.is === "halved" ? HALVED_THE_FINAL : wonTheFinal(own.how)) : row ? rowFigure(row, basis) : "";
+          return [{ label: f.label, names: top.map((t) => nameOf.get(t.id) ?? "").filter(Boolean), figure }];
         })
       : [];
 
@@ -757,7 +767,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * or points board with one winner; a match is won by a margin of its own.
    */
   const margin = (() => {
-    if (theFinal) return over && theFinal.is === "won" ? `${theFinal.how} in the final` : "";
+    if (theFinal) return !over || theFinal.is !== "won" ? "" : theFinal.firstPlace ? "in a play-off" : `${theFinal.how} in the final`;
     if (clubs || !over || (kind !== "stroke" && kind !== "stableford" && kind !== "league")) return "";
     if (!basis.isStroke) return "";
     const winners = rows.filter((r) => r.ranked && r.rank === ranks[0]);
@@ -773,6 +783,8 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     ? [{ label: "Overall", lines: [{ place: over ? "The match" : "So far", names: [casualLine], figure: "", how: "" }] }]
     : clubs
       ? clubs.lead
+      : given
+      ? [{ label: "Overall", lines: [{ place: "Winner", names: [given.championName], figure: "", how: given.note }] }]
       : state.tableIs === "so-far" || board.awaitsFinal
       ? []
       : await leadFor({
@@ -791,6 +803,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
         nameOf,
         firstPlaces,
         theFinal,
+        finals,
         confirmedNote: confirmed?.note ?? "",
         confirmedChampion: confirmed?.championName ?? "",
       });
@@ -903,7 +916,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     // STRAIGHT knockout has no such round (2026-10-23: a draw of 129 printed
     // "The qualifying round" over 129 rows of dashes): its draw is the result.
     boardTitle: clubs ? "The league table" : knockout ? "The qualifying round" : team ? "The sides" : "The leaderboard",
-    totalNote: casual || clubs ? "" : (totals?.none ?? board.totalNote),
+    totalNote: casual || clubs ? "" : (totals?.none ?? (given && title ? board.totalNote.replace(finalNote(title), "").trim() : board.totalNote)),
     columns,
     // No empty tables (the report while it is played): sides only once one has
     // played, players only once there is a result — and never for a straight

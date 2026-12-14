@@ -12,7 +12,8 @@ import { parseSingleMatchRule } from "./single-match";
  *   "no"            third against fourth, or a match for a lower place: first place stays where it was
  *
  * A final halved goes on to extra holes, or the Committee settles it (Committee Procedures, Section 5A(6)), as a halved
- * knockout tie does. The table of the rounds before it never parts the two: they have played for it since.
+ * knockout tie does: it says who won the play-off in the Make results final box, or the two share it (`settleHalvedFinal` in
+ * domain/first-place.ts). The table of the rounds before it never parts the two: they have played for it since.
  *
  * Pure. `titleMatch` in services/tournament.ts finds the match and is its one reader.
  */
@@ -43,10 +44,12 @@ export interface FinalResult {
   is: FinalIs;
   /** The winner first where there is one; as drawn otherwise; empty while nobody is drawn; the leader who lost where it is "unsaid". */
   names: string[];
-  /** "3&2", "1 up", "by concession"; "" where nobody won it. */
+  /** "3&2", "1 up", "by concession", "in a play-off at the 2nd extra hole"; "" where nobody won it. */
   how: string;
   /** The tournament's results are final. */
   completed: boolean;
+  /** "unsaid", where the two stood first and second in one flight: the flight whose final it was. */
+  flight?: string;
 }
 
 /**
@@ -82,10 +85,11 @@ export const LOST_THE_FINAL = "lost the final";
 export const HALVED_THE_FINAL = "halved the final";
 
 /** Under every board and on the report: who won it, or why nobody is first. */
-export function finalNote({ is, names, how, completed }: FinalResult): string {
+export function finalNote({ is, names, how, completed, flight }: FinalResult): string {
   if (is === "won") return `${names[0]} ${wonTheFinal(how)}, beating ${names[1]}.`;
   if (is === "halved") return `${joinedNames(names)} halved the final, so they share first place.`;
   if (is === "vacant") return "The winner of the final holds no place in the results, so nobody is first. The committee decides who has the title.";
+  if (is === "unsaid" && flight) return `${names[0]} led after the rounds and then lost the final of ${flight}, so nobody is first in the tournament. The committee decides who has the title.`;
   if (is === "unsaid") return `${names[0]} led after the rounds and then lost a match the committee chose. The app cannot tell what that match was for, so nobody is first.`;
   const final = names.length === 2 ? `The final, ${names[0]} v ${names[1]},` : "The final";
   return completed ? `${final} has no result, so nobody is first.` : `${final} is still to be won. Nobody is first until it is over.`;

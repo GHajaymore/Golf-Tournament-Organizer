@@ -16,8 +16,7 @@ import { parseTeeSheet, teeTimeHasCome } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { ownRoundOfTheDay } from "@/lib/domain/current-round";
 import { isCupSession } from "@/lib/domain/cup-lineup";
-import { afterItsFinal, boardIsStableford, matchPlaces, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
-import type { RankedPlayer } from "@/lib/domain/standings";
+import { afterItsFinal, boardIsStableford, flightFinals, flightPlacesOf, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
@@ -25,7 +24,6 @@ import { cardRoundFor } from "@/lib/domain/my-card-round";
 import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
-import { placesWithin } from "@/lib/domain/flight-places";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { placeOrdinal } from "@/lib/format";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
@@ -397,12 +395,6 @@ export function flightPlaceFor(state: EventState, playerId: string): string {
   return `${shared ? `T${mine.rank}` : placeOrdinal(mine.rank)} in ${flight.label}`;
 }
 
-/** A flight's table of match points with each player's place in it; 0 is none (`matchPlaces`). */
-function placedOnPoints(state: EventState, ranked: readonly RankedPlayer[]): { id: string; rank: number }[] {
-  const places = matchPlaces(state, ranked);
-  return ranked.map((r) => ({ id: r.player.id, rank: places.get(r.player.id) ?? 0 }));
-}
-
 /**
  * Every flight's finishing order — the places WITHIN the flight, by
  * `placesWithin`, the rule the dashboard's flight standings and the flight
@@ -411,21 +403,16 @@ function placedOnPoints(state: EventState, ranked: readonly RankedPlayer[]): { i
  * told "1st in Flight A" and the prize offered for Flight A cannot disagree.
  *
  * A final for the tournament's first place moves nobody in a flight: it was played for the tournament, and a flight's prize
- * is for the rounds (`beforeTheFinal`).
+ * is for the rounds. A flight with a final of its own is placed by that (`flightPlacesOf`).
  */
 export function flightStandings(
-  given: EventState,
+  state: EventState,
 ): { groupId: string; label: string; rows: { id: string; rank: number }[] }[] {
-  const state = given.beforeTheFinal ?? given;
+  const finals = flightFinals(state);
   return state.groups.map((group, index) => ({
     groupId: group.id,
     label: flightLabel(group.name, index),
-    rows: state.boardIsStroke
-      ? placesWithin(state.strokeStandings.filter((s) => s.player.groupId === group.id)).map((s) => ({
-          id: s.player.id,
-          rank: s.ranked ? s.rank : 0,
-        }))
-      : placedOnPoints(state, state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []),
+    rows: flightPlacesOf(state, group.id, finals),
   }));
 }
 

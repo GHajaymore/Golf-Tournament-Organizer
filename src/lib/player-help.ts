@@ -436,6 +436,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "While that round is played, the board opens on it.",
       "Press Overall there to see the total.",
       "Your place is your place in the table shown.",
+      "No places shown before a final? The line under it says why.",
       "A final can be scored another way, after a cut.",
       "Then the final decides. Missed the cut? You place behind.",
       "Playing in pairs? A new partner makes a new pair.",

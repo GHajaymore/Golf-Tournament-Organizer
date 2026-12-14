@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState, titleMatch } from "./tournament";
+import { loadEventState, placesHeld, titleMatch, type TitleMatch } from "./tournament";
 import { decidedOnCards, finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
@@ -10,6 +10,7 @@ import { hasKnockoutStage } from "../stage-types";
 import { playoffHonoursNote, type FirstPlace } from "../domain/first-place";
 import {
   asResultsSay,
+  forTheCommittee,
   suggestChampion,
   suggestCupChampion,
   suggestSideChampions,
@@ -139,10 +140,27 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const sides = await sidesFinish(state);
   if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
   const title = titleMatch(state);
-  const suggestion = suggestChampion({ completed, positions: positionsFrom(state), vacant: !!state.brackets.winners.titleVacant || title?.is === "vacant" });
-  // A tie on match points cannot be settled on Results, nor a final that was halved, so the committee's choice stays here.
-  if (title || !decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
+  const positions = positionsFrom(state);
+  const vacant = !!state.brackets.winners.titleVacant || title?.is === "vacant";
+  const suggestion = suggestChampion({ completed, positions, vacant });
+  // A final names its winner, or leaves the two to share it and the play-off to Results. With nobody first, the committee says.
+  if (title?.is === "won" || title?.is === "halved") return asResultsSay(suggestion, wonBy(title.firstPlace));
+  if (title || vacant) return forTheCommittee(suggestion, title ? inTheOrderLeft(title, state.players) : positions);
+  // A tie on match points cannot be settled on Results, so the committee's choice stays here.
+  if (!decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
+}
+
+/**
+ * Whom the committee may give a title to where its final named nobody: everybody with a place on the table it was played from,
+ * the player who lost it first, where the one who won it holds none.
+ */
+function inTheOrderLeft(title: TitleMatch, players: ReadonlyArray<{ id: string; name: string }>): FinishingPosition[] {
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const ahead = (id: string) => (id === title.loserId ? 0 : 1);
+  return [...placesHeld(title.before)]
+    .sort(([a, at], [b, below]) => ahead(a) - ahead(b) || at - below)
+    .map(([playerId, rank]) => ({ playerId, name: names.get(playerId) ?? "", rank }));
 }
 
 /**

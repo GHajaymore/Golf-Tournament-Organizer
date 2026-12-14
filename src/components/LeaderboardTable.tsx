@@ -11,6 +11,8 @@ export interface StandingRow {
   rank: number;
   /** The place the rounds gave, where a final has since been read into the table: a flight is numbered from it (`asTheRoundsLeft`). */
   rankBeforeFinal?: number;
+  /** The place in his own flight, where that flight has a final of its own (`flightPlacesOf`); 0 while it has nobody first. */
+  flightPlace?: number;
   /**
    * Whether this row holds a position, as opposed to appearing without one.
    *
