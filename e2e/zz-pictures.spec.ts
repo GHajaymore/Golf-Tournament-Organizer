@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { test, expect, type Page } from "./coverage";
-import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, CARD_PARS, type Club } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
 import { pressRadio } from "./press-radio";
 import { openDisclosure } from "./console/index";
@@ -31,6 +31,23 @@ const base = (name: string, startOn: string, endOn: string) => ({
 /** The club's events, each by name. */
 async function makeAll(club: Club, ground: string) {
   await prisma.organization.update({ where: { id: club.orgId }, data: { name: "Larchmere Golf Club", themeAppearance: ground } });
+  // One course with rated tees, so a net round reads clean and no "no tees" notice stands on the card.
+  const course = await prisma.course.create({
+    data: {
+      organizationId: club.orgId,
+      name: "Larchmere Links",
+      city: "Invented Bay",
+      pars: JSON.stringify(CARD_PARS),
+      strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+      yards: JSON.stringify(new Array(18).fill(390)),
+    },
+  });
+  await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 71.2, slopeRating: 125, par: CARD_PARS.reduce((a, b) => a + b, 0) } });
+  const withCourse = async (made: { event: { id: string } }) => {
+    await prisma.eventCourse.create({ data: { eventId: made.event.id, courseId: course.id } });
+    await prisma.stage.updateMany({ where: { eventId: made.event.id }, data: { courseId: course.id } });
+    return made;
+  };
   const medal = await makeEvent(club, "Spring Medal", { stages: [{ playedOn: D1 }], players: 8, event: base("Spring Medal", D1, D1) });
   const league = await makeEvent(club, "Tuesday League", {
     stages: WEEKS.map((playedOn) => ({ playedOn })),
@@ -48,6 +65,7 @@ async function makeAll(club: Club, ground: string) {
   for (const s of locked.stages) await returnCard(locked.event.id, s.id, locked.players[0].id);
   const scored = await makeEvent(club, "Saturday Medal", { stages: [{ playedOn: D1 }], players: 8, status: "live", event: { ...base("Saturday Medal", D1, D1), launchedAt: new Date() } });
   await returnCard(scored.event.id, scored.stages[0].id, scored.players[0].id);
+  for (const made of [medal, league, cup, locked, scored]) await withCourse(made);
   return { medal, league, cup, locked, scored };
 }
 
@@ -57,7 +75,9 @@ async function shoot(page: Page, testInfo: { outputPath: (n: string) => string }
   const read = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll<HTMLInputElement>("input, textarea, select")].map((i) => ` ${i.value}`).join(""));
   expect(read, "the fixture's mark can be read in the picture").not.toMatch(/zz-/i);
   const w = page.viewportSize()!.width;
-  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}.png`), fullPage: true });
+  // The window, as a person sees it (the dock and foot stand where they stand), and the whole page, which a fixed bar may cross.
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}-window.png`) });
+  await page.screenshot({ path: testInfo.outputPath(`${name}-${w}-${ground}-fullpage.png`), fullPage: true });
 }
 
 /** One event's card opened afresh at a size. */
