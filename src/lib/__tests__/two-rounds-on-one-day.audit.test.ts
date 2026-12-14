@@ -341,8 +341,9 @@ describe("rounds of matches", () => {
   });
 
   it("a cup's afternoon session, tapped, with a match of the morning's never finished: the desk goes on with the field", async () => {
-    const session: Round = { type: "Team Session", format: "Match Play", lineupPublished: true };
-    const d = await day([session, session], { format: "match" });
+    const session = (format: string): Round => ({ type: "Team Session", format, lineupPublished: true });
+    // Four-balls after: a pair's round, which its progress counts in side cards, and a tapped session keeps none.
+    const d = await day([session("Match Play"), session("Four-Ball")], { format: "match" });
     await d.match(1, 0, 1, ["A"]);
     const [one, two] = [await d.match(2, 0, 2), await d.match(2, 1, 3)];
     const opens = async () => d.ids.indexOf((await cupSessionsFor((await d.says()).state, "", true)).defaultStage!.id) + 1;
