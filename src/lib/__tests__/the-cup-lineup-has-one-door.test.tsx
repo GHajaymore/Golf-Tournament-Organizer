@@ -427,7 +427,7 @@ describe("a session's format and holes, with its lineup in it", () => {
   it("a ball picked up while the press waited is a start: the holes and the format stay", async () => {
     await pick("s2", false);
     const m = matchesOf("s2")[0];
-    const says = no("A match in this session has scores in it. Clear its scores on Score entry first.");
+    const says = no("One of its matches has scores in it. Clear that match on Score entry first.");
     const pickUp = () =>
       void fake.add("TeamScorecard", {
         eventId: "e", stageId: "s2", teamId: m.teamAId, matchId: m.id, playerId: "A1",

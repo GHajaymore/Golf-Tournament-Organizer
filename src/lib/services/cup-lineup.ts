@@ -6,7 +6,7 @@ import { matchHasBegun } from "../domain/single-match";
 import {
   CUP_LINEUP_ANNOUNCED,
   CUP_PAIRS_DOOR,
-  CUP_SESSION_HAS_SCORES,
+  ROUND_MATCH_HAS_SCORES,
   cupFormatAsk,
   cupLineupHoldsTheTeams,
   cupSideSize,
@@ -220,7 +220,7 @@ export async function leftInLineup(eventId: string, player: { id: string; name: 
  * question (`begun`), which also counts a card holding only a pick-up and a result being settled.
  */
 async function sessionHasBegun(tx: LockDb, eventId: string, stageId: string): Promise<string | null> {
-  return (await lineupMatches(tx, eventId, { stageId })).some((m) => m.begun) ? CUP_SESSION_HAS_SCORES : null;
+  return (await lineupMatches(tx, eventId, { stageId })).some((m) => m.begun) ? ROUND_MATCH_HAS_SCORES : null;
 }
 
 /** The question a change of format asks, with the number of matches the answer is for. */

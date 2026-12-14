@@ -54,8 +54,8 @@ export const CUP_MATCH_HAS_SCORES = "That match has scores in it, so it stays. C
 /** Take the announcement back, once anybody in the session has begun. */
 export const CUP_SESSION_UNDER_WAY = "That session is under way, so its lineup stays announced.";
 
-/** New holes, or a new format, once anything is recorded in the session: a hole, one stroke, a pick-up or a result. */
-export const CUP_SESSION_HAS_SCORES = "A match in this session has scores in it. Clear its scores on Score entry first.";
+/** New holes, or a new format, once anything is recorded in one of the matches: a hole, one stroke, a pick-up or a result. */
+export const ROUND_MATCH_HAS_SCORES = "One of its matches has scores in it. Clear that match on Score entry first.";
 
 /** A change of format to another number a side, with the lineup out. */
 export const CUP_LINEUP_ANNOUNCED = "The lineup is announced. Take it back on Team cup first.";

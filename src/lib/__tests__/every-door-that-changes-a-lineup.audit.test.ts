@@ -391,7 +391,7 @@ describe("Rounds & formats, over a session with a lineup", () => {
             },
           }),
       );
-      expect(r, press).toEqual(refused("A match in this session has scores in it. Clear its scores on Score entry first."));
+      expect(r, press).toEqual(refused("One of its matches has scores in it. Clear that match on Score entry first."));
       expect(await prisma.teamScorecard.count({ where: { eventId: c.eventId } }), press).toBe(1);
       expect(await prisma.stage.findUniqueOrThrow({ where: { id: c.s.fourball } }), press).toMatchObject({ holes: 18, format: "Four-Ball" });
     }
