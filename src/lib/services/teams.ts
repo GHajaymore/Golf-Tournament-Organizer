@@ -974,14 +974,14 @@ export async function teamMatchBoard(
   const unopposed =
     event && stage && isLeaguePointsSystem(event.leaguePoints)
       ? await unopposedThisWeek(eventId, stage, event, { system, matchBonus: event.leagueMatchBonus })
-      : null;
+      : [];
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
     system,
     // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
     rule === "whole-card" ? undefined : event?.leagueMatchBonus,
-    unopposed?.counts ? unopposed.pairs : [],
+    unopposed.filter((u) => u.counts),
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

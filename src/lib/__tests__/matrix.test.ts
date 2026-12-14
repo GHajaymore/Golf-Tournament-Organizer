@@ -104,6 +104,7 @@ import { LEAGUE_POINTS_TO_CLOSEOUT_FROM, MATCH_PLAY_ORDER_FROM, MATCH_PRICING_FR
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { pairingCard, pairingHolesWon, pairingPoints } from "./pairing-card";
 import { orderClubs, type ClubRecord, type HeadToHead } from "@/lib/domain/league-order";
+import { clubsUnderWay as lwUnderWay, leagueWeekMeetings as lwMeetings, meetingsToDraw as lwToDraw } from "@/lib/domain/league-draw";
 import { placesByValue } from "@/lib/domain/flight-places";
 import { DEFAULT_SCORING } from "@/lib/domain/types";
 import type { HoleResult, Match, Player } from "@/lib/domain/types";
@@ -8173,6 +8174,48 @@ describe("matrix: a skins pot follows its round's holes, at every field size", (
             // Cut again: the nine it was, or a game left with no holes on it, which is refused and never paid on.
             const cut = potsOnNewHoles([{ ...row, scope: now }], { holes: 9, nine });
             if ((cut.refused !== null) !== (now !== "full" && now !== nine)) wrong.push(`${nine} ${now}: cut ${cut.refused}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Ruling 8 (14 Dec 2026). A league week drawn again with some of its meetings scored, at every club count, every number of
+ * pairs and every number of meetings played so far. What should happen is counted here by the meeting's place in the week:
+ * the first `played` stand, and each of the others is drawn from the pairs its two clubs have up now.
+ */
+describe("matrix: a league week is drawn again one meeting at a time", () => {
+  for (let clubs = 2; clubs <= 13; clubs += 1) {
+    it(`${clubs} clubs: a scored meeting stands, and every other is drawn from the pairs now named`, () => {
+      const wrong: string[] = [];
+      const ids = Array.from({ length: clubs }, (_, i) => `c${i}`);
+      const meetings = lwMeetings(ids, clubs + 1).meetings;
+      for (const pairs of [1, 2, 3, 6]) {
+        const clubOf = new Map(ids.flatMap((c) => Array.from({ length: pairs }, (_, k) => [`${c}-${k}`, c] as const)));
+        const all = meetings.flatMap(([a, b], i) => Array.from({ length: pairs }, (_, k) => ({ id: `m${i}-${k}`, teamAId: `${a}-${k}`, teamBId: `${b}-${k}`, round: i + 1 })));
+        for (let played = 0; played <= meetings.length; played += 1) {
+          // The last pair of the second club scored: one score, of any pair on either side, is the meeting's.
+          const scored = meetings.slice(0, played).map(([, b]) => `${b}-${pairs - 1}`);
+          // And as drawn, or with the week's last meeting in no match yet, as one named late is.
+          for (const late of [false, true]) {
+            const drawn = late && played < meetings.length ? all.filter((m) => m.round < meetings.length) : all;
+            if (drawn.length === 0) continue;
+            const why = `${pairs} pairs, ${played} played${late ? ", the last not drawn" : ""}`;
+            const underWay = lwUnderWay(drawn, clubOf, scored);
+            if (underWay.size !== played * 2) wrong.push(`${why}: ${underWay.size} clubs under way`);
+            const plan = lwToDraw({ meetings, drawn, clubOf, underWay });
+            const open = plan.open.map((o) => [...o.clubs].sort().join(" v ")).sort();
+            const owed = meetings.slice(played).map((m) => [...m].sort().join(" v ")).sort();
+            if (open.join() !== owed.join()) wrong.push(`${why}: draws ${open.join()}, owed ${owed.join()}`);
+            if (plan.kept !== played * pairs) wrong.push(`${why}: kept ${plan.kept}`);
+            if (plan.kept + plan.discard.length !== drawn.length) wrong.push(`${why}: a match neither kept nor discarded`);
+            if (plan.discard.some((id) => Number(id.slice(1).split("-")[0]) < played)) wrong.push(`${why}: a scored match goes`);
+            // No two meetings of the week share a number, kept or drawn.
+            const numbers = [...meetings.slice(0, played).map((_, i) => i + 1), ...plan.open.map((o) => o.round)];
+            if (new Set(numbers).size !== meetings.length) wrong.push(`${why}: two meetings have one number`);
           }
         }
       }

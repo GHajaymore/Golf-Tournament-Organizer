@@ -92,6 +92,68 @@ test.describe("a league pair that did not turn up", () => {
       await dropClub(mark);
     }
   });
+
+  /**
+   * A MEETING PLAYED LATER IN THE WEEK (ruling 8, 14 Dec 2026). Four clubs, one pair each: the week's two meetings are drawn,
+   * and one is scored. The secretary draws the week again: it is asked about the OTHER meeting's match only, and the scored
+   * one is the same row afterwards. Which two clubs meet is read off the draw, never assumed.
+   */
+  test("the week is drawn again after one meeting is played, and that meeting keeps its match", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "one size: the press and its words are the same on a phone");
+    test.setTimeout(120_000);
+    const mark = `zz-friday-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const made = await makeEvent(club, "Two Evenings", {
+        status: "live",
+        stages: [{ type: "Round Robin", format: "Four-Ball", holes: 9, playedOn: addDays(dayIn(""), 7) }],
+        players: 8,
+        event: { leaguePoints: "match", leaguePairs: 1 },
+      });
+      const week = made.stages[0];
+      for (const [c, name] of ["Ardlui", "Balfron", "Cardross", "Drymen"].entries()) {
+        const g = await prisma.group.create({ data: { eventId: made.event.id, name: `${mark} ${name}`, position: c } });
+        const own = made.players.slice(c * 2, c * 2 + 2);
+        await prisma.player.updateMany({ where: { id: { in: own.map((p) => p.id) } }, data: { groupId: g.id } });
+        await prisma.team.create({
+          data: {
+            eventId: made.event.id, stageId: week.id, name: `${name} pair`, seed: 1, clubGroupId: g.id,
+            members: { create: own.map((p, position) => ({ playerId: p.id, position })) },
+          },
+        });
+      }
+      const drawn = () => prisma.match.findMany({ where: { eventId: made.event.id, stageId: week.id }, select: { id: true, teamAId: true, teamBId: true, holes: true }, orderBy: { round: "asc" } });
+      const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+      try {
+        await signIn(context, baseURL!, club, made.event.id);
+        const page = await context.newPage();
+        await page.goto(`/teams?round=${week.id}`);
+        const draw = page.getByRole("button", { name: "Draw this week", exact: true });
+        await live(draw, "Draw this week");
+        await draw.click();
+        await expect.poll(async () => (await drawn()).length, { message: "the week's two four-balls were not stored" }).toBe(2);
+
+        const [thursday, friday] = await drawn();
+        await prisma.match.update({ where: { id: thursday.id }, data: { holes: JSON.stringify(["A", ...JSON.parse(thursday.holes).slice(1)]) } });
+        await page.reload();
+        const again = page.getByRole("button", { name: "Redraw this week", exact: true });
+        await live(again, "Redraw this week");
+        await again.click();
+        await expect(page.getByText(/^A meeting with a score keeps its matches\. Drawing again discards the other match and pairs the nominated pairs again\.$/)).toBeVisible();
+        await page.getByRole("button", { name: "Replace them", exact: true }).click();
+        await expect(page.getByText("1 four-ball drawn. A meeting with a score keeps its matches.", { exact: false })).toBeVisible();
+
+        const now = await drawn();
+        expect(now.map((m) => m.id), "the scored match was drawn again").toContain(thursday.id);
+        expect(now.map((m) => m.id), "the other match was left as it was").not.toContain(friday.id);
+        expect(now.find((m) => m.id !== thursday.id), "Friday's two clubs no longer meet").toMatchObject({ teamAId: friday.teamAId, teamBId: friday.teamBId });
+      } finally {
+        await context.close();
+      }
+    } finally {
+      await dropClub(mark);
+    }
+  });
 });
 
 /** A club's row in the league table, cell by cell (place, team, played, won, holes, points): the only table with a Played column and the club's name in a cell of its own. */

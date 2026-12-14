@@ -206,8 +206,8 @@ export function LeagueMeetings({
                     </Fragment>
                   );
                 })}
-                {/* A pair with nobody put up against it wins (ruling 10(a)). Its points go in with the week's first score:
-                    until then the other club may still name a pair, and the week is drawn again. */}
+                {/* A pair with nobody put up against it wins (ruling 10(a)). Its points go in with this meeting's first score:
+                    until then the other club may still name a pair, and the meeting is drawn again. */}
                 {m.unopposed.map((u) => {
                   const home = u.clubId === m.clubAId;
                   return (

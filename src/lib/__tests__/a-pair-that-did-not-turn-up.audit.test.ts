@@ -81,7 +81,7 @@ describe("one night, pressed in order", () => {
     expect(await drawLeagueWeek(week)).toMatchObject({
       ok: true, matches: 2, unmatched: 1, short: { said: [`${TAG} club 1 have no third pair, so ${TAG} club 0 win that match.`], wins: 1 },
     });
-    expect(await points(), "nothing before the week's first score").toEqual(["0 P0 W0", "0 P0 W0"]);
+    expect(await points(), "nothing before the meeting's first score").toEqual(["0 P0 W0", "0 P0 W0"]);
 
     // The second match: club 1's pair is not there. Eighteen holes and the match, 20.
     const absent = (await pairsOf(1))[1].id;

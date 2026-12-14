@@ -134,8 +134,8 @@ export interface LeagueMeeting {
   short: boolean;
   /**
    * The pairs that win here because the other club put up too few (ruling 10(a)), each with what its win pays.
-   * `unopposedCounts` once it is in the totals above: from the week's first score, until when the missing pair may
-   * still be named and the week drawn again.
+   * `unopposedCounts` once it is in the totals above: from this meeting's first score, until when the missing pair may
+   * still be named and the meeting drawn again.
    */
   unopposed: UnopposedPair[];
   unopposedCounts: boolean;
@@ -491,8 +491,10 @@ export async function leagueMeetings(
     const scored = meetingPoints(own, system, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
-    const won = unopposed.pairs.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
-    const wins = (clubId: string) => (unopposed.counts ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
+    const won = unopposed.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
+    // One answer for the meeting, and never the week's: every pair in `won` is of this meeting.
+    const paid = won.some((u) => u.counts);
+    const wins = (clubId: string) => (paid ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
     const neitherCame = own.filter((p) => p.absence?.who === "both").length;
     return {
       clubAId,
@@ -503,17 +505,17 @@ export async function leagueMeetings(
       pointsB: (by.get(clubBId) ?? 0) + wins(clubBId),
       pairings: own,
       unopposed: won,
-      unopposedCounts: unopposed.counts,
+      unopposedCounts: paid,
       expectedPairings,
       // Zero means the league has not said, so nothing is checked. Only FEWER
       // is a problem: a meeting with an extra pairing is an organizer doing
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
-      notPlayed: neitherCame === own.length && !(unopposed.counts && won.length > 0),
+      notPlayed: neitherCame === own.length && !paid,
       complete:
         own.every((p) => p.finished || p.absence?.who === "both") &&
-        (neitherCame < own.length || (unopposed.counts && won.length > 0)),
+        (neitherCame < own.length || paid),
     };
   });
 }
