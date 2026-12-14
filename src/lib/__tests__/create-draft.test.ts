@@ -79,6 +79,8 @@ describe("the tees a create stores", () => {
     expect(createTeesRefusal(mk({ teeId: "blue" }), null)).toBe("Choose the course first. Tees belong to a course.");
     expect(createTeesRefusal(mk({ teeId: "blue" }), home("white"))).toBeNull();
     expect(createTeesRefusal(mk(), null)).toBeNull();
+    // And a draft made of them anyway holds no tees, rather than the ones refused.
+    for (const teeId of ["theirs", "red", "green"]) expect(createDraft(mk({ teeId }), "us", TODAY, home("white")).answers.teeId, teeId).toBe("");
   });
 
   it("are nobody's question where there is no one course", () => {
