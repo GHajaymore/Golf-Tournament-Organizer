@@ -84,6 +84,11 @@ export function standardTeesFor<T extends StandardTee>(course: CourseStanding<T>
   return { state: "set", tee, women };
 }
 
+/** What is asked of a club for this course as if it had said nothing yet: the question and why it must be asked. */
+export function standardTeesAsked<T extends StandardTee>(course: Omit<CourseStanding<T>, "standingTeeId">): StandardTees<T> {
+  return standardTeesFor({ ...course, standingTeeId: null });
+}
+
 /** The sets a club may choose from, in the order the card gives them. None is chosen for it. */
 export function standingChoices<T extends StandardTee>(course: Pick<CourseStanding<T>, "id" | "tees">): T[] {
   return course.tees.filter((t) => whyNot(course, t.id) === null);

@@ -259,7 +259,7 @@ export function CoursesEditor({
           </p>
         </>
       )}
-      {how === "open" && <p className="cr-note">Whoever enters a card names the course they played.</p>}
+      {how === "open" && <p className="cr-note">No course is kept for this event. Whoever enters a card names the course they played.</p>}
     </>
   );
 }

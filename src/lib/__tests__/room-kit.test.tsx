@@ -425,7 +425,7 @@ describe("Customise: the one disclosure", () => {
 
   it("closed on arrival, says what it holds and how many are changed, and draws none of it", () => {
     const out = html(room(<>{row()}{more({ changed: 1 })}</>));
-    expect(words(out)).toContain(`|Customize this event|${HOLDS} · 1 changed|`);
+    expect(words(out)).toContain(`|Customize this event|${HOLDS} · 1 changed|`);
     expect(out).toMatch(/class="r-more-press" aria-expanded="false" aria-controls="([^"]+)"[\s\S]*<div id="\1" class="r-more-rows" hidden=""><\/div>/);
     expect(words(html(room(more())))).not.toContain("changed");
   });
@@ -433,7 +433,7 @@ describe("Customise: the one disclosure", () => {
   it("open over a changed row it does not say 'All at the standard': it counts the changes", async () => {
     drawn = await pressable(room(more({ changed: 1 }), { dock: <Dock line={NEXT} press={null} /> }));
     drawn.press(press());
-    expect(drawn.text()).toContain("1 changed");
+    expect(drawn.text()).toContain("1 changed");
     expect(drawn.text()).not.toContain("All at the standard.");
   });
 
@@ -737,6 +737,8 @@ describe("the measures (RD-01, section 2)", () => {
     const phone = CSS.slice(from, desk);
     expect(declarationsOf(phone, `${LOOK} .r-dock`).bottom).toBe("var(--r-tabs, calc(80px + env(safe-area-inset-bottom, 0px)))");
     expect(declarationsOf(phone, `${LOOK}.r-room`)["margin-bottom"]).toBe("env(safe-area-inset-bottom, 0px)");
+    // The cover reaches past the tab bar's 59, so no half line of the card shows in a slit between the two.
+    expect(declarationsOf(phone, `${LOOK} .r-dock`)["box-shadow"]).toBe("0 24px 0 var(--color-bg)");
   });
 
   it("a desk: the label 108 wide, rows of 66, answers of 17", () => {

@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
+import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
 /**
@@ -89,7 +90,9 @@ test.describe("@redesign", () => {
       expect((await prisma.eventCourse.findFirstOrThrow({ where: { eventId: event.id } })).courseId).toBe(first.id);
 
       await pressRadio(courses.getByRole("radio", { name: "Two or more courses" }));
-      await courses.getByRole("checkbox", { name: second.name }).check();
+      const secondBox = courses.getByRole("checkbox", { name: second.name });
+      await live(secondBox);
+      await secondBox.check();
       await screen.saveAndWait("courses");
       expect(await prisma.eventCourse.count({ where: { eventId: event.id } })).toBe(2);
     } finally {

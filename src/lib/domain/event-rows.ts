@@ -22,7 +22,7 @@ import { playKindsFor } from "./play-kind";
 import { daysBetween, shortDate } from "./round-dates";
 import type { Mark } from "./setup-field";
 import { defaultAnswers, draftFromAnswers, type Scoring } from "./setup-questions";
-import { standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn, type CourseStanding, type StandardTee } from "./standard-tees";
+import { standardTeesAsked, standardTeesFor, standingChoices, standingTeeRefusal, womensLine, womensTeesOn, type CourseStanding, type StandardTee } from "./standard-tees";
 import { wayOutIsOrganizers, type Family, type ScopeLock } from "./tournament-status";
 
 /**
@@ -115,7 +115,7 @@ const own = (value: string, answer: string, detail = ""): RowFace => ({ value, a
 export const PUBLISHED_DATES = "Players' schedules follow a change";
 export const TEES_OPEN_UNTIL = "Open until the first score";
 /** The card has sets, and none of them may be the event's. */
-export const NO_TEES_TO_CHOOSE = "None of this course's tees can be chosen here: they have no rating, or are rated for women only";
+export const NO_TEES_TO_CHOOSE = "This course has no rated tees that men can play. Add a set, or add the rating to one";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
 
 /** Is the event more than the one day? */
@@ -183,7 +183,7 @@ export function teesStillOwed(x: { mark: Mark | null; published: boolean; on: "e
 }
 
 const teesQuestion = (c: CourseStanding | undefined): string => {
-  const asked = c ? standardTeesFor({ ...c, standingTeeId: null }) : null;
+  const asked = c ? standardTeesAsked(c) : null;
   return asked?.state === "ask" ? asked.said : "Which tees do you play from?";
 };
 
@@ -259,6 +259,22 @@ function scoresValue(s: TournamentSettings): string {
   return [s.scoreEntryBy, s.scoreEntryBy === "players" ? `${s.scoreEntryWindow}/${s.voiceEntry}` : "", s.scoreApproval, s.scoreApproval === "players" ? s.attestBy : ""].join("|");
 }
 
+const DICTATED = (on: boolean) => (on ? "Scores may be dictated" : "Scores are typed, not dictated");
+
+/** The parts of the standard this event does not keep, and no others: a line marked changed always says what changed. */
+function scoresStandard(s: TournamentSettings, std: TournamentSettings): string {
+  const players = std.scoreEntryBy === "players";
+  const both = players && s.scoreEntryBy === "players";
+  const parts = [
+    s.scoreEntryBy !== std.scoreEntryBy && SCORE_ENTRY_BY_LABEL[std.scoreEntryBy],
+    players && (!both || s.scoreEntryWindow !== std.scoreEntryWindow) && SCORE_ENTRY_WINDOW_LABEL[std.scoreEntryWindow],
+    both && s.voiceEntry !== std.voiceEntry && DICTATED(std.voiceEntry),
+    s.scoreApproval !== std.scoreApproval && SCORE_APPROVAL_LABEL[std.scoreApproval],
+    std.scoreApproval === "players" && (s.scoreApproval !== "players" || s.attestBy !== std.attestBy) && ATTEST_BY_LABEL[std.attestBy],
+  ].filter((p): p is string => Boolean(p));
+  return `The standard: ${parts.map(lowered).join(", ")}`;
+}
+
 function scoresFace(x: EventRowsInput): RowFace {
   const { settings: s, standard } = x;
   return {
@@ -266,11 +282,12 @@ function scoresFace(x: EventRowsInput): RowFace {
     answer: SCORE_ENTRY_BY_LABEL[s.scoreEntryBy],
     detail: sentences(
       s.scoreEntryBy === "players" && SCORE_ENTRY_WINDOW_LABEL[s.scoreEntryWindow],
+      s.scoreEntryBy === "players" && standard.scoreEntryBy === "players" && s.voiceEntry !== standard.voiceEntry && DICTATED(s.voiceEntry),
       SCORE_APPROVAL_LABEL[s.scoreApproval],
       s.scoreApproval === "players" && ATTEST_BY_LABEL[s.attestBy],
     ),
     dflt: { value: scoresValue(standard), source: "" },
-    standardSays: `The standard is ${lowered(SCORE_ENTRY_BY_LABEL[standard.scoreEntryBy])}, and ${lowered(SCORE_APPROVAL_LABEL[standard.scoreApproval])}`,
+    standardSays: scoresStandard(s, standard),
   };
 }
 
@@ -299,13 +316,13 @@ export interface EventRows {
 }
 
 export function eventRows(x: EventRowsInput): EventRows {
-  const { event: e, settings } = x;
+  const { event: e, settings, register } = x;
   const where = whereOf(e, x.venueIds.length);
   const faces: EventRows["faces"] = {
     name: own(e.name, e.name),
     date: dateFace(x),
     course: courseFace(x, where),
-    kind: own(e.playKind, playKindsFor(x.register, e.playKind).find((k) => k.key === e.playKind)?.label ?? e.playKind),
+    kind: own(e.playKind, playKindsFor(register, e.playKind).find((k) => k.key === e.playKind)?.label ?? e.playKind),
     days: daysFace(x),
     courses: coursesFace(x, where),
     "other-tees": settingFace(settings.teePolicy, x.standard.teePolicy, TEE_POLICY_LABEL),
@@ -342,7 +359,8 @@ export interface EventNote {
 }
 
 export const PUBLISHED_NOTE = "The name and the course were fixed when you published. A correction is kept on the record.";
-export const STAFF_NOTE = "Only the organizer can change these.";
+export const TEES_FIXED = "The tees are fixed. Change them only if they are wrong.";
+export const STAFF_NOTE ="Only the organizer can change these.";
 
 /** The rows the details lock holds, as `saveEvent` refuses them. The days are not among them: they outlive it. */
 const DETAILS_ROWS: readonly EventRowId[] = ["name", "course", "kind", "courses", "result"];
@@ -362,7 +380,7 @@ export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | 
     if (!x.isAdmin && wayOutIsOrganizers(details)) notes.push({ id: "details", says: `${reason} Only the Organizer can ${doesIt}.`, wayOut: null });
     else notes.push({ id: "details", says: reason, wayOut: details.correctable ? "correction" : details.wayOut });
   }
-  if (x.teesDoor && !oneReason) notes.push({ id: "tees", says: x.teesDoor, wayOut: null });
+  if (x.teesDoor && !oneReason) notes.push({ id: "tees", says: `${TEES_FIXED} ${x.teesDoor}`, wayOut: null });
   if (!x.isAdmin) notes.push({ id: "staff", says: STAFF_NOTE, wayOut: null });
   return {
     notes,
@@ -383,6 +401,9 @@ export function eventBand(next: EventNext | null): { kicker: string; state: stri
   const required = setup.filter((s) => s.required);
   return { kicker: `Set up · step ${required.indexOf(here) + 1} of ${required.length}`, state };
 }
+
+/** What is pressed on Home, said on the way there. */
+const ON_HOME = { publish: "Go to Home to publish", final: "Go to Home to make results final", reopen: "Go to Home to reopen it" } as const;
 
 export interface EventDock {
   line: { lead?: string; says: string; waiting?: boolean } | null;
@@ -408,6 +429,8 @@ export function eventDock(next: EventNext | null, x: { dated: boolean; courseOwe
     return { line, press: x.teesPress ? { label: x.teesPress.word, href: x.teesPress.href } : { label: "Choose the tees", row: "tees" } };
   }
   if (job.door.kind === "go") return { line, press: job.enabled ? { label: job.action, href: job.door.href } : job.wayOut ? { label: job.wayOut.says, href: job.wayOut.href } : null };
+  // The line is where the event stands, so it has no "Next:"; the press says what it goes there for.
+  if (job.door.kind === "press" && job.enabled && x.isAdmin) return { line: { says: job.text }, press: { label: ON_HOME[job.door.act], href: "/dashboard" } };
   return { line, press: job.enabled || !job.wayOut ? { label: "Go to Home", href: "/dashboard" } : { label: job.wayOut.says, href: job.wayOut.href } };
 }
 

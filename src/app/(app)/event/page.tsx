@@ -296,7 +296,7 @@ export default async function EventPage({
       coursesHref,
     });
     // The tees a round needs may be that round's own to choose: the machine's way out says where (`teesOwedFact`).
-    const teesWayOut = status?.nextAction?.wayOut ?? null;
+    const teesWayOut = next?.launchWayOut ?? null;
     const teesElsewhere = teesMark === "required-before-launch" && teesWayOut && !teesWayOut.href.startsWith("/event") ? teesWayOut : null;
     return (
       <>

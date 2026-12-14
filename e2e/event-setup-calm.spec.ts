@@ -5,6 +5,7 @@ import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
 import { openCorrectionFor } from "./committee-correction";
 import { openDisclosure } from "./console/index";
+import { live } from "./live";
 
 /**
  * EVENT SETUP, SAID SHORT — step B of the organizer cleanup (Ajay, 2026-10-05).
@@ -141,6 +142,7 @@ test.describe("@redesign", () => {
       await pressRadio(days.getByRole("radio", { name: "More than one day" }));
       await days.getByLabel("Last day").fill("2099-06-14");
       await screen.saveAndWait("days");
+      await expect(screen.said(), "Days was not answered before the reload").toContainText("Days saved for this event.", { timeout: 20_000 });
       await screen.reload();
       expect(await stored(event.id)).toMatchObject({ startOn: "2099-06-13", endOn: "2099-06-14", name: `${mark} Renamed Medal` });
 
@@ -160,6 +162,7 @@ test.describe("@redesign", () => {
       await screen.saveAndWait("tees");
       await (await screen.change("date")).getByLabel("Last day").fill("2099-06-16");
       await screen.saveAndWait("date");
+      await expect(screen.said(), "Date was not answered before the reload").toContainText("Date saved for this event.", { timeout: 20_000 });
       await screen.reload();
       await expect(screen.row("tees"), "the tees were not kept after publishing").toContainText("Blue");
       const kept = await stored(event.id);
@@ -190,8 +193,11 @@ test.describe("@redesign", () => {
       await screen.saveAndWait("scores");
       await pressRadio((await screen.change("leaderboard")).getByRole("radio", { name: "Anyone with the link" }));
       await screen.saveAndWait("leaderboard");
-      await (await screen.change("money")).getByLabel("Currency for this tournament").selectOption("NZD");
+      const currency = (await screen.change("money")).getByLabel("Currency for this tournament");
+      await live(currency);
+      await currency.selectOption("NZD");
       await screen.saveAndWait("money");
+      await expect(screen.said(), "Money was not answered before the reload").toContainText("Money saved for this event.", { timeout: 20_000 });
 
       await screen.reload();
       expect(await stored(event.id)).toMatchObject({ playKind: "championship", teePolicy: "flight", format: "match", scoreEntryBy: "staff", leaderboardVisibility: "public", currencyOverride: "NZD", name: `${mark} Spring Medal` });
@@ -231,6 +237,7 @@ test.describe("@redesign", () => {
       await expect(screen.refusal()).toContainText("Choose two or more of the club's courses.");
       await courses.getByRole("checkbox", { name: second.name }).check();
       await screen.saveAndWait("courses");
+      await expect(screen.said(), "Courses was not answered before the reload").toContainText("Courses saved for this event.", { timeout: 20_000 });
       await screen.reload();
       await expect(screen.row("course"), "the second course was not kept").toContainText(second.name);
       await expect(screen.row("course")).toContainText(first.name);
@@ -245,6 +252,7 @@ test.describe("@redesign", () => {
 
       await pressRadio(courses.getByRole("radio", { name: "The players arrange their own" }));
       await screen.saveAndWait("courses");
+      await expect.poll(async () => (await stored(event.id)).courseMode, { message: "the course mode was not stored before the reload" }).toBe("open");
       await screen.reload();
       await expect(screen.row("course")).toContainText("Chosen by the players");
       expect((await stored(event.id)).courseMode).toBe("open");
@@ -254,6 +262,7 @@ test.describe("@redesign", () => {
       await screen.reload();
       await (await screen.change("name")).getByRole("textbox", { name: "Name" }).fill(`${mark} Autumn League`);
       await screen.saveAndWait("name");
+      await expect(screen.said(), "Name was not answered before the reload").toContainText("Name saved for this event.", { timeout: 20_000 });
       await screen.reload();
       await expect(screen.row("name")).toContainText(`${mark} Autumn League`);
       await expect(screen.row("course")).toContainText("Chosen by the players");
@@ -285,6 +294,7 @@ test.describe("@redesign", () => {
         await where.getByRole("combobox", { name: "Golf course" }).click();
         await page.getByRole("option").filter({ hasText: dry.name }).click();
         await screen.saveAndWait("course");
+        await expect(screen.said(), "Course was not answered before the reload").toContainText("Course saved for this event.", { timeout: 20_000 });
         await screen.reload();
         await expect(screen.row("course")).toContainText(dry.name);
 

@@ -9,6 +9,7 @@ import {
   SAVE_WORDS,
   SAVED_WORDS,
   STAFF_NOTE,
+  TEES_FIXED,
   TEES_OPEN_UNTIL,
   customiseTitle,
   eventBand,
@@ -169,6 +170,30 @@ describe("what is under Customise", () => {
     expect(rows({ money: { ...input().money, currencyOverride: "GBP" } }).changed).toBe(1);
   });
 
+  it("a line marked changed says what changed: each of the five settings alone, and the standard names that one and nothing the line already says", () => {
+    const std = { ...STANDARD, scoreEntryBy: "players" as const, scoreEntryWindow: "during" as const, voiceEntry: false, scoreApproval: "staff" as const, attestBy: "marker" as const };
+    const one = (settings: typeof std, standard: typeof std = std) => rows({ settings, standard });
+    const dictated = one({ ...std, voiceEntry: true });
+    expect(dictated.changed).toBe(1);
+    expect(dictated.faces.scores.detail).toBe("During the round, hole by hole. Scores may be dictated. An organizer approves each card");
+    expect(dictated.faces.scores.standardSays).toBe("The standard: scores are typed, not dictated");
+    const after = one({ ...std, scoreEntryWindow: "after" });
+    expect(after.changed).toBe(1);
+    expect(after.faces.scores.standardSays).toBe("The standard: during the round, hole by hole");
+    const approval = one({ ...std, scoreApproval: "players" });
+    expect(approval.changed).toBe(1);
+    expect(approval.faces.scores.standardSays).toBe("The standard: an organizer approves each card");
+    const staff = one({ ...std, scoreEntryBy: "staff" });
+    expect(staff.changed).toBe(1);
+    expect(staff.faces.scores.standardSays).toBe("The standard: players may enter their own scores, during the round, hole by hole");
+    const peers = { ...std, scoreApproval: "players" as const };
+    const attest = one({ ...peers, attestBy: "opponent" }, peers);
+    expect(attest.changed).toBe(1);
+    expect(attest.faces.scores.standardSays).toBe("The standard: one playing partner");
+    // CONTROL: the standard itself is not marked changed.
+    expect(one(std).changed).toBe(0);
+  });
+
   it("a setting that does not apply is never a change: the window while only the staff enter", () => {
     const staff = { ...STANDARD, scoreEntryBy: "staff" as const, scoreApproval: "staff" as const };
     const other = { ...staff, scoreEntryWindow: staff.scoreEntryWindow === "during" ? ("after" as const) : ("during" as const), voiceEntry: !staff.voiceEntry };
@@ -210,7 +235,8 @@ describe("what is fixed, and why, each reason once", () => {
 
   it("the first score: the tees and who may play others, with the rounds rule's own sentence", () => {
     const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", isAdmin: true });
-    expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "Round 1 has cards."]);
+    expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "The tees are fixed. Change them only if they are wrong. Round 1 has cards."]);
+    expect(TEES_FIXED).toBe("The tees are fixed. Change them only if they are wrong.");
     expect([lockOf("tees"), lockOf("other-tees"), lockOf("date")]).toEqual(["tees", "tees", null]);
   });
 
@@ -261,7 +287,16 @@ describe("the band and the dock", () => {
     const go = next({ job: { text: "add your players.", action: "Go to Entries", enabled: true, door: { kind: "go", href: "/registration" }, wayOut: null } });
     expect(eventDock(go, about).press).toEqual({ label: "Go to Entries", href: "/registration" });
     const launch = next({ job: { text: "publish to players.", action: "Publish", enabled: true, door: { kind: "press", act: "publish" }, wayOut: null } });
-    expect(eventDock(launch, about).press).toEqual({ label: "Go to Home", href: "/dashboard" });
+    // Ready: the line is where the event stands (no "Next:"), and the press says what it goes to Home for.
+    const ready = eventDock(launch, about);
+    expect(ready.press).toEqual({ label: "Go to Home to publish", href: "/dashboard" });
+    expect(ready.line).toEqual({ says: "publish to players." });
+    expect(ready.line).not.toHaveProperty("lead");
+    const jobOf = (act: "final" | "reopen") => next({ job: { text: "x.", action: "Go", enabled: true, door: { kind: "press", act }, wayOut: null } });
+    expect(eventDock(jobOf("final"), about).press).toEqual({ label: "Go to Home to make results final", href: "/dashboard" });
+    expect(eventDock(jobOf("reopen"), about).press).toEqual({ label: "Go to Home to reopen it", href: "/dashboard" });
+    // CONTROL: an assistant is not offered the press, and still gets the plain way to Home with the "Next:" line.
+    expect(eventDock(launch, { ...about, isAdmin: false })).toEqual({ line: { lead: "Next:", says: "publish to players." }, press: { label: "Go to Home", href: "/dashboard" } });
   });
 
   it("only waiting for a day: the line, its clock, and no button", () => {
