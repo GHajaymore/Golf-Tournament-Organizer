@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { expectAtLeastPx } from "./at-least-px";
 import { landingSettled } from "./landing-settled";
+import { pageSidewaysPx } from "./overflow";
 
 /**
  * TWO THINGS A WALK FOUND, EACH PROVED BY WHERE THE BOX ENDS UP ON THE SCREEN.
@@ -17,8 +18,9 @@ import { landingSettled } from "./landing-settled";
  * Read the facts off the fixture, not assumed: the organizer the project signs in as owns at least one
  * tournament in the list (its Delete bin is how we find a row).
  *
- * WHAT IT CANNOT SEE: the held (before launch) page, where the owners' box is folded behind a link;
- * previews and CI are not held, so only the open page is walked here.
+ * WHAT IT CANNOT SEE: the held (before launch) page, where the owners' box is folded behind a link. CI and previews
+ * are not held TODAY, but they can be (`holdRule`, sign-in-gate.ts, when SIGNIN_ALLOW_EMAILS names somebody), so only
+ * the open page is walked here; the held page is checked on production after the deploy.
  */
 
 const PHONES = [320, 375, 393] as const;
@@ -33,7 +35,7 @@ async function insideTheScreen(page: Page, selector: string, what: string, top =
             const el = [...document.querySelectorAll(selector)].find((e) => (e as HTMLElement).offsetParent !== null || e.getClientRects().length > 0);
             if (!el) return "not found";
             const r = el.getBoundingClientRect();
-            const w = document.documentElement.clientWidth;
+            const w = window.innerWidth;
             const h = window.innerHeight;
             const ok = r.left >= -0.5 && r.right <= w + 0.5 && r.top >= top - 0.5 && r.bottom <= h + 0.5 && r.width > 0 && r.height > 0;
             return ok ? "inside" : `outside: left ${Math.round(r.left)} right ${Math.round(r.right)} top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} (screen ${w}x${h}, floor ${top})`;
@@ -73,7 +75,7 @@ test.describe("F-WALK-2: the Tournaments list's delete question is on the screen
         }
       }
       // No sideways scrolling of the page, and the question is as wide as it is read (not squeezed to 220px on a phone).
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const wide = await pageSidewaysPx(page);
       expect(wide, "the page scrolls sideways").toBeLessThanOrEqual(0);
       await page.locator('[data-row-actions] button[aria-label^="Keep "]').first().click();
       await expect(question).toBeHidden();
@@ -91,7 +93,6 @@ test.describe("F-WALK-3: Sign in on the landing page lands on the form", () => {
       await page.setViewportSize({ width, height: 800 });
       const res = await page.goto("/");
       expect(res?.status(), "/ did not render").toBeLessThan(400);
-      await page.waitForLoadState("networkidle");
       await landingSettled(page);
 
       // A real press, the way the person does it: the header's link, or the menu's on a phone.
@@ -108,5 +109,23 @@ test.describe("F-WALK-3: Sign in on the landing page lands on the form", () => {
       const under = header ? Math.round(header.y + header.height) : 0;
       await insideTheScreen(page, '.m-auth input[name="email"]', "the email box", under);
     });
+  }
+});
+
+test.describe("F-WALK-3: a fresh load of the sign-in address lands on the form", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  for (const path of ["/#signin", "/login"]) {
+    for (const width of [393, 1280]) {
+      test(`${path} at ${width}px wide`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name === "small-phone", "393 and 1280 only");
+        test.skip(width === 393 ? testInfo.project.name === "desktop" : testInfo.project.name !== "desktop", "phone width on the phone project, desktop width on desktop");
+        await page.setViewportSize({ width, height: 800 });
+        const res = await page.goto(path);
+        expect(res?.status(), `${path} did not render`).toBeLessThan(400);
+        await landingSettled(page);
+        const header = await page.locator("header").first().boundingBox();
+        await insideTheScreen(page, '.m-auth input[name="email"]', "the email box", header ? Math.round(header.y + header.height) : 0);
+      });
+    }
   }
 });
