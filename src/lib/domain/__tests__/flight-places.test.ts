@@ -170,11 +170,13 @@ describe("the dashboard's flight columns", () => {
     expect(src()).toMatch(/rank: s\.ranked \? s\.rank : 0/);
   });
 
-  it("leaves the match branch alone, which was already right", () => {
-    // `groupStandings` is ranked within the group by the engine.
+  it("gives a flight of matches its own places, and none to a player who met nobody", () => {
+    // `matchPlaces` numbers the flight's own rows (14 Dec 2026), as the prize list and the flight winners read them. The engine's
+    // own rank beside it counted a player who had no match.
     const s = src();
     const matchBranch = s.slice(s.indexOf("groupStandings.map((gs)"));
-    expect(matchBranch).toMatch(/rank: r\.rank/);
+    expect(matchBranch).toMatch(/const places = matchPlaces\(state, gs\.ranked\);/);
+    expect(matchBranch).toMatch(/rank: places\.get\(r\.player\.id\) \?\? 0/);
     expect(matchBranch).not.toMatch(/placesWithin/);
   });
 });
