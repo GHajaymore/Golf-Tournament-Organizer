@@ -47,12 +47,6 @@ describe("a first place settled by a play-off", () => {
     expect(press.indexOf("takeBackPrizesOf(tx")).toBeGreaterThan(write);
   });
 
-  it("the honours board names nobody itself in a stroke or points event: the '… won' presses are a match table's", () => {
-    const honours = readSource("src/lib/services/honours.ts");
-    expect(honours).toMatch(/if \(!state\.isStroke \|\| hasKnockoutStage\(state\.stages\)\) return suggestion;/);
-    expect(honours).toMatch(/return asResultsSay\(/);
-  });
-
   it("CONTROL: the sweep reads the files it is about, and sees a reader that went to the column itself", () => {
     expect(files.length).toBeGreaterThan(400);
     expect(/\bfirstPlacePlayoffs\b/.test("const who = JSON.parse(event.firstPlacePlayoffs)[0].winner;")).toBe(true);

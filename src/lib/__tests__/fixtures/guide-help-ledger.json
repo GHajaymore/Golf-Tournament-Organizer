@@ -1354,7 +1354,7 @@
 {"k":"help:money:only people playing in the event","t":"only people playing in the event can add a cost.","w":10},
 {"k":"help:messages:out of the event? you can","t":"out of the event? you can read messages, not post.","w":10},
 {"k":"guide:field:steps:a player taken out during a round, or","t":"a player taken out during a round, or disqualified, stops scoring at once. a card they opened with the round c","w":41},
-{"k":"guide:special:steps:a pairs event in a season (four-ball, foursomes,","t":"a pairs event in a season (four-ball, foursomes, a scramble): partners both hold their side's place, and share","w":54},
+{"k":"guide:special:steps:a pairs event in a season (four-ball, foursomes,","t":"a pairs event in a season (four-ball, foursomes, a scramble): partners both hold their side's place, and share","w":72},
 {"k":"guide:finish:steps:two players level for first? where a stroke","t":"two players level for first? where a stroke play or points result is decided on countback or shared, the box t","w":166},
 {"k":"help:working:a play-off for first? it says","t":"a play-off for first? it says who won it.","w":9},
 {"k":"redesign:results:makefinal:steps:were two players level for first? the box","t":"were two players level for first? the box says who leads on countback. if they played off, press settled by a ","w":33}

@@ -195,7 +195,10 @@ export function settleFirstPlaces<R extends FirstPlaceRow>(input: {
   return { rows, places };
 }
 
-/** What decided each tie on a row of a settled first place: the play-off against its winner, the countback between the rest. */
+/**
+ * What decided each tie on a row of a settled first place: the play-off against its winner, and, between the rest, the
+ * countback where the two stood next to each other before it.
+ */
 function tiesAfter(row: FirstPlaceRow, me: LevelPlayer, won: LevelPlayer, level: readonly LevelPlayer[]): TieWith[] {
   if (me.id === won.id) return level.filter((p) => p.id !== won.id).map((p) => inThePlayoff(p.name, "won"));
   return [inThePlayoff(won.name, "lost"), ...(row.tiedWith ?? []).filter((t) => t.name !== won.name)];
@@ -284,11 +287,16 @@ export function answerPlayoffs(
 ): { ok: true; facts: PlayoffFact[]; changes: PlayoffChange[] } | { ok: false; error: string } {
   let facts = [...stored];
   const changes: PlayoffChange[] = [];
+  const overall = answers.find((a) => a.groupId === "")?.winnerId;
   for (const a of answers) {
     const place = places.find((p) => p.groupId === a.groupId);
     if (!place) return { ok: false, error: "Nobody is level for that first place any more. Reload to see the results as they are." };
     const winner = a.winnerId ? place.level.find((p) => p.id === a.winnerId) : null;
     if (winner === undefined) return { ok: false, error: `Choose who won the play-off: ${namesOf(place.level)}.` };
+    // The tournament's play-off settles a flight its winner was level in (`settleFirstPlaces`): another name for that flight,
+    // said in the same Save, would be kept and never read.
+    const both = overall && winner && winner.id !== overall ? place.level.find((p) => p.id === overall) : undefined;
+    if (both) return { ok: false, error: `${both.name} won the play-off for the tournament, so is first in ${place.label} too. Choose the same winner for both.` };
     facts = facts.filter((f) => f.groupId !== place.groupId);
     if (winner) {
       facts.push({ groupId: place.groupId, winnerId: winner.id, levelIds: place.level.map((p) => p.id), roundIds: place.roundIds, endedAt: cleanEndedAt(a.endedAt) });

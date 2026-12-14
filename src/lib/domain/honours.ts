@@ -183,6 +183,9 @@ export function suggestSideChampions(
   return first.length > 1 ? { ok: false, reason: "shared", tied: [], sides: { name, figure } } : { ok: true, playerId: "", name, runnersUp: [], side: { figure } };
 }
 
+/** The note of sides that share a title. A report that says "Joint winners" beside it has said so already, and leaves it out. */
+export const SHARED_TITLE = "Shared title";
+
 /** One line on the board: a tournament, a year, and whose name is on it. */
 export interface HonoursEntry {
   eventId: string;

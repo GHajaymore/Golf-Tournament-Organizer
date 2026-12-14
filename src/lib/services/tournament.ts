@@ -3175,7 +3175,7 @@ export async function loadEventStateUncached(
         otherLegs: overallOf.counting.some((s) => s.id === round.id) ? legsBeside([round]) : [],
       });
       // The one round the total is made of is the total, and its play-off with it.
-      const counting = overallOf.counting.filter(within);
+      const counting = overallOf.counting.filter((s) => within(s) && !overallOf.rainedOff.includes(s));
       if (counting.length === 1 && counting[0].id === round.id) made = settleFirst(made).table;
       ownTables.set(stageId, made);
     }

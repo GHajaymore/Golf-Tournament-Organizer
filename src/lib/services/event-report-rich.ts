@@ -22,6 +22,7 @@ import {
   sideLeadFigure,
   type RankBasis,
 } from "../domain/final-report";
+import { SHARED_TITLE } from "../domain/honours";
 import { namedAfterPlayers } from "../domain/side-name";
 import { LOST_THE_PLAYOFF, wonThePlayoff, type FirstPlace } from "../domain/first-place";
 import { NAME_WITHHELD } from "../domain/report-settings";
@@ -160,7 +161,8 @@ export async function leadFor(input: {
           : ranked.every((f) => f === ranked[0])
             ? ranked[0]
             : "",
-        how: i === 0 && over ? note : "",
+        // "Joint winners" is the shared title, said once. A note the committee wrote stays.
+        how: i === 0 && over && note !== SHARED_TITLE ? note : "",
       };
     });
     return lines.length ? [{ label: "Overall", lines }] : [];

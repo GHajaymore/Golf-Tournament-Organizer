@@ -242,6 +242,27 @@ describe("b3 and b4 level on every step, and b4 won the play-off", () => {
     expect(await season()).toMatchObject({ b4: 100, b3: 80 });
   });
 
+  it("the round's own line names the winner the board names", async () => {
+    const line = async () => (await resultLinesFor(await state()))[0].result;
+    expect(await line(), "CONTROL").toBe("Tied: zz b3 and zz b4 · 64 net");
+    await won("b4");
+    expect(await line()).toBe("zz b4 · 64 net");
+  });
+
+  it("a second medal rained off, then a Stableford that stands alone: the medal's own table hears of the play-off too", async () => {
+    // One medal and one Stableford were played, so the earliest way decides: the event is the first medal's, 64 net to b3 and b4.
+    const round = (id: string, position: number, more: object) =>
+      fake.add("Stage", { id, eventId: "e", position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, closedAt: DAY, ...more });
+    round("s1", 1, {});
+    round("s2", 2, { format: "Stableford", scoringBasis: "stableford" });
+    for (const [id] of FIELD) card(id, 45, 45, "s2");
+    const own = async () => (await state()).tableOfRound("s0")!.strokeStandings.slice(0, 2).map((s) => `${s.rank} ${s.player.id}`);
+    expect(await own(), "CONTROL").toEqual(["1 b3", "1 b4"]);
+    expect(await won("b4")).toEqual({ ok: true });
+    expect((await state()).overallTable()!.table.strokeStandings[0].player.id).toBe("b4");
+    expect(await own()).toEqual(["1 b4", "2 b3"]);
+  });
+
   it("nothing said: they share it, 90 each, and the honours board puts both up in one press", async () => {
     finish();
     expect(await season()).toMatchObject({ b4: 90, b3: 90 });

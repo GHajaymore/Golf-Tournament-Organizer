@@ -1,8 +1,8 @@
 import "server-only";
-import { boardKindOf, overallView, type EventState } from "./tournament";
+import { boardKindOf, overallView, playingStages, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { teamStandings } from "./teams";
-import { hasKnockoutStage } from "../stage-types";
+import { boardKindForRound, hasKnockoutStage } from "../stage-types";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { weekBasis, valueOnBasis, type WeekBasis } from "../domain/week-basis";
 import type { FinishingPosition } from "../domain/honours";
@@ -24,8 +24,9 @@ export interface PlacedSide {
  *
  * The places are the board's and the report's own: the pairs' total over every team round where there are several
  * (`eventPairTotals`), or the one round's sides (`teamStandings`), countback and all. Null where the event is decided
- * another way: a round that ranks players alone makes the overall, a knockout by its draw, a league of clubs by its
- * table, and a team cup by its own result, which is asked first (`cupResult`).
+ * another way: a round that ranks players alone makes the overall, a round of matches its own table, a knockout its draw,
+ * a league of clubs its table, and a team cup its own result, which is asked first (`cupResult`). Null too where several
+ * side rounds make no total (scored two ways): nobody won the tournament, and the last day's winners are not put up for it.
  *
  * Never read off the cached public board: the line this gives is written down for good.
  */
@@ -34,7 +35,13 @@ export async function sidesFinish(loaded: EventState): Promise<PlacedSide[] | nu
   const state = overallView(loaded);
   const round = state.boardStage;
   if (!round || boardKindOf(state) !== "team") return null;
+  const played = playingStages(state.stages).filter((s) => state.roundsWithResults.has(s.id));
+  const bySides = played.filter((s) => boardKindForRound(s.format, s.type) === "team");
+  // A round of matches, or one scored by the player, is part of the tournament too: its sides alone did not decide it.
+  if (bySides.length < played.length) return null;
   const totals = await eventPairTotals(state);
+  // Several side rounds that make no total: the last day's best side won that day and not the tournament.
+  if (!totals && bySides.length > 1) return null;
   const card = state.strokeCourseFor(round.id);
   const sides = totals
     ? totals.rows

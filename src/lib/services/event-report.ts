@@ -856,7 +856,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
     hero: pictures.hero,
     holeStrip: pictures.holeStrip,
     onTheCourse,
-    // A tie on the board that the committee's confirmed champion settled was a play-off.
+    // Second place "lost the play-off": recorded in the Make results final box, or (older events) by the confirmed champion.
     margin: lead[0]?.lines[1]?.how.startsWith(LOST_THE_PLAYOFF) ? "in a play-off" : margin,
     venue: event.course.trim(),
     moneyPending: [money.pending ? "Side games settle when the last card is in." : "", stillToSettle(money.waitingContests, false)].filter(Boolean).join(" "),

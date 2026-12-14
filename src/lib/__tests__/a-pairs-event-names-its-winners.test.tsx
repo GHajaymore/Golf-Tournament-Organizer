@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { won } from "./cut-fixture";
 import { nine, seed } from "./medal-fixture";
 
 /**
@@ -81,6 +82,24 @@ describe("the honours board", () => {
     expect(await onTheBoard()).toEqual(["zz side 0 (zz a1 & zz a2), and zz side 1 (zz b1 & zz b2)"]);
     // Four players level for first: 100, 80, 65 and 55 between them.
     expect(await season()).toMatchObject({ a1: 75, a2: 75, b1: 75, b2: 75, c1: 47.5 });
+    // "Joint winners", and not "Shared title" after it. A note the committee wrote is said.
+    const winners = async () => (await eventReport("e"))!.lead[0].lines[0];
+    expect(await winners()).toMatchObject({ place: "Joint winners", how: "" });
+    fake.db.HonoursEntry[0].note = "Title held jointly for the year";
+    expect(await winners()).toMatchObject({ place: "Joint winners", how: "Title held jointly for the year" });
+  });
+
+  it("reopened between the press and its write: the name does not go up on a tournament that is open again", async () => {
+    finish();
+    fake.hooks.onLock = () => void Object.assign(fake.db.Event[0], { status: "live", completedAt: null });
+    try {
+      expect(await confirmChampion("e")).toEqual({ ok: false, error: "The results were reopened while this was being saved. Reload to see them as they are." });
+    } finally {
+      fake.hooks.onLock = null;
+    }
+    expect(fake.db.HonoursEntry ?? []).toEqual([]);
+    finish();
+    expect(await confirmChampion("e"), "CONTROL").toMatchObject({ ok: true });
   });
 
   it("CONTROL: not finished, nobody is offered", async () => {
@@ -110,6 +129,32 @@ describe("the season", () => {
     expect(await season()).toEqual({});
     finish();
     expect((await season()).b1).toBe(90);
+  });
+
+  it("a gross scramble and a net four-ball make no total: the last day's pair is not the champion, and scores nothing", async () => {
+    pairsEvent("Scramble", FIRST, true);
+    fake.add("Stage", { id: "s1", eventId: "e", position: 1, type: "Stroke Play Round", format: "Four-Ball", holes: 18, scoringBasis: "net", handicapAllowance: 100, closedAt: new Date("2026-12-13T18:00:00Z") });
+    sides("s1", [[36, 36], [37, 36], [34, 34], [40, 40]], false);
+    finish();
+    expect(await confirmChampion("e")).toMatchObject({ ok: false });
+    expect(await season()).toEqual({});
+  });
+
+  it("singles matches and then a scramble: the match table decides it, not the scramble", async () => {
+    // a1 beats a2, a3 and a4; a2 beats a3 and a4; a3 beats a4: three points, two, one and none. Then b1 and b2 win the scramble.
+    seed(fake, { event: { format: "match" }, stage: { type: "Round Robin", format: "Match Play", scoringBasis: "gross" } });
+    fake.db.Scorecard = [];
+    const four = ["a1", "a2", "a3", "a4"];
+    four.forEach((a, i) =>
+      four.slice(i + 1).forEach((b, j) =>
+        fake.add("Match", { id: `${a}${b}`, eventId: "e", stageId: "s0", groupId: "A", round: i + j + 1, playerAId: a, playerBId: b, holes: won("A"), scoreStatus: "approved" }),
+      ),
+    );
+    fake.add("Stage", { id: "s1", eventId: "e", position: 1, type: "Stroke Play Round", format: "Scramble", holes: 18, scoringBasis: "gross", handicapAllowance: 100, closedAt: new Date("2026-12-13T18:00:00Z") });
+    sides("s1", FIRST, true);
+    finish();
+    expect(await screen()).toContain("Standings say <b>zz a1</b>");
+    expect(await season()).toEqual({ a1: 100, a2: 80, a3: 65, a4: 55 });
   });
 
   it("CONTROL: a medal's season is still the players' own table", async () => {

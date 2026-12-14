@@ -124,6 +124,16 @@ describe("what the committee said, checked against who is level", () => {
     expect(answerPlayoffs(places, [], [{ groupId: "", winnerId: "Cat", endedAt: "" }])).toEqual({ ok: false, error: "Choose who won the play-off: Ann and Bea." });
     expect(answerPlayoffs(places, [], [{ groupId: "C", winnerId: "Ann", endedAt: "" }])).toMatchObject({ ok: false });
   });
+  it("two answers in one Save that cannot both be true are refused: Bea won the tournament's, so Ann is not first in their flight", () => {
+    // Ann and Bea of flight B and Cat of flight A, all on 64.
+    const both = settle([r("Ann", 1, 64, "B"), r("Bea", 2, 64, "B"), r("Cat", 3, 64, "A")], [], ["A", "B"]).places;
+    const say = (overall: string, flight: string) =>
+      answerPlayoffs(both, [], [{ groupId: "B", winnerId: flight, endedAt: "" }, { groupId: "", winnerId: overall, endedAt: "" }]);
+    expect(say("Bea", "Ann")).toEqual({ ok: false, error: "Bea won the play-off for the tournament, so is first in Flight B too. Choose the same winner for both." });
+    expect(say("Bea", "Bea")).toMatchObject({ ok: true });
+    // Cat is not of their flight: it is still theirs to play off for.
+    expect(say("Cat", "Ann")).toMatchObject({ ok: true });
+  });
   it("back on countback takes the line away, and leaves another flight's alone", () => {
     const kept = fact("x", ["x", "y"], "C");
     expect(answerPlayoffs(places, [fact("Bea", ["Ann", "Bea"]), kept], [{ groupId: "", winnerId: "", endedAt: "" }])).toMatchObject({ ok: true, facts: [kept] });

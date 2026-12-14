@@ -211,7 +211,7 @@ export async function championSuggestions(organizationId: string): Promise<Pendi
 export async function championFor(
   organizationId: string,
   eventId: string,
-): Promise<{ event: { name: string; dates: string; year: number }; suggestion: ChampionSuggestion } | null> {
+): Promise<{ event: { name: string; dates: string; year: number; completedAt: Date | null }; suggestion: ChampionSuggestion } | null> {
   const event = await prisma.event.findFirst({
     // The same exclusion as the suggestion list, because this is the path that
     // actually WRITES the board — recomputed at the moment of confirming, and
@@ -226,6 +226,8 @@ export async function championFor(
       name: event.name,
       dates: event.dates,
       year: honoursYear(event.dates, event.completedAt),
+      // Which completion this answer is about: the write asks again under its lock.
+      completedAt: event.completedAt,
     },
     suggestion: await suggestionFor(eventId, event.status === "completed"),
   };

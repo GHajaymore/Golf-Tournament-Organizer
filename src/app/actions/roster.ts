@@ -16,7 +16,8 @@ import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexRefusal } from "@/lib/domain/handicap-label";
 import { championFor } from "@/lib/services/honours";
-import { CHAMPION_REFUSAL } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, SHARED_TITLE } from "@/lib/domain/honours";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
@@ -838,7 +839,7 @@ export async function confirmChampion(
     if (playerId) return { ok: false, error: CHAMPION_REFUSAL.shared };
     return write(
       suggestion.sides
-        ? [{ playerId: "", championName: suggestion.sides.name, note: note.trim() || "Shared title" }]
+        ? [{ playerId: "", championName: suggestion.sides.name, note: note.trim() || SHARED_TITLE }]
         : suggestion.tied.map((p) => ({
             playerId: p.playerId,
             championName: p.name,
@@ -870,40 +871,60 @@ interface HonoursLine {
   note: string;
 }
 
-/** The one place a board entry is written. A shared title is several lines, and they go up together or not at all. */
+const REOPENED_MEANWHILE = "The results were reopened while this was being saved. Reload to see them as they are.";
+
+/**
+ * The one place a board entry is written. A shared title is several lines, and they go up together or not at all.
+ *
+ * UNDER THE EVENT'S LOCK, which Reopen takes too (S9 of the review of #1798): the champion was worked out before this, so
+ * a Reopen in between had already looked for a name to take down, found none, and left this one on a reopened tournament.
+ * Whether it is still the same completion is asked again here.
+ */
 async function writeHonours(input: {
   organizationId: string;
   eventId: string;
-  event: { name: string; dates: string; year: number };
+  event: { name: string; dates: string; year: number; completedAt: Date | null };
   lines: HonoursLine[];
 }): Promise<RosterResult & { championName?: string }> {
   const session = await getSession();
-  const entries = await prisma.$transaction(
-    input.lines.map((line) =>
-      prisma.honoursEntry.upsert({
-        where: { eventId_playerId: { eventId: input.eventId, playerId: line.playerId } },
-        // Re-confirming the same player is not an error — it re-stamps who said so,
-        // which is the field a board is asked about years later.
-        update: {
-          note: line.note.trim().slice(0, 300),
-          confirmedBy: session?.name ?? "",
-          confirmedAt: new Date(),
-        },
-        create: {
-          organizationId: input.organizationId,
-          eventId: input.eventId,
-          eventName: input.event.name,
-          dates: input.event.dates,
-          year: input.event.year,
-          playerId: line.playerId,
-          championName: line.championName,
-          note: line.note.trim().slice(0, 300),
-          confirmedBy: session?.name ?? "",
-        },
-      }),
-    ),
-  );
-  return { ok: true, championName: namesOf(entries.map((e) => ({ name: e.championName }))) };
+  const run = () =>
+    prisma.$transaction(
+      async (tx): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> => {
+        await lockEventFirst(tx, input.eventId);
+        const now = await tx.event.findUnique({ where: { id: input.eventId }, select: { status: true, completedAt: true } });
+        if (now?.status !== "completed" || now.completedAt?.getTime() !== input.event.completedAt?.getTime()) return { ok: false, error: REOPENED_MEANWHILE };
+        const names: string[] = [];
+        for (const line of input.lines) {
+          const entry = await tx.honoursEntry.upsert({
+            where: { eventId_playerId: { eventId: input.eventId, playerId: line.playerId } },
+            // Re-confirming the same player is not an error — it re-stamps who said so,
+            // which is the field a board is asked about years later.
+            update: {
+              note: line.note.trim().slice(0, 300),
+              confirmedBy: session?.name ?? "",
+              confirmedAt: new Date(),
+            },
+            create: {
+              organizationId: input.organizationId,
+              eventId: input.eventId,
+              eventName: input.event.name,
+              dates: input.event.dates,
+              year: input.event.year,
+              playerId: line.playerId,
+              championName: line.championName,
+              note: line.note.trim().slice(0, 300),
+              confirmedBy: session?.name ?? "",
+            },
+          });
+          names.push(entry.championName);
+        }
+        return { ok: true, names };
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+  const done = await refusedIfBusy(run, EVENT_BUSY_REFUSAL);
+  if (!done.ok) return done;
+  return { ok: true, championName: namesOf(done.names.map((name) => ({ name }))) };
 }
 
 /**
