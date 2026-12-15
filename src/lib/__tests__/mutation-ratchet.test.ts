@@ -15,6 +15,7 @@ import {
   ratchetFalls,
   ratchetSlack,
   scoresOf,
+  withoutPlainTimeouts,
 } from "../../../scripts/qa/mutation-ratchet.mjs";
 import { MUTATED_MODULES } from "../../../stryker.config.mjs";
 import { layersFor } from "../../../scripts/qa/layers.mjs";
@@ -51,6 +52,26 @@ describe("the score of a module", () => {
     const survived = scoresOf(report({ "src/a.ts": ["Killed", "Survived"] }));
     expect(slow["src/a.ts"].score).toBe(survived["src/a.ts"].score);
     expect(slow["src/a.ts"].score).toBe(50);
+  });
+});
+
+describe("the last night's results (15 Dec 2026: G133 re-used all 2513, so new tests never met 649 and 654)", () => {
+  it("a plain timeout is taken out so Stryker tests it again; a kill, a stopped loop and a survivor are kept", () => {
+    const last = { schemaVersion: "1", files: { "src/a.ts": { language: "typescript", ...report({ "src/a.ts": ["Killed", "Loop", "Timeout", "Survived", "Timeout"] }).files["src/a.ts"] } } };
+    const { report: out, dropped } = withoutPlainTimeouts(last);
+    const next = out as typeof last;
+    expect(dropped).toBe(2);
+    expect(next.files["src/a.ts"].mutants.map((m) => m.status)).toEqual(["Killed", "Timeout", "Survived"]);
+    expect(next.files["src/a.ts"].language).toBe("typescript");
+    expect(next.schemaVersion).toBe("1");
+    // The night's own file is not changed in place: the copy is what is written back.
+    expect(last.files["src/a.ts"].mutants).toHaveLength(5);
+  });
+
+  it("is what the nightly script does before Stryker starts", () => {
+    const script = readSource("scripts", "mutation.mjs");
+    expect(script.indexOf("withoutPlainTimeouts(")).toBeGreaterThan(-1);
+    expect(script.indexOf("withoutPlainTimeouts(")).toBeLessThan(script.indexOf("const r = run()"));
   });
 });
 
