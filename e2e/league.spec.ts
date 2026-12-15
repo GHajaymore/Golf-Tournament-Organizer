@@ -181,6 +181,17 @@ test.describe("@redesign the league week on Tee times & draw", () => {
         await draw.getByRole("button", { name: /^Balanced handicap/ }).click();
         await draw.getByLabel("First tee").fill("07:30");
         await draw.getByRole("button", { name: /^Save sheet/ }).click();
+        /**
+         * THE SAVE'S OWN ANSWER FIRST, THEN THE ROW. "Saved as a draft" is drawn only once `saveTeeSheet` has answered ok
+         * (a refusal is said in its place), so it is what the secretary waits for, and it is given the time a slow save
+         * takes. Nightly G132-1 (run 49496972809, phone): the save's POST took 6.7 s on the server (its slow-request log;
+         * the only request over 5 s in that part's 27 minutes), the screen read "Saving…" throughout, and a database poll
+         * started at the press gave up at its default 5 s with the save still in flight. Nothing was lost; it was read early.
+         */
+        await expect(draw, "the save never answered: no \"Saved as a draft\" (a refusal is said in its place)").toContainText(
+          "Saved as a draft",
+          { timeout: 20_000 },
+        );
         await expect
           .poll(sheet, { message: "the week's sheet is not the four in the field" })
           .toEqual(made.players.map((p) => p.id).sort());
