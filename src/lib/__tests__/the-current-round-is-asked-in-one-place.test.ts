@@ -33,6 +33,8 @@ const holdsADayAgainstToday = (src: string) =>
 const ASKS_SOMETHING_ELSE: Record<string, string> = {
   "src/components/rounds/use-round-ctx.tsx": "has this round's day come",
   "src/components/StagesClient.tsx": "has this round's day come",
+  "src/components/rounds/RoundsEditors.tsx": "whether the day typed differs from the day the app proposed (`draft.playedOn !== proposed.day`): no round is compared with today",
+  "src/lib/domain/rounds-rows.ts": "which rounds an 'every round' change may still reach (`unplayedRounds`): not closed, no score, and once published not today's or past; the question is what may be changed, never which round is on",
   "src/lib/domain/round-under-way.ts": "has this round's day come",
   "src/lib/domain/club-calendar.ts": "the rounds in the next days, all of them",
   "src/lib/domain/tournament-status.ts": "the rounds whose day has gone by with no score",

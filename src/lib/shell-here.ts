@@ -1,5 +1,5 @@
 /**
- * THE TWO QUESTIONS THE FRAME ASKS OF THE ADDRESS (RD-15). A leaf, with no imports: the console's layout is not drawn again as an
+ * THE QUESTIONS THE FRAME ASKS OF THE ADDRESS (RD-15, and the phone's in RD-16). A leaf, with no imports: the console's layout is not drawn again as an
  * organizer moves between its screens, so the browser asks them, and it is sent nothing else for it.
  */
 
@@ -29,11 +29,56 @@ export function keepsSidebar(pathname: string | null, keeps: Readonly<Record<str
  * what is next is said once (RD-01, section 8). An address joins this list in the pull request that gives its room a Dock;
  * `the-frame-says-it-once.test.ts` finds every room that draws one and refuses a room that is not named here.
  */
-export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event"];
+export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event", "/stages"];
 
 /** The rail's last group: rooms of the event that are no step of it. */
 export const MORE_FOR_EVENT = "More for this event";
 
 export function roomSaysNext(pathname: string | null): boolean {
   return framed(DOCKED_ROOMS, pathname);
+}
+
+/**
+ * THE CLUB'S OWN SCREENS, of the rows handed: there the frame names no event's room as here and asks for nothing. A place ON one of the
+ * event's rooms (Courses, while it is a part of Event details) is not one. Asked by the desktop's frame and the phone's alike.
+ */
+export function clubScreens(rows: readonly { href: string | null }[]): string[] {
+  return rows.flatMap((r) => (r.href && !r.href.includes("#") ? [pathOf(r.href)] : []));
+}
+
+/** A door the frame may mark as here: what these two questions need of a row. */
+export interface Door {
+  key: string;
+  label: string;
+  href: string | null;
+}
+
+/**
+ * WHICH DOOR IS THIS SCREEN, one and never two. Doors on one address are told apart by their query (the board, and its Bracket view):
+ * the one whose whole query is in the address wins, the most asked for first; where none fits, the first on the address. A door to a
+ * PART of a screen (Helpers, on Club settings) is not the screen while the screen has a door of its own.
+ */
+export function doorHere(doors: readonly Door[], here: string, search: string): string | null {
+  const onIt = doors.filter((d) => d.href !== null && pathOf(d.href) === here);
+  const whole = onIt.filter((d) => !d.href?.includes("#"));
+  const at = whole.length > 0 ? whole : onIt;
+  const asked = new URLSearchParams(search);
+  const paramsOf = (d: Door) => [...new URLSearchParams((d.href ?? "").split("#")[0].split("?")[1] ?? "").entries()];
+  const fits = at.filter((d) => paramsOf(d).every(([k, v]) => asked.get(k) === v));
+  const best = fits.reduce<Door | null>((a, d) => (a === null || paramsOf(d).length > paramsOf(a).length ? d : a), null);
+  return (best ?? at[0])?.key ?? null;
+}
+
+/**
+ * ONE LEVEL UP, for the phone's top bar: a room's is Home, Home's and a club screen's is the list of events, and a page under a room (one
+ * course) goes to that room. The list of events is the top. Only ever a door this person has.
+ */
+export function upFrom(here: string, doors: readonly Door[], club: readonly string[]): { label: string; href: string } | null {
+  const open = (d: Door | undefined) => (d && d.href !== null ? { label: d.label, href: d.href } : null);
+  const home = open(doors.find((d) => d.key === "dashboard"));
+  const events = open(doors.find((d) => d.key === "tournaments"));
+  if (here === "/tournaments") return null;
+  if (here === "/dashboard") return events;
+  if (club.includes(here)) return events ?? home;
+  return open(doors.find((d) => d.href !== null && here.startsWith(`${pathOf(d.href)}/`))) ?? home ?? events;
 }

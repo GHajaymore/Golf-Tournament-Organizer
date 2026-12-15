@@ -28,6 +28,11 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   { file: "src/components/shell/RailNow.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },
   { file: "src/components/shell/TopBar.tsx", never: ["@/lib/nav", "@/lib/nav-shell"] },
   { file: "src/components/shell/AccountMenu.tsx", never: ["@/lib/nav", "@/lib/nav-shell"] },
+  // The phone's frame (RD-16): the same, and the arrangement is `nav-phone.ts`'s, on the server.
+  { file: "src/components/shell/PhoneBar.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-phone", "@/lib/nav-lifecycle", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },
+  { file: "src/components/shell/PhoneFoot.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-phone", "@/lib/nav-lifecycle", "@/lib/domain/lifecycle-track", "@/lib/domain/event-next"] },
+  { file: "src/components/shell/MoreSheet.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-phone"] },
+  { file: "src/components/shell/AccountParts.tsx", never: ["@/lib/nav", "@/lib/nav-shell", "@/lib/nav-phone"] },
   // /play (S5): the code page waits for no card. `play-opens-on-the-code-page.test.tsx` follows the imports further down.
   { file: "src/components/PlayClient.tsx", never: ["./PlayCardStep", "./PlayMatchStep", "./PlayGroupPart", "./PlayGroupKeeping", "./HoleByHoleCard", "@/lib/domain"] },
   { file: "src/components/PlayCardStep.tsx", never: ["./PlayGroupPart", "./PlayGroupKeeping", "./GroupScoring", "./MatchKeeper", "./MatchStrokeKeeper", "./PlayMatchStep"] },
@@ -64,7 +69,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
     const layout = readSource("src/app/(app)/layout.tsx");
     expect(valueImports(layout)).not.toContain("@/components/LifecycleStepper");
     expect(valueImports(layout)).toContain("@/components/LifecycleStepperLazy");
-    // And the desktop frame the same way (RD-15): no page is sent it for a request that cannot draw it.
-    expect(valueImports(layout).filter((s) => s.startsWith("@/components/shell/"))).toEqual(["@/components/shell/ConsoleFrameLazy"]);
+    // And the desktop frame (RD-15) and the phone's (RD-16) the same way: no page is sent it for a request that cannot draw it.
+    expect(valueImports(layout).filter((s) => s.startsWith("@/components/shell/"))).toEqual(["@/components/shell/ConsoleFrameLazy", "@/components/shell/PhoneFrameLazy"]);
   });
 });

@@ -134,7 +134,34 @@ row, so the rail is the menu and the progress track at once and decides nothing.
   room that does not), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
 - **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
 - **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
-- The phone's frame (RD-16) and the club's own rooms with no event open (RD-17) are not changed by it.
+- The club's own rooms with no event open (RD-17) are not changed by it. The phone has a frame of its own, below.
+
+## The phone's frame (RD-16, 14 Dec 2026)
+
+Where the desktop's frame is drawn, a window of 820px and under has one top bar and one foot in place of the lockup bar, the event bar, the
+strip, the tab bar and the drawer. `phoneNav` (`lib/nav-phone.ts`, server only) is handed `shellNav`'s answer and only says which of its rows
+stand at the thumb, so there is ONE list of rooms and doors: tabs and sheet together hold every room of the frame exactly once, and no
+row is a room the person may not open (`nav-phone.test.ts`, every role, shape, family and stage).
+
+- **The top bar**: one level up (a room's is Home; Home's and a club screen's is Events), the event with its phase and dates, which an
+  Organizer presses to open another event. On the club's screens it names the club and no event.
+- **The tabs**: Home, two rooms for where the event is, and More. The part is the track's own (`count.group`), except that a day of play is
+  Play whatever the Now asks for (`tabGroupOf`). Set up: Entries, Tee times (a knockout's "The draw", a cup's Team cup, a league's Teams).
+  Play: Score entry, Leaderboard (a knockout's Bracket, a cup's Team cup; a league's are This week and Score entry). Finish: Results,
+  Winners. A room the person has not got is passed over for the next. With no event open, or the open one deleted elsewhere (`clubOnly`), they are the club's first rooms.
+  This week and the Bracket are views of the new board and keep a row of their own (`nav-lifecycle.ts`, `stays`); which of two doors on one
+  address is marked is `doorHere`'s answer, and which screens are the club's is `clubScreens`' (`lib/shell-here.ts`), for both frames.
+- **The Now line**: one row over the tabs, and the row is the press. It is `RailNow` with `line`, so it offers what the rail and the strip
+  offer (`nowOn`), and it is drawn only where there is something to press: not on Home, not in a room with a dock, not on the club's screens,
+  not on a wait, and never a door that refuses the person reading it.
+- **More** is a native dialog from the bottom of the window. Opening it adds one entry to the history, so the phone's Back shuts it; Escape,
+  the cross and a press outside take the entry off again; a room opened from it takes its place. The stops that are no room of their own (a
+  round, Publish, Make results final) are not in it: Home's track lists them, and the Now line presses a round's job or Publish when it is
+  next. Make results final is pressed on Home. The second press of a double one on More does nothing: it would land on Sign out.
+- **The dock** of a room stands on the tabs (`--r-tabs`, set by `phone.css`), and the old strip is hidden wherever the foot is drawn, so a
+  room that has a dock has one thing that says what is next.
+- **Off, nothing changes**: while every room is "building" the old bar, strip, tabs and drawer are drawn as they were, and no page is sent
+  this frame's script or sheet (`PhoneFrameLazy`).
 
 ## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
 

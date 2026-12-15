@@ -10,6 +10,7 @@ import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 import { teeIdFor } from "../src/lib/domain/handicap";
 import { recommendedAllowance } from "../src/lib/round-allowance";
 import * as events from "./console/events";
+import { phoneFoot, tabTo } from "./console/menu";
 import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { RoundsScreen } from "./console/rounds";
@@ -235,14 +236,23 @@ async function keepTheBuildPreview(w: Hands, page: Page) {
 
 /**
  * A room opened from the console's menu, as she opens it: the sidebar on a desk; on a phone the drawer behind "Open menu",
- * which is a press of its own.
+ * which is a press of its own. In the new frame (RD-16) a phone has tabs: the room's own tab where it has one, which is one press,
+ * and More, then the room, where it has not.
  */
 async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
   const css = `a[href="${path}"], a[href^="${path}?"]`;
   const opener = page.getByRole("button", { name: "Open menu", exact: true });
   let link: Locator;
-  if (await opener.isVisible().catch(() => false)) {
+  if (await phoneFoot(page).isVisible()) {
+    link = tabTo(page, path);
+    if ((await link.count()) === 0) {
+      await w.press(phoneFoot(page).getByRole("button", { name: "More", exact: true }), "“More”");
+      const sheet = page.getByRole("dialog", { name: "More", exact: true });
+      await expect(sheet, "More did not open").toBeVisible({ timeout: 15_000 });
+      link = visible(sheet.locator(css));
+    }
+  } else if (await opener.isVisible().catch(() => false)) {
     await w.press(opener, "“Open menu”");
     const drawer = page.locator(".m-drawer");
     await expect(drawer, "the menu did not open").toBeVisible({ timeout: 15_000 });
@@ -798,12 +808,22 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         if (!(await door.isVisible().catch(() => false)) || !(await door.innerText()).trim()) out.push("the shut tees do not say why, under them");
       }
 
-      // rounds: Rounds & formats, drawn locked, its format no longer offered.
+      // rounds: one medal has nothing the publishing lock holds (no cut, no draw), so nothing is Fixed and nothing says it is. What
+      // holds its format is the first card: the round's line then says its settings as words, and the conditions are put right by Correct.
       const rounds = new RoundsScreen(page);
       await rounds.open();
-      if ((await rounds.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Rounds & formats is not locked after publish");
-      const format = rounds.formatSelect("Round 1");
-      if ((await format.count()) > 0 && (await format.isEnabled())) out.push("Round 1's format is still offered after publish");
+      await expect(rounds.round("Round 1"), "Rounds & formats does not draw Round 1").toBeVisible();
+      if ((await rounds.lockNotes().count()) > 0) out.push("Rounds & formats says something is fixed on a one-round medal");
+      if (scored) {
+        for (const row of /stableford/i.test(round!.format) ? (["allowance"] as const) : (["scoring", "allowance"] as const)) {
+          const press = rounds.press(rounds.row(row));
+          const word = (await press.count()) === 0 ? "nothing" : ((await press.textContent()) ?? "").trim();
+          if (word !== "Correct") out.push(`with a card in, the ${row} line offers "${word}" and not Correct`);
+        }
+        const line = await rounds.change(rounds.round("Round 1"));
+        if (!(await line.locator("[data-round-settings-text]").isVisible())) out.push("a round with a card in does not say its settings are kept");
+        if ((await line.getByLabel("Format", { exact: true }).count()) > 0) out.push("Round 1's format is still offered with a card in");
+      }
 
       // CONTROL: the tee sheet locks only at completion, so its draw is open and a player can still be moved.
       const sheetScreen = new TeeTimesPage(page);

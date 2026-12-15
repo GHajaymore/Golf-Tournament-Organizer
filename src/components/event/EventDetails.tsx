@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { startTransition, useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { saveEvent, setEventFormatting, setTournamentDates } from "@/app/actions/tournament";
 import { setEventCourses, setEventDefaultTee } from "@/app/actions/courses";
@@ -43,7 +43,8 @@ import { FormattingFields } from "@/components/TournamentFormatting";
 import { EntriesHowIn, EntriesWeeklySignUp } from "@/components/players/EntriesHowIn";
 import { Customise } from "../room/Customise";
 import { Dock, type DockPress } from "../room/Dock";
-import { RoomCard, useRoom, type Room, type RowSave } from "../room/RoomCard";
+import { LinksOpenLines } from "../room/LinksOpenLines";
+import { RoomCard, type Room, type RowSave } from "../room/RoomCard";
 import { SetupRow, type RowPress } from "../room/SetupRow";
 import { blockSave } from "./event-save-plan";
 import {
@@ -111,39 +112,6 @@ export interface EventDetailsProps {
 }
 
 type Answer = { ok: boolean; error?: string; said?: string };
-
-/**
- * A LINK TO A LINE OF THIS CARD OPENS THE LINE: arriving with `#default-tee` (the tees refusal's way out), and a press, while the card
- * is on the screen, on any link to a line of it. Drawn inside the card, because which line is open is the card's.
- */
-function LinksOpenLines({ lineFor }: { lineFor: (asked: string) => EventRowId | null }) {
-  const room = useRoom();
-  const go = useRef<(asked: string) => boolean>(() => false);
-  useEffect(() => {
-    go.current = (asked) => {
-      const row = lineFor(asked);
-      if (row) room.openRow(row);
-      return row !== null;
-    };
-  });
-  useEffect(() => {
-    const here = window.location;
-    if (here?.hash) go.current(here.hash);
-    const pressed = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!link || link.target === "_blank") return;
-      const to = new URL(link.href, window.location.href);
-      if (to.origin !== window.location.origin || to.pathname !== window.location.pathname) return;
-      const asked = to.searchParams.get("open") ?? to.hash;
-      if (asked && go.current(asked)) e.preventDefault();
-    };
-    // Before the link's own press, which would load the page again over an open line.
-    document.addEventListener("click", pressed, true);
-    return () => document.removeEventListener("click", pressed, true);
-  }, []);
-  return null;
-}
 
 /**
  * EVENT DETAILS, IN THE NEW LOOK (RD-07; behind the Event room's switch): one card with the name, the date, the course and the tees,
@@ -464,7 +432,7 @@ export function EventDetails(p: EventDetailsProps) {
         lockNotes={notes.map((n) => ({ id: n.id, says: n.says, wayOut: n.wayOut === "correction" ? { says: CORRECTION_BUTTON, onPress: () => setCorrecting(true) } : n.wayOut }))}
         dock={<Dock line={p.dock.line} press={press} refused={refused?.says ?? null} />}
       >
-        <LinksOpenLines lineFor={lineFor} />
+        <LinksOpenLines lineFor={(to) => lineFor(to.searchParams.get("open") ?? to.hash)} />
         {p.correction && (
           <div className="cr-extra">
             <CorrectionOpenLine correction={p.correction} isAdmin={isAdmin} />

@@ -85,7 +85,7 @@ Added after the move (the list above is the original, kept whole by `claude-md-i
 
 **`required-is-what-launch-refuses.test.ts` (R1a): A "REQUIRED BEFORE LAUNCH" MARK IS WHAT LAUNCH REFUSES.**
 `SETUP_FIELDS` (`src/lib/domain/setup-field.ts`) names each set-up field's holder in `tournamentStatus`, and `markOf`
-is the one rule for its mark; `SetupField` draws only that. The test walks every `FAMILY_FIXTURES` family through
+is the one rule for its mark; the room kit's `SetupRow` and `MarkChip` draw only that. The test walks every `FAMILY_FIXTURES` family through
 ten opening moves and asserts, both ways: every step and round need that `holds` is marked on some field; no field
 is marked unless its holder holds (a two-round medal's undated Round 2, `holds: false`, is never required);
 whenever a set-up tournament's launch is refused, some field is required. Where a screen implies "required" and
@@ -215,7 +215,7 @@ look afterwards, a press only in a comment.
 
 ## One writer of a round's scoreInput, and the ring files (R4, 22 Nov 2026)
 
-`one-writer-of-score-input.test.ts` refuses a second caller of `setStageScoreInput` anywhere in `src/` but `components/rounds/RoundScoreInput.tsx` (`writeScoreInput`), which the round card and the team round's select both call; the control plants a second writer. `the-timeline-reads-the-machine.test.ts` holds the redesigned Rounds & formats files (`RoundsScreen`, `BetweenRounds`, `ScoringTile`) to the ring wall: no `.needs` read, no literal denominator. A guard that pins what the Rounds screen draws reads `roundsScreenSource()` (`__tests__/rounds-source.ts`: the screen and `components/rounds/`), because its controls were lifted out of `StagesClient.tsx`.
+`one-writer-of-score-input.test.ts` refuses a second caller of `setStageScoreInput` anywhere in `src/` but `components/rounds/RoundScoreInput.tsx` (`writeScoreInput`), which the round card and the team round's select both call; the control plants a second writer. `the-timeline-reads-the-machine.test.ts` holds the redesigned Rounds & formats files (`RoundsCard`, `RoundsEditors`, `RoundsMore`, `ScoringTile`) to the ring wall: no `.needs` read, no literal denominator. A guard that pins what the Rounds screen draws reads `roundsScreenSource()` (`__tests__/rounds-source.ts`: the screen and `components/rounds/`), because its controls were lifted out of `StagesClient.tsx`.
 
 ## Moved from CLAUDE.md (20 Nov 2026): The guard hook
 

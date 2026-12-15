@@ -6,6 +6,7 @@ import { prisma as rrPrisma, makeClub as rrMakeClub, dropClub as rrDropClub, mak
 import { RoundsScreen } from "./console/rounds";
 import { openDisclosure } from "./console/index";
 import { live } from "./live";
+import { pressRadio } from "./press-radio";
 
 /**
  * ROUNDS & FORMATS, AS A NEW ORGANIZER BUILDS THEM — the walk of 2026-10-16.
@@ -374,9 +375,9 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
   expect(errors).toEqual([]);
 });
 
-// R4: the round builder through the redesigned screen (the same AddRoundPanel), deleted at R17 with the old screen.
+// RD-08: a round added on the redesigned card, from its own line.
 test.describe("@redesign", () => {
-  test("a round is added from the builder and arrives as a column", async ({ page, context, baseURL }, testInfo) => {
+  test("a round is added from its own line and arrives as a line of the card", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
     const mark = `zz-orr-redesign-${testInfo.project.name}`;
@@ -386,16 +387,17 @@ test.describe("@redesign", () => {
       await rrSignIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      await expect(screen.column("Round 1")).toBeVisible();
-      await page.getByRole("button", { name: /^Add a round/ }).click();
-      await page.getByRole("button", { name: /Stroke play round/ }).first().click();
-      await page.getByRole("button", { name: /^Add stroke play round$/i }).click();
+      await expect(screen.round("Round 1")).toBeVisible();
+      const adding = await screen.add();
+      await pressRadio(adding.getByRole("radio", { name: /^Stroke play\b/ }));
+      await adding.getByLabel("Day", { exact: true }).fill("2099-06-13");
+      await screen.saveAndWait("Add Round 2", "The round is added.");
       await expect.poll(async () => rrPrisma.stage.count({ where: { eventId: event.id } }), { message: "the round was not added" }).toBe(stages.length + 1);
-      await expect(screen.column("Round 2")).toBeVisible();
-      // Looked at again: the added round is still a column after a reload.
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.column("Round 2"), "the added round is not a column after a reload").toBeVisible();
+      expect((await rrPrisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 1 } })).playedOn, "the round was added without its day").toBe("2099-06-13");
+      await expect(screen.round("Round 2")).toContainText("Stroke play, 18 holes");
+      // Looked at again: the added round is still a line after a reload.
+      await screen.reload();
+      await expect(screen.round("Round 2"), "the added round is not on the card after a reload").toContainText("Stroke play, 18 holes");
       expect(await rrPrisma.stage.count({ where: { eventId: event.id } }), "the reload changed the number of rounds").toBe(stages.length + 1);
     } finally {
       await rrDropClub(mark);

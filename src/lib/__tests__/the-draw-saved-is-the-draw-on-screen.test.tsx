@@ -55,6 +55,20 @@ describe("the tee sheet's shuffle", () => {
     screen.close();
   });
 
+  it("calls the draw new once somebody was moved on the saved sheet", async () => {
+    const screen = await pressable(draw());
+    screen.press(screen.button(/Save sheet/));
+    await act(async () => {});
+    const sent = (save.mock.calls[0][1] as { groups: TeeSheetGroup[] }).groups;
+    screen.show(draw({ savedGroups: sent, savedStart: "tee", savedAt: "2026-12-14T12:00:00.000Z" }));
+    expect(screen.text(), "CONTROL: before the move it is the saved one").not.toContain("is new and not saved");
+    const [a, b, ...rest] = sent;
+    const moved = [{ ...a, playerIds: [b.playerIds[0], ...a.playerIds.slice(1)] }, { ...b, playerIds: [a.playerIds[0], ...b.playerIds.slice(1)] }, ...rest];
+    screen.show(draw({ savedGroups: moved, savedStart: "tee", savedAt: "2026-12-14T12:05:00.000Z" }));
+    expect(screen.text()).toContain("is new and not saved");
+    screen.close();
+  });
+
   it("CONTROL: Reshuffle deals another draw, and that one stays too", async () => {
     const screen = await pressable(draw());
     const first = order(screen);

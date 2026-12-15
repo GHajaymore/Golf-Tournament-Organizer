@@ -36,7 +36,7 @@ describe("a week before play", () => {
     expect(early).toContain(lines[0]);
     // CONTROL: a banner not told says what it always did.
     expect(renderToStaticMarkup(<ScopeLockBanner locks={[]} isAdmin open={lines} />)).toContain("Under way");
-    expect(readSource("src/app/(app)/stages/page.tsx").match(/underWayHeading\(told\?\.status\.play\)/g)?.length).toBe(2);
+    expect(readSource("src/app/(app)/stages/page.tsx").match(/underWayHeading\(told\?\.status\.play\)/g)?.length).toBe(1);
   });
 
   it("2. Make results final says it waits for scores while nobody has one; a round with a score does not", () => {

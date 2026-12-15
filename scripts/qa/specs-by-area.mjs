@@ -162,6 +162,8 @@ export const AREAS = {
       "e2e/stages-scoring-setup.spec.ts",
       // R4: the redesigned Rounds & formats says its lock once, and draws no control a lock would refuse.
       "e2e/rounds-locked-once.spec.ts",
+      // RD-08: the redesigned card: a standard medal read whole, one condition changed and kept, a round's one Save, the cut fixed, a scored round corrected.
+      "e2e/rounds-card-calm.spec.ts",
       // The timeline and its side panel, behind `?view=timeline` (the rehaul's step 1 guards).
       "e2e/rounds-panel.spec.ts",
       // The two presses that do not wait for their answer (J51).
@@ -500,6 +502,8 @@ export const FULL_ONLY = [
   "e2e/lifecycle-menu.spec.ts",
   // RD-15: the organizer's desktop frame (building rooms only): moving by the rail, Switch event, More, Suspend play under the bar, the height above a room, 1024 to 1920.
   "e2e/console-frame.spec.ts",
+  // RD-16: the organizer's phone frame (building rooms only): More and the phone's Back button, the tabs by phase, Publish from the Now line, one dock on the tabs, 320px.
+  "e2e/phone-frame.spec.ts",
   // State machine PR 5a: each Teams & pairs control and each team round's pricing Save, pressed once on a stale screen after setup locked — refused in words, never thrown.
   "e2e/locked-sides-refuse-in-words.spec.ts",
   // State machine PR 5b: the rest of the app's locked controls (details, entry terms, flights, rounds, clear scores), pressed once each on a

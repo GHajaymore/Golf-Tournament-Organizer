@@ -61,7 +61,12 @@ export function writesBeforeEventLock(body: string): boolean {
 const ALLOWED: { file: string; contains: string; reason: string }[] = [];
 
 /** A service handed the transaction, whose every call is inside a body that has already locked the Event (held below). */
-const HANDED_THE_LOCK: Record<string, string> = { "src/lib/services/league-seat.ts": "seatLatePair" };
+const HANDED_THE_LOCK: Record<string, string[]> = {
+  "src/lib/services/league-seat.ts": ["seatLatePair"],
+  // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
+  "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
+  "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+};
 
 /** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
 export function callsWithoutTheLock(src: string, name: string): number {
@@ -125,7 +130,8 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
       }
     }
     expect(found, "name the helper in the lock order, or call it only inside a body that locks first").toEqual([]);
-    for (const [home, name] of Object.entries(HANDED_THE_LOCK)) {
+    for (const [home, name] of Object.entries(HANDED_THE_LOCK).flatMap(([file, names]) => names.map((n) => [file, n] as const))) {
+      expect(callsWithoutTheLock(readSource(home), name), `${name} is called in its own file before the Event is locked`).toBe(0);
       const callers = [...files("src/app/actions"), ...files("src/lib/services")].filter((f) => f !== home && new RegExp(`\\b${name}\\(`).test(readSource(f)));
       expect(callers.length, `${name} is called by nobody: take it off the list`).toBeGreaterThan(0);
       expect(callers.filter((f) => callsWithoutTheLock(readSource(f), name) > 0), `${name} is called before the Event is locked`).toEqual([]);

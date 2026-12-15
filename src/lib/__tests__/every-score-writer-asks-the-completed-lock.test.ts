@@ -20,10 +20,11 @@ import { readSource } from "./source";
  * its report, a play-off hole, a round's frozen handicap — and a player's STATUS (a disqualification takes the result off
  * every board). The card sink and the knockout sinks (`clearTieResult`, `recordBracketWinner`, `writeBracketWinner`) count as writes too, so an
  * action that reaches a table through a helper is found; so does `reworkSide` (F-1515-2), which writes a side's frozen
- * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`.
+ * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`. And the two writers that take a round's matches with it when its
+ * venue or its holes change (`writeRoundVenue`, `roundHolesOn`), which a round's one save calls on its own transaction.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
@@ -51,6 +52,7 @@ const EXEMPT: Record<string, string> = {
   // Pairings and venues: set-up of the draw, which the draw / cup / sides locks ask. They write no stroke and no result.
   "courses.ts setEventCourses": "chooses courses; writes no score",
   "courses.ts setStageCourse": "moves a round, and the matches following it, before it has a score and before completion; asks `roundRefusal`",
+  "rounds.ts saveRound": "the same venue, holes, format and day in one save, before the round has a score and before completion; asks the rounds rule for each",
   "match-setup.ts createMatch": "creates a pairing; asks the draw lock",
   "teams.ts generateTeamMatches": "creates pairings; asks the draw lock",
   "tournament.ts createThirdPlaceMatch": "creates a pairing; asks the draw lock",
@@ -146,7 +148,10 @@ describe("every result writer asks the one completed-tournament check", () => {
   it("the exemptions that rest on another lock really ask it", () => {
     const body = (name: string) => writers.find((w) => w.name === name)!.body;
     expect(body("clearRoundScores")).toMatch(/refuseIfLocked\(eventId, "rounds"/);
-    expect(body("setStageCourse")).toMatch(/roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\)[\s\S]*stage\.update\(/);
+    expect(body("setStageCourse")).toMatch(/roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\)[\s\S]*writeRoundVenue\(tx, /);
+    // One save for a round: each part it holds is asked of the rounds rule, and a refusal is returned before the transaction opens.
+    const whole = body("saveRound");
+    for (const kind of ["format", "holes", "round-tees", "day"]) expect(whole, kind).toMatch(new RegExp(`no\\(\\{ kind: "${kind}"[\\s\\S]*if \\(refused\\) return \\{ ok: false, error: refused \\};[\\s\\S]*\\$transaction\\(`));
     expect(readSource("src/app/actions/courses.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);

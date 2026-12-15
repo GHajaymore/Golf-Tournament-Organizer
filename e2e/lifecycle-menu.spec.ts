@@ -5,6 +5,7 @@ import { statusFixture, prisma } from "./status-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 import { mergesShown, relocate } from "../src/lib/domain/console-merges";
+import { openMenu as menuOf, phoneFoot } from "./console/menu";
 
 /**
  * THE MENU FOLLOWS THE LIFECYCLE, OPENED AS AN ORGANIZER OPENS IT (the console structure review,
@@ -21,7 +22,8 @@ import { mergesShown, relocate } from "../src/lib/domain/console-merges";
  *
  * A knockout's second stop reads "Draw", with its Bracket beneath Tee times & draw.
  *
- * On a phone the menu is the drawer behind "Menu"; the same checks are made there. On the club's
+ * On a phone the menu is the drawer behind "Menu", and with the new frame (RD-15, RD-16) it is the tabs and More; on a desktop the new
+ * frame is the bar and the rail. The same doors are asked for in each. On the club's
  * clock (`clubToday(zone)`; the club takes `E2E_TZ` when a run sets it).
  *
  * WHAT IT CANNOT SEE: one shape at a time. Every role, shape, setting and family is held to "nothing
@@ -31,30 +33,13 @@ import { mergesShown, relocate } from "../src/lib/domain/console-merges";
 
 const ZONE = process.env.E2E_TZ || "America/New_York";
 
-/** The menu on this screen size: the sidebar, or the phone's drawer (opened). */
-async function menuOf(page: Page): Promise<Locator> {
-  // "Open menu", exactly: the drawer's own "Close menu" would match a looser name (money-nav.spec.ts).
-  const opener = page.getByRole("button", { name: "Open menu" });
-  if (await opener.isVisible().catch(() => false)) {
-    await opener.click();
-    const drawer = page.locator(".m-drawer");
-    await expect(drawer).toBeVisible();
-    // The drawer slides in over 220ms (`drawer-in`); a press inside that window lands on the backdrop.
-    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined)).catch(() => undefined);
-    return drawer;
-  }
-  const side = page.locator("aside.app-sidebar nav");
-  await expect(side).toBeVisible();
-  return side;
-}
-
 /** Every address the menu's entries open, as written (the console's own screens only). */
 async function linksOf(menu: Locator): Promise<string[]> {
   return menu.locator("a.side-link").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
 }
 
-/** The desktop frame of a new-look room (RD-15): its bar and its rail together hold what the menu holds. Not drawn on a phone. */
-const FRAME = ".sh-frame";
+/** The new frame's doors, as drawn at this size: the desktop's bar and rail, or the phone's bar and foot with More open. */
+const frameLinks = async (page: Page) => page.locator((await phoneFoot(page).isVisible()) ? ".sp-top a, .sp-foot a" : ".sh-bar a, .sh-rail a");
 
 const plain = (href: string) => href.replace(/&build=1/, "").replace(/[?&]stepper=1/, "");
 
@@ -155,8 +140,7 @@ test("the menu is the stepper's four stops, every link plain, and every door it 
     const building = mergesShown("?stepper=1&build=1", { owner: false });
     await page.goto("/dashboard?stepper=1&build=1");
     menu = await menuOf(page);
-    const inFrame = await page.locator(FRAME).first().isVisible();
-    const doorsShown = inFrame ? await page.locator(`${FRAME} a`).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? "")) : await linksOf(menu);
+    const doorsShown = await (await frameLinks(page)).evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
     expect(doorsShown.length, "the redesign's menu was not read").toBeGreaterThan(12);
     const buildPaths = new Set(doorsShown.map((h) => new URL(h, "http://zz.invalid").pathname));
     const unreached = doors.filter((h) => !buildPaths.has(new URL(relocate({ href: h, role: "admin" }, building), "http://zz.invalid").pathname));
@@ -165,8 +149,6 @@ test("the menu is the stepper's four stops, every link plain, and every door it 
     const helpers = menu.getByRole("link", { name: "Helpers", exact: true });
     await expect(helpers).toBeVisible();
     await expect(menu.getByRole("link", { name: "Staff & helpers", exact: true })).toHaveCount(0);
-    // On a phone it sits beneath Club settings; in the desktop rail it is one of the event's own rooms.
-    if (!inFrame) await expect(helpers).toHaveAttribute("data-nav-beneath", "");
     expect(plain((await helpers.getAttribute("href")) ?? "")).toBe(relocate({ href: "/access", role: "admin" }, building));
     expect(relocate({ href: "/access", role: "admin" }, building)).toBe("/organization#access");
     await helpers.click();
@@ -237,19 +219,15 @@ test("a knockout's second stop reads Draw, with its bracket beneath Tee times & 
     await menu.getByRole("link", { name: "Bracket", exact: true }).click();
     await expect(page).toHaveURL(/\/bracket$/);
 
-    // THE REDESIGN'S MENU (`&build=1`), one press, opening the board's Bracket view (`relocate()`). Where the desktop frame is drawn
-    // (RD-15) the rail has ONE Bracket, and it is the knockout's own draw stop under Set up. Where it is not, the sidebar's menu keeps
-    // the Bracket beneath Leaderboard in the Play stop, not beneath Tee times & draw.
+    // THE REDESIGN'S MENU (`&build=1`): one Bracket, the knockout's own draw stop under Set up in the desktop's rail, and behind More on a
+    // phone while the event is being set up, opening the board's Bracket view (`relocate()`).
     const building = mergesShown("?stepper=1&build=1", { owner: false });
     await page.goto("/dashboard?stepper=1&build=1");
     menu = await menuOf(page);
-    const inFrame = await page.locator(FRAME).first().isVisible();
-    const bracket = inFrame
-      ? menu.locator('[data-group="setup"]').getByRole("link", { name: "Bracket", exact: true })
-      : menu.locator('[data-nav-stop="day"]').getByRole("link", { name: "Bracket", exact: true });
+    const bracket = menu.getByRole("link", { name: "Bracket", exact: true });
+    await expect(bracket).toHaveCount(1);
     await expect(bracket).toBeVisible();
-    if (inFrame) await expect(menu.getByRole("link", { name: "Bracket", exact: true }), "the rail draws more than one Bracket").toHaveCount(1);
-    else await expect(menu.locator('[data-nav-stop="draw"]').getByRole("link", { name: "Bracket", exact: true })).toHaveCount(0);
+    if (!(await phoneFoot(page).isVisible())) await expect(menu.locator('[data-group="setup"]').getByRole("link", { name: "Bracket", exact: true })).toBeVisible();
     expect(plain((await bracket.getAttribute("href")) ?? "")).toBe(relocate({ href: "/bracket", role: "admin" }, building));
     expect(relocate({ href: "/bracket", role: "admin" }, building)).toBe("/leaderboard?view=bracket");
     await bracket.click();

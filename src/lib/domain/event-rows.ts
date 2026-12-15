@@ -392,10 +392,10 @@ export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | 
 
 /* ------------------------------------------------------------------ the band and the dock */
 
-/** "Set up · step 1 of 5": this event's required set-up stops, so a knockout counts its own. */
-export function eventBand(next: EventNext | null): { kicker: string; state: string | null } {
+/** "Set up · step 1 of 5": this event's required set-up stops, so a knockout counts its own. `stop` is the room's own (`setup-rounds`). */
+export function eventBand(next: EventNext | null, stop: string): { kicker: string; state: string | null } {
   const setup = next?.stops.filter((s) => s.group === "setup") ?? [];
-  const here = setup.find((s) => s.key === "setup-details");
+  const here = setup.find((s) => s.key === stop);
   if (!next || !here) return { kicker: "Set up", state: null };
   const state = here.state === "now" ? "Now" : here.state === "done" || here.state === "locked" ? "Done" : null;
   if (next.phase !== "setting-up" && next.phase !== "ready") return { kicker: "Set up · published", state };
@@ -407,9 +407,21 @@ export function eventBand(next: EventNext | null): { kicker: string; state: stri
 /** What is pressed on Home, said on the way there. */
 const ON_HOME = { publish: "Go to Home to publish", final: "Go to Home to make results final", reopen: "Go to Home to reopen it" } as const;
 
-export interface EventDock {
+/** A room's dock. `Row` is which of its own lines a press may open. */
+export interface EventDock<Row extends string = EventRowId> {
   line: { lead?: string; says: string; waiting?: boolean } | null;
-  press: { label: string; href: string } | { label: string; row: EventRowId } | null;
+  press: { label: string; href: string } | { label: string; row: Row } | null;
+}
+
+/** THE MACHINE'S ONE JOB, AS ANY ROOM'S DOCK DRAWS IT. A job done in the room she is in is that room's to open first. */
+export function dockFor(next: EventNext, x: { isAdmin: boolean }): EventDock<never> {
+  const { job } = next;
+  if (job.action === null) return { line: { says: job.text, waiting: next.phase !== "complete" }, press: null };
+  const line = { lead: "Next:", says: job.text };
+  if (job.door.kind === "go") return { line, press: job.enabled ? { label: job.action, href: job.door.href } : job.wayOut ? { label: job.wayOut.says, href: job.wayOut.href } : null };
+  // The line is where the event stands, so it has no "Next:"; the press says what it goes there for.
+  if (job.door.kind === "press" && job.enabled && x.isAdmin) return { line: { says: job.text }, press: { label: ON_HOME[job.door.act], href: "/dashboard" } };
+  return { line, press: job.enabled || !job.wayOut ? { label: "Go to Home", href: "/dashboard" } : { label: job.wayOut.says, href: job.wayOut.href } };
 }
 
 /**
@@ -421,19 +433,15 @@ export interface EventDock {
 export function eventDock(next: EventNext | null, x: { dated: boolean; courseOwed: boolean; isAdmin: boolean; teesPress: TeesRowFace["press"]; teesElsewhere: { says: string; href: string } | null }): EventDock {
   if (!next) return { line: null, press: null };
   const { job } = next;
-  if (job.action === null) return { line: { says: job.text, waiting: next.phase !== "complete" }, press: null };
-  const line = { lead: "Next:", says: job.text };
-  if (job.door.kind === "go" && job.door.href.split(/[?#]/)[0] === "/event") {
+  if (job.action !== null && job.door.kind === "go" && job.door.href.split(/[?#]/)[0] === "/event") {
+    const line = { lead: "Next:", says: job.text };
     if (!x.isAdmin) return { line, press: null };
     if (!x.dated) return { line, press: { label: "Set the date", row: "date" } };
     if (x.courseOwed) return { line, press: { label: "Choose the course", row: "course" } };
     if (x.teesElsewhere) return { line, press: { label: x.teesElsewhere.says, href: x.teesElsewhere.href } };
     return { line, press: x.teesPress ? { label: x.teesPress.word, href: x.teesPress.href } : { label: "Choose the tees", row: "tees" } };
   }
-  if (job.door.kind === "go") return { line, press: job.enabled ? { label: job.action, href: job.door.href } : job.wayOut ? { label: job.wayOut.says, href: job.wayOut.href } : null };
-  // The line is where the event stands, so it has no "Next:"; the press says what it goes there for.
-  if (job.door.kind === "press" && job.enabled && x.isAdmin) return { line: { says: job.text }, press: { label: ON_HOME[job.door.act], href: "/dashboard" } };
-  return { line, press: job.enabled || !job.wayOut ? { label: "Go to Home", href: "/dashboard" } : { label: job.wayOut.says, href: job.wayOut.href } };
+  return dockFor(next, x);
 }
 
 /** "Customize this event", in the country's own spelling. */

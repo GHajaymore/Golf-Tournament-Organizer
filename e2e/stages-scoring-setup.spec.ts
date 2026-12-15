@@ -6,6 +6,7 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { makeClub as ssMakeClub, dropClub as ssDropClub, makeEvent as ssMakeEvent, signIn as ssSignIn, signInWith as ssSignInWith, sessionOf as ssSessionOf, returnCard as ssReturnCard } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
+import { live } from "./live";
 
 /**
  * WHO KEEPS THE CARD, AND WHO CHECKS IT — chosen per round on Rounds & formats
@@ -175,9 +176,9 @@ test("the organizer says who keeps score on a round, and a late switch to one sc
   expect(errors).toEqual([]);
 });
 
-// R4: the Scoring tile on the redesigned screen, deleted at R17 with the old screen.
+// RD-08: today's Scoring tile and each round's own keeping, in the one "Who scores" line under Customize.
 test.describe("@redesign", () => {
-  test("the event's scoring is said once above the rounds, and a round's own keeping is under More", async ({ page, context, baseURL }, testInfo) => {
+  test("the event's scoring is said once, and a round's own keeping is chosen under it", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
     const mark = `zz-sss-redesign-${testInfo.project.name}`;
@@ -187,26 +188,30 @@ test.describe("@redesign", () => {
       await ssSignIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      await expect(screen.scoringTile()).toContainText("Can players enter scores?");
-      await expect(screen.scoringTile()).toContainText("Who keeps the card");
+      const tile = await screen.scoringTile();
+      await expect(tile).toContainText("Can players enter scores?");
+      await expect(tile).toContainText("Who keeps the card");
       await expect(page.locator("[data-scoring-tile]"), "the tile is drawn once, not once a round").toHaveCount(1);
-      await screen.openMore("Round 1");
-      const customize = screen.column("Round 1").getByRole("button", { name: "Customize who keeps score" });
+      const line = screen.editorOf(screen.row("who-scores"));
+      // Several rounds, one set of answers: the round is chosen, never assumed to be the first.
+      const which = line.getByLabel("Which round?");
+      await live(which);
+      await which.selectOption((await prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 0 } })).id);
+      const customize = line.getByRole("button", { name: "Customize who keeps score" });
       await expect(customize).toBeVisible();
 
       // PRESSED, as the organizer would: choose Organizer only on Round 1, see it stored, and see the tile's line change.
       const stageId = (await prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 0 } })).id;
       const keeping = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).scoreKeeping;
       expect(await keeping(), "the round already keeps its own rule").not.toBe("organizer");
-      const lineBefore = await screen.scoringTile().innerText();
+      await expect(tile.locator("[data-scoring-exceptions]"), "CONTROL: a round differs before the press").toHaveCount(0);
       await customize.click();
-      await screen.column("Round 1").getByRole("radio", { name: "Organizer only (paper cards)" }).click();
+      await line.getByRole("radio", { name: "Organizer only (paper cards)" }).click();
       await expect.poll(keeping, { timeout: 15_000, message: "who keeps the card was not saved" }).toBe("organizer");
-      await expect.poll(async () => screen.scoringTile().innerText(), { message: "the Scoring tile's line did not change" }).not.toBe(lineBefore);
-      // Looked at again: Round 1's choice is still the one checked after a reload.
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect.poll(async () => screen.scoringTile().innerText(), { message: "the Scoring tile's line did not keep the change after a reload" }).not.toBe(lineBefore);
+      await expect(tile.locator("[data-scoring-exceptions]"), "the tile does not name the round that differs").toContainText("Round 1: This round only");
+      // Looked at again: Round 1 is still the one that differs after a reload.
+      await screen.reload();
+      await expect((await screen.scoringTile()).locator("[data-scoring-exceptions]"), "the tile forgot the round that differs after a reload").toContainText("Round 1: This round only");
       expect(await keeping(), "the choice did not survive a reload").toBe("organizer");
     } finally {
       await ssDropClub(mark);
@@ -234,7 +239,7 @@ test.describe("@redesign", () => {
       const screen = new RoundsScreen(page);
       const keepingOf = async (id: string) => (await prisma.stage.findUniqueOrThrow({ where: { id } })).scoreKeeping;
       await screen.open();
-      const tile = screen.scoringTile();
+      const tile = await screen.scoringTile();
       await expect(tile.locator("[data-scoring-answer]")).toContainText("One scorer per group");
       await expect(tile, "no round is apart yet").not.toContainText("This round only");
 
@@ -250,11 +255,11 @@ test.describe("@redesign", () => {
       expect(await keepingOf(stages[2].id), "the round with a card keeps its own").toBe("group");
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).scoreKeeping, "the event's answer was not saved").toBe("each");
 
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("Each player enters their own");
-      await expect(screen.scoringTile().locator("[data-scoring-exceptions] li")).toHaveCount(1);
-      await expect(screen.scoringTile().locator("[data-scoring-exceptions]")).toContainText("Round 3: This round only");
+      await screen.reload();
+      const again = await screen.scoringTile();
+      await expect(again.locator("[data-scoring-answer]")).toContainText("Each player enters their own");
+      await expect(again.locator("[data-scoring-exceptions] li")).toHaveCount(1);
+      await expect(again.locator("[data-scoring-exceptions]")).toContainText("Round 3: This round only");
 
     } finally {
       await ssDropClub(mark);
@@ -274,7 +279,7 @@ test.describe("@redesign", () => {
       await ssSignIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      const tile = screen.scoringTile();
+      const tile = await screen.scoringTile();
       await expect(tile.locator("[data-scoring-answer]")).toContainText("Each player enters their own, every round");
       await tile.getByRole("button", { name: "Change who keeps the card" }).click();
       await pressRadio(tile.getByRole("radio", { name: "Organizer only (paper cards)" }));
@@ -283,9 +288,8 @@ test.describe("@redesign", () => {
         await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: st.id } })).scoreKeeping, { timeout: 15_000, message: "a round that agreed with the tile did not move" }).toBe("organizer");
       }
       await expect(tile.locator("[data-scoring-stayed]"), "no round stayed, so none is named").toHaveCount(0);
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("Organizer only (paper cards), every round");
+      await screen.reload();
+      await expect((await screen.scoringTile()).locator("[data-scoring-answer]")).toContainText("Organizer only (paper cards), every round");
     } finally {
       await ssDropClub(mark);
     }
@@ -306,8 +310,9 @@ test.describe("@redesign", () => {
       await ssSignInWith(context, baseURL!, ssSessionOf(user.id), event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      await expect(screen.scoringTile().locator("[data-scoring-answer]")).toContainText("One scorer per group");
-      await expect(screen.scoringTile().getByRole("button", { name: "Change who keeps the card" }), "the press is the organizer's").toHaveCount(0);
+      const tile = await screen.scoringTile();
+      await expect(tile.locator("[data-scoring-answer]")).toContainText("One scorer per group");
+      await expect(tile.getByRole("button", { name: "Change who keeps the card" }), "the press is the organizer's").toHaveCount(0);
     } finally {
       await ssDropClub(mark);
     }

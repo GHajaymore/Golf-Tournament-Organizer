@@ -6,7 +6,6 @@ vi.mock("@/app/actions/tournament", () => ({ openCorrection: async () => ({ ok: 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const { LockedOnce } = await import("@/components/setup/LockedOnce");
-const { SetupField } = await import("@/components/setup/SetupField");
 const { SCOPE_LOCK_BANNER_ID } = await import("@/components/ScopeLockBanner");
 const { locksFor, scopeLockOf } = await import("@/lib/domain/tournament-status");
 const { facts, launched } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
@@ -16,7 +15,6 @@ const { facts, launched } = await import("@/lib/domain/__tests__/tournament-fact
  */
 
 const lock = scopeLockOf(locksFor(launched(facts())), "sides")!;
-const noop = () => {};
 
 const section = (locks: (typeof lock)[]) =>
   renderToStaticMarkup(
@@ -25,9 +23,10 @@ const section = (locks: (typeof lock)[]) =>
         {(locked) => (
           <>
             {["Allowance", "Tees"].map((label) => (
-              <SetupField key={label} label={label} mark={null} dflt={null} isDefault={false} onChange={locked ? null : noop} onUseDefault={null}>
+              <div key={label} data-setup-field={label}>
                 value
-              </SetupField>
+                {locked ? null : <button type="button">Change</button>}
+              </div>
             ))}
           </>
         )}

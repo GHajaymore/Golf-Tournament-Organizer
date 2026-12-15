@@ -5,7 +5,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
-import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound } from "@/lib/stage-types";
+import { isHeadToHead, isPlayingRound, hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { cardsMakeTheResult, loadEventState, parseMatchTiebreakers, playingStages, settingsOf } from "@/lib/services/tournament";
 import { bestBallSheetFacts, roundHandicapsFor, type RoundHandicapView } from "@/lib/services/round-handicap";
 import { playersNeedingFigure } from "@/lib/services/committee-figure";
@@ -16,17 +16,22 @@ import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
-import { RoundsScreen } from "@/components/rounds/RoundsScreen";
+import { RoundsCard, type CupSettingsView, type RoundsCardExtras } from "@/components/rounds/RoundsCard";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
-import type { CupSettingsView } from "@/components/rounds/CupSettings";
-import { roundRing, type RoundRing } from "@/lib/domain/round-ring";
-import { markOf, type Mark } from "@/lib/domain/setup-field";
+
 import { inheritedRoundTee } from "@/lib/domain/inherited-tee";
-import { allowanceSource } from "@/lib/round-allowance";
-import { roundLabel } from "@/lib/domain/round-label";
+import { roundLabel, roundOrWeekLabel, roundWordFor } from "@/lib/domain/round-label";
+import { FINAL_SAYS, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
+import { eventBand } from "@/lib/domain/event-rows";
+import { parsePlayBy, playByFormRounds } from "@/lib/domain/knockout-play-by";
+import { bracketDraws } from "@/lib/domain/my-tie";
+import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
+import { chainIssues, issuesForRound } from "@/lib/format-chain";
+import { enteredCardCount } from "@/lib/services/round-cards";
+import { termsFor } from "@/lib/services/round-terms";
 import { SeasonDates } from "@/components/SeasonDates";
 import { SetupNotices } from "@/components/SetupNotices";
 import { cleanIsoDate, datedSaid, proposedDayWords, proposedRoundDays } from "@/lib/domain/round-dates";
@@ -37,7 +42,7 @@ import { thirdPlaceViewFor } from "@/lib/services/third-place-view";
 import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
-import { shapeOf, effectiveCapabilities } from "@/lib/tournament-shape";
+import { shapeOf, effectiveCapabilities, signsCards } from "@/lib/tournament-shape";
 import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundTeesView } from "@/lib/domain/round-tees-view";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
@@ -59,7 +64,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -122,9 +127,12 @@ function teamScoringFor(s: {
   };
 }
 
+/** How the flights were made, after their number: "3, by handicap". */
+const FLIGHTS_BY: Readonly<Record<string, string>> = { balanced: "by handicap", handicap: "by handicap", divisions: "by handicap", seeding: "by seeding", random: "by lot", manual: "by hand" };
+
 export const metadata = screenMetadata("/stages");
 
-export default async function StagesPage({ searchParams }: { searchParams: Promise<{ dated?: string; first?: string; view?: string; round?: string }> }) {
+export default async function StagesPage({ searchParams }: { searchParams: Promise<{ dated?: string; first?: string; view?: string; round?: string; open?: string }> }) {
   const session = await requireScreen("stages");
   // CardTrustNote is shared with the player's card (no preview there), so its fix link is made here, the preview kept (WA-36).
   const eventRoom = await keepingPreview("/event");
@@ -460,10 +468,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const timelineNext = courseDay ? ((n) => (n ? viewOf(n) : null))(await eventNextFor(session.eventId, state.today)) : null;
 
   /**
-   * THE REDESIGNED ROUNDS & FORMATS (R4), drawn only while its key is shown (`screensShownFor`; "building", so only a
+   * ROUNDS & FORMATS IN THE NEW LOOK (RD-08), drawn only while its key is shown (`screensShownFor`; "building", so only a
    * `?stepper=1&build=1` preview off production). Everything it draws that is a machine answer is read here, once, and
-   * handed down: the chip (`courseDayOf`), the ring (`roundRing`), the mark (`markOf`), the proposed day, the allowance's
-   * citation, the inherited tee, and where a draw goes when Tee times & draw is shown (`relocate`). The screen computes none.
+   * handed down: each round's terms (`termsFor`), what is next (`eventNextFor`), the day a round owes (`roundOwesDay`), the proposed
+   * day, the inherited tee, and where a draw goes when Tee times & draw is shown (`relocate`). The screen computes none.
    */
   const newScreen = shown.has("rounds") && told !== null;
   /**
@@ -486,56 +494,207 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
       };
     }
   }
-  const screenExtras = newScreen && told
-    ? (() => {
+  const cardExtras: RoundsCardExtras | null = newScreen && told
+    ? await (async () => {
         const status = told.status;
-        const playingNow = playingStages(state.stages);
+        const isAdmin = session.viewRole === "admin";
         const weekly = status.family === "league";
+        const playingNow = playingStages(state.stages);
         const proposed = proposedRoundDays(state.event.startOn, state.event.endOn, playingNow.length, weekly);
-        const dayWords = proposedDayWords(weekly);
+        // Said after the day itself, inside the same sentence.
+        const dayWords = proposedDayWords(weekly).replace(/^./, (c) => c.toLowerCase());
         const defaultDays: Record<string, string> = {};
-        const dayMarks: Record<string, Mark | null> = {};
+        const daysOwed = new Set<string>();
         const inheritedTees: Record<string, string> = {};
-        const allowanceSources: Record<string, string> = {};
         const drawHref: Record<string, string> = {};
         playingNow.forEach((s, i) => {
-          const day = proposed[i] ?? "";
-          defaultDays[s.id] = day;
-          dayMarks[s.id] = markOf("roundDate", status, cleanIsoDate(s.playedOn ?? ""), day ? { value: day, source: dayWords } : null);
+          const day = cleanIsoDate(s.playedOn ?? "");
+          defaultDays[s.id] = proposed[i] ?? "";
+          if (!day && roundOwesDay(status, s)) daysOwed.add(s.id);
           const before = playingNow.slice(0, i).map((r) => ({ id: r.id, courseId: r.courseId ?? state.event.courseId ?? null }));
           const from = inheritedRoundTee(before, s.courseId ?? state.event.courseId ?? null);
           if (from) inheritedTees[s.id] = roundLabel(state.stages, from.id);
-          allowanceSources[s.id] = allowanceSource(s.format, s.type);
         });
-        for (const s of state.stages) {
-          drawHref[s.id] = roundDrawHref(s, status.family, session.viewRole, shown);
-        }
-        const rings: Record<string, RoundRing | null> = {};
-        for (const r of status.rounds) rings[r.id] = roundRing(r);
+        for (const s of state.stages) drawHref[s.id] = roundDrawHref(s, status.family, session.viewRole, shown);
+
+        // Each round as the card reads it: its terms from the one reader (`termsFor`), what does not fit, and its cards.
+        const chain = chainIssues(
+          stages.map((s) => ({ id: s.id, position: s.position, type: s.type, format: s.format, scoringBasis: s.scoringBasis, carryForwardEnabled: s.carryEnabled, cutEnabled: s.cutEnabled })),
+        );
+        // Which rounds the total is of, only where a total is the result, as `totalNotices` is below.
+        const totals = new Map(cardsMakeTheResult(state) ? roundNotices(state.stages, state.overallRounds) : []);
+        const cardsIn = await Promise.all(state.stages.map((s) => enteredCardCount(session.eventId, s.id)));
+        const cards: CardRound[] = state.stages.map((s, i) => {
+          const view = stages[i];
+          const notice = totals.get(s.id);
+          return {
+            id: s.id,
+            label: held(roundOrWeekLabel(state.stages, s.id, weekly) || s.type),
+            type: s.type,
+            format: s.format,
+            holes: holesPlayed(s.holes),
+            nine: s.nine,
+            scoringBasis: s.scoringBasis,
+            playedOn: cleanIsoDate(s.playedOn ?? ""),
+            deadline: s.deadline,
+            closed: view.closed,
+            hasResult: state.roundsWithResults.has(s.id),
+            cards: cardsIn[i],
+            ...termsFor(state, s, bestBallSheets[s.id] ?? null),
+            // A round of singles matches says its allowance in the terms' own sentence, whatever format it is stored on.
+            allowance: isSinglesMatchRound(s) ? null : view.allowance,
+            team: view.teamScoring,
+            doors: view.doors,
+            course: venues.length > 1 ? (venues.find((v) => v.id === s.courseId)?.name ?? state.event.course?.trim() ?? "") : "",
+            warnings: [...(notice ? [notice] : []), ...issuesForRound(chain, s.position).map((w) => w.message)],
+            dayOwed: daysOwed.has(s.id),
+          };
+        });
+
+        const next = await eventNextFor(session.eventId, state.today);
+        const settings = settingsOf(state.event);
+        // WHEN EACH TIE IS PLAYED BY: the rounds of the draw, once there is one or somebody has dated it.
+        const knockout = state.stages.find((s) => isKnockoutRound(s.type));
+        const dates = parsePlayBy(knockout?.knockoutPlayBy);
+        const drawn = Object.keys(dates).length > 0 || isStraightKnockout(state.stages) || qualifyingPlayed(state.stages, state.roundsWithResults);
+        const ties = knockout && drawn ? playByFormRounds(bracketDraws(state.brackets), state.brackets.winners).map((r) => ({ label: r.label, iso: dates[r.fromFinal] ?? "" })) : [];
+        const drawRoom = knockout ? drawHref[knockout.id] : "/stages";
+
+        const library = shown.has("courses") ? "/courses" : "/event#courses";
+        const says: { key: string; words: string; href?: string; go?: string }[] = [
+          ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
+          ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote, href: library, go: "Go to Courses" }] : []),
+          ...(handicapWarning && !missingCardsNote ? [{ key: "handicaps", words: `${handicapWarning} Add tees with a rating and slope under the course.`, href: library, go: "Go to Courses" }] : []),
+          ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
+        ];
         return {
-          chips: courseDayOf(status).rounds,
-          rings,
-          dayMarks,
+          band: roundsBand(next, eventBand(next, "setup-rounds"), cards),
+          dock: roundsDock(next, { isAdmin, finalSays: FINAL_SAYS }),
+          cards,
+          weekly,
+          unit: roundWordFor(state.stages, weekly),
+          asked: rowAskedFor(sp.open) ?? (typeof sp.round === "string" && state.stages.some((s) => s.id === sp.round) ? `round-${sp.round}` : null),
+          locked,
+          lock: { locks: rounds.locks, correction: rounds.correction, isAdmin },
+          cardSettings: { scoreApproval: settings.scoreApproval, attestBy: settings.attestBy, signs: signsCards(state.event.shape) },
           defaultDays,
           dayWords,
-          allowanceSources,
           inheritedTees,
-          eventScoring: { scoreEntryBy: settingsOf(state.event).scoreEntryBy as string },
+          eventScoring: { scoreEntryBy: settings.scoreEntryBy },
           // The event's own answer, from the row `loadEventState` already holds (no second query); the tile reads it through `eventScoring`.
           eventKeeping: { scoreKeeping: state.event.scoreKeeping, shape: state.event.shape },
-          lock: {
-            locks: rounds.locks,
-            correction: rounds.correction,
-            isAdmin: session.viewRole === "admin",
-            open: rounds.locks.some((l) => l.by === "launch") ? ROUNDS_UNDER_WAY : null,
-            heading: underWayHeading(told?.status.play),
-          },
-          shown: [...shown],
+          teeTimesHere: !shown.has("teeTimes"),
+          scoreEntryHere: !shown.has("scoreEntry"),
           drawHref,
           cup,
+          playBy: knockout ? { rounds: ties.length > 0 ? ties : null, href: drawRoom === "/stages" ? "/bracket" : drawRoom } : null,
+          // A cup's two teams ARE its groups, and they are not flights.
+          flights: state.groups.length > 1 && cupSettingsPlace(status.family, true) !== "rounds" ? { count: state.groups.length, by: FLIGHTS_BY[state.event.formationRule] ?? "" } : null,
+          result: standingsShown ? { seasonOnly: standingsAsk.seasonOnly, someClosed: state.stages.some((s) => s.closedAt !== null) } : null,
+          undated: seasonUndated > 0 && playingCount >= 2 && !dated ? seasonUndated : 0,
+          dated,
+          notes: says.map((n) => (
+            <div key={n.key} className="cr-extra" data-rounds-note={n.key}>
+              <p>{n.words}</p>
+              {n.href && (
+                <Link className="r-press" href={n.href}>
+                  {n.go}
+                </Link>
+              )}
+            </div>
+          )),
+          suits: state.confirmed.length > 0 ? `${state.confirmed.length} entered: ${formatsThatSuit(state.confirmed.length)}.` : "",
+          describe: describeTournament,
         };
       })()
     : null;
+
+  // What either Rounds screen is handed, written once.
+  const roundsEl = (
+      <StagesClient
+        stages={stages}
+        // The redesign's preview, off unless asked for (2026-10-30; go/no-go Tue 17 Nov).
+        timeline={timeline}
+        // Closing a round and its scoring window are drawn here until Score entry is shown, then THERE (R12).
+        onTheDayHere={!shown.has("scoreEntry")}
+        // Step 2's golf facts, from what is stored, and where the tournament is, from the
+        // state machine (timeline only).
+        roundFacts={step2?.facts ?? null}
+        courseDay={courseDay}
+        // "In play" on the list's chip is a day of play, as the machine says it: a round nobody closed stops saying it the next day.
+        playChips={told ? Object.fromEntries(told.status.rounds.map((r) => [r.id, roundPlayStep(r, told.status).chip])) : null}
+        strokesBand={strokesBand}
+        // A link straight to one round opens it (checked against this tournament's rounds there).
+        linkedRound={typeof sp.round === "string" ? sp.round : null}
+        // Today AT THE CLUB, from the server, so the browser's render asks the
+        // same day — and it is the day the deadline is a deadline in.
+        today={state.today}
+        // The lock the banner above states; the actions behind most controls
+        // refuse it by throwing, so the controls have to know it too.
+        locked={locked}
+        // Whether play has begun at all: the controls about PLAY wait for it.
+        launched={!settingUp}
+        // The knockout's arrangement, chosen on the round that is the knockout —
+        // the same reading of the stored mode the Bracket screen makes.
+        arrangement={(() => {
+          const mode = isBracketMode(state.event.bracketMode) ? state.event.bracketMode : "split";
+          return { mode, secondLabel: drawBrackets([], mode).secondLabel, canChange: session.viewRole === "admin" };
+        })()}
+        // Staff, as `setStageCourse` is since Ajay's decision of 2026-09-27.
+        canSetVenue={session.viewRole === "admin" || session.viewRole === "assistant"}
+        singleMatches={singleMatches}
+        thirdPlaces={thirdPlaces}
+        drawMoved={drawMoved}
+        venues={venues}
+        // The tournament's own course, for the rounds that name none. Never
+        // shown on a one-venue tournament; the moment a club plays a round
+        // somewhere else, "Round 1" and "Round 3" have to say WHICH, and a
+        // round with no `courseId` is on this one.
+        homeVenue={state.event.course?.trim() || ""}
+        toughestUnknown={toughestUnknown}
+        // Which rounds the total is of, where a total is the result: none where match points or a team cup decide.
+        totalNotices={cardsMakeTheResult(state) ? Object.fromEntries(roundNotices(state.stages, state.overallRounds)) : {}}
+        activeStageId={state.activeStage?.id ?? null}
+        roundsWithResults={[...state.roundsWithResults]}
+        chainsRounds={
+          effectiveCapabilities(shapeOf(state.event.shape), {
+            roundCount: state.stages.length,
+            // "Does this tournament have a knockout", which is the question
+            // `hasKnockoutStage` answers for every other reader. Spelling the
+            // type out here was the fifth copy `knockout-readers.test.ts`
+            // exists to catch, and it caught it.
+            hasBracketStage: hasKnockoutStage(state.stages),
+          }).chainsRounds
+        }
+        matchTiebreakers={parseMatchTiebreakers(state.event.matchTiebreakers)}
+        rrMatchesPerPlayer={rrMatchesPerPlayer}
+        scoring={{
+          winPts: state.scoring.winPts,
+          tiePts: state.scoring.tiePts,
+          lossPts: state.scoring.lossPts,
+          holeRatioPts: state.scoring.holeRatioPts,
+          bonusPts: state.scoring.bonusPts,
+          maxPerMatch: state.scoring.maxPerMatch,
+        }}
+        tiebreakers={state.scoring.tiebreakers}
+        qual={{
+          mode: state.event.qualifyMode,
+          perFlight: state.event.qualifyPerGroup,
+          overall: state.event.qualifyOverall,
+        }}
+        flightCount={state.groups.length}
+        confirmedCount={state.confirmed.length}
+        standingsOver={standingsAsk}
+      />
+  );
+  // A JSX element's `props` is `any`; typing it ONCE here makes tsc check both screens' props against StagesClient's.
+  const roundsProps: ComponentProps<typeof StagesClient> = roundsEl.props;
+
+  /**
+   * ROUNDS & FORMATS IN THE NEW LOOK (RD-08): one card, and nothing of the old screen round it. No second title, no notices card, no
+   * lock banner and no set-up footer: the card's lines say what is owed, its lock note says what is fixed, its dock says what is next.
+   */
+  if (cardExtras) return <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />;
 
   // The words above the rounds, the same on either screen.
   const subtitle =
@@ -590,8 +749,6 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         {subtitle}
       </div>
       )}
-      {/* The redesigned screen draws the banner once itself (`LockedOnce`). */}
-      {!screenExtras && (
         <ScopeLockBanner
           locks={rounds.locks}
           correction={rounds.correction}
@@ -601,7 +758,6 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           open={rounds.locks.some((l) => l.by === "launch") ? ROUNDS_UNDER_WAY : null}
           heading={underWayHeading(told?.status.play)}
         />
-      )}
       {/* A way IN to the builder rather than an alternative to it — whatever
           it proposes lands as ordinary rounds on the cards below, editable
           like any other. That is why it sits above them.
@@ -728,89 +884,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             })),
         ]}
       />
-      {(() => {
-        const roundsEl = (
-      <StagesClient
-        stages={stages}
-        // The redesign's preview, off unless asked for (2026-10-30; go/no-go Tue 17 Nov).
-        timeline={timeline}
-        // Closing a round and its scoring window are drawn here until Score entry is shown, then THERE (R12).
-        onTheDayHere={!shown.has("scoreEntry")}
-        // Step 2's golf facts, from what is stored, and where the tournament is, from the
-        // state machine (timeline only).
-        roundFacts={step2?.facts ?? null}
-        courseDay={courseDay}
-        // "In play" on the list's chip is a day of play, as the machine says it: a round nobody closed stops saying it the next day.
-        playChips={told ? Object.fromEntries(told.status.rounds.map((r) => [r.id, roundPlayStep(r, told.status).chip])) : null}
-        strokesBand={strokesBand}
-        // A link straight to one round opens it (checked against this tournament's rounds there).
-        linkedRound={typeof sp.round === "string" ? sp.round : null}
-        // Today AT THE CLUB, from the server, so the browser's render asks the
-        // same day — and it is the day the deadline is a deadline in.
-        today={state.today}
-        // The lock the banner above states; the actions behind most controls
-        // refuse it by throwing, so the controls have to know it too.
-        locked={locked}
-        // Whether play has begun at all: the controls about PLAY wait for it.
-        launched={!settingUp}
-        // The knockout's arrangement, chosen on the round that is the knockout —
-        // the same reading of the stored mode the Bracket screen makes.
-        arrangement={(() => {
-          const mode = isBracketMode(state.event.bracketMode) ? state.event.bracketMode : "split";
-          return { mode, secondLabel: drawBrackets([], mode).secondLabel, canChange: session.viewRole === "admin" };
-        })()}
-        // Staff, as `setStageCourse` is since Ajay's decision of 2026-09-27.
-        canSetVenue={session.viewRole === "admin" || session.viewRole === "assistant"}
-        singleMatches={singleMatches}
-        thirdPlaces={thirdPlaces}
-        drawMoved={drawMoved}
-        venues={venues}
-        // The tournament's own course, for the rounds that name none. Never
-        // shown on a one-venue tournament; the moment a club plays a round
-        // somewhere else, "Round 1" and "Round 3" have to say WHICH, and a
-        // round with no `courseId` is on this one.
-        homeVenue={state.event.course?.trim() || ""}
-        toughestUnknown={toughestUnknown}
-        // Which rounds the total is of, where a total is the result: none where match points or a team cup decide.
-        totalNotices={cardsMakeTheResult(state) ? Object.fromEntries(roundNotices(state.stages, state.overallRounds)) : {}}
-        activeStageId={state.activeStage?.id ?? null}
-        roundsWithResults={[...state.roundsWithResults]}
-        chainsRounds={
-          effectiveCapabilities(shapeOf(state.event.shape), {
-            roundCount: state.stages.length,
-            // "Does this tournament have a knockout", which is the question
-            // `hasKnockoutStage` answers for every other reader. Spelling the
-            // type out here was the fifth copy `knockout-readers.test.ts`
-            // exists to catch, and it caught it.
-            hasBracketStage: hasKnockoutStage(state.stages),
-          }).chainsRounds
-        }
-        matchTiebreakers={parseMatchTiebreakers(state.event.matchTiebreakers)}
-        rrMatchesPerPlayer={rrMatchesPerPlayer}
-        scoring={{
-          winPts: state.scoring.winPts,
-          tiePts: state.scoring.tiePts,
-          lossPts: state.scoring.lossPts,
-          holeRatioPts: state.scoring.holeRatioPts,
-          bonusPts: state.scoring.bonusPts,
-          maxPerMatch: state.scoring.maxPerMatch,
-        }}
-        tiebreakers={state.scoring.tiebreakers}
-        qual={{
-          mode: state.event.qualifyMode,
-          perFlight: state.event.qualifyPerGroup,
-          overall: state.event.qualifyOverall,
-        }}
-        flightCount={state.groups.length}
-        confirmedCount={state.confirmed.length}
-        standingsOver={standingsAsk}
-      />
-        );
-        // The same facts, drawn by the redesigned screen while its key is shown; otherwise today's screen, unchanged.
-        // A JSX element's `props` is `any`; typing it ONCE here makes tsc check RoundsScreen's props against StagesClient's.
-        const roundsProps: ComponentProps<typeof StagesClient> = roundsEl.props;
-        return screenExtras ? <RoundsScreen {...roundsProps} {...screenExtras} /> : <StagesClient {...roundsProps} />;
-      })()}
+      <StagesClient {...roundsProps} />
       {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once it changes the result (`standingsOverMatters`),
           and changed here under the `rounds` scope (`setStandingsOver`). */}
       {standingsShown && (

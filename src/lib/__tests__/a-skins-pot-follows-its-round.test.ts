@@ -191,6 +191,8 @@ describe("the sentence is drawn where it is owed", () => {
     expect(readSource("src/components/rounds/RoundFormatControl.tsx")).toMatch(/\{holesSaid && \(\s*<p role="status"/);
     expect(readSource("src/components/StagesClient.tsx")).toContain("note(s.id, await setStageHoles(s.id, h), true)");
     expect(readSource("src/components/StagesClient.tsx")).toContain("...alsoSaid,");
+    // The redesigned card's "Every round" (`rounds-card.test.tsx` presses it) and a round's own line, whose save says it.
+    expect(readSource("src/components/rounds/RoundsCard.tsx")).toContain("if (answer?.said) also.add(");
     const casual = readSource("src/components/CasualRoundPanel.tsx");
     expect(casual).toContain('else setSaid(res?.said ?? "");');
     expect(casual).toMatch(/\{said && \(\s*<p role="status"/);
@@ -222,13 +224,21 @@ describe("one writer of a round's holes", () => {
     });
   const WRITES_HOLES = /\bstage\.(?:update|updateMany|upsert)\(\{(?:(?!\}\);)[\s\S])*?data:\s*\{[^}]*\bholes\b/;
 
-  it("only `changeRoundHoles` gives a round new holes, so no door leaves its pots behind", () => {
+  it("only `roundHolesOn` gives a round new holes, for `changeRoundHoles` and a round's one save, so no door leaves its pots behind", () => {
     expect(files("src").filter((f) => WRITES_HOLES.test(readSource(f))).sort()).toEqual([
       // The same number saved again: no hole is added or taken away.
       "src/app/actions/tournament.ts",
       "src/lib/services/cup-lineup.ts",
     ]);
     expect(readSource("src/app/actions/tournament.ts").match(new RegExp(WRITES_HOLES.source, "g"))).toHaveLength(1);
+    const lineup = readSource("src/lib/services/cup-lineup.ts");
+    expect(lineup.match(new RegExp(WRITES_HOLES.source, "g"))).toHaveLength(1);
+    expect(lineup.search(WRITES_HOLES)).toBeGreaterThan(lineup.indexOf("export async function roundHolesOn("));
+    // Both doors hand it the round, and both pass on what it says of the pots.
+    expect(lineup).toContain("return roundHolesOn(tx, eventId, stageId, holes, actor, null);");
+    const save = readSource("src/app/actions/rounds.ts");
+    expect(save).toContain("await roundHolesOn(tx, eventId, stageId, holes, actor, nineChosen)");
+    expect(save).toContain("if (holesSaid) said.push(holesSaid);");
   });
 
   it("CONTROL: the sweep sees a second door", () => {

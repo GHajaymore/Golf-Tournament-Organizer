@@ -42,22 +42,8 @@ export async function expectAt(page: Page, want: "announcements" | null, what: s
     .toBe(JSON.stringify(["/messages", want, "1", "1"]));
 }
 
-/** The menu on this screen size: the sidebar, or the phone's drawer (opened, and settled). */
-export async function openMenu(page: Page): Promise<Locator> {
-  // "Open menu", exactly: the drawer's own "Close menu" would match a looser name.
-  const opener = page.getByRole("button", { name: "Open menu" });
-  if (await opener.isVisible().catch(() => false)) {
-    await opener.click();
-    const drawer = page.locator(".m-drawer");
-    await expect(drawer).toBeVisible();
-    // The drawer slides in over 220ms; a press inside that window lands on the backdrop.
-    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined)).catch(() => undefined);
-    return drawer;
-  }
-  const side = page.locator("aside.app-sidebar nav");
-  await expect(side).toBeVisible();
-  return side;
-}
+/** The console's menu as a person reaches it: one copy, `menu.ts`. */
+export { openMenu } from "./menu";
 
 /**
  * NOTHING SIDEWAYS AT 320px (R11's gate-3 condition, for a view the console sweep does not walk). The check is the one copy

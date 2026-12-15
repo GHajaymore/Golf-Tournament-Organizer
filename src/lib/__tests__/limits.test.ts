@@ -86,6 +86,7 @@ describe("limits are wired into every path that consumes one", () => {
   /** Every writer that can end a long event asks it, and the question is one function. */
   it.each([
     ["src/app/actions/tournament.ts", "setStagePlayedOn", /changeWithinLimit\(\s*eventId,\s*\{ rounds:/],
+    ["src/app/actions/rounds.ts", "saveRound", /lockEventFirst\(tx, eventId\);\s*if \(day !== null\) \{\s*const over = await longEventRefusal\(tx, allowance, eventId, \{ rounds:/],
     ["src/app/actions/tournament.ts", "removeStage", /longEventRefusal\(tx, allowance, eventId, \{ rounds:/],
     ["src/lib/services/publish-to-players.ts", "publishToPlayersNow", /longEventRefusal\(tx, allowance, eventId, \{ published: true \}\)/],
     ["src/app/actions/settings.ts", "saveTournamentSettings", /changeWithinLimit\(eventId, \{ attendanceMode:/],

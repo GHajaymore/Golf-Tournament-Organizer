@@ -4,6 +4,8 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { consoleUrl } from "../src/lib/console-url";
+import { phoneFoot, tabTo } from "./console/menu";
+import { RoundsScreen } from "./console/rounds";
 import { HomeScreen } from "./console/home";
 import { statusCard } from "./end-early";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
@@ -142,9 +144,9 @@ test("launch is refused in place for a scramble with no sides, and warns about t
  * While Home is shown, Launch is pressed from the stepper's area on EVERY set-up screen, not only the dashboard, and the
  * dashboard's status card draws none: one Launch per page. Walked as the secretary does it, in a build preview:
  *
- *   1. on Rounds & formats, presses Launch; the dialog says three things under their own headings (what becomes fixed, what
+ *   1. on Rounds & formats, whose own foot says what is next, is sent to Home to publish; on Entries, presses Launch; the dialog says three things under their own headings (what becomes fixed, what
  *      players see the moment it is pressed, what is not done yet and not stopping her), confirms, and after a reload is still
- *      on Rounds & formats with the stepper saying Live, and the dashboard's card draws no Launch;
+ *      on Entries with the stepper saying Live, and the dashboard's card draws no Launch;
  *   2. an event nobody has entered: Launch is refused under the button, in the machine's words, and its way out opens the screen
  *      that puts it right;
  *   3. an assistant is drawn no Launch at all.
@@ -177,7 +179,7 @@ test.describe("@redesign Launch from the shell", () => {
     return { club, event: made.event };
   }
 
-  test("the secretary presses Launch on Rounds & formats, reads the three lists, confirms, and is still there after a reload", async ({ browser, baseURL }, testInfo) => {
+  test("the secretary presses Launch on Entries, reads the three lists, confirms, and is still there after a reload", async ({ browser, baseURL }, testInfo) => {
     test.setTimeout(180_000);
     const { club, event } = await readyEvent(R10B, "Spring Medal", 4);
     const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
@@ -196,9 +198,15 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(page.getByRole("button", { name: "Publish to players" }), "the dashboard holds more than one Launch").toHaveCount(1);
       await expect(statusCard(page).getByRole("button", { name: /Publish to players/ }), "the status card still draws Launch").toHaveCount(0);
 
-      // On Rounds & formats, a set-up screen with no Launch of its own before.
+      // Rounds & formats says what is next in its own foot, so the frame stands aside there: one press, the way to Home (RD-08).
       await page.goto(consoleUrl("/stages", "build"));
-      await expect(home.launchButton(), "Rounds & formats has no Launch").toBeVisible({ timeout: 30_000 });
+      const roomFoot = new RoundsScreen(page).dock();
+      await expect(roomFoot.getByRole("link", { name: "Go to Home to publish" }), "the rounds' own foot does not say where to publish").toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Publish to players" }), "two things say what is next on Rounds & formats").toHaveCount(0);
+
+      // On Entries, a set-up screen with no Launch of its own.
+      await page.goto(consoleUrl("/registration", "build"));
+      await expect(home.launchButton(), "Entries has no Launch").toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: "Publish to players" })).toHaveCount(1);
       await home.launchButton().click();
 
@@ -232,9 +240,9 @@ test.describe("@redesign Launch from the shell", () => {
       await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(status, { timeout: 20_000, message: "the same press did not launch it" }).toBe("live");
 
-      // Where the press was: after a fresh load she is still on Rounds & formats, and it reads Live.
+      // Where the press was: after a fresh load she is still on Entries, and it reads Live.
       await page.reload();
-      expect(new URL(page.url()).pathname, "launching moved her off Rounds & formats").toBe("/stages");
+      expect(new URL(page.url()).pathname, "launching moved her off Entries").toBe("/registration");
       // S2: the phase word is the event's own (Upcoming until its first day, Live on it), so a launch before the day reads Upcoming.
       await expect(page.getByRole("region", { name: "Where this tournament is" })).toContainText(/Upcoming|Live/, { timeout: 30_000 });
       await expect(home.shellLaunch(), "the shell still offers Launch once live").toHaveCount(0);
@@ -273,8 +281,10 @@ test.describe("@redesign Launch from the shell", () => {
       await expect(offer, "the track does not offer Round 2's day after publishing").toBeVisible({ timeout: 30_000 });
       await expect(offer).toHaveAttribute("href", new RegExp(`/stages\\?round=${made.stages[1].id}`));
       await offer.click();
-      const played = page.getByLabel("Date Round 2 is played");
-      await expect(played, "the link did not land where the day is set").toBeVisible({ timeout: 30_000 });
+      const rounds = new RoundsScreen(page);
+      await rounds.ready();
+      const played = rounds.editorOf(rounds.round("Round 2")).getByLabel("Day", { exact: true });
+      await expect(played, "the link did not open the line where the day is set").toBeVisible({ timeout: 30_000 });
       await expect(played).toBeEnabled();
     } finally {
       await context.close();
@@ -293,9 +303,19 @@ test.describe("@redesign Launch from the shell", () => {
       await page.goto(consoleUrl("/stages", "build"));
       await expect(page.locator("h1").first()).toBeVisible({ timeout: 30_000 });
       // On a desktop the rail does not draw the refused button on a set-up screen (UI/UX, 14 Dec): its row "Publish to players" is the
-      // way to Home, where the refusal is said under the button. A phone still draws it under its strip, and is left as it was.
+      // way to Home, where the refusal is said under the button. The screen's own foot says why and the way out on both,
+      // so a phone has no second line over its tabs (RD-16), and its Home tab is the way there.
       const rail = page.locator(".sh-rail");
-      if (await rail.isVisible()) {
+      await expect(page.locator(".sh-rail:visible, .sp-foot:visible"), "neither the desktop's rail nor the phone's tabs").toHaveCount(1, { timeout: 30_000 });
+      const roomFoot = new RoundsScreen(page).dock();
+      await expect(roomFoot).toContainText(/Nobody is entered/, { timeout: 30_000 });
+      await expect(roomFoot.getByRole("link", { name: "Open Entries" })).toHaveAttribute("href", /^\/registration/);
+      if (await phoneFoot(page).isVisible()) {
+        await expect(phoneFoot(page).getByRole("group", { name: "Next" }), "two things say what is next").toHaveCount(0);
+        await expect(phoneFoot(page).getByRole("button", { name: "Publish to players" }), "the phone draws a refused Publish button").toHaveCount(0);
+        await tabTo(page, "/dashboard").click();
+        await expect(page).toHaveURL(/\/dashboard/);
+      } else {
         const row = rail.getByRole("link", { name: "Publish to players" });
         // CONTROL: the rail is drawn and its row is there, so no button is a finding and not a blank rail.
         await expect(row, "the rail's Publish to players row is not drawn").toBeVisible();

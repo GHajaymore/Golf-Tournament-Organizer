@@ -88,6 +88,7 @@ import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { fieldCapFor, seatRefusalFor } from "@/lib/services/limits";
 import { allowanceOfEvent, changeWithinLimit, createWithinLimit, longEventRefusal } from "@/lib/services/event-limit";
 import { wipesOnCloseFor } from "@/lib/services/close-terms";
+import { parRoundWindowRefusal } from "@/lib/services/round-window";
 import { WIPE_ON_CLOSE, roundWindowRefusal, closesAtOnComplete, reopenRefusal, wipesOnClose } from "@/lib/domain/close-terms";
 import { dayAtClubForEvent, clubDayForEvent, todayForEvent } from "@/lib/services/club-clock";
 import { entriesChange } from "@/lib/registration";
@@ -128,7 +129,7 @@ import {
   isReturnedCard,
   FROZEN_HANDICAP_REFUSAL,
 } from "@/lib/domain/round-handicap";
-import { overridesAfterFormatChange, playingHandicapInRound, sidesOfRound } from "@/lib/round-allowance";
+import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round-allowance";
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
 import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
 import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
@@ -2494,28 +2495,6 @@ export async function setTournamentDates(
  * treated as empty rather than stored, so a bad value can never render as a
  * confidently wrong date on every player's phone.
  */
-/**
- * A Par tournament's rounds fall within `ROUND_WINDOW_DAYS` (Ajay, 2026-09-29):
- * the reason a date is refused, or null. Only where the Par terms apply — the
- * same `wipesOnCloseFor` that decides whether completing deletes it — so a
- * grandfathered club, a paid one and a held tournament date rounds freely.
- */
-async function parRoundWindowRefusal(
-  eventId: string,
-  newDates: string[],
-  exceptStageId?: string,
-): Promise<string | null> {
-  const dated = newDates.filter(Boolean);
-  if (dated.length === 0 || !(await wipesOnCloseFor(eventId))) return null;
-  const others = (
-    await prisma.stage.findMany({
-      where: { eventId, ...(exceptStageId ? { id: { not: exceptStageId } } : {}) },
-      select: { playedOn: true },
-    })
-  ).map((s) => s.playedOn);
-  return roundWindowRefusal(dated[0], [...others, ...dated.slice(1)]);
-}
-
 export async function setStagePlayedOn(stageId: string, date: string): Promise<{ ok: boolean; error?: string; said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -3002,23 +2981,14 @@ export async function setStageFormat(
   if (!judged) return { ok: false as const, error: "That round isn’t in this tournament." };
   if (!judged.verdict.ok) return { ok: false as const, error: judged.verdict.says };
   const value = format;
-  // A round becoming Stableford becomes net with it — `basisFor`. Its current
-  // basis is kept for every other format. And ONLY A CHANGE of format moves it:
-  // the rounds rule lets the same format be saved again with cards in, and that
-  // must not turn a legacy round on points into a net medal (PE review of #1756, M2).
   const before = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
     select: { scoringBasis: true, format: true, type: true, handicapAllowance: true, allowanceWeights: true },
   });
   const flightsBefore = await flightDefaultFor(eventId);
-  const data = {
-    format: value,
-    ...(before?.format === value ? {} : { scoringBasis: basisFor(value, before?.scoringBasis) }),
-    // A committee's figure is kept only where it still means the same thing
-    // (`overridesAfterFormatChange`): a medal's 95 is not 95% of a foursomes
-    // pair's combined handicaps.
-    ...(before ? overridesAfterFormatChange(before, value) : {}),
-  };
+  // The basis goes with the format, and a committee's figure is kept only where it still means the same thing
+  // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
+  const data = before ? roundAsFormat(before, value) : { format: value };
   if (before && isCupSession(before) && before.format !== value) {
     const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
     if (asked) return asked;

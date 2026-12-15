@@ -180,11 +180,16 @@ export function FoursomeMaker({
   // From the saved sheet, so a re-draw keeps how the field went off.
   const [startType, setStartType] = useState<StartStyle>(startStyleOf(savedStart));
   const [saveState, setSaveState] = useState<{ savedAt: string; published: boolean }>({ savedAt, published });
+  // The sheet as last saved, so the status line can ask whether the draw on
+  // screen IS it (`sameSheet`) rather than only whether the controls are open.
+  const [savedSnapshot, setSavedSnapshot] = useState<readonly TeeSheetGroup[]>(savedGroups);
   // The server's answer wins when it changes: "Publish to players" publishes this sheet from the strip, not from here.
   const [told, setTold] = useState({ savedAt, published });
   if (told.savedAt !== savedAt || told.published !== published) {
     setTold({ savedAt, published });
     setSaveState({ savedAt, published });
+    // A move, a replacement or another organizer changed the saved sheet: that one is the saved sheet now.
+    setSavedSnapshot(savedGroups);
   }
   /**
    * Whether this round has a sheet of record yet.
@@ -221,9 +226,6 @@ export function FoursomeMaker({
   const [confirmPublish, setConfirmPublish] = useState(false);
   // Publishing the SAVED draft as it stands — no re-draw, so nothing resets.
   const [confirmPublishSaved, setConfirmPublishSaved] = useState(false);
-  // The sheet as last saved, so the status line can ask whether the draw on
-  // screen IS it (`sameSheet`) rather than only whether the controls are open.
-  const [savedSnapshot, setSavedSnapshot] = useState<readonly TeeSheetGroup[]>(savedGroups);
   // From the saved sheet, so a re-draw starts at its times — `drawTimesFrom`.
   const savedTimes = drawTimesFrom(savedGroups);
   const [firstTee, setFirstTee] = useState(savedTimes.firstTee ?? "08:00");

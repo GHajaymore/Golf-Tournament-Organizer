@@ -218,7 +218,10 @@ describe("a casual round is one screen", () => {
     expect(src).toMatch(/\{!casualShell &&\s*\(frame \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)\}/);
     expect(src.match(/<Sidebar\b/g)).toHaveLength(1);
     expect(src).toMatch(/const sidebar = \(\s*<Sidebar/);
-    expect(src).toMatch(/\{!casualShell && \(\s*<MobileTabBar/);
+    // The tab bar, or the new phone's foot (RD-16): both under the same question, and drawn nowhere else.
+    expect(src).toMatch(/\{!casualShell &&\s*\(phone \? \(\s*<PhoneFootLazy[\s\S]*?\) : \(\s*<MobileTabBar[\s\S]*?\)\)\}/);
+    expect(src.match(/<MobileTabBar\b/g)).toHaveLength(1);
+    expect(src.match(/<PhoneFootLazy\b/g)).toHaveLength(1);
   });
 
   it("still leads back from the pages its More opens", () => {

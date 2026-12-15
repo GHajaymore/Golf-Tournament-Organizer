@@ -11,10 +11,11 @@ import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import { FAMILY_FIXTURES, completed, launched } from "../domain/__tests__/tournament-facts-fixtures";
-import { DOCKED_ROOMS, KEEPS_SIDEBAR, framed, keepsSidebar } from "../shell-here";
+import { DOCKED_ROOMS, KEEPS_SIDEBAR, clubScreens, framed, keepsSidebar } from "../shell-here";
 import { WHOLE_TREE_SWEEP_TIMEOUT, readSource, stripComments } from "./source";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/stages", useSearchParams: () => new URLSearchParams() }));
+const address = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/stages", useSearchParams: () => new URLSearchParams(address.search) }));
 vi.mock("@/app/actions/auth", () => ({ signOutAction: async () => undefined, setPreviewAction: async () => undefined }));
 vi.mock("@/lib/push-client", () => ({ releaseThisDevicesPush: async () => null }));
 
@@ -137,6 +138,26 @@ describe("one bar and one rail, on every console screen", () => {
     );
     expect(bar).toMatch(/<a[^>]*href="\/tournaments"[^>]*>Zz Open<\/a>/);
     expect(bar, "a room with no door is drawn as a link to nowhere").not.toContain("Zz Shut");
+  });
+
+  it("two rooms on one address are told apart by the view she is on, as on the phone: the board, and its Bracket", () => {
+    const row = (key: string, label: string, href: string): ShellRow => ({ key, label, href, icon: null, room: true, beneath: false, folded: false, stop: null });
+    const nav = { home: null, groups: [{ key: "play" as const, title: "Play", rows: [row("leaderboard", "Leaderboard", "/leaderboard"), row("bracket", "Bracket", "/leaderboard?view=bracket")] }], more: [] };
+    const marked = () => {
+      const html = renderToStaticMarkup(<EventRail event={{ name: "Quillstone Autumn Medal", dates: "" }} canSwitch={false} nav={nav} track={setUp} press={press} here="/leaderboard" />);
+      return [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g)].map((m) => m[1]);
+    };
+    expect(marked()).toEqual(["Leaderboard"]);
+    address.search = "view=bracket";
+    try {
+      expect(marked()).toEqual(["Bracket"]);
+    } finally {
+      address.search = "";
+    }
+  });
+
+  it("Courses while it is a part of Event details does not make Event details a club screen", () => {
+    expect(clubScreens([{ href: "/event#courses" }, { href: "/roster" }, { href: null }, { href: "/series?from=zz" }])).toEqual(["/roster", "/series"]);
   });
 
   it("an address that keeps the sidebar is handed it, untouched", () => {

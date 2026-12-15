@@ -30,6 +30,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { addStage, cloneEvent, createEvent, createEventFromAnswers, publishToPlayers, removeStage, setEventStatus, setStagePlayedOn } = await import("@/app/actions/tournament");
 const { drawLeagueWeek, markAbsentPair, nominatePair, setLeagueSettings } = await import("@/app/actions/league");
+const { saveRound } = await import("@/app/actions/rounds");
 const { saveTournamentSettings } = await import("@/app/actions/settings");
 const { applySetupProposal } = await import("@/app/actions/setup-suggest");
 const { activeEvents } = await import("@/lib/services/limits");
@@ -295,6 +296,12 @@ describe("an event that stops being a long one is asked at that change", () => {
     const rounds = await prisma.stage.findMany({ where: { eventId: league }, orderBy: { position: "asc" }, select: { id: true } });
     const days = async () => (await prisma.stage.findMany({ where: { eventId: league }, orderBy: { position: "asc" }, select: { playedOn: true } })).map((s) => s.playedOn);
     expect(await setStagePlayedOn(rounds[1].id, "2031-06-10")).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    // And by the one save of the redesigned Rounds & formats, which puts back the format sent with the day.
+    const formatNow = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: rounds[1].id }, select: { format: true } })).format;
+    const formatWas = await formatNow();
+    expect(formatWas).not.toBe("Stableford");
+    expect(await saveRound(rounds[1].id, { format: "Stableford", playedOn: "2031-06-10" })).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
+    expect(await formatNow()).toBe(formatWas);
     expect(await setStagePlayedOn(rounds[1].id, ""), "a day taken away").toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
     expect(await removeStage(rounds[1].id, true)).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });
     expect(await days()).toEqual(WEEKS);

@@ -94,6 +94,12 @@ describe("a skins card before the standings are published", () => {
   it("shows no working to somebody with no line in it", () => {
     expect(ownSkinsOnly(view, new Set(["eve"])).result).toBeNull();
   });
+
+  it("shows the pot and nobody's skins where nothing is worked out yet", () => {
+    const before = ownSkinsOnly({ ...view, result: null, transfers: [] }, new Set(["ann"]));
+    expect(before.result).toBeNull();
+    expect(before.holes.map((h) => h.playerId)).toEqual(["ann", null, null]);
+  });
 });
 
 describe("the cup's card on Today", () => {
