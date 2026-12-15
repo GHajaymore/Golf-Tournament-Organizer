@@ -367,7 +367,14 @@ test("at 320px, with a long event name, the bar, the tabs and the open sheet fit
     expect(await pageSidewaysPx(page), "the open sheet scrolls the page sideways").toBeLessThanOrEqual(0);
     expect(await overflowing(page), "something runs past the edge with the sheet open").toEqual([]);
     // Every row is a thumb's target, and the last thing in the sheet can be reached.
-    const small = await sheet(page).locator(".sp-row, .sp-close, .sp-account-row").evaluateAll((els) => els.map((e) => ({ says: e.textContent?.trim(), tall: e.getBoundingClientRect().height })));
+    // Read one element at a time with the utility-world calls (count, nth, innerText, boundingBox), never evaluateAll: the sheet is found by
+    // its name, and Firefox 159 crashes the page when a named element is read from both script worlds (e2e/firefox-two-worlds.ts).
+    const targets = sheet(page).locator(".sp-row, .sp-close, .sp-account-row");
+    const small: { says: string; tall: number }[] = [];
+    for (let i = 0, n = await targets.count(); i < n; i++) {
+      const box = await targets.nth(i).boundingBox();
+      small.push({ says: (await targets.nth(i).innerText()).trim(), tall: box ? box.height : 0 });
+    }
     expect(small.length, "CONTROL: the sheet's rows were read").toBeGreaterThan(8);
     expect(small.filter((s) => s.tall < 43.5), "targets under 44px").toEqual([]);
     const out = sheet(page).getByRole("button", { name: "Sign out" });
