@@ -1,0 +1,23 @@
+[
+  {
+    "what": "The filter keeps every result, so a plain timeout is carried to the next night again",
+    "file": "scripts/qa/mutation-ratchet.mjs",
+    "from": "      const plain = m.status === \"Timeout\" && !caught(m);",
+    "to": "      const plain = m.status === \"Timeout\" && !caught(m) && false;",
+    "unit": ["src/lib/__tests__/mutation-ratchet.test.ts"]
+  },
+  {
+    "what": "The filter drops stopped loops as well, so a caught mutant is re-tested and could be lost",
+    "file": "scripts/qa/mutation-ratchet.mjs",
+    "from": "      const plain = m.status === \"Timeout\" && !caught(m);",
+    "to": "      const plain = m.status === \"Timeout\";",
+    "unit": ["src/lib/__tests__/mutation-ratchet.test.ts"]
+  },
+  {
+    "what": "The nightly script no longer filters the incremental file before Stryker starts",
+    "file": "scripts/mutation.mjs",
+    "from": "  const { report, dropped } = withoutPlainTimeouts(JSON.parse(readFileSync(INCREMENTAL, \"utf8\")));",
+    "to": "  const { report, dropped } = { report: JSON.parse(readFileSync(INCREMENTAL, \"utf8\")), dropped: 0 };",
+    "unit": ["src/lib/__tests__/mutation-ratchet.test.ts"]
+  }
+]
