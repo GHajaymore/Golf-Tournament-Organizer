@@ -76,6 +76,31 @@ const caught = (m) => m.status === "Killed" || (m.status === "Timeout" && /hit l
 const notCaught = (m) => m.status === "Survived" || m.status === "NoCoverage" || (m.status === "Timeout" && !caught(m));
 
 /**
+ * A PLAIN TIMEOUT IS NEVER CARRIED TO THE NEXT NIGHT (15 Dec 2026).
+ *
+ * Stryker's incremental file re-uses a result whose code and covering tests look unchanged, and it
+ * treats a Timeout like a kill: it keeps it. The ratchet does not (above): a plain timeout is NOT
+ * caught. So a test written to catch one is never run against it. Nightly G133 (15 Dec) said
+ * "2513 of 2513 mutant result(s) are reused", and skins-pot.ts stayed at 264 of 267 on the very
+ * night its new tests should have caught 649 and 654. Taking these out of the file before Stryker
+ * starts makes it test them again; every other result is still re-used.
+ * @returns {{ report: unknown, dropped: number }} a copy without them, and how many went
+ */
+export function withoutPlainTimeouts(incremental) {
+  let dropped = 0;
+  const files = {};
+  for (const [file, entry] of Object.entries(incremental?.files ?? {})) {
+    const mutants = (entry.mutants ?? []).filter((m) => {
+      const plain = m.status === "Timeout" && !caught(m);
+      if (plain) dropped += 1;
+      return !plain;
+    });
+    files[file] = { ...entry, mutants };
+  }
+  return { report: { ...incremental, files }, dropped };
+}
+
+/**
  * Score per module, from a Stryker JSON report (mutation-testing-report-schema). Paths as the repo spells them.
  * @returns {Record<string, { score: number, detected: number, undetected: number, survivors: unknown[] }>}
  */
