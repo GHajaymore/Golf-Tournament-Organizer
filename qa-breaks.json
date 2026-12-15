@@ -1,0 +1,11 @@
+[
+  {
+    "what": "Save sheet answers ok but never stores the week's groups (the lost-work case the nightly was suspected of)",
+    "file": "src/app/actions/tee-sheet.ts",
+    "from": "  const edge = await showSheet(session.eventId, stageId, show, { teeSheet: json });",
+    "to": "  const edge = await showSheet(session.eventId, stageId, show, { teeSheet: json.length < 0 ? json : undefined });",
+    "spec": "e2e/league.spec.ts",
+    "project": "phone",
+    "grep": "the secretary makes the week's groups for the whole field"
+  }
+]
