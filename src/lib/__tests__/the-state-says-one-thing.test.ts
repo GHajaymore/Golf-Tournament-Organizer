@@ -67,10 +67,19 @@ describe("the card beside a track that holds the button", () => {
       const c = cellOf(family, "setting-up")!;
       expect(cardOnHome(c)).toMatchObject({ kind: "link", label: "See entries", href: "/registration" });
       // Where this card holds Launch itself it still holds it: the press is the move, with the wait said beside it.
-      expect(pressOf(nextOf(c).job, c.status.nextAction, false, true)).toMatchObject({ kind: "move", act: "publish" });
+      const { job } = nextOf(c);
+      expect(job.text).toMatch(/^Entries close /);
+      expect(pressOf(job, c.status.nextAction, false, true)).toMatchObject({ kind: "move", act: "publish", text: job.text });
       const track = trackFrom(nextOf(c), c.status);
       const press = { mayPress: true, archived: null, homeShown: true, publish: {}, shut: [] };
       for (const here of ["/registration", "/courses", "/dashboard"]) expect(nowOn(here, track, press), here).toMatchObject({ drawn: false, offer: true });
+    });
+
+    it(`${family}, nobody entered yet: the card beside the track's Publish still says what is missing`, () => {
+      const c = cellOf(family, "setting-up")!;
+      const { job } = nextOf(c, { confirmed: 0 });
+      expect(job.text).not.toBe("");
+      expect(pressOf(job, c.status.nextAction, false, false)).toMatchObject({ kind: "move", act: "publish", text: job.text });
     });
   }
 });
@@ -127,6 +136,19 @@ describe("closing a round of matches", () => {
     for (const c of CELLS) {
       const n = nextOf(c);
       for (const s of n.stops) if (s.group === "play" && n.job.key !== "close") expect(s.reason, `${named(c)} ${s.key}`).not.toMatch(/\bClose (Round|Week|Session) \d/);
+    }
+  });
+  // The stop that is the Now says the job's own line, so the line of a round under way is read where something else is the Now.
+  it("with an entry to approve first, the round under way says what closing it waits for and names no press", () => {
+    for (const family of CELL_FAMILIES) {
+      const n = nextOf(cellOf(family, "live")!, { awaitingApproval: 1 });
+      expect(n.job.key, family).toBe("entries");
+      const underWay = n.stops.filter((s) => s.group === "play" && /^(Under way|Part played)\b/.test(s.reason));
+      expect(underWay.length, family).toBeGreaterThan(0);
+      for (const s of underWay) {
+        expect(s.reason, `${family} ${s.key}`).not.toMatch(/\bClose (Round|Week|Session) \d/);
+        expect(s.reason, `${family} ${s.key}`).toMatch(/It can be closed once /);
+      }
     }
   });
 });
