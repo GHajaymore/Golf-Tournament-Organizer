@@ -1,0 +1,167 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * A CLUB CORRECTS A COURSE'S CARD, pressed as its secretary over a database in memory (H13-2, H13-3, H13-4, H13-8, 18 Dec 2026).
+ *
+ * "Re-score" promises the rounds played on the old card are worked on the new one. A medal was: it is added up as it is read.
+ * A match is stored hole by hole, so the stroke moved to another hole and the winner of the hole did not.
+ *
+ * ON PAPER, the match. P's index is 1.2 and Q's 0, with no rating to convert by: P has one stroke, on stroke index 1.
+ *   Q: 4 on every hole.   P: 4 on every hole but the 4th, a 6.
+ *   Index 1 the 4th, as the card had it: P's 6 is a net 5 and loses the 4th, every other hole halved. Q wins.
+ *   Index 1 the 1st, as corrected:       P's 4 there is a net 3 and wins the 1st; the 4th is lost, 6 to 4. All square.
+ * Rule 6.1a, 12.4 off 70.1/125: 12.4 x 125/113 = 13.717, less 0.9 on par 71 is 12.817, 13; less 2.9 on par 73 is 10.817, 11.
+ * Off 73.5/139 on par 71 it is 15.253 plus 2.5, 17.753, 18.
+ */
+const fake = await vi.hoisted(async () => (await import("./a-cup-in-memory")).cupDb());
+const directory = vi.hoisted(() => ({ course: null as unknown }));
+const session = { userId: "u", name: "zz Sec", email: "sec@example.invalid", role: "admin", viewRole: "admin", eventId: "e", organizationId: "o" };
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
+vi.mock("@/lib/auth", async (o) => ({ ...(await o<object>()), getSession: async () => session }));
+vi.mock("@/lib/services/shown-event", async (o) => ({ ...(await o<object>()), sessionOnScreen: async () => session, sessionOrRefusal: async () => ({ session }) }));
+vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+vi.mock("@/lib/services/org-access", async (o) => ({
+  ...(await o<object>()),
+  organizationAccessFor: async () => ({ canEdit: true, organizationId: "o" }),
+  organizationAccess: async () => ({ canEdit: true, organizationId: "o" }),
+}));
+vi.mock("@/lib/services/course-directory", async (o) => ({ ...(await o<object>()), fetchLiveDirectoryCourse: async () => directory.course }));
+
+const { PAR71, PAR73, SI, addCourse, addPlayer, addRound, addTee, card, setUpMedal } = await import("./a-course-in-memory");
+const { applySourceCard, nameMatchVenue, saveClubCourse, saveTee } = await import("@/app/actions/courses");
+const { saveCustomCourse } = await import("@/app/actions/tournament");
+const { loadEventStateUncached } = await import("@/lib/services/tournament");
+const { directorySourceUrl } = await import("@/lib/domain/course-directory");
+
+const strokes = (other: Record<number, number> = {}) => Array.from({ length: 18 }, (_, i) => other[i + 1] ?? 4);
+const halvedBut = (won: Record<number, "A" | "B">) => JSON.stringify(strokes().map((_, i) => won[i + 1] ?? "H"));
+/** The round `stage`: the par it is scored on, and what P plays off in it. */
+async function round(stage: string) {
+  const state = (await loadEventStateUncached("e"))!;
+  return { par: state.strokeCourseFor(stage).pars.reduce((a, b) => a + b, 0), off: state.strokeHandicapFor("P", stage) };
+}
+const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" | "rescore") =>
+  saveClubCourse({ id: "home", name: "zz home", pars, yards: [], strokeIndex, ...(played ? { played } : {}) });
+
+beforeEach(() => setUpMedal(fake, { courseId: "home" }));
+
+describe("a card corrected from par 71 to par 73, between two medal rounds (H13-3)", () => {
+  beforeEach(async () => {
+    addCourse(fake, "home", card(PAR71));
+    addTee(fake, "white", "home", { courseRating: 70.1, slopeRating: 125, par: 71 });
+    addPlayer(fake, "P", { handicap: 12.4 });
+    addRound(fake, "s2", { position: 1 });
+    fake.add("Scorecard", { eventId: "e", stageId: "s", playerId: "P", strokes: JSON.stringify(strokes()) });
+    expect(await round("s2")).toEqual({ par: 71, off: 13 });
+    expect(await correct(PAR73, SI)).toMatchObject({ ok: false, needsConfirm: true });
+  });
+
+  it("the old card kept: day two is scored on par 71 and played off 13, not 11", async () => {
+    expect(await correct(PAR73, SI, "keep-history")).toMatchObject({ ok: true });
+    expect(await round("s2")).toEqual({ par: 71, off: 13 });
+  });
+
+  it("re-scored: day two is par 73 and played off 11", async () => {
+    expect(await correct(PAR73, SI, "rescore")).toMatchObject({ ok: true });
+    expect(await round("s2")).toEqual({ par: 73, off: 11 });
+  });
+});
+
+describe("a set of tees saved at par 72, and the card typed at Score entry (H13-4)", () => {
+  it.each([["after the tees", false], ["before them", true]])("the card typed %s: par 71, played off 13", async (_, cardFirst) => {
+    addCourse(fake, "home", cardFirst ? card(PAR71) : {});
+    expect(await saveTee("home", { name: "White", gender: "any", courseRating: 70.1, slopeRating: 125, par: 72 })).toMatchObject({ ok: true });
+    expect(await saveCustomCourse("zz home", "", PAR71, [], SI)).toMatchObject({ ok: true });
+    addPlayer(fake, "P", { handicap: 12.4 });
+    expect(await round("s")).toEqual({ par: 71, off: 13 });
+  });
+});
+
+describe("a stroke index corrected under matches scored from cards, and re-scored (H13-2)", () => {
+  const FOURTH = halvedBut({ 4: "B" });
+  const CORRECTED = halvedBut({ 1: "A", 4: "B" });
+  // Index 1 moves from the 4th to the 1st, and the 1st's 7 to the 4th.
+  const NEW = SI.map((v, i) => (i === 0 ? SI[3] : i === 3 ? SI[0] : v));
+  const addMatch = (id: string, other: Record<string, unknown> = {}) => {
+    const eventId = (other.eventId as string) ?? "e";
+    fake.add("Match", { id, eventId, stageId: "s", groupId: "", round: 1, playerAId: "P", playerBId: "Q", holes: FOURTH, scoreStatus: "confirmed", ...other });
+    fake.add("MatchScorecard", { eventId, matchId: id, slot: "A", strokes: JSON.stringify(strokes({ 4: 6 })) });
+    fake.add("MatchScorecard", { eventId, matchId: id, slot: "B", strokes: JSON.stringify(strokes()) });
+  };
+  const match = (id: string) => {
+    const { holes, scoreStatus } = fake.db.Match.find((m) => m.id === id)!;
+    return { holes, scoreStatus };
+  };
+  const prizes = () => fake.db.Prize.map((p) => p.winnerId);
+
+  beforeEach(() => {
+    Object.assign(fake.db.Event[0], { format: "match" });
+    Object.assign(fake.db.Stage[0], { type: "Round Robin", format: "Match Play", scoreInput: "cards" });
+    addCourse(fake, "home", { ...card(PAR71), sourceUrl: directorySourceUrl("gca:1") });
+    addPlayer(fake, "P", { handicap: 1.2 });
+    addPlayer(fake, "Q", { handicap: 0 });
+    addMatch("m");
+    fake.add("Prize", { eventId: "e", position: 1, category: "Winner", winnerId: "Q" });
+    fake.add("Prize", { eventId: "e", position: 2, category: "Nearest the pin", winnerId: "Q" });
+  });
+
+  it("corrected by hand: the 1st is won with the stroke, the match is to sign again, and the winner's prize is asked about again", async () => {
+    expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q"]);
+    expect((fake.db.AuditLog ?? []).filter((l) => l.action === "prize.confirm-again")).toHaveLength(1);
+  });
+
+  it("corrected from the directory: the same", async () => {
+    directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
+    expect(await applySourceCard("home", "rescore")).toMatchObject({ ok: true });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q"]);
+  });
+
+  it("the old card kept: the result, its signature and the prize stand", async () => {
+    expect(await correct(PAR71, NEW, "keep-history")).toMatchObject({ ok: true });
+    expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual(["Q", "Q"]);
+  });
+
+  it("a match played on another course, and one the committee scored otherwise than its cards, are left as they were", async () => {
+    addCourse(fake, "away", card(PAR71));
+    addMatch("elsewhere", { round: 2, courseId: "away" });
+    const tapped = halvedBut({ 2: "A" });
+    addMatch("tapped", { round: 3, holes: tapped });
+    expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true });
+    expect(match("m").holes).toBe(CORRECTED);
+    expect(match("elsewhere")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(match("tapped")).toEqual({ holes: tapped, scoreStatus: "confirmed" });
+  });
+
+  it("a match of another of the club's tournaments, played there, is worked again too", async () => {
+    fake.add("Event", { ...fake.db.Event[0], id: "e2", shareToken: "zz2" });
+    addRound(fake, "t", { eventId: "e2", position: 0, type: "Round Robin", format: "Match Play", scoreInput: "cards" });
+    addPlayer(fake, "P2", { eventId: "e2", handicap: 1.2 });
+    addPlayer(fake, "Q2", { eventId: "e2", handicap: 0 });
+    addMatch("m2", { eventId: "e2", stageId: "t", playerAId: "P2", playerBId: "Q2" });
+    expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true });
+    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+  });
+});
+
+describe("a set of tees added while a match's venue is named (H13-8)", () => {
+  it("comes after the course's own sets, so the next round is still priced off Gold: 13, not 18", async () => {
+    addCourse(fake, "home", card(PAR71));
+    addTee(fake, "gold", "home", { name: "Gold", courseRating: 70.1, slopeRating: 125, position: 0 });
+    addPlayer(fake, "P", { handicap: 12.4 });
+    addPlayer(fake, "Q", { handicap: 0 });
+    Object.assign(fake.db.Stage[0], { type: "Round Robin", format: "Match Play" });
+    addRound(fake, "s2", { position: 1 });
+    fake.add("Match", { id: "m", eventId: "e", stageId: "s", groupId: "", round: 1, playerAId: "P", playerBId: "Q" });
+    expect(await round("s2")).toEqual({ par: 71, off: 13 });
+    expect(await nameMatchVenue("m", { courseId: "home", tee: { name: "Back", courseRating: 73.5, slopeRating: 139 } })).toMatchObject({ ok: true });
+    expect(fake.db.Tee.map((t) => [t.name, t.position])).toEqual([["Gold", 0], ["Back", 1]]);
+    expect(await round("s2")).toEqual({ par: 71, off: 13 });
+  });
+});

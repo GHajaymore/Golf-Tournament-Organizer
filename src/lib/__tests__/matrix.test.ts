@@ -2534,6 +2534,38 @@ describe("the default tee, with no tournament tee chosen, on every field size (W
   }
 });
 
+describe("a round is priced on the course and the card it is played on, on every field size (H13-1, H13-3, H13-4)", () => {
+  // One card of par 71 and the same one corrected to par 73: the 8th and the 17th, fours, become fives.
+  const PAR71 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 4];
+  const PAR73 = PAR71.map((p, i) => (i === 7 || i === 16 ? 5 : p));
+  const INDEX = JSON.stringify(PAR71.map((_, i) => i + 1));
+  const at = (id: string, pars: number[] | null) => ({
+    id, name: `zz ${id}`, yards: "", pars: pars ? JSON.stringify(pars) : "", strokeIndex: pars ? INDEX : "",
+    tees: [{ id: `${id}-white`, name: "White", gender: "any", courseRating: 70.1, slopeRating: 125, par: 0, position: 0, pars: "", yards: "", strokeIndex: "" }],
+  });
+  const own = { customPars: JSON.stringify(PAR71), customStrokeIndex: INDEX };
+  const none = { customPars: "", customStrokeIndex: "" };
+  // Rule 6.1a in 1/1130ths of a stroke, index and rating in tenths: (h x 125 + (701 - par x 10) x 113) / 1130.
+  const rule = (h: number, par: number) => (h * 125 + (701 - par * 10) * 113) / 1130;
+  const VENUES = [
+    { what: "away, where no set of tees is on file: the index stands", course: at("home", PAR73), stage: "away", event: { courseId: "home", ...none }, want: (h: number) => h / 10 },
+    { what: "the old card kept by the tournament, par 71, the club's now 73", course: at("home", PAR73), stage: null, event: { courseId: null, ...own }, want: (h: number) => rule(h, 71) },
+    { what: "a card typed for the tournament, par 71, the club's course with none", course: at("home", null), stage: null, event: { courseId: "home", ...own }, want: (h: number) => rule(h, 71) },
+    { what: "control: the club's own card, par 73, read before the tournament's", course: at("home", PAR73), stage: null, event: { courseId: "home", ...own }, want: (h: number) => rule(h, 73) },
+  ];
+  for (const n of FIELD_SIZES) {
+    it.each(VENUES)(`${n}-player field: $what`, ({ course, stage, event, want }) => {
+      const tenths = Array.from({ length: n }, (_, i) => (i * 17 + 4) % 360);
+      const players = tenths.map((h, i) => ({ id: `p${i}`, handicap: h / 10, teeId: null, gender: null }));
+      const m = roundCourseHandicaps({
+        tees: teeViewsOf(course), players, field: players, flightTeeOf: new Map(),
+        stage: { courseId: stage }, event: { defaultTeeId: null, teePolicy: "own", ...event },
+      });
+      tenths.forEach((h, i) => expect(m.exact(`p${i}`)!, `p${i} off ${h / 10}`).toBeCloseTo(want(h), 9));
+    });
+  }
+});
+
 /**
  * EVERY TOURNAMENT SETTING, AGAINST EVERY OTHER ONE.
  *
