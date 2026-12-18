@@ -184,6 +184,11 @@ is now the one write of a course's pars and index on a course already held, from
 - Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one: its
   match results, signatures and prizes stay as they were (`refuseScoreWriteIfCompleted`, as for every writer of a score),
   and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
+- A tournament in a lapsed club's ARCHIVE is left the same way and named with them (`archiveRefusalFor`), finished or not,
+  because the archive is read-only. Its matches stay on record, so a save of that course after the club renews works them.
+- The card is written only over the one the save read, and "Keep those results" copies the old card onto a tournament only
+  while the course still holds it. A second correction saved in between is refused in words, and the screen is refreshed, so
+  opening the course again shows the other person's card.
 - The work can stop part way, so what is to be worked is put on record before the card is written
   (`services/card-correction.ts`, one line a round in the tournament's log under `card-correction-owed`, left out of recent
   changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;

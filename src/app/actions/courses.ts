@@ -73,7 +73,7 @@ import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
  * rotating or venue-less event says where play actually happened.
  */
 
-/** With `CardCorrected`: what a corrected card left unfinished, and the completed tournaments it did not touch, by name. */
+/** With `CardCorrected`: what a corrected card left unfinished, and the completed or archived tournaments it did not touch, by name. */
 export interface CourseResult extends CardCorrected {
   ok: boolean;
   error?: string;
@@ -170,6 +170,9 @@ async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId:
 
 /** Why a press on the club's courses was refused, said where the press was. */
 const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's courses.";
+
+/** A card corrected by somebody else between this save's reading of it and its writing. */
+const CARD_CHANGED = "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card.";
 
 /**
  * WHO MAY KEEP THE CLUB'S COURSES (R2a, Security Lead S3).
@@ -356,6 +359,9 @@ async function settlePlayedCards(
   }
 
   if (mode === "keep-history") {
+    // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
+    const still = await prisma.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
+    if (still === 0) return { ok: false, error: CARD_CHANGED };
     /**
      * The OLD card onto the played events, and the link cut with it —
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
@@ -395,6 +401,7 @@ async function settlePlayedCards(
  * its own card; written over it, this one would look for results that are no longer there and leave them on the other's card.
  *
  * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
+ * Nor is one in a lapsed club's ARCHIVE (`archiveRefusalFor`), which is read-only whether or not it was finished.
  */
 async function writeScoringCard(
   /** The course as this save read it. */
@@ -411,7 +418,7 @@ async function writeScoringCard(
   if (count === 0) {
     // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
     for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
-    return { ok: false, error: "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card." };
+    return { ok: false, error: CARD_CHANGED };
   }
 
   const leftAsTheyWere = new Set(completed);
@@ -429,6 +436,11 @@ async function writeScoringCard(
       if (await refuseScoreWriteIfCompleted(eventId, "correct a card", prisma)) {
         leftAsTheyWere.add(round.tournament);
         await takeOffRecord(round);
+        continue;
+      }
+      // In a lapsed club's archive: read-only. It stays on record, and a save after the club renews finishes it.
+      if (await archiveRefusalFor(eventId)) {
+        leftAsTheyWere.add(round.tournament);
         continue;
       }
       let moved = round.resumed;
@@ -602,11 +614,12 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
 
     if (scoringChanged) {
       const refusal = await settlePlayedCards(existing, organizationId, mode, data);
-      if (refusal) return refusal;
+      if (refusal) { await refresh(); return refusal; }
     }
 
     const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);
-    if (!worked.ok) return worked;
+    // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
+    if (!worked.ok) { await refresh(); return worked; }
     await refresh();
     return { ...worked, courseId: input.id };
   }
@@ -1661,7 +1674,7 @@ export async function applySourceCard(
   const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
   if (scoringChanged) {
     const refusal = await settlePlayedCards(course, organizationId, playedChoice(played));
-    if (refusal) return refusal;
+    if (refusal) { await refresh(); return refusal; }
   }
 
   const session = await getSession();
@@ -1673,7 +1686,7 @@ export async function applySourceCard(
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
   const worked = await writeScoringCard(course, organizationId, data, scoringChanged);
-  if (!worked.ok) return worked;
+  if (!worked.ok) { await refresh(); return worked; }
   await refresh();
   return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
 }

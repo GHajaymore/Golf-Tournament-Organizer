@@ -17,12 +17,14 @@ const fake = await vi.hoisted(async () => (await import("./a-cup-in-memory")).cu
 const directory = vi.hoisted(() => ({ course: null as unknown }));
 /** A match that cannot be worked just now. */
 const broken = vi.hoisted(() => ({ match: "" }));
-/** What somebody else does once the list of matches is made and before the card is written. */
-const meanwhile = vi.hoisted(() => ({ happens: () => {} }));
+/** What somebody else does once the list of matches is made and before the card is written; `asking`, once the played rounds are found and before anything is kept. */
+const meanwhile = vi.hoisted(() => ({ happens: () => {}, asking: () => {} }));
+/** How often the screens were told to read again. */
+const screens = vi.hoisted(() => ({ refreshed: 0 }));
 const session = { userId: "u", name: "zz Sec", email: "sec@example.invalid", role: "admin", viewRole: "admin", eventId: "e", organizationId: "o" };
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
-vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => void (screens.refreshed += 1), revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 vi.mock("@/lib/auth", async (o) => ({ ...(await o<object>()), getSession: async () => session }));
 vi.mock("@/lib/services/shown-event", async (o) => ({ ...(await o<object>()), sessionOnScreen: async () => session, sessionOrRefusal: async () => ({ session }) }));
@@ -33,6 +35,15 @@ vi.mock("@/lib/services/org-access", async (o) => ({
   organizationAccess: async () => ({ canEdit: true, organizationId: "o" }),
 }));
 vi.mock("@/lib/services/course-directory", async (o) => ({ ...(await o<object>()), fetchLiveDirectoryCourse: async () => directory.course }));
+vi.mock("@/lib/services/course-played", async (o) => {
+  const real = await o<typeof import("@/lib/services/course-played")>();
+  const playedOnCourse: typeof real.playedOnCourse = async (courseId, organizationId) => {
+    const found = await real.playedOnCourse(courseId, organizationId);
+    meanwhile.asking();
+    return found;
+  };
+  return { ...real, playedOnCourse };
+});
 vi.mock("@/lib/services/match-from-cards", async (o) => {
   const real = await o<typeof import("@/lib/services/match-from-cards")>();
   const workAgainOnTheNewCard: typeof real.workAgainOnTheNewCard = async (was) => {
@@ -68,6 +79,8 @@ const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" 
 beforeEach(() => {
   broken.match = "";
   meanwhile.happens = () => {};
+  meanwhile.asking = () => {};
+  screens.refreshed = 0;
   fake.hooks.failing = "";
   setUpMedal(fake, { courseId: "home" });
 });
@@ -234,6 +247,31 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
+  /** The two ways to overwrite a card, each with the same corrected index. */
+  const doors: [string, (played: "keep-history" | "rescore") => ReturnType<typeof applySourceCard>][] = [
+    ["by hand", (played) => correct(PAR71, NEW, played)],
+    ["from the directory", (played) => {
+      directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
+      return applySourceCard("home", played);
+    }],
+  ];
+
+  it.each(doors)("refused over somebody else's card, corrected %s: the screen reads the course again, so it shows theirs", async (_, save) => {
+    meanwhile.happens = () => Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify([...SI].reverse()) });
+    expect(await save("rescore")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(screens.refreshed).toBe(1);
+  });
+
+  it.each(doors)("the old card kept, corrected %s, and somebody else's card lands first: no tournament is given the old one, and the screen reads again", async (_, save) => {
+    const theirs = JSON.stringify([...SI].reverse());
+    meanwhile.asking = () => Object.assign(fake.db.Course[0], { strokeIndex: theirs });
+    expect(await save("keep-history")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    // Its matches are worked on the card it points at. The old card on it would part the board from them.
+    expect(fake.db.Event[0]).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });
+    expect(fake.db.Course[0].strokeIndex).toBe(theirs);
+    expect(screens.refreshed).toBe(1);
+  });
+
   it("the round was deleted before an unfinished save was finished: its record goes, and no prize is taken back", async () => {
     fake.hooks.failing = "course.updateMany";
     await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow("course.updateMany failed");
@@ -269,12 +307,27 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
+  it("a tournament in a lapsed club's archive stands as it was and is named, and the same save after the club renews works it", async () => {
+    secondTournament({ archivedAt: new Date("2026-12-01T10:00:00Z") });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz autumn"] });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual([null, "Q", "Q2"]);
+    expect(owed().map((l) => l.eventId)).toEqual(["e2"]);
+
+    Object.assign(fake.db.Event.find((e) => e.id === "e2")!, { archivedAt: null });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q", null]);
+    expect(owed()).toEqual([]);
+  });
+
   it("the Courses screen says both in words, and neither when there is nothing to say", () => {
     expect(notFinishedWords({ notFinished: ["zz medal, zz s: zz P v zz Q"] }, "Save course")).toBe(
       "The card is saved, but this could not be worked again just now: zz medal, zz s: zz P v zz Q. Press Save course again to finish it.",
     );
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toMatch(/^zz autumn is completed, so its match results stay as they were\. .*reopen it/);
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toMatch(/^These tournaments are completed.*: zz autumn; zz spring\. /);
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toMatch(/^zz autumn is completed or archived, so its match results stay as they were\. .*reopen it \(an archived one once the club has renewed\)/);
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toMatch(/^These tournaments are completed or archived.*: zz autumn; zz spring\. /);
     expect([notFinishedWords({}, "Save course"), leftAsTheyWereWords({})]).toEqual(["", ""]);
   });
 });

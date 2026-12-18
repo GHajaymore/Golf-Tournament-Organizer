@@ -251,7 +251,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `writeScoringCard` in `app/actions/courses.ts`, behind the editor and the
   directory's corrections. It works the matches decided on the old card again
   (`scoredFromCardsOn`, `workAgainOnTheNewCard` in `match-from-cards.ts`),
-  leaves completed tournaments as they were, and keeps what it has not finished
+  leaves completed and archived tournaments as they were, and keeps what it has not finished
   on record (`services/card-correction.ts`) for the next save of that course.
 - **A side's playing handicap** (step 4, 2026-11-04): `sideHandicapFromPartners`
   in `services/teams.ts` — Appendix C of the partners who play
