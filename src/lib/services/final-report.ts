@@ -96,6 +96,9 @@ export interface FinalReport {
   club: { name: string; logoUrl: string };
 }
 
+/** A phrase as a sentence opens with it: "the singles" → "The singles". */
+const opening = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The organizer's story as paragraphs: a blank line between each. */
 export function recapParagraphs(recap: string): string[] {
   return recap
@@ -121,6 +124,9 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
     matches: s.matches.map((m) => ({
       a: m.a,
       b: m.b,
+      aIds: m.aIds,
+      bIds: m.bIds,
+      finishedAt: m.finishedAt,
       points: m.state.points,
       final: m.state.status === "final",
       label: m.state.label,
@@ -211,13 +217,17 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
       const p = cupProgress(sessions, board.target);
       const c = p.clinch;
       const titles = shown.map((s, i) => (s.name === `Session ${board.sessions.indexOf(s) + 1}` ? s.kind : s.name) || `Session ${i + 1}`);
+      const team = c ? teams[c.by === "A" ? 0 : 1] : "";
       return {
         sessions: p.after.map((s, i) => ({ title: titles[i] ?? s.name, a: s.a, b: s.b })),
-        clinch: c
-          ? `${listWords(c.by === "A" ? c.match.a : c.match.b)} clinched it for ${teams[c.by === "A" ? 0 : 1]} in ${sessionInSentence(c.session)}${
-              c.match.label && c.match.label !== "A/S" ? `, ${marginWords(c.match.label)}` : ""
-            }.`
-          : "",
+        // The order the matches finished in was not kept: the team and the session, and no player by guess (H10-2).
+        clinch: !c
+          ? ""
+          : !c.match
+            ? `${opening(sessionInSentence(c.session))} clinched it for ${team}.`
+            : `${listWords(c.by === "A" ? c.match.a : c.match.b)} clinched it for ${team} in ${sessionInSentence(c.session)}${
+                c.match.label && c.match.label !== "A/S" ? `, ${marginWords(c.match.label)}` : ""
+              }.`,
       };
     })(),
     foot: await reportFoot(),

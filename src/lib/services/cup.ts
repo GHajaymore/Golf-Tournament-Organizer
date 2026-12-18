@@ -74,6 +74,8 @@ export interface CupBoardMatch {
   /** Which team conceded, or null. */
   conceded: CupSide | null;
   state: CupMatchState;
+  /** When the result was kept, in milliseconds (`Match.scoredAt`): the order the matches finished in. Null when it was not. */
+  finishedAt?: number | null;
   /**
    * Each ball's gross and net, side A's and side B's, for a match kept on
    * stroke cards (`matchKeptBy`) once a card has a hole on it; null otherwise.
@@ -323,7 +325,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
-      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true },
+      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, scoredAt: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true },
     })
   ).map(onBoard);
   // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
@@ -421,6 +423,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       bSideId: flipped ? m.teamAId || m.playerAId : m.teamBId || m.playerBId,
       conceded,
       state: settled ? settledMatchState(state) : state,
+      finishedAt: m.scoredAt ? new Date(m.scoredAt).getTime() : null,
       cards: (() => {
         const c = cardsByMatch.get(m.id);
         return c ? { a: flipped ? c.B : c.A, b: flipped ? c.A : c.B, holes: c.holes } : null;
