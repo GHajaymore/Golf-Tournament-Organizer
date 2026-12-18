@@ -1,0 +1,140 @@
+[
+  {
+    "what": "(c) a finished optional stop reads a plain Done again, so the stops do not add up to the figures",
+    "file": "src/lib/domain/lifecycle-words.ts",
+    "from": "return optional && state !== \"optional\" && state !== \"not-used\" ?",
+    "to": "return optional && state === \"held\" ?",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(c) the desktop rail looks the word up without asking whether the stop is optional",
+    "file": "src/lib/nav-shell.ts",
+    "from": "word: stopWord(state, s.optional)",
+    "to": "word: stopWord(state, false)",
+    "unit": [
+      "src/lib/__tests__/nav-shell.test.ts"
+    ]
+  },
+  {
+    "what": "(c) the stepper looks the state up for itself, a second copy of the word",
+    "file": "src/components/LifecycleStepper.tsx",
+    "from": "<span className=\"ls-row-word\">{stopWord(s.state, s.optional)}</span>",
+    "to": "<span className=\"ls-row-word\">{STATE_WORD[s.state]}</span>",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(a) the card beside the track says nothing about the launch job",
+    "file": "src/lib/domain/next-press.ts",
+    "from": "return { kind: \"move\", act: \"publish\", action: machine, text: job.enabled ? job.text : \"\" };",
+    "to": "return { kind: \"move\", act: \"publish\", action: machine, text: \"\" };",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(b) with entries open the card on Home holds no press of its own",
+    "file": "src/lib/domain/next-press.ts",
+    "from": "if (!launchHere && door.kind",
+    "to": "if (launchHere && door.kind",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(b) waiting for the closing day has no way in to the entries",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "action: ACT_WORDS.seeEntries, door: go(s.href)",
+    "to": "action: null, door: none",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts",
+      "src/lib/domain/__tests__/event-next.test.ts"
+    ]
+  },
+  {
+    "what": "(b) See entries follows the reader into every room's strip as a job",
+    "file": "src/lib/domain/now-press.ts",
+    "from": "drawn: job.key !== \"waiting\" && nowPressDrawn",
+    "to": "drawn: nowPressDrawn",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(h)(i) a week or a session nobody made a sheet for is asked to publish one",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "(st.family !== \"league\" && st.family !== \"teamCup\") || sheet?.saved !== false",
+    "to": "sheet?.saved !== null",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(h)(i) a saved sheet players cannot see is not owed in a league or a cup",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "|| sheet?.saved !== false;",
+    "to": "|| false;",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(f) a round of matches is asked to be closed with a match still on",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "b.unit === \"matches\" && b.total > 0 && b.certified >= b.total",
+    "to": "b.unit === \"matches\" && b.total > 0",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(f) the line under a round being played names the close before its cards are in",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "\"Part played\"}. It can be closed once ${lastToComeIn",
+    "to": "\"Part played\"}. Close ${r.label || \"the round\"} when ${lastToComeIn",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts",
+      "src/lib/domain/__tests__/event-next.test.ts"
+    ]
+  },
+  {
+    "what": "(g) a week's tee times are not named as a round's are",
+    "file": "src/lib/domain/launch-words.ts",
+    "from": "/^(Round|Week|Session) \\d+$/",
+    "to": "/^Round \\d+$/",
+    "unit": [
+      "src/lib/__tests__/the-state-says-one-thing.test.ts"
+    ]
+  },
+  {
+    "what": "(g)(j) the facts name every round Round N, so a league is asked to close Round 1",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "label: roundOrWeekLabel(stages, s.id, leagueOf(event)),",
+    "to": "label: roundOrWeekLabel(stages, s.id, false),",
+    "audit": [
+      "src/lib/__tests__/the-setup-flow-reads-the-facts.audit.test.ts"
+    ],
+    "nth": 1
+  },
+  {
+    "what": "Q5 the closing day overwrites the one the organizer has",
+    "file": "src/lib/domain/create-answers.ts",
+    "from": "if (event.startOn || event.regDeadline || event.registrationOpen || event.launched) return \"\";",
+    "to": "if (event.startOn || event.registrationOpen || event.launched) return \"\";",
+    "unit": [
+      "src/lib/__tests__/create-draft.test.ts"
+    ]
+  },
+  {
+    "what": "Q5 the Save says it kept a closing day and keeps none",
+    "file": "src/lib/services/event-days.ts",
+    "from": "data: { regDeadline: closes } })",
+    "to": "data: {} })",
+    "audit": [
+      "src/lib/__tests__/save-event-keeps-the-calendar-dates.audit.test.ts"
+    ]
+  }
+]
