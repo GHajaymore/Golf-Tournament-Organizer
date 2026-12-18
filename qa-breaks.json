@@ -1,0 +1,9 @@
+[
+  {
+    "what": "a completed event's own card with blank lengths is refused as a change",
+    "file": "src/app/actions/tournament.ts",
+    "from": "before.customYards !== stored.yards ||",
+    "to": "before.customYards !== JSON.stringify(yards) ||",
+    "audit": ["src/lib/__tests__/custom-course-card-after-play.audit.test.ts"]
+  }
+]
