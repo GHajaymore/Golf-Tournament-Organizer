@@ -18,7 +18,7 @@ import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
 import { assertOwnMatch } from "@/lib/services/match-membership";
-import { moveMatchTo, type PlayedAt } from "@/lib/services/match-from-cards";
+import { moveMatchTo, scoredFromCardsOn, workAgainOnTheNewCard, type PlayedAt } from "@/lib/services/match-from-cards";
 import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { myPlayerIdsFor } from "@/lib/services/me";
@@ -27,6 +27,7 @@ import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/conf
 import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
+import type { Prisma } from "@prisma/client";
 import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
@@ -374,6 +375,41 @@ async function settlePlayedCards(
   return null;
 }
 
+/**
+ * THE ONE WRITE OF A CARD THAT SCORES ROUNDS (H13-2, 18 Dec 2026): both ways to overwrite a card come through here, once
+ * `settlePlayedCards` has its answer.
+ *
+ * A medal is added up as it is read, so the new card re-scored it. A match is stored hole by hole, so "Re-score" left it as
+ * the old stroke index gave it: the stroke had moved and the winner of the hole had not. Each match whose result came from
+ * its cards is worked again, as when the course it was played on is corrected (`putMatchAt`): prizes given on the old result
+ * are taken back and a closed round's draw is asked again. Results kept on the old card no longer point here.
+ */
+async function writeScoringCard(courseId: string, organizationId: string, data: Prisma.CourseUncheckedUpdateInput): Promise<void> {
+  const matches = await scoredFromCardsOn(courseId, organizationId);
+  const rounds = new Map(matches.map((m) => [m.stageId, { eventId: m.eventId, stood: null as string | null, moved: false }]));
+  for (const [stageId, round] of rounds) round.stood = await resultsUnderAwards(round.eventId, stageId);
+
+  await prisma.course.update({ where: { id: courseId }, data });
+
+  for (const m of matches) {
+    if (!(await workAgainOnTheNewCard(m))) continue;
+    rounds.get(m.stageId)!.moved = true;
+    await logAudit(m.eventId, "score", "The course card was corrected; result worked again from the cards", { matchId: m.matchId });
+  }
+  for (const [stageId, { eventId, stood, moved }] of rounds) {
+    if (!moved) continue;
+    boardChanged(eventId);
+    await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
+    await drawAgainIfClosed(eventId, stageId);
+  }
+}
+
+/** The place after a course's last set of tees. The first set is what a player with no tees chosen is given, so a set added never ties with it. */
+async function nextTeePosition(courseId: string): Promise<number> {
+  const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
+  return (max._max.position ?? -1) + 1;
+}
+
 export interface ClubCourseInput {
   id?: string;
   /**
@@ -512,7 +548,8 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
       if (refusal) return refusal;
     }
 
-    await prisma.course.update({ where: { id: input.id }, data });
+    if (scoringChanged) await writeScoringCard(existing.id, organizationId, data);
+    else await prisma.course.update({ where: { id: existing.id }, data });
     await refresh();
     return { ok: true, courseId: input.id };
   }
@@ -912,10 +949,7 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
   if (teeId) {
     await prisma.tee.update({ where: { id: teeId }, data });
   } else {
-    const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
-    await prisma.tee.create({
-      data: { ...data, courseId, position: (max._max.position ?? -1) + 1 },
-    });
+    await prisma.tee.create({ data: { ...data, courseId, position: await nextTeePosition(courseId) } });
   }
   await refresh();
   return { ok: true };
@@ -1574,16 +1608,15 @@ export async function applySourceCard(
   }
 
   const session = await getSession();
-  await prisma.course.update({
-    where: { id: courseId },
-    data: {
-      pars: JSON.stringify(fresh.card.pars),
-      strokeIndex,
-      yards: JSON.stringify(fresh.card.yards),
-      // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
-      ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
-    },
-  });
+  const data = {
+    pars: JSON.stringify(fresh.card.pars),
+    strokeIndex,
+    yards: JSON.stringify(fresh.card.yards),
+    // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
+    ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
+  };
+  if (scoringChanged) await writeScoringCard(course.id, organizationId, data);
+  else await prisma.course.update({ where: { id: course.id }, data });
   await refresh();
   return { ok: true, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
 }
@@ -1812,6 +1845,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
             courseRating: input.tee.courseRating,
             slopeRating: input.tee.slopeRating,
             par,
+            position: await nextTeePosition(courseId),
           },
           select: { id: true },
         })

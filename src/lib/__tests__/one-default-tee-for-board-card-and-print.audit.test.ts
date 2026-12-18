@@ -151,7 +151,7 @@ describe("one default tee for the board, the card's name and the printed strokes
       field,
       flightTeeOf: await flightTeeByPlayer(eventId),
       stage: { courseId: tees[0].courseId },
-      event: { defaultTeeId: null, courseId: tees[0].courseId, teePolicy: "own" },
+      event: { defaultTeeId: null, courseId: tees[0].courseId, customPars: "", customStrokeIndex: "", teePolicy: "own" },
     });
     expect(roundPlayingHandicap(m.exact(playerId)!, 95, NO_PAR_STROKES)).toBe(playingAt95(OPEN));
   });

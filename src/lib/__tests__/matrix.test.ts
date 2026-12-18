@@ -2316,7 +2316,7 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
       par: s.typed,
       position: i,
       pars: "",
-      course: { pars: JSON.stringify(card) },
+      course: { pars: JSON.stringify(card), strokeIndex: "" },
     }));
     const players = sets.flatMap((s) =>
       INDEXES10.map((i10) => ({ id: `${s.id}-${i10}`, handicap: i10 / 10, teeId: s.id, flightTeeId: null, set: s, i10 })),
@@ -2374,8 +2374,8 @@ describe("a Course Handicap is worked from the par of the card being scored, at 
       const LADIES_72 = [...CARD_71.slice(0, 4), 6, ...CARD_71.slice(5)];
       expect(LADIES_72.reduce((a, b) => a + b, 0)).toBe(72);
       const tees: TeeWithCard[] = [
-        { id: "white", courseId: "zz-course", name: "zz-White", courseRating: 69.4, slopeRating: 124, par: 71, position: 0, pars: "", course: { pars: JSON.stringify(CARD_71) } },
-        { id: "red", courseId: "zz-course", name: "zz-Red", courseRating: 73.1, slopeRating: 130, par: 72, position: 1, pars: JSON.stringify(LADIES_72), course: { pars: JSON.stringify(CARD_71) } },
+        { id: "white", courseId: "zz-course", name: "zz-White", courseRating: 69.4, slopeRating: 124, par: 71, position: 0, pars: "", course: { pars: JSON.stringify(CARD_71), strokeIndex: "" } },
+        { id: "red", courseId: "zz-course", name: "zz-Red", courseRating: 73.1, slopeRating: 130, par: 72, position: 1, pars: JSON.stringify(LADIES_72), course: { pars: JSON.stringify(CARD_71), strokeIndex: "" } },
       ];
       const players = [42, 125, 183].flatMap((i10) => [
         { id: `w-${i10}`, handicap: i10 / 10, teeId: "white", flightTeeId: null, i10, slope: 124, cr10: 694, par: 71 },
@@ -2522,7 +2522,7 @@ describe("the default tee, with no tournament tee chosen, on every field size (W
         field: players,
         flightTeeOf: new Map(),
         stage: { courseId: "c" },
-        event: { defaultTeeId: null, courseId: "c", teePolicy: "own" },
+        event: { defaultTeeId: null, courseId: "c", customPars: "", customStrokeIndex: "", teePolicy: "own" },
       });
       const open = SETS[2];
       for (const p of players) {
@@ -7194,7 +7194,7 @@ describe("cell: a side match on its own tees is priced off the match's set, not 
       flightTeeOf: new Map(),
       match,
       stage: { courseId: "home", teeId: null },
-      event: { defaultTeeId: null, courseId: "home", teePolicy: "own" },
+      event: { defaultTeeId: null, courseId: "home", customPars: "", customStrokeIndex: "", teePolicy: "own" },
       holes: 18,
     });
     return sideHandicapFromPartners(
@@ -7286,7 +7286,7 @@ describe("cell: a side sharing one ball, off tees of a higher par", () => {
     const players = side.map(([handicap, teeId], k) => ({ id: `p${k}`, handicap, teeId, gender: null }));
     const hcp = roundCourseHandicaps({
       tees, players, field: [...players, { id: "zz-other", handicap: 9.6, teeId: "home", gender: null }], flightTeeOf: new Map(), match: null,
-      stage: { courseId: "zz", teeId: null }, event: { defaultTeeId: "home", courseId: "zz", teePolicy: "own" }, holes: round.holes ?? 18,
+      stage: { courseId: "zz", teeId: null }, event: { defaultTeeId: "home", courseId: "zz", customPars: "", customStrokeIndex: "", teePolicy: "own" }, holes: round.holes ?? 18,
     });
     return sideHandicapFromPartners(
       side.map(([, , gone], k) => ({ exact: hcp.exact(`p${k}`)!, withdrawn: gone ?? false, parStrokes: hcp.parStrokes(`p${k}`) })),
@@ -8073,7 +8073,7 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
         field: players,
         flightTeeOf: new Map(),
         stage: { courseId: "c" },
-        event: { defaultTeeId: "white", courseId: "c", teePolicy: "own" },
+        event: { defaultTeeId: "white", courseId: "c", customPars: "", customStrokeIndex: "", teePolicy: "own" },
       });
       const wrong: string[] = [];
       for (const p of players) {

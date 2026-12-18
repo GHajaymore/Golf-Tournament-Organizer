@@ -40,21 +40,21 @@ describe("a casual round's home moves with it", () => {
   it("so a course with no tees is played off the index, as it is when the match is set up there", () => {
     // 7.6 and 12.4 off 72.3 / 136, par 72: 1033.6/113 + 0.3 = 9.447 and 1686.4/113 + 0.3 = 15.224, so 9 and 15, six strokes.
     // With no tees there is no conversion: 7.6 is 8 and 12.4 is 12, so four.
-    const white = { id: "w", courseId: "old", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0, gender: "any", pars: "", course: { pars: JSON.stringify(Array(18).fill(4)) } };
+    const white = { id: "w", courseId: "old", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0, gender: "any", pars: "", course: { pars: JSON.stringify(Array(18).fill(4)), strokeIndex: "" } };
     const p = (id: string, handicap: number) => ({ id, handicap, handicapType: "18", teeId: null, gender: "" });
     const players = [p("a", 7.6), p("b", 12.4)];
     const strokes = (home: string, at: string, venues: string[]) => {
       const h = roundCourseHandicaps({
         tees: [white].filter((t) => venues.includes(t.courseId)), players, field: players, flightTeeOf: new Map(),
-        stage: { holes: 18, teeId: null, courseId: at }, event: { defaultTeeId: null, courseId: home, teePolicy: "own" },
+        stage: { holes: 18, teeId: null, courseId: at }, event: { defaultTeeId: null, courseId: home, customPars: "", customStrokeIndex: "", teePolicy: "own" },
       });
       return h.get("b")! - h.get("a")!;
     };
     expect(strokes("old", "old", ["old"])).toBe(6);
     const moved = casualHomeAfter(true, 1, "old", "new", [null])!;
     expect(strokes(moved.courseId, "new", moved.keep)).toBe(4);
-    // CONTROL: the old course left on the event is what kept the six.
-    expect(strokes("old", "new", ["old", "new"])).toBe(6);
+    // The old course left on the event kept the six until H13-1: its set is not one of the course played, so it is four here too.
+    expect(strokes("old", "new", ["old", "new"])).toBe(4);
   });
 });
 

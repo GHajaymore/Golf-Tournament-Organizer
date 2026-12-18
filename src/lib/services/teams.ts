@@ -1,5 +1,5 @@
 import "server-only";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, EVENT_CARD, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
@@ -192,7 +192,7 @@ async function pricedSides(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true, status: true, completedAt: true },
+      select: { defaultTeeId: true, teePolicy: true, ...EVENT_CARD, status: true, completedAt: true },
     }),
   ]);
   // A tournament completed before a shared ball was given these keeps the figures it published.
