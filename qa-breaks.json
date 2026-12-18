@@ -1,0 +1,169 @@
+[
+  {
+    "what": "1 the old rule back: only the season whose key is the current one opens",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "needed: g.items.filter(ask.needsMember),",
+    "to": "needed: [] as typeof g.items,",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "2 the old rule back, read on the drawn screen",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "needed: g.items.filter(ask.needsMember),",
+    "to": "needed: [] as typeof g.items,",
+    "unit": [
+      "src/lib/__tests__/season-open-cards.test.tsx"
+    ]
+  },
+  {
+    "what": "3 a card he can enter is not one that needs him",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.entered || e.waiting || e.band === \"live\";",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "4 the same, walked by a member at 320px",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.entered || e.waiting || e.band === \"live\";",
+    "spec": "e2e/next-season-is-entered-from-the-list.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "5 a card he is in is not one that needs him",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.canEnter || e.waiting || e.band === \"live\";",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "6 the same, walked: the event he entered folds away",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.canEnter || e.waiting || e.band === \"live\";",
+    "spec": "e2e/next-season-is-entered-from-the-list.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "7 a card he is waiting for is not one that needs him",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.canEnter || e.entered || e.band === \"live\";",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "8 a card being played today is not one that needs him",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "return e.canEnter || e.entered || e.waiting || e.band === \"live\";",
+    "to": "return e.canEnter || e.entered || e.waiting;",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "9 one whose play is over still counts while its entries are open",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "if (e.when === \"finished\") return false;",
+    "to": "if (e.when === \"finished\") return e.canEnter;",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "10 one he just withdrew from folds away",
+    "file": "src/lib/domain/club-event-card.ts",
+    "from": "if (withdrewNow) return true;",
+    "to": "if (withdrewNow) return false;",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "11 the order rule dropped: newest first whatever it holds",
+    "file": "src/lib/domain/club-season.ts",
+    "from": ".sort((a, b) => place(a) - place(b))",
+    "to": ".sort((a) => place(a) - place(a))",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "12 this season no longer leads the seasons that need him",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "g.thisSeason ? 0 : 1);",
+    "to": "g.thisSeason ? 1 : 1);",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "13 nothing opens when no season is this one (rule 5 dropped)",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "const fallback = opens ? undefined : seen[0];",
+    "to": "const fallback = opens ? undefined : seen.find(() => false);",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "14 a search or Opening soon leaves the lines (rule 6 dropped)",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "const everything = ask.drawAll || seen.length === 1;",
+    "to": "const everything = seen.length === 1;",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "15 a single season is split by a line",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "const everything = ask.drawAll || seen.length === 1;",
+    "to": "const everything = ask.drawAll;",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "16 the rest of a season is lost, with no line",
+    "file": "src/lib/domain/club-season.ts",
+    "from": "rest: whole ? [] : g.items.filter((i) => !g.needed.includes(i)),",
+    "to": "rest: [] as typeof g.items,",
+    "unit": [
+      "src/lib/domain/__tests__/season-sections.test.ts"
+    ]
+  },
+  {
+    "what": "17 the line for undated ones reads as a season",
+    "file": "src/components/ClubEventsList.tsx",
+    "from": "\"with no dates yet\"",
+    "to": "\"in No dates yet\"",
+    "unit": [
+      "src/lib/__tests__/season-open-cards.test.tsx"
+    ]
+  },
+  {
+    "what": "18 the screen: Opening soon no longer draws every match",
+    "file": "src/components/ClubEventsList.tsx",
+    "from": "drawAll: query.trim() !== \"\" || status === \"soon\",",
+    "to": "drawAll: query.trim() !== \"\",",
+    "spec": "e2e/next-season-is-entered-from-the-list.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "19 the screen: a search no longer draws every match",
+    "file": "src/components/ClubEventsList.tsx",
+    "from": "drawAll: query.trim() !== \"\" || status === \"soon\",",
+    "to": "drawAll: status === \"soon\",",
+    "spec": "e2e/next-season-is-entered-from-the-list.spec.ts",
+    "project": "small-phone"
+  }
+]
