@@ -6,6 +6,7 @@ import { SECURE_COOKIES } from "@/lib/secure-cookies";
 import { sendEmailCodeEmail } from "@/lib/email";
 import { giveBackClientAttempt } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
+import { hasAccess, nameOnFileFor } from "@/lib/services/access";
 import {
   EMAIL_CODE_DAILY_TRIES,
   EMAIL_CODE_MAX_TRIES,
@@ -214,23 +215,50 @@ export async function checkEmailCode(email: string, typed: unknown): Promise<Che
   if (spent.count === 0 || !isEmailCodePurpose(row.purpose)) return { ok: false, error: refusal.expired };
   // Proved by the inbox's owner: the send it cost this connection is given back.
   await giveBackClientAttempt("code-send-client", await clientAddress());
-  return { ok: true, userId: user.id, purpose: row.purpose, pending: readPending(row.pending) };
+  /**
+   * A SIGN-UP BY SOMEBODY A CLUB ALREADY KNOWS IS A CLAIM (14 Dec 2026): on a
+   * roster, entered in a tournament, or on the staff. They chose a password, and
+   * they were also handed an empty club of their own, as its owner. Asked HERE,
+   * once the code is right, so it is asked of somebody who can read the inbox,
+   * nothing on the screen tells a stranger whose address it is, and a club that
+   * adds them between the form and the code is counted. The password and name
+   * typed still take effect (`proveAddress`); only the club is not made. They can
+   * start one from Events, "Run your own event": a first tournament makes it.
+   *
+   * A DISCOUNT CODE IS FOR A CLUB OF THEIR OWN, so with one it stays a sign-up,
+   * whoever knows them: the club is made and the code is kept on it.
+   */
+  const pending = readPending(row.pending);
+  const purpose = row.purpose === "signup" && !pending.discountCode && (await hasAccess(email)) ? "claim" : row.purpose;
+  return { ok: true, userId: user.id, purpose, pending };
 }
 
 /**
  * The address is proved: mark it, and let what was waiting on the code take
  * effect. Every other code still out for this user — from any browser — stops
  * working, since there is nothing left for one to prove.
+ *
+ * A CLAIM WITH NO NAME TAKES ONE HERE (14 Dec 2026). The claim step asks for a
+ * password and nothing else, so a member known only to the club's roster would
+ * have signed in as nobody. The name typed at sign-up if there was one, else the
+ * one the club has (`nameOnFileFor`); never over a name already there, and never
+ * before the code, when the address may be a stranger's typing.
  */
 export async function proveAddress(checked: { userId: string; purpose: EmailCodePurpose; pending: PendingProof }): Promise<void> {
   const now = new Date();
   const { pending } = checked;
+  let claimedName = "";
+  if (checked.purpose === "claim") {
+    const person = await prisma.user.findUnique({ where: { id: checked.userId }, select: { email: true, name: true } });
+    if (person && !person.name.trim()) claimedName = pending.name || (await nameOnFileFor(person.email));
+  }
   await prisma.user.update({
     where: { id: checked.userId },
     data: {
       emailVerifiedAt: now,
       ...(pending.passwordHash ? { password: pending.passwordHash } : {}),
       ...(checked.purpose === "signup" && pending.name ? { name: pending.name } : {}),
+      ...(claimedName ? { name: claimedName } : {}),
     },
   });
   await prisma.emailCode.updateMany({ where: { userId: checked.userId, usedAt: null }, data: { usedAt: now } });

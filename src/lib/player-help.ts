@@ -506,6 +506,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Today, Board and My card all follow it.",
       "Playing now means it is being played today.",
       "Play complete means the golf is over.",
+      "On your club's list? Its tournaments open for you too.",
     ],
   },
   {
@@ -558,6 +559,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Pick the game, the players and the course.",
       "Type a handicap as 12.4, or +2.4 for a plus. An empty box is not scratch: type 0.",
       "It needs no tournament and no {organizer}.",
+      "Running a whole event? Tap [[Run your own event]] on Events.",
     ],
   },
   {

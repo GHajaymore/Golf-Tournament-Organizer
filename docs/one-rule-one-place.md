@@ -160,6 +160,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `my-entries-are-asked-one-way.test.ts` refuses another;
   `an-empty-address-is-nobody.audit.test.ts` proves it on real rows against the
   old query, which finds both address-less players.
+- **Whose roster somebody is on** (18 Dec 2026): `clubsOnRosterOf(email)` in `services/access.ts`, the clubs
+  with an ACTIVE member at that address, read through `byAddress`. The list of tournaments, the check behind
+  every press (`effectiveAccess`) and `hasAccess` (sign-in, claim, sign-up) all ask it, so a tournament listed
+  is a tournament that opens. `the-roster-is-asked-one-way.test.ts` refuses a second lookup by address alone and
+  names the two older copies it allows; the rows are in `a-rostered-member-sees-their-club.audit.test.ts` and
+  `a-rostered-member-signs-in.audit.test.ts`.
 - **A round's cut settings, and the cut a round is played for** (step 2):
   `cutRuleOf` is the one reading of `cutScope` / `cutMode` / `cutCount` /
   `cutPercent` (four copies became one; `a-cut-rule-is-read-once.test.ts`), and

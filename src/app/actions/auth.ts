@@ -599,7 +599,8 @@ export async function signUp(
   }
   // An invited address: the same call below, but its code is a CLAIM's (it sets
   // the password and nothing else; no club is made for somebody already in one).
-  const purpose = existing && (await hasAccess(cleanEmail)) ? "claim" : "signup";
+  // With a discount code they are starting a club of their own: a sign-up.
+  const purpose = existing && !discountCode && (await hasAccess(cleanEmail)) ? "claim" : "signup";
 
   /**
    * THE ADDRESS IS PROVED BEFORE ANYTHING IS ITS (2026-10-21). The account row
