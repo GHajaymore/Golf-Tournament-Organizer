@@ -119,7 +119,10 @@ tournament money code entirely.
      retries for a payment fail" → **Cancel the subscription** (the alternative,
      "Mark the subscription as unpaid", also lapses the club here). Ajay's to set.
 5. **Add a checkout entry point** — an "Upgrade" button on the plan panel that
-   starts the provider's checkout for the chosen tier and billing period.
+   starts the provider's checkout for the chosen tier and billing period. A club
+   has ONE payment page open at a time: a new press closes the older page, and a
+   club Stripe already holds a subscription for is sent to Manage billing even
+   before the webhook has written its row (`whyNotThisPage`, `services/billing.ts`).
 
 That is the whole of it. The pricing, the tiers, the limits, the enforcement and
 the owner-side visibility are done; the provider is the missing wire.

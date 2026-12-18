@@ -72,6 +72,12 @@ export function checkoutLineItem(
   };
 }
 
+/**
+ * Said to a club that already pays, whichever way it was found out: from the club's own row, or
+ * from Stripe in the minute before that row is written. Its plan is changed, never bought twice.
+ */
+export const ALREADY_SUBSCRIBED = "This club already has a subscription — use Manage billing to change it.";
+
 /** What a Stripe subscription status means here. */
 export type ClubBillingStatus = "active" | "trialing" | "past_due" | "unpaid" | "canceled";
 

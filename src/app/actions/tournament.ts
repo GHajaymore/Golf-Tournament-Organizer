@@ -1610,13 +1610,16 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // column, whichever body's words head it, is read into the same field.
     const ghin = p.handicapId;
     const homeClub = cell(table, cols, "homeClub").trim();
+    // The Tee column likewise (E2, 2026-12-12): what was asked for, never `teeId`, the set
+    // somebody plays, which is the organizer's alone.
+    const preferredTee = cell(table, cols, "preferredTee").trim();
     // Importing a field also builds the roster: a club that uploads its
     // spring CSV has its member list from then on, without a second import.
     // The file's Gender column fills the roster row's gap; the row's own word
     // is what the entry carries (`memberGender`).
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, homeClub, preferredTee, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
     );
     await prisma.player.create({
@@ -1634,6 +1637,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
         phone,
         ghin,
         homeClub,
+        preferredTee,
         gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
       },
     });

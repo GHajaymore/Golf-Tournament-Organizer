@@ -1,9 +1,11 @@
 import Stripe from "stripe";
 import { prisma } from "@/lib/db";
 import {
+  ALREADY_SUBSCRIBED,
   PAYING_STATUSES,
   PLAN_EVENTS,
   checkoutLineItem,
+  clubStatusFor,
   subscriptionIdOf,
   subscriptionWrite,
   type BillingInterval,
@@ -43,6 +45,9 @@ export function billingEnabled(): boolean {
 /** Said when Stripe can't be reached or refuses — nothing was charged either way. */
 const STRIPE_DOWN = "Couldn't reach the payment page just now. Nothing was charged — try again in a moment.";
 
+/** Said to the press that lost to a newer payment page: its own page is already closed. */
+const ANOTHER_PAGE = "Another payment page for this club was opened at the same moment. Pay on that one, or press again here for a new one. Nothing was charged.";
+
 /** Said to anybody who asks to pay for the demo club's plan. */
 export const DEMO_NOT_BILLED = "The demo club is on no plan and is never billed.";
 
@@ -60,13 +65,63 @@ async function customerFor(stripe: Stripe, organizationId: string, email: string
     email: email ?? undefined,
     metadata: { organizationId },
   });
-  // Recorded straight away, so a second click cannot create a second customer.
-  await prisma.subscription.upsert({
-    where: { organizationId },
-    create: { organizationId, providerCustomerId: customer.id },
-    update: { providerCustomerId: customer.id },
+  // Recorded straight away, and THE FIRST ONE WRITTEN STAYS: of two first presses at once each
+  // made a customer, and the later write used to replace the earlier, so the two payment pages
+  // belonged to different customers and neither could be found from the other.
+  await prisma.subscription.createMany({ data: { organizationId }, skipDuplicates: true });
+  await prisma.subscription.updateMany({
+    where: { organizationId, providerCustomerId: null },
+    data: { providerCustomerId: customer.id },
   });
-  return customer.id;
+  const kept = await prisma.subscription.findUnique({ where: { organizationId }, select: { providerCustomerId: true } });
+  return kept?.providerCustomerId ?? customer.id;
+}
+
+/**
+ * ONE PAYMENT PAGE FOR ONE CLUB, AND NONE FOR A CLUB THAT ALREADY PAYS (P3, 2026-12-12).
+ *
+ * The action asks the club's own row, which is written by the webhook AFTER a payment. Two tabs, or
+ * two admins, both passed it and held two live pages, and paying both is two subscriptions. So
+ * Stripe is asked, once the new page exists:
+ *
+ *   - the NEWEST open page stays and every other is closed. Newest is one order for everybody
+ *     (created, then id), so two presses in the same second close the same page and keep the same
+ *     one. Every checkout page this customer has is a plan payment.
+ *   - then whether a subscription already stands. In this order: a page paid while it was being
+ *     closed is complete, and its subscription is there to be found.
+ *
+ * Returns why the new page must not be handed out, or null when it is the only one.
+ */
+async function whyNotThisPage(
+  stripe: Stripe,
+  customer: string,
+  page: { id: string; created: number },
+): Promise<string | null> {
+  const openPages = async () => (await stripe.checkout.sessions.list({ customer, status: "open", limit: 100 })).data;
+  const open = await openPages();
+  const newest = open.reduce<{ id: string; created: number }>(
+    (a, b) => (b.created > a.created || (b.created === a.created && b.id > a.id) ? b : a),
+    page,
+  );
+  const closed = await Promise.allSettled(
+    open.filter((p) => p.id !== newest.id).map((p) => stripe.checkout.sessions.expire(p.id)),
+  );
+
+  const subs = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
+  const stands = subs.data.some((s) => {
+    const status = clubStatusFor(s.status);
+    return status !== "canceled" && status !== "pending";
+  });
+  if (stands) {
+    // Whoever's page the last one is, nobody should pay on it now.
+    await Promise.allSettled([stripe.checkout.sessions.expire(newest.id)]);
+    return ALREADY_SUBSCRIBED;
+  }
+  if (newest.id !== page.id) return ANOTHER_PAGE;
+  // A page that would not close may only have been closed by the other press: ask again, and hand
+  // nothing out while another one could still be paid.
+  if (closed.some((c) => c.status === "rejected") && (await openPages()).some((p) => p.id !== page.id)) return STRIPE_DOWN;
+  return null;
 }
 
 /**
@@ -155,7 +210,9 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
       success_url: `${req.origin}/organization?billing=success#plan`,
       cancel_url: `${req.origin}/organization?billing=cancelled#plan`,
     });
-    return session.url ? { url: session.url } : { error: STRIPE_DOWN };
+    if (!session.url) return { error: STRIPE_DOWN };
+    const refused = await whyNotThisPage(stripe, customer, session);
+    return refused ? { error: refused } : { url: session.url };
   } catch (err) {
     console.error("stripe checkout failed", err);
     return { error: STRIPE_DOWN };
