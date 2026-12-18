@@ -225,6 +225,8 @@ export const AREAS = {
       "e2e/disqualified-and-reinstated.spec.ts",
       "e2e/organizer-requires-a-phone.spec.ts",
       "e2e/enter-from-the-club-list.spec.ts",
+      // A card a member can enter is never behind a season line (the Golf Product Lead, 18 Dec 2026).
+      "e2e/next-season-is-entered-from-the-list.spec.ts",
       "e2e/organizer-entry.spec.ts",
       "e2e/public-links-and-removals.spec.ts",
       "e2e/members.spec.ts",

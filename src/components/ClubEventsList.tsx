@@ -5,14 +5,8 @@ import { Icon } from "@/components/Icon";
 import { EnterButton } from "@/components/EnterButton";
 import { WithdrawButton } from "@/components/WithdrawButton";
 import type { ClubEventRow } from "@/lib/services/club-events";
-import { byBand, type EventBand } from "@/lib/domain/club-event-card";
-import {
-  bySeason,
-  currentSeason,
-  seasonWindow,
-  type SeasonGroup,
-  type SeasonWindow,
-} from "@/lib/domain/club-season";
+import { byBand, needsMember, type EventBand } from "@/lib/domain/club-event-card";
+import { seasonSections, seasonWindow, type SeasonSection, type SeasonWindow } from "@/lib/domain/club-season";
 import { eventWords } from "@/lib/domain/event-words";
 import { useGolfRegister } from "@/components/GolfTermsProvider";
 
@@ -200,8 +194,14 @@ export function ClubEventsList({
         </div>
       ) : (
         <SeasonSections
-          groups={bySeason(shown, season)}
-          currentKey={currentSeason(today, season)?.key ?? null}
+          sections={seasonSections(shown, {
+            season,
+            today,
+            needsMember: (e) => needsMember(e, Boolean(withdrew[e.eventId])),
+            // Both ask for cards a season's line would hide: a name typed, and entries that open later.
+            drawAll: query.trim() !== "" || status === "soon",
+          })}
+          filterKey={`${query.trim()}|${status}|${course}`}
           render={(e) => (
             <article
               key={e.eventId}
@@ -380,26 +380,29 @@ export function ClubEventsList({
  * THE CLUB'S TOURNAMENTS, A SEASON AT A TIME.
  *
  * A club that has run for three years hands a member everything it has ever
- * run, newest first — and the thing they came for, the season they are in, is
- * somewhere down the list. So this season is open and the ones before it are
- * a line each until asked for.
+ * run, and the few he came for are somewhere down the list. So this season is
+ * open, and another season is one closed line, EXCEPT what he can enter, is in,
+ * or is being played today: those cards are drawn under their season's heading
+ * whatever season it is, with one line after them for the rest ("17 more in
+ * 2027"). Which cards, and in what order, is `seasonSections`; this only draws
+ * its answer.
  *
  * ONE SEASON RENDERS FLAT, with no heading at all: a club in its first year
  * would otherwise get a header that divides nothing, which is a label for the
  * app's benefit rather than the member's.
  *
- * Undated tournaments are their own group and say so. They are last because
- * "we have not said when" is the least useful answer to "what is on", and
- * named because silently dropping them would hide a tournament a member could
- * enter.
+ * Undated tournaments are their own group and say so. They come after the dated
+ * ones because "we have not said when" is the least useful answer to "what is
+ * on", and one a member can enter is drawn like any other.
  */
 function SeasonSections({
-  groups,
-  currentKey,
+  sections,
+  filterKey,
   render,
 }: {
-  groups: SeasonGroup<ClubEventRow>[];
-  currentKey: number | null;
+  sections: SeasonSection<ClubEventRow>[];
+  /** A line the member opened stays open until this changes. The cards beside it are not remade. */
+  filterKey: string;
   render: (e: ClubEventRow) => React.ReactNode;
 }) {
   const list = (items: ClubEventRow[]) => (
@@ -410,50 +413,58 @@ function SeasonSections({
     </div>
   );
 
-  if (groups.length <= 1) return list(groups[0]?.items ?? []);
+  if (sections.length <= 1) return list(sections[0]?.drawn ?? []);
 
   return (
     <>
-      {groups.map((g) => {
+      {sections.map((g) => {
         const label = g.season ? g.season.label : "No dates yet";
-        const open = g.season ? g.season.key === currentKey : false;
-        const count = `${g.items.length} tournament${g.items.length === 1 ? "" : "s"}`;
-        return open ? (
-          <section key={label} style={{ marginTop: 16 }}>
-            <h2
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                letterSpacing: "0.09em",
-                textTransform: "uppercase",
-                color: "var(--color-text-muted)",
-                margin: 0,
-              }}
-            >
-              {label} · this season
-            </h2>
-            {list(g.items)}
+        const headed = g.drawn.length > 0;
+        return (
+          <section key={label} style={{ marginTop: headed ? 16 : 12, minWidth: 0 }}>
+            {headed && (
+              <h2
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  letterSpacing: "0.09em",
+                  textTransform: "uppercase",
+                  color: "var(--color-text-muted)",
+                  margin: 0,
+                }}
+              >
+                {g.thisSeason ? `${label} · this season` : label}
+              </h2>
+            )}
+            {headed && list(g.drawn)}
+            {g.rest.length > 0 && (
+              <details key={filterKey} style={{ marginTop: headed ? 12 : 0 }}>
+                <summary
+                  style={{
+                    cursor: "pointer",
+                    minHeight: 44,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  {headed ? (
+                    `${g.rest.length} more ${g.season ? `in ${label}` : "with no dates yet"}`
+                  ) : (
+                    <>
+                      {label}
+                      <span className="text-muted" style={{ fontWeight: 400 }}>
+                        · {`${g.rest.length} tournament${g.rest.length === 1 ? "" : "s"}`}
+                      </span>
+                    </>
+                  )}
+                </summary>
+                {list(g.rest)}
+              </details>
+            )}
           </section>
-        ) : (
-          <details key={label} style={{ marginTop: 12 }}>
-            <summary
-              style={{
-                cursor: "pointer",
-                minHeight: 44,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 13.5,
-                fontWeight: 600,
-              }}
-            >
-              {label}
-              <span className="text-muted" style={{ fontWeight: 400 }}>
-                · {count}
-              </span>
-            </summary>
-            {list(g.items)}
-          </details>
         );
       })}
     </>
