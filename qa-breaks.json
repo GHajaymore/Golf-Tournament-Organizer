@@ -1,0 +1,48 @@
+[
+  {
+    "what": "H13-14: one venue and no course named goes back to the first tee row, rated or not (unit and matrix)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "    if (only) return only.id;",
+    "to": "    if (only && courseId) return only.id;",
+    "unit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "H13-14: the same fault against real rows: the board and the round's handicap list give 21 for 20.6",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "    if (only) return only.id;",
+    "to": "    if (only && courseId) return only.id;",
+    "audit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-14: two venues and none named is guessed to be the first one",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!courseId && tees.every((t) => t.courseId === tees[0]?.courseId)) {",
+    "to": "  if (!courseId) {",
+    "unit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.test.ts"
+    ]
+  },
+  {
+    "what": "H19-1: the player's Help says again that an empty box is not scratch",
+    "file": "src/lib/player-help.ts",
+    "from": "Leave a box empty and that player plays off scratch (0).",
+    "to": "An empty box is not scratch: type 0.",
+    "unit": [
+      "src/lib/__tests__/casual-round-setup-says-what-it-assumes.test.ts"
+    ]
+  },
+  {
+    "what": "H19-1: an empty handicap box starts the round on something other than 0",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "  if (read.kind === \"blank\" || read.kind === \"unreadable\") return 0;",
+    "to": "  if (read.kind === \"blank\" || read.kind === \"unreadable\") return 18;",
+    "unit": [
+      "src/lib/__tests__/casual-round-setup-says-what-it-assumes.test.ts"
+    ]
+  }
+]
