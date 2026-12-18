@@ -1,0 +1,11 @@
+[
+  {
+    "what": "C1: a tournament with a coming day is filed under No dates yet on the member's club list",
+    "file": "src/components/ClubEventsList.tsx",
+    "from": "          groups={bySeason(shown, season)}",
+    "to": "          groups={bySeason(shown.map((e) => (e.startOn > today ? { ...e, startOn: \"\" } : e)), season)}",
+    "spec": "e2e/enter-from-the-club-list.spec.ts",
+    "grep": "a member in a published group is no longer offered",
+    "project": "desktop"
+  }
+]
