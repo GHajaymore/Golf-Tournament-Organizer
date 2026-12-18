@@ -404,6 +404,8 @@ export const FULL_ONLY = [
   "e2e/a-lapsed-club-is-read-only.spec.ts",
   "e2e/a-new-device-is-confirmed.spec.ts",
   "e2e/a-refusal-stays-put.spec.ts",
+  // A member the club imported sets a first password (or signs up) and opens the club's tournament.
+  "e2e/a-roster-member-opens-their-club.spec.ts",
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
   "e2e/account.spec.ts",

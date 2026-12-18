@@ -18,6 +18,9 @@ import { hasAccess } from "@/lib/services/access";
  *   forgot  -> silently sent nothing
  *   sign up -> silently attached a password to their existing row
  *
+ * A member the organizer imported (14 Dec 2026) is a third kind: a roster row
+ * and neither of the others. Signing up gave them an empty club of their own.
+ *
  * Real rows, because the entire bug is which table gets counted — a stubbed
  * client would have agreed with the broken version.
  *
@@ -31,6 +34,8 @@ const staffEmail = "zz-hasaccess.staff@example.invalid";
 const playerEmail = "zz-hasaccess.player@example.invalid";
 const bothEmail = "zz-hasaccess.both@example.invalid";
 const strangerEmail = "zz-hasaccess.stranger@example.invalid";
+const rosterEmail = "zz-hasaccess.roster@example.invalid";
+const lapsedEmail = "zz-hasaccess.lapsed@example.invalid";
 
 let orgId = "";
 let eventId = "";
@@ -40,7 +45,7 @@ async function scrub() {
     where: { name: { startsWith: TAG } },
     select: { id: true },
   });
-  // Event, Account and OrganizationMember all cascade from the organization;
+  // Event, Account, Member and OrganizationMember all cascade from the organization;
   // User does not, so it is named explicitly.
   await prisma.organization.deleteMany({ where: { id: { in: orgs.map((o) => o.id) } } });
   await prisma.user.deleteMany({
@@ -88,6 +93,17 @@ beforeAll(async () => {
   await prisma.account.create({
     data: { eventId, email: bothEmail, name: "Zz Both", role: "player" },
   });
+
+  // The roster alone: no User, no Account, no OrganizationMember. One active,
+  // typed in capitals as a CSV has it; one lapsed; and one with no email, the
+  // row an empty address must never match.
+  await prisma.member.createMany({
+    data: [
+      { organizationId: orgId, name: "Zz Roster", email: rosterEmail.toUpperCase(), status: "active" },
+      { organizationId: orgId, name: "Zz Lapsed", email: lapsedEmail, status: "inactive" },
+      { organizationId: orgId, name: "Zz No Email", status: "active" },
+    ],
+  });
 });
 
 afterAll(async () => {
@@ -112,6 +128,14 @@ describe("hasAccess", () => {
 
   it("recognises someone who is both", async () => {
     expect(await hasAccess(bothEmail)).toBe(true);
+  });
+
+  it("recognises an active member known only to the club's roster, whatever the case", async () => {
+    expect(await hasAccess(rosterEmail)).toBe(true);
+  });
+
+  it("does not recognise a lapsed member", async () => {
+    expect(await hasAccess(lapsedEmail)).toBe(false);
   });
 
   it("does not recognise an address that belongs to nobody", async () => {

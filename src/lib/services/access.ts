@@ -5,6 +5,7 @@ import { prisma } from "../db";
 import type { Role } from "../roles";
 import { byAddress } from "../domain/my-entry";
 import type { SeatsHeld } from "../domain/staff-leaving";
+import { isMatch } from "../tournament-shape";
 
 /**
  * Two-level access resolution.
@@ -63,13 +64,48 @@ function orgRoleGrantsAdmin(role: string): boolean {
 export const userByEmail = cache(async (email: string) => prisma.user.findUnique({ where: { email }, select: { id: true, name: true } }));
 
 /**
+ * THE CLUBS WHOSE ROSTER THIS ADDRESS IS ON, as an active member (14 Dec 2026).
+ *
+ * The one place a roster row turns into belonging. `accessibleEvents` (what is
+ * listed), `effectiveAccess` (what opens) and `hasAccess` (who may claim a
+ * seat) all ask this, because they did not: the list read the roster and the
+ * other two did not, so a rostered member saw their club's tournaments, pressed
+ * one and was refused, and was told at the claim step there was nothing to claim.
+ *
+ * An inactive row (a lapsed member) counts for nothing, and an empty address is
+ * nobody: the column defaults to "", so matching it would be every member a
+ * club keeps without an email. `the-roster-is-asked-one-way.test.ts` refuses a
+ * second copy.
+ */
+export async function clubsOnRosterOf(email: string): Promise<string[]> {
+  const rows = await prisma.member.findMany({
+    where: { ...byAddress(email), status: "active" },
+    select: { organizationId: true },
+  });
+  return [...new Set(rows.map((m) => m.organizationId))];
+}
+
+/**
+ * The name a club already has for this address: the seat's, else the active
+ * roster row's, else "". For the first sign-in of somebody who was never asked
+ * for a name (`proveAddress`), and only once the address is proved.
+ */
+export async function nameOnFileFor(email: string): Promise<string> {
+  const [seat, member] = await Promise.all([
+    prisma.account.findFirst({ where: { ...byAddress(email), name: { not: "" } }, orderBy: { id: "asc" }, select: { name: true } }),
+    prisma.member.findFirst({ where: { ...byAddress(email), status: "active", name: { not: "" } }, orderBy: { id: "asc" }, select: { name: true } }),
+  ]);
+  return seat?.name ?? member?.name ?? "";
+}
+
+/**
  * The effective role for a person in one tournament, or null if they have no
  * access at all.
  */
 export async function effectiveAccess(email: string, eventId: string): Promise<EffectiveAccess | null> {
   const [account, event, user] = await Promise.all([
     prisma.account.findUnique({ where: { eventId_email: { eventId, email } } }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } }),
+    prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true, shape: true } }),
     userByEmail(email),
   ]);
 
@@ -101,6 +137,21 @@ export async function effectiveAccess(email: string, eventId: string): Promise<E
        * `a-member-can-watch-not-play.audit.test.ts` drives both.
        */
       fromOrg = { role: "player", source: "organization", accountId: "", name: user.name || email };
+    }
+  }
+
+  /**
+   * AND THE CLUB'S ROSTER, WHICH MUST AGREE WITH `accessibleEvents` AS WELL.
+   *
+   * The same fault as the one above, made again: the roster was added to the
+   * list (10 Oct 2026) and not here, so a member the organizer imported saw the
+   * club's tournaments and was refused by every one. `player`, only where
+   * nothing else answered, and never a casual round: that is a few friends'
+   * game, and being on a list kept by the person who set it up is no way in.
+   */
+  if (!fromEvent && !fromOrg && event && !isMatch(event.shape)) {
+    if ((await clubsOnRosterOf(email)).includes(event.organizationId)) {
+      return { role: "player", source: "organization", accountId: "", name: user?.name || email };
     }
   }
 
@@ -458,14 +509,13 @@ export async function accessibleEvents(email: string): Promise<AccessibleEvent[]
    * sign-up link, which takes anyone's name and email already; card writes are
    * gated on the player's OWN entry (`assertOwnCard`), not on this. An INACTIVE
    * roster row (a lapsed member) grants nothing.
+   *
+   * A casual round is left out, here and in `effectiveAccess`, which MUST AGREE.
    */
-  const rostered = await prisma.member.findMany({
-    where: { email: { equals: email, mode: "insensitive" }, status: "active", NOT: { email: "" } },
-    select: { organizationId: true },
-  });
-  if (rostered.length) {
+  const rosteredAt = await clubsOnRosterOf(email);
+  if (rosteredAt.length) {
     const clubEvents = await prisma.event.findMany({
-      where: { organizationId: { in: [...new Set(rostered.map((m) => m.organizationId))] } },
+      where: { organizationId: { in: rosteredAt }, shape: { not: "match" } },
       select: { id: true },
     });
     for (const e of clubEvents) {
@@ -482,6 +532,9 @@ export async function accessibleEvents(email: string): Promise<AccessibleEvent[]
  * ONE QUESTION, ONE ANSWER. Sign-in, claiming an account and signing up all
  * need to know it, and each worked it out for itself — so they disagreed, and
  * the disagreement had teeth.
+ *
+ * AND THE CLUB'S ROSTER IS A THIRD WAY (14 Dec 2026): a member the organizer
+ * imported has neither of the two rows below, and was told the same lies.
  *
  * There are two ways to belong, exactly as there are two ways to be reachable
  * by email (see `organizationsFor`, and the same fault fixed there). `Account`
@@ -513,9 +566,10 @@ export async function accessibleEvents(email: string): Promise<AccessibleEvent[]
 export async function hasAccess(email: string): Promise<boolean> {
   const clean = email.trim().toLowerCase();
   if (!clean) return false;
-  const [events, orgs] = await Promise.all([
+  const [events, orgs, rosters] = await Promise.all([
     prisma.account.count({ where: { email: clean } }),
     prisma.organizationMember.count({ where: { user: { email: clean } } }),
+    clubsOnRosterOf(clean),
   ]);
-  return events > 0 || orgs > 0;
+  return events > 0 || orgs > 0 || rosters.length > 0;
 }

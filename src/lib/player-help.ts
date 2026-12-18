@@ -506,6 +506,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Today, Board and My card all follow it.",
       "Playing now means it is being played today.",
       "Play complete means the golf is over.",
+      "On your club's list? Its tournaments open for you too.",
     ],
   },
   {
