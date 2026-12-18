@@ -436,9 +436,11 @@ export function NewMatchForm({
   /**
    * Why this row's handicap is refused, said UNDER THE BOX it was typed in. The
    * line by the button says it too, and with eight players that is a screen away.
-   * The same rule `planMatch` refuses on, so this holds no opinion of its own.
+   * The same rule `planMatch` refuses on, with one thing held back: a lone "+" is
+   * the first key of "+2.4", so it is not called wrong here. It still shuts the
+   * button, and the line by the button still says why.
    */
-  const hcpRefusal = (p: Entrant) => (useHandicaps ? typedHandicapRefusal({ name: p.name, handicap: p.hcp }) : null);
+  const hcpRefusal = (p: Entrant) => (useHandicaps && p.hcp.trim() !== "+" ? typedHandicapRefusal({ name: p.name, handicap: p.hcp }) : null);
 
   const submit = () => {
     if (!planned.ok) return;

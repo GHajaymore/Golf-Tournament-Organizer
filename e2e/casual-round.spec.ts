@@ -1057,6 +1057,8 @@ test.describe("a casual round at the course", () => {
 
     for (const [typed, why] of [
       ["abc", "Enter the handicap as a number, like 12.4"],
+      ["-", "Enter the handicap as a number, like 12.4"],
+      // Last, so the line by the button in the next step can only have come from the "+".
       ["124", "A handicap index runs from +10 to 54."],
     ] as const) {
       await type(typed);
@@ -1070,6 +1072,19 @@ test.describe("a casual round at the course", () => {
       const apart = Math.max(r.y - (b.y + b.height), b.y - (r.y + r.height), 0);
       expect(apart, `the reason "${typed}" was refused is said ${Math.round(apart)}px from the box`).toBeLessThanOrEqual(60);
     }
+
+    // A lone "+" is the first key of "+2.4": no alert under the box while it is being typed, and still no round
+    // on it. The line by the button is waited for first: it is drawn with the alert, so by then one would be there.
+    await ann.fill("");
+    await ann.pressSequentially("+");
+    await expect(ann).toHaveValue("+");
+    await expect(
+      page.locator('p:not([role="alert"])').filter({ hasText: `${ANN}: Enter the handicap as a number` }),
+      'the line by the button does not say why a lone "+" cannot start',
+    ).toBeVisible();
+    await expect(refusal, 'a lone "+" was called wrong before the first digit').toHaveCount(0);
+    await expect(ann, 'a lone "+" was marked as a wrong box').not.toHaveAttribute("aria-invalid", "true");
+    await expect(start, 'a round can be started on a lone "+"').toBeDisabled();
 
     // Put right, the line goes and the round starts on what was typed.
     await type("+2.4");
