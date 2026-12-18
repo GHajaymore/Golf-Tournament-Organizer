@@ -1,0 +1,57 @@
+[
+  {
+    "what": "F-TEESHEET-3: the sheet is dealt without the round it is for",
+    "file": "src/components/FoursomeMaker.tsx",
+    "from": "seededRandom(dealSeed(stageId, deal))",
+    "to": "seededRandom(dealSeed(\"\", deal))",
+    "unit": [
+      "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+    ]
+  },
+  {
+    "what": "F-TEESHEET-3: the round changed on the open screen keeps the last round's deal",
+    "file": "src/components/FoursomeMaker.tsx",
+    "from": "size, stageId, deal, positionOf",
+    "to": "size, deal, positionOf",
+    "unit": [
+      "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+    ]
+  },
+  {
+    "what": "F-TEESHEET-3: the seed leaves the round out",
+    "file": "src/lib/domain/seeded-random.ts",
+    "from": "seedFrom(`${roundId}:${deal}`)",
+    "to": "seedFrom(`${roundId.slice(0, 0)}:${deal}`)",
+    "unit": [
+      "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "F-TEESHEET-3: Reshuffle deals the same draw again",
+    "file": "src/lib/domain/seeded-random.ts",
+    "from": "seedFrom(`${roundId}:${deal}`)",
+    "to": "seedFrom(`${roundId}:${deal * 0}`)",
+    "unit": [
+      "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+    ]
+  },
+  {
+    "what": "F-TEESHEET-3: the moved hash is not FNV-1a any more",
+    "file": "src/lib/domain/seeded-random.ts",
+    "from": "16777619",
+    "to": "16777621",
+    "unit": [
+      "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+    ]
+  },
+  {
+    "what": "F-TEESHEET-3: the old single seed is back, so Round 2 is dealt Round 1's groups",
+    "file": "src/components/FoursomeMaker.tsx",
+    "from": "seededRandom(dealSeed(stageId, deal))",
+    "to": "seededRandom(deal + dealSeed(stageId, deal) * 0)",
+    "spec": "e2e/organizer-teesheet.spec.ts",
+    "project": "desktop",
+    "grep": "each round is dealt its own foursomes"
+  }
+]
