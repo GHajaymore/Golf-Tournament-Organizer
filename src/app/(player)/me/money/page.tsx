@@ -1,7 +1,8 @@
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayerViewer } from "@/lib/page-helpers";
-import { moneyFor, roundMoneyFor, usesExpenses } from "@/lib/services/expenses";
+import { usesExpenses } from "@/lib/services/expenses";
+import { moneyViewerOf, whoPaysWhom } from "@/lib/services/who-pays-whom";
 import { MoneyClient } from "@/components/MoneyClient";
 import { RoundMoney } from "@/components/RoundMoney";
 import { MoreInfo } from "@/components/MoreInfo";
@@ -65,7 +66,14 @@ export default async function MoneyPage() {
   // player layout, the same one the organizer half has always used. Reading a
   // SYMBOL per page was how the two halves of one club drifted apart.
 
-  const rounds = await roundMoneyFor(session.eventId, session.email);
+  /**
+   * THE ONE FUNCTION (golf money Phase 1, PR 2), asked once, as the role this screen is showing (`moneyViewerOf`, so an
+   * organizer previewing as a player is handed a player's payload). `whoPaysWhom` hands this page only what this viewer
+   * may receive (R9): in a club's default mode or a kitty, a player's own figure and each round's standing cut to their
+   * own row, because `RoundMoney` and `MoneyClient` are client components and everything in their props is in the page.
+   */
+  const money = await whoPaysWhom({ eventId: session.eventId, viewer: moneyViewerOf(session, "screen") });
+  const rounds = money.rounds;
 
   /**
    * The split ledger, whenever the tournament is on split. The MODE decides,
@@ -79,7 +87,7 @@ export default async function MoneyPage() {
    * other, which is worse than not offering it. A club running one society
    * day a year is exactly who needs this.
    */
-  const ledger = mode === "split" ? await moneyFor(session.eventId, session.email, { name: session.name }) : null;
+  const ledger = mode === "split" ? money.ledger : null;
   if (!rounds.playerId && !ledger?.used) redirect("/me");
 
   /**
@@ -228,7 +236,7 @@ export default async function MoneyPage() {
           player's stake in it is still being played: that is their exposure,
           which CLAUDE.md says a player walking to the first tee wants and must
           keep. Without a ledger the pots ARE the screen, as before. */}
-      {(!ledger || liveStake) && <RoundMoney view={rounds} casual={casual} />}
+      {(!ledger || liveStake) && <RoundMoney view={rounds} casual={casual} ownOnly={!money.seesEveryone} />}
       {ledger ? (
         <MoneyClient
           view={ledger}
@@ -236,7 +244,7 @@ export default async function MoneyPage() {
           moreParts={[!liveStake && rounds.anyGame ? "Pots" : "", sideBet ? "Side game" : ""].filter(Boolean)}
           more={
             <>
-              {!liveStake && <RoundMoney view={rounds} casual={casual} />}
+              {!liveStake && <RoundMoney view={rounds} casual={casual} ownOnly={!money.seesEveryone} />}
               {sideBet}
               {recordsNote}
             </>

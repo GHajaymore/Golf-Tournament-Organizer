@@ -17,6 +17,8 @@ import { money as fmtMoney } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 import { moneyFor } from "@/lib/services/expenses";
 import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
+import { isStakeHolder, potMayPay, STAKE_HOLDER_ID, STAKE_HOLDER_NAME } from "@/lib/domain/held-stakes";
+import { mayMarkPaid } from "@/lib/domain/who-pays-whom";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
@@ -418,9 +420,9 @@ export async function addExpense(input: ExpenseInput): Promise<ExpenseResult> {
        * per account and nobody chooses another's.
        *
        * The screen shows a name rather than this: the service maps it back
-       * through the field. Rows written before this hold a name and still
-       * match on the name branch, which is the weaker check they were always
-       * relying on.
+       * through the field. Rows written before this hold a name, and since
+       * 8 Dec 2026 the server matches no name at all, so those are changed by
+       * staff only (a name is not an identity: see `updateExpense`).
        */
       createdBy: session.email || session.name,
       shares: { create: clean.shares },
@@ -456,7 +458,12 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
   // The shared rule, so the screen's Edit button and this check cannot
   // disagree — an offered button the server then refuses reads as a broken
   // app rather than as a rule.
-  if (!canChangeExpense(existing.createdBy, { name: session.name, email: session.email, isStaff })) {
+  //
+  // BY ROLE AND ACCOUNT, NEVER BY NAME (QA gate on #1580, 8 Dec). A line has no author id: `createdBy` holds the
+  // author's address (since Aug 2026), which is the account itself, and older rows hold a display name, which is
+  // whatever its owner typed — a player who took the author's name passed that match and could rewrite what somebody
+  // else is owed. So no name is passed: staff by their role, anybody else only on their own account's address.
+  if (!canChangeExpense(existing.createdBy, { email: session.email, isStaff })) {
     return { ok: false, error: "Only whoever entered this, or an organizer, can change it." };
   }
 
@@ -502,7 +509,8 @@ export async function removeExpense(expenseId: string): Promise<ExpenseResult> {
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
 
-  if (!canChangeExpense(existing.createdBy, { name: session.name, email: session.email, isStaff })) {
+  // By role and account, never by name: the same rule and the same reason as `updateExpense` above.
+  if (!canChangeExpense(existing.createdBy, { email: session.email, isStaff })) {
     return { ok: false, error: "Only whoever entered this, or an organizer, can remove it." };
   }
 
@@ -547,13 +555,29 @@ export async function recordSettlement(
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_EXPENSE_CENTS) {
     return { ok: false, error: "Enter what actually changed hands." };
   }
+  // A public endpoint: the ids are whatever the caller sent (Security L1), refused in words rather than a thrown query.
+  if (typeof fromPlayerId !== "string" || typeof toPlayerId !== "string") return { ok: false, error: "Enter what actually changed hands." };
   if (fromPlayerId === toPlayerId) return { ok: false, error: "That's the same player." };
 
-  const both = await prisma.player.findMany({
-    where: { eventId, id: { in: [fromPlayerId, toPlayerId] } },
+  /**
+   * The pot holding the stakes is a party too (money finding A1): once a pot settles, the list's line is the pot paying
+   * the winner, and that payment is recorded here like any other. Every other party must be a player in the field.
+   *
+   * BUT NEVER AS THE PAYEE (F-g, S1; Security review owed). A stake goes into the pot by the tick and by nothing else:
+   * the pot pays out and is never paid. Taken as a payee, "Bea paid the pot $500" moved Bea +500 and the pot -500, and
+   * the list then told the secretary the pot owes Bea $500; between two players the other one sees such a record and can
+   * undo it, but the pot has nobody. Refused for everybody, staff included.
+   */
+  if (isStakeHolder(toPlayerId)) {
+    return { ok: false, error: "Nobody pays the pot here: a stake is in the pot once it is ticked in." };
+  }
+  const playerIds = [fromPlayerId, toPlayerId].filter((id) => !isStakeHolder(id));
+  const players = await prisma.player.findMany({
+    where: { eventId, id: { in: playerIds } },
     select: { id: true, name: true },
   });
-  if (both.length !== 2) return { ok: false, error: "Both players have to be in this tournament." };
+  if (players.length !== playerIds.length) return { ok: false, error: "Both players have to be in this tournament." };
+  const both = [...players, { id: STAKE_HOLDER_ID, name: STAKE_HOLDER_NAME }];
 
   /**
    * AND THE CALLER HAS TO BE ONE OF THEM.
@@ -566,10 +590,14 @@ export async function recordSettlement(
    *
    * Staff keep the exception, because a treasurer who collected the cash IS
    * the person who knows, and often is not one of the two.
+   *
+   * Asked of `mayMarkPaid`, the rule the list's Mark paid button is offered
+   * by, never a copy of it here: a line from the pot names one person, the
+   * player it pays, so the pot paying Ann is recorded by staff or by Ann.
    */
   if (!isStaff) {
     const me = await callerPlayer(eventId, session.email);
-    if (!me || (me.id !== fromPlayerId && me.id !== toPlayerId)) {
+    if (!me || !mayMarkPaid({ fromPlayerId, toPlayerId }, { playerId: me.id, isStaff })) {
       return {
         ok: false,
         error: "Only the two people involved, or an organizer, can record a settle-up.",
@@ -620,6 +648,16 @@ export async function recordSettlement(
     (t) => t.fromPlayerId === fromPlayerId && t.toPlayerId === toPlayerId,
   );
 
+  /**
+   * THE POT PAYS ONLY WHAT THE LIST SAYS IT OWES (F-g, Security F1). Staff or the payee could record the pot paying any
+   * amount to anybody, even in an event holding no stake: a pot appeared from nowhere, or became a creditor whose line
+   * ("Bea pays the pot") can never be marked paid. Asked of `potMayPay` against the ledger's own list, for everybody,
+   * after the double-tap check above so a second press of a line just recorded still answers ok.
+   */
+  if (isStakeHolder(fromPlayerId) && !potMayPay(view.transfers, toPlayerId, amount)) {
+    return { ok: false, error: "The pot has nothing to pay this player, or not that much." };
+  }
+
   await prisma.settlement.create({
     data: {
       eventId,
@@ -644,7 +682,7 @@ export async function recordSettlement(
   return { ok: true };
 }
 
-/** Undo a settlement recorded by mistake. Staff, or whoever recorded it. */
+/** Undo a settlement recorded by mistake. Staff, or either of the two people in it (by id, never by name). */
 export async function removeSettlement(settlementId: string): Promise<ExpenseResult> {
   const { session, isStaff, eventId } = await requireEventSession();
 
@@ -667,17 +705,18 @@ export async function removeSettlement(settlementId: string): Promise<ExpenseRes
   // Undo button reads, so the screen can never show a button the server
   // refuses. It shipped enforced here and askable nowhere, which is why
   // nothing offered it at all.
+  //
+  // BY ID AND ROLE, NEVER BY NAME (QA gate on #1580, 8 Dec). `recordedBy` is a label (`session.name || session.email`),
+  // and a display name is whatever its owner typed: a self-registered player who took the recorder's name passed the
+  // name match and could undo a handover between two other people. Nobody legitimate needs it: a player may only
+  // record a handover they are a party to (`recordSettlement` above), so a recorder who is not staff is always one of
+  // the two, found here by the player row the signed-in address holds; staff are found by their role.
   const me = isStaff ? null : await callerPlayer(eventId, session.email);
-  const allowed = canUndoSettlement(existing, {
-    name: session.name,
-    email: session.email,
-    isStaff,
-    playerId: me?.id,
-  });
+  const allowed = canUndoSettlement(existing, { isStaff, playerId: me?.id });
   if (!allowed) {
     return {
       ok: false,
-      error: "Only the two people involved, whoever recorded it, or an organizer, can undo it.",
+      error: "Only the two people involved, or an organizer, can undo it.",
     };
   }
 

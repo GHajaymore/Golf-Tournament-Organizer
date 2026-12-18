@@ -5042,3 +5042,353 @@ describe("matrix: skins with a pick-up", () => {
     expect(skinsOf(left, "B")).toBe(1);
   });
 });
+
+import { heldStakeNets, settleWithHeldStakes, STAKE_HOLDER_ID } from "@/lib/domain/held-stakes";
+import { contestNets } from "@/lib/domain/contests";
+import { combinedBalances } from "@/lib/domain/expenses";
+import { settle as settleUp } from "@/lib/domain/money";
+import { MONEY_MODES } from "@/lib/domain/money-mode";
+import { receivedBy, seesEveryonesMoney, type Handover } from "@/lib/domain/who-pays-whom";
+
+describe("matrix: a stake the organizer holds is never asked for again (money finding A1)", () => {
+  /**
+   * Every field size from 2 to 9, three stakes (a round $10, an odd $3.33 and 7 cents), a skins pot played out on the
+   * cards (one birdie on the 18th takes every carried skin; two players each win a hole; nobody wins one) and a contest
+   * (one winner; a tie; a winner who never paid in).
+   *
+   * Worked by a route the code does not take: the CASH. Before play every entrant hands the organizer the stake, so each
+   * pocket is -stake and the organizer holds stake x entrants. Then the list is applied, handover by handover. By the
+   * rules of the game a player ends exactly at what they won less what they put in, and the organizer, who keeps nothing,
+   * ends at nought. A loser whose stake is held hands over nothing more; every handover is from the organizer. The control
+   * is the old reading (the results settled as debts between players): it sends a loser to pay a winner, so the cash
+   * route leaves the loser out twice and the organizer still holding the pot.
+   */
+  const stakes = [1000, 333, 7];
+  const holes = 18;
+  const par = Array<number>(holes).fill(4);
+  const cardsFor = (n: number, shape: "birdie-18" | "two-winners" | "all-halved") =>
+    Array.from({ length: n }, (_, i) => {
+      const s = [...par];
+      if (shape === "birdie-18" && i === 0) s[17] = 3;
+      // p0 takes the 1st and p1 the 2nd, one skin each; the sixteen tied holes after carry to nobody.
+      if (shape === "two-winners" && i < 2) s[i] = 3;
+      return { playerId: `p${i}`, strokes: s, courseHandicap: 0 };
+    });
+
+  /** Apply a list to pockets that already show the stakes handed in; return every pocket and the organizer's. */
+  const byCash = (ids: string[], stake: number, list: { fromPlayerId: string; toPlayerId: string; cents: number }[]) => {
+    const pocket = new Map<string, number>(ids.map((id) => [id, -stake]));
+    pocket.set(STAKE_HOLDER_ID, stake * ids.length);
+    for (const t of list) {
+      pocket.set(t.fromPlayerId, (pocket.get(t.fromPlayerId) ?? 0) - t.cents);
+      pocket.set(t.toPlayerId, (pocket.get(t.toPlayerId) ?? 0) + t.cents);
+    }
+    return pocket;
+  };
+
+  for (let n = 2; n <= 9; n += 1) {
+    const ids = Array.from({ length: n }, (_, i) => `p${i}`);
+    for (const stake of stakes) {
+      for (const shape of ["birdie-18", "two-winners", "all-halved"] as const) {
+        it(`skins, ${n} in at ${stake}, ${shape}: the cash ends at the game's result and the organizer at nought`, () => {
+          const pot = skinsPot(playSkins(cardsFor(n, shape), holes, { net: false, settled: true }), stake, ids, 0);
+          const results = pot.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents }));
+          const list = settleWithHeldStakes(results, { stakeCents: pot.stakeCents, entrantIds: ids, casual: false, groupKey: "" });
+          const pocket = byCash(ids, stake, list);
+          // The game, by hand: the birdie takes the whole pot; two single holes halve it (the odd cent to the first);
+          // no hole won hands every stake back.
+          const won = (id: string): number =>
+            shape === "birdie-18"
+              ? id === "p0" ? stake * n : 0
+              : shape === "all-halved"
+                ? stake
+                : id === "p0" ? Math.ceil((stake * n) / 2) : id === "p1" ? Math.floor((stake * n) / 2) : 0;
+          for (const id of ids) expect(pocket.get(id), `${id}'s cash`).toBe(won(id) - stake);
+          expect(pocket.get(STAKE_HOLDER_ID), "the organizer keeps nothing").toBe(0);
+          expect(list.every((t) => t.fromPlayerId === STAKE_HOLDER_ID), "a player was asked for a stake already held").toBe(true);
+          // The control: settled as debts between players, the organizer is left holding the whole pot.
+          if (shape !== "all-halved") {
+            expect(byCash(ids, stake, settleUp(results)).get(STAKE_HOLDER_ID), "the control no longer shows the defect").toBe(stake * n);
+          }
+        });
+      }
+
+      const contestShapes: Array<[string, string[]]> = [
+        ["one winner", ["p0"]],
+        ["a tie", n >= 3 ? ["p0", "p2"] : ["p0", "p1"]],
+        ["a winner who never paid in", ["walk-on"]],
+      ];
+      for (const [label, winners] of contestShapes) {
+        it(`contest, ${n} in at ${stake}, ${label}: the cash ends at the result and the organizer at nought`, () => {
+          const result = contestNets({ id: "c", kind: "other", name: "zz", buyInCents: stake, entrantIds: ids, winnerIds: winners });
+          const list = settleWithHeldStakes(result, { stakeCents: stake, entrantIds: ids, casual: false, groupKey: "" });
+          const pocket = byCash(ids, stake, list);
+          const share = (stake * n) / winners.length;
+          for (const id of new Set([...ids, ...winners])) {
+            const i = winners.indexOf(id);
+            const got = i < 0 ? 0 : i === 0 ? Math.ceil(share) : Math.floor(share);
+            expect(pocket.get(id) ?? 0, `${id}'s cash`).toBe(got - (ids.includes(id) ? stake : 0));
+          }
+          expect(pocket.get(STAKE_HOLDER_ID), "the organizer keeps nothing").toBe(0);
+          expect(list.every((t) => t.fromPlayerId === STAKE_HOLDER_ID)).toBe(true);
+          // Held stakes alone sum to nought, so folding them in never invents money.
+          const folded = combinedBalances(result, heldStakeNets({ stakeCents: stake, entrantIds: ids, casual: false, groupKey: "" }));
+          expect(folded.reduce((a, x) => a + x.netCents, 0)).toBe(0);
+        });
+      }
+
+      /**
+       * Nobody collects before play in a casual round or in a group's own game: the players settle between themselves on the
+       * 18th green. By the cash: every pocket starts at nought and ends at the game's result, and nobody is the holder.
+       */
+      for (const [where, facts] of [
+        ["a casual round", { casual: true, groupKey: "" }],
+        ["a group's own game", { casual: false, groupKey: "Group 1" }],
+        ["a group's own game in a casual round", { casual: true, groupKey: "Group 1" }],
+      ] as const) {
+        it(`skins, ${n} in at ${stake}, ${where}: settled between the players, the cash ends at the result`, () => {
+          const pot = skinsPot(playSkins(cardsFor(n, "birdie-18"), holes, { net: false, settled: true }), stake, ids, 0);
+          const results = pot.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents }));
+          const list = settleWithHeldStakes(results, { stakeCents: stake, entrantIds: ids, ...facts });
+          expect(heldStakeNets({ stakeCents: stake, entrantIds: ids, ...facts }), "a stake nobody collected was held").toEqual([]);
+          const pocket = new Map<string, number>();
+          for (const t of list) {
+            pocket.set(t.fromPlayerId, (pocket.get(t.fromPlayerId) ?? 0) - t.cents);
+            pocket.set(t.toPlayerId, (pocket.get(t.toPlayerId) ?? 0) + t.cents);
+          }
+          for (const id of ids) expect(pocket.get(id) ?? 0, `${id}'s cash`).toBe(id === "p0" ? stake * (n - 1) : -stake);
+          expect(pocket.has(STAKE_HOLDER_ID), "a holder appeared where nobody collected").toBe(false);
+        });
+      }
+    }
+  }
+});
+
+describe("matrix: who pays whom, the handovers settle the standing and each viewer receives only what is theirs", () => {
+  /**
+   * Golf money Phase 1, PR 2. Every field size from 2 to 9, every shape of nets a pot, a contest and a shared cost leave
+   * (one winner, two tied winners over uneven losers, everybody square, an alternating weekly game), then every money
+   * mode, casual or not, staff or not, and every viewer in the field and one outside it.
+   *
+   * Worked by a route the code does not take: the handovers are APPLIED to the nets one by one (the payer's figure rises,
+   * the payee's falls) and every figure must end at nought; the bound is the one `settle` keeps, at most the people who
+   * are not square less one (`domain/money.ts`, "within one of the minimum", never claimed optimal). Who may read whom is
+   * the ruling's table written out by hand (R9, R12): staff, a casual round's players and a Split group's players read
+   * everybody; a player of a club's default event or a kitty reads only their own figure, and no handover at all.
+   */
+  const shapes = (n: number): number[][] => {
+    const out: number[][] = [];
+    out.push([1000 * (n - 1), ...Array<number>(n - 1).fill(-1000)]);
+    if (n >= 3) {
+      const losers = Array.from({ length: n - 2 }, (_, i) => -(333 + 17 * i));
+      const won = -losers.reduce((a, b) => a + b, 0);
+      out.push([Math.ceil(won / 2), Math.floor(won / 2), ...losers]);
+    }
+    out.push(Array<number>(n).fill(0));
+    const alt = Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 700 + i : -(700 + i)));
+    alt[n - 1] -= alt.reduce((a, b) => a + b, 0);
+    out.push(alt);
+    return out;
+  };
+
+  for (let n = 2; n <= 9; n += 1) {
+    for (const [k, cents] of shapes(n).entries()) {
+      const nets = cents.map((c, i) => ({ playerId: `p${i}`, netCents: c }));
+
+      it(`${n} players, shape ${k}: applying every handover leaves everybody square, in no more than they need`, () => {
+        expect(cents.reduce((a, b) => a + b, 0), "the fixture's nets do not sum to nought").toBe(0);
+        const moves = settleUp(nets);
+        const left = new Map(nets.map((x) => [x.playerId, x.netCents]));
+        for (const t of moves) {
+          expect(Number.isInteger(t.cents) && t.cents > 0, "a handover is whole minor units above nought").toBe(true);
+          left.set(t.fromPlayerId, (left.get(t.fromPlayerId) ?? 0) + t.cents);
+          left.set(t.toPlayerId, (left.get(t.toPlayerId) ?? 0) - t.cents);
+        }
+        for (const [who, c] of left) expect(c, `${who} is not square after the list`).toBe(0);
+        expect(moves.length).toBeLessThanOrEqual(Math.max(0, cents.filter((c) => c !== 0).length - 1));
+      });
+
+      it(`${n} players, shape ${k}: every mode, casual or not, staff or not, receives what the ruling says`, () => {
+        const people = nets.map((x) => ({ ...x, name: `zz ${x.playerId}` }));
+        const handovers: Handover[] = settleUp(nets).map((t) => ({
+          fromKind: "player",
+          fromPlayerId: t.fromPlayerId,
+          fromName: `zz ${t.fromPlayerId}`,
+          toKind: "player",
+          toPlayerId: t.toPlayerId,
+          toName: `zz ${t.toPlayerId}`,
+          cents: t.cents,
+          mayMarkPaid: false,
+        }));
+        const paid = [{ fromPlayerId: "p1", toPlayerId: "p0", cents: 100 }];
+        const standing = people.filter((p) => p.netCents !== 0);
+        const full = { people, pot: { name: "zz pot", toPayOutCents: 1000 }, handovers, paid, rounds: [{ standing }], outingStanding: standing };
+        for (const mode of MONEY_MODES) {
+          for (const casual of [false, true]) {
+            for (const isStaff of [false, true]) {
+              const byHand = isStaff || casual || mode === "split";
+              const sees = seesEveryonesMoney({ isStaff, mode, casual });
+              expect(sees, `${mode} casual=${casual} staff=${isStaff}`).toBe(byHand);
+              for (const viewer of [...people.map((p) => p.playerId), ""]) {
+                const got = receivedBy(full, { playerId: viewer, seesEveryone: sees });
+                if (sees) {
+                  expect(got).toEqual(full);
+                  continue;
+                }
+                const named = new Set<string>();
+                for (const p of [...got.people, ...got.outingStanding, ...got.rounds.flatMap((r) => r.standing)]) named.add(p.playerId);
+                for (const t of got.handovers) named.add(t.fromPlayerId).add(t.toPlayerId);
+                named.delete(viewer);
+                expect([...named], `${mode} viewer ${viewer || "outside"} received somebody else`).toEqual([]);
+                expect(got.handovers, "a handover reached a player outside the book").toEqual([]);
+                expect(got.pot, "the pot's figure (everybody's stakes) reached a player outside the book").toBeNull();
+                const mine = people.find((p) => p.playerId === viewer);
+                expect(got.people, "the viewer's own figure did not survive").toEqual(mine ? [mine] : []);
+                expect(got.paid.every((s) => s.fromPlayerId === viewer || s.toPlayerId === viewer)).toBe(true);
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+});
+
+import { partyKindOf, peopleAndPot, potMayPay } from "@/lib/domain/held-stakes";
+
+describe("matrix: the pot is a party to the handovers and never a person (F-g)", () => {
+  /**
+   * The Principal Engineer's ruling (8 Dec 2026): one ledger, one netting, the pot holding the ticked stakes a PARTY to it
+   * (its lines typed "pot", drawn under "From the pot") and never a PERSON (never a row of the people, never counted
+   * among who owes). Every field size from 2 to 9, three stakes (a round $10, an odd $3.33, 7 cents), and in each:
+   *
+   * - a held field pot: skins, the club's, everybody in; p0 wins the 1st and p1 the 2nd, the sixteen tied holes after
+   *   carry to nobody, so the pot halves (the odd cent to the first);
+   * - a group's own pot: skins for the first fourball (or the whole field when it is smaller), the group's last player
+   *   birdies the 18th and takes every carried skin; nobody holds its stakes (`stakesAreHeld`);
+   * - one shared cost, $2.50 a head, all of it paid at the shop by the last player;
+   * - paid records: none yet, or one each way (p1 paid p0 $1, and the pot already handed p0 one stake).
+   *
+   * The nets are composed the way the ledger composes them (costs, results, held stakes, paid records), and the lines are
+   * the one `settle()` of them. Then the check takes a route the code does not take: the CASH. Every pocket starts at
+   * nought; each ticked stake goes into the tin; the shop is paid; the paid records happen; then the app's lines are
+   * played as cash. By the rules of the games every pocket must end at what it won less what it staked, in both games,
+   * less its share of the cost; the tin, which keeps nothing, at exactly nought, and never below nought whatever order
+   * the lines are paid in. The pot is never paid, every line from it says "pot", every other end says "player"; the people
+   * are exactly the field and they sum to what the pot still has to pay out, worked from the tin by hand.
+   *
+   * Controls: a casual round (nobody collects: no pot, every kind "player") and an event with only a group's own game.
+   */
+  const COST_A_HEAD = 250;
+  const par = Array<number>(18).fill(4);
+  const card = (id: string, birdies: number[]) => ({ playerId: id, strokes: par.map((p, i) => (birdies.includes(i) ? p - 1 : p)), courseHandicap: 0 });
+  const add = (pocket: Map<string, number>, id: string, cents: number) => pocket.set(id, (pocket.get(id) ?? 0) + cents);
+  const TIN = STAKE_HOLDER_ID;
+
+  for (let n = 2; n <= 9; n += 1) {
+    const ids = Array.from({ length: n }, (_, i) => `p${i}`);
+    const group = ids.slice(0, Math.min(n, 4));
+    const groupWinner = group[group.length - 1];
+    const payer = ids[n - 1];
+    for (const stake of [1000, 333, 7]) {
+      const fieldPot = skinsPot(playSkins(ids.map((id, i) => card(id, i < 2 ? [i] : [])), 18, { net: false, settled: true }), stake, ids, 0);
+      const groupPot = skinsPot(playSkins(group.map((id) => card(id, id === groupWinner ? [17] : [])), 18, { net: false, settled: true }), stake, group, 0);
+      const resultsOf = (p: typeof fieldPot) => p.shares.map((s) => ({ playerId: s.playerId, netCents: s.netCents }));
+      // Each game by hand, never by the pot's own figures.
+      const fieldWon = (id: string) => (id === "p0" ? Math.ceil((stake * n) / 2) : id === "p1" ? Math.floor((stake * n) / 2) : 0);
+      const groupResult = (id: string) => (!group.includes(id) ? 0 : id === groupWinner ? stake * (group.length - 1) : -stake);
+      const costNets = ids.map((id) => ({ playerId: id, netCents: (id === payer ? COST_A_HEAD * n : 0) - COST_A_HEAD }));
+
+      const cases: Array<{ label: string; casual: boolean; field: boolean; paid: Array<{ fromPlayerId: string; toPlayerId: string; cents: number }> }> = [
+        { label: "a club's event, nothing paid yet", casual: false, field: true, paid: [] },
+        {
+          label: "a club's event, one paid record each way",
+          casual: false,
+          field: true,
+          paid: [
+            { fromPlayerId: "p1", toPlayerId: "p0", cents: 100 },
+            { fromPlayerId: TIN, toPlayerId: "p0", cents: stake },
+          ],
+        },
+        { label: "CONTROL a casual round", casual: true, field: true, paid: [{ fromPlayerId: "p1", toPlayerId: "p0", cents: 100 }] },
+        { label: "CONTROL only a group's own game", casual: false, field: false, paid: [] },
+      ];
+
+      for (const c of cases) {
+        it(`${n} in at ${stake}, ${c.label}: the cash ends at the games' results, the tin at nought, the pot never a person`, () => {
+          const held = [
+            ...(c.field ? heldStakeNets({ stakeCents: stake, entrantIds: ids, casual: c.casual, groupKey: "" }) : []),
+            ...heldStakeNets({ stakeCents: stake, entrantIds: group, casual: c.casual, groupKey: "Group 1" }),
+          ];
+          const results = [...(c.field ? resultsOf(fieldPot) : []), ...resultsOf(groupPot)];
+          const settled = c.paid.flatMap((s) => [
+            { playerId: s.fromPlayerId, netCents: s.cents },
+            { playerId: s.toPlayerId, netCents: -s.cents },
+          ]);
+          const standing = combinedBalances(combinedBalances(combinedBalances(costNets, results), held), settled);
+          const lines = settleUp(standing).map((t) => ({ ...t, fromKind: partyKindOf(t.fromPlayerId), toKind: partyKindOf(t.toPlayerId) }));
+          const { people, potToPayOutCents } = peopleAndPot(standing);
+          const tinHolds = c.field && !c.casual;
+
+          // The cash, before the list: stakes into the tin, the shop paid, the paid records made.
+          const pocket = new Map<string, number>(ids.map((id) => [id, 0]));
+          if (tinHolds) for (const id of ids) {
+            add(pocket, id, -stake);
+            add(pocket, TIN, stake);
+          }
+          add(pocket, payer, -COST_A_HEAD * n);
+          for (const s of c.paid) {
+            add(pocket, s.fromPlayerId, -s.cents);
+            add(pocket, s.toPlayerId, s.cents);
+          }
+          const tinBefore = pocket.get(TIN) ?? 0;
+          // Then the app's lines, played as cash.
+          for (const t of lines) {
+            add(pocket, t.fromPlayerId, -t.cents);
+            add(pocket, t.toPlayerId, t.cents);
+          }
+
+          // 1. Every pocket ends at won less staked, across both games, less its share of the cost.
+          for (const id of ids) {
+            const field = c.field ? fieldWon(id) - stake : 0;
+            expect(pocket.get(id), `${id}'s cash`).toBe(field + groupResult(id) - COST_A_HEAD);
+          }
+          // 2. The tin keeps nothing, and in either order of paying never goes below nought.
+          expect(pocket.get(TIN) ?? 0, "the tin did not empty").toBe(0);
+          for (const order of [lines, [...lines].reverse()]) {
+            let tin = tinBefore;
+            for (const t of order) {
+              if (t.fromPlayerId === TIN) tin -= t.cents;
+              if (t.toPlayerId === TIN) tin += t.cents;
+              expect(tin, "the tin was asked for money it does not hold").toBeGreaterThanOrEqual(0);
+            }
+          }
+          // 3. Nobody is ever asked to pay the pot.
+          expect(lines.filter((t) => t.toPlayerId === TIN), "a line pays the pot").toEqual([]);
+          // 4. Every line from the tin says "pot"; every other end says "player".
+          for (const t of lines) {
+            expect(t.fromKind, `${t.fromPlayerId} pays ${t.toPlayerId}`).toBe(t.fromPlayerId === TIN ? "pot" : "player");
+            expect(t.toKind, `${t.fromPlayerId} pays ${t.toPlayerId}`).toBe("player");
+          }
+          // The pot may be recorded paying exactly its own line and no more, and nobody it owes nothing (Security F1).
+          for (const id of ids) {
+            const owed = lines.filter((t) => t.fromPlayerId === TIN && t.toPlayerId === id).reduce((a, t) => a + t.cents, 0);
+            expect(potMayPay(lines, id, owed), `the pot paying ${id} its line`).toBe(owed > 0);
+            expect(potMayPay(lines, id, owed + 1), `the pot paying ${id} more than its line`).toBe(false);
+          }
+          // 5. The people are exactly the field: the pot is never one of them.
+          expect(people.map((p) => p.playerId).sort(), "the people are not the field").toEqual([...ids].sort());
+          // 6. They sum to what the pot still has to pay out: by hand, what the tin holds once the paid records are made.
+          const stillInTheTin = tinHolds ? stake * n - c.paid.filter((s) => s.fromPlayerId === TIN).reduce((a, s) => a + s.cents, 0) : null;
+          expect(potToPayOutCents, "what the pot still pays out").toBe(stillInTheTin);
+          expect(people.reduce((a, p) => a + p.netCents, 0), "the people do not sum to the pot's figure").toBe(stillInTheTin ?? 0);
+          if (tinHolds) {
+            expect(lines.some((t) => t.fromKind === "pot"), "the tin holds stakes and no line pays them out").toBe(true);
+          } else {
+            expect(lines.every((t) => t.fromKind === "player" && t.toKind === "player"), "a pot appeared where nobody collected").toBe(true);
+          }
+        });
+      }
+    }
+  }
+});

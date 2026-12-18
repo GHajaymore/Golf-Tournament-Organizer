@@ -92,6 +92,30 @@ describe("the arithmetic of a pot is in the money module", () => {
     expect(writers).toEqual(["src/lib/domain/money.ts"]);
   });
 
+  /**
+   * AND ONE CALLER OF THE SETTLE-UP (golf money Phase 1, PR 2): the netted handovers (few, not always the fewest) are worked out by `moneyFor` and by a
+   * skins pot's own view, and every screen asks `whoPaysWhom` for them. A third importer of `settle` would be a second
+   * list that disagrees with the netted one (a group's own list, S14, is Phase 2 for exactly that reason).
+   */
+  // `domain/skins-pot.ts` re-exports it, so an import from there is the same function.
+  const IMPORTS_SETTLE = /import\s*(?:type\s*)?\{[^}]*\bsettle\b[^}]*\}\s*from\s*["'][^"']*\/(?:money|skins-pot)["']/;
+  // Since money finding A1 (#1586) a skins pot's own view settles through `settleWithHeldStakes`, so its importer is
+  // `domain/held-stakes.ts` (the one place a held stake is folded in) and `services/skins-pot.ts` no longer imports it.
+  const SETTLE_IMPORTERS = ["src/lib/domain/held-stakes.ts", "src/lib/services/expenses.ts"];
+
+  it("CONTROL: the settle-up importer sweep sees an import of settle, on one line or several, and not of its neighbours", () => {
+    expect(IMPORTS_SETTLE.test('import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import {\n  skinsPot,\n  settle,\n} from "../domain/skins-pot";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import {\n  splitExactly,\n  settle,\n} from "@/lib/domain/money";')).toBe(true);
+    expect(IMPORTS_SETTLE.test('import { potCents } from "@/lib/domain/money";')).toBe(false);
+    expect(IMPORTS_SETTLE.test('import { settleHalfFor } from "@/lib/services/money-settle";')).toBe(false);
+  });
+
+  it("only the money services import the settle-up; every screen asks whoPaysWhom", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const importers = FILES.filter((f) => !MONEY_MODULE.has(f) && IMPORTS_SETTLE.test(readSource(f)));
+    expect(importers.sort()).toEqual([...SETTLE_IMPORTERS].sort());
+  });
+
   it("every exemption is still a real file that still does it", () => {
     for (const f of Object.keys(ALLOWED)) {
       expect(FILES, f).toContain(f);

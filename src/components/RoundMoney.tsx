@@ -21,8 +21,15 @@ import { MoreInfo } from "./MoreInfo";
 export function RoundMoney({
   view,
   casual = false,
+  ownOnly = false,
 }: {
   view: RoundMoneyView;
+  /**
+   * ONLY THIS PLAYER'S OWN FIGURES were sent (R9: a club's default mode or a kitty, golf money Phase 1). The rows are
+   * already cut on the server by `whoPaysWhom`, so nothing is hidden here; this only stops a round offering a list to
+   * open that would read "No pots on this round" when it was simply not this player's to see.
+   */
+  ownOnly?: boolean;
   /**
    * A casual round (2026-10-07): one round, so "over the whole tournament"
    * was the wrong noun and a "Round 1" line beneath only repeated the total.
@@ -313,7 +320,28 @@ export function RoundMoney({
             ))}
 
           {/* Then the rounds that made it up. */}
-          {!casual && played.map((r) => {
+          {!casual && ownOnly && played.map((r) => (
+            <div
+              key={r.stageId}
+              data-own-round
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                borderTop: "1px solid var(--color-divider)",
+                padding: "12px 0 4px",
+              }}
+            >
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+                {r.label}
+                {r.provisional && <span className="text-muted"> · provisional until the round is closed</span>}
+              </span>
+              <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, color: tone(r.yourCents) }}>
+                {money(r.yourCents)}
+              </span>
+            </div>
+          ))}
+          {!casual && !ownOnly && played.map((r) => {
             const isOpen = open === r.stageId;
             return (
               <div key={r.stageId} style={{ borderTop: "1px solid var(--color-divider)", paddingTop: 8 }}>

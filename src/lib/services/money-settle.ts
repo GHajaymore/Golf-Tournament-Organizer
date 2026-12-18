@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import type { MoneyMode } from "@/lib/domain/money-mode";
-import { moneyFor, playedOnceRoundIsOver } from "@/lib/services/expenses";
+import { playedOnceRoundIsOver } from "@/lib/services/expenses";
+import { whoPaysWhom } from "@/lib/services/who-pays-whom";
 import { isPotEntryMode, potMembership } from "@/lib/domain/pot-entry";
 import { isSkinsScope } from "@/lib/domain/skins-pot";
 import { skinsPotFor, skinsSeasonFor } from "@/lib/services/skins-pot";
@@ -24,18 +25,28 @@ export async function settleHalfFor(args: {
   isStaff: boolean;
   moneyMode: MoneyMode;
 }) {
-  const { eventId, email, name, isStaff, moneyMode } = args;
+  const { eventId, email, isStaff, moneyMode } = args;
   const skinsSeason = await skinsSeasonFor(eventId);
   /**
    * The ledger for whoever is running it. Read with the organizer's own email, which is right even when they are not playing:
    * everything a treasurer needs (the standing, the transfers, the lines) is event-wide, and the "you" parts have nobody to match.
    */
-  const ledger = moneyMode === "split" && isStaff ? await moneyFor(eventId, email, { name, isStaff }) : null;
+  /**
+   * Asked of `whoPaysWhom`, the one function that gates the list (golf money Phase 1, PR 2), never of `moneyFor` directly.
+   * Still drawn only where it was (Split, for staff): opening it to every mode ships with its words, never before.
+   *
+   * The one viewer built by hand (`who-pays-whom-has-one-reader.test.ts` names it): the two pages that call this pass the
+   * parts, and they are another open change's files. It moves to `moneyViewerOf(session, "screen")` when they do. The
+   * name is not passed on (F10).
+   */
+  const money = moneyMode === "split" && isStaff ? await whoPaysWhom({ eventId, viewer: { email, isStaff } }) : null;
+  const ledger = money?.ledger ?? null;
   const fundLines =
     moneyMode === "float"
       ? await prisma.tournamentFund.findMany({ where: { eventId }, orderBy: { createdAt: "desc" } })
       : [];
-  return { skinsSeason, ledger, fundLines };
+  // R1: a list read after some rounds have finished says which are still to come, in one line.
+  return { skinsSeason, ledger, stillToCome: money?.stillToCome ?? "", fundLines };
 }
 
 /**

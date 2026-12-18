@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { moneyFor } from "@/lib/services/expenses";
+import { STAKE_HOLDER_ID } from "@/lib/domain/held-stakes";
 
 /**
  * AN OPT-OUT POT CHARGES THE PLAYERS WHO PLAYED THE ROUND (2026-10-08).
@@ -90,7 +91,7 @@ afterAll(async () => {
 const netOf = async () => {
   const view = await moneyFor(eventId, `${TAG}.ann@example.invalid`.toLowerCase());
   const by = new Map(view.standing.map((s) => [s.playerId, s.netCents]));
-  return (n: string) => by.get(ids[n]) ?? 0;
+  return (n: string) => by.get(ids[n] ?? n) ?? 0;
 };
 
 describe("an opt-out birdie pot on a closed round", () => {
@@ -102,10 +103,16 @@ describe("an opt-out birdie pot on a closed round", () => {
 
   it("pays the birdie out of the stakes of those who played, and a stake recorded as taken", async () => {
     const net = await netOf();
-    // Ann, Bea and Eve's recorded stake: $30, all to Ann's birdie.
-    expect(net("Ann")).toBe(2000);
-    expect(net("Bea")).toBe(-1000);
-    expect(net("Eve"), "cash the organizer took is still in the pot").toBe(-1000);
+    // Ann, Bea and Eve's recorded stake: $30, all to Ann's birdie. Every stake is already in the
+    // organizer's hands (money finding A1), so what is LEFT is the organizer paying Ann the $30:
+    // Bea and Eve owe nothing more, and Eve's stake is one of the three the organizer pays out.
+    expect(net("Ann")).toBe(3000);
+    expect(net("Bea")).toBe(0);
+    expect(net("Eve")).toBe(0);
+    // The pot is a party to the list, never a person (F-g): its own line says what it still pays out.
+    expect(net(STAKE_HOLDER_ID), "the pot is a row among the people").toBe(0);
+    const view = await moneyFor(eventId, `${TAG}.ann@example.invalid`.toLowerCase());
+    expect(view.pot?.toPayOutCents, "cash the organizer took is still in the pot").toBe(3000);
   });
 
   it("shows the pot as the settle-up charges it", async () => {

@@ -86,6 +86,12 @@ export function EventReport({
               </div>
             ))}
           </div>
+          {/* The pot on its own line, never one of the people (F-g). */}
+          {report.potPaysOut && (
+            <p className="fr-line" data-pot-line>
+              {report.potPaysOut.name} pays out {report.potPaysOut.amount}.
+            </p>
+          )}
         </>
       )}
       <p className="fr-line">Recorded by TourneyHQ. Settle between yourselves.</p>

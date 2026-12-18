@@ -49,6 +49,13 @@ export function SettleHalf({
       {/* The ledger, for the person collecting. The settle-up used to live only on the player screen, which works for an
           organizer who is also playing and fails completely for the one who is not: a society treasurer is the likeliest
           person to need it. */}
+      {/* R1: per finished round, with what is left said in one line ("Round 3 is still to come"), so a list read after
+          round 2 of 4 is not mistaken for the end of it. Worded once, by `whoPaysWhom`. */}
+      {settle.ledger && settle.stillToCome && (
+        <p className="text-muted" data-still-to-come style={{ fontSize: 14, margin: 0 }}>
+          {settle.stillToCome}
+        </p>
+      )}
       {settle.ledger && <OrganizerLedger view={settle.ledger} />}
     </>
   );
