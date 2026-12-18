@@ -1,0 +1,40 @@
+[
+  {
+    "what": "F-RR-NEXT: a match one hole old counts as over, so Round 2 opens",
+    "file": "src/lib/services/tournament.ts",
+    "from": "        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,",
+    "to": "        cardsIn: own.filter((m) => matchSettled(m)).length,",
+    "unit": [
+      "src/lib/__tests__/current-round.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-RR-NEXT: closing Round 1 does not open Round 2",
+    "file": "src/lib/services/tournament.ts",
+    "from": "closed: rrStages[i].closedAt !== null,",
+    "to": "closed: own.length < 0,",
+    "unit": [
+      "src/lib/__tests__/current-round.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-RR-NEXT: a match never finished holds the tournament on Round 1 for good",
+    "file": "src/lib/services/tournament.ts",
+    "from": "underWay: roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),",
+    "to": "underWay: own.length < 0,",
+    "unit": [
+      "src/lib/__tests__/current-round.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"
+    ]
+  }
+]
