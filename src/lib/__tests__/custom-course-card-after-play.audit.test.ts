@@ -155,6 +155,18 @@ describe("the event's own card under scored cards (D8)", () => {
     expect(now.si).toEqual(SI);
   });
 
+  it("control: a completed event's own card sent again with no lengths is no change (blank lengths are stored as none)", async () => {
+    const none = new Array<number>(18).fill(0);
+    expect((await saveCustomCourse(COURSE, "", PARS, none, SI)).ok).toBe(true);
+    const row = await prisma.event.findUniqueOrThrow({ where: { id: ids.event }, select: { customYards: true } });
+    expect(row.customYards, "blank lengths are no longer stored as none: this cell proves nothing").toBe("[]");
+    await scoreOneCard();
+    await prisma.event.update({ where: { id: ids.event }, data: { status: "completed", completedAt: new Date() } });
+    const again = await saveCustomCourse(COURSE, "", PARS, none, SI);
+    expect(again.error).toBeUndefined();
+    expect(again.ok).toBe(true);
+  });
+
   it("control: a FIRST card where the event had none is open even with a round played (nothing was worked out on no card)", async () => {
     await scoreOneCard();
     await prisma.event.update({ where: { id: ids.event }, data: { customPars: "", customYards: "", customStrokeIndex: "" } });

@@ -4311,9 +4311,9 @@ export async function saveCustomCourse(
     !before ||
     before.course !== courseName ||
     before.city !== city ||
-    before.customPars !== JSON.stringify(pars) ||
-    before.customYards !== JSON.stringify(yards) ||
-    before.customStrokeIndex !== JSON.stringify(strokeIndex);
+    before.customPars !== stored.pars ||
+    before.customYards !== stored.yards ||
+    before.customStrokeIndex !== stored.strokeIndex;
   const facts = await roundsFactsFor(eventId);
   const held = facts ? eventCardRefusal(facts, { moves, changes }) : null;
   if (held) return { ok: false as const, error: held.says };
