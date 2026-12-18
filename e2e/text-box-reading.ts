@@ -10,6 +10,14 @@
  * readings.
  */
 
+/**
+ * A BOX FOR SOMEBODY'S HANDICAP IS A FIGURE, whatever keyboard it opens. It opens the text one, because
+ * a phone's decimal keypad has no "+" to type "+2.4" with, so its keypad no longer says what it holds:
+ * its words do. Asked, without regard to case, of an `<input>`'s label, name and placeholder. A handicap
+ * ID or number is the digits of a membership, not a figure.
+ */
+export const HANDICAP_BOX = /\b(?:handicap|hcp|index)\b(?! (?:id|number)\b)|^strokes in\b/i;
+
 /** Where something was on the screen, and how far the page had been scrolled when it was measured. */
 export interface Placed {
   top: number;

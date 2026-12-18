@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched } from "../../../e2e/text-box-reading";
+import { HANDICAP_BOX, heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched } from "../../../e2e/text-box-reading";
 import { readSource } from "./source";
 
 /**
@@ -117,6 +117,35 @@ describe("how a box is saved, once the nearest button has been found", () => {
     expect(spec).toMatch(/howItSaves\(b\.addAt\) === "leave"/);
     expect(spec).toMatch(/refusalGap\(press, c\)/);
     expect(spec).toMatch(/newlyShown\(v, shownBefore, shownAfter\)/);
+  });
+});
+
+describe("a handicap box is a figure by its words, not by its keypad", () => {
+  it("every label the app gives one, the two that always opened the text keyboard included", () => {
+    for (const label of [
+      "Handicap for zz-Ann Visitor",
+      "Handicap for today",
+      "Handicap, if you have one",
+      "Handicap index",
+      "Handicap",
+      "zz-Ann Visitor's handicap", // a casual round's panel
+      "Strokes in Round 1", // the round's handicap editor
+    ]) {
+      expect(HANDICAP_BOX.test(label), label).toBe(true);
+    }
+  });
+
+  it("CONTROL: a name, a membership number and a reason are still what they were", () => {
+    for (const label of ["Player name", "Home club", "GHIN number", "Handicap ID", "Handicap number", "Why — kept in the history", "By how much", "Who invited you?"]) {
+      expect(HANDICAP_BOX.test(label), label).toBe(false);
+    }
+  });
+
+  it("the crawl sorts a box with it, inside the page", () => {
+    const spec = readSource("e2e/every-text-box.spec.ts");
+    expect(spec).toContain("handicap: HANDICAP_BOX.source }");
+    expect(spec).toContain('const HANDICAP = new RegExp(handicap, "i");');
+    expect(spec).toContain('(input && HANDICAP.test(hint)) ? "figure"');
   });
 });
 

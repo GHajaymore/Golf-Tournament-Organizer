@@ -153,7 +153,7 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
           <input
             id={`fig-${row.id}`}
             className="input"
-            inputMode="decimal"
+            inputMode="text"
             autoComplete="off"
             maxLength={12}
             value={figure}
