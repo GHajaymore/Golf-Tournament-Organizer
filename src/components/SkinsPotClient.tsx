@@ -66,7 +66,7 @@ export interface SkinsView {
     /** Empty while provisional: nobody has won an amount until none can change. */
     shares: readonly SkinsShare[];
     /** The skins so far, which is all a provisional pot lists. */
-    skinsByPlayer?: readonly { playerId: string; skins: number }[];
+    skinsByPlayer: readonly { playerId: string; skins: number }[];
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;

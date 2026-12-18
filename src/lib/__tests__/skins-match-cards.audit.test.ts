@@ -439,6 +439,14 @@ describe("a skins pot on a team round", () => {
     const view = await skinsPotFor(round.eventId, round.stageId, false, "full", "");
     expect(view!.result!.claimedSkins).toBe(0);
     expect(view!.result!.skinsByPlayer.map((s) => s.skins)).toEqual(view!.entrantIds.map(() => 0));
-    expect(view!.result!.shares.every((s) => s.netCents === 0)).toBe(true);
+    expect(view!.result!.provisional).toBe(true);
+    expect(view!.result!.shares, "no amount while the round is open").toEqual([]);
+
+    // Closed, the pot is final with no skin won: both players in it take their stake back.
+    await prisma.stage.update({ where: { id: round.stageId }, data: { closedAt: new Date() } });
+    const closed = await skinsPotFor(round.eventId, round.stageId, false, "full", "");
+    expect(closed!.result!.provisional).toBe(false);
+    expect(closed!.result!.shares.map((s) => s.playerId).sort()).toEqual(round.players.map((p) => p.id).sort());
+    expect(closed!.result!.shares.map((s) => s.netCents)).toEqual([0, 0]);
   });
 });

@@ -55,6 +55,7 @@ describe("a skins night (each game settles on its own; the purse adds them up)",
         expect(r.skinsByPlayer.map((s) => s.playerId).sort()).toEqual([...g.entrants].sort());
         expect(r.skinsByPlayer.reduce((a, s) => a + s.skins, 0)).toBe(r.claimedSkins);
         expect(r.provisional).toBe(g.unplayed > 0);
+        expect(r.carryCents).toBe(0);
         if (g.unplayed > 0) {
           expect(r.shares, "an amount while a hole can still change it").toEqual([]);
           expect(stakesGoBack(r)).toBe(false);
@@ -74,7 +75,6 @@ describe("a skins night (each game settles on its own; the purse adds them up)",
           expect(stakesGoBack(r)).toBe(true);
           expect(r.shares.every((s) => s.netCents === 0)).toBe(true);
         }
-        expect(r.carryCents).toBe(0);
       }),
       RUNS,
     );
