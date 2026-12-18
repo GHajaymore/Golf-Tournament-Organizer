@@ -317,6 +317,7 @@ describe("a waiting guest's Approve: grey for the figure in the box, and the lin
     ["a plus on the wrong side", "2.4+", STAFF_HANDICAP_REFUSAL["not-a-number"]],
     ["a figure no golfer has", "124", STAFF_HANDICAP_REFUSAL["out-of-range"]],
     ["nothing", "", GUEST_WORDS.noFigure],
+    ["spaces, standing in for a box staff emptied", "  ", GUEST_WORDS.figureNeeded("  ").replace(/\s+/g, " ")],
   ])("%s: Approve is off, and it and the box point at the reason", (_what, inTheBox, why) => {
     const html = row(inTheBox);
     expect(approve(html)).toHaveLength(1);

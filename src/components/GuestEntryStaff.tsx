@@ -129,7 +129,7 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
   const hint = !netEvent ? W.grossOnly
     : typed.kind === "unreadable" ? STAFF_HANDICAP_REFUSAL["not-a-number"]
     : typed.kind === "out-of-range" ? STAFF_HANDICAP_REFUSAL["out-of-range"]
-    : row.declared ? W.theyGave(row.declared) : W.noFigure;
+    : row.declared ? (typed.kind === "blank" ? W.figureNeeded(row.declared) : W.theyGave(row.declared)) : W.noFigure;
   const hintId = `fig-hint-${row.id}`;
 
   if (approved) {
