@@ -1,8 +1,8 @@
 import Stripe from "stripe";
 import { prisma } from "@/lib/db";
 import {
-  ALREADY_SUBSCRIBED,
   PAYING_STATUSES,
+  PAYMENT_BEING_CONFIRMED,
   PLAN_EVENTS,
   checkoutLineItem,
   clubStatusFor,
@@ -87,8 +87,10 @@ async function customerFor(stripe: Stripe, organizationId: string, email: string
  *   - the NEWEST open page stays and every other is closed. Newest is one order for everybody
  *     (created, then id), so two presses in the same second close the same page and keep the same
  *     one. Every checkout page this customer has is a plan payment.
- *   - then whether a subscription already stands. In this order: a page paid while it was being
- *     closed is complete, and its subscription is there to be found.
+ *   - a page that would not close is read again. Stripe closes only an open page, so it was paid
+ *     or closed in between. Paid is enough to refuse: Stripe makes the subscription after the
+ *     payment, so it may not exist yet, or may still be `incomplete`.
+ *   - then whether a subscription already stands.
  *
  * Returns why the new page must not be handed out, or null when it is the only one.
  */
@@ -97,30 +99,34 @@ async function whyNotThisPage(
   customer: string,
   page: { id: string; created: number },
 ): Promise<string | null> {
-  const openPages = async () => (await stripe.checkout.sessions.list({ customer, status: "open", limit: 100 })).data;
-  const open = await openPages();
+  const open = (await stripe.checkout.sessions.list({ customer, status: "open", limit: 100 })).data;
   const newest = open.reduce<{ id: string; created: number }>(
     (a, b) => (b.created > a.created || (b.created === a.created && b.id > a.id) ? b : a),
     page,
   );
-  const closed = await Promise.allSettled(
-    open.filter((p) => p.id !== newest.id).map((p) => stripe.checkout.sessions.expire(p.id)),
+  const older = open.filter((p) => p.id !== newest.id);
+  const closes = await Promise.allSettled(older.map((p) => stripe.checkout.sessions.expire(p.id)));
+  const notClosed = await Promise.all(
+    older
+      .filter((_, i) => closes[i].status === "rejected")
+      // One that cannot be read either may still be paid on.
+      .map((p) => stripe.checkout.sessions.retrieve(p.id).then((s) => s.status, () => "open" as const)),
   );
+  const paid = notClosed.includes("complete");
 
   const subs = await stripe.subscriptions.list({ customer, status: "all", limit: 100 });
   const stands = subs.data.some((s) => {
     const status = clubStatusFor(s.status);
     return status !== "canceled" && status !== "pending";
   });
-  if (stands) {
+  if (paid || stands) {
     // Whoever's page the last one is, nobody should pay on it now.
     await Promise.allSettled([stripe.checkout.sessions.expire(newest.id)]);
-    return ALREADY_SUBSCRIBED;
+    return PAYMENT_BEING_CONFIRMED;
   }
   if (newest.id !== page.id) return ANOTHER_PAGE;
-  // A page that would not close may only have been closed by the other press: ask again, and hand
-  // nothing out while another one could still be paid.
-  if (closed.some((c) => c.status === "rejected") && (await openPages()).some((p) => p.id !== page.id)) return STRIPE_DOWN;
+  // One the other press closed is `expired`. Nothing is handed out while any other could be paid.
+  if (notClosed.some((status) => status !== "expired")) return STRIPE_DOWN;
   return null;
 }
 

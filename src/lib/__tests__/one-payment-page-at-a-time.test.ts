@@ -22,6 +22,9 @@ const stripe = vi.hoisted(() => ({
   customers: [] as string[],
   clock: 1_000,
   expireRefuses: false,
+  retrieveRefuses: false,
+  /** Run once, when the open pages have been read and before any is closed. */
+  asPagesAreListed: null as null | (() => void),
   /** Run once, the moment the next page is made: whatever somebody else does in that instant. */
   asPageIsMade: null as null | (() => void),
 }));
@@ -47,9 +50,18 @@ vi.mock("stripe", () => ({
           also?.();
           return { ...page };
         },
-        list: async (q: { customer: string; status: string }) => ({
-          data: stripe.pages.filter((p) => p.customer === q.customer && p.status === q.status).map((p) => ({ ...p })),
-        }),
+        list: async (q: { customer: string; status: string }) => {
+          const data = stripe.pages.filter((p) => p.customer === q.customer && p.status === q.status).map((p) => ({ ...p }));
+          const then = stripe.asPagesAreListed;
+          stripe.asPagesAreListed = null;
+          then?.();
+          return { data };
+        },
+        retrieve: async (id: string) => {
+          const page = stripe.pages.find((p) => p.id === id);
+          if (stripe.retrieveRefuses || !page) throw new Error("No answer");
+          return { ...page };
+        },
         expire: async (id: string) => {
           const page = stripe.pages.find((p) => p.id === id);
           if (stripe.expireRefuses || page?.status !== "open") throw new Error("This page is not open");
@@ -86,7 +98,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { ALREADY_SUBSCRIBED } from "@/lib/domain/billing";
+import { ALREADY_SUBSCRIBED, PAYMENT_BEING_CONFIRMED } from "@/lib/domain/billing";
 import { checkoutUrl } from "@/lib/services/billing";
 import { parsePricingOverrides } from "@/lib/plans";
 import { readSource } from "./source";
@@ -106,7 +118,7 @@ const urlOf = (r: Awaited<ReturnType<typeof press>>) => ("url" in r ? r.url : nu
 
 beforeEach(() => {
   process.env.STRIPE_SECRET_KEY = "sk_test_zz";
-  Object.assign(stripe, { pages: [], subs: [], customers: [], clock: 1_000, expireRefuses: false, asPageIsMade: null });
+  Object.assign(stripe, { pages: [], subs: [], customers: [], clock: 1_000, expireRefuses: false, retrieveRefuses: false, asPagesAreListed: null, asPageIsMade: null });
   rows.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -165,6 +177,14 @@ describe("one payment page for one club", () => {
     const res = await press();
     expect(res).toEqual({ error: expect.stringMatching(/Nothing was charged/) });
   });
+
+  it("nor when it cannot be closed and Stripe will not say what became of it", async () => {
+    await press();
+    stripe.clock += 60;
+    stripe.expireRefuses = true;
+    stripe.retrieveRefuses = true;
+    expect(await press()).toEqual({ error: expect.stringMatching(/Nothing was charged/) });
+  });
 });
 
 describe("a club that has just paid is not asked to pay again", () => {
@@ -173,7 +193,7 @@ describe("a club that has just paid is not asked to pay again", () => {
     stripe.pages[0].status = "complete";
     stripe.subs.push({ id: "sub_zz1", customer: "cus_zz1", status: "active" });
     stripe.clock += 60;
-    expect(await press()).toEqual({ error: ALREADY_SUBSCRIBED });
+    expect(await press()).toEqual({ error: PAYMENT_BEING_CONFIRMED });
     expect(open()).toEqual([]);
   });
 
@@ -184,14 +204,42 @@ describe("a club that has just paid is not asked to pay again", () => {
       stripe.pages[0].status = "complete";
       stripe.subs.push({ id: "sub_zz1", customer: "cus_zz1", status: "active" });
     };
-    expect(await press()).toEqual({ error: ALREADY_SUBSCRIBED });
+    expect(await press()).toEqual({ error: PAYMENT_BEING_CONFIRMED });
+    expect(open()).toEqual([]);
+  });
+
+  // Stripe makes the subscription after the payment, so a paid page can have none to find yet.
+  it.each([
+    ["no subscription yet", null],
+    ["one still incomplete", "incomplete"],
+  ])("the old page is paid after the open pages were read, with %s: refused, and the new page is closed", async (_, status) => {
+    await press();
+    stripe.clock += 60;
+    stripe.asPagesAreListed = () => {
+      stripe.pages[0].status = "complete";
+      if (status) stripe.subs.push({ id: "sub_zz1", customer: "cus_zz1", status });
+    };
+    expect(await press()).toEqual({ error: PAYMENT_BEING_CONFIRMED });
+    expect(stripe.pages.map((p) => p.status)).toEqual(["complete", "expired"]);
+  });
+
+  it("the same, with a newer page opened by somebody else: theirs is the one closed", async () => {
+    await press();
+    stripe.clock += 60;
+    stripe.asPageIsMade = () => {
+      stripe.pages.push({ id: "cs_zz900", customer: "cus_zz1", created: stripe.clock + 1, url: "https://pay.example.invalid/cs_zz900", status: "open" });
+    };
+    stripe.asPagesAreListed = () => {
+      stripe.pages[0].status = "complete";
+    };
+    expect(await press()).toEqual({ error: PAYMENT_BEING_CONFIRMED });
     expect(open()).toEqual([]);
   });
 
   it.each(["trialing", "past_due", "unpaid", "paused"])("a subscription that is %s still stands, so it is changed and not bought twice", async (status) => {
     rows.set("zz-org", { providerCustomerId: "cus_zz1" });
     stripe.subs.push({ id: "sub_zz1", customer: "cus_zz1", status });
-    expect(await press()).toEqual({ error: ALREADY_SUBSCRIBED });
+    expect(await press()).toEqual({ error: PAYMENT_BEING_CONFIRMED });
   });
 
   it.each(["canceled", "incomplete_expired"])("CONTROL: one that is %s does not stop the club buying again", async (status) => {
@@ -200,7 +248,8 @@ describe("a club that has just paid is not asked to pay again", () => {
     expect(urlOf(await press())).not.toBeNull();
   });
 
-  it("the plan panel's own check says the same sentence, from the same place", () => {
+  it("Manage billing is named only where it is on screen: by the check of the club's own row", () => {
+    expect(PAYMENT_BEING_CONFIRMED).not.toMatch(/Manage billing/);
     expect(ALREADY_SUBSCRIBED).toMatch(/Manage billing/);
     expect(readSource("src/app/actions/billing.ts")).toContain("error: ALREADY_SUBSCRIBED");
   });
