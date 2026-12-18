@@ -17,6 +17,7 @@ import { nightPurse, skinsPot, stakesGoBack, type PotResult } from "../skins-pot
  *   - nobody won a hole: every stake goes back, and the sheet says so;
  *   - the night's winnings equal the night's stakes, each player's row is the
  *     sum of their games, and the rows sum to nought;
+ *   - a game with a hole to play has no amounts at all, only its skins so far;
  *   - the night is final only when no game has a hole to play.
  *
  * TourneyHQ calculates and records this; it never moves it (CLAUDE.md, Hard rule 7).
@@ -51,6 +52,14 @@ describe("a skins night (each game settles on its own; the purse adds them up)",
         const r = g.result;
         expect(r.playerCount).toBe(g.entrants.length);
         expect(r.potCents).toBe(stake * g.entrants.length);
+        expect(r.skinsByPlayer.map((s) => s.playerId).sort()).toEqual([...g.entrants].sort());
+        expect(r.skinsByPlayer.reduce((a, s) => a + s.skins, 0)).toBe(r.claimedSkins);
+        expect(r.provisional).toBe(g.unplayed > 0);
+        if (g.unplayed > 0) {
+          expect(r.shares, "an amount while a hole can still change it").toEqual([]);
+          expect(stakesGoBack(r)).toBe(false);
+          return;
+        }
         expect(r.shares.map((s) => s.playerId).sort()).toEqual([...g.entrants].sort());
         expect(r.shares.reduce((a, s) => a + s.wonCents, 0)).toBe(r.potCents);
         for (const s of r.shares) {
@@ -66,7 +75,6 @@ describe("a skins night (each game settles on its own; the purse adds them up)",
           expect(r.shares.every((s) => s.netCents === 0)).toBe(true);
         }
         expect(r.carryCents).toBe(0);
-        expect(r.provisional).toBe(g.unplayed > 0);
       }),
       RUNS,
     );
@@ -80,7 +88,7 @@ describe("a skins night (each game settles on its own; the purse adds them up)",
         const played = results.filter((r): r is PotResult => r !== null);
 
         expect(purse.wonCents).toBe(purse.stakeCents);
-        expect(purse.stakeCents).toBe(played.reduce((a, r) => a + r.potCents, 0));
+        expect(purse.stakeCents).toBe(played.reduce((a, r) => a + (r.provisional ? 0 : r.potCents), 0));
         expect(purse.rows.reduce((a, row) => a + row.netCents, 0)).toBe(0);
         for (const row of purse.rows) {
           const mine = played.flatMap((r) => r.shares.filter((s) => s.playerId === row.playerId));
