@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { CARD_CORRECTION_OWED } from "@/lib/domain/change-kind";
-import { roundWordsFor } from "@/lib/services/action-shared";
+import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { resultsUnderAwards } from "@/lib/services/confirm-again";
 import { scoredFromCardsOn } from "@/lib/services/match-from-cards";
+import { sideNamesOf } from "@/lib/services/side-names";
 
 /**
  * WHAT A CORRECTED CARD STILL OWES (H13-2, 18 Dec 2026).
@@ -54,7 +56,7 @@ function readRecord(detail: string): { courseId: string; stood: string | null; m
 }
 
 /** Who plays whom in these matches: the sides where there are sides, the players otherwise. */
-async function whoPlays(matchIds: string[]): Promise<Map<string, string>> {
+async function whoPlays(eventId: string, matchIds: string[]): Promise<Map<string, string>> {
   const matches = await prisma.match.findMany({
     where: { id: { in: matchIds } },
     select: { id: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
@@ -63,9 +65,9 @@ async function whoPlays(matchIds: string[]): Promise<Map<string, string>> {
   const ids = pairs.flatMap((p) => [p.a, p.b]);
   const [players, teams] = await Promise.all([
     prisma.player.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
-    prisma.team.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    sideNamesOf(eventId, ids),
   ]);
-  const name = new Map([...players, ...teams].map((x) => [x.id, x.name]));
+  const name = new Map<string, string>([...players.map((p) => [p.id, p.name] as const), ...teams]);
   return new Map(pairs.map((p) => [p.id, `${name.get(p.a) ?? "a player"} v ${name.get(p.b) ?? "a player"}`]));
 }
 
@@ -76,6 +78,9 @@ const tournamentName = async (eventId: string) =>
  * EVERY ROUND A SAVE OF THIS COURSE'S CARD HAS TO WORK: what earlier saves left unfinished and, where this one changes what
  * the card scores, every match whose result came from its cards. Asked before the card is written. `completed` names the
  * tournaments that are over: their results are final, so their matches are not in the list.
+ *
+ * A round deleted since has nothing left to work, so its record goes with it. Worked, it would compare the prizes' old results
+ * with a round that holds none, and take the tournament's prizes back for nothing.
  */
 export async function roundsToWork(courseId: string, organizationId: string, scoringChanged: boolean): Promise<{ rounds: RoundToWork[]; completed: string[] }> {
   const records = await prisma.auditLog.findMany({
@@ -83,11 +88,15 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
     orderBy: { createdAt: "asc" },
     select: { id: true, eventId: true, matchId: true, detail: true },
   });
-  const found: Pick<RoundToWork, "id" | "eventId" | "stageId" | "stood" | "matches" | "resumed">[] = records.flatMap((r) => {
+  const owed: Pick<RoundToWork, "id" | "eventId" | "stageId" | "stood" | "matches" | "resumed">[] = records.flatMap((r) => {
     const record = readRecord(r.detail);
     if (!r.matchId || record?.courseId !== courseId) return [];
     return [{ id: r.id, eventId: r.eventId, stageId: r.matchId, stood: record.stood, matches: record.matches, resumed: true }];
   });
+  const stages = await prisma.stage.findMany({ where: { id: { in: owed.map((r) => r.stageId) } }, select: { id: true } });
+  const still = new Set(stages.map((s) => s.id));
+  const found = owed.filter((r) => still.has(r.stageId));
+  for (const round of owed) if (!still.has(round.stageId)) await takeOffRecord(round);
 
   const { matches, completed } = scoringChanged ? await scoredFromCardsOn(courseId, organizationId) : { matches: [], completed: [] };
   for (const { eventId, stageId, matchId, holes } of matches) {
@@ -119,14 +128,12 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
 export async function keepOnRecord(courseId: string, round: RoundToWork): Promise<void> {
   const detail = JSON.stringify({ courseId, stood: round.stood, matches: round.matches });
   if (round.id && (await prisma.auditLog.updateMany({ where: { id: round.id }, data: { detail } })).count > 0) return;
-  const { id } = await prisma.auditLog.create({
-    data: { eventId: round.eventId, matchId: round.stageId, actor: "system", action: CARD_CORRECTION_OWED, detail },
-    select: { id: true },
-  });
-  round.id = id;
+  const line = { id: randomUUID(), matchId: round.stageId, actor: "system" };
+  await logAudit(round.eventId, CARD_CORRECTION_OWED, detail, line);
+  round.id = line.id;
 }
 
 /** This round owes nothing more. */
-export async function takeOffRecord(round: RoundToWork): Promise<void> {
+export async function takeOffRecord(round: Pick<RoundToWork, "id">): Promise<void> {
   await prisma.auditLog.deleteMany({ where: { id: round.id } });
 }

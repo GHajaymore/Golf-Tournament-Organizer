@@ -17,6 +17,8 @@ const fake = await vi.hoisted(async () => (await import("./a-cup-in-memory")).cu
 const directory = vi.hoisted(() => ({ course: null as unknown }));
 /** A match that cannot be worked just now. */
 const broken = vi.hoisted(() => ({ match: "" }));
+/** What somebody else does once the list of matches is made and before the card is written. */
+const meanwhile = vi.hoisted(() => ({ happens: () => {} }));
 const session = { userId: "u", name: "zz Sec", email: "sec@example.invalid", role: "admin", viewRole: "admin", eventId: "e", organizationId: "o" };
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
@@ -37,7 +39,12 @@ vi.mock("@/lib/services/match-from-cards", async (o) => {
     if (was.matchId === broken.match) throw new Error("zz: not just now");
     return real.workAgainOnTheNewCard(was);
   };
-  return { ...real, workAgainOnTheNewCard };
+  const scoredFromCardsOn: typeof real.scoredFromCardsOn = async (courseId, organizationId) => {
+    const list = await real.scoredFromCardsOn(courseId, organizationId);
+    meanwhile.happens();
+    return list;
+  };
+  return { ...real, workAgainOnTheNewCard, scoredFromCardsOn };
 });
 
 const { PAR71, PAR73, SI, addCourse, addPlayer, addRound, addTee, card, setUpMedal } = await import("./a-course-in-memory");
@@ -60,6 +67,7 @@ const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" 
 
 beforeEach(() => {
   broken.match = "";
+  meanwhile.happens = () => {};
   fake.hooks.failing = "";
   setUpMedal(fake, { courseId: "home" });
 });
@@ -206,14 +214,38 @@ describe("a stroke index corrected under matches scored from cards, and re-score
   });
 
   it("the save is cut off as the card is written: the next one still knows which results came from the cards", async () => {
-    fake.hooks.failing = "course.update";
-    await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow();
+    fake.hooks.failing = "course.updateMany";
+    await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow("course.updateMany failed");
     fake.hooks.failing = "";
     // As a request cut off just after the card: the new index is stored and no match has been worked.
     Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify(NEW) });
     expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q"]);
+  });
+
+  it("somebody else corrects the card during the save: theirs stands, this one is refused in words, and it owes nothing", async () => {
+    const theirs = JSON.stringify([...SI].reverse());
+    meanwhile.happens = () => Object.assign(fake.db.Course[0], { strokeIndex: theirs });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(fake.db.Course[0].strokeIndex).toBe(theirs);
+    expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual(["Q", "Q"]);
+    expect(owed()).toEqual([]);
+  });
+
+  it("the round was deleted before an unfinished save was finished: its record goes, and no prize is taken back", async () => {
+    fake.hooks.failing = "course.updateMany";
+    await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow("course.updateMany failed");
+    fake.hooks.failing = "";
+    expect(owed()).toHaveLength(1);
+    Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify(NEW) });
+    fake.db.Match = [];
+    fake.db.MatchScorecard = [];
+    fake.db.Stage = [];
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(prizes()).toEqual(["Q", "Q"]);
+    expect(owed()).toEqual([]);
   });
 
   it("a completed tournament's match, its signature and its prize stand, and it is named; the live one beside it moves", async () => {

@@ -45,7 +45,7 @@
 {"k":"guide:create:steps:see your tournament shows here is your tournament","t":"see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the ","w":40},
 {"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":157},
 {"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":270},
-{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":122},
+{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":200},
 {"k":"guide:create:steps:confirm, then create the draft. the tournament is","t":"confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit","w":30},
 {"k":"guide:create:tip:left for you, on purpose: the entries, flights","t":"left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entri","w":48},
 {"k":"guide:create:tip:a hole the round's card has no par","t":"a hole the round's card has no par for scores no stableford points, and on a round played off handicap a hole ","w":152},
@@ -1406,5 +1406,6 @@
 {"k":"redesign:home:homerail:p:the top bar is your club: its name,","t":"the top bar is your club: its name, events, members, courses, seasons & honours and the club's settings, then ","w":42},
 {"k":"redesign:home:homerail:p:the rail is the event. it opens with","t":"the rail is the event. it opens with the event's name, where it is (for example setting up or live) and switch","w":98},
 {"k":"redesign:home:homerail:p:under that is every screen of the event","t":"under that is every screen of the event in the order you work through it: set up, play and finish, then more f","w":122},
-{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47}
+{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47},
+{"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263}
 ]

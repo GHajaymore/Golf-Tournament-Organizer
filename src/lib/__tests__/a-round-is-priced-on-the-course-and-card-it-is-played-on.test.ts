@@ -47,6 +47,25 @@ describe("a round away at another course (H13-1)", () => {
     expect(await playsOff()).toEqual({ board: 12, list: 12 });
   });
 
+  /**
+   * The tees he was given are the home course's, and a rating converts only the tees PLAYED (6.1a): 12.4 stands, 12.
+   * Off them it would be 12.4 x 142/113 = 15.582, plus 4.5, is 20.082: 20.
+   */
+  it.each([
+    ["his own", () => Object.assign(fake.db.Player[0], { teeId: "home-white" })],
+    [
+      "his flight's",
+      () => {
+        fake.add("Group", { id: "g", eventId: "e", name: "zz A", position: 0, teeId: "home-white" });
+        Object.assign(fake.db.Player[0], { groupId: "g" });
+      },
+    ],
+  ])("with no tees on file there, and %s tees the home course's: 12, not 20", async (_, given) => {
+    away(false);
+    given();
+    expect(await playsOff()).toEqual({ board: 12, list: 12 });
+  });
+
   it("with its tees on file, they price it: 13", async () => {
     away(true);
     expect(await playsOff()).toEqual({ board: 13, list: 13 });

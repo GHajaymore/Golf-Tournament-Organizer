@@ -391,18 +391,28 @@ async function settlePlayedCards(
  * finished on its own: a match that fails stops neither the others nor their prizes and draw. What was not finished is
  * answered by name and stays on record, and the next save of this course finishes it, whether or not the card changes again.
  *
+ * THE CARD IS WRITTEN ONLY OVER THE ONE THE LIST WAS MADE FROM. A second correction saved in between worked the matches on
+ * its own card; written over it, this one would look for results that are no longer there and leave them on the other's card.
+ *
  * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
  */
 async function writeScoringCard(
-  courseId: string,
+  /** The course as this save read it. */
+  old: { id: string; pars: string; strokeIndex: string },
   organizationId: string,
-  data: Prisma.CourseUncheckedUpdateInput,
+  data: Prisma.CourseUncheckedUpdateManyInput,
   scoringChanged: boolean,
-): Promise<CardCorrected> {
+): Promise<CourseResult> {
+  const courseId = old.id;
   const { rounds, completed } = await roundsToWork(courseId, organizationId, scoringChanged);
   for (const round of rounds) await keepOnRecord(courseId, round);
 
-  await prisma.course.update({ where: { id: courseId }, data });
+  const { count } = await prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });
+  if (count === 0) {
+    // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
+    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
+    return { ok: false, error: "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card." };
+  }
 
   const leftAsTheyWere = new Set(completed);
   const notFinished: string[] = [];
@@ -445,6 +455,7 @@ async function writeScoringCard(
     }
   }
   return {
+    ok: true,
     ...(notFinished.length > 0 ? { notFinished } : {}),
     ...(leftAsTheyWere.size > 0 ? { leftAsTheyWere: [...leftAsTheyWere] } : {}),
   };
@@ -594,9 +605,10 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
       if (refusal) return refusal;
     }
 
-    const worked = await writeScoringCard(existing.id, organizationId, data, scoringChanged);
+    const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);
+    if (!worked.ok) return worked;
     await refresh();
-    return { ok: true, courseId: input.id, ...worked };
+    return { ...worked, courseId: input.id };
   }
 
   const added = await addCourseToLibrary({ organizationId, origin: "entered", data });
@@ -1660,9 +1672,10 @@ export async function applySourceCard(
     // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
-  const worked = await writeScoringCard(course.id, organizationId, data, scoringChanged);
+  const worked = await writeScoringCard(course, organizationId, data, scoringChanged);
+  if (!worked.ok) return worked;
   await refresh();
-  return { ok: true, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}), ...worked };
+  return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
 }
 
 /* ── Naming the venue for one match, in an open-course tournament ────────── */
