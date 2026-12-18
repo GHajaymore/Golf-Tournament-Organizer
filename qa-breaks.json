@@ -1,0 +1,59 @@
+[
+  {
+    "what": "The server plans a round on a handicap that cannot be read, or that no golfer has (unit)",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "    if (refusal) return { ok: false, error: refusal };",
+    "to": "    if (refusal && p.name === \"\") return { ok: false, error: refusal };",
+    "unit": [
+      "src/lib/domain/__tests__/quick-match.test.ts"
+    ]
+  },
+  {
+    "what": "The same fault against real rows: createMatch writes a round with 0 for \"abc\" and 54 for \"124\"",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "    if (refusal) return { ok: false, error: refusal };",
+    "to": "    if (refusal && p.name === \"\") return { ok: false, error: refusal };",
+    "audit": [
+      "src/lib/__tests__/a-typed-handicap-is-refused-before-the-round.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Text that cannot be read passes as an empty box",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "  if (read.kind === \"blank\" || read.kind === \"index\") return null;",
+    "to": "  if (read.kind === \"blank\" || read.kind === \"index\" || read.kind === \"unreadable\") return null;",
+    "unit": [
+      "src/lib/domain/__tests__/quick-match.test.ts",
+      "src/lib/__tests__/a-typed-figure-is-read-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "An impossible figure is brought into range without a word again",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "  if (read.kind === \"blank\" || read.kind === \"index\") return null;",
+    "to": "  if (read.kind === \"blank\" || read.kind === \"index\" || (read.kind as string) === \"out-of-range\") return null;",
+    "unit": [
+      "src/lib/domain/__tests__/quick-match.test.ts",
+      "src/lib/__tests__/a-typed-figure-is-read-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "An empty box is refused, so nobody without a handicap can start a round",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "  if (read.kind === \"blank\" || read.kind === \"index\") return null;",
+    "to": "  if (read.kind === \"index\") return null;",
+    "unit": [
+      "src/lib/domain/__tests__/quick-match.test.ts",
+      "src/lib/__tests__/a-typed-figure-is-read-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "The set-up screen says nothing under the box a bad handicap was typed in",
+    "file": "src/components/NewMatchForm.tsx",
+    "from": "  const hcpRefusal = (p: Entrant) => (useHandicaps ?",
+    "to": "  const hcpRefusal = (p: Entrant) => (useHandicaps && p.memberId ?",
+    "spec": "e2e/casual-round.spec.ts",
+    "grep": "setting up: a handicap that cannot be read",
+    "project": "phone"
+  }
+]
