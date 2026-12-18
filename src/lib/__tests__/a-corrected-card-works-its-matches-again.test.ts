@@ -15,6 +15,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const fake = await vi.hoisted(async () => (await import("./a-cup-in-memory")).cupDb());
 const directory = vi.hoisted(() => ({ course: null as unknown }));
+/** A match that cannot be worked just now. */
+const broken = vi.hoisted(() => ({ match: "" }));
 const session = { userId: "u", name: "zz Sec", email: "sec@example.invalid", role: "admin", viewRole: "admin", eventId: "e", organizationId: "o" };
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
@@ -29,12 +31,22 @@ vi.mock("@/lib/services/org-access", async (o) => ({
   organizationAccess: async () => ({ canEdit: true, organizationId: "o" }),
 }));
 vi.mock("@/lib/services/course-directory", async (o) => ({ ...(await o<object>()), fetchLiveDirectoryCourse: async () => directory.course }));
+vi.mock("@/lib/services/match-from-cards", async (o) => {
+  const real = await o<typeof import("@/lib/services/match-from-cards")>();
+  const workAgainOnTheNewCard: typeof real.workAgainOnTheNewCard = async (was) => {
+    if (was.matchId === broken.match) throw new Error("zz: not just now");
+    return real.workAgainOnTheNewCard(was);
+  };
+  return { ...real, workAgainOnTheNewCard };
+});
 
 const { PAR71, PAR73, SI, addCourse, addPlayer, addRound, addTee, card, setUpMedal } = await import("./a-course-in-memory");
 const { applySourceCard, nameMatchVenue, saveClubCourse, saveTee } = await import("@/app/actions/courses");
 const { saveCustomCourse } = await import("@/app/actions/tournament");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { directorySourceUrl } = await import("@/lib/domain/course-directory");
+const { leftAsTheyWereWords, notFinishedWords } = await import("@/lib/domain/card-corrected-words");
+const { recentChanges } = await import("@/lib/services/recent-changes");
 
 const strokes = (other: Record<number, number> = {}) => Array.from({ length: 18 }, (_, i) => other[i + 1] ?? 4);
 const halvedBut = (won: Record<number, "A" | "B">) => JSON.stringify(strokes().map((_, i) => won[i + 1] ?? "H"));
@@ -46,7 +58,11 @@ async function round(stage: string) {
 const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" | "rescore") =>
   saveClubCourse({ id: "home", name: "zz home", pars, yards: [], strokeIndex, ...(played ? { played } : {}) });
 
-beforeEach(() => setUpMedal(fake, { courseId: "home" }));
+beforeEach(() => {
+  broken.match = "";
+  fake.hooks.failing = "";
+  setUpMedal(fake, { courseId: "home" });
+});
 
 describe("a card corrected from par 71 to par 73, between two medal rounds (H13-3)", () => {
   beforeEach(async () => {
@@ -96,6 +112,17 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     return { holes, scoreStatus };
   };
   const prizes = () => fake.db.Prize.map((p) => p.winnerId);
+  /** Another of the club's tournaments on the same course: the match "m2" of P2 and Q2, and a prize given to Q2. */
+  const secondTournament = (event: Record<string, unknown> = {}) => {
+    fake.add("Event", { ...fake.db.Event[0], id: "e2", name: "zz autumn", shareToken: "zz2", ...event });
+    addRound(fake, "t", { eventId: "e2", position: 0, type: "Round Robin", format: "Match Play", scoreInput: "cards" });
+    addPlayer(fake, "P2", { eventId: "e2", handicap: 1.2 });
+    addPlayer(fake, "Q2", { eventId: "e2", handicap: 0 });
+    addMatch("m2", { eventId: "e2", stageId: "t", playerAId: "P2", playerBId: "Q2" });
+    fake.add("Prize", { eventId: "e2", position: 1, category: "Winner", winnerId: "Q2" });
+  };
+  /** What is still on record to be worked. */
+  const owed = () => (fake.db.AuditLog ?? []).filter((l) => l.action === "card-correction-owed");
 
   beforeEach(() => {
     Object.assign(fake.db.Event[0], { format: "match" });
@@ -140,13 +167,83 @@ describe("a stroke index corrected under matches scored from cards, and re-score
   });
 
   it("a match of another of the club's tournaments, played there, is worked again too", async () => {
-    fake.add("Event", { ...fake.db.Event[0], id: "e2", shareToken: "zz2" });
-    addRound(fake, "t", { eventId: "e2", position: 0, type: "Round Robin", format: "Match Play", scoreInput: "cards" });
-    addPlayer(fake, "P2", { eventId: "e2", handicap: 1.2 });
-    addPlayer(fake, "Q2", { eventId: "e2", handicap: 0 });
-    addMatch("m2", { eventId: "e2", stageId: "t", playerAId: "P2", playerBId: "Q2" });
-    expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true });
+    secondTournament();
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home" });
     expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q", null]);
+    expect(owed()).toEqual([]);
+  });
+
+  it("one match fails part way: the other tournament is finished, the failure is named, and saving the same card again finishes it", async () => {
+    secondTournament();
+    broken.match = "m";
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", notFinished: ["zz medal, zz s: zz P v zz Q"] });
+    expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual(["Q", "Q", null]);
+    // What is left is on record, and is nobody's change, so the tournament's list of changes does not show it.
+    expect(owed()).toHaveLength(1);
+    expect((await recentChanges("e")).filter((c) => c.what.includes("courseId"))).toEqual([]);
+
+    // The card is the one already saved, so nothing about it changes and nothing is asked.
+    broken.match = "";
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q", null]);
+    expect(owed()).toEqual([]);
+  });
+
+  it("the match moves and its prize cannot be taken back: the round is named, and saving again takes the prize back", async () => {
+    fake.hooks.failing = "prize.updateMany";
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", notFinished: ["zz medal, zz s: its prizes and draw"] });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual(["Q", "Q"]);
+
+    fake.hooks.failing = "";
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(prizes()).toEqual([null, "Q"]);
+    expect(owed()).toEqual([]);
+  });
+
+  it("the save is cut off as the card is written: the next one still knows which results came from the cards", async () => {
+    fake.hooks.failing = "course.update";
+    await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow();
+    fake.hooks.failing = "";
+    // As a request cut off just after the card: the new index is stored and no match has been worked.
+    Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify(NEW) });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q"]);
+  });
+
+  it("a completed tournament's match, its signature and its prize stand, and it is named; the live one beside it moves", async () => {
+    secondTournament({ status: "completed" });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz autumn"] });
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual([null, "Q", "Q2"]);
+    // A save that changes nothing a result stands on names nobody.
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+  });
+
+  it("a tournament completed before its match could be finished: the match stands, it is named, and nothing more is owed", async () => {
+    broken.match = "m";
+    expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true, notFinished: [expect.stringContaining("zz P v zz Q")] });
+    broken.match = "";
+    Object.assign(fake.db.Event[0], { status: "completed" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz medal"] });
+    expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual(["Q", "Q"]);
+    expect(owed()).toEqual([]);
+  });
+
+  it("the Courses screen says both in words, and neither when there is nothing to say", () => {
+    expect(notFinishedWords({ notFinished: ["zz medal, zz s: zz P v zz Q"] }, "Save course")).toBe(
+      "The card is saved, but this could not be worked again just now: zz medal, zz s: zz P v zz Q. Press Save course again to finish it.",
+    );
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toMatch(/^zz autumn is completed, so its match results stay as they were\. .*reopen it/);
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toMatch(/^These tournaments are completed.*: zz autumn; zz spring\. /);
+    expect([notFinishedWords({}, "Save course"), leftAsTheyWereWords({})]).toEqual(["", ""]);
   });
 });
 

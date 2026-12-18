@@ -31,6 +31,7 @@ import { parseHoleArray } from "@/lib/courses";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 
 /**
@@ -573,6 +574,7 @@ function isBlank(h: readonly HoleResult[]): boolean {
   return h.every((x) => x === null);
 }
 const same = (a: readonly HoleResult[], b: readonly HoleResult[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const comesOutDifferent = (next: readonly HoleResult[], stored: readonly HoleResult[]) => !same(next, stored) && !(isBlank(next) && isBlank(stored));
 
 /**
  * CORRECT WHERE A MATCH WAS PLAYED, AND WORK IT AGAIN (F5, 13 Dec 2026) — the one writer of a match's own venue.
@@ -651,8 +653,6 @@ async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: Play
   return before !== null && same(before, stored);
 }
 
-const comesOutDifferent = (next: readonly HoleResult[], stored: readonly HoleResult[]) => !same(next, stored) && !(isBlank(next) && isBlank(stored));
-
 /** The columns of a result worked again: what a card's own save stores, and a concession kept unless the card is won. */
 async function asStored(eventId: string, match: MatchRow, next: HoleResult[], enteredBy: { name: string; playerId: string }) {
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, next);
@@ -672,19 +672,30 @@ export interface ScoredFromCards {
  * THE MATCHES A COURSE'S CARD MAY DECIDE, whose result came from their cards (H13-2, 18 Dec 2026). Asked BEFORE the card is
  * changed: afterwards the old result cannot be told from one somebody tapped. Every match of a tournament that uses the
  * course anywhere is asked. One played on another card comes out the same when it is worked again, and is left alone.
+ *
+ * NOT A COMPLETED TOURNAMENT: its results are final until it is reopened, as for every other writer of a score. Those that
+ * hold matches with cards are answered by id, so whoever changed the card is told their results did not move.
  */
-export async function scoredFromCardsOn(courseId: string, organizationId: string): Promise<ScoredFromCards[]> {
+export async function scoredFromCardsOn(courseId: string, organizationId: string): Promise<{ matches: ScoredFromCards[]; completed: string[] }> {
   const usesIt = [{ courseId }, { courses: { some: { courseId } } }, { stages: { some: { courseId } } }, { matches: { some: { courseId } } }];
   const matches = await prisma.match.findMany({
     where: { event: { organizationId, OR: usesIt }, OR: [{ matchScorecards: { some: {} } }, { teamAId: { not: "" } }] },
     orderBy: { id: "asc" },
   });
+  const isOver = new Map<string, boolean>();
+  for (const { eventId } of matches) if (!isOver.has(eventId)) isOver.set(eventId, (await refuseScoreWriteIfCompleted(eventId)) !== null);
   const found: ScoredFromCards[] = [];
+  const completed = new Set<string>();
   for (const match of matches) {
+    if (isOver.get(match.eventId)) {
+      const sided = match.teamAId !== "" && match.teamBId !== "";
+      if (!completed.has(match.eventId) && !readResultOnly(match) && (await hasCards(match.id, sided))) completed.add(match.eventId);
+      continue;
+    }
     const { sides, work } = await workedWith(match.eventId, match);
     if (await cameFromItsCards(match, sides !== null, work)) found.push({ eventId: match.eventId, stageId: match.stageId, matchId: match.id, holes: match.holes });
   }
-  return found;
+  return { matches: found, completed: [...completed] };
 }
 
 /**

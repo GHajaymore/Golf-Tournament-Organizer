@@ -181,7 +181,14 @@ is now the one write of a course's pars and index on a course already held, from
 - Each is worked again after (`workAgainOnTheNewCard`). The same holes again keep their signatures. A changed result goes
   back to be confirmed, prizes given on it are asked about again, and a closed round's draw is asked, as after a
   corrected score. One the new card cannot score stays as it stands.
-- Every tournament of the club's that uses the course is asked, not only the one on screen.
+- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one: its
+  match results, signatures and prizes stay as they were (`refuseScoreWriteIfCompleted`, as for every writer of a score),
+  and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
+- The work can stop part way, so what is to be worked is put on record before the card is written
+  (`services/card-correction.ts`, one line a round in the tournament's log under `card-correction-owed`, left out of recent
+  changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;
+  it is named on the Courses screen and stays on record, and the next save of that course finishes it, whether or not the
+  card changes again.
 - "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write.
 - Not changed: a round already under way keeps the Course Handicap it froze, also when the par is what was corrected.
 

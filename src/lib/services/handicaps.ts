@@ -84,7 +84,7 @@ export function courseIdPlayed(at: PlayedAt): string | null {
  *
  * AT THE COURSE (H13-1). A round moved to a course with no tees was priced off another club's slope and
  * rating, because an unresolved tee let every set through. Only this course's sets come back; none is an
- * answer, and then the index itself is used, unconverted, which `unratedWarning` says on screen.
+ * answer, and then the index itself is used, unconverted. Nothing on screen says so for one round yet.
  *
  * ON THE CARD (H13-3, H13-4). Course Handicap takes off the par the holes are COUNTED against
  * (`tee-par.ts`). `cardParOf` reads the club's course, and a tournament can be scored on its own copy
