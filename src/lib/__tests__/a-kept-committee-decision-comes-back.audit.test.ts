@@ -27,6 +27,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { drawLeagueWeek, nominatePair, setPlayoffHoleWinner } = await import("@/app/actions/league");
 const { clearRoundScores } = await import("@/app/actions/tournament");
 const { leaguePlayoffs } = await import("@/lib/services/league");
+const { correctionColumns } = await import("./correction-fixture");
 
 const club: string[] = [];
 const roster: string[][] = [];
@@ -73,6 +74,8 @@ beforeAll(async () => {
       organizationId: org.id,
       name: `${TAG} league`,
       status: "live",
+      // A live league's rounds are locked; a committee correction is what lets an organizer clear one.
+      ...correctionColumns(`${TAG} league`, "rounds"),
       shape: "series",
       format: "stroke",
       formationRule: "balanced",
