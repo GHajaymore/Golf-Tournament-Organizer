@@ -1,0 +1,135 @@
+[
+  {
+    "what": "the check ignores the roster again: the list shows a door that will not open",
+    "file": "src/lib/services/access.ts",
+    "from": "if (!fromEvent && !fromOrg && event && !isMatch(event.shape)) {",
+    "to": "if (!fromEvent && !fromOrg && event && !event.organizationId && !isMatch(event.shape)) {",
+    "audit": "src/lib/__tests__/a-rostered-member-sees-their-club.audit.test.ts"
+  },
+  {
+    "what": "the member presses their club's tournament and is refused (browser)",
+    "file": "src/lib/services/access.ts",
+    "from": "if (!fromEvent && !fromOrg && event && !isMatch(event.shape)) {",
+    "to": "if (!fromEvent && !fromOrg && event && !event.organizationId && !isMatch(event.shape)) {",
+    "spec": "e2e/a-roster-member-opens-their-club.spec.ts"
+  },
+  {
+    "what": "a casual round opens for anybody on the roster",
+    "file": "src/lib/services/access.ts",
+    "from": "if (!fromEvent && !fromOrg && event && !isMatch(event.shape)) {",
+    "to": "if (!fromEvent && !fromOrg && event && (event.organizationId || !isMatch(event.shape))) {",
+    "audit": "src/lib/__tests__/a-rostered-member-sees-their-club.audit.test.ts"
+  },
+  {
+    "what": "a casual round is listed for everybody on the roster",
+    "file": "src/lib/services/access.ts",
+    "from": "where: { organizationId: { in: rosteredAt }, shape: { not: \"match\" } },",
+    "to": "where: { organizationId: { in: rosteredAt } },",
+    "audit": "src/lib/__tests__/a-rostered-member-sees-their-club.audit.test.ts"
+  },
+  {
+    "what": "a lapsed member still belongs: the check",
+    "file": "src/lib/services/access.ts",
+    "from": "where: { ...byAddress(email), status: \"active\" },\n    select: { organizationId: true },",
+    "to": "where: { ...byAddress(email) },\n    select: { organizationId: true },",
+    "audit": "src/lib/__tests__/a-rostered-member-sees-their-club.audit.test.ts"
+  },
+  {
+    "what": "a lapsed member still belongs: hasAccess",
+    "file": "src/lib/services/access.ts",
+    "from": "where: { ...byAddress(email), status: \"active\" },\n    select: { organizationId: true },",
+    "to": "where: { ...byAddress(email) },\n    select: { organizationId: true },",
+    "audit": "src/lib/__tests__/has-access.audit.test.ts"
+  },
+  {
+    "what": "hasAccess does not count the roster: the code never comes",
+    "file": "src/lib/services/access.ts",
+    "from": "|| rosters.length > 0;",
+    "to": "|| rosters.length < 0;",
+    "audit": "src/lib/__tests__/has-access.audit.test.ts"
+  },
+  {
+    "what": "hasAccess does not count the roster: the member cannot sign in",
+    "file": "src/lib/services/access.ts",
+    "from": "|| rosters.length > 0;",
+    "to": "|| rosters.length < 0;",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a sign-up by somebody a club knows makes them an empty club again",
+    "file": "src/lib/services/email-code.ts",
+    "from": "const purpose = row.purpose === \"signup\" && !pending.discountCode && (await hasAccess(email)) ? \"claim\" : row.purpose;",
+    "to": "const purpose = row.purpose === \"entry\" && !pending.discountCode && (await hasAccess(email)) ? \"claim\" : row.purpose;",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "everybody's sign-up is a claim: a newcomer gets no club",
+    "file": "src/lib/services/email-code.ts",
+    "from": "const purpose = row.purpose === \"signup\" && !pending.discountCode && (await hasAccess(email)) ? \"claim\" : row.purpose;",
+    "to": "const purpose = row.purpose === \"signup\" && !pending.discountCode && (await hasAccess(email)) !== null ? \"claim\" : row.purpose;",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a claim overwrites a name already on the account",
+    "file": "src/lib/services/email-code.ts",
+    "from": "if (person && !person.name.trim()) claimedName",
+    "to": "if (person) claimedName",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a member signs in with no name",
+    "file": "src/lib/services/email-code.ts",
+    "from": "claimedName = pending.name || (await nameOnFileFor(person.email));",
+    "to": "claimedName = pending.name || (await nameOnFileFor(person.email)).slice(0, 0);",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "the name typed at sign-up is thrown away for the roster's",
+    "file": "src/lib/services/email-code.ts",
+    "from": "claimedName = pending.name || (await nameOnFileFor(person.email));",
+    "to": "claimedName = (await nameOnFileFor(person.email)) || (pending.name ?? \"\");",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a second copy of the roster lookup is written in another file",
+    "file": "src/lib/services/email-code.ts",
+    "from": "  let claimedName = \"\";\n",
+    "to": "  let claimedName = \"\";\n  await prisma.member.count({ where: { email: \"nobody\" } });\n",
+    "unit": "src/lib/__tests__/the-roster-is-asked-one-way.test.ts"
+  },
+  {
+    "what": "the door forgets to match the club: on any roster opens every club",
+    "file": "src/lib/services/access.ts",
+    "from": "if ((await clubsOnRosterOf(email)).includes(event.organizationId)) {",
+    "to": "if ((await clubsOnRosterOf(email)).length > 0) {",
+    "audit": "src/lib/__tests__/a-rostered-member-sees-their-club.audit.test.ts"
+  },
+  {
+    "what": "the roster is matched by exact letters: an address in capitals is nobody",
+    "file": "src/lib/services/access.ts",
+    "from": "where: { ...byAddress(email), status: \"active\" },\n    select: { organizationId: true },",
+    "to": "where: { email, status: \"active\", NOT: { email: \"\" } },\n    select: { organizationId: true },",
+    "audit": "src/lib/__tests__/has-access.audit.test.ts"
+  },
+  {
+    "what": "the password typed at sign-up is dropped when it becomes a claim",
+    "file": "src/lib/services/email-code.ts",
+    "from": "...(pending.passwordHash ? { password: pending.passwordHash } : {}),",
+    "to": "...(pending.passwordHash && checked.purpose !== \"claim\" ? { password: pending.passwordHash } : {}),",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a discount code is dropped: the code step makes the sign-up a claim",
+    "file": "src/lib/services/email-code.ts",
+    "from": "const purpose = row.purpose === \"signup\" && !pending.discountCode && (await hasAccess(email)) ? \"claim\" : row.purpose;",
+    "to": "const purpose = row.purpose === \"signup\" && (await hasAccess(email)) ? \"claim\" : row.purpose;",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  },
+  {
+    "what": "a discount code is dropped: the sign-up form makes it a claim for an address with an account",
+    "file": "src/app/actions/auth.ts",
+    "from": "const purpose = existing && !discountCode && (await hasAccess(cleanEmail))",
+    "to": "const purpose = existing && (await hasAccess(cleanEmail))",
+    "audit": "src/lib/__tests__/a-rostered-member-signs-in.audit.test.ts"
+  }
+]
