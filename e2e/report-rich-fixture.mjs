@@ -256,9 +256,7 @@ export async function seedRich(mark) {
         });
         for (const [round, [a, b, r]] of s.matches.entries()) {
           await prisma.match.create({
-            data: { eventId: event.id, stageId: stage.id, groupId: reds.id, round, playerAId: a.id, playerBId: b.id, holes: JSON.stringify(holes(r)), scoreStatus: "confirmed",
-              // Home in the order they went out, five minutes apart: the report names the match that clinched it.
-              scoredAt: new Date(Date.now() - 3_600_000 + (position * 4 + round) * 300_000) },
+            data: { eventId: event.id, stageId: stage.id, groupId: reds.id, round, playerAId: a.id, playerBId: b.id, holes: JSON.stringify(holes(r)), scoreStatus: "confirmed" },
           });
         }
       }

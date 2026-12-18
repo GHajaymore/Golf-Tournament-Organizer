@@ -30,8 +30,6 @@ export interface ReportMatch {
   /** The player ids, in the same order as `a` and `b`: two members may share a name, and each has his own record (H10-8). */
   aIds?: string[];
   bIds?: string[];
-  /** When the result was finished, in milliseconds; null or absent when it was not kept (`cupProgress`). */
-  finishedAt?: number | null;
   /** Points to each side once decided: 1/0, ½/½; and whether it is decided. */
   points: [number, number];
   final: boolean;
@@ -169,14 +167,14 @@ export function pointsTrack(input: {
  * THE CUP SESSION BY SESSION, and the match that clinched it (2026-10-23, the
  * rich report's hero for a cup): the decided points after each session, added
  * up in play order, and — once a side has reached the points it needed — the
- * match whose result took it there. Points outside the matches are not in a
+ * session that took it there. Points outside the matches are not in a
  * session, so a cup that needed one of them to be won is clinched by no match
  * and says none.
  *
- * THE MATCH THAT FINISHED FIRST, NOT THE ONE DRAWN FIRST (H10-2, 18 Dec 2026). The points come in as matches finish,
- * so inside a session they are added in the order the results were kept (`finishedAt`). Matches whose order is not
- * known (no time kept, or the same one) are added together, and then `match` is null unless only one of them gave
- * the side a point: the team and the session are certain, the player is not, and nobody is named by guess.
+ * A PLAYER IS NAMED ONLY WHERE IT IS CERTAIN (H10-2, 18 Dec 2026). The report named the match standing where the total passed
+ * the target in the LINEUP's order, and matches do not finish in that order. The order they did finish in is not kept:
+ * `Match.scoredAt` is when a result was last SAVED, so a hole put right the next morning would move the cup to another man.
+ * So `match` is the one match of that session that gave the side anything at all, and null where more than one did.
  */
 export function cupProgress(
   sessions: ReportSession[],
@@ -188,30 +186,21 @@ export function cupProgress(
   const after = sessions.map((s) => {
     let sa = 0;
     let sb = 0;
-    for (const together of asTheyFinished(s.matches)) {
-      for (const m of together) {
-        sa += m.points[0];
-        sb += m.points[1];
-        a += m.points[0];
-        b += m.points[1];
-      }
-      if (!clinch && target > 0 && (a >= target || b >= target)) {
-        const by: ReportSide = a >= target ? "A" : "B";
-        const gave = together.filter((m) => m.points[by === "A" ? 0 : 1] > 0);
-        clinch = { session: s.name, match: gave.length === 1 ? gave[0] : null, by };
-      }
+    const decided = s.matches.filter((m) => m.final);
+    for (const m of decided) {
+      sa += m.points[0];
+      sb += m.points[1];
+    }
+    a += sa;
+    b += sb;
+    if (!clinch && target > 0 && (a >= target || b >= target)) {
+      const by: ReportSide = a >= target ? "A" : "B";
+      const gave = decided.filter((m) => m.points[by === "A" ? 0 : 1] > 0);
+      clinch = { session: s.name, match: gave.length === 1 ? gave[0] : null, by };
     }
     return { name: s.name, a, b, session: [sa, sb] as [number, number] };
   });
   return { after, clinch };
-}
-
-/** A session's decided matches in the order they finished; those whose order is not known are in one group together. */
-function asTheyFinished(matches: ReportMatch[]): ReportMatch[][] {
-  const decided = matches.filter((m) => m.final);
-  if (decided.some((m) => m.finishedAt == null)) return [decided];
-  const at = [...new Set(decided.map((m) => m.finishedAt as number))].sort((x, y) => x - y);
-  return at.map((t) => decided.filter((m) => m.finishedAt === t));
 }
 
 /* ------------------------------------------------------------------------ */

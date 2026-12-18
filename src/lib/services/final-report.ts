@@ -86,8 +86,8 @@ export interface FinalReport {
   records: { A: PlayerRecord[]; B: PlayerRecord[]; most: number };
   /**
    * The cup after each session, added up in play order — the rich report's
-   * picture for a cup (2026-10-23) — and the sentence naming the match that
-   * clinched it, "" until one has.
+   * picture for a cup (2026-10-23) — and the sentence saying which session
+   * clinched it, with the player where only one scored in it; "" until one has.
    */
   progress: { sessions: Array<{ title: string; a: number; b: number }>; clinch: string };
   /** "Results by TourneyHQ", and where it links — which follows the launch switch. */
@@ -126,7 +126,6 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
       b: m.b,
       aIds: m.aIds,
       bIds: m.bIds,
-      finishedAt: m.finishedAt,
       points: m.state.points,
       final: m.state.status === "final",
       label: m.state.label,
@@ -220,7 +219,7 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
       const team = c ? teams[c.by === "A" ? 0 : 1] : "";
       return {
         sessions: p.after.map((s, i) => ({ title: titles[i] ?? s.name, a: s.a, b: s.b })),
-        // The order the matches finished in was not kept: the team and the session, and no player by guess (H10-2).
+        // More than one of the session's matches scored for the team, and the order they finished in is not kept: no player by guess (H10-2).
         clinch: !c
           ? ""
           : !c.match

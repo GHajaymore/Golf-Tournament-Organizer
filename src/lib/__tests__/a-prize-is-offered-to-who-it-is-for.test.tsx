@@ -105,7 +105,10 @@ async function playTheDraw(champion: string) {
   Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-12T19:00:00Z") });
 }
 
-beforeEach(() => seed());
+beforeEach(() => {
+  Object.assign(fake.hooks, { failing: "", onLock: null });
+  seed();
+});
 
 describe("H12-1: after a knockout the winner list starts with its winner", () => {
   it("a medal sends four through: b3, the last of them, wins the final over a1, and b1 who led the medal is not first", async () => {
@@ -177,6 +180,8 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     fake.db.Stage[0].closedAt = closed();
   };
   const names = () => lines().map((p) => p.category);
+  const audit = (action: string) => (fake.db.AuditLog ?? []).filter((a: Row) => a.action === action).map((a: Row) => a.detail);
+  const flightName = (id: string) => fake.db.Group.find((g: Row) => g.id === id)!.name;
 
   it("a flight renamed after its line was added takes the line with it", async () => {
     await draft();
@@ -193,6 +198,90 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Flight C — Winner"]);
     played();
     expect((await list("Flight A — Winner"))[0]).toBe("1. zz b1 · Flight A");
+  });
+
+  it("a line that only opens with the flight's name is the club's own words, and is left alone", async () => {
+    await draft();
+    expect(await T.renameGroup("C", "Gold")).toEqual({ ok: true });
+    for (const l of ["Gold medal", "Best net (Gold)"]) await T.addPrize(l, 50);
+    expect(await T.renameGroup("C", "Silver")).toEqual({ ok: true });
+    expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Silver — Winner", "Gold medal", "Best net (Silver)"]);
+  });
+
+  it("who renamed it, and how many prize lines went with it, are on the record", async () => {
+    await draft();
+    await T.renameGroup("C", "Seniors");
+    expect(audit("flight.rename")).toEqual(["Flight C renamed Seniors, with 1 prize line"]);
+    expect(fake.db.AuditLog.find((a: Row) => a.action === "flight.rename")).toMatchObject({ eventId: "e", actor: "zz Sec" });
+  });
+
+  it("a line already awarded keeps its winner and its amount", async () => {
+    await draft();
+    Object.assign(lines()[2], { winnerId: "c1", amount: 40 });
+    await T.renameGroup("C", "Seniors");
+    expect(lines()[2]).toMatchObject({ category: "Seniors — Winner", winnerId: "c1", amount: 40 });
+  });
+
+  it("completed while the rename waited its turn: refused for the prizes, and neither name has changed", async () => {
+    await draft();
+    fake.hooks.onLock = () => void Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-12T19:00:00Z") });
+    expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: false, lock: { scope: "money" } });
+    expect(flightName("C")).toBe("C");
+    expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Flight C — Winner"]);
+    expect(audit("flight.rename")).toEqual([]);
+  });
+
+  it("a prize line that cannot be written takes the flight's new name back with it", async () => {
+    await draft();
+    fake.hooks.failing = "prize.updateMany";
+    await expect(T.renameGroup("C", "Seniors")).rejects.toThrow("prize.updateMany");
+    expect(flightName("C")).toBe("C");
+    expect(audit("flight.rename")).toEqual([]);
+  });
+
+  /* A KNOCKOUT IN FLIGHTS: three draws of four, by handicap. Each flight has its own Final and its own champion. */
+  const knockout = async () => {
+    seed(FIELD.map(([id, , h]): Entry => [id, "", h, 0, 0]), { event: { format: "match", bracketMode: "flights" }, stage: { type: "Bracket Stage", format: "Match Play", closedAt: null } });
+    expect(await T.divideIntoFlights("handicap", [4, 4, 4])).toEqual({ ok: true });
+    for (const n of ["Championship", "First", "Second"]) await T.addPrize(`${n} flight — Winner`, 50);
+  };
+
+  it("a knockout in three flights: each flight's line opens on the player who won that flight", async () => {
+    await knockout();
+    await playTheDraw("b4"); // a1 wins the Championship flight, b4 the First and c1 the Second.
+    expect((await list("Championship flight — Winner"))[0]).toContain("1. zz a1");
+    expect((await list("First flight — Winner"))[0]).toContain("1. zz b4");
+    expect((await list("Second flight — Winner"))[0]).toContain("1. zz c1");
+    expect(await list("First flight — Winner"), "the rest of the field is still there").toHaveLength(12);
+  });
+
+  it("a flight of the draw given another name takes its line with it, and is on the record", async () => {
+    await knockout();
+    expect(await T.renameFlight(1, "Seniors")).toEqual({ ok: true });
+    expect(names()).toEqual(["Championship flight — Winner", "Seniors — Winner", "Second flight — Winner"]);
+    expect(audit("knockout.flights").at(-1)).toBe("First flight renamed Seniors, with 1 prize line");
+    await playTheDraw("b4");
+    expect((await list("Seniors — Winner"))[0]).toContain("1. zz b4");
+  });
+
+  it("two flights, top half and bottom half: Flight B's line opens on the winner of the bottom half", async () => {
+    seed(EIGHT(false), { event: { format: "match", bracketMode: "split" }, stage: { type: "Bracket Stage", format: "Match Play", closedAt: null } });
+    for (const n of ["A", "B"]) await T.addPrize(`Flight ${n} — Winner`, 50);
+    await playTheDraw("b4");
+    expect((await list("Flight B — Winner"))[0]).toContain("1. zz b4");
+    expect((await list("Flight A — Winner"))[0]).toContain("1. zz a1");
+  });
+
+  it("the field's flights and the draw's share a name: the line is the draw's, and goes when the draw's flight is renamed", async () => {
+    seed(FIELD.map(([id, f, h]): Entry => [id, f, h, 0, 0]), {
+      event: { status: "draft", launchedAt: null, format: "match", bracketMode: "flights" }, stage: { type: "Bracket Stage", format: "Match Play", closedAt: null },
+    });
+    await T.applyPrizeStructure("flight-winners");
+    expect(await T.divideIntoFlights("flights", [])).toEqual({ ok: true });
+    expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true });
+    expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Flight C — Winner"]);
+    expect(await T.renameFlight(2, "Seniors")).toEqual({ ok: true });
+    expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Seniors — Winner"]);
   });
 });
 
@@ -247,5 +336,16 @@ describe("what a line's name says", () => {
     expect(prizeLineRenamed("Flight C — Winner", ["Flight C"], "Flight C", "Seniors", 80)).toBe("Seniors — Winner");
     expect(prizeLineRenamed("Flight C — Winner", ["Flight C"], "Flight C", "Seniors", 10)).toBeNull();
     expect(prizeLineRenamed("Nearest the pin", ["Flight C"], "Flight C", "Seniors", 80)).toBeNull();
+  });
+
+  it.each([
+    ["Gold medal", null],
+    ["Golden oldies", null],
+    ["Gold — Winner", "Silver — Winner"],
+    ["Gold - Winner", "Silver - Winner"],
+    ["Gold flight winner", "Silver flight winner"],
+    ["Best net (Gold)", "Best net (Silver)"],
+  ])("the Gold flight is now Silver: '%s' becomes %s", (line, now) => {
+    expect(prizeLineRenamed(line, ["Gold", "Bronze"], "Gold", "Silver", 80)).toBe(now);
   });
 });

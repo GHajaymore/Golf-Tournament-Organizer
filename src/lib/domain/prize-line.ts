@@ -64,10 +64,25 @@ function wholeWordsAt(text: string, label: string): number[] {
  * ("Best net — Seniors", "Best net (Seniors)"), and "Club Championship" is not the Championship flight's.
  */
 function flightNamedAt(category: string, label: string): number {
-  const numbered = /^flight\s/i.test(label.trim());
+  return wholeWordsAt(category, label).find((i) => setApartBefore(category, i, label)) ?? -1;
+}
+
+function setApartBefore(category: string, at: number, label: string): boolean {
+  const before = category.slice(0, at).trimEnd();
+  return /^flight\s/i.test(label.trim()) || before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
+}
+
+/**
+ * Where the name may be WRITTEN OVER, or -1: stricter than reading it. Opening a list on the wrong people is put right by
+ * looking down it; a line reworded is the club's own words lost, and "Gold medal" is a medal whatever the Gold flight is called.
+ * So a club's own word must be set apart on both sides ("Gold — Winner", "Best net (Gold)") or be followed by the word flight.
+ * A name that has the word flight in it can mean nothing else.
+ */
+function flightToRenameAt(category: string, label: string): number {
+  const saysFlight = /^flight\s|\sflight$/i.test(label.trim());
   const at = wholeWordsAt(category, label).find((i) => {
-    const before = category.slice(0, i).trimEnd();
-    return numbered || before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
+    const after = category.slice(i + label.trim().length);
+    return setApartBefore(category, i, label) && (saysFlight || /^(\s*($|[—–:,)/·])|\s+-|\s+flight(\s|$))/i.test(after));
   });
   return at ?? -1;
 }
@@ -115,11 +130,13 @@ export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[]
 
 /**
  * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the
- * line is not that flight's. `flights` holds every flight's label as it was before. Null as well where the new name would not fit.
+ * line is not that flight's, or only opens with the same word ("Gold medal", `flightToRenameAt`). `flights` holds every flight's
+ * label as it was before. Null as well where the new name would not fit.
  */
 export function prizeLineRenamed(category: string, flights: readonly string[], was: string, now: string, max: number): string | null {
   if (prizeLineOf(category, flights, []).flight !== was) return null;
-  const at = flightNamedAt(category, was);
+  const at = flightToRenameAt(category, was);
+  if (at < 0) return null;
   const renamed = category.slice(0, at) + now + category.slice(at + was.trim().length);
   return renamed.length > max ? null : renamed;
 }

@@ -5,7 +5,7 @@ import { holdsPosition } from "@/lib/domain/shared-position";
 import { decidedBy, flightFinals, resultView, standingRows, titleMatch, type EventState } from "@/lib/services/tournament";
 import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
-import { finishingPositions } from "@/lib/services/finish-order";
+import { finishingPositions, flightDrawPlaces } from "@/lib/services/finish-order";
 import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
 import { ranksPlayersAlone } from "@/lib/domain/overall-rounds";
 import { roundOrWeekLabel } from "@/lib/domain/round-label";
@@ -23,7 +23,8 @@ import { leagueOf } from "@/lib/domain/league-of";
  *
  * A KNOCKOUT'S PLACES ARE ITS DRAW'S (H12-1, 18 Dec 2026): the list read the round BEFORE the knockout, so "Winner" opened on the
  * medal's leader who had lost in the semi-final, and on "T1, tied" for the whole field of a straight knockout. They are
- * `finishingPositions`, the one answer the honours board and the season read.
+ * `finishingPositions`, the one answer the honours board and the season read. In a knockout played in flights each flight is a
+ * draw of its own, so its places are that draw's (`flightDrawPlaces`) and its "Winner" line opens on its own champion.
  *
  * ONLY ON THE ORDINARY BOARD: `standingRows` reads the INDIVIDUAL stroke standing, which is the wrong order for a team,
  * match, skins or Nassau round, so `usesStandardBoard` gates it. Off the standard board the whole field falls back to
@@ -38,7 +39,10 @@ export interface PrizeFieldEntry {
 export interface PrizeField {
   /** The whole confirmed field, finishing order first. */
   players: PrizeFieldEntry[];
-  /** Each flight's own finishing order, only with two or more flights (one flight's order IS the overall order). */
+  /**
+   * Each flight's own finishing order, only with two or more flights (one flight's order IS the overall order). A knockout's
+   * flights come first, then the field's own; where the two go by one name it is the knockout's, which is the one that was won.
+   */
   flights: Array<{ label: string; players: PrizeFieldEntry[] }>;
   /** The field by gross and by net for prizes named for one (2026-10-08); null where the board has no strokes. */
   byScore: { gross: PrizeFieldEntry[] | null; net: PrizeFieldEntry[] | null };
@@ -57,7 +61,8 @@ export interface PrizeField {
 
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
   const awardRefusal = prizeAwardRefusal(when);
-  const field = fieldFor(state);
+  const drawn = flightDrawPlaces(state);
+  const field = fieldFor(state, drawn);
   const rounds = roundsOf(state, awardRefusal === null);
   // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`), or where its rounds make
   // no total (`decidedBy`).
@@ -69,10 +74,12 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
   // A knockout's places are its draw's, which no table of the rounds before it can take away.
   const drawStands = awardRefusal === null && hasKnockoutStage(state.stages);
+  const base = unplaced(field);
   return {
-    ...unplaced(field),
-    ...(flightsStand ? { flights: field.flights, byScore: field.byScore } : {}),
-    ...(drawStands ? { players: field.players } : {}),
+    players: drawStands ? field.players : base.players,
+    // The knockout's own flights are the first of them (`fieldFor`).
+    flights: field.flights.map((f, i) => (flightsStand || (drawStands && i < drawn.length) ? f : base.flights[i])),
+    byScore: flightsStand ? field.byScore : base.byScore,
     rounds,
     awardRefusal,
   };
@@ -84,6 +91,9 @@ type EventOrders = Omit<PrizeField, "awardRefusal" | "rounds">;
 /** A table's rows as the picker lists them: a row the table gives no place holds none here. */
 const asEntries = (rows: EventState["strokeStandings"]): PrizeFieldEntry[] =>
   rows.map((s) => ({ id: s.player.id, name: s.player.name, place: s.ranked ? s.rank : null }));
+
+const bare = (list: PrizeFieldEntry[]): PrizeFieldEntry[] =>
+  list.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
 
 /** Each round's own table (`tableOfRound`), named as the event names its rounds. Nobody is placed while prizes wait. */
 function roundsOf(state: EventState, placed: boolean): PrizeField["rounds"] {
@@ -102,9 +112,6 @@ function roundsOf(state: EventState, placed: boolean): PrizeField["rounds"] {
   });
 }
 
-const bare = (list: PrizeFieldEntry[]): PrizeFieldEntry[] =>
-  list.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
-
 /** The same field with nobody placed, in name order: no result is final to order by. */
 function unplaced(f: EventOrders): EventOrders {
   return {
@@ -114,7 +121,7 @@ function unplaced(f: EventOrders): EventOrders {
   };
 }
 
-function fieldFor(board: EventState): EventOrders {
+function fieldFor(board: EventState, drawn: ReturnType<typeof flightDrawPlaces>): EventOrders {
   // The places are the EVENT's, whatever round the board is on (`resultView`): a skins night or a medal that stands alone gives
   // nobody a place in the event, and where matches decide one that ends on a scramble they are the match table's. A player with
   // no result in that table has no place in it (`holdsPosition`, as the board says).
@@ -125,7 +132,8 @@ function fieldFor(board: EventState): EventOrders {
       ? new Map(standingRows(state).filter(holdsPosition).map((r) => [r.id, r.rank]))
       : new Map<string, number>();
   const nameById = new Map(state.confirmed.map((p) => [p.id, p.name]));
-  const flights =
+  const drawnLabels = new Set(drawn.map((d) => d.label.toLowerCase()));
+  const ofTheField =
     state.groups.length > 1
       ? flightStandings(state).map((f) => ({
           label: f.label,
@@ -134,6 +142,10 @@ function fieldFor(board: EventState): EventOrders {
             .map((r) => ({ id: r.id, name: nameById.get(r.id) ?? "—", place: r.rank > 0 ? r.rank : null })),
         }))
       : [];
+  const flights = [
+    ...drawn.map((d) => ({ label: d.label, players: d.players.filter((p) => nameById.has(p.id)) })),
+    ...ofTheField.filter((f) => !drawnLabels.has(f.label.toLowerCase())),
+  ];
   // Placed as the board places, by the board's own sort and countback on that basis (`strokeStandingsOn`): a tie for Best
   // gross in a net medal is broken on the gross cards' last nine, six, three and one, as a committee breaks it.
   const standings = usesStandardBoard(state.activeStage?.format) && state.boardIsStroke ? state.strokeStandings : [];
