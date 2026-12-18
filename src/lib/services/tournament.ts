@@ -274,8 +274,15 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
 /**
  * Which round is being played now, as an index into the Round Robin stages.
  *
- * The EARLIEST generated round that still holds a match nobody has written a
- * score on. -1 when no round has been generated at all.
+ * The earliest generated round that is not over, every match of it decided
+ * (`matchIsDone`), or closed; and the next one once more than half its matches
+ * have begun, so a match never finished holds nobody. It is the rule a day with
+ * several rounds is read by (`roundTheFieldIsOn`). -1 when no round has been
+ * generated at all.
+ *
+ * It left Round 1 when the last of its matches had ONE HOLE in (F-RR-NEXT): the
+ * table went to Round 2's zeroes, and Score entry to Round 2, with everybody
+ * still out on Round 1.
  *
  * "The latest round that has matches" looked equivalent and isn't. Every round
  * robin without a cut line is scheduled up front, in one pass, so a two-round
@@ -391,19 +398,25 @@ export function currentPlayedRoundIndex(
 }
 
 export function currentRoundIndex(
-  rrStages: Array<{ id: string }>,
-  matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null }>,
+  rrStages: Array<{ id: string; closedAt: Date | null }>,
+  matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null; absentSide?: string | null; startHole: number }>,
 ): number {
-  let lastGenerated = -1;
-  for (let i = 0; i < rrStages.length; i += 1) {
+  const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
+  return roundTheFieldIsOn(generated, (i) => {
     const own = matches.filter((m) => m.stageId === rrStages[i].id);
-    if (own.length === 0) continue;
-    lastGenerated = i;
-    // A forfeited match counts as decided — see matchSettled. Reading holes
-    // alone pinned the tournament on the round a concession was recorded in.
-    if (own.some((m) => !matchSettled(m))) return i;
-  }
-  return lastGenerated;
+    // A forfeited match is over, and one neither pair came to: reading holes alone
+    // pinned the tournament on the round a concession was recorded in. A cut into
+    // the next round holds nothing here: that round has no matches until it is made.
+    return {
+      finished: roundIsFinished({
+        closed: rrStages[i].closedAt !== null,
+        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,
+        owed: own.length,
+        cutWaits: false,
+      }),
+      underWay: roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),
+    };
+  });
 }
 
 /** A match as the state carries it: its row, and the hole it is read from (`services/match-start.ts`). */
@@ -1792,9 +1805,9 @@ export async function loadEventStateUncached(
    */
   const chainStage = rrStages[activeRrIdx] ?? null;
   /**
-   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain counts a match with one
-   * hole in as settled, so it had left Round 1 for Round 2 by the second green, and a medal played before a round robin was
-   * never its answer at all. Once the whole day is finished the chain may be past it, as it always could.
+   * ON A DAY WITH SEVERAL ROUNDS, the day's answer comes first, whatever the rounds are: the chain knows round robins only,
+   * so a medal played before one was never its answer at all. Once the whole day is finished the chain may be past it, as
+   * it always could.
    */
   const onTheDay = roundsOfTheDay(playRounds, event.startOn, clubToday(timeZone)).map((i) => playRounds[i]);
   const dayRounds = onTheDay.length > 1 ? onTheDay : [];

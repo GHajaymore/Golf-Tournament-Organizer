@@ -20,9 +20,11 @@ import {
 
 const empty = JSON.stringify(new Array(18).fill(null));
 const played = JSON.stringify([...new Array(17).fill(null), "A"]);
+/** Won 10&8: ten up with eight to play (Rule 3.2a(3)), and nothing more is written on it. */
+const over = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
 
-const m = (stageId: string, holes: string) => ({ stageId, holes });
-const stages = (...ids: string[]) => ids.map((id) => ({ id }));
+const m = (stageId: string, holes: string, more: { forfeitedBy?: string; absentSide?: string } = {}) => ({ stageId, holes, startHole: 1, ...more });
+const stages = (...ids: string[]) => ids.map((id) => ({ id, closedAt: null as Date | null }));
 
 describe("hasAnyHole", () => {
   it("is true once a single hole is recorded", () => {
@@ -47,21 +49,59 @@ describe("currentRoundIndex", () => {
 
   it("stays on Round 1 while any of its matches is unplayed", () => {
     const rr = stages("r1", "r2");
-    const matches = [m("r1", played), m("r1", empty), m("r2", empty)];
+    const matches = [m("r1", over), m("r1", empty), m("r2", empty)];
     expect(currentRoundIndex(rr, matches)).toBe(0);
   });
 
-  it("moves on once every match in the round has a score", () => {
+  it("stays on Round 1 with a hole in every match of it, and while one is still out", () => {
+    // F-RR-NEXT: this answered Round 2 as soon as the last match of Round 1 had its first hole in.
     const rr = stages("r1", "r2");
-    const matches = [m("r1", played), m("r1", played), m("r2", empty)];
+    expect(currentRoundIndex(rr, [m("r1", played), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
+  });
+
+  it("moves on once every match in the round is over", () => {
+    const rr = stages("r1", "r2");
+    const matches = [m("r1", over), m("r1", over), m("r2", empty)];
     expect(currentRoundIndex(rr, matches)).toBe(1);
+  });
+
+  it("counts a conceded match, and one neither pair came to, as over", () => {
+    const rr = stages("r1", "r2");
+    const next = m("r2", empty);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { forfeitedBy: "pa" }), next])).toBe(1);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { absentSide: "both" }), next])).toBe(1);
+    // CONTROL: one pair not there, and the match still to be played.
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { absentSide: "pa" }), next])).toBe(0);
+  });
+
+  it("goes with the field when a match is never finished: more than half out on Round 2", () => {
+    const rr = stages("r1", "r2");
+    const first = [m("r1", over), m("r1", played)];
+    expect(currentRoundIndex(rr, [...first, m("r2", played), m("r2", empty)]), "exactly half").toBe(0);
+    expect(currentRoundIndex(rr, [...first, m("r2", played), m("r2", played)])).toBe(1);
+    // Never touched holds nobody either, and it used to hold the tournament for good.
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty), m("r2", played), m("r2", played)])).toBe(1);
+  });
+
+  it("moves on when the committee closes Round 1 with a match unfinished", () => {
+    const rr = stages("r1", "r2");
+    rr[0].closedAt = new Date("2026-06-13T18:00:00Z");
+    expect(currentRoundIndex(rr, [m("r1", over), m("r1", played), m("r2", empty)])).toBe(1);
+  });
+
+  it("goes one round at a time through a series of three", () => {
+    const rr = stages("r1", "r2", "r3");
+    expect(currentRoundIndex(rr, [m("r1", over), m("r2", empty), m("r3", empty)])).toBe(1);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r2", played), m("r3", empty)])).toBe(1);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r2", over), m("r3", empty)])).toBe(2);
   });
 
   it("rests on the last generated round when the tournament is finished", () => {
     // Nothing left to play: a completed event must still show its final
     // standings rather than falling back to Round 1.
     const rr = stages("r1", "r2");
-    const matches = [m("r1", played), m("r2", played)];
+    const matches = [m("r1", over), m("r2", over)];
     expect(currentRoundIndex(rr, matches)).toBe(1);
   });
 
@@ -69,8 +109,9 @@ describe("currentRoundIndex", () => {
     // A cut-gated round has no matches until the cut is taken. It is not the
     // round being played, and landing on it is what "No matches yet" was.
     const rr = stages("r1", "r2", "r3");
-    const matches = [m("r1", played), m("r2", empty)];
-    expect(currentRoundIndex(rr, matches)).toBe(1);
+    expect(currentRoundIndex(rr, [m("r1", over), m("r2", empty)])).toBe(1);
+    // Nothing drawn after it: the round just finished is still the one shown.
+    expect(currentRoundIndex(rr, [m("r1", over)])).toBe(0);
   });
 
   it("reports no round at all when nothing has been generated", () => {

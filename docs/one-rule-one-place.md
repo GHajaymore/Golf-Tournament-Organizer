@@ -146,7 +146,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `currentDatedRoundIndex` took the last round dated today, so a 36-hole day
   opened on Round 2 everywhere and Round 1's scores went on its card; the cup's
   session picker and the clash check each had their own answer. Every screen reads
-  `boardStage` / `activeStage`. `domain/__tests__/current-round.test.ts` works the
+  `boardStage` / `activeStage`. Round robins on different days, or with no day, are
+  asked the same field's rule (`currentRoundIndex`, 18 Dec 2026, F-RR-NEXT): it had
+  counted a match one hole old as settled, so Score entry and the table left Round 1
+  with everybody still out on it. `domain/__tests__/current-round.test.ts` works the
   cases by hand, `two-rounds-on-one-day.audit.test.ts` asks real rows, and
   `the-current-round-is-asked-in-one-place.test.ts` refuses a second copy.
 - **A player found by address** (step 2): `byAddress(email)` in
