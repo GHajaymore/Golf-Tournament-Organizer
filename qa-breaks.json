@@ -1,0 +1,72 @@
+[
+  {
+    "what": "H13-11: a published round is moved to a course with no card and nobody is told",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (line?.status === \"missing\") return { ok: false, error: movedCardRefusal(line) };",
+    "to": "if (line?.status === \"missing\" && line.label === \"\") return { ok: false, error: movedCardRefusal(line) };",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11 on the screen: Rounds & formats stores the course with no card",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (line?.status === \"missing\") return { ok: false, error: movedCardRefusal(line) };",
+    "to": "if (line?.status === \"missing\" && line.label === \"\") return { ok: false, error: movedCardRefusal(line) };",
+    "spec": "e2e/course-cards-and-venues.spec.ts"
+  },
+  {
+    "what": "H13-11: a casual round, which takes its home with it, is refused too",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {",
+    "to": "if (event && isLaunched(event.status) && played !== (from.courseId ?? home)) {",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11: a draft is refused before its card can be added",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {",
+    "to": "if (event && !casual && played !== (from.courseId ?? home)) {",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11: setting the nine of a round already there is taken for a move",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {",
+    "to": "if (event && isLaunched(event.status) && !casual) {",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11: a format sent in the same save is not the one asked about",
+    "file": "src/app/actions/rounds.ts",
+    "from": "}, round, { ...course, courseId:",
+    "to": "}, { ...stage, id: stageId }, { ...course, courseId:",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11: the course the round would go to is not read, so the home card answers for it",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "where: moved?.courseId ? { OR: [playedOnBy(eventId), { id: moved.courseId }] } : { ...playedOnBy(eventId) },",
+    "to": "where: { ...playedOnBy(eventId) },",
+    "audit": [
+      "src/lib/__tests__/a-live-round-moves-only-to-a-carded-course.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-11: the refusal leaves a blank where the course has no name",
+    "file": "src/lib/domain/round-card-status.ts",
+    "from": "${course || \"the tournament's own course\"} has no course card its format",
+    "to": "${course} has no course card its format",
+    "unit": [
+      "src/lib/domain/__tests__/round-card-status.test.ts"
+    ]
+  }
+]
