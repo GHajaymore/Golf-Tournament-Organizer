@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { jobOf, type JobKey } from "../../../e2e/one-answer-table";
 import { eventNext, type NextJob } from "../domain/event-next";
+import { pressOf } from "../domain/next-press";
+import { tournamentStatus, type TournamentFacts } from "../domain/tournament-status";
 import {
   ALL_CELLS,
+  CELL_FAMILIES,
   LAUNCHED_LATER_ROUND_UNDATED,
   NOT_CLOSED,
   READY_LATER_ROUND_UNDATED,
   READY_NO_TEE_TIMES,
   TODAY,
+  cellOf,
   day,
   sheetTakenBack,
   type Cell,
+  type CellFamily,
 } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 
@@ -105,6 +110,33 @@ describe("the one-answer table names the job of every line the machine says", ()
     const want: JobKey[] = job.key === "close" && cardMissing(job.text) ? [...accepted!, "score"] : [...accepted!];
     const got = jobOf(job.text);
     expect(want, `the line "${job.text}" (${job.key}) reads as ${got ?? "no job"}`).toContain(got);
+  });
+
+  /**
+   * THE FINISH, REFUSED (the cup walk, 18 Dec 2026). The track's Now line is then the machine's refusal, and the card draws the refused
+   * button with the same sentence under it. "Approve or correct them on Score entry" was read by the room it names, so one job read as two.
+   */
+  const refusedFinish = (family: CellFamily, change: (f: TournamentFacts) => TournamentFacts) => {
+    const c = cellOf(family, "play-over")!;
+    const status = tournamentStatus(change(c.tf));
+    const { job } = eventNext({ status, facts: c.next, today: TODAY, day })!;
+    expect(job, family).toMatchObject({ key: "final", enabled: false });
+    // One answer: the card's press is that move, refused in the very words the track's line says.
+    expect(pressOf(job, status.nextAction, false, false), family).toMatchObject({ kind: "move", act: "final", action: { disabledBecause: job.refusal } });
+    return job.refusal!;
+  };
+
+  it.each(CELL_FAMILIES)("%s, results not signed off: the line is the finish, held, and never a second job", (family) => {
+    const said = refusedFinish(family, (f) => ({ ...f, review: { pendingConfirmations: 4, disputed: 0 } }));
+    expect(said).toMatch(/^4 results are still waiting to be signed off/);
+    expect(jobOf(said), said).toBe("final");
+  });
+
+  it("the other two things that hold the finish read as the finish too", () => {
+    const nothing = refusedFinish("stroke", (f) => ({ ...f, rounds: f.rounds.map((r) => ({ ...r, hasResult: false })) }));
+    const cutAgain = refusedFinish("stroke", (f) => ({ ...f, rounds: f.rounds.map((r) => ({ ...r, cutToMakeAgain: true })) }));
+    expect(nothing).not.toBe(cutAgain);
+    for (const said of [nothing, cutAgain]) expect(jobOf(said), said).toBe("final");
   });
 
   it("the lines that say a state and leave the act to the button", () => {

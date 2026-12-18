@@ -16,7 +16,7 @@ import { addDays } from "../src/lib/domain/round-dates";
  *
  *   knockout   eight players, a straight draw: set up (entries open, then shut by hand), ready, upcoming, two quarter-finals in, the Final decided, completed
  *   league     three weeks, opt-out: ... week 1 under way (2 of 6 cards, then all in), week 1 closed between weeks, the season closed, completed
- *   team cup   two Team Sessions, two teams: ... a match under way, every match of session 1 finished, both sessions closed, completed
+ *   team cup   two Team Sessions, two teams: ... a match under way, every match of session 1 finished, both sessions closed (4 results not signed off, then signed off), completed
  *
  * THE FAMILY'S WORDS: a league closes a "Week", a cup a "Session", a medal or a knockout a "Round". Any "Close <word> N" said by any
  * surface in a family must use that family's word. No stop reads "To do" under a lock; a final event has no open stop.
@@ -51,6 +51,19 @@ function closeButtonFindings(r: Read, state: string, word: "Round" | "Week" | "S
   const names = r.primaries.map((p) => p.name);
   if (names.some((n) => new RegExp(`Close ${word} 1`, "i").test(n))) return [];
   return [`${state}: the ${word.toLowerCase()} family's close button does not say "Close ${word} 1": ${names.join(" | ")}`];
+}
+
+/**
+ * Results nobody has signed off hold the finish, so the organizer is told of them on BOTH surfaces while they wait, and on neither once
+ * they are signed off. Agreeing on the job is not enough: a card that drew a plain "Make results final" would agree and not say why not.
+ */
+function signOffFindings(r: Read, state: string, waiting: boolean): string[] {
+  const out: string[] = [];
+  for (const [who, said] of [["track's Now", r.trackNowText], ["status card", r.cardText]] as const) {
+    if (/waiting to be signed off/i.test(said) === waiting) continue;
+    out.push(`${state}: the ${who} ${waiting ? "does not say the results still to be signed off" : "still asks for results to be signed off"} ("${said.slice(0, 200)}")`);
+  }
+  return out;
 }
 
 function sheet(ids: string[]) {
@@ -241,11 +254,16 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     // Session 1's lineup announced, as the press that makes results final needs: results nobody was shown give the cup no points.
     await prisma.stage.update({ where: { id: s1 }, data: { lineupPublished: true } });
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
-    await w.at("cup S5 both sessions closed", ["final"], { locked: true });
+    // The four results are in and nobody has signed them off: the job is the finish, refused, and both surfaces say what holds it.
+    const held = await w.at("cup S5 both sessions closed, 4 results not signed off", ["final"], { locked: true });
+    w.findings.push(...signOffFindings(held, "cup S5 both sessions closed, 4 results not signed off", true));
+    await prisma.match.updateMany({ where: { eventId: f.eventId, stageId: s1 }, data: { scoreStatus: "confirmed" } });
+    const ready = await w.at("cup S5b both sessions closed, every result signed off", ["final"], { locked: true });
+    w.findings.push(...signOffFindings(ready, "cup S5b both sessions closed, every result signed off", false));
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     await w.at("cup S6 final", ["none"], { locked: true, final: true });
 
-    w.verdict(errors, 7, "team cup");
+    w.verdict(errors, 8, "team cup");
   } finally {
     await f.done();
   }
@@ -289,6 +307,15 @@ test("one answer control: a surface that names another job is a finding, and a c
   const noClose = consistent();
   noClose.primaries = [{ key: "score", name: "Open score entry" }];
   expect(noClose.primaries.some((p) => p.key === "close")).toBe(false);
+
+  // Results not signed off: the surface that leaves them out is named, and one that still asks after they are signed off is too.
+  const waiting = consistent();
+  waiting.trackNowText = "4 results are still waiting to be signed off, so the result is not settled yet.";
+  const f4 = signOffFindings(waiting, "control sign-off", true);
+  expect(f4.length, f4.join(" | ")).toBe(1);
+  expect(f4[0]).toContain("status card");
+  expect(signOffFindings(waiting, "control sign-off", false)[0]).toContain("track's Now");
+  expect(signOffFindings(consistent(), "control sign-off", false)).toEqual([]);
 
   const wrongWord = consistent();
   wrongWord.primaries = [{ key: "close", name: "Close Round 1" }];
