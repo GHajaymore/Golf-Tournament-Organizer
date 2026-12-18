@@ -169,3 +169,36 @@ by a shorter one) or a hole holds the stored 0.
   `entry/page.tsx`, held by #1515, #1507, #1493, #1506) do not yet read the three flags: owed with them.
 - Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
   index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).
+
+## A corrected card works its matches again (H13-2, 18 Dec 2026)
+
+"Re-score them on the new card" was true of a medal, which is added up as it is read, and not of a match: `Match.holes`
+stores who won each hole, and those winners came from the old stroke index. `writeScoringCard` (`app/actions/courses.ts`)
+is now the one write of a course's pars and index on a course already held, from the editor and from the directory.
+
+- The list is read BEFORE the card is written (`scoredFromCardsOn`): afterwards a result worked from cards cannot be told
+  from one somebody tapped. A result that is not what its cards say is the committee's, and is never touched.
+- Each is worked again after (`workAgainOnTheNewCard`). The same holes again keep their signatures. A changed result goes
+  back to be confirmed, prizes given on it are asked about again, and a closed round's draw is asked, as after a
+  corrected score. One the new card cannot score stays as it stands.
+- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one: its
+  match results, signatures and prizes stay as they were (`refuseScoreWriteIfCompleted`, as for every writer of a score),
+  and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
+- A tournament in a lapsed club's ARCHIVE is left the same way and named with them (`archiveRefusalFor`), finished or not,
+  because the archive is read-only. Its matches stay on record, so a save of that course after the club renews works them.
+- The card is written only over the one the save read, and "Keep those results" copies the old card onto a tournament only
+  while the course still holds it. A second correction saved in between is refused in words, and the screen is refreshed, so
+  opening the course again shows the other person's card.
+- The work can stop part way, so what is to be worked is put on record before the card is written
+  (`services/card-correction.ts`, one line a round in the tournament's log under `card-correction-owed`, left out of recent
+  changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;
+  it is named on the Courses screen and stays on record, and the next save of that course finishes it, whether or not the
+  card changes again.
+- "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write.
+- Not changed: a round already under way keeps the Course Handicap it froze, also when the par is what was corrected.
+
+**A new set of tees goes after the course's own (H13-8).** The first set by position is what a player with no tees chosen is
+given (`teeForPlay`). `saveTee` and `nameMatchVenue` both ask `nextTeePosition`; the second used to leave 0, so a set typed
+for one match could become the whole field's.
+
+Tested: `a-corrected-card-works-its-matches-again.test.ts`.
