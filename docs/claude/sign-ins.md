@@ -58,10 +58,7 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   or a finished password reset sets it. Sign-up and claim set no password and make no session:
   what was typed waits, hashed, on the `EmailCode` row and `verifyEmailCode` applies it. A code
   belongs to the browser that asked for it (`browserHash`), five wrong tries spend it, and twenty
-  wrong tries on one address in a day stop all of them until tomorrow (each try is counted, then the
-  day's total is read with it in, so tries sent together are counted too). **Send a new code** counts
-  against the address and the connection like every other send, and sends to a proved address that has
-  no password yet. A fixture that signs in
+  wrong tries on one address in a day stop all of them until tomorrow. A fixture that signs in
   through `createSession` sets `emailVerifiedAt: new Date()`; a spec that signs up or claims
   through the form calls `verifyByCode(page, email)` from `e2e/verify-by-code.ts`.
   `the-session-asks-for-a-proved-address.test.ts` lists every caller of `createSession`.
@@ -113,6 +110,15 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   without typing their codes back will still be refused — that is the limit working.
 - **Content-Security-Policy**: four nonce-free directives enforced, the origin lists Report-Only
   (`next.config.mjs`, `csp.test.ts`); the nonce for `script-src`/`style-src` is the follow-up.
+
+## Emailed codes: the day's tries, and Send a new code (2026-12-18)
+
+- **The day's twenty tries are read twice** (`checkEmailCode`): before a try is counted, so a spent day
+  costs the code nothing, and again with the try in, so tries sent together are counted too.
+- **Send a new code** (`resendEmailCode`) counts against the address and the connection like every other
+  send (`codeBudgetRefusal`), sends to a proved address that has no password yet, and gives every address
+  the same answer in about the time a send takes (`DECOY_SEND_MS`, as a claim does).
+  Both are held by `code-tries-are-counted-reliably.audit.test.ts`.
 
 ## A guest's personal player link (J39/J40 PR 1, 2026-11-13)
 

@@ -9,7 +9,8 @@ import { PrismaClient } from "@prisma/client";
  *   1  a day's twenty tries on one address are twenty, one after another or all at once, for each
  *      kind of code that has its own day
  *   2  "Send a new code" sends one to somebody whose address is proved and who has no password yet
- *      (they proved it by entering a tournament), and the code works; every address is answered alike
+ *      (they proved it by entering a tournament), and the code works; every address is answered alike,
+ *      in about the time a send takes
  *   3  "Send a new code" counts against the connection, as every other way of sending a code does
  *
  * Each browser is its own cookie jar (AsyncLocalStorage), so several can really act at once.
@@ -94,7 +95,7 @@ const counted: string[] = [];
 
 /** Every count this file made on the limiter, whichever quarter-hour it fell in. */
 async function clearLimiter() {
-  const ends = [...counted, at("invited"), at("has-password"), at("nobody")].map((a) => createHash("sha256").update(a).digest("hex"));
+  const ends = [...counted, at("invited"), at("has-one-set"), at("nobody")].map((a) => createHash("sha256").update(a).digest("hex"));
   for (const hash of ends) await prisma.rateLimitHit.deleteMany({ where: { key: { contains: hash } } });
   for (const ip of Object.values(IP)) {
     const key = clientKeyFor("code-send-client", ip, Date.now());
@@ -150,7 +151,7 @@ beforeAll(async () => {
   await prisma.user.create({ data: { email: at("invited"), name: "Zz Invited", password: "", emailVerifiedAt: new Date() } });
   await prisma.account.create({ data: { eventId: event.id, email: at("invited"), name: "Zz Invited", role: "player" } });
   await prisma.user.create({
-    data: { email: at("has-password"), name: "Zz Has", password: hashPassword(PASSWORD), emailVerifiedAt: new Date() },
+    data: { email: at("has-one-set"), name: "Zz Has", password: hashPassword(PASSWORD), emailVerifiedAt: new Date() },
   });
 });
 
@@ -241,13 +242,15 @@ describe("2: Send a new code sends one", () => {
     expect(verifyPasswordHash(PASSWORD, user.password)).toBe(true);
   });
 
-  it("an address nobody has used, and one that has its password, are answered the same and sent nothing", async () => {
+  it("an address nobody has used, and one that has its password, are answered the same, in about the time a send takes, and sent nothing", async () => {
     const unknown = newBrowser(IP.resend);
+    let began = performance.now();
     expect(await as(unknown, () => resendEmailCode(at("nobody")))).toEqual({ ok: true });
+    expect(performance.now() - began).toBeGreaterThanOrEqual(280);
     expect(codesTo(at("nobody"))).toEqual([]);
 
     // An old claim still on this browser must not replace the password they have set since.
-    const email = at("has-password");
+    const email = at("has-one-set");
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     const browser = newBrowser(IP.resend);
     const value = newBrowserValue();
@@ -263,7 +266,9 @@ describe("2: Send a new code sends one", () => {
         usedAt: new Date(),
       },
     });
+    began = performance.now();
     expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(performance.now() - began).toBeGreaterThanOrEqual(280);
     expect(codesTo(email)).toEqual([]);
   });
 });
