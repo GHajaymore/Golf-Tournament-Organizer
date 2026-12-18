@@ -19,7 +19,7 @@
 {"k":"guide:start:steps:or bring everyone in at once with import","t":"or bring everyone in at once with import csv. you'll see what was added, updated or skipped, and any columns i","w":104},
 {"k":"guide:start:steps:to enter members into the open tournament, tick","t":"to enter members into the open tournament, tick them and press add n to ‹tournament›.","w":15},
 {"k":"guide:start:steps:someone who has played can't be removed —","t":"someone who has played can't be removed — use set inactive so their results stay intact.","w":16},
-{"k":"guide:start:steps:an active member who signs in with the","t":"an active member who signs in with the email on the roster sees the club's tournaments straight away — no invi","w":74},
+{"k":"guide:start:steps:an active member who signs in with the","t":"an active member who signs in with the email on the roster sees the club's tournaments straight away — no invi","w":102},
 {"k":"guide:start:steps:the list is never asked for before your","t":"the list is never asked for before your first tournament. entries offers import members in add from the club r","w":105},
 {"k":"guide:start:steps:each member also has my season in the","t":"each member also has my season in the player app, reached from events: their own tournaments, rounds, places, ","w":51},
 {"k":"guide:start:tip:a member with no handicap shows no index","t":"a member with no handicap shows no index yet, never 0 — a blank handicap is not scratch.","w":18},
@@ -1407,5 +1407,6 @@
 {"k":"redesign:home:homerail:p:the rail is the event. it opens with","t":"the rail is the event. it opens with the event's name, where it is (for example setting up or live) and switch","w":98},
 {"k":"redesign:home:homerail:p:under that is every screen of the event","t":"under that is every screen of the event in the order you work through it: set up, play and finish, then more f","w":122},
 {"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47},
-{"k":"help:switch:on your club's list? its tournaments","t":"on your club's list? its tournaments open for you too.","w":10}
+{"k":"help:switch:on your club's list? its tournaments","t":"on your club's list? its tournaments open for you too.","w":10},
+{"k":"help:casual:running a whole event? tap run","t":"running a whole event? tap run your own event on events.","w":11}
 ]

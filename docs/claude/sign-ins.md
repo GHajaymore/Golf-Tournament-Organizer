@@ -74,6 +74,12 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   STAFF member in through the password form in a fresh context gets the code step: pass it with
   `verifyByCode`, or sign in with `signedInNow` instead.
 
+- **An address a club already knows signs in to that club** (18 Dec 2026): on its roster, entered in a tournament, or on
+  the staff (`hasAccess`). A claim and a sign-up both end there, and a sign-up makes no second, empty club. A sign-up
+  WITH a discount code is by somebody starting a club of their own: it stays a `signup`, the club is made and holds the
+  code. Anybody else starts one from Events, **Run your own event** (`/choose?stay=1`): the first tournament makes it.
+  `a-rostered-member-signs-in.audit.test.ts`, `e2e/a-roster-member-opens-their-club.spec.ts`.
+
 ## Security sweep, mediums (2026-11-13)
 
 - **The platform owner is staff for the device rule** (`isClubStaff` is true for an `OWNER_EMAILS`

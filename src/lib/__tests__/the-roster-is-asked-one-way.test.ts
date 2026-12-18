@@ -15,6 +15,10 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * `services/access.ts`. One that names its club ("is this address on MY
  * roster?") is a different question and is free.
  *
+ * ITS LIMIT: it reads the `where` written inside the call. A `where` built in a
+ * variable first, or a roster reached through a relation (`organization: {
+ * members: { some: … } }`), is not seen; review holds those.
+ *
  * The rows are in `a-rostered-member-sees-their-club.audit.test.ts` and
  * `a-rostered-member-signs-in.audit.test.ts`.
  */

@@ -145,6 +145,32 @@ export default async function ClubEventsPage() {
         <Icon name="arrow-right" className="text-muted" />
       </Link>
 
+      {/* A CLUB OF THEIR OWN (18 Dec 2026). Somebody a club already knows signs
+          in to that club and is given no second one, so this is where they start
+          one: their first tournament makes it. `stay`, because the list on its
+          own sends a person with one tournament straight into it. */}
+      <Link
+        href="/choose?stay=1"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          padding: "10px 12px",
+          textDecoration: "none",
+          color: "var(--color-text)",
+          fontSize: 14,
+        }}
+      >
+        <Icon name="plus" style={{ color: "var(--color-accent-200)", fontSize: 18 }} />
+        <span style={{ flex: 1, minWidth: 0 }}>
+          Run your own event
+          <span className="text-muted" style={{ display: "block", fontSize: 13 }}>
+            Start a tournament for your own club or group
+          </span>
+        </span>
+        <Icon name="arrow-right" className="text-muted" />
+      </Link>
+
       {events.length === 0 ? (
         /* "Your club" only to somebody who HAS one — this screen is a tab, so a
            person who signed up on their own reaches it too, and was told their

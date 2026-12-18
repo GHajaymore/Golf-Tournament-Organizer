@@ -15,7 +15,9 @@ import { PrismaClient } from "@prisma/client";
  *      the one they belong to. The same for a player an organizer had entered
  *      by hand, who has a seat and no account yet
  *
- * Both now end in the club's own tournaments, with no second club. What must
+ * Both now end in the club's own tournaments, with no second club. One who wants
+ * a club of their own as well gets it: a discount code at sign-up makes it and is
+ * kept on it, and without one their first tournament does. What must
  * not change is held here too: the two doors still answer every address alike,
  * a name already on an account is never overwritten, and an address nobody
  * knows still gets the club it asked for.
@@ -57,6 +59,7 @@ vi.mock("@/lib/email", async (importOriginal) => {
 
 import { getSession } from "@/lib/auth";
 import { claimPassword, enterTournament, signInWithPassword, signUp, verifyEmailCode } from "@/app/actions/auth";
+import { createEvent } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
 /** Every row this file makes starts with this, so a killed run's rows are swept by the next. */
@@ -65,7 +68,9 @@ const MARK = `${STEM}-${process.pid}`;
 const at = (who: string) => `${MARK}-${who}@example.invalid`;
 const PASSWORD = "four-Putts-then-87-home";
 const CHECK_YOUR_INBOX = { ok: false, needsCode: true };
-const WHO = ["claims", "signs-up", "entered-by-hand", "named", "lapsed", "nobody", "new-here"];
+const WHO = ["claims", "signs-up", "entered-by-hand", "named", "lapsed", "nobody", "new-here", "coded", "coded-known", "starts-own"];
+/** As the app stores one: capitals, no spaces. */
+const CODE = MARK.toUpperCase();
 
 /** A fresh browser: an empty cookie jar, and nowhere gone yet. */
 function newBrowser() {
@@ -92,6 +97,7 @@ async function sweep() {
   await prisma.event.deleteMany({ where: { name: { startsWith: STEM } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: STEM } } });
   await prisma.user.deleteMany({ where: { email: { startsWith: STEM } } });
+  await prisma.discountCode.deleteMany({ where: { code: { startsWith: STEM.toUpperCase() } } });
 }
 
 const event = async (organizationId: string, name: string) =>
@@ -116,12 +122,18 @@ beforeAll(async () => {
       { organizationId: orgId, name: "Zz Listed Name", email: at("signs-up"), status: "active" },
       { organizationId: orgId, name: "Zz Listed Name", email: at("named"), status: "active" },
       { organizationId: orgId, name: "Zz Lapsed", email: at("lapsed"), status: "inactive" },
+      { organizationId: orgId, name: "Zz Coded", email: at("coded"), status: "active" },
+      { organizationId: orgId, name: "Zz Coded Known", email: at("coded-known"), status: "active" },
+      { organizationId: orgId, name: "Zz Starts Own", email: at("starts-own"), status: "active" },
     ],
   });
   // A player an organizer entered by hand: a seat in one event, no account.
   await prisma.account.create({ data: { eventId: elsewhere, email: at("entered-by-hand"), name: "Zz Entered", role: "player" } });
   // Somebody who already has a name on an account and never set a password.
   await prisma.user.create({ data: { email: at("named"), name: "Zz Chosen Name" } });
+  // And somebody with an account row and nothing proved on it: sign-up asks about them before the code, not only after.
+  await prisma.user.create({ data: { email: at("coded-known"), name: "" } });
+  await prisma.discountCode.create({ data: { code: CODE, percentOff: 20, label: `${MARK} test code` } });
 });
 
 afterAll(async () => {
@@ -182,6 +194,48 @@ describe("a member known only to the club's roster", () => {
     expect(await claimPassword(email, PASSWORD)).toEqual(CHECK_YOUR_INBOX);
     await verifyEmailCode(email, lastCode(email));
     expect((await userOf(email)).name).toBe("Zz Chosen Name");
+  });
+});
+
+describe("a member who wants a club of their own as well", () => {
+  for (const who of ["coded", "coded-known"]) {
+    it(`gets it by signing up with a discount code, and the club holds the code (${who})`, async () => {
+      newBrowser();
+      const email = at(who);
+      expect(await signUp("Zz Founder", email, PASSWORD, "club", undefined, CODE.toLowerCase())).toEqual(CHECK_YOUR_INBOX);
+      expect(await seatsAtClubs(email), "a club was made before the address was proved").toEqual([]);
+      await verifyEmailCode(email, lastCode(email));
+
+      const seats = await seatsAtClubs(email);
+      expect(seats.map((s) => s.role)).toEqual(["owner"]);
+      expect([orgId, otherOrgId]).not.toContain(seats[0].organizationId);
+      const club = await prisma.organization.findUniqueOrThrow({ where: { id: seats[0].organizationId }, select: { kind: true, discountCode: true } });
+      expect(club).toEqual({ kind: "club", discountCode: CODE });
+
+      // Their password is theirs, and the club that knew them already still opens.
+      went.to = "";
+      await signInWithPassword(email, PASSWORD);
+      expect(went.to).not.toBe("");
+      await enterTournament(open);
+      expect(await getSession()).toMatchObject({ email, eventId: open, role: "player" });
+    });
+  }
+
+  it("without a code is given no empty club, and their first tournament makes one", async () => {
+    newBrowser();
+    const email = at("starts-own");
+    expect(await signUp("Zz Starts Own", email, PASSWORD, "club")).toEqual(CHECK_YOUR_INBOX);
+    await verifyEmailCode(email, lastCode(email));
+    expect(await seatsAtClubs(email), "an empty club was made").toEqual([]);
+
+    // Events, "Run your own event", Create tournament.
+    const name = `${MARK} Own Event`;
+    expect(await createEvent(name, "custom", "single")).toMatchObject({ ok: true });
+    const seats = await seatsAtClubs(email);
+    expect(seats.map((s) => s.role)).toEqual(["owner"]);
+    expect([orgId, otherOrgId], "it was filed at a club they only play in").not.toContain(seats[0].organizationId);
+    const made = await prisma.event.findFirstOrThrow({ where: { name }, select: { organizationId: true } });
+    expect(made.organizationId).toBe(seats[0].organizationId);
   });
 });
 

@@ -223,10 +223,14 @@ export async function checkEmailCode(email: string, typed: unknown): Promise<Che
    * nothing on the screen tells a stranger whose address it is, and a club that
    * adds them between the form and the code is counted. The password and name
    * typed still take effect (`proveAddress`); only the club is not made. They can
-   * still start one: creating a first tournament makes it.
+   * start one from Events, "Run your own event": a first tournament makes it.
+   *
+   * A DISCOUNT CODE IS FOR A CLUB OF THEIR OWN, so with one it stays a sign-up,
+   * whoever knows them: the club is made and the code is kept on it.
    */
-  const purpose = row.purpose === "signup" && (await hasAccess(email)) ? "claim" : row.purpose;
-  return { ok: true, userId: user.id, purpose, pending: readPending(row.pending) };
+  const pending = readPending(row.pending);
+  const purpose = row.purpose === "signup" && !pending.discountCode && (await hasAccess(email)) ? "claim" : row.purpose;
+  return { ok: true, userId: user.id, purpose, pending };
 }
 
 /**

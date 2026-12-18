@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
+import { live } from "./live";
 
 /**
  * A MEMBER ON THE CLUB'S LIST OPENS THEIR CLUB'S TOURNAMENT (2026-12-14).
@@ -12,12 +13,15 @@ import { verifyByCode } from "./verify-by-code";
  *
  *   they press "Invited, and never set a password?", choose one, type the
  *     emailed code, see the club's tournaments under the name the club has for
- *     them, and press one. It opens. (It answered "You don't have access to
- *     that tournament", and before that the code never came.)
+ *     them, and press one. It opens, and so does every other on the list.
+ *     (It answered "You don't have access to that tournament", and before that
+ *     the code never came.)
  *   or they create an account instead, and land on the same list, with no
- *     empty club of their own made beside it
+ *     empty club of their own made beside it. A club of their own is one press
+ *     from Events: "Run your own event", and their first tournament makes it
  *
- * Two tournaments, because one is opened without being asked which.
+ * Two tournaments, because one is opened without being asked which. EVERY one
+ * listed is pressed: a list is a promise about each of its rows.
  * The rows behind it: `a-rostered-member-signs-in.audit.test.ts`.
  */
 
@@ -62,6 +66,18 @@ async function panel(page: Page, tab: "Log in" | "Sign up") {
   await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
 }
 
+/** Press every tournament on their list, from the list each time: each opens, as a player who is not entered in it. */
+async function everyOneOpens(page: Page, names: readonly string[]) {
+  for (const name of names) {
+    await page.goto("/choose");
+    for (const listed of names) await expect(page.getByRole("button", { name: listed })).toBeVisible();
+    await page.getByRole("button", { name }).click();
+    await page.waitForURL((u) => u.pathname === "/me", { timeout: 30_000 });
+    await expect(page.getByRole("region", { name: "Watching" }), name).toContainText("watching this one");
+    await expect(page.getByText(name).locator("visible=true").first()).toBeVisible();
+  }
+}
+
 const clubsOf = (email: string) => prisma.organizationMember.count({ where: { user: { email } } });
 
 test("a member on the club's list sets a password and opens the club's tournament", async ({ page }, testInfo) => {
@@ -86,19 +102,13 @@ test("a member on the club's list sets a password and opens the club's tournamen
   // Their club's tournaments, under the name the club's list has for them.
   await page.waitForURL((u) => u.pathname === "/choose", { timeout: 30_000 });
   await expect(page.getByText("Signed in as Zz Rhona Fairway")).toBeVisible();
-  await expect(page.getByRole("button", { name: spring })).toBeVisible();
-  await page.getByRole("button", { name: summer }).click();
-
-  // And the one they pressed opens, as a player who is not entered in it.
-  await page.waitForURL((u) => u.pathname === "/me", { timeout: 30_000 });
-  await expect(page.getByRole("region", { name: "Watching" })).toContainText("watching this one");
-  await expect(page.getByText(summer).locator("visible=true").first()).toBeVisible();
+  await everyOneOpens(page, [spring, summer]);
   expect(await clubsOf(email), "a seat at a club was made for them").toBe(0);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("a member who creates an account lands on their club, with no empty one made", async ({ page }, testInfo) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   page.setDefaultTimeout(15_000);
   const errors: string[] = [];
   watchPageErrors(page, errors, "sign up");
@@ -115,8 +125,28 @@ test("a member who creates an account lands on their club, with no empty one mad
 
   await page.waitForURL((u) => u.pathname === "/choose", { timeout: 30_000 });
   await expect(page.getByText("Signed in as Zz Rhona Typed")).toBeVisible();
-  await expect(page.getByRole("button", { name: spring })).toBeVisible();
-  await expect(page.getByRole("button", { name: summer })).toBeVisible();
+  await everyOneOpens(page, [spring, summer]);
   expect(await clubsOf(email), "they were made the owner of a club of their own").toBe(0);
+
+  // They want a club of their own after all: Events, "Run your own event", and the first tournament makes it.
+  const own = `${STEM} Own Medal ${process.pid} ${testInfo.project.name}`;
+  await page.goto("/me/events");
+  await page.getByRole("link", { name: /^Run your own event/ }).click();
+  await page.waitForURL((u) => u.pathname === "/choose", { timeout: 30_000 });
+  const another = page.getByRole("button", { name: "Create another tournament" });
+  await live(another);
+  await another.click();
+  await page.getByLabel("Tournament name").fill(own);
+  await page.getByRole("button", { name: /^A single round/ }).click();
+  await page.getByRole("button", { name: /^Create tournament/ }).click();
+  await expect.poll(() => prisma.event.count({ where: { name: own } }), { timeout: 60_000, message: "their own event was not made" }).toBe(1);
+  // The create sends them into it: left to finish, so closing the page does not race it.
+  await page.waitForURL((u) => !u.pathname.startsWith("/choose"), { timeout: 60_000 });
+  const theirs = await prisma.event.findFirstOrThrow({
+    where: { name: own },
+    select: { organization: { select: { members: { select: { role: true, user: { select: { email: true } } } } } } },
+  });
+  expect(theirs.organization.members, "the event is not at a club of their own").toEqual([{ role: "owner", user: { email } }]);
+  expect(await clubsOf(email)).toBe(1);
   expect(errors, errors.join("\n")).toEqual([]);
 });
