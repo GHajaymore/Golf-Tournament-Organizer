@@ -69,6 +69,8 @@ const ALLOW = 1.1;
 type Weight = { document: number; script: number; style: number; other: number; total: number; requests: number };
 /** The heaviest things that are not the document, a script or a style sheet: fonts and pictures, by file. */
 const heaviest = new Map<string, string[]>();
+/** The heaviest twelve scripts, by file, with their KB. */
+const heaviestScripts = new Map<string, string[]>();
 
 async function weigh(context: BrowserContext, path: string): Promise<Weight> {
   const page = await context.newPage();
@@ -101,6 +103,15 @@ async function weigh(context: BrowserContext, path: string): Promise<Weight> {
       .slice(0, 6)
       .map(([id, bytes]) => `${(address.get(id) ?? "?").split("/").pop()?.split("?")[0]} ${Math.round(bytes / 1024)} KB`),
   );
+  // SLICE S0 of the weight design (11 Dec 2026): every script byte named, by file, so "script 286 KB" can be READ.
+  heaviestScripts.set(
+    path,
+    [...size]
+      .filter(([id]) => kind.get(id) === "Script")
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map(([id, bytes]) => `${(address.get(id) ?? "?").split("/").pop()?.split("?")[0]} ${(bytes / 1024).toFixed(1)} KB`),
+  );
   await page.close();
   return w;
 }
@@ -122,6 +133,8 @@ test("no screen people open most has put on weight", async ({ browser, browserNa
     ["the organizer's dashboard", ".e2e/organizer.json", "/dashboard"],
     ["score entry", ".e2e/organizer.json", "/entry"],
     ["the leaderboard", ".e2e/organizer.json", "/leaderboard"],
+    // The 3G route (`round-code-on-3g.spec`), so it has a weight row of its own (weight design S0, 11 Dec 2026).
+    ["the round-code page", undefined, "/play"],
   ];
   const measured: Record<string, Weight> = {};
   for (const [name, state, path] of visits) {
@@ -129,6 +142,7 @@ test("no screen people open most has put on weight", async ({ browser, browserNa
     measured[name] = await weigh(context, path);
     // By file, so a difference between two machines can be READ rather than guessed at.
     console.log(`[weight]   ${name}, fonts and pictures by file: ${(heaviest.get(path) ?? []).join(", ")}`);
+    console.log(`[weight]   ${name}, the heaviest 12 scripts by file: ${(heaviestScripts.get(path) ?? []).join(", ")}`);
     await context.close();
   }
   // CONTROL: something real came down for every one of them.
