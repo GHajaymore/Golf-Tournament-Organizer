@@ -187,24 +187,30 @@ export async function checkEmailCode(email: string, typed: unknown): Promise<Che
   if (unusable || !row || !user) return { ok: false, error: refusal[unusable ?? "expired"] };
 
   // Every try on this address in the last day, from every browser — see
-  // EMAIL_CODE_DAILY_TRIES. Read before this try is counted, so the twenty-first
-  // is refused without being compared.
+  // EMAIL_CODE_DAILY_TRIES. Read twice: before this try is counted, so a day
+  // already spent costs the code nothing; and again once it IS counted, so tries
+  // sent at the same moment each see the others and only twenty are compared.
   // EACH KIND OF CODE HAS ITS OWN DAY'S TRIES (2026-11-13). Entry codes and "asked"
   // codes can be caused by anybody who types an address into a public form, so
   // wrong tries on them must not spend the tries of the sign-in, new-device or
   // claim code of the person who owns the address (a locked-out owner or secretary).
   const kind = row.purpose === "entry" || row.purpose === "asked" ? { purpose: row.purpose } : { purpose: { notIn: ["entry", "asked"] } };
-  const today = await prisma.emailCode.aggregate({
-    where: { userId: user.id, ...kind, createdAt: { gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
-    _sum: { attempts: true },
-  });
-  if ((today._sum.attempts ?? 0) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
+  const triesToday = async () => {
+    const today = await prisma.emailCode.aggregate({
+      where: { userId: user.id, ...kind, createdAt: { gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+      _sum: { attempts: true },
+    });
+    return today._sum.attempts ?? 0;
+  };
+  if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
 
   const counted = await prisma.emailCode.updateMany({
     where: { id: row.id, usedAt: null, attempts: { lt: EMAIL_CODE_MAX_TRIES } },
     data: { attempts: { increment: 1 } },
   });
   if (counted.count === 0) return { ok: false, error: refusal["too-many"] };
+  // This try is in the total now, so the twentieth goes on and the twenty-first does not.
+  if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
 
   if (!sameCodeHash(row.codeHash, hashEmailCode(user.id, code))) {
     return { ok: false, error: refusal[afterWrongGuess(row.attempts + 1)] };

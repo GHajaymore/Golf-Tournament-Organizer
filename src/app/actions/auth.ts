@@ -388,22 +388,33 @@ export async function verifyEmailCode(
 
 /**
  * "Send a new code": another code of the same kind to the same address, from
- * this browser's last one. Counted against the address BEFORE anything is
- * looked up, and the same answer whether or not there was anything to resend.
+ * this browser's last one. Counted BEFORE anything is looked up, against the
+ * connection and the address as every code is (`codeBudgetRefusal`), and the
+ * same answer, in about the same time, whether or not there was anything to resend.
  */
 export async function resendEmailCode(email: string): Promise<{ ok: boolean; error?: string }> {
   const clean = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!clean || !EMAIL_RE.test(clean)) return { ok: false, error: "Enter a valid email address." };
   if (!(await maySignInNow(clean))) return { ok: false, error: SIGNINS_CLOSED_MESSAGE };
 
-  const limit = await checkRateLimit("email-code-send", clean);
-  if (!limit.allowed) return { ok: false, error: limit.message };
+  const refused = await codeBudgetRefusal(clean);
+  if (refused) return { ok: false, error: refused };
 
-  const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true } });
+  const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true, password: true } });
   const last = user ? await latestCodeHere(user.id) : null;
-  // A proved address is sent a new code only for a new device; the password
-  // that earned the first one was checked then, and this browser holds its row.
-  if (!user || !last || (user.emailVerifiedAt && last.purpose !== "device" && last.purpose !== "asked")) return { ok: true };
+  if (!user || !last) {
+    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
+    return { ok: true };
+  }
+  // A proved address that HAS a password is sent a new code only for a new device
+  // or a sign-in it asked for; an old claim or sign-up has nothing left to set.
+  // One with no password yet (somebody who proved the address by entering a
+  // tournament) is still choosing it, so their claim or sign-up code goes again.
+  const choosingAPassword = !user.password && (last.purpose === "claim" || last.purpose === "signup");
+  if (user.emailVerifiedAt && last.purpose !== "device" && last.purpose !== "asked" && !choosingAPassword) {
+    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
+    return { ok: true };
+  }
   const sent = await sendEmailCode({ userId: user.id, email: clean, purpose: last.purpose, pending: last.pending });
   return sent.ok ? { ok: true } : { ok: false, error: sent.error };
 }

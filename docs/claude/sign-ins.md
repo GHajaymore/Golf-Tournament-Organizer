@@ -111,6 +111,15 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
 - **Content-Security-Policy**: four nonce-free directives enforced, the origin lists Report-Only
   (`next.config.mjs`, `csp.test.ts`); the nonce for `script-src`/`style-src` is the follow-up.
 
+## Emailed codes: the day's tries, and Send a new code (2026-12-18)
+
+- **The day's twenty tries are read twice** (`checkEmailCode`): before a try is counted, so a spent day
+  costs the code nothing, and again with the try in, so tries sent together are counted too.
+- **Send a new code** (`resendEmailCode`) counts against the address and the connection like every other
+  send (`codeBudgetRefusal`), sends to a proved address that has no password yet, and gives every address
+  the same answer in about the time a send takes (`DECOY_SEND_MS`, as a claim does).
+  Both are held by `code-tries-are-counted-reliably.audit.test.ts`.
+
 ## A guest's personal player link (J39/J40 PR 1, 2026-11-13)
 
 Ajay, 7 Nov: members and organizers need an email; a **guest** needs no email and no app. A guest
