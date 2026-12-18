@@ -14,6 +14,7 @@ const state = {
   activeStage: { format: "Stroke Play" },
   boardIsStroke: true,
   groups: [],
+  stages: [],
   confirmed: [
     { id: "b", name: "zz Bee" },
     { id: "a", name: "zz Ay" },

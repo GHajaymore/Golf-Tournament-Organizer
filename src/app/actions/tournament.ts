@@ -117,6 +117,7 @@ import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
+import { prizeLinesToRename } from "@/lib/services/prize-lines-follow-a-flight";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -7559,7 +7560,12 @@ export async function renameGroup(groupId: string, name: string): Promise<{ ok: 
   });
   if (!group) return { ok: false, error: "Flight not found in this tournament." };
 
-  await prisma.group.update({ where: { id: groupId }, data: { name: clean } });
+  // A prize line is tied to its flight by the flight's name, so its lines are renamed with it.
+  const lines = await prizeLinesToRename(eventId, groupId, clean);
+  await prisma.$transaction([
+    prisma.group.update({ where: { id: groupId }, data: { name: clean } }),
+    ...lines.map((l) => prisma.prize.update({ where: { id: l.id }, data: { category: l.category } })),
+  ]);
   await refresh();
   return { ok: true };
 }
