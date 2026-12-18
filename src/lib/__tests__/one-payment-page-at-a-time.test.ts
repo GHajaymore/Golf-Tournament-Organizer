@@ -210,7 +210,9 @@ describe("one club is one customer at Stripe", () => {
   it("two first presses at once end on one customer, so each can see the other's page", async () => {
     await Promise.all([press(), press()]);
     expect(stripe.customers.length, "the two presses did not overlap: this case proves nothing").toBe(2);
-    expect(new Set(stripe.pages.map((p) => p.customer)).size).toBe(1);
+    // The first one written stays: a later write would leave a page on a customer nobody looks at.
+    expect(rows.get("zz-org")?.providerCustomerId).toBe("cus_zz1");
+    expect(new Set(stripe.pages.map((p) => p.customer))).toEqual(new Set(["cus_zz1"]));
     expect(stripe.pages.filter((p) => p.status === "open")).toHaveLength(1);
   });
 });
