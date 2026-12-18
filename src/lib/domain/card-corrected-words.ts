@@ -20,6 +20,6 @@ export function notFinishedWords({ notFinished = [] }: CardCorrected, press: str
 export function leftAsTheyWereWords({ leftAsTheyWere = [] }: CardCorrected): string {
   if (leftAsTheyWere.length === 0) return "";
   return leftAsTheyWere.length === 1
-    ? `${leftAsTheyWere[0]} is completed or archived, so its match results stay as they were. To change them, reopen it (an archived one once the club has renewed) and save those match cards again.`
-    : `These tournaments are completed or archived, so their match results stay as they were: ${leftAsTheyWere.join("; ")}. To change them, reopen the tournament (an archived one once the club has renewed) and save those match cards again.`;
+    ? `${leftAsTheyWere[0]} is completed or archived, so its match results stay as they were. To change them: if it is completed, reopen it and save those match cards again. If it is only archived, save this course again once the club has renewed.`
+    : `These tournaments are completed or archived, so their match results stay as they were: ${leftAsTheyWere.join("; ")}. To change them: if one is completed, reopen it and save those match cards again. If one is only archived, save this course again once the club has renewed.`;
 }

@@ -326,8 +326,8 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(notFinishedWords({ notFinished: ["zz medal, zz s: zz P v zz Q"] }, "Save course")).toBe(
       "The card is saved, but this could not be worked again just now: zz medal, zz s: zz P v zz Q. Press Save course again to finish it.",
     );
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toMatch(/^zz autumn is completed or archived, so its match results stay as they were\. .*reopen it \(an archived one once the club has renewed\)/);
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toMatch(/^These tournaments are completed or archived.*: zz autumn; zz spring\. /);
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toBe("zz autumn is completed or archived, so its match results stay as they were. To change them: if it is completed, reopen it and save those match cards again. If it is only archived, save this course again once the club has renewed.");
+    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toBe("These tournaments are completed or archived, so their match results stay as they were: zz autumn; zz spring. To change them: if one is completed, reopen it and save those match cards again. If one is only archived, save this course again once the club has renewed.");
     expect([notFinishedWords({}, "Save course"), leftAsTheyWereWords({})]).toEqual(["", ""]);
   });
 });
