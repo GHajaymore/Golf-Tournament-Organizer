@@ -1,0 +1,9 @@
+[
+ {
+  "what": "E2: the entry import drops the Tee column from the entry",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts"
+ }
+]
