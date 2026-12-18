@@ -1,0 +1,20 @@
+[
+  {
+    "what": "F-SKINS-EARLY the card draws Won and Net columns on a pot still in play",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "const showAmounts = !forSomethingElse && !r?.provisional;",
+    "to": "const showAmounts = !forSomethingElse;",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY a closed foursomes pot nobody won is handed to one player and not back to both",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": ": players.map(() => 1);",
+    "to": ": players.map((_, i) => (i === 0 ? 1 : 0));",
+    "audit": [
+      "src/lib/__tests__/skins-match-cards.audit.test.ts"
+    ]
+  }
+]
