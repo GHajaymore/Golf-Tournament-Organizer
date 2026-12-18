@@ -443,6 +443,15 @@ saw it.
   `teeRatingFor`, `regroup.ts` and `loadEventState`.
 - The tees every builder takes are `TeeWithCard`, and the card is REQUIRED: a loader selects it with
   `include: TEE_CARD`, so the compiler found every one and a new one cannot leave it out.
+- **The course and the card are the round's (H13-1, H13-3, H13-4, 18 Dec 2026).** `teesForRound(tees, at)` is what every
+  reader of a round or a match hands the figures above. It keeps the sets of the course PLAYED (`courseIdPlayed`: the
+  match's, else the round's, else the tournament's) and reads each against the card `courseForMatch` scores it on, so the
+  par of `CR - Par` and the par on the card are one number. Before it: a round away at a course with no set of tees was
+  played off the HOME course's rating (12.4 off 12 became 13 or 18); the tournament's own kept card, or a card typed at
+  Score entry, scored the round while the library's card, or the 72 typed for the tee, priced it (one or two strokes for
+  the whole field). A course with no rated set gives the Handicap Index unconverted, as the app always said it did. The
+  figure beside a player's name on the roster belongs to no round and keeps every set (`teesForRoster`).
+  Tested: `a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts` and its cell in `matrix.test.ts`.
 - **A nine halves the card's par**, as it halves the Course Rating (`nineHoleTee`): the app holds no
   nine-hole rating, and pairing a halved eighteen-hole rating with a nine's own 35 or 37 is a stroke
   wrong for the whole field. A par-71 card is 35.5 a nine (the Golf Pro's follow-up (a)).
