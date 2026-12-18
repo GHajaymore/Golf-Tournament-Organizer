@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
+import { dealSeed, seedFrom, seededRandom } from "@/lib/domain/seeded-random";
 import type { TeeSheetGroup } from "@/lib/domain/tee-sheet";
 import { act, pressable } from "./pressable";
 
@@ -99,18 +99,26 @@ describe("Round 2's random draw is not Round 1's again (F-TEESHEET-3)", () => {
   });
 
   it("is the other round's draw when the round is changed on the open screen, and Round 1's own again on the way back", async () => {
-    const screen = await pressable(draw());
+    // The same lists each time, so the round is the ONLY thing that changed: a new list would have the groups worked out again by itself.
+    const same = { players: field(), standings: [], sides: [], requests: [] };
+    const screen = await pressable(draw(same));
     const first = order(screen);
-    screen.show(draw({ stageId: "s2" }));
+    screen.show(draw({ ...same, stageId: "s2" }));
     const second = order(screen);
     expect(second, "the round changed and the groups did not").not.toEqual(first);
-    screen.show(draw());
+    screen.show(draw(same));
     expect(order(screen)).toEqual(first);
     screen.close();
   });
 });
 
 describe("the numbers a shuffle is dealt from", () => {
+  it("come from the published 32-bit FNV-1a, whose known answers are these", () => {
+    expect(seedFrom("")).toBe(0x811c9dc5);
+    expect(seedFrom("a")).toBe(0xe40c292c);
+    expect(seedFrom("foobar")).toBe(0xbf9cf968);
+  });
+
   it("are told apart by the round and by the deal, and are the same for the same two", () => {
     expect(dealSeed("s1", 1)).toBe(dealSeed("s1", 1));
     expect(new Set([dealSeed("s1", 1), dealSeed("s1", 2), dealSeed("s2", 1), dealSeed("s2", 2)]).size).toBe(4);
