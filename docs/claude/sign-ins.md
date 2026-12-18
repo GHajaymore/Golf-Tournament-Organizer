@@ -58,7 +58,10 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   or a finished password reset sets it. Sign-up and claim set no password and make no session:
   what was typed waits, hashed, on the `EmailCode` row and `verifyEmailCode` applies it. A code
   belongs to the browser that asked for it (`browserHash`), five wrong tries spend it, and twenty
-  wrong tries on one address in a day stop all of them until tomorrow. A fixture that signs in
+  wrong tries on one address in a day stop all of them until tomorrow (each try is counted, then the
+  day's total is read with it in, so tries sent together are counted too). **Send a new code** counts
+  against the address and the connection like every other send, and sends to a proved address that has
+  no password yet. A fixture that signs in
   through `createSession` sets `emailVerifiedAt: new Date()`; a spec that signs up or claims
   through the form calls `verifyByCode(page, email)` from `e2e/verify-by-code.ts`.
   `the-session-asks-for-a-proved-address.test.ts` lists every caller of `createSession`.
