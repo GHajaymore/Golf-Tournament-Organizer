@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { organizationAccess } from "@/lib/services/org-access";
 import { checkoutUrl, portalUrl } from "@/lib/services/billing";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
-import { isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
+import { ALREADY_SUBSCRIBED, isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
 import { siteOrigin } from "@/lib/site";
 import { normalizeDiscountCode, quoteCountryFor } from "@/lib/plans";
 import { discountRefusal, discountSaid, type DiscountRow } from "@/lib/domain/discount";
@@ -80,10 +80,11 @@ export async function startCheckout(planInput: string, intervalInput: string, di
     select: { currency: true, country: true, subscription: { select: { plan: true, status: true, providerSubscriptionId: true } } },
   });
   // A club already paying changes plan in the portal, where Stripe prorates —
-  // a second checkout would start a second subscription and charge twice.
+  // a second checkout would start a second subscription and charge twice. This
+  // row is written after the payment, so `checkoutUrl` asks Stripe as well.
   const sub = club?.subscription;
   if (sub?.providerSubscriptionId && sub.status !== "canceled") {
-    return { ok: false, error: "This club already has a subscription — use Manage billing to change it." };
+    return { ok: false, error: ALREADY_SUBSCRIBED };
   }
 
   const overrides = await storedPricingOverrides();

@@ -22,7 +22,8 @@ import { watchPageErrors } from "./page-errors";
  *
  * The organizer switches two rows (Ben → guest, Dev → member) and imports; `importCsvSignups`
  * stores each standing as switched, and the field shows the tags. Break `defaultStanding` and the
- * preview's first assertions go red.
+ * preview's first assertions go red. The file's Tee column is kept as what was asked for (E2), and
+ * puts nobody on a set of tees: that is the organizer's.
  *
  * Its own club and tournament (`zz-guest1`); the roster member Cleo is made here. Deleted after.
  */
@@ -37,13 +38,13 @@ const ids = { org: "", event: "" };
 const n = (who: string) => `${MARK} ${who}`;
 
 const CSV = [
-  "name,email,handicap,handicap id,member or guest",
-  `${n("Ann Email")},${MARK}-ann@example.invalid,10.2,,`,
-  `${n("Ben Id")},,12,1234567,`,
-  `${n("Cleo Roster")},,8,,`,
-  `${n("Dev Nothing")},,20,,`,
-  `${n("Eve Written")},,5,,guest`,
-  `${n("Fay Written")},,7,,member`,
+  "name,email,handicap,handicap id,member or guest,tee",
+  `${n("Ann Email")},${MARK}-ann@example.invalid,10.2,,,White`,
+  `${n("Ben Id")},,12,1234567,,`,
+  `${n("Cleo Roster")},,8,,,`,
+  `${n("Dev Nothing")},,20,,,`,
+  `${n("Eve Written")},,5,,guest,Red`,
+  `${n("Fay Written")},,7,,member,`,
 ].join("\n");
 
 test.beforeAll(async () => {
@@ -149,6 +150,17 @@ test("a mixed list is checked, two rows are switched, and the import stores each
   });
   // The handicap ID column, under its new heading, is kept on the entry.
   expect((await prisma.player.findFirstOrThrow({ where: { eventId: ids.event, name: n("Ben Id") } })).ghin).toBe("1234567");
+  // The tee each row asked for, and no set of tees given to anybody.
+  const tees = await prisma.player.findMany({ where: { eventId: ids.event }, select: { name: true, preferredTee: true, teeId: true } });
+  expect(Object.fromEntries(tees.map((p) => [p.name, p.preferredTee]))).toEqual({
+    [n("Ann Email")]: "White",
+    [n("Ben Id")]: "",
+    [n("Cleo Roster")]: "",
+    [n("Dev Nothing")]: "",
+    [n("Eve Written")]: "Red",
+    [n("Fay Written")]: "",
+  });
+  expect(tees.filter((p) => p.teeId !== null)).toEqual([]);
   // A guest's entry holds no email; a member's keeps theirs.
   expect((await prisma.player.findFirstOrThrow({ where: { eventId: ids.event, name: n("Ann Email") } })).email).toBe(`${MARK}-ann@example.invalid`);
 
