@@ -63,6 +63,17 @@ const BEA = "Bea Zed";
 const CAT = "Cat Zed";
 const DOT = "Dot Zed";
 
+/** Found by typing, the way it is at the course — not picked from a club library this person does not have. */
+async function findTheCourse(page: Page) {
+  const course = page.getByRole("combobox", { name: "Where are you playing?" });
+  await course.click();
+  await course.fill("Fairway Meadows");
+  const option = page.locator('#course-picker-list [role="option"]', { hasText: "Fairway Meadows" }).first();
+  await expect(option, "the course search found nothing").toBeVisible({ timeout: 20_000 });
+  await option.click();
+  await expect(course).toHaveValue(/Fairway Meadows/);
+}
+
 /** The setup screen, top to bottom, in the order it asks. */
 async function setUp(
   page: Page,
@@ -106,15 +117,7 @@ async function setUp(
     if (net) await page.getByRole("textbox", { name: `Handicap for ${name}` }).fill(String(handicaps?.[i] ?? 10));
   }
 
-  // Found by typing, the way it is at the course — not picked from a club
-  // library this person does not have.
-  const course = page.getByRole("combobox", { name: "Where are you playing?" });
-  await course.click();
-  await course.fill("Fairway Meadows");
-  const option = page.locator('#course-picker-list [role="option"]', { hasText: "Fairway Meadows" }).first();
-  await expect(option, "the course search found nothing").toBeVisible({ timeout: 20_000 });
-  await option.click();
-  await expect(course).toHaveValue(/Fairway Meadows/);
+  await findTheCourse(page);
 
   const start = page.getByRole("button", { name: /Start the (round|match)/ });
   await expect(start, "Start is refused with every question answered").toBeEnabled();
@@ -1016,6 +1019,69 @@ test.describe("a casual round at the course", () => {
       await more();
       await expect(handicap(BEA), "a correction typed 9,6 was not kept as 9.6").toHaveValue("9.6", { timeout: 2_000 });
     }).toPass({ timeout: 20_000 });
+  });
+
+  test("setting up: a handicap that cannot be read, or that no golfer has, stops the round beside its box", async ({ page }) => {
+    /**
+     * "abc" started the player on 0 and "124", typed for 12.4, on 54, and the
+     * screen said nothing (2026-12-18). Both are refused now, in words under
+     * the box, with the start button shut. Everything else is answered first,
+     * so the handicap is the only thing that can be shutting it.
+     *
+     * CONTROLS: an empty box still starts on scratch, and a plus handicap still
+     * counts as better than scratch. Both are read back off the round made.
+     */
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    await page.goto("/match/new");
+    await page.getByRole("button", { name: /^Stroke Play\b/ }).click();
+    const net = page.getByRole("button", { name: /off handicaps \(net\)/ });
+    await net.click();
+    await expect(net).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("combobox", { name: "Player 1 name" }).fill(ANN);
+    await page.getByRole("combobox", { name: "Player 2 name" }).fill(BEA);
+    await findTheCourse(page);
+
+    const ann = page.getByRole("textbox", { name: `Handicap for ${ANN}` });
+    const bea = page.getByRole("textbox", { name: `Handicap for ${BEA}` });
+    // The button reads "Start the match" until the round can be made, so it is found by either name.
+    const start = page.getByRole("button", { name: /Start the (round|match)/ });
+    const refusal = page.locator('p[role="alert"]').filter({ hasText: `${ANN}:` });
+    const type = async (text: string) => {
+      await ann.click();
+      await ann.fill("");
+      await ann.pressSequentially(text);
+      await ann.press("Tab");
+    };
+    await expect(start, "CONTROL: with both boxes empty there is nothing left to answer").toBeEnabled();
+
+    for (const [typed, why] of [
+      ["abc", "Enter the handicap as a number, like 12.4"],
+      ["124", "A handicap index runs from +10 to 54."],
+    ] as const) {
+      await type(typed);
+      await expect(refusal, `"${typed}" was taken without a word`).toContainText(why);
+      await expect(ann, `"${typed}" is not marked as the box that is wrong`).toHaveAttribute("aria-invalid", "true");
+      await expect(bea, "CONTROL: the other player's box was marked too").not.toHaveAttribute("aria-invalid", "true");
+      await expect(ann, `"${typed}" was changed for the player`).toHaveValue(typed);
+      await expect(start, `a round can be started on "${typed}"`).toBeDisabled();
+      const b = (await ann.boundingBox())!;
+      const r = (await refusal.boundingBox())!;
+      const apart = Math.max(r.y - (b.y + b.height), b.y - (r.y + r.height), 0);
+      expect(apart, `the reason "${typed}" was refused is said ${Math.round(apart)}px from the box`).toBeLessThanOrEqual(60);
+    }
+
+    // Put right, the line goes and the round starts on what was typed.
+    await type("+2.4");
+    await expect(start, "a plus handicap was refused with the rest").toBeEnabled();
+    await expect(refusal).toHaveCount(0);
+    await start.click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/match/new"), { timeout: 30_000 });
+    await page.goto(`/entry?bust=${Date.now()}`);
+    await page.locator("summary", { hasText: /^More:/ }).click();
+    await expect(page.getByRole("textbox", { name: `${ANN}'s handicap` }), "+2.4 did not start the round as a plus handicap").toHaveValue("+2.4");
+    await expect(page.getByRole("textbox", { name: `${BEA}'s handicap` }), "an empty box did not start on scratch").toHaveValue("0");
+    expect(errors, "the setup screen threw").toEqual([]);
   });
 
   test("a handicap box emptied, mistyped or out of range keeps its figure and says why, beside the box", async ({ page }) => {

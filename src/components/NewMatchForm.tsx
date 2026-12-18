@@ -6,6 +6,7 @@ import { createMatch } from "@/app/actions/match-setup";
 import { CoursePicker, type CourseOption } from "@/components/CoursePicker";
 import {
   planMatch,
+  typedHandicapRefusal,
   exactPlayersFor,
   headToHeadPhrase,
   QUICK_ROUND_FORMATS,
@@ -432,6 +433,13 @@ export function NewMatchForm({
    */
   const blocker = !planned.ok && named.length >= 2 ? planned.error : "";
 
+  /**
+   * Why this row's handicap is refused, said UNDER THE BOX it was typed in. The
+   * line by the button says it too, and with eight players that is a screen away.
+   * The same rule `planMatch` refuses on, so this holds no opinion of its own.
+   */
+  const hcpRefusal = (p: Entrant) => (useHandicaps ? typedHandicapRefusal({ name: p.name, handicap: p.hcp }) : null);
+
   const submit = () => {
     if (!planned.ok) return;
     startTransition(async () => {
@@ -794,6 +802,8 @@ export function NewMatchForm({
                   // never attached to the box, so a screen reader announced
                   // the placeholder — "12.4, edit text" — for every player.
                   aria-label={`Handicap for ${p.name.trim() || `player ${i + 1}`}`}
+                  aria-invalid={hcpRefusal(p) ? true : undefined}
+                  aria-describedby={hcpRefusal(p) ? `${fid}-hcp-${i}-refusal` : undefined}
                   value={p.hcp}
                   onChange={(e) => setPlayer(i, { hcp: e.target.value })}
                   // An example, said as one: a grey "12.4" reads as an index
@@ -816,6 +826,11 @@ export function NewMatchForm({
               </button>
             )}
             </div>
+            {hcpRefusal(p) && (
+              <p className="form-error" role="alert" id={`${fid}-hcp-${i}-refusal`}>
+                {hcpRefusal(p)}
+              </p>
+            )}
           </div>
         ))}
 

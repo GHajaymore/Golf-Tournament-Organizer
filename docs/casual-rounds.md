@@ -32,6 +32,7 @@ reverse; the ones worth a second look are marked **↺**.
 | **Four money games** | Skins, Birdie pot, The match, Nassau | The match and Nassau are offered only on a head-to-head (`matchOnly`), and Nassau only over eighteen holes (`needsEighteen`) — it is three games on one match. `The match` (one game on the result, #246) was added after this table was written |
 | **↺ No low gross / low net / eagles** | Not offered at setup | They exist and work; they are reachable on the round's money screen afterwards. Offering five at setup felt like the eighteen-format picker this screen exists to avoid |
 | **↺ £1,000 a head stake cap** | Refuses more | Not a moral position — a typo of 50000 for 500 is a settle-up demanding a hundred times what anybody said |
+| **A handicap typed wrongly stops the round** | "abc", or 124 for 12.4, is refused in words under its box, and by the server. An empty box is still scratch, and the screen says so | Until 18 Dec 2026 a typo started the player on 0 and 124 on 54, with nothing said |
 | **24-hour expiry** | Round deletes itself | Your instruction. Clock starts at SET-UP, not at finish: a round nobody ever scored never finishes, and those are exactly the rows this clears |
 | **"Keep this round"** | Clears the expiry permanently | A default that destroys something needs an exit before it ships |
 | **↺ Daily sweep, not hourly** | Rounds live 24–48h | Hourly crons need a paid Vercel plan, and a rejected `vercel.json` fails the production deploy. On Pro, change to `0 * * * *` and the wording becomes exact |
