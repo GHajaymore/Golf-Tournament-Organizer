@@ -62,7 +62,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
   const today = clubToday(ZONE);
   const f = await statusFixture(browser, baseURL, testInfo, {
     family: "oneanswer",
-    event: { dates: "A medal", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3) },
+    event: { dates: "A medal", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3), registrationOpen: true },
     rounds: [{ type: "Stroke Play Round", format: "Stroke Play", playedOn: addDays(today, 6) }],
     players: 8,
   });
