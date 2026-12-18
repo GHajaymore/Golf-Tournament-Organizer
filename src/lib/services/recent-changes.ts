@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { SCORE_DAY_ACTION } from "./score-day";
 import { changeKind, FIELD_ACTIONS, type ChangeKind } from "../domain/change-kind";
 
 /**
@@ -35,7 +36,8 @@ export async function recentChanges(
   const take = Math.min(Math.max(opts.take ?? 50, 1), 200);
   const [rows, players] = await Promise.all([
     prisma.auditLog.findMany({
-      where: { eventId, ...(opts.only === "field" ? { action: { in: [...FIELD_ACTIONS] } } : {}) },
+      // The app's own note of which days a round was scored on (`score-day.ts`) is not a change anybody made.
+      where: { eventId, action: opts.only === "field" ? { in: [...FIELD_ACTIONS] } : { not: SCORE_DAY_ACTION } },
       orderBy: { createdAt: "desc" },
       take,
       select: { id: true, createdAt: true, actor: true, action: true, detail: true },

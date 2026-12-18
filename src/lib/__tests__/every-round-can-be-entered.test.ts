@@ -41,10 +41,8 @@ function creators(): Array<{ file: string; src: string; sites: number }> {
   const out: Array<{ file: string; src: string; sites: number }> = [];
   for (const file of actionFiles()) {
     const src = readSource(file);
-    const sites =
-      src.split("prisma.stage.create(").length -
-      1 +
-      (src.split("prisma.stage.createMany(").length - 1);
+    // On the shared client or a transaction's own: a round made inside one is a round all the same.
+    const sites = src.match(/\b(?:prisma|tx|db)\.stage\.create(?:Many)?\(/g)?.length ?? 0;
     if (sites > 0) out.push({ file: file.replace(/\\/g, "/"), src, sites });
   }
   return out;

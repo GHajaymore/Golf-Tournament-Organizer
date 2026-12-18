@@ -201,7 +201,7 @@ async function potFor(stageId: string, scope: "full" | "front" | "back", holes: 
 }
 
 /** Which holes the nine-handicapper took, by hole number as displayed. */
-const holesWonByNine = (view: { holes: { hole: number; playerId?: string | null }[] }) =>
+const holesWonByNine = (view: { holes: readonly { hole: number; playerId?: string | null }[] }) =>
   view.holes.filter((h) => h.playerId === player.nine).map((h) => h.hole);
 
 describe("a nine-hole round played on the back nine", () => {

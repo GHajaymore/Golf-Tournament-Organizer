@@ -205,7 +205,7 @@ export function RoundAvailability({
       {(!canCalendar || view === "list") && future.length > 0 && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <span className="card-kicker">
-            Future rounds <span style={{ opacity: 0.7 }}>({future.length})</span>
+            Future rounds <span style={{ color: "var(--color-text-muted)" }}>({future.length})</span>
           </span>
           {future.map((r) => row(r, false))}
         </section>
@@ -639,7 +639,7 @@ function Round({
             wrong reason — nobody is ever going to enable them. */}
         {asksPlayer ? (
           <div className="seg">
-            <label className="seg-opt" style={{ opacity: r.locked ? 0.5 : 1 }}>
+            <label className="seg-opt">
               <input
                 type="radio"
                 name={`avail-${r.stageId}`}
@@ -649,7 +649,7 @@ function Round({
               />
               In
             </label>
-            <label className="seg-opt" style={{ opacity: r.locked ? 0.5 : 1 }}>
+            <label className="seg-opt">
               <input
                 type="radio"
                 name={`avail-${r.stageId}`}

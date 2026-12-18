@@ -72,6 +72,48 @@ async function standing(page: Page): Promise<number> {
   return (/owed/.test(head[at]) ? 1 : -1) * cents(head[at + 1]);
 }
 
+/**
+ * ONLY THE ORGANIZERS ADD COSTS, AND THE ORGANIZER CAN (H6 9 and 10, 12 Dec 2026). The Money screen never said who was
+ * reading it, so the one-book setting took the form from the treasurer too; and an edit sent the round back blank.
+ */
+test.describe("the organizers keep the book", () => {
+  test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
+
+  test("an organizer adds a bill to a round, and changing its words keeps the round", async ({ page }) => {
+    test.setTimeout(120_000);
+    const bill = `${MARK}: the minibus`;
+    const { expenseEntry } = await prisma.event.findUniqueOrThrow({ where: { id: data.eventId }, select: { expenseEntry: true } });
+    await prisma.event.update({ where: { id: data.eventId }, data: { expenseEntry: "staff" } });
+    try {
+      await page.goto("/me/money");
+      await page.getByRole("button", { name: "Add an expense" }).click();
+      await page.getByLabel("What was it for?").fill(bill);
+      await page.getByLabel("Amount", { exact: true }).fill("48.00");
+      const payer = page.getByLabel("Who paid");
+      const paidBy = await payer.locator('option:not([value=""])').first().getAttribute("value");
+      await payer.selectOption(paidBy!);
+      const round = page.getByLabel("Round", { exact: true });
+      const stageId = await round.locator('option:not([value=""])').first().getAttribute("value");
+      expect(stageId, "CONTROL: the fixture has no round to tag a bill to").toBeTruthy();
+      await round.selectOption(stageId!);
+      await page.getByRole("button", { name: "Save expense" }).click();
+      const stored = () => prisma.expense.findFirst({ where: { eventId: data.eventId, description: { startsWith: bill } }, select: { description: true, stageId: true, paidBy: true } });
+      await expect.poll(stored, { timeout: 20_000, message: "the organizer's bill was not saved" }).toEqual({ description: bill, stageId, paidBy });
+
+      await page.goto("/me/money");
+      await page.locator("summary", { hasText: /^More:/ }).click();
+      await page.locator("details", { hasText: bill }).last().getByRole("button", { name: "Edit" }).click();
+      await expect(round, "the edit does not open on the bill's round").toHaveValue(stageId!);
+      await page.getByLabel("What was it for?").fill(`${bill}, both days`);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect.poll(stored, { timeout: 20_000, message: "the change was not saved, or it lost the round" }).toEqual({ description: `${bill}, both days`, stageId, paidBy });
+    } finally {
+      await prisma.event.update({ where: { id: data.eventId }, data: { expenseEntry } });
+      await sweep();
+    }
+  });
+});
+
 test("a member adds a bill, changes it, settles and unsettles a handover, and removes the bill — and the money comes back to the cent", async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];

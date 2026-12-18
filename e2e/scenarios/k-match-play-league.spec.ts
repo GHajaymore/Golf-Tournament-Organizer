@@ -10,7 +10,7 @@ import { completeControl, expectLaunched } from "../end-early";
  * whole roster in thirty flights of four, everyone plays everyone in their
  * flight over three rounds, results typed up by the secretary and imported as
  * "final results only". The check is arithmetic the app did not do: each
- * player's won / halved / lost and points, added up from the results this
+ * player's won / lost / halved and points, added up from the results this
  * probe fed in, against the table the app shows. Kept in the dev database.
  */
 const PHASE = process.env.PHASE ?? "K1";
@@ -138,8 +138,8 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch", async () => {
       await open(page, "/dashboard");
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
     });
   }
@@ -211,7 +211,7 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
   if (PHASE === "K5") {
     const fed: (Fed & { w: number })[] = JSON.parse(readFileSync(FED(), "utf8"));
     await test.step("every player's table line is the results added up", async () => {
-      // Won / halved / lost, from what was fed in — arithmetic the app did not do.
+      // Won / lost / halved, from what was fed in — arithmetic the app did not do.
       const want = new Map<string, { w: number; h: number; l: number }>();
       const bump = (n: string, k: "w" | "h" | "l") => {
         const row = want.get(n) ?? { w: 0, h: 0, l: 0 };
@@ -254,7 +254,7 @@ test("five K", async ({ page, context, baseURL }, testInfo) => {
           if (!e) continue;
           checked += 1;
           const got = { w: Number(cells[wi]), h: Number(cells[hi]), l: Number(cells[li]), pts: Number(cells[ti]) };
-          // Won / halved / lost only: points carry a hole-difference share the
+          // Won / lost / halved only: points carry a hole-difference share the
           // club sets, so they are checked for ORDER below, not for value.
           const bad = (wi >= 0 && got.w !== e.w) || (hi >= 0 && got.h !== e.h) || (li >= 0 && got.l !== e.l);
           if (bad) {

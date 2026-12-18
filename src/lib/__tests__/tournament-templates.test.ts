@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { TOURNAMENT_TEMPLATES, templateFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
+import { TOURNAMENT_TEMPLATES, templateFor, suggestedFor, DEFAULT_TEMPLATE_KEY } from "../tournament-templates";
 import { cleanSettings, DEFAULT_SETTINGS } from "../tournament-settings";
 import { PLAYABLE_FORMAT_NAMES } from "../formats";
 import { needsCourseData } from "../courses";
@@ -76,6 +76,12 @@ describe("template catalogue", () => {
     expect(mg.rounds[0].description).toContain("Match 1");
   });
 
+  it("no starting point puts the whole field on one set of tees", () => {
+    // Under "one" a woman is given the men's set's strokes whatever she plays (Rule 6.1). The organizer may choose it
+    // for one event; no start chooses it for them. `new-events-price-each-player-off-their-tees.test.ts` has the figures.
+    for (const t of TOURNAMENT_TEMPLATES) if (!t.blank) expect(t.settings.teePolicy, t.key).toBe("own");
+  });
+
   it("never leaves players with no way to sign in", () => {
     for (const t of TOURNAMENT_TEMPLATES) {
       if (t.settings.scoreEntryBy !== "players") continue;
@@ -120,11 +126,13 @@ describe("template catalogue", () => {
 describe("individual templates", () => {
   const byKey = (k: string) => TOURNAMENT_TEMPLATES.find((t) => t.key === k)!;
 
-  it("club championship is blind, staff-scored and staff-approved together", () => {
-    // These three come as a set in practice; a template that mixed them would
-    // describe a tournament nobody runs.
+  it("the medal is staff-scored and staff-approved together, and its board is not hidden from the field", () => {
+    // The first two come as a set in practice. The board was blind until RD-05: a club posts its medal scores as cards
+    // come in, and a committee that wants a blind event changes that one setting (the card says where).
     const t = byKey("club-championship");
-    expect(t.settings.leaderboardVisibility).toBe("staff");
+    expect(t.settings.leaderboardVisibility).toBe("participants");
+    expect(t.blurb).toMatch(/players see the standings as cards come in/);
+    expect(t.blurb).toMatch(/For a blind event, change Who can see the leaderboard/);
     expect(t.settings.scoreEntryBy).toBe("staff");
     expect(t.settings.scoreApproval).toBe("staff");
   });
@@ -199,16 +207,52 @@ describe("individual templates", () => {
   });
 });
 
+/**
+ * A START STORES WHAT IT SAYS (ruling 3 of RD-08, 14 Dec 2026). "Stroke Play" is a club's ordinary medal, which is net; the round robin's
+ * card said net and stored gross, so no match in it gave a stroke.
+ */
+describe("what a start's card says its scoring is, is what it stores", () => {
+  const start = (key: string) => TOURNAMENT_TEMPLATES.find((t) => t.key === key)!;
+  it("Stroke Play and the round robin say net, and store net", () => {
+    for (const key of ["club-championship", "league-round"]) {
+      expect(start(key).blurb, key).toMatch(/, net: strokes are given at the Rules allowance/);
+      expect(start(key).rounds.map((r) => r.scoringBasis), key).toEqual(["net"]);
+    }
+  });
+  it("and so does every other start whose card says net; none says gross", () => {
+    const saysNet = TOURNAMENT_TEMPLATES.filter((t) => /\bnet\b/i.test(t.blurb));
+    expect(saysNet.map((t) => t.key)).toEqual(expect.arrayContaining(["club-championship", "league-round", "knockout"]));
+    for (const t of saysNet) expect(t.rounds.map((r) => r.scoringBasis), t.key).toEqual(t.rounds.map(() => "net"));
+    expect(TOURNAMENT_TEMPLATES.flatMap((t) => t.rounds).filter((r) => r.scoringBasis === "gross")).toEqual([]);
+  });
+});
+
+describe("the knockout start (RD-05)", () => {
+  it("is singles match play in a bracket, net, for everybody entered", () => {
+    const knockout = templateFor("knockout");
+    expect(knockout.key).toBe("knockout");
+    expect(knockout.rounds).toEqual([{ type: "Bracket Stage", format: "Match Play", scoringBasis: "net", holes: 18 }]);
+    expect(knockout.settings.attendanceMode, "a knockout does not ask who is in this week").toBe("everyone");
+  });
+
+  it("is suggested for a knockout and not for a single round", () => {
+    expect(suggestedFor("knockout").map((t) => t.key)).toContain("knockout");
+    expect(suggestedFor("single").map((t) => t.key)).not.toContain("knockout");
+    expect(suggestedFor("single").map((t) => t.key)).toContain("club-championship");
+  });
+});
+
 describe("course requirements implied by templates", () => {
   it("flags which templates will need a course before scoring", () => {
-    // Gross match play needs none; anything scored against par does. This is
-    // the difference between a league that can start with no venue and a
-    // championship that cannot.
+    // Gross match play needs none; anything scored against par, or given
+    // strokes, does.
     const needs = (k: string) => {
       const t = TOURNAMENT_TEMPLATES.find((x) => x.key === k)!;
       return needsCourseData([{ format: t.rounds[0].format, scoringBasis: t.rounds[0].scoringBasis }]);
     };
-    expect(needs("league-round")).toBe(false); // gross match play
+    // Net since ruling 3 of RD-08 (14 Dec 2026): strokes fall by the stroke index, so it needs the card.
+    expect(needs("league-round")).toBe(true); // net match play
+    expect(needsCourseData([{ format: "Match Play", scoringBasis: "gross" }]), "CONTROL: gross match play needs none").toBe(false);
     expect(needs("club-championship")).toBe(true); // stroke play
     expect(needs("member-guest")).toBe(true); // net match play
     expect(needs("charity-day")).toBe(true); // Stableford

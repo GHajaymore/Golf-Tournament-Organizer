@@ -125,6 +125,10 @@ async function open(page: Page, round: string, extra = "") {
   await page.goto(`/print?round=${round}&docs=cards,cup,slips,signs,spare,start${extra}&bust=${Date.now()}`);
   await expect(page.getByRole("heading", { level: 1, name: "Print kit" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // The sheets are set in their own face. `print/page.tsx` imports it for its effect alone, so a build that left that
+  // import out (package.json `sideEffects`) would print every card in the fallback, and nothing else here would say so.
+  const faces = await page.evaluate(async () => (await document.fonts.load("400 9pt oswaldLatin")).length);
+  expect(faces, "the Print kit's page declares no scoreboard face: its sheets are drawn in the fallback").toBeGreaterThan(0);
 }
 
 test("CONTROL: the measure reports a name that overflows and type under 7 pt", async ({ page, baseURL }) => {

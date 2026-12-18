@@ -330,6 +330,9 @@ interface Answer {
 }
 
 async function callAction(base: string, action: ActionShape, args: unknown[], cookie: string): Promise<Answer> {
+  // The event their own screen would be showing (`x-shown-event`, which every press says since 12 Dec 2026): without it an organizer's
+  // action is refused as a press from another event's screen, and this sweep would never reach the check it is here to try.
+  const shown = /ng_active_event=([^.;]+)/.exec(cookie)?.[1];
   let res: Response;
   try {
     res = await fetch(base + action.path, {
@@ -342,6 +345,7 @@ async function callAction(base: string, action: ActionShape, args: unknown[], co
         accept: "text/x-component",
         origin: base,
         ...(cookie ? { cookie } : {}),
+        ...(shown ? { "x-shown-event": shown } : {}),
       },
       body: JSON.stringify(args),
     });

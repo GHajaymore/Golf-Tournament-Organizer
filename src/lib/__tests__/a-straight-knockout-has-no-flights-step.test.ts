@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { setupFlow, setupScreens, type SetupFacts } from "@/lib/domain/setup-flow";
+import { setupFlow, type SetupFacts } from "@/lib/domain/setup-flow";
 import { setupChecklist } from "@/lib/services/checklist";
 import { screenName } from "@/lib/nav";
 
@@ -35,17 +35,6 @@ describe("the setup guide", () => {
     const flow = setupFlow(base, screenName);
     expect(flow.steps.map((s) => s.href)).toContain("/grouping");
     expect(flow.complete).toBe(false);
-  });
-});
-
-describe("the journey card", () => {
-  it("drops Flights when the flow does", () => {
-    const hrefs = setupFlow({ ...base, straightKnockout: true }, screenName).steps.map((s) => s.href);
-    expect(setupScreens(hrefs)).not.toContain("/grouping");
-  });
-
-  it("shows Flights when no list is given — a plain tournament has it (control)", () => {
-    expect(setupScreens()).toContain("/grouping");
   });
 });
 

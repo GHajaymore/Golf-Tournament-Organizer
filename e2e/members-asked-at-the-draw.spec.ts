@@ -77,7 +77,7 @@ test("a first tournament asks for the members at the draw and offers them on Ent
 
     await test.step("with a list, the Tee sheet stops asking and sends them to Entries to pick", async () => {
       await page.goto(`/foursomes?bust=${Date.now()}`);
-      await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
       const card = page.getByRole("region", { name: "Your members" });
       await expect(card).toContainText("pick who is playing", { timeout: 30_000 });
       await expect(card).not.toContainText("add your members");

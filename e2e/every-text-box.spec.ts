@@ -7,7 +7,7 @@ import { consoleScreens, playerScreens } from "./routes";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { TEXT_PARTS } from "../scripts/qa/layers.mjs";
-import { heldInstead, holdsTheSame, howItSaves, newlyShown, refusalGap, spacedValue, type Matched, type Shown } from "./text-box-reading";
+import { heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched, type Shown } from "./text-box-reading";
 
 /**
  * EVERY TEXT BOX IS GIVEN EMPTY, OVER-LONG, BAD AND GOOD INPUT, AND READ BACK.
@@ -165,8 +165,20 @@ const shapeOf = (label: string) =>
     .replace(/^(.*?\b(?:for|of))\s.+$/i, "$1 …")
     .replace(/^[^,]+,\s*(hole\b.*)$/i, "…, $1");
 
+/** Every box in the working area is React's, or the page is refused by name: `unattachedBoxes` says why a page read sooner is misread. */
+async function boxesLive(page: Page, ms: number): Promise<void> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const left = await page.evaluate(unattachedBoxes);
+    if (!left.names.length) return;
+    if (Date.now() > until) throw new Error(notLiveYet(new URL(page.url()).pathname, ms, left));
+    await page.waitForTimeout(100);
+  }
+}
+
 /** Every text box in the working area — never the sidebar — with how it is saved. */
-async function boxesOn(page: Page): Promise<Box[]> {
+async function boxesOn(page: Page, liveWithin = 20_000): Promise<Box[]> {
+  await boxesLive(page, liveWithin);
   return page.evaluate(
     ({ never, saves, adds, allowance }) => {
       const NEVER = new RegExp(never, "i");
@@ -1001,6 +1013,14 @@ const CONTROL = { screen: "/organization", label: /^organi[sz]ation name$/i };
 async function control(page: Page, context: BrowserContext, baseURL: string, club: Club, threw: string[]) {
   const live = (club.events as Array<{ id: string; slug: string }>)[0];
   await signIn(context, baseURL, club.organizer.session, live.id);
+  // A page whose scripts never arrive is drawn, boxes and all, and React never takes it over: it must be refused, not read.
+  const scripts = (url: URL) => url.pathname.endsWith(".js");
+  await page.route(scripts, (route) => route.abort());
+  await open(page, CONTROL.screen);
+  const unread = await boxesOn(page, 1_500).then((boxes) => `${boxes.length} boxes were read`, (e) => String(e));
+  await page.unroute(scripts);
+  console.log(`[every-text-box] control: a page React never took over → ${unread.slice(0, 200)}`);
+  expect(unread, "a page React has not taken over must be refused, never read").toMatch(/React has not taken over [1-9]/);
   await open(page, CONTROL.screen);
   const b = (await boxesOn(page)).find((x) => CONTROL.label.test(x.label) && x.save.how === "save");
   expect(b, `the control box (the club's name with a Save, on ${CONTROL.screen}) is not there to break — choose another`).toBeTruthy();
@@ -1009,7 +1029,7 @@ async function control(page: Page, context: BrowserContext, baseURL: string, clu
   const far = await attempt(page, CONTROL.screen, b!, value, "good", threw, { kind: "far refusal" });
   await page.route("**/*", (route) => (route.request().method() === "POST" && route.request().headers()["next-action"] ? route.fulfill({ status: 500, body: "zz-control" }) : route.continue()));
   const refused = await attempt(page, CONTROL.screen, b!, value, "good", threw, { kind: "server 500" }).finally(() => page.unroute("**/*"));
-  // The 500's page error is the control's, not the app's.
+  // The 500's page error is the control's, not the app's; so are the scripts it stopped.
   threw.length = 0;
   await restore(page, CONTROL.screen, b!, threw);
   console.log(`[every-text-box] control: swallowed press → ${swallowed.outcome}; refusal far above → ${far.outcome}; server 500 → ${refused.outcome} (${refused.note.slice(0, 80)})`);

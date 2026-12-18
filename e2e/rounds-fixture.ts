@@ -162,7 +162,7 @@ export async function makeEvent(
       await prisma.player.create({
         data: {
           eventId: event.id,
-          name: NAMES[i],
+          name: NAMES[i] ?? `Player ${i + 1} of ${club.mark}`,
           email: `${club.mark}-p${i}@example.invalid`,
           handicap: 6 + i * 3.4,
           seed: i + 1,

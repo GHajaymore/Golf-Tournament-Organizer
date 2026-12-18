@@ -33,7 +33,7 @@ whether it can be read and used.
 
 `ci.yml` is not on this list because nobody runs it: it runs itself on every push, on one browser,
 and answers "did this change break something that was working". A round is a different question.
-Since 2026-11-04 its browser legs are shards (desktop and phone in three, small-phone in two, cut by measured time),
+Since 2026-11-04 its browser legs are shards (all three viewports in three, cut by measured time),
 and its `e2e-cover` job (`scripts/qa/shards-cover.mjs`) fails `verify` unless the shards together
 ran every test of every project — see `docs/claude/playwright-runs.md`.
 Since 2026-11-12 the browser-test bundle is built ONCE (job `e2e-build`, `NEXT_DIST_DIR=.next-e2e`, stamped with
@@ -212,10 +212,14 @@ only. *Override freeze* overrides the freeze and nothing else.
 
 **A scheduled nightly never repeats a commit (B75, 17 Nov).** Its first job (`scripts/qa/nightly-dedupe.mjs`) skips a SCHEDULED run when another Nightly run on the same head sha finished successfully or is queued or running: the summary says "Nightly: skipped — <run id> already covers <sha>", no round starts, no `Round / Verdict` is posted and nothing deploys. A hand-started (dispatched) run is never skipped; a sha whose only nightlies failed or were cancelled runs again.
 
-**The cap on parts at a time is counted at plan time** (`round-cap.mjs`): it sees the jobs running
-when the round's plan job ran, not the ones that start after, and it does not count queued jobs (a part held back by its own round's max-parallel is one, and holds no runner). So a
-round planned on a quiet account can still crowd a CI run that starts later: watch the deploy job's
-queue time, by the panel's rule in `docs/release-strategy.md` step 9.
+**The cap on parts at a time is counted at plan time, by ROUNDS** (`round-cap.mjs`, since 12 Dec 2026):
+every round in flight together (Round, Nightly round, Weekly round) shares 28 of the account's 40
+machines, so the cap is floor(28 / rounds), at least 7 and at most 20: one round 20, two 14, three 9.
+The 12 left are one CI run and the deploy, so they do not wait behind three rounds; a round that
+starts beside one that took more is a little over until the first ends. Three pushed together on
+one commit are counted as three (the plan job waits up to 30 seconds for their runs). The suites
+are cut finer (`SHARDS`) and the matrix is listed longest first. Watch the deploy job's queue time
+by the panel's rule in `docs/release-strategy.md` step 9.
 
 **The manifest only lists what belongs to one area.** Every file an area names is imported by nothing
 outside that area's own paths (`outsideImporters`, swept over the whole manifest by
@@ -435,6 +439,8 @@ days out. The round reports each in a section of its own; an entry past its date
 and fails the nightly's check. It starts empty, and adding to it is a decision written in the pull
 request, with the failing log beside it.
 
+**A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: `e2e/one-answer-every-state.spec.ts` and `e2e/one-answer-families.spec.ts` (a knockout, a league and a team cup; both wait for the navigation slices, and the close words "Close Round 1" in a league or a cup wait for #1692 slice B, the screen-words files). What's next lists the OTHER events, never the open one (#954), so the open event's answer is the track's Now, the home's head, the status card and the primary button, and a What's next line for it is a finding.
+
 ### What a finding costs
 
 "Not clean" means *a finding*, not *the app failed*. Every finding is written down with what a
@@ -498,6 +504,11 @@ taking so long?" Those eight parts are cut in two by `--shard` (`SHARDS` in `lay
 puts the longest part at about seventeen minutes and a round at about twenty-five. **When a round
 is slower than it was said to be, measure the parts before explaining it**: the first answer that
 came to mind that evening was the queue, and the queue was nought.
+
+**Update 10 Dec 2026:** Firefox at laptop size grew from 52 to 62 minutes over five nightlies and its
+second share stopped on time at its 60-minute limit (nightly G113-1: 426 passed, 0 failed, 3 did not
+run). It is now cut in THREE (`"firefox:desktop": 3` in `SHARDS`); every other part stays at two.
+Firefox phone (49 and 51 minutes wall) and small phone (36 and 41) are the next to watch.
 
 4. **A deliberate break is proven on a machine of its own, not one after another on a desk.**
    A browser test is only worth its green if the app, broken, turns it red, and that takes a
@@ -572,7 +583,7 @@ new test can fail"). For a browser test that is a build per break, so it is not 
 | NOT CAUGHT | They all passed. Either the tests cannot see that fault, or the break changes nothing anybody would notice. Work out which and write it in the pull request; do not assume. |
 | NOT APPLIED | The line was not found exactly once, so nothing was broken. Never read this as "not caught". |
 | DOES NOT COMPILE | The type checker refused the break, so nothing ran. Rewrite the break. |
-| DID NOT RUN | A browser test's build or server failed. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
+| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026): run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
 
 One break on a desk, to see it work before pushing a list: `node scripts/qa/breaks.mjs --run=1
 qa-breaks.json`. Quote the count in the pull request, with every break that was not caught explained.
@@ -682,7 +693,7 @@ A change is not finished until the tests know about it. What to add, by what was
 | A phone-folded part of a redesigned screen | The kit's `SectionFold` (`src/components/setup/`), opened in a spec by the page object's opener, which calls `openFold(line)`; the control is found inside the section. Its `@redesign` describe must press something that writes and reload or `goto` after (`redesign-specs-press.test.ts`). The guide's words for the screen go in its own file `src/lib/guide/redesign/<screen>.ts`; the registry is not edited. |
 | An action, a form, a flow | A spec in `e2e/` that **does** it as the person who would, and reads the result back. Prove it can fail: break the code, watch it go red, put it back. Until it exists the next round reports the action as *no screen test calls it* — a finding, not a note. A new server action also gets its line in `newSince` in `scripts/qa/known-actions.json` (`"app/actions/<file>.ts:<name>": "e2e/<spec>.spec.ts"`, put at its SORTED place by key, never appended at the end, so two PRs adding different actions do not conflict; the same test refuses an unsorted file): the unit job's `every-new-action-has-a-spec.test.ts` is red until it does, so a forgotten spec costs six minutes, not a round. |
 | A format, a draw, a cut, a money rule | A scenario in `e2e/scenarios/`, or a phase in one: a tournament of that kind played by a full field, with a check against the Rules rather than against the app. List it in `SCENARIOS`. And the cell in `src/lib/__tests__/matrix.test.ts`. And its property in `src/lib/domain/__tests__/properties-*.test.ts`, worked by a route the code does not take — and for a money rule, its row in `SIDE_GAME_PAYS` (when its amount may be reported) and a case worked by hand in `side-games-by-their-own-rules.test.ts`. |
-| A country, a currency, a language | A language's dates are the app's own: add its tag to `TAGS` in `scripts/build-date-words.mjs`, run it, **read the new line by eye** (it is what a club will see), and only then offer it in `LOCALES` — `date-words.test.ts` refuses a tag the picker offers and the table does not hold. The row in `LOCALES` / `CURRENCIES` is then swept by `formats-agree`. A place for the seeded club is a line in `scripts/seed-club.mjs` and in `ABROAD`. |
+| A country, a currency, a language | A language's dates are the app's own: add its tag to `TAGS` in `scripts/build-date-words.mjs`, run it, **read the new line by eye** (it is what a club will see), and only then offer it in `LOCALES` — `date-words.test.ts` refuses a tag the picker offers and the table does not hold. The row in `LOCALES` / `CURRENCIES` is then swept by `formats-agree`. A place for the seeded club is a line in `scripts/seed-club.mjs` and in `ABROAD`. A country gets its typed NAME in `country.ts`, and is checked against the week, paper, distance, register and handicap-body tables. A language whose own calendar is not the Gregorian one (Thailand's Buddhist era) is read under a tag that asks for Gregorian and Latin digits (`READ_AS` in the builder), kept under the tag a club holds; read bare, the builder's proof refuses it. `e2e/intl-lines-in-club-settings.spec.ts` picks each line and its currency on Club settings and reads the date and amount examples back. |
 | A date or a time on a screen | Nothing new: write it with `formatDay` / `formatDayAt` / `formatMonthDayAt` / `formatDayRange` / `formatClock` / `shortDate`. A screen that asks the platform to word one itself is refused by `date-words.test.ts`, because two browsers word it two ways. |
 | A box with no Save button | `onKeyDown={leaveOnEnter}` above its `onBlur` (`src/lib/leave-on-enter.ts`), so Enter keeps what was typed. `saves-on-leave-saves-on-enter.test.ts` finds every box that acts when it is left and holds it to that, or to a stated reason. |
 | A sentence that says no | Print it beside the press it answers, with `role="alert"` (and the shared `form-error` class), never in one line at the top of a long screen. The spec that provokes it asserts `toBeInViewport()` as well as `toBeVisible()`; the round lists any refusal that appeared off the screen. |
@@ -698,6 +709,7 @@ A change is not finished until the tests know about it. What to add, by what was
 | Anything on the front door | `await landingSettled(page)` before measuring or pressing: the page grows by thousands of pixels when its script starts (`e2e/landing-settled.ts`). |
 | A kind of file nothing here names | A line in `TIER_RULES`. Until then it is treated as core, which is the safe mistake. |
 | A new money or handicap rule file | Its path in `ARITHMETIC` (`layers.mjs`) while `ARITHMETIC_KEEPS_THREE_ROUNDS` is on; `qa-pipeline.test.ts` holds every listed file to existing and being core. |
+| A reader a screen asks more than once | Remember it for the draw (React's `cache`, taking plain strings only), never between draws, and never inside a transaction: `a-transaction-reads-for-itself.test.ts` finds every `= cache(` by itself; a function standing in front of one is named in its list. How often a screen reads the database is counted on the test server by `e2e/reads-per-draw.spec.ts`, printed as `READS PER DRAW`, table by table, and held by the ceilings in `e2e/read-budgets.ts`: over a ceiling, and more than three under it, both fail. |
 | A new input screen whose file name says nothing of input | A word in `CRAWL_WORDS`, or the console crawl will be left out of the rounds of changes to it. |
 | A spec | Its line in `scripts/qa/specs-by-area.mjs`: the area it tests, `ALWAYS_ON`, or `FULL_ONLY`. `qa-framework.test.ts` is red until it is in one. |
 | A format family, a stage a tournament can stand in, or a rule about what is shut and when (J13) | Three things are held at every stage: the STATUS, the LOCK and the one NEXT ACTION. The stage in that family's walk in `src/lib/domain/__tests__/tournament-status-by-family.test.ts` (the sweeps under the walks then ask it of every rule without a line more), and the same stage in the family's browser walk `e2e/status-<family>.spec.ts`: `expectTournamentSays` for the chip and the button on every panel, with its `lock` field (`"open"`, `"live"`, `"completed"`: what the banner on Rounds & formats says at that stage) on EVERY call, and `e2e/expect-tournament-locks.ts` for the rest of what is shut — `expectScopeLock` (a screen's banner: the scope, the reason, and the way out, which after launch is the committee correction and after completion is Reopen), `expectRoundDoors` (a round's format and holes: open until its first card, then shut with the sentence) and `expectTeesDoor` (its venue and tees on Score entry). Write the sentence out in the spec; never import it from the app. A walk that still stops short of a stage says so under "WHAT IT CANNOT SEE". Two cells have no lock banner to read and say what they read instead: a casual round (no Rounds & formats screen; `status-casual.spec.ts` asserts Score entry shows no lock) and a flighted knockout's draw (`status-knockout-flights.spec.ts` reads the Bracket screen's move control). |

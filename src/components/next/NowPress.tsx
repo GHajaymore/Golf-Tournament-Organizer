@@ -6,7 +6,8 @@ import Link from "@/components/RoomLink";
 import type { LaunchCheck } from "@/lib/domain/launch-check";
 import type { LaunchLists } from "@/lib/domain/launch-lists";
 import type { NextJob } from "@/lib/domain/event-next";
-import { nowPressDrawn } from "@/lib/domain/now-press";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
+import { nowPressAllowed, nowPressDrawn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "../Icon";
@@ -22,13 +23,26 @@ import type { LaunchConfirm as LaunchConfirmType, LaunchSummary } from "../launc
  */
 const loadDialog = () => orNeedsSignal(() => import("../launch/LaunchConfirm").then((m) => m.LaunchConfirm));
 
+/**
+ * Where it is drawn: the Home box, the old phone's one-line strip, the desktop rail (RD-15), or the Now line at the phone's foot (RD-16).
+ * It dresses the press, never decides it.
+ */
+export type NowVariant = "primary" | "strip" | "rail" | "line";
+
+/** The publish box is drawn in the club's own colours, so it is mounted where they are set (`layout.tsx`), not on the bare body. */
+const themed = () => document.getElementById("club-theme") ?? document.body;
+
+const PLAIN: Record<Exclude<NowVariant, "primary">, string> = { strip: "ls-link ls-strip-press", rail: "sh-press", line: "sp-press" };
+
 /** What the publish dialog is drawn from: the dialog's summary, its warnings and its three lists (`launchShellFor`). */
 export interface PublishDialog {
-  /** The press's own words: the machine's action (`nextAction.label`), which says "Launch tournament" until S4 renames the act. */
+  /** The press's own words: the machine's action (`nextAction.label`), which is `LAUNCH_WORDS.act`. */
   label: string;
   summary: LaunchSummary;
   launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">;
   lists: LaunchLists;
+  /** The same two, as they will stand once Round 1's draw on the Tee times screen is saved (`publishSayingsFor`). */
+  drawn: { stageId: string; launchOpen: Pick<LaunchCheck, "warnings" | "stepsOpen" | "steps">; lists: LaunchLists } | null;
   /** The machine's own answer: may it be pressed now, and if not, why and where it is put right (`nextAction`). */
   enabled: boolean;
   refusal: string | null;
@@ -41,7 +55,7 @@ export interface PublishDialog {
  * It draws `job.door`, the event's one next job, and nothing else:
  *
  *   go      a link to the room the job is done in
- *   press   Publish to players: a button that opens the launch dialog in place (`LaunchConfirm`, loaded when pressed)
+ *   press   Publish to players: a button that opens the publish dialog in place (`LaunchConfirm`, loaded when pressed)
  *   none    nothing at all
  *
  * WHETHER it is drawn is `nowPressDrawn`'s answer (never the room it points at, never a card that holds the press). It does
@@ -59,10 +73,9 @@ export function NowPress({
   archived,
   publish,
   previewMode = null,
-  preview = false,
 }: {
   job: NextJob;
-  variant: "primary" | "strip";
+  variant: NowVariant;
   /** The screen it is drawn on, read from the router by the stepper. */
   here: string;
   /** The new Home is shown, so the status card hands publishing to this press. */
@@ -75,22 +88,19 @@ export function NowPress({
   publish: PublishDialog | null;
   /** The preview the request is in; the way out stays inside it. */
   previewMode?: ConsoleMode | null;
-  /** A preview drawn by the switch: links keep it on. */
-  preview?: boolean;
 }) {
   // Keyed to the screen: the layout is not remounted as she moves, so a dialog left open would cover the screen its own link opens.
   const path = usePathname();
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
   const confirming = openOn === path;
   const door = job.door;
   if (!job.enabled || !job.action) return null;
   if (!nowPressDrawn({ door, here, homeShown })) return null;
-  if (door.kind === "press" && (!publish || !mayPress)) return null;
-  if (door.kind === "go" && !mayPress) return null;
+  if (!nowPressAllowed({ door, mayPress, publish })) return null;
 
-  const cls = variant === "primary" ? "btn btn-primary ls-now-press" : "ls-link ls-strip-press";
+  const cls = variant === "primary" ? "btn btn-primary ls-now-press" : PLAIN[variant];
   const words = (
     <>
       {(publish && door.kind === "press" ? publish.label : null) ?? job.action} <Icon name={variant === "primary" ? "arrow-right" : "caret-right"} />
@@ -100,10 +110,10 @@ export function NowPress({
   if (archived) {
     return (
       <span data-now-press="" data-act={door.kind === "press" ? door.act : "go"} data-variant={variant}>
-        <button type="button" className={cls} disabled aria-describedby="now-press-archived">
+        <button type="button" className={cls} disabled aria-describedby={`now-press-archived-${variant}`}>
           {words}
         </button>
-        <span id="now-press-archived" className="sr-only">
+        <span id={`now-press-archived-${variant}`} className="sr-only">
           {archived}
         </span>
       </span>
@@ -130,19 +140,19 @@ export function NowPress({
       <button type="button" className={cls} onClick={press}>
         {variant === "primary" && <Icon name="paper-plane-tilt" />} {words}
       </button>
-      {/* In the body, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
+      {/* In the theme's wrapper, never inside the stepper: its container query is layout containment, which would pin the dialog to the strip. */}
       {confirming &&
         publish &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          themed(),
         )}
     </span>
   );
 }
 
 /**
- * LAUNCH, OFFERED WHILE IT IS NOT THE NEXT JOB. Publishing is the last stop of Set up, so the job is usually something earlier
+ * PUBLISH TO PLAYERS, OFFERED WHILE IT IS NOT THE NEXT JOB. Publishing is the last stop of Set up, so the job is usually something earlier
  * (the tees, the tee sheet); the machine lets an organizer publish before them (the launch dialog's third list names what is
  * not done and is not stopping her), and the shell has always offered it on every set-up screen. This is that offer, the same
  * button and the same dialog as the Now press, drawn beside the job and never instead of it: refused, a button that does
@@ -152,18 +162,16 @@ export function LaunchOffer({
   publish,
   variant,
   previewMode = null,
-  preview = false,
 }: {
   publish: PublishDialog;
-  variant: "primary" | "strip";
+  variant: NowVariant;
   previewMode?: ConsoleMode | null;
-  preview?: boolean;
 }) {
   const path = usePathname();
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [Dialog, setDialog] = useState<typeof LaunchConfirmType | null>(null);
-  const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : "ls-link ls-strip-press";
+  const cls = variant === "primary" ? "btn btn-secondary ls-now-press" : PLAIN[variant];
   const words = (
     <>
       {publish.label} <Icon name={variant === "primary" ? "arrow-right" : "caret-right"} />
@@ -178,7 +186,7 @@ export function LaunchOffer({
           {words}
         </button>
         <span id={id} className="ls-reason">
-          <span className="ls-reason-text">{publish.refusal ?? "Publishing is refused."}</span>{" "}
+          <span className="ls-reason-text">{publish.refusal ?? LAUNCH_WORDS.refused}</span>{" "}
           {out && (
             <Link href={out.href} className="ls-reason-link">
               {out.says}
@@ -199,8 +207,8 @@ export function LaunchOffer({
       </button>
       {openOn === path &&
         createPortal(
-          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
-          document.body,
+          Dialog ? <Dialog summary={publish.summary} launchOpen={publish.launchOpen} lists={publish.lists} drawn={publish.drawn} previewMode={previewMode} onClose={() => setOpenOn(null)} /> : <PanelLoading />,
+          themed(),
         )}
     </span>
   );

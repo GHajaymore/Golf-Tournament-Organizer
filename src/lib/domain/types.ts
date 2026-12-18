@@ -3,6 +3,8 @@
 // single source of truth for the pure engine below — deliberately free of any
 // framework, database, or React dependency so they can be unit-tested directly.
 
+import type { ResultOnly } from "./result-only";
+
 export type Role = "admin" | "player";
 export type EventFormat = "match" | "stroke";
 export type PlayerCountMode = "registration" | "manual";
@@ -102,7 +104,7 @@ const FIXED_TIEBREAKER_LABELS: Record<FixedTiebreakerKey, string> = {
   "win-percentage": "Winning percentage",
   "holes-won-ratio": "Hole differential (won − lost)",
   "fewest-holes-lost": "Fewest holes lost",
-  "lower-handicap": "Lower handicap",
+  "lower-handicap": "Lower handicap index",
 };
 
 export function tiebreakerLabel(key: string): string {
@@ -132,7 +134,7 @@ const TIEBREAKER_HELP: Record<FixedTiebreakerKey, string> = {
   "fewest-holes-lost":
     "Fewest holes dropped across every match — the defensive twin of hole differential.",
   "lower-handicap":
-    "The lower handicap is listed first. It decides the ORDER of players nothing else separates — it does not break the tie, because a handicap is not a result: two players who halve their match are shown level, and a committee or a play-off settles a single prize.",
+    "The lower handicap index, to one decimal, is listed first. A player with no index goes by the strokes you gave him, and comes last if you gave none. It decides the ORDER of players nothing else separates — it does not break the tie, because a handicap is not a result: two players who halve their match are shown level, and a committee or a play-off settles a single prize.",
 };
 
 export function tiebreakerHelp(key: string): string {
@@ -151,6 +153,10 @@ export function tiebreakerHelp(key: string): string {
 export interface Player {
   id: string;
   name: string;
+  /**
+   * What the question asked goes by: in a table of match points the figure `lowerIndexAfter` gives (`domain/lower-index.ts`),
+   * the Handicap Index that parts players level on "lower-handicap"; where a field is divided, what `formGroups` was handed.
+   */
   handicap: number;
   /** Ranking seed (1 = top). Drives "by seeding" grouping and display order. */
   seed: number;
@@ -219,6 +225,19 @@ export interface Match {
    * matching whichever pair of columns the round uses.
    */
   forfeitedBy?: string;
+  /**
+   * The match came in as a Final result — a winner and a margin, no card
+   * (`readResultOnly`, QS2/QS3). `holes` then answers who won, by how much and
+   * over how many holes, and NOTHING about any one hole: fewest holes lost, the
+   * toughest-N steps and the all-square countback do not read it. Null or
+   * absent: `holes` is a card.
+   */
+  resultOnly?: ResultOnly | null;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 export interface Group {
@@ -253,8 +272,20 @@ export interface PlayerStats {
   wins: number;
   losses: number;
   ties: number;
+  /**
+   * Holes won and lost on CARDS. A match that came in as a Final result adds
+   * nothing here: it holds no hole (QS3). Its margin is in `resultOnlyLead`.
+   */
   holesWon: number;
   holesLost: number;
+  /**
+   * Holes won less lost on the matches that came in as a Final result: their
+   * margins, signed (2&1 won is +2). At the finish won less lost IS the lead on
+   * any card, so "holes won less lost" (`holesDiffOf`) is exact either way.
+   */
+  resultOnlyLead?: number;
+  /** How many of this player's matches came in as a Final result, with no card. */
+  resultOnlyMatches?: number;
   /** Points from this stage's matches only (before any carry-forward). */
   points: number;
   /** points + carried-in points from the previous stage. */
@@ -267,6 +298,17 @@ export const DEFAULT_TIEBREAKERS: TiebreakerKey[] = [
   "fewest-holes-lost",
   "lower-handicap",
 ];
+
+/** The committee's steps as stored (`Event.tiebreakers`), or the default where the column cannot be read. */
+export function tiebreakersFrom(stored: string): TiebreakerKey[] {
+  try {
+    const steps: unknown = JSON.parse(stored);
+    if (Array.isArray(steps)) return steps as TiebreakerKey[];
+  } catch {
+    // Not a list: the default, below.
+  }
+  return [...DEFAULT_TIEBREAKERS];
+}
 
 /**
  * What a new tournament starts on — the same figures as the Event columns' defaults

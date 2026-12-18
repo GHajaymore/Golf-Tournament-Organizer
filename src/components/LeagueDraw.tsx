@@ -6,6 +6,10 @@ import { Icon } from "@/components/Icon";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { sitsOutWords } from "@/lib/domain/league-draw";
+
+/** Said on the question and after the draw (ruling 8: the question is asked of the meeting). */
+const SCORED_MEETINGS_STAND = "A meeting with a score, or with a pair recorded as not turning up, keeps its matches.";
 
 /**
  * DRAW THIS WEEK: which clubs meet, and pair against pair.
@@ -13,8 +17,9 @@ import { bringIntoView } from "@/lib/bring-into-view";
  * Sits between the team sheets and the meetings because that is the order of
  * the night: captains nominate, the organizer draws, the meetings appear.
  *
- * Replacing a drawn week asks first, like the generic draw does — the server
- * refuses outright once a card has a score on it.
+ * Replacing a drawn week asks first, like the generic draw does. A meeting with
+ * a score keeps its matches and the others are drawn again; the server refuses
+ * outright once every meeting has one.
  *
  * AND DRAWING THE PLAY-OFFS OFF A SEASON WITH A HOLE IN IT ASKS TOO
  * (2026-10-13). The two questions are separate and can both be put to one
@@ -26,7 +31,7 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   /** The question on the screen, if there is one. */
-  const [asked, setAsked] = useState<{ kind: "replace" } | { kind: "short"; missing: number } | null>(null);
+  const [asked, setAsked] = useState<{ kind: "replace"; existing: number; kept: number } | { kind: "short"; missing: number } | null>(null);
   /** What has been said yes to so far in this press. */
   const [agreed, setAgreed] = useState({ replace: false, shortSeason: false });
   const [note, setNote] = useState("");
@@ -39,7 +44,7 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
       const res = caughtUp(await drawLeagueWeek(stageId, yes.replace, yes.shortSeason));
       if (!res.ok) {
         if (res.needsConfirm) {
-          setAsked(res.missing ? { kind: "short", missing: res.missing } : { kind: "replace" });
+          setAsked(res.missing ? { kind: "short", missing: res.missing } : { kind: "replace", existing: res.existing ?? drawn, kept: res.kept ?? 0 });
         } else {
           setAsked(null);
           setError(res.error);
@@ -49,10 +54,14 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
       setAsked(null);
       setAgreed({ replace: false, shortSeason: false });
       const parts = [`${res.matches} ${res.matches === 1 ? "four-ball" : "four-balls"} drawn.`];
-      if (res.byeClub) parts.push(`${res.byeClub} sits out this week.`);
-      if (res.unmatched > 0) {
+      if (res.kept) parts.push(SCORED_MEETINGS_STAND);
+      if (res.byeClub) parts.push(`${sitsOutWords(res.byeClub)}.`);
+      // Where the league says how many pairs a club puts up, a pair with nobody to play wins its match and is named.
+      if (res.short) parts.push(...res.short.said);
+      const idle = res.unmatched - (res.short?.wins ?? 0);
+      if (idle > 0) {
         parts.push(
-          `${res.unmatched} ${res.unmatched === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
+          `${idle} ${idle === 1 ? "pair has" : "pairs have"} no opponent — the other club put up fewer.`,
         );
       }
       setNote(parts.join(" "));
@@ -85,8 +94,17 @@ export function LeagueDraw({ stageId, drawn, locked }: { stageId: string; drawn:
         <div className="card elev-sm" style={{ gap: 8, borderLeft: "3px solid var(--color-accent)" }}>
           <span className="card-title" style={{ fontSize: 14 }}>Replace this week&apos;s draw?</span>
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-            This week already has {drawn} {drawn === 1 ? "match" : "matches"}. Drawing again discards
-            them and pairs the nominated pairs again.
+            {asked.kept > 0 ? (
+              <>
+                {SCORED_MEETINGS_STAND} Drawing again discards the other {asked.existing === 1 ? "match" : `${asked.existing} matches`} and
+                pairs the nominated pairs again.
+              </>
+            ) : (
+              <>
+                This week already has {asked.existing} {asked.existing === 1 ? "match" : "matches"}. Drawing again discards
+                them and pairs the nominated pairs again.
+              </>
+            )}
           </p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={() => run({ ...agreed, replace: true })}>

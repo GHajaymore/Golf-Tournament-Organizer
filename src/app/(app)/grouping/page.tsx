@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { GroupingControls } from "@/components/GroupingControls";
 import { generatesPairings } from "@/lib/stage-types";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { FlightBoard } from "@/components/FlightBoard";
 import { FlightTeeSelect } from "@/components/FlightTeeSelect";
@@ -17,6 +17,7 @@ import type { FormationRule } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure } from "@/lib/domain/stored-index";
 import Link from "@/components/RoomLink";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
 import { tournamentFamily } from "@/lib/domain/tournament-status";
@@ -89,11 +90,11 @@ export default async function GroupingPage() {
   const teesDoor = await acrossRoundsRefusal(session.eventId, { kind: "field-tees" });
 
   const cards = state.groups.map((g, i) => {
-    const players = state.confirmed.filter((p) => p.groupId === g.id).sort((a, b) => a.handicap - b.handicap);
+    const players = state.confirmed.filter((p) => p.groupId === g.id).sort((a, b) => eighteenHoleFigure(a) - eighteenHoleFigure(b));
     const avg =
       players.length === 0
         ? 0
-        : Math.round((players.reduce((s, p) => s + p.handicap, 0) / players.length) * 10) / 10;
+        : Math.round((players.reduce((s, p) => s + eighteenHoleFigure(p), 0) / players.length) * 10) / 10;
     // What every board calls it — the club's own name, "Flight A" for a bare
     // letter, the position only when nothing is set. See `flightLabel`.
     const label = flightLabel(g.name, i);
@@ -115,7 +116,6 @@ export default async function GroupingPage() {
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/grouping" />
       {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
       {room && <PlayersTabs tabs={room.tabs} active="flights" search={room.search} />}
       <div style={{ marginBottom: 20 }}>

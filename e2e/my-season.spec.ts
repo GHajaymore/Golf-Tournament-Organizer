@@ -186,7 +186,7 @@ test("a member's season: every place and figure is the one her tournaments' own 
     // The one she missed, and last season's, are not hers this season.
     expect(whole).not.toContain(E.captain.name);
     expect(whole).not.toContain(E.last.name);
-    expect(counts).toEqual({ tournaments: "6", rounds: "5", prizes: "3" });
+    expect(counts).toEqual({ tournaments: "6", rounds: "5", prizes: "4" });
   });
 
   const out = await signedOut(browser, testInfo, errors);
@@ -218,6 +218,7 @@ test("a member's season: every place and figure is the one her tournaments' own 
       const board = await boardSide(out.page, E.pairs.shareToken, side);
       expect(pairs.place).toBe(board["#"]);
       expect(pairs.figures).toContain(`Your side: ${side}`);
+      expect(pairs.text, "the pair's title is not on her season").toContain("Champion");
       expect(fig(pairs.figures, "Gross")).toBe(board.Gross);
       expect(fig(pairs.figures, "Net")).toBe(board.Net);
     });

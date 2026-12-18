@@ -5,6 +5,8 @@ import { requireSession } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { parseHoleArray } from "@/lib/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
+import { hasIndex, indexFigure } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure } from "@/lib/domain/stored-index";
 import { NewMatchForm } from "@/components/NewMatchForm";
 import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
@@ -17,6 +19,8 @@ import { golfRegisterForOrganization, golfTermsForEvent } from "@/lib/services/o
 import { clubDayInWords } from "@/lib/domain/club-clock";
 import { casualRoundKinds, countryRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { GolfTermsProvider } from "@/components/GolfTermsProvider";
+import { themeForEvent } from "@/lib/services/organization";
+import { themeCss, playerColorScheme, DEFAULT_CLUB_THEME } from "@/lib/themes";
 
 export const metadata = { title: "Set up a round", robots: NOINDEX };
 
@@ -109,7 +113,7 @@ export default async function NewMatchPage() {
     where: { organizationId: { in: clubIds } },
     orderBy: { name: "asc" },
     take: 500,
-    select: { id: true, name: true, handicap: true },
+    select: { id: true, name: true, handicap: true, handicapType: true, handicapSource: true },
   });
 
   /**
@@ -126,12 +130,28 @@ export default async function NewMatchPage() {
     // As a string, because that is what the handicap field holds and what
     // `parseHandicap` reads. A plus-handicap is negative in the database and
     // must be shown back as "+2", never as "-2".
-    handicap: m.handicap < 0 ? `+${Math.abs(m.handicap)}` : String(m.handicap),
+    // And as the eighteen-hole index the box asks for: a nine-hole 6.8 went in as
+    // an eighteen's and gave half the strokes (H13 7). A nine-hole round halves it back.
+    // Nobody has given one: the box stays empty and the form says so (`scratchNote`). It offered "0", and the round
+    // stored a scratch golfer nobody had declared.
+    handicap: hasIndex(m) ? indexFigure(eighteenHoleFigure(m)) : "",
   }));
 
+  /**
+   * THE GROUND THE PERSON CAME FROM. This screen is reached from the player's `/me`, whose layout
+   * paints the event's club theme (`themeForEvent`), or the default when there is no event; this
+   * asks the same question the same way, so a member on a light club does not step from a light
+   * My golf into a dark form and back. One read, no new press.
+   */
+  const theme = session.eventId ? await themeForEvent(session.eventId) : DEFAULT_CLUB_THEME;
+
   return (
+    <>
+    <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#match-theme") }} />
     <main
+      id="match-theme"
       style={{
+        colorScheme: playerColorScheme(theme),
         minHeight: "100vh",
         display: "flex",
         flexDirection: "column",
@@ -214,14 +234,20 @@ export default async function NewMatchPage() {
             sequence of rounds is one click from the screen that builds one —
             this page narrows the app deliberately, and a narrowing with no
             exit is a trap. */}
-        <p className="text-muted" style={{ fontSize: 12.5, marginTop: 18, lineHeight: 1.6 }}>
-          <Icon name="users-three" /> Running something bigger — a field, flights, several rounds?{" "}
-          <Link href="/choose?stay=1" style={{ color: "var(--color-accent-200)" }}>
+        <div style={{ marginTop: 24, minWidth: 0 }}>
+          <p className="text-muted" style={{ fontSize: 15, margin: "0 0 10px", lineHeight: 1.6 }}>
+            <Icon name="users-three" /> Running something bigger — a field, flights, several rounds?
+          </p>
+          <Link
+            href="/choose?stay=1"
+            className="btn btn-secondary"
+            style={{ minHeight: 44, fontSize: 15 }}
+          >
             Create a tournament instead
           </Link>
-          .
-        </p>
+        </div>
       </div>
     </main>
+    </>
   );
 }

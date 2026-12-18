@@ -89,7 +89,7 @@ describe("a round's Playing Handicap (Rules of Handicapping 6.2a, 6.2b, Appendix
         const m = member(i, t, diff);
         const app = playingHandicapInRound(
           { format: r.format, type: r.type, scoringBasis: r.basis, handicapAllowance: 0 },
-          { frozen: null, frozenExact: null, override: said, frozenParStrokes: null },
+          { frozen: null, frozenExact: null, override: said, frozenParStrokes: null, sideAllowance: null },
           m.figures,
         );
         expect(app).toBe(roundHalfUp(BigInt(said) * BigInt(r.pct), 100n) + (r.parStrokes ? diff : 0));

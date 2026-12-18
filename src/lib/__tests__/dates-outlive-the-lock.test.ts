@@ -46,14 +46,14 @@ describe("the tournament's dates", () => {
      * HTTP endpoint, and this one decides what a whole membership is told
      * about when they are playing.
      */
-    expect(body("setTournamentDates")).toMatch(/requireAdminEvent\(\)/);
+    expect(body("setTournamentDates")).toMatch(/const gate = await adminEventOrRefusal\(\);\s+if \("refused" in gate\) return/);
   });
 
   it("keeps the control the organizer uses off the lock too", () => {
     // The screen calls the unlocked action rather than the locked bulk save,
     // or the button is there and does nothing on a live tournament.
     const setup = readSource("src", "components", "EventSetupClient.tsx");
-    expect(setup).toMatch(/setTournamentDates\(f\.startOn, f\.endOn, f\.datesTentative, f\.dates\)/);
+    expect(setup).toMatch(/setTournamentDates\(sent\.startOn, sent\.endOn, sent\.datesTentative\)/);
   });
 
   it("is what the launch gate reads, so the two cannot drift", () => {
@@ -62,8 +62,10 @@ describe("the tournament's dates", () => {
     // Since PR 2 of the state machine those facts are the setup side of the
     // one facts read (services/tournament-facts.ts), handed over unchanged by
     // `setupFactsOf`. Since PR 4 the action asks the machine, whose launch
-    // refusal is that flow's verdict first (`refusals.launch`).
-    expect(actions).toMatch(/const refusal = told\.status\.refusals\.launch;/);
+    // refusal is that flow's verdict first (`refusals.launch`). Since S4 the one door is `publishToPlayers`, which hands the
+    // press to the service; the service gives the rule that refusal.
+    expect(actions).toMatch(/await publishToPlayersNow\(gate\.eventId, new Date\(\)\)/);
+    expect(readSource("src", "lib", "services", "publish-to-players.ts")).toMatch(/launchRefusal: told\.status\.refusals\.launch/);
     expect(readSource("src", "lib", "services", "tournament-status.ts")).toMatch(/tournamentFactsFor\(eventId, today\)/);
     expect(readSource("src", "lib", "services", "tournament-facts.ts")).toMatch(/dated: !!event\.dates\.trim\(\)/);
     expect(readSource("src", "lib", "domain", "tournament-status.ts")).toMatch(/dated: f\.dated/);

@@ -91,14 +91,21 @@ function nameOf(s: { club_name?: string; course_name?: string }): string {
 }
 
 /**
- * The first tee box that yields a complete card, or the first reason none did.
- * Tees share a par and an index; only the yardage differs. Yardage is passed
- * EMPTY when incomplete, never as zeros, which would refuse a good card over a
- * field nothing scores off. The judge is `cardRefusal`, the strict rule a card
- * must pass before handicap shots are allocated on it.
+ * The first tee box IN THIS LIST that yields a complete card, or the first
+ * reason none did, with the box it came from.
+ *
+ * Tees of ONE gender usually share a par and an index and differ only in
+ * yardage. Tees of different genders often do NOT: at many clubs the women's
+ * card makes a long par 4 a par 5 and has its own index table. So this is
+ * never handed every gender's tees as one list to take whichever comes first;
+ * `gcaCourseCard` decides which set's card is the course's.
+ *
+ * Yardage is passed EMPTY when incomplete, never as zeros, which would refuse
+ * a good card over a field nothing scores off. The judge is `cardRefusal`,
+ * the strict rule a card must pass before handicap shots are allocated on it.
  */
 export function gcaCard(tees: GcaTee[]):
-  | { pars: number[]; yards: number[]; strokeIndex: number[] }
+  | { pars: number[]; yards: number[]; strokeIndex: number[]; tee: GcaTee }
   | { reason: string } {
   let reason = "The directory has no hole-by-hole card for this course.";
   for (const tee of tees) {
@@ -115,10 +122,46 @@ export function gcaCard(tees: GcaTee[]):
     const raw = holes.map((h) => h.yardage ?? 0);
     const yards = raw.every((y) => y > 0) ? raw : [];
     const refusal = cardRefusal(pars, yards, strokeIndex, holes.length);
-    if (!refusal) return { pars, yards, strokeIndex };
+    if (!refusal) return { pars, yards, strokeIndex, tee };
     reason = refusal;
   }
   return { reason };
+}
+
+/** The directory's gender keys ("male", "female", ...) in the schema's words. */
+const genderOfKey = (key: string): string => (/^f/i.test(key) ? "women" : /^m/i.test(key) ? "men" : "any");
+
+const sameHoles = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * THE COURSE'S ONE CARD: THE MEN'S SETS FIRST, THEN ANY COMPLETE CARD (row 12,
+ * the Golf Pro, 9 Dec 2026), with the box it came from so the course can say so.
+ *
+ * Every tee of every gender used to go to `gcaCard` as one list and the first
+ * complete card won, so a directory that listed the women's sets first stored
+ * the women's pars and index as the course's, and every man was scored on them.
+ *
+ * - Where the first complete card in the directory's order already has the
+ *   men's pars and index (one gender only, or identical cards), it is kept
+ *   exactly as before, yardage and all.
+ * - Where the men's card differs, the men's card is the course's.
+ * - Where no men's set has a complete card, the first complete card is taken.
+ *
+ * The course's card is the fallback for a set's STROKE INDEX only. It never
+ * overrides a set's own par: every set keeps the par the directory gives it
+ * (`teesFrom`), and a women's set on a par-72 men's card stays a par-74 set.
+ */
+export function gcaCourseCard(byGender: Record<string, GcaTee[]>):
+  | { pars: number[]; yards: number[]; strokeIndex: number[]; tee: GcaTee }
+  | { reason: string } {
+  const listed = Object.entries(byGender).flatMap(([key, list]) =>
+    (Array.isArray(list) ? list : []).map((tee) => ({ tee, gender: genderOfKey(key) })),
+  );
+  const first = gcaCard(listed.map((t) => t.tee));
+  if (!("pars" in first)) return first;
+  const men = gcaCard(listed.filter((t) => t.gender === "men").map((t) => t.tee));
+  if (!("pars" in men)) return first;
+  return sameHoles(men.pars, first.pars) && sameHoles(men.strokeIndex, first.strokeIndex) ? first : men;
 }
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -151,10 +194,16 @@ export async function searchGolfCourseApi(
   return { hits: hits.slice(0, 20), unavailable: false };
 }
 
-function teesFrom(byGender: Record<string, GcaTee[]> | undefined): DirectoryTee[] {
-  const out: DirectoryTee[] = [];
+/**
+ * A rated set as stored, and `cardFrom: true` on the ONE set whose holes are
+ * the course's card, so the course records which set its card came from.
+ */
+export type GcaDirectoryTee = DirectoryTee & { cardFrom?: true };
+
+function teesFrom(byGender: Record<string, GcaTee[]> | undefined, cardTee: GcaTee | null): GcaDirectoryTee[] {
+  const out: GcaDirectoryTee[] = [];
   for (const [key, list] of Object.entries(byGender ?? {})) {
-    const gender = /^f/i.test(key) ? "women" : /^m/i.test(key) ? "men" : "any";
+    const gender = genderOfKey(key);
     for (const t of Array.isArray(list) ? list : []) {
       const name = (t.tee_name ?? "").trim();
       if (!name) continue;
@@ -163,8 +212,10 @@ function teesFrom(byGender: Record<string, GcaTee[]> | undefined): DirectoryTee[
         gender,
         courseRating: n(t.course_rating),
         slopeRating: Math.round(n(t.slope_rating)),
+        // The set's OWN par, never the course card's (the Golf Pro's caveat to row 12).
         par: Math.round(n(t.par_total)),
         yards: Math.round(n(t.total_yards)),
+        ...(t === cardTee ? { cardFrom: true as const } : {}),
       });
     }
   }
@@ -189,7 +240,7 @@ export async function fetchGolfCourseApiCourse(
   const raw = res.body as { course?: Record<string, unknown> } & Record<string, unknown>;
   const c = (raw.course ?? raw) as unknown as GcaSummary & { tees?: Record<string, GcaTee[]> };
   const byGender = (c.tees ?? {}) as Record<string, GcaTee[]>;
-  const card = gcaCard(Object.values(byGender).flat());
+  const card = gcaCourseCard(byGender);
   const name = nameOf(c);
   if (!name) return null;
   const loc = c.location ?? {};
@@ -205,7 +256,7 @@ export async function fetchGolfCourseApiCourse(
       "pars" in card
         ? { usable: true, pars: card.pars, strokeIndex: card.strokeIndex, yards: card.yards }
         : { usable: false, reason: card.reason },
-    tees: teesFrom(byGender),
+    tees: teesFrom(byGender, "pars" in card ? card.tee : null),
   };
 
   if (opts.store !== false) await storePicked(course);

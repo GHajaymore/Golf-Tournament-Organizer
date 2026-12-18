@@ -41,7 +41,7 @@ describe("the warning", () => {
       expect(m!.message).toMatch(/ranked and cut on its own (results|scores)/);
       expect(m!.message).not.toMatch(/would be made on|stroke totals|match points that nobody|knockout draw or a cut/);
       expect(m!.message).not.toMatch(/leaderboard stays empty|look for cards that match play does not return/);
-      expect(m!.message, "the remedy, named").toContain("Tournament details");
+      expect(m!.message, "the remedy, named").toContain("Event details");
     }
   });
 

@@ -19,7 +19,7 @@ import { readSource } from "./source";
 describe("Score entry's round caption", () => {
   const src = readSource("src/components/EntryModes.tsx");
   const at = src.indexOf('<Icon name="map-pin"');
-  const span = src.slice(src.lastIndexOf("<span", at), at);
+  const span = src.slice(src.lastIndexOf("<div", at), at);
 
   it("is found (control)", () => {
     expect(at).toBeGreaterThan(0);

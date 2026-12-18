@@ -47,6 +47,15 @@ export const MUTATED_MODULES = [
   "src/lib/domain/contests.ts",
   // what screens say about a date
   "src/lib/domain/date-words.ts",
+  // which hole takes the stroke when a nine is played twice, an order of merit, a blank par is never a 4
+  "src/lib/domain/hole-number.ts",
+  "src/lib/domain/series.ts",
+  "src/lib/domain/blank-par.ts",
+  // knockout and league ties: a match all square, clubs level on points, a dead heat inside a flight
+  "src/lib/domain/match-tiebreak.ts",
+  "src/lib/domain/level-places.ts",
+  "src/lib/domain/league-order.ts",
+  "src/lib/domain/flight-places.ts",
 ];
 
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */

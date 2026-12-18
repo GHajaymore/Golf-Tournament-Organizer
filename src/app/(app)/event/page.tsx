@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { formattingFor } from "@/lib/domain/locale";
 import { TournamentFormatting } from "@/components/TournamentFormatting";
@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundCodeName } from "@/lib/domain/round-label";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
-import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
+import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
 import { teesForEvent } from "@/lib/services/handicaps";
 import { CourseLibrary } from "@/components/CourseLibrary";
@@ -15,7 +15,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { EventSetupClient } from "@/components/EventSetupClient";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, tournamentStatusFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { railSpeaks } from "@/lib/domain/setup-flow";
 import { SetupChecklist } from "@/components/SetupChecklist";
@@ -27,9 +27,14 @@ import { soleVenueCourse } from "@/lib/services/course-resolution";
 import { fieldCapFor } from "@/lib/services/limits";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
 import { screensShownFor } from "@/lib/services/screens-shown";
-import { EventScreen } from "@/components/event/EventScreen";
-import { whereOf } from "@/lib/domain/event-where";
+import { EventDetails } from "@/components/event/EventDetails";
+import { eventBand, eventDock, eventRows, standardSettings, teesStillOwed, type StoredEvent } from "@/lib/domain/event-rows";
+import { golfRegister } from "@/lib/domain/golf-terms";
 import { markOf } from "@/lib/domain/setup-field";
+import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
+import { eventNextFor } from "@/lib/services/event-next";
+import { organizationAccess } from "@/lib/services/org-access";
+import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
 
 
 export const metadata = screenMetadata("/event");
@@ -45,8 +50,10 @@ export default async function EventPage({
    * editor in this app; the alternative to deep-linking it was growing a
    * second one on the entry screen, which is how the event's own card came to
    * disagree with its venue's.
+   *
+   * `?open=tees` opens that line of the new screen: another room sent the person to answer it.
    */
-  searchParams: Promise<{ course?: string }>;
+  searchParams: Promise<{ course?: string; open?: string }>;
 }) {
   const session = await requireScreen("event");
   /**
@@ -123,7 +130,8 @@ export default async function EventPage({
    * then writes the id, which heals the old shape for good.
    */
   const inheritedVenue =
-    !e.courseId && !e.course.trim() && !e.customPars.trim() ? soleVenueCourse(e) : null;
+    // Where the players arrange their own, a course left on the event is nobody's answer.
+    e.courseMode !== "open" && !e.courseId && !e.course.trim() && !e.customPars.trim() ? soleVenueCourse(e) : null;
 
   /**
    * And the second wave: the two that genuinely need an answer from the
@@ -148,6 +156,9 @@ export default async function EventPage({
         // tournament may override. See domain/locale.ts.
         locale: true,
         currency: true,
+        // The club's own golf words, for the new screen's kinds and standards.
+        country: true,
+        golfTerms: true,
       },
     }),
   ]);
@@ -209,25 +220,136 @@ export default async function EventPage({
    */
   /**
    * WHERE THE COURSE LIBRARY IS DRAWN (R3). With Event shown, the screen picks the course itself (one, or more than one) and
-   * the club's own courses live on Courses, so the library is drawn here only while Courses is not shown to take it: a
+   * the club's own courses live on Courses, so the library is drawn under it only while Courses is not shown to take it: a
    * club can never be left with no way to add a course.
    */
   const eventShown = shown.has("event");
-  const libraryHere = !eventShown || !shown.has("courses");
+  const courseLibrary = (
+    <SettingsSectionAnchor id="courses">
+      <CourseLibrary
+        courses={courses}
+        canEdit={session.viewRole === "admin"}
+        // Resolved here rather than in the component: a locked feature has
+        // to be visible before somebody photographs a card and uploads it.
+        cardScanAvailable={cardScanAvailable}
+        // Tournament details picks THIS event's courses; the club's own Courses screen does not.
+        eventPick
+        homeCourse={homeCourseId}
+        // Checked against the club's own courses rather than trusted: this
+        // arrives off the query string, and opening an editor for a row that
+        // is not theirs would be the screen contradicting every action
+        // behind it.
+        openCourseId={openCourseId}
+      />
+    </SettingsSectionAnchor>
+  );
+  const status = told?.status ?? null;
+  const teesMark = status ? markOf("tees", status, e.defaultTeeId ?? "", null) : null;
+
+  /**
+   * EVENT DETAILS IN THE NEW LOOK (RD-07): one card, and nothing of the old screen round it. No second title, no "On this page",
+   * no checklist, no Players & scoring card and no set-up footer: the card's dock is the one place that says what is next. What each
+   * line says, what is fixed and what is next are read here, from what is stored and from the machine, and handed over as facts.
+   */
+  if (eventShown) {
+    const isAdmin = session.viewRole === "admin";
+    const libraryHere = !shown.has("courses");
+    const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
+    const [next, clubCourses, access] = await Promise.all([
+      eventNextFor(e.id, state.today),
+      standingCourses(e.organizationId, [...venueIds, e.courseId ?? ""]),
+      organizationAccess(session),
+    ]);
+    const event: StoredEvent = {
+      name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
+      format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
+      address: e.address, courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
+      playerCountMode: e.playerCountMode,
+    };
+    const teeCourses = clubCourses.filter((c) => c.id === event.courseId || venueIds.includes(c.id));
+    const settings = settingsOf(e);
+    const register = golfRegister(org?.country, org?.golfTerms);
+    const roundFormats = state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format);
+    const standard = standardSettings(status?.family ?? "stroke", roundFormats[0] ?? "", register, state.today);
+    const coursesHref = libraryHere ? "/event#courses" : "/courses";
+    const money = { localeOverride: e.localeOverride, currencyOverride: e.currencyOverride, clubLocale: org?.locale ?? "", clubCurrency: org?.currency ?? "" };
+    const published = status !== null && status.step !== "setting-up";
+    const rows = eventRows({
+      event,
+      register,
+      locale: fmt.locale,
+      today: state.today,
+      regDeadline: e.regDeadline,
+      published,
+      courses: courses.map((c) => ({ id: c.id, name: c.name })),
+      venueIds,
+      homeCourseId,
+      teeCourses,
+      askedOf: standardTeesAsked,
+      defaultTeeId: e.defaultTeeId,
+      onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
+      teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
+      teesDoor,
+      settings,
+      standard,
+      roundFormats,
+      money,
+      coursesHref,
+    });
+    // The tees a round needs may be that round's own to choose: the machine's way out says where (`teesOwedFact`).
+    const teesWayOut = next?.launchWayOut ?? null;
+    const teesElsewhere = teesMark === "required-before-launch" && teesWayOut && !teesWayOut.href.startsWith("/event") ? teesWayOut : null;
+    return (
+      <>
+        <EventDetails
+          key={e.id}
+          band={eventBand(next, "setup-details")}
+          rows={rows}
+          event={event}
+          locked={locked}
+          locks={details.locks}
+          correction={details.correction}
+          teesDoor={teesDoor}
+          isAdmin={isAdmin}
+          mayKeepTees={access?.canEdit ?? false}
+          dock={eventDock(next, { dated: e.startOn !== "", courseOwed: rows.where === "unset", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
+          asked={params.open ?? null}
+          marks={{
+            name: status ? markOf("name", status, e.name, null) : null,
+            date: status ? markOf("dates", status, e.startOn, null) : null,
+            course: status ? markOf("course", status, rows.where === "unset" ? "" : rows.where, null) : null,
+            tees: teesMark,
+          }}
+          today={state.today}
+          locale={fmt.locale}
+          regDeadline={e.regDeadline}
+          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
+          courses={courses.map((c) => ({ id: c.id, name: c.name, city: c.city, address: "", cardNote: c.cardNote }))}
+          venueIds={venueIds}
+          addCourseHref={coursesHref}
+          coursesAnchor={!libraryHere}
+          settings={settings}
+          standard={standard}
+          roundFormats={roundFormats}
+          money={money}
+          howInHere={!shown.has("players")}
+          shareHere={!shown.has("home")}
+          strandedCount={strandedCount}
+          asksWeekly={state.stages.length > 1 || settings.attendanceMode !== "everyone"}
+          shareToken={e.shareToken}
+          rounds={state.stages.map((s) => ({ stageId: s.id, label: roundCodeName(state.stages, s), code: s.accessCode }))}
+        />
+        {libraryHere && <div style={{ marginTop: 20 }}>{courseLibrary}</div>}
+      </>
+    );
+  }
+
   const sections: SettingsSection[] = [
-    { id: "details", label: eventShown ? "What, when, where" : "Tournament identity" },
-    ...(libraryHere ? [{ id: "courses", label: "Courses" }] : []),
+    { id: "details", label: "Tournament identity" },
+    { id: "courses", label: "Courses" },
     { id: "scoring", label: "Players & scoring" },
   ];
-  // The redesigned Event's reads, all from what is stored and from the machine (markOf, whereOf).
-  const venueIds = courses.filter((c) => c.inEvent).map((c) => c.id);
-  const where = whereOf(e, venueIds.length);
-  const status = told?.status ?? null;
-  const marks = {
-    name: status ? markOf("name", status, e.name, null) : null,
-    dates: status ? markOf("dates", status, e.startOn, null) : null,
-    where: status ? markOf("course", status, where === "unset" ? "" : where, null) : null,
-  };
+  const teesBlank = teesBlankWords(eventTees);
   // Every step's verdict from the STATE MACHINE, which the rail above draws
   // too, so the list under the rail cannot disagree with the rail above it.
   const checklist = statusChecklist(told?.status.setup.steps ?? [], {
@@ -239,15 +361,9 @@ export default async function EventPage({
 
   return (
     <>
-      {/* Above the page title on all four Set-up screens. A progress rail is
-          wayfinding — it says where you are, the way a breadcrumb does — and
-          wayfinding belongs above the heading it locates. It also has to be in
-          the same place on every screen of the four, or it stops being a
-          landmark and becomes decoration that moves. */}
-      <SetupFlowRail flow={flow} href="/event" />
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">Set up</div>
-        <h1 className="page-title">Tournament details</h1>
+        <h1 className="page-title">Event details</h1>
         {/* ONE JOB NOW, AND THE SUBTITLE SAYS SO.
             It read "Manage your tournaments, or configure the one you're
             running" — an accurate description of a screen doing two things,
@@ -256,110 +372,38 @@ export default async function EventPage({
             heading for. */}
         {/* Short, the rest an ⓘ away (Ajay, 2026-10-05). */}
         <MoreInfo short="Where it's played, when, and how it's scored." style={{ marginTop: 6 }}>
-          To switch between tournaments or start another, go to <Link href="/tournaments">Tournaments</Link>.
+          To switch between tournaments or start another, go to <Link href="/tournaments">Events</Link>.
         </MoreInfo>
       </div>
 
 
-      {/* With Event shown the banner is drawn once, inside the screen (LockedOnce). */}
-      {!eventShown && <ScopeLockBanner locks={details.locks} correction={details.correction} isAdmin={session.viewRole === "admin"} />}
+      <ScopeLockBanner locks={details.locks} correction={details.correction} isAdmin={session.viewRole === "admin"} />
 
-      {/* The checklist stays, but only once the guided rail above has stopped
-          rendering — which it does the moment setup is complete.
+      {/* The checklist stays, but only once setting up has gone quiet (`railSpeaks`) — the moment setup is complete.
 
           Two progress lists on one screen is worse than either alone, and
-          these two disagree by design: the rail is ORDERED and says what to do
-          next, the checklist is a flat status board including the optional
-          items (staff, club branding) that a guide must not put in anybody's
-          way. While setup is running the ordered one wins; afterwards the
-          checklist is what an organizer comes back to. */}
+          these two disagree by design: the track above (the lifecycle stepper, the one count since the set-up rail
+          was deleted, B5) is ORDERED and says what to do next, the checklist is a flat status board including the
+          optional items (staff, club branding) that a guide must not put in anybody's way. While setup is running
+          the ordered one wins; afterwards the checklist is what an organizer comes back to. */}
       {!railSpeaks(flow) && (
         <div style={{ marginBottom: 16 }}>
           {/* Folded to one line once the tournament is launched (2026-10-05):
               setup is finished, and the list sat above the settings an
               organizer comes back to change. */}
-          <SetupChecklist items={checklist} currentPath="/event" folded={!!told && told.status.step !== "setting-up"} />
+          {/* Only an Organizer opens this screen, and no row refuses one. */}
+          <SetupChecklist items={checklist} shut={[]} currentPath="/event" folded={!!told && told.status.step !== "setting-up"} />
         </div>
       )}
 
       <SettingsNav sections={sections} />
 
       <SettingsSectionAnchor id="details">
-      {eventShown ? (
-        <EventScreen
-          key={e.id}
-          initial={{
-            name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
-            format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
-            address: e.address, courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
-            playerCountMode: e.playerCountMode,
-          }}
-          locale={fmt.locale}
-          locked={locked}
-          canEdit={session.viewRole === "admin"}
-          courses={courses.map((c) => ({ id: c.id, name: c.name, city: c.city, address: "", cardNote: c.cardNote }))}
-          venueIds={venueIds}
-          where={where}
-          tees={eventTees.map((t) => ({
-            id: t.id,
-            courseName: t.courseName,
-            name: t.name,
-            courseRating: t.courseRating,
-            slopeRating: t.slopeRating,
-            rated: t.rated,
-          }))}
-          defaultTeeId={e.defaultTeeId}
-          teesDoor={teesDoor}
-          teePolicy={settingsOf(e).teePolicy}
-          roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
-          marks={marks}
-          lock={{ locks: details.locks, correction: details.correction, isAdmin: session.viewRole === "admin", open: null }}
-          addCourseHref={shown.has("courses") ? "/courses" : null}
-          coursesAnchor={!libraryHere}
-          formatting={
-            <TournamentFormatting
-              localeOverride={e.localeOverride}
-              currencyOverride={e.currencyOverride}
-              clubLocale={org?.locale ?? ""}
-              clubCurrency={org?.currency ?? ""}
-              canEdit={session.viewRole === "admin"}
-            />
-          }
-        />
-      ) : (
-        <>
         <EventSetupClient
           key={e.id}
-          isMatch={matchEvent}
-          hasBracket={hasKnockoutStage(state.stages)}
+          today={state.today}
+          hasKnockout={state.stages.some((s) => isKnockoutRound(s.type))}
           roundFormats={state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.format)}
-          setup={
-            flow
-              ? {
-                  doneCount: flow.doneCount,
-                  total: flow.steps.length,
-                  complete: flow.complete,
-                  // WHICH are done, so the journey card can mark them. The
-                  // count alone left five identical chips under "3 of 5 done".
-                  doneHrefs: flow.steps.filter((s) => s.done).map((s) => s.href),
-                  // Every step this tournament HAS, so the journey shows Teams &
-                  // pairs exactly when the flow does — see `setupScreens`.
-                  hrefs: flow.steps.map((s) => s.href),
-                  // WHICH ONE IS NEXT. Ticks alone said what was finished and
-                  // left every remaining chip identical, so the card answered
-                  // "how far am I" and not "what do I do now" — which is the
-                  // question somebody opens a setup screen with. `flow.current`
-                  // is the first unfinished step and is what the rail on this
-                  // same screen already calls "Now"; taking it from there rather
-                  // than recomputing is what stops the two disagreeing.
-                  currentHref: flow.current?.href ?? "",
-                }
-              : null
-          }
-          // Where the tournament is — the state machine's own answer (PR 3), not
-          // a phase this page or the card works out from the status and a count
-          // of cards.
-          journey={told?.status.journey ?? "setup"}
           locale={fmt.locale}
           locked={locked}
           fieldCap={await fieldCapFor(e.organizationId)}
@@ -391,33 +435,13 @@ export default async function EventPage({
               canEdit={session.viewRole === "admin"}
             />
           </div>
-        </>
-      )}
       </SettingsSectionAnchor>
 
       {/* Always available, never a blocker here. A tournament may not need
           course data to score — gross match play doesn't — and still want it,
           because printed scorecards carry par, yardage and stroke index next
           to the club's logo. */}
-      {libraryHere && (
-      <SettingsSectionAnchor id="courses">
-        <CourseLibrary
-          courses={courses}
-          canEdit={session.viewRole === "admin"}
-          // Resolved here rather than in the component: a locked feature has
-          // to be visible before somebody photographs a card and uploads it.
-          cardScanAvailable={cardScanAvailable}
-          // Tournament details picks THIS event's courses; the club's own Courses screen does not.
-          eventPick
-          homeCourse={homeCourseId}
-          // Checked against the club's own courses rather than trusted: this
-          // arrives off the query string, and opening an editor for a row that
-          // is not theirs would be the screen contradicting every action
-          // behind it.
-          openCourseId={openCourseId}
-        />
-      </SettingsSectionAnchor>
-      )}
+      {courseLibrary}
 
       {/* The event-level "Course card" section used to sit here, and it was
           the same job done twice on one screen — worse, done twice into two
@@ -457,6 +481,8 @@ export default async function EventPage({
           }))}
           defaultTeeId={e.defaultTeeId}
           teesDoor={teesDoor}
+          teesBlank={teesBlank}
+          teesMark={teesMark}
           howInHere={!shown.has("players")}
           shareHere={!shown.has("home")}
           teesHere={!shown.has("event")}

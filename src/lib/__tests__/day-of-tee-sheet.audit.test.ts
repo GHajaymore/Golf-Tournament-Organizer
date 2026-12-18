@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * THE TEE SHEET ON THE MORNING, AGAINST REAL ROWS — day-of field changes, PR B.
  *
- * A stroke medal launched as `launchTournament` leaves it (live, setup
+ * A stroke medal launched as `publishToPlayers` leaves it (live, setup
  * locked), at a club on UTC, Round 1 dated TOMORROW at the club with its sheet
  * PUBLISHED: Group 1 full at 8:00 AM, Group 2 three-strong at 8:10 AM. Through
  * the real actions and real sessions:
@@ -41,6 +41,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
+import { screenName } from "@/lib/nav";
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { addSignup, removeSignup } from "@/app/actions/tournament";
 import { placeInTeeGroup } from "@/app/actions/tee-sheet";
@@ -216,7 +217,7 @@ describe("a drawn player withdrawn before teeing off is DNS", () => {
     const said = res.ok ? res.said : "";
     expect(said).toContain(`The results list ${TAG} eve as DNS: they had not teed off.`);
     // Group 2 was eve, fay, gus and the late entry: three left.
-    expect(said).toContain(`Group 2 goes out as a ${terms.groupOfThree}. Leave it, or put someone in on the Tee sheet.`);
+    expect(said).toContain(`Group 2 goes out as a ${terms.groupOfThree}. Leave it, or put someone in on ${screenName("/foursomes")}.`);
     expect((await prisma.player.findUniqueOrThrow({ where: { id: ids.eve } })).status).toBe("withdrawn");
   });
 

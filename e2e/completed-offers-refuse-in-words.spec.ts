@@ -9,6 +9,7 @@ import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS } from "./refusal-in-view";
+import { live } from "./live";
 
 /**
  * WHAT MONEY OFFERED IS REFUSED IN WORDS ONCE THE TOURNAMENT IS COMPLETED; THE LEDGER IS NOT; REOPEN GIVES IT BACK
@@ -187,7 +188,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     const sideGamesCard = () => page.locator("section.card", { has: page.locator(".card-title", { hasText: "Side games" }) }).first();
     const skinsCard = () => page.locator("div.card", { has: page.getByText(/^Skins — net/) }).first();
-    const prizes = { path: "/prizes", heading: /^Prizes & payouts$/, on: page, reopenOnBanner: true };
+    const prizes = { path: "/prizes", heading: /^Prizes & side games$/, on: page, reopenOnBanner: true };
 
     await pressedAfterCompletion({
       ...prizes,
@@ -298,7 +299,7 @@ test("every offer-side control on a completed tournament is refused in words; th
 
     // ── THE LEDGER IS NOT BEHIND IT: still completed, a winner is named and a shared cost is added ──
     await setStatus("completed");
-    await open(page, "/prizes", /^Prizes & payouts$/);
+    await open(page, "/prizes", /^Prizes & side games$/);
     const winners = (): Locator => page.locator("div", { has: page.locator(":scope > .card-kicker", { hasText: /^Winner/ }) }).last();
     await winners().getByRole("button", { name: new RegExp(ada.name) }).click();
     await expect
@@ -321,7 +322,7 @@ test("every offer-side control on a completed tournament is refused in words; th
     // ── REOPEN, as the organizer presses it, and the refused control works again ──
     await pressReopen(page);
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).status, { message: "Reopen did not make the tournament live" }).toBe("live");
-    await open(page, "/prizes", /^Prizes & payouts$/);
+    await open(page, "/prizes", /^Prizes & side games$/);
     await expect(page.getByRole("region", { name: "Locked" }), "Prizes & payouts is still locked after Reopen").toHaveCount(0);
     await skinsCard().getByLabel(/^Buy-in/).fill("9");
     await skinsCard().getByRole("button", { name: "Save", exact: true }).click();
@@ -418,6 +419,7 @@ test.describe("@redesign", () => {
       await expect(page.getByLabel(`Winner of ${cat}`), "the winner picker is drawn on the offer screen too").toHaveCount(0);
       const money = new MoneyScreen(page);
       await money.open(stages[0].id);
+      await live(money.winnerOf(cat));
       await money.winnerOf(cat).selectOption(players[0].id);
       await expect
         .poll(async () => (await rf.prisma.prize.findFirstOrThrow({ where: { eventId: event.id, category: cat } })).winnerId, { timeout: 20_000, message: "awarding a prize was refused on a completed tournament (the ledger is not locked)" })

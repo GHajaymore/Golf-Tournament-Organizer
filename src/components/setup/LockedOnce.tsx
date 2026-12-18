@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
-import { scopeLockBannerDrawn } from "@/components/scope-lock-rules";
+import { scopeLockBannerDrawn, type UnderWayHeading } from "@/components/scope-lock-rules";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
 
 /**
@@ -16,14 +16,16 @@ export interface LockedOnceProps {
   isAdmin: boolean;
   correction: CorrectionFacts | null;
   open: readonly string[] | null;
+  /** The title over `open` (`underWayHeading`); "Under way" when not given. */
+  heading?: UnderWayHeading;
   children: (locked: boolean) => ReactNode;
 }
 
-export function LockedOnce({ locks, isAdmin, correction, open, children }: LockedOnceProps) {
+export function LockedOnce({ locks, isAdmin, correction, open, heading, children }: LockedOnceProps) {
   const drawn = scopeLockBannerDrawn(locks, correction, open);
   return (
     <div data-locked-once={locks.length > 0 ? "locked" : "open"} style={{ minWidth: 0 }}>
-      {drawn && <ScopeLockBanner locks={locks} isAdmin={isAdmin} correction={correction} open={open} />}
+      {drawn && <ScopeLockBanner locks={locks} isAdmin={isAdmin} correction={correction} open={open} heading={heading} />}
       {children(locks.length > 0)}
     </div>
   );

@@ -3,18 +3,25 @@ import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } fro
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
-import { committeeSplitInForce, effectiveAllowance, playingHandicapPartsInRound, recommendedAllowance } from "../round-allowance";
-import { holesPlayed } from "../domain/handicap";
+import { committeeSplitInForce, effectiveAllowance, matchPricing, playingHandicapPartsInRound, recommendedAllowance, sideParStrokes } from "../round-allowance";
+import { holesPlayed, NO_PAR_STROKES } from "../domain/handicap";
+import { playersInMatch, roundParStrokesOf } from "../domain/round-handicap";
+import { completedBefore, SIDE_PAR_STROKES_FROM } from "../domain/rule-dates";
 import { hasLeftTheField } from "../domain/left-the-field";
 import { roundHandicapRows } from "./round-handicap";
-import { weekBasis, compareTeamRows, rankedFigureKnown } from "../domain/week-basis";
+import { weekBasis, compareTeamRows, figureOnBasis, rankedFigureKnown, sideCountbackCard } from "../domain/week-basis";
+import { readPlayoffs, settleSides, sideIdOf, type FirstPlace } from "../domain/first-place";
 import { toParOnBasis } from "../domain/ranked-score";
-import { countbackCompare } from "../domain/stroke-countback";
+import { countbackCompare, countbackOnBoard } from "../domain/stroke-countback";
+import { placesOnCountback } from "../domain/round-competition";
+import { standingsUnit } from "../format-chain";
 import { oneCardPerSide } from "../domain/team-entry";
-import { teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
-import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { pairsTableChain, teamMatchPairingFromRow, teamMatchStandings, type TeamMatchStanding } from "../domain/team-match-standings";
+import { tiebreakersFrom } from "../domain/types";
+import { isLeaguePointsSystem, leagueHolesRuleFor } from "../domain/league-meeting";
+import { parseTeeSheet, startHoleOfMatch } from "../domain/tee-sheet";
 import { onBoard } from "../domain/board-hold";
-import type { HoleResult } from "../domain/types";
+import { unopposedThisWeek } from "./league-unopposed";
 import {
   sideHandicap,
   aggregateTeamCard,
@@ -24,6 +31,9 @@ import {
   SCRAMBLE_WEIGHTS_4,
   type TeamHole,
 } from "../domain/team";
+import { effectiveCountBest, sidesOfRound } from "../round-allowance";
+import { ballsAHoleNeeds, netCountbackMethodOn, sideCardState, sideHasNoScore } from "../domain/side-card";
+import { boardRulesFor } from "../domain/board-rules";
 
 export interface TeamMemberView {
   playerId: string;
@@ -96,6 +106,20 @@ export interface TeamView {
   playingHandicap: number;
 }
 
+/** A side as `teamsForStage` prices it for one round. */
+export interface PricedTeamView extends TeamView {
+  /**
+   * WHAT EACH PARTNER'S OWN BALL IS PRICED AT, in per cent: the committee's figure,
+   * else this side's own (a Best Ball side by its shape, S7), else the round's
+   * recommendation. What `aggregateTeamCard` is handed, so the board, the card's
+   * dots and `members[].playing` are one figure.
+   */
+  allowance: number;
+}
+
+/** Where ONE match was played, as the `Match` row carries it: its own set and its own course, either null. */
+export type MatchVenue = { teeId: string | null; courseId: string | null };
+
 /**
  * Teams available to a round.
  *
@@ -103,6 +127,16 @@ export interface TeamView {
  * otherwise — a member-guest draws its pairings once for the whole
  * tournament, a society redraws every week, and neither should have to know
  * which model the other uses.
+ *
+ * `match` is REQUIRED, and null where no one match is being priced (the
+ * Teams screen, a medal's sides, the tee sheet's pairs). A pair in a league
+ * with no fixed venue, or an away tie, names where it played and off which
+ * set (`nameMatchVenue`), and the stored result prices the match off that
+ * (`recomputeTeamMatch`). The tap card and Score entry read this function
+ * WITHOUT it until 8 Dec 2026 and dealt the round's strokes beside a result
+ * worked from the match's: 13 against 11 on a foursomes off slopes 136 and
+ * 120 (`a-match-on-its-own-tees.audit.test.ts`). A reader of several matches
+ * asks `teamsByMatch`, which asks this once per venue.
  */
 export async function teamsForStage(
   eventId: string,
@@ -110,8 +144,27 @@ export async function teamsForStage(
   format: string,
   allowanceOverride = 0,
   holes = 18,
-  weightsOverride?: number[] | null,
-): Promise<TeamView[]> {
+  weightsOverride: number[] | null | undefined,
+  match: MatchVenue | null,
+): Promise<PricedTeamView[]> {
+  return pricedSides(eventId, stageId, format, allowanceOverride, holes, weightsOverride, match, "as-played");
+}
+
+/**
+ * `teamsForStage`, saying what the sides are priced FOR. "as-played": sides that play each other are priced as a match
+ * (`matchPricing`). "points-board": `teamStandings` counts each side's own card against par, so a round left on points gives
+ * no strokes for tees of a higher par there (Rule 6.2b(ii)), whatever its matches are given. The two differ nowhere else.
+ */
+async function pricedSides(
+  eventId: string,
+  stageId: string,
+  format: string,
+  allowanceOverride: number,
+  holes: number,
+  weightsOverride: number[] | null | undefined,
+  match: MatchVenue | null,
+  priceFor: "as-played" | "points-board",
+): Promise<PricedTeamView[]> {
   // Side handicaps are built from Course Handicaps, not roster Indexes — a
   // foursomes pair off the blues receives different strokes to the same pair
   // off the reds, which is the whole reason tees are rated.
@@ -139,9 +192,11 @@ export async function teamsForStage(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true },
+      select: { defaultTeeId: true, courseId: true, teePolicy: true, status: true, completedAt: true },
     }),
   ]);
+  // A tournament completed before a shared ball was given these keeps the figures it published.
+  const givesThePars = !event || !completedBefore(event, SIDE_PAR_STROKES_FROM);
 
   const rows = await prisma.team.findMany({
     where: { eventId, OR: [{ stageId }, { stageId: null }] },
@@ -170,10 +225,18 @@ export async function teamsForStage(
 
   // A round that has its own teams uses only those; falling through to the
   // event-wide set as well would field every pairing twice.
-  const scoped = rows.filter((t) => t.stageId === stageId);
-  const use = scoped.length > 0 ? scoped : rows.filter((t) => t.stageId === null);
+  const use = sidesOfRound(rows, stageId);
 
-  const allMembers = use.flatMap((t) => t.members.map((m) => m.player));
+  // What this round says its players play off, on top of the tee conversion.
+  // The side handicap shown here is the one an organizer reads out on the tee,
+  // so it has to answer the same way the round is scored. For ONE MATCH at its own course or tees, as that match is: from
+  // the index the round froze, not the figure it froze at its own course (`playersInMatch`).
+  const frozen = await roundHandicapRows(eventId, stageId);
+  const { players: allMembers, rowOf } = playersInMatch(
+    use.flatMap((t) => t.members.map((m) => m.player)),
+    (id) => frozen.get(id),
+    match,
+  );
   // A side's handicap is read out on the tee, so it has to be the one the
   // player's own flight plays off.
   const flightTee = await flightTeeByPlayer(eventId);
@@ -183,6 +246,8 @@ export async function teamsForStage(
     // The whole field's, since a round's sides need not hold everybody in it.
     field: await confirmedField(eventId),
     flightTeeOf: flightTee,
+    // Match, then round, then event, on the match's course where it names one: the stored result's chain.
+    match,
     stage,
     event,
     /**
@@ -194,26 +259,26 @@ export async function teamsForStage(
      */
     holes,
   });
-  // What this round says its players play off, on top of the tee conversion.
-  // The side handicap shown here is the one an organizer reads out on the tee,
-  // so it has to answer the same way the round is scored.
-  const round = await roundHandicapRows(eventId, stageId);
-
   const ownBall = findFormat(format).ball !== "single";
   // The caller's format and allowance, which are the round's or what a screen
-  // is previewing; the round's own kind and basis.
-  const pricing = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  // is previewing; the round's own kind and basis. Sides that play each other are priced as a match, so one left on points
+  // still gives the strokes for the pars; a points medal comes back as it is.
+  const asStored = { format, type: stage?.type, scoringBasis: stage?.scoringBasis, handicapAllowance: allowanceOverride };
+  const pricing = priceFor === "as-played" ? matchPricing(asStored, event) : asStored;
 
   return use.map((t) => {
+    // What each member's ball is priced at — one figure for the side (S7).
+    const allowances: number[] = [];
     const members = t.members.map((m) => {
       // The parts and the figure from one calculation: the round's handicap,
       // its allowance, and the strokes for tees of a higher par (Rule 6.2b),
       // where every player plays their own ball.
-      const priced = playingHandicapPartsInRound(pricing, round.get(m.playerId), {
+      const priced = playingHandicapPartsInRound(pricing, rowOf(m.playerId), {
         whole: courseHcp.get(m.playerId) ?? m.player.handicap,
         exact: courseHcp.exact(m.playerId) ?? m.player.handicap,
         parStrokes: courseHcp.parStrokes(m.playerId),
       });
+      if (!hasLeftTheField(m.player.status)) allowances.push(priced.allowance);
       return {
       playerId: m.playerId,
       name: m.player.name,
@@ -237,12 +302,52 @@ export async function teamsForStage(
       seed: t.seed,
       stageId: t.stageId,
       members,
+      allowance: allowances[0] ?? effectiveAllowance(format, allowanceOverride, stage?.type),
       playingHandicap: sideHandicapFromPartners(
-        members.map((m) => ({ exact: m.handicapExact, withdrawn: m.withdrawn })),
-        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride },
+        members.map((m) => ({
+          exact: m.handicapExact,
+          withdrawn: m.withdrawn,
+          parStrokes: givesThePars ? roundParStrokesOf(rowOf(m.playerId), courseHcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
+        })),
+        { format, handicapAllowance: allowanceOverride, allowanceWeights: weightsOverride, scoringBasis: pricing.scoringBasis },
       ),
     };
   });
+}
+
+/**
+ * EACH MATCH'S SIDES, PRICED OFF THE TEES THAT MATCH WAS PLAYED FROM — for a
+ * reader of several matches in one round (Score entry's side cards, a cup's
+ * card lines).
+ *
+ * Keyed by the match and not by the side, because a side plays more than one
+ * match in a round-robin round (`roundRobinSchedule`), each possibly at its
+ * own venue. `teamsForStage` is asked once for the round's own tees and once
+ * per other venue named, so the common round costs one call. A match id it
+ * was not given reads the round's tees.
+ */
+export async function teamsByMatch(
+  eventId: string,
+  stageId: string,
+  format: string,
+  allowanceOverride: number,
+  holes: number,
+  weightsOverride: number[] | null | undefined,
+  matches: readonly ({ id: string } & MatchVenue)[],
+): Promise<(matchId: string) => Map<string, PricedTeamView>> {
+  const keyOf = (v: MatchVenue) => (v.teeId || v.courseId ? `${v.teeId ?? ""}|${v.courseId ?? ""}` : "");
+  const venues = new Map<string, MatchVenue | null>([["", null]]);
+  for (const m of matches) if (keyOf(m) && !venues.has(keyOf(m))) venues.set(keyOf(m), { teeId: m.teeId, courseId: m.courseId });
+  const priced = new Map(
+    await Promise.all(
+      [...venues].map(async ([key, venue]) => {
+        const sides = await teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride, venue);
+        return [key, new Map(sides.map((t) => [t.id, t]))] as const;
+      }),
+    ),
+  );
+  const venueOf = new Map(matches.map((m) => [m.id, keyOf(m)]));
+  return (matchId) => priced.get(venueOf.get(matchId) ?? "")!;
 }
 
 /**
@@ -270,6 +375,12 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * the partners who ACTUALLY PLAY (`partnersWhoPlay`), each at the figure BEFORE
  * any allowance (Rule 6.2a: the allowance is the last step, rounded once).
  *
+ * AND THE STROKES FOR TEES OF A HIGHER PAR where the side shares a ball: the
+ * average of those same partners', added after the shares (`sideParStrokes`).
+ * `parStrokes` is REQUIRED of every partner, as `CourseHandicaps.parStrokes`
+ * or what the round froze gives it, and `scoringBasis` says whether the round
+ * takes them.
+ *
  * `withdrawn` is REQUIRED of every partner, so a caller cannot hand over a list
  * that forgot who left. That is how the stored match came to disagree with the
  * Teams screen and the league table until 2026-11-04: `recomputeTeamMatch`
@@ -277,20 +388,22 @@ export function partnersWhoPlay<T extends { withdrawn: boolean }>(members: reado
  * of three with one partner withdrawn was priced as a three (30/20/10) on the
  * match and as a two (35/15) on the screen beside it.
  *
- * Callers: `teamsForStage` (the Teams screen and the board), `leagueSideBalls`
+ * Callers: `teamsForStage` (the Teams screen and the board), `matchSideBalls`
  * (the league table), `recomputeTeamMatch` (the stored match). A sweep in
  * `a-withdrawn-partner-is-not-in-the-stored-match.test.ts` refuses any other
  * call of `sidePlayingHandicap` in the app.
  */
 export function sideHandicapFromPartners(
-  partners: readonly { exact: number; withdrawn: boolean }[],
-  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null },
+  partners: readonly { exact: number; withdrawn: boolean; parStrokes: number }[],
+  round: { format: string; handicapAllowance: number; allowanceWeights?: number[] | null; scoringBasis: string | null | undefined },
 ): number {
+  const playing = partnersWhoPlay(partners);
   return sidePlayingHandicap(
-    partnersWhoPlay(partners).map((p) => p.exact),
+    playing.map((p) => p.exact),
     round.format,
     round.handicapAllowance,
     round.allowanceWeights,
+    sideParStrokes(round, playing.map((p) => p.parStrokes)),
   );
 }
 
@@ -309,28 +422,30 @@ export function sidePlayingHandicap(
   format: string,
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
+  /** What `sideHandicapFromPartners`, the one caller, adds after the shares. */
+  forThePars = NO_PAR_STROKES,
 ): number {
   const f = findFormat(format);
   // A committee's own split is the most specific thing they can say, so it
   // wins: it is only ever settable on formats that use one, and a club that
   // has typed "55 / 45" has said something a single percentage cannot.
   const committee = committeeSplitInForce(format, weightsOverride, courseHandicaps.length);
-  if (committee) return sideHandicap(courseHandicaps, 0, committee);
+  if (committee) return sideHandicap(courseHandicaps, 0, committee, forThePars);
   // A flat override replaces the whole scheme, including the scramble
   // weights: a committee that says "40%" means 40% of the combined handicaps,
   // not 40% layered on top of a descending table they never mentioned.
-  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride);
+  if (allowanceOverride > 0) return sideHandicap(courseHandicaps, allowanceOverride, undefined, forThePars);
   // A format that declares per-player shares (greensomes' 60/40) is scored by
   // that split, not by a flat percentage of the combined handicaps — applying
   // `allowance` here instead would hand the side far too many shots.
   const declared = f.weightsBySideSize?.[courseHandicaps.length];
-  if (declared) return sideHandicap(courseHandicaps, 0, declared);
+  if (declared) return sideHandicap(courseHandicaps, 0, declared, forThePars);
   if (/scramble/i.test(f.name)) {
     const weights =
       courseHandicaps.length >= 4 ? SCRAMBLE_WEIGHTS_4 : courseHandicaps.length === 3 ? SCRAMBLE_WEIGHTS_3 : SCRAMBLE_WEIGHTS_2;
-    return sideHandicap(courseHandicaps, 0, weights);
+    return sideHandicap(courseHandicaps, 0, weights, forThePars);
   }
-  return sideHandicap(courseHandicaps, f.allowance);
+  return sideHandicap(courseHandicaps, f.allowance, undefined, forThePars);
 }
 
 /**
@@ -341,20 +456,11 @@ export function sidePlayingHandicap(
 export { effectiveAllowance, recommendedAllowance };
 
 /**
- * How many partners' scores count on each hole for this round.
- *
- * Zero means the organizer has said nothing, which is one — the single best
- * ball, as four-ball and best ball are normally played. A stored zero must
- * never read as "count none", which would score every hole as blank.
- *
- * Capped at the number of players a side can hold: "best 6 of 4" is not a
- * format, and letting it through would just be a confusing way of writing
- * "everyone counts".
+ * How many partners' scores count on each hole — in `round-allowance.ts` since
+ * S7, because a Best Ball side's allowance is worked from it, and exported from
+ * here as it always was.
  */
-export function effectiveCountBest(format: string, override: number): number {
-  if (!Number.isFinite(override) || override <= 0) return 1;
-  return Math.min(Math.round(override), sideSizeRange(format).max);
-}
+export { effectiveCountBest };
 
 export interface TeamProblem {
   teamId: string;
@@ -368,8 +474,15 @@ export interface TeamProblem {
  * Surfaced before a round starts rather than at scoring time, because a
  * three-player scramble discovered on the first tee is an organizer's problem
  * and a three-player scramble discovered on Saturday morning is a crisis.
+ *
+ * `countBest` is the round's count as it is played (`effectiveCountBest`), and
+ * REQUIRED, so the screen cannot forget to ask it: a side whose players still
+ * playing are fewer than the scores that count on each hole has no score for
+ * any hole (`matchHolesOffTheLow`, FA1 and FA1d) and loses every hole of a
+ * match — which "has 2 players" alone, on a side of three counting three, never
+ * said.
  */
-export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
+export function teamProblems(teams: TeamView[], format: string, countBest: number): TeamProblem[] {
   const { min, max } = sideSizeRange(format);
   const problems: TeamProblem[] = [];
   for (const t of teams) {
@@ -411,6 +524,15 @@ export function teamProblems(teams: TeamView[], format: string): TeamProblem[] {
       });
     } else if (n > max) {
       problems.push({ teamId: t.id, teamName: t.name, problem: `has ${n} players, more than ${max}` });
+    }
+    // Fewer playing than the scores that count: in a match, no score for any hole without a
+    // substitute. Nobody left is said above ("has no players").
+    if (n > 0 && n < countBest) {
+      problems.push({
+        teamId: t.id,
+        teamName: t.name,
+        problem: `has ${n === 1 ? "1 player" : `${n} players`} for the ${countBest} scores that count on each hole — substitute, or in a match it has no score for any hole`,
+      });
     }
   }
   return problems;
@@ -455,10 +577,25 @@ export interface TeamStanding {
   memberPlaying: (number | null)[];
   /** The side's own handicap. A real figure only for a SHARED ball; on a two-ball round nobody plays off it. */
   playingHandicap: number;
+  /** What a net tie is counted back by fractions of, for a side playing one ball (`netCountbackMethodOn`); null reads its net hole by hole. */
+  countbackHandicap?: number | null;
   gross: number;
   net: number;
   points: number;
+  /** Holes BEGUN, any ball holed: the live "thru", and "has this side started". Never "is it done" (`cardIn`). */
   played: number;
+  /** Holes with every ball the side's score is made of (`sideCardState`); below `played` on a best-two round part-way. */
+  complete?: number;
+  /** Holes the side has no score on yet, in no total (`sideCardState`). Said beside the figures (`holesNotCountedWords`). */
+  notCounted?: number[];
+  /** Nothing more is coming on this card (`sideCardState`). `teamStandings` always sets it; absent claims nothing. */
+  cardIn?: boolean;
+  /**
+   * THE SIDE HAS NO SCORE FOR THE ROUND (`sideHasNoScore`, 12 Dec 2026): strokes, no more to come, and a hole it has
+   * no score on (Rule 3.3c; Rule 23.2b). It holds no place and no total, so `grossKnown`, `netKnown` and `parKnown`
+   * are all false with it and every screen prints its dash; a total of seventeen holes is not a score beside eighteen.
+   */
+  noScore?: boolean;
   toPar: number;
   /**
    * WHAT THE CARD COULD NOT SAY (P44-B1b; `TeamCard`). `parKnown`: `toPar` is a true figure on the round's
@@ -522,7 +659,18 @@ export async function teamStandings(
  * report draws the winning side's card from it (2026-10-23), so the picture
  * is the board's own counting, not a second one.
  */
-export async function teamStandingsWithCards(
+export async function teamStandingsWithCards(...round: SideRoundArgs): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+  return (await sidesPlaced(...round)).rows;
+}
+
+type SideRoundArgs = Parameters<typeof sidesPlaced>;
+
+/**
+ * The same, with the first place any sides are level for: what the Make results final box asks about where this one round
+ * is the tournament (`sidesFinish`). A play-off recorded over this round is already in the places (`settleSides`), so every
+ * board, phone and sheet that reads them follows it.
+ */
+export async function sidesPlaced(
   eventId: string,
   stageId: string,
   format: string,
@@ -532,19 +680,28 @@ export async function teamStandingsWithCards(
   allowanceOverride = 0,
   weightsOverride?: number[] | null,
   countBestOverride = 0,
-): Promise<Array<TeamStanding & { holes: TeamHole[] }>> {
+): Promise<{ rows: Array<TeamStanding & { holes: TeamHole[] }>; firstPlace: FirstPlace | null }> {
   const f = findFormat(format);
   const [teams, cards, stageRow] = await Promise.all([
     // The card's own length. This passed a hard 18 until 2026-08-09, which
     // priced a nine-hole team round off eighteen-hole handicaps.
-    teamsForStage(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride),
+    // A medal's sides: no one match is priced here.
+    pricedSides(eventId, stageId, format, allowanceOverride, holesPlayed(pars.length), weightsOverride, null, "points-board"),
     prisma.teamScorecard.findMany({ where: { eventId, stageId } }),
     // How the committee said this round is written down — read HERE, at the
     // sink, so none of the eight callers can forget it (`oneCardPerSide`).
     // And the round's TYPE, for the allowance: a four-ball is 85% at stroke
     // play and 90% in a match.
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { scoreInput: true, type: true } }),
+    // Its length, and whether the cards are RETURNED (the round closed, or the
+    // tournament completed): for who has a score at all (`sideHasNoScore`) and
+    // for the countback's reading of a blank.
+    prisma.stage.findFirst({
+      where: { id: stageId, eventId },
+      select: { scoreInput: true, type: true, holes: true, closedAt: true, event: { select: { status: true, completedAt: true, createdAt: true, firstPlacePlayoffs: true } } },
+    }),
   ]);
+  // An event completed before the line keeps the places it was published on (`boardRulesFor`, ruling 1).
+  const rules = stageRow ? boardRulesFor(stageRow.event) : "corrected";
   /**
    * ONE CARD FOR THE SIDE ON A TWO-BALL ROUND (2026-10-10): the committee's
    * choice on a gross four-ball. The card holds the side's counted score per
@@ -562,8 +719,36 @@ export async function teamStandingsWithCards(
     }
   };
 
+  /**
+   * WHO HAS A SCORE FOR THE ROUND, decided here once for every reader (12 Dec 2026). A CLOSED gross scramble put a
+   * side with seventeen holes 1st on 65 while the round line named the 71; a best-two side with one ball at a hole
+   * was added up a ball short and could win. `side-card.ts` holds the rule and its Rules of Golf.
+   */
+  const sideRound = {
+    type: stageRow?.type ?? "",
+    format,
+    scoringBasis: basis,
+    scoreInput: stageRow?.scoreInput,
+    countBest: countBestOverride,
+    holes: stageRow?.holes ?? pars.length,
+  };
+  const stateOf = new Map(
+    teams.map((t) => [
+      t.id,
+      sideCardState(
+        sideRound,
+        t.members.map((m) => ({ playerId: m.playerId, left: m.withdrawn })),
+        cards.filter((c) => c.teamId === t.id).map((c) => ({ playerId: c.playerId, strokes: parse(c.strokes) })),
+      ),
+    ]),
+  );
+  const cardsReturned = stageRow?.closedAt != null || stageRow?.event.status === "completed";
+  const missedARoundPlayed = stageRow?.closedAt != null && [...stateOf.values()].some((s) => s.begun > 0);
+
   const rows = teams.map((t) => {
     const own = cards.filter((c) => c.teamId === t.id);
+    const state = stateOf.get(t.id)!;
+    const roundWithoutAScore = sideHasNoScore(sideRound, state, { cardsReturned, missedARoundPlayed, rules });
     const card =
       f.ball === "single"
         ? singleBallTeamCard(
@@ -588,10 +773,14 @@ export async function teamStandingsWithCards(
               })),
               pars,
               strokeIndex,
-              effectiveAllowance(format, allowanceOverride, stageRow?.type),
+              // The side's own figure (a Best Ball side by its shape, S7).
+              t.allowance,
               countBest,
               basis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              ballsAHoleNeeds(sideRound, t.members.length, rules),
             );
+    // Holes begun and none of them a score for the side yet: its figures are of no holes, not level par.
+    const noScore = roundWithoutAScore || (card.played > 0 && card.counted === 0);
     // The to-par is a true figure on a net basis only if the net was worked on every returned hole.
     const toParKnown = card.parKnown && (basis.trim().toLowerCase() === "gross" || card.netKnown);
     return {
@@ -603,14 +792,19 @@ export async function teamStandingsWithCards(
       // nothing: the board lists the figures of who actually plays.
       memberPlaying: t.members.map((m) => (m.withdrawn ? null : m.playing)),
       playingHandicap: t.playingHandicap,
+      countbackHandicap: stageRow && netCountbackMethodOn(stageRow.event, format) === "fractions" ? t.playingHandicap : null,
       gross: card.grossTotal,
       net: card.netTotal,
       points: card.pointsTotal,
       played: card.played,
-      parKnown: toParKnown,
-      netKnown: card.netKnown,
+      complete: state.complete,
+      cardIn: state.cardIn,
+      notCounted: rules === "corrected" ? state.notCounted : [],
+      noScore: roundWithoutAScore,
+      parKnown: toParKnown && !noScore,
+      netKnown: card.netKnown && !noScore,
       pointsKnown: card.pointsKnown,
-      grossKnown: card.grossKnown,
+      grossKnown: card.grossKnown && !noScore,
       /**
        * THE TO-PAR OF THE FIGURE THIS BOARD IS RANKED ON.
        *
@@ -669,19 +863,25 @@ export async function teamStandingsWithCards(
   const order = weekBasis(basis, format);
   // The side's card on the round's basis, hole by hole, for the countback: a
   // hole nobody holed out on is null, so a card cut short cannot be counted back.
-  const cb = (r: (typeof rows)[number]) => ({
-    playerId: r.teamId,
-    total: 0, // unused: only ever handed to countbackCompare
-    // On the ROUND'S figure: a gross round counts back on the gross, so a card with no stroke index
-    // (whose nets are unknown) is still counted back, and a hole nobody holed out on is null.
-    holes: r.holes.map((h) => (h.gross == null ? null : order === "stableford" ? h.points : order === "gross" ? h.gross : h.net)),
+  const cb = (r: (typeof rows)[number]) => sideCountbackCard(order, r.teamId, r.holes, r.countbackHandicap);
+  // The cards read as every other board reads them (`countbackOnBoard`, 9 Dec 2026, #1653), from the same facts as
+  // the round's winner line and the league night: on a STANDARD Stableford round whose cards are in (the round
+  // closed, or the event completed) a hole nobody on the side holed out is 0 points at every step (Rule 21.1b);
+  // while the round is live the same blank may be a hole not yet played, so it reads open; Modified Stableford
+  // reads open, as its board does. Read open whatever the round, a closed team Stableford tie with a back-nine
+  // blank was shared here and decided on the round line beside it.
+  const cbOn = countbackOnBoard({
+    basis: order,
+    modified: standingsUnit(format, basis) === "modified Stableford points",
+    cardsReturned,
+    rules,
   });
   const countback = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-    countbackCompare(cb(a), cb(b), pars.length, order === "stableford");
+    countbackCompare(cb(a), cb(b), pars.length, cbOn);
   // A SIDE IS NEVER RANKED ON A PARTIAL FIGURE (P44-B1b): one whose ranked figure cannot be worked (a net
   // round with a returned hole the strokes cannot be placed on, a Stableford round with a hole scoring
   // nothing for want of a par) follows the sides that are known, with no place, rather than topping the
-  // board on fewer holes' strokes.
+  // board on fewer holes' strokes. So does a side with no score for the round (`noScore`), by the same flag.
   const rankedOn = (r: (typeof rows)[number]) => rankedFigureKnown(order, r);
   const sorted = rows.sort((a, b) => {
     // A side with no card yet has nothing to rank, and a gross of zero would
@@ -689,17 +889,22 @@ export async function teamStandingsWithCards(
     if (a.played === 0 !== (b.played === 0)) return a.played === 0 ? 1 : -1;
     if (rankedOn(a) !== rankedOn(b)) return rankedOn(a) ? -1 : 1;
     if (!rankedOn(a)) return a.name.localeCompare(b.name);
-    // Level on the figure: the countback, as the individual board breaks it.
-    return compareTeamRows(order, a, b) || countback(a, b) || a.name.localeCompare(b.name);
+    return compareTeamRows(order, a, b, rules) || a.name.localeCompare(b.name);
   });
-  const places: (number | null)[] = [];
-  sorted.forEach((r, i) => {
-    if (r.played === 0 || !rankedOn(r)) return places.push(null);
-    const prev = i > 0 ? sorted[i - 1] : null;
-    const level = prev !== null && prev.played > 0 && compareTeamRows(order, prev, r) === 0 && countback(prev, r) === 0;
-    places.push(level ? places[i - 1] : i + 1);
+  // Level on the figure: the countback, placed as the individual board places it.
+  const holdsPlace = (r: (typeof rows)[number]) => r.played > 0 && rankedOn(r);
+  const placed = [
+    ...placesOnCountback(sorted.filter(holdsPlace), (a, b) => compareTeamRows(order, a, b, rules) === 0, countback, rules),
+    ...sorted.filter((r) => !holdsPlace(r)).map((row) => ({ row, place: null })),
+  ].map(({ row, place }) => ({ ...row, ranked: rankedOn(row), place }));
+  return settleSides({
+    rows: placed,
+    idOf: (r) => sideIdOf(r.memberIds),
+    level: (a, b) => compareTeamRows(order, a, b, rules) === 0,
+    score: (r) => figureOnBasis(order, r),
+    roundIds: [stageId],
+    facts: readPlayoffs(stageRow?.event.firstPlacePlayoffs),
   });
-  return sorted.map((r, i) => ({ ...r, ranked: rankedOn(r), place: places[i] }));
 }
 
 /**
@@ -737,33 +942,49 @@ export async function teamMatchBoard(
   holes = 18,
   weightsOverride?: number[] | null,
 ): Promise<TeamMatchRow[]> {
-  const [teams, matches, event] = await Promise.all([
-    teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride),
+  const [teams, matches, event, stage] = await Promise.all([
+    // Names and members for the standings, from results already stored: no strokes are dealt here.
+    teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride, null),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, resultOnly: true },
     }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true, tiebreakers: true },
+    }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true, teeSheet: true } }),
   ]);
+  const roundClosed = stage?.closedAt != null;
+  const rule = leagueHolesRuleFor(event ?? { status: "", completedAt: null });
+  const sheet = parseTeeSheet(stage?.teeSheet ?? "");
+  const onSide = new Map(teams.map((t) => [t.id, t.members.map((m) => m.playerId)]));
 
-  const pairings = matches.map((m) => {
-    let holeResults: HoleResult[] = [];
-    try {
-      // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
-      holeResults = JSON.parse(onBoard(m).holes) as HoleResult[];
-    } catch {
-      // An unreadable card is not a finished match, and a throw here would
-      // take the whole board down over one row.
-      holeResults = [];
-    }
-    return { teamAId: m.teamAId, teamBId: m.teamBId, holes: holeResults };
-  });
+  // A result in dispute is held off the board (`onBoard`, domain/board-hold.ts).
+  const pairings = matches.map((m) =>
+    teamMatchPairingFromRow(onBoard(m), {
+      wentOff: startHoleOfMatch(sheet, [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]),
+      roundClosed,
+      rule,
+      weekHoles: holes,
+    }),
+  );
 
   const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
+  // A league pair with nobody put up against it wins, here as in the clubs' table.
+  const unopposed =
+    event && stage && isLeaguePointsSystem(event.leaguePoints)
+      ? await unopposedThisWeek(eventId, stage, event, { system, matchBonus: event.leagueMatchBonus })
+      : [];
   const rows = teamMatchStandings(
     teams.map((t) => t.id),
     pairings,
+    // The committee's own steps, as its players' and its clubs' tables follow them.
+    event ? pairsTableChain(event, tiebreakersFrom(event.tiebreakers)) : [],
     system,
+    // The club's own bonus, as the league table pays it: this table read the standard two whatever the club had set.
+    rule === "whole-card" ? undefined : event?.leagueMatchBonus,
+    unopposed.filter((u) => u.counts),
   );
   const byId = new Map(teams.map((t) => [t.id, t]));
   return rows.map((r) => ({

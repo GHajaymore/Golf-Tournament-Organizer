@@ -65,6 +65,8 @@ export function CutControl({
   const [ties, setTies] = useState<CutTieRule>(cutTieRuleOf(tieRule));
   const [saving, startTransition] = useTransition();
   const [refused, setRefused] = useState("");
+  /** What the save did besides saving: a cut it could not make yet, and why (`setStageCut`). */
+  const [said, setSaid] = useState("");
   const caughtUp = useCaughtUp();
   // "and anyone tied" only where the ties DO go through.
   const allTied = tiesGoThrough && ties === "ties";
@@ -109,6 +111,7 @@ export function CutControl({
     setN(nextN);
     setPct(nextPct);
     setRefused("");
+    setSaid("");
     startTransition(async () => {
       const stageId = await getStageId();
       const res = caughtUp(await setStageCut(stageId, nextOn, nextMode, nextN, nextPct));
@@ -117,7 +120,7 @@ export function CutControl({
       if (res && !res.ok) {
         setOn(enabled);
         setRefused(res.error ?? "That could not be changed.");
-      }
+      } else setSaid(res?.said ?? "");
     });
   };
 
@@ -160,6 +163,11 @@ export function CutControl({
       {refused && (
         <p role="alert" className="form-error" style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
           {refused}
+        </p>
+      )}
+      {said && (
+        <p role="status" data-cut-said="" style={{ margin: 0, fontSize: 13, lineHeight: 1.55, overflowWrap: "anywhere" }}>
+          <Icon name="warning-circle" /> {said}
         </p>
       )}
       {on && (
@@ -293,7 +301,7 @@ export function CutControl({
                 ? "A tie for the last place: everybody level on that score goes through, so the field can be a little bigger than the number."
                 : ties === "playoff"
                   ? "A tie for the last place: the players level on that score play off, and you record who won before the cut is made. Nobody in the tie is out until you do."
-                  : "A tie for the last place: the better last 9 holes go through, then the last 6, 3 and the last hole, on what the round is decided by — gross, net or points. If they are still level, you draw lots and record who went through before the cut is made."}
+                  : "A tie for the last place: the better last round goes through when there are several, then its last 9 holes, the last 6, 3 and the last hole, on what the round is decided by (gross, net or points). If they are still level, you draw lots and record who went through before the cut is made."}
           </span>
         </div>
       )}

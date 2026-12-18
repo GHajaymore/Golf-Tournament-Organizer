@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { KNOCKOUT_STAGE_TYPES, hasKnockoutStage, isKnockoutRound } from "../stage-types";
@@ -154,32 +154,11 @@ describe("who reads it", () => {
     expect(files).toContain(join("src", "lib", "nav.ts"));
   });
 
-  it("has /event ask the question rather than assume the answer", () => {
-    /**
-     * The screen this PR fixed. The card is in `EventSetupClient`; the fact is
-     * only knowable on the server, so the page has to hand it over — and a
-     * page that renders the component without the prop gets the old
-     * behaviour, silently, because the default is true.
-     */
-    const page = readSource("src", "app", "(app)", "event", "page.tsx");
-    expect(page).toMatch(/hasBracket=\{hasKnockoutStage\(state\.stages\)\}/);
-  });
-
-  it("has the journey card gate the bracket on it", () => {
-    /**
-     * The card is `TournamentJourney` now — a phased map rather than a flat
-     * list — but the rule it has to keep is unchanged: a tournament with no
-     * knockout is never walked to a bracket.
-     *
-     * Pinned as the conditional that builds the "Play" phase's screens, so a
-     * mention of `hasBracket` in a prop list cannot satisfy it.
-     */
-    const card = readSource("src", "components", "TournamentJourney.tsx");
-    expect(card).toMatch(/hasBracket \?[\s\S]{0,120}"\/bracket"/);
-    // And the un-braced branch has no bracket in it at all.
-    const play = card.slice(card.indexOf("hasBracket ?"));
-    const branches = play.slice(0, play.indexOf("\n    },"));
-    expect(branches.match(/"\/bracket"/g) ?? []).toHaveLength(1);
+  it("has no card on /event that could walk a league to a bracket (the journey card is deleted, B5)", () => {
+    // The "How a tournament runs" card (`TournamentJourney`) asked `hasKnockoutStage` through a prop from /event. It is deleted with
+    // the stepper switch (10 Dec 2026): the track draws a Bracket stop only for a knockout family (`event-next.ts` ROOM_OF).
+    expect(existsSync(join(process.cwd(), "src", "components", "TournamentJourney.tsx"))).toBe(false);
+    expect(readSource("src", "app", "(app)", "event", "page.tsx")).not.toContain("hasBracket=");
   });
 
   it("leaves the screens that were already taught still asking", () => {

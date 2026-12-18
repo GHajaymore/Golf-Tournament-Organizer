@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cupField,
   playerRecords,
   stars,
   pointsTrack,
@@ -56,6 +57,16 @@ describe("the final report's arithmetic", () => {
     expect(r.get("B:B5")).toMatchObject({ played: 2, points: 0.5 });
     // A3's singles is still on the course: one match played, not two.
     expect(r.get("A:A3")).toMatchObject({ played: 1, points: 0 });
+  });
+
+  it("the field is everybody in a lineup: once each, and one whose only match was not finished too", () => {
+    // Six a side in the four-balls, and the same people in the singles.
+    expect(cupField(sessions)).toEqual({ A: 6, B: 6 });
+    // Three singles, the last one walked in from: three a side went out.
+    const three = [W(["A1"], ["B1"], "A", "5&4"), W(["A2"], ["B2"], "B", "1 UP"), { ...W(["A3"], ["B3"], "A", "2 UP thru 5"), final: false }];
+    expect(cupField([{ name: "Singles", matches: three }])).toEqual({ A: 3, B: 3 });
+    // A side short of a player is counted as it stood.
+    expect(cupField([{ name: "Four-balls", matches: [W(["A1", "A2"], ["B1"], "A", "3&2")] }])).toEqual({ A: 2, B: 1 });
   });
 
   it("lists the best first, then by name", () => {
@@ -161,7 +172,7 @@ describe("the final report's arithmetic", () => {
   it("the ribbon names the winner, and says nothing while the cup is open", () => {
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "won", by: "A" } })).toBe("Ardlui win the cup");
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "retained", by: "B" } })).toBe(
-      "Balfron retain the cup",
+      "Balfron keep the cup",
     );
     expect(reportRibbon({ teams: ["Ardlui", "Balfron"], verdict: { kind: "open" } })).toBe("");
   });

@@ -8,6 +8,7 @@ import { openSettingsTab } from "./settings-tabs";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf } from "./rounds-fixture";
 import { openStaffAndAccess, openAccessSection, openClubTab } from "./console/clubSettings";
+import { live } from "./live";
 
 /**
  * WHO RUNS THE CLUB: SOMEBODY ADDED, MOVED DOWN, MOVED UP, AND REMOVED.
@@ -178,9 +179,9 @@ test("the secretary adds somebody to the club, changes their role, removes them,
 
     // ── moved down: asked first ─────────────────────────────────────────────
     await row().locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).click();
-    await expect(row(), "picking a role does not ask before it changes one").toContainText(`Change ${THEIR_NAME} from Admin to Member?`);
+    await expect(row(), "picking a role does not ask before it changes one").toContainText(`Make ${THEIR_NAME} a member?`);
     expect((await membership())?.role, "one press changed somebody's role at the club without asking").toBe("admin");
-    await expect(row()).toContainText(`${THEIR_NAME} loses Admin access.`);
+    await expect(row(), "the question does not say what the person keeps").toContainText("Morgan stays a player where entered.");
     await row().getByRole("button", { name: `Yes — make ${THEIR_NAME} Member` }).click();
     await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the role was not changed" }).toBe("member");
     expect(await asks(own), "a Member of the club can open the organizer's console").not.toBe("in");
@@ -297,6 +298,7 @@ test.describe("@redesign", () => {
 
       // ── one club default: the currency, kept after a reload ───────────────
       const money = await openClubTab(page, "Money");
+      await live(money.getByLabel("Currency", { exact: true }));
       await money.getByLabel("Currency", { exact: true }).selectOption("EUR");
       await expect
         .poll(async () => (await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } })).currency, { timeout: 20_000, message: "the currency was not saved" })

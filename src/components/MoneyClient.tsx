@@ -16,6 +16,7 @@ import type { MoneyView, ExpenseRow } from "@/lib/services/expenses";
 import { shareField, initialsOf } from "@/lib/share-field";
 import { unitemisedGames } from "@/lib/domain/money-breakdown";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { PAYEES_WAIT, potsWaitForResults, stillToSettle } from "@/lib/domain/money-layout";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
@@ -257,7 +258,7 @@ export function MoneyClient({
     setAmount(plain(e.amountCents));
     setCategory(e.category || "other");
     setPaidBy(e.paidBy);
-    setStageId("");
+    setStageId(view.rounds.some((r) => r.stageId === e.stageId) ? e.stageId : "");
 
     const ids = e.shares.map((s) => s.playerId);
     setScope("pick");
@@ -310,6 +311,9 @@ export function MoneyClient({
     });
   };
 
+  // A game still open can move any figure in a list of payments, so the list never reads as the last word.
+  const stillOpen = stillToSettle(view.waitingContests, view.gamesWait && view.transfers.length + view.settlements.length > 0);
+  const potsHeld = potsWaitForResults(view.heldPots ?? 0);
   const owed = view.netCents > 0;
 
   /**
@@ -392,9 +396,24 @@ export function MoneyClient({
         <div style={{ display: "flex", gap: 14, marginTop: 6, fontSize: 13, color: "var(--color-neutral-400)" }}>
           <span>Expenses {money(view.expensesCents)}</span>
           {view.gamesCents !== 0 && <span>Side games {money(view.gamesCents)}</span>}
+          {view.paidInCents !== 0 && <span>Stakes paid in {money(view.paidInCents)}</span>}
           {view.settledCents !== 0 && <span>Settled {money(view.settledCents)}</span>}
         </div>
       </section>
+
+      {/* A contest still to be decided can move any figure here, the number above included. */}
+      {stillOpen && (
+        <p className="text-muted" data-still-to-settle style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {stillOpen}
+        </p>
+      )}
+
+      {/* The pots the standings settle wait for them, and the settle-up says so rather than reading as the last word. */}
+      {(potsHeld || view.payeesHeld) && (
+        <p className="text-muted" data-pots-wait style={{ fontSize: 14, margin: "12px 0 0", lineHeight: 1.5 }}>
+          {[potsHeld, view.payeesHeld ? PAYEES_WAIT : ""].filter(Boolean).join(" ")}
+        </p>
+      )}
 
       {/* Who hands what to whom. A plain list, and the copy never implies the
           app moved anything. */}
@@ -498,7 +517,7 @@ export function MoneyClient({
           className="btn btn-primary"
           style={{ width: "100%", minHeight: 52, marginTop: 12 }}
           onClick={() => { reset(); setAdding(true); }}
-          disabled={!view.playerId}
+          disabled={!view.playerId && !view.runsIt}
         >
           <Icon name="plus" /> Add an expense
         </button>
@@ -551,6 +570,7 @@ export function MoneyClient({
               onChange={(e) => setPaidBy(e.target.value)}
               style={{ minHeight: 46 }}
             >
+              {paidBy === "" && <option value="">Choose who paid</option>}
               {view.field.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.id === view.playerId ? `${p.name} (you)` : p.name}
@@ -829,7 +849,7 @@ export function MoneyClient({
               type="button"
               className="btn btn-primary"
               style={{ flex: 2, minHeight: 46 }}
-              disabled={pending || !valid || shareIds.length === 0}
+              disabled={pending || !valid || shareIds.length === 0 || paidBy === ""}
               onClick={submit}
             >
               {editing ? "Save changes" : "Save expense"}
@@ -889,12 +909,24 @@ export function MoneyClient({
                 </span>
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(c.potCents)} pot · {c.entrants} in ·{" "}
-                  {c.decided
+                  {/* An open pot pays and charges nobody, and saying so is better
+                      than showing everyone down their stake for a contest that
+                      has not been won. A name before it is over is only who is
+                      leading (`contestState`), so no amount shows beside it. */}
+                  {/* Where the organizer keeps the standings, only his own win is his to read here. */}
+                  {c.winnersHeld && (c.state === "won" || c.state === "leading")
+                    ? c.state === "won" && c.winners.length > 0
+                      ? "you won it"
+                      : "announced with the results"
+                    : c.state === "won"
                     ? `won by ${c.winners.join(" & ")}`
-                    : /* An open pot pays and charges nobody, and saying so is
-                         better than showing everyone down their stake for a
-                         contest that has not been won. */
-                      "still open"}
+                    : c.state === "leading"
+                      ? `Leading: ${c.winners.join(" & ")}`
+                      : c.state === "nobody-won"
+                        ? "nobody won it, so every stake goes back"
+                        : c.state === "confirm-again"
+                          ? "waiting for its winner to be confirmed again"
+                          : "still open"}
                 </span>
               </span>
               {c.yourCents !== 0 && (
@@ -914,7 +946,7 @@ export function MoneyClient({
                   has the cash, because until then it costs nothing and counts
                   for nothing — and telling a player otherwise would be the app
                   inventing a debt. */}
-              {view.playerId && !c.decided && (
+              {view.playerId && c.state === "open" && (
                 <button
                   type="button"
                   className="touch-target"
@@ -975,6 +1007,7 @@ export function MoneyClient({
                 <span className="text-muted" style={{ fontSize: 13 }}>
                   {money(g.buyInCents)} each · {money(g.potCents)} pot · {g.entrants} in
                 </span>
+                {g.note && <span style={{ display: "block", fontSize: 13 }}>{g.note}</span>}
               </span>
               {view.playerId && (
                 <button

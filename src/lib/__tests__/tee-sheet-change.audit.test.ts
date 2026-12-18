@@ -16,7 +16,8 @@ import { PrismaClient } from "@prisma/client";
  *   a round WITH SCORES      → a re-draw that changes the group with a card in is refused; one that
  *                              keeps it and moves the rest is made; a move in a group not yet started
  *                              is made; a LATER round's sheet is its own, open;
- *   taking the sheet back    → says it hid the sheet; no alert goes out.
+ *   taking the sheet back    → says it hid the sheet; everybody it gave a time gets ONE notice, and a second press sends none;
+ *                              once the round has a score it is refused, and nothing is written or sent.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/tee-sheet-change.audit.test.ts
  */
@@ -173,11 +174,113 @@ describe("a published sheet is changed and the change is said", () => {
     expect(pushed.emails).toEqual([]);
   });
 
-  it("taking the sheet back says it hid the sheet, and tells nobody", async () => {
+  const HIDDEN = "Players were already sent their times. The sheet is now hidden from them, and those with notifications on get an alert that a new time will follow.";
+  const everybody = () => KEYS.map(at).sort();
+
+  it("taking the sheet back says it hid the sheet, and tells everybody on it once", async () => {
     const res = await setTeeSheetPublished(stageId, false);
-    expect(res).toEqual({ ok: true, warning: "Players were already sent their times. The sheet is now hidden from them." });
+    expect(res).toEqual({ ok: true, warning: HIDDEN });
+    expect((await row()).teeSheetPublished).toBe(false);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    // Again, and by two presses at once: it is already hidden, so nobody hears a second time.
+    pushed.emails.length = 0;
+    expect(await setTeeSheetPublished(stageId, false)).toEqual({ ok: true });
+    expect(pushed.emails).toEqual([]);
+  });
+
+  it("saving a draft over a published sheet takes it back too, and tells them the same once", async () => {
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
+    expect(res).toEqual({ ok: true, warning: HIDDEN });
+    expect((await row()).teeSheetPublished).toBe(false);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+  });
+
+  it("two presses at once send one notice each way: only the press that moved the sheet tells anybody", async () => {
+    await Promise.all([setTeeSheetPublished(stageId, false), setTeeSheetPublished(stageId, false)]);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    pushed.emails.length = 0;
+    await Promise.all([setTeeSheetPublished(stageId, true), setTeeSheetPublished(stageId, true)]);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    expect((await row()).teeSheetPublished).toBe(true);
+  });
+
+  it("is refused once the round has a score, in words, and nothing is written or sent", async () => {
+    await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.ann, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
+    const before = await row();
+    const stays = "Round 1 has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.";
+    expect(await setTeeSheetPublished(stageId, false)).toEqual({ ok: false, error: stays });
+    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false)).toEqual({ ok: false, error: stays });
+    expect(await row()).toEqual(before);
+    expect(pushed.emails).toEqual([]);
+  });
+
+  it("a payload that is not true hides, and never shows, a sheet", async () => {
+    await reset(false);
+    await setTeeSheetPublished(stageId, "yes" as unknown as boolean);
+    await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), 1 as unknown as boolean);
     expect((await row()).teeSheetPublished).toBe(false);
     expect(pushed.emails).toEqual([]);
+  });
+});
+
+describe("a group takes four at most, at save and at publish", () => {
+  const FIVE = "Group 1 has 5 players. A group takes four at most. Move one to another group.";
+
+  it("save refuses a five, published or not, and a six says how many to move; nothing is stored", async () => {
+    await reset(false);
+    const before = await row();
+    for (const publish of [true, false]) {
+      expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve"], ["fay", "gus"], ["hal", "ivy"]]), publish)).toEqual({ ok: false, error: FIVE });
+    }
+    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan", "eve", "fay"], ["gus"], ["hal", "ivy"]]), false)).toEqual({
+      ok: false,
+      error: "Group 1 has 6 players. A group takes four at most. Move 2 to another group.",
+    });
+    expect(await row()).toEqual(before);
+    // CONTROL: four, and a single, are saved.
+    expect((await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false)).ok).toBe(true);
+  });
+
+  describe("in a league that asks each week", () => {
+    const attendance = (key: string, status: string) =>
+      prisma.roundAttendance.upsert({
+        where: { stageId_playerId: { stageId, playerId: ids[key] } },
+        create: { eventId, stageId, playerId: ids[key], status, decidedBy: "zz-test" },
+        update: { status },
+      });
+    const storedFive = async () =>
+      prisma.stage.update({
+        where: { id: stageId },
+        data: { teeSheetPublished: false, teeSheet: JSON.stringify({ ...draft([["ann", "bob", "cat", "dan", "jon"], ["eve", "fay", "gus"], ["hal", "ivy"]]), savedAt: SAVED }) },
+      });
+
+    beforeEach(async () => {
+      await prisma.event.update({ where: { id: eventId }, data: { attendanceMode: "opt-out" } });
+      ids.jon = (await prisma.player.create({ data: { eventId, name: `${TAG} jon`, email: at("jon"), handicap: 20, seed: 20, status: "confirmed" } })).id;
+    });
+    afterEach(async () => {
+      await prisma.roundAttendance.deleteMany({ where: { eventId } });
+      await prisma.player.deleteMany({ where: { id: ids.jon } });
+      await prisma.event.update({ where: { id: eventId }, data: { attendanceMode: "everyone" } });
+    });
+
+    it("a member says out, a late entry takes the place, the member says in: Publish is refused and nothing is published", async () => {
+      await reset(false);
+      await attendance("dan", "out");
+      expect(await placeInTeeGroup(stageId, ids.jon, 0)).toMatchObject({ ok: true });
+      await prisma.roundAttendance.deleteMany({ where: { eventId, playerId: ids.dan } }); // back in (the default here is in)
+      expect(JSON.parse((await row()).teeSheet).groups[0].playerIds).toHaveLength(5);
+      expect(await setTeeSheetPublished(stageId, true)).toEqual({ ok: false, error: FIVE });
+      expect((await row()).teeSheetPublished).toBe(false);
+      expect(pushed.emails).toEqual([]);
+    });
+
+    it("CONTROL: four in the field plus one withdrawn id still stored is published", async () => {
+      await storedFive();
+      await attendance("jon", "out");
+      expect(await setTeeSheetPublished(stageId, true)).toEqual({ ok: true });
+      expect((await row()).teeSheetPublished).toBe(true);
+    });
   });
 });
 
@@ -245,7 +348,7 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
 
   it("a later round's sheet is its own, and open while this one has scores", async () => {
     await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.hal, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
-    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal", "ivy"]]), false);
+    const res = await saveTeeSheet(laterId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
     expect(res).toEqual({ ok: true });
   });
 });

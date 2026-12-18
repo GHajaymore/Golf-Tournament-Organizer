@@ -21,8 +21,13 @@
  * rather than the current behaviour.
  */
 export interface SideProgress {
-  /** Holes the side has written down. */
+  /** Holes the side has written down: any ball holed. The "thru". */
   played: number;
+  /**
+   * The side's card is in (`sideCardState`, off `TeamStanding.cardIn`). Decided there and never from `played`: a
+   * best-two side with one ball at the 18th has begun eighteen holes and is not done. Absent claims nothing.
+   */
+  cardIn?: boolean;
 }
 
 export function yourCardNote(input: {
@@ -31,7 +36,7 @@ export function yourCardNote(input: {
   round?: boolean;
   knockout?: boolean;
 }): string {
-  const { side, holes } = input;
+  const { side } = input;
   /**
    * NO ROUND AT ALL is a third shape, and there were two.
    *
@@ -69,7 +74,7 @@ export function yourCardNote(input: {
    * arrival that has already half happened.
    */
   if (!side || side.played <= 0) return `${whose} It appears on the board as soon as it’s in.`;
-  if (holes > 0 && side.played >= holes) return `${whose} Your side’s card is in.`;
+  if (side.cardIn) return `${whose} Your side’s card is in.`;
   return `${whose} Your side is thru ${side.played}.`;
 }
 
@@ -82,11 +87,11 @@ export function yourCardNote(input: {
  * line keeps: thru 7, or in. The why stays one tap away.
  */
 export function yourCardShort(input: Parameters<typeof yourCardNote>[0]): string {
-  const { side, holes } = input;
+  const { side } = input;
   if (input.round === false) return "";
   if (input.knockout) return "Your tie is recorded on the draw.";
   if (!side) return "Your organizer records your match.";
   if (side.played <= 0) return "This card belongs to your side.";
-  if (holes > 0 && side.played >= holes) return "Your side’s card is in.";
+  if (side.cardIn) return "Your side’s card is in.";
   return `Your side is thru ${side.played}.`;
 }

@@ -35,15 +35,46 @@ export function decimalPoint(text: string | null | undefined): string {
  * is NaN, so every one of those was "not a number" in a language this app
  * sells in. Nothing else is touched: this does not guess at a figure, it only
  * spells the same figure the way the readers below expect.
+ *
+ * AND EVERY OTHER SCRIPT'S DIGITS (2026-12-10). A phone set to Arabic or
+ * Persian types \u0661\u0662 or \u06F1\u06F2 for 12, one set to Thai can type \u0E51\u0E52, and a box filled
+ * with "5" and then a zero from the other keyboard holds "5\u0660". Each was
+ * refused as "not a number" by the decimal readers, and the money reader
+ * threw the foreign digit away and read "5\u0660" as 5.00, not 50.00. So every
+ * Unicode decimal digit (category Nd, which is exactly "a digit 0 to 9 in some
+ * script") is written as its ASCII digit, and the Arabic decimal and thousands
+ * marks (U+066B, U+066C) as a point and a comma. The invisible direction marks
+ * a right-to-left text carries (U+200E, U+200F, U+061C) are dropped: they are
+ * not part of what anybody typed. A numeral that is not a decimal digit, a
+ * Roman \u216B or a superscript \u00B2, is NOT one and is left for the reader to refuse.
+ *
+ * THIS IS THE ONE READER OF TYPED DIGITS: `minorUnitsFrom` (money) and
+ * `moneyBoxRefusal` call it too, so no box folds a script the others refuse.
  */
 export function plainFigure(text: string | null | undefined): string {
   return String(text ?? "")
-    .replace(/[\uFF10-\uFF19]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
-    .replace(/\uFF0E/g, ".")
-    .replace(/\uFF0C/g, ",")
+    // A decimal digit of any script but ASCII's.
+    .replace(/(?![0-9])\p{Nd}/gu, asciiDigit)
+    .replace(/[\uFF0E\u066B]/g, ".")
+    .replace(/[\uFF0C\u066C]/g, ",")
     .replace(/\uFF0B/g, "+")
     .replace(/[\u2212\uFF0D]/g, "-")
+    .replace(/[\u200E\u200F\u061C]/g, "")
     .trim();
+}
+
+/**
+ * Which digit it is. Unicode lays every script's digits out as an unbroken run
+ * of ten, zero first (a run of fifty, for the mathematical digits, is five such
+ * tens), and has promised to keep doing so; so the value is how far the digit
+ * stands from the start of its run, taken in tens. Measured on Node's Unicode
+ * 17: 72 runs, every one a multiple of ten long.
+ */
+function asciiDigit(digit: string): string {
+  const at = digit.codePointAt(0) ?? 0;
+  let zero = at;
+  while (zero > 0 && /^\p{Nd}$/u.test(String.fromCodePoint(zero - 1))) zero -= 1;
+  return String((at - zero) % 10);
 }
 
 /**

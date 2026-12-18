@@ -249,6 +249,99 @@ describe("search falls back to the live lookup", () => {
     expect(store.upserts[0].create.cardProblem).not.toBe("");
   });
 
+  /**
+   * ROW 12: WHOSE PAR AND WHOSE STROKE INDEX. The course's one card is the men's sets' when it is
+   * complete, otherwise any complete card, and the set it came from is recorded (the Golf Pro, 9 Dec
+   * 2026). Before this, every gender's tees went to `gcaCard` as one list and the first complete
+   * card won: a directory that listed the women's sets first stored the women's pars and index as
+   * the course's, and every man was scored on them.
+   *
+   * Worked by hand, not by the code's route: the men's card below is par 72 (4+5+4+4+3+5+3+4+4 = 36
+   * out, 4+4+3+4+5+4+4+3+5 = 36 in); the women's makes hole 3 a par 5 and hole 12 a par 4, so 74,
+   * with its own index (each pair of the men's swapped: 1<->2, 3<->4, ...).
+   */
+  describe("an imported course's card: the men's sets first, and it says which set", () => {
+    const MEN_PARS = [4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5];
+    const MEN_SI = [6, 10, 12, 16, 14, 2, 18, 4, 8, 3, 9, 17, 7, 1, 13, 11, 15, 5];
+    const WOMEN_PARS = [4, 5, 5, 4, 3, 5, 3, 4, 4, 4, 4, 4, 4, 5, 4, 4, 3, 5];
+    const WOMEN_SI = MEN_SI.map((s) => (s % 2 ? s + 1 : s - 1));
+    const holes = (pars: number[], si: Array<number | null>, yardage = 0) => pars.map((par, i) => ({ par, handicap: si[i], yardage }));
+    const set = (tee_name: string, par_total: number, h: ReturnType<typeof holes>) => ({ tee_name, course_rating: 70.1, slope_rating: 125, par_total, holes: h });
+    const pick = async (tees: Record<string, unknown[]>) => {
+      store.upserts.length = 0;
+      gcaAnswer = () => Response.json({ course: { ...summary, tees } });
+      const c = await fetchDirectoryCourse("gca:7", true);
+      expect(store.upserts).toHaveLength(1);
+      const row = store.upserts[0].create;
+      return {
+        c,
+        pars: JSON.parse(row.pars as string) as number[],
+        si: JSON.parse(row.strokeIndex as string) as number[],
+        yards: JSON.parse(row.yards as string) as number[],
+        par: row.par,
+        tees: JSON.parse(row.tees as string) as Array<{ name: string; gender: string; par: number; cardFrom?: true }>,
+      };
+    };
+    const cardSet = (tees: Array<{ name: string; gender: string; cardFrom?: true }>) =>
+      tees.filter((t) => t.cardFrom).map((t) => `${t.gender}:${t.name}`);
+
+    it("(a) women's sets listed first with their own pars and index: the course's card is the men's, hole by hole", async () => {
+      expect(WOMEN_PARS.reduce((a, b) => a + b, 0)).toBe(74);
+      expect(new Set(WOMEN_SI).size).toBe(18);
+      const r = await pick({
+        female: [set("Red", 74, holes(WOMEN_PARS, WOMEN_SI))],
+        male: [set("White", 72, holes(MEN_PARS, MEN_SI))],
+      });
+      for (let h = 0; h < 18; h++) {
+        expect(r.pars[h], `hole ${h + 1} par`).toBe(MEN_PARS[h]);
+        expect(r.si[h], `hole ${h + 1} index`).toBe(MEN_SI[h]);
+      }
+      expect(r.par).toBe(72);
+      expect(r.c?.card).toMatchObject({ usable: true, pars: MEN_PARS, strokeIndex: MEN_SI });
+      expect(cardSet(r.tees)).toEqual(["men:White"]);
+    });
+
+    it("the Golf Pro's caveat: the course's card never overrides a set's own par (a women's par-74 set stays 74)", async () => {
+      const r = await pick({
+        female: [set("Red", 74, holes(WOMEN_PARS, WOMEN_SI))],
+        male: [set("White", 72, holes(MEN_PARS, MEN_SI))],
+      });
+      expect(r.par).toBe(72); // the course's card is the men's...
+      expect(r.tees.find((t) => t.gender === "women")).toMatchObject({ name: "Red", par: 74 }); // ...and the women's set keeps its own par
+      expect(r.tees.find((t) => t.gender === "men")).toMatchObject({ name: "White", par: 72 });
+    });
+
+    it("(b) control: one gender only, or identical cards, stores exactly what it did before (the first complete card, its yardage too)", async () => {
+      // Women's sets only: the women's card, as before.
+      const only = await pick({ female: [set("Red", 74, holes(WOMEN_PARS, WOMEN_SI))] });
+      expect([only.pars, only.si, only.par]).toEqual([WOMEN_PARS, WOMEN_SI, 74]);
+      expect(cardSet(only.tees)).toEqual(["women:Red"]);
+      // Identical cards, women's first: the first box is kept, yardage and all, as before.
+      const same = await pick({
+        female: [set("Red", 72, holes(MEN_PARS, MEN_SI, 300))],
+        male: [set("White", 72, holes(MEN_PARS, MEN_SI, 400))],
+      });
+      expect([same.pars, same.si, same.par]).toEqual([MEN_PARS, MEN_SI, 72]);
+      expect(same.yards).toEqual(MEN_PARS.map(() => 300));
+      expect(cardSet(same.tees)).toEqual(["women:Red"]);
+      // Men's only, two boxes, the first incomplete: the second, as before.
+      const men = await pick({ male: [set("Blue", 72, holes(MEN_PARS, MEN_SI.map(() => null))), set("White", 72, holes(MEN_PARS, MEN_SI))] });
+      expect([men.pars, men.si]).toEqual([MEN_PARS, MEN_SI]);
+      expect(cardSet(men.tees)).toEqual(["men:White"]);
+    });
+
+    it("(c) the men's card is incomplete: the next complete card is taken, and the course says which set", async () => {
+      for (const tees of [
+        { male: [set("White", 72, holes(MEN_PARS, MEN_SI.map(() => null)))], female: [set("Red", 74, holes(WOMEN_PARS, WOMEN_SI))] },
+        { female: [set("Red", 74, holes(WOMEN_PARS, WOMEN_SI))], male: [set("White", 72, holes(MEN_PARS.slice(0, 17), MEN_SI.slice(0, 17)))] },
+      ]) {
+        const r = await pick(tees);
+        expect([r.pars, r.si, r.par]).toEqual([WOMEN_PARS, WOMEN_SI, 74]);
+        expect(cardSet(r.tees)).toEqual(["women:Red"]);
+      }
+    });
+  });
+
   it("never calls the live lookup for a catalogue-only read of a stored id", async () => {
     expect(await fetchDirectoryCourse("gca:7", false)).toBeNull();
     expect(urls).toEqual([]);

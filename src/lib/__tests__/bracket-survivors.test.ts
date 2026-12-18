@@ -5,7 +5,7 @@ import {
   bracketFinishOrderAll,
   buildBracket,
   drawBrackets,
-  firstRoundLosers,
+  plateField,
   isBracketMode,
   knockoutProgress,
   pickQualifiers,
@@ -146,10 +146,10 @@ describe("how far a knockout has got (J49)", () => {
 
 describe("who lost in the opening round (J49)", () => {
   it("is nobody where there is no opening round", () => {
-    expect(firstRoundLosers(view([]), new Map())).toEqual([]);
+    expect(plateField(view([]), new Map())).toEqual([]);
   });
 
-  it("does not list a loser the player list does not know, nor a bye, nor an undecided tie", () => {
+  it("keeps a place for a loser the player list does not know and for an undecided tie, and none for a bye", () => {
     const byId = new Map([["zz-b", player("zz-b")]]);
     const v = view([
       [
@@ -159,7 +159,7 @@ describe("who lost in the opening round (J49)", () => {
         tie(0, 3, "zz-f", "zz-g"), // not played
       ],
     ]);
-    expect(firstRoundLosers(v, byId).map((p) => p.id)).toEqual(["zz-b"]);
+    expect(plateField(v, byId).map((s) => ("waitingOn" in s ? "waiting" : s.id))).toEqual(["zz-b", "waiting", "waiting"]);
   });
 });
 

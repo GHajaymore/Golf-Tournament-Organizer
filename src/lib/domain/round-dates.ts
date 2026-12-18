@@ -61,6 +61,18 @@ export function roundDayOf(playedOn: string | null | undefined, startOn: string 
 }
 
 /**
+ * EVERY PLAYING ROUND'S DAY, by id: `roundDayOf`, with the event's first day lent to the FIRST playing round only. The organizer
+ * dates the event in Event details and a one-round event's round is never dated on its own, so its day is the event's; a later
+ * round nobody dated has no day, never a borrowed one. `playing` is the stages that are playing rounds (`isPlayingRound`), in play order.
+ */
+export function playingRoundDays(
+  playing: readonly { id: string; playedOn: string | null }[],
+  startOn: string | null | undefined,
+): Map<string, IsoDate | ""> {
+  return new Map(playing.map((r, i) => [r.id, roundDayOf(r.playedOn, i === 0 ? startOn : "")]));
+}
+
+/**
  * Add whole days to a calendar date.
  *
  * Goes through UTC purely as a calendar, never as a clock — midday guards

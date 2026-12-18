@@ -229,6 +229,65 @@ const NOT_ON_DESKTOP =
   "Builds, dev servers, Playwright and browsers do not run on Ajay's desktop (his ruling). " +
   "Push a round branch and let CI run it, or run it in a cloud session.";
 
+const LIGHT_PC =
+  "Agent standard (q), .claude/agents/STANDARDS.md: an agent runs no vitest, tsc, lint or mutation run on the owner's " +
+  "desktop; several at once hang it (11 and 13 Dec 2026). Commit, push your claude/* branch and let GitHub's CI run them; " +
+  "a proof that a test goes red is a break in a qa-breaks file (scripts/qa/breaks.mjs), run on GitHub.";
+
+const TAIL_TIMER =
+  "Agent standard (q), .claude/agents/STANDARDS.md: `tail -f /dev/null` is not a timer. On Windows every one stays " +
+  "behind after its timeout: 924 of them held 5.4 GB and hung the owner's PC (13 Dec 2026). Start long work with " +
+  "run_in_background and wait for its notice.";
+
+/** The shell words a command may stand behind: the body of a loop, an `if`, a `!`, a block. */
+const OPENERS = new Set(["do", "then", "else", "elif", "if", "while", "until", "!", "{"]);
+
+/** The program a segment runs, past a loop's `do` or an `if`, a `timeout N`, `nice`, npx / npm exec, and `node <script>`: its bare name, and the words after it. */
+export function programRun(words) {
+  while (OPENERS.has(words[commandStart(words)])) words = words.slice(commandStart(words) + 1);
+  let i = commandStart(words);
+  const base = (w) => (w ?? "").split(/[\\/]/).pop().replace(/\.(exe|cmd|mjs|cjs|js)$/i, "").replace(/(?!^)@.*$/, "").toLowerCase();
+  const skipFlags = () => {
+    while (i < words.length && words[i].startsWith("-")) i++;
+  };
+  for (let guard = 0; guard < 8 && i < words.length; guard++) {
+    const w = base(words[i]);
+    if (w === "timeout") {
+      i++;
+      // `-k 5` and `-s KILL` take a value of their own, which is not the number of seconds.
+      while (i < words.length && words[i].startsWith("-")) i += /^(-k|-s|--kill-after|--signal)$/.test(words[i]) ? 2 : 1;
+      i++; // the number of seconds
+    } else if (w === "nice" || w === "npx" || w === "bunx") {
+      i++;
+      if (w === "nice" && words[i] === "-n") i += 2;
+      skipFlags();
+    } else if (w === "npm" && (words[i + 1] === "exec" || words[i + 1] === "x")) {
+      i += 2;
+      skipFlags();
+    } else if (w === "node") {
+      i++;
+      skipFlags();
+    } else break;
+  }
+  return { name: base(words[i]), args: words.slice(i + 1) };
+}
+
+const HEAVY = new Set(["vitest", "tsc", "eslint", "stryker", "mutation", "heavy.sh", "typecheck-own-client"]);
+
+/** What an agent may not run on the owner's desktop: the type check, the tests, the lint, a mutation run. */
+export function heavyRun(words) {
+  const { name, args } = programRun(words);
+  if (HEAVY.has(name)) return true;
+  if (name === "next" && args[0] === "lint") return true;
+  if (name === "npm") {
+    const plain = args.filter((a) => !a.startsWith("-"));
+    const script = plain[0] === "run" || plain[0] === "run-script" ? plain[1] : plain[0];
+    return /^(t|tst|test(:watch)?|lint|typecheck|mutation|smoke(:all)?)$/.test(script ?? "");
+  }
+  if (name === "bash" || name === "sh") return /(^|[\\/])heavy\.sh$/.test(args.find((a) => !a.startsWith("-")) ?? "");
+  return false;
+}
+
 const NO_CI_WAIT =
   "Agent standard (a), .claude/agents/STANDARDS.md: never wait on CI and never poll GitHub — no `gh run watch`, no " +
   "`gh pr checks --watch`, no loops around gh. Every agent shares one GitHub API budget (5,000 an hour). Push, hand back, " +
@@ -648,6 +707,9 @@ function checkSegment(words, platform, dir, who = {}) {
     if (hit) return hit;
   }
   if (platform === "win32") {
+    const tail = programRun(words);
+    if (tail.name === "tail" && tail.args.includes("/dev/null") && tail.args.some((a) => /^(-[a-zA-Z0-9]*[fF]|--follow(=.*)?)$/.test(a))) return refuse(TAIL_TIMER);
+    if (who.agentId && heavyRun(words)) return refuse(LIGHT_PC);
     if (/\bplaywright (test|install|codegen|open|show-report|ui)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnext (dev|start|build)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);
     if (/\bnpm (run )?(dev|build|start|test:e2e(:ui)?|smoke:all|electron:\w+)\b/.test(joined)) return refuse(NOT_ON_DESKTOP);

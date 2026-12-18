@@ -19,6 +19,7 @@
  * rule must hold on the day too: a match two up is not a point to anybody.
  */
 import { toParText } from "./stroke";
+import { wonTheFinal } from "./title-match";
 
 export type ReportSide = "A" | "B";
 
@@ -71,6 +72,16 @@ export function playerRecords(sessions: ReportSession[]): PlayerRecord[] {
     }
   }
   return [...by.values()].sort((x, y) => y.points - x.points || x.name.localeCompare(y.name));
+}
+
+/**
+ * THE FIELD: everybody named in a lineup the report shows, whether or not their match was finished (G5, 13 Dec 2026). It
+ * was counted off `playerRecords`, which is decided matches only, so a cup of six with one singles walked in from read
+ * "4 players, 2 a side".
+ */
+export function cupField(sessions: ReportSession[]): { A: number; B: number } {
+  const named = (side: "a" | "b") => new Set(sessions.flatMap((s) => s.matches.flatMap((m) => m[side]))).size;
+  return { A: named("a"), B: named("b") };
 }
 
 /** Players who played at least two decided matches and won every one. */
@@ -247,7 +258,7 @@ export function reportRibbon(input: Pick<ReportStoryInput, "teams" | "verdict">)
   const v = input.verdict;
   const name = (s: ReportSide) => input.teams[s === "A" ? 0 : 1];
   if (v.kind === "won") return `${name(v.by)} win the cup`;
-  if (v.kind === "retained") return `${name(v.by)} retain the cup`;
+  if (v.kind === "retained") return `${name(v.by)} keep the cup`;
   if (v.kind === "tied") return "The cup is shared";
   return "";
 }
@@ -463,6 +474,25 @@ export function eventRibbon(input: { completed: boolean; first: Place | null }):
 }
 
 /**
+ * THE STORY OF A LEAGUE OF CLUBS, off its table and its play-offs. `top` is the table's first place, shared only where
+ * the league's whole order leaves the clubs level; `byOrder` where it was that order, and not the points, that put one
+ * club first.
+ */
+export function leagueStory(input: { over: boolean; top: Place | null; champion: string; playoffs: boolean; byOrder: boolean }): string[] {
+  const { over, top, champion, playoffs, byOrder } = input;
+  if (!top || top.names.length === 0) return champion ? [`${champion} won the play-offs.`] : [];
+  const who = listWords(top.names);
+  const several = top.names.length > 1;
+  const on = top.figure ? ` on ${top.figure}` : "";
+  const order = byOrder ? " Clubs level on points are placed by the league's own order." : "";
+  if (champion) return [`${champion} won the play-offs. ${who} finished ${several ? "level at the top" : "top"} of the season table${on}.${order}`];
+  if (!over) return [`${who} ${several ? "lead" : "leads"} the table${on}, with the league still to finish.${order}`];
+  if (playoffs) return [`${who} finished ${several ? "level at the top" : "top"} of the season table${on}. The play-offs have no winner.${order}`];
+  if (several) return [`${who} finished level at the top${on}. A tie for first place is the committee's to settle.`];
+  return [`${who} won the league${on}.${order}`];
+}
+
+/**
  * THE STORY OF A TOURNAMENT, told from the results alone, until the organizer
  * writes their own: who won and on what, who was second, and — where there was
  * more than one round — each round's result as the board words it. Nothing a
@@ -474,6 +504,13 @@ export function eventStory(input: {
   second: Place | null;
   /** Each round's result, one sentence a round (`resultLinesFor`); said only where there were several. */
   rounds: Array<{ label: string; result: string }>;
+  /**
+   * What the committee said of a first place more than one player finished level for: a play-off decided it, or it is
+   * shared on the honours board. Left out where it said neither, and the countback's word is the board's. Or a single match
+   * for first place did ("final"), won `how`: "3&2".
+   */
+  decided?: "play-off" | "shared" | "final";
+  how?: string;
 }): string[] {
   const out: string[] = [];
   const { first, second } = input;
@@ -483,7 +520,25 @@ export function eventStory(input: {
     const lead: string[] = [];
     // A knockout's places are won in matches, not on a figure: " on …" only where there is one.
     const on = (p: Place) => (p.figure ? ` on ${p.figure}` : "");
-    if (!input.completed && !several && second && first.figure && second.figure === first.figure) {
+    if (input.decided === "final" && !several) {
+      const beat = second ? `, beating ${listWords(second.names)}` : "";
+      lead.push(`${who} ${wonTheFinal(input.how ?? "")}${beat}${input.completed ? "" : ", with the results still to be made final"}.`);
+      out.push(lead.join(" "));
+      if (input.rounds.length > 1) out.push(input.rounds.map((r) => `${r.label}: ${r.result.replace(/\.?$/, ".")}`).join(" "));
+      return out;
+    } else if (input.decided === "play-off" && !several && second) {
+      const ahead = `ahead of ${listWords(second.names)}`;
+      lead.push(
+        input.completed
+          ? `${who} won${on(first)} in a play-off, ${ahead}.`
+          : `${who} won the play-off for first${on(first)}, ${ahead}, with the results still to be made final.`,
+      );
+      out.push(lead.join(" "));
+      if (input.rounds.length > 1) out.push(input.rounds.map((r) => `${r.label}: ${r.result.replace(/\.?$/, ".")}`).join(" "));
+      return out;
+    } else if (input.decided === "shared" && input.completed && several) {
+      lead.push(`${who} shared the title${on(first)}.`);
+    } else if (!input.completed && !several && second && first.figure && second.figure === first.figure) {
       // Level and placed apart while it is still being played: the board's
       // countback, said — "leads on 16 points … next, on 16 points" otherwise.
       out.push(`${who} leads${on(first)}, ahead of ${listWords(second.names)} on countback, with the tournament still to finish.`);

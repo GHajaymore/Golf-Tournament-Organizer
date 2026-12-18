@@ -151,12 +151,12 @@ describe("aggregate team card (four-ball / best ball)", () => {
    * — "plenty of club and society days count the best two or three of four").
    * It is also what a pick-up leaves behind permanently.
    *
-   * The rule is the one the doc comment already states — "a hole where only
-   * some partners hole out still has a team score" — so the hole counts, and
-   * par must be charged for the scores that counted rather than for the ones
-   * the format would have liked.
+   * Such a hole is not counted at all since ruling 3 (12 Dec 2026): one ball of
+   * a best two is not the side's score there. An event completed before that
+   * still adds it up, and par must be charged for the scores it added rather
+   * than for the ones the format would have liked.
    */
-  it("charges par for the scores that counted, not for the ones it wanted", () => {
+  it("a hole short of the balls that count adds nothing; as published, it is charged par for the ball it had", () => {
     const team = [
       member("a", [4, null, null, null, null, null, null, null, null], 0),
       member("b", [null, null, null, null, null, null, null, null, null], 0),
@@ -164,10 +164,12 @@ describe("aggregate team card (four-ball / best ball)", () => {
       member("d", [null, null, null, null, null, null, null, null, null], 0),
     ];
     const card = aggregateTeamCard(team, PARS_9, SI_9, 100, 2);
+    expect([card.played, card.counted, card.grossTotal, card.toPar, card.holes[0].gross]).toEqual([1, 0, 0, 0, null]);
     // One par-4 returned, and it was a par.
-    expect(card.holes[0].gross).toBe(4);
-    expect(card.grossTotal).toBe(4);
-    expect(card.toPar).toBe(0);
+    const published = aggregateTeamCard(team, PARS_9, SI_9, 100, 2, "net", 1);
+    expect(published.holes[0].gross).toBe(4);
+    expect(published.grossTotal).toBe(4);
+    expect(published.toPar).toBe(0);
   });
 
   it("awards Stableford points off the counting score", () => {

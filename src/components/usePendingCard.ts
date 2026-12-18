@@ -1,6 +1,9 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useStateHere } from "./useStateHere";
+import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import {
+  clubHeldKey,
   holeSyncs,
   mayStartSend,
   pendingKey,
@@ -52,8 +55,13 @@ export interface PendingCard<T> {
   push: (value: T) => void;
   /** Anything recovered from a previous visit, or null. */
   recovered: T | null;
-  /** Forget the recovered copy — the caller has taken it or rejected it. */
-  clearRecovered: () => void;
+  /** What the club held when that copy was made. Null: an older page made it, and it does not say. */
+  recoveredOver: T | null;
+  /**
+   * Forget the recovered copy — the caller has taken it or rejected it. `open`: it has put a question about it to the
+   * person, so what the club held then is still kept beside the card until the question is answered.
+   */
+  clearRecovered: (open?: boolean) => void;
   /**
    * Nothing is outstanding: the server's copy is the one being edited.
    *
@@ -131,23 +139,31 @@ export function usePendingCard<T>({
   holding?: boolean;
 }): PendingCard<T> {
   const key = pendingKey(stageId, playerId);
+  const heldKey = clubHeldKey(stageId, playerId);
 
-  const [queued, setQueued] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [refused, setRefused] = useState(false);
-  const [held, setHeld] = useState(false);
-  const [online, setOnline] = useState(true);
-  const [recovered, setRecovered] = useState<T | null>(null);
+  const [queued, setQueued] = useStateHere(false);
+  const [sending, setSending] = useStateHere(false);
+  const [refused, setRefused] = useStateHere(false);
+  const [held, setHeld] = useStateHere(false);
+  const [online, setOnline] = useStateHere(true);
+  const [recovered, setRecovered] = useStateHere<T | null>(null);
+  const [recoveredOver, setRecoveredOver] = useStateHere<T | null>(null);
   /** The card the queue holds to send — `value` below, as something a render can read. Null: nothing waiting. */
-  const [onPhone, setOnPhone] = useState<T | null>(null);
+  const [onPhone, setOnPhone] = useStateHere<T | null>(null);
   /** What the server last said it holds: as drawn, then as each answered send read it back. */
-  const [onServer, setOnServer] = useState<T | null>(drawnFrom);
-  const [refusal, setRefusal] = useState("");
+  const [onServer, setOnServer] = useStateHere<T | null>(drawnFrom);
+  const [refusal, setRefusal] = useStateHere("");
   /** The device would not take the last write — private browsing, or a full store. */
-  const [unkept, setUnkept] = useState(false);
-  const [, tick] = useState(0);
+  const [unkept, setUnkept] = useStateHere(false);
+  const [, tick] = useStateHere(0);
 
   const value = useRef<T | null>(null);
+  /** The device copy as this screen last found or wrote it. */
+  const onDevice = useRef<string | null>(null);
+  /** What the club last said it holds (`onServer`), for `push`. */
+  const clubNow = useRef<T | null>(drawnFrom);
+  /** The club's card the copy on the phone was made over: fixed at the first change, until the club has that copy. */
+  const madeOver = useRef<T | null>(null);
   const queuedAt = useRef(0);
   const lastAttempt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,18 +173,37 @@ export function usePendingCard<T>({
   // Through a ref: a caller's `cells` is a fresh arrow every render, and the send must not be rebuilt for it.
   const cellsOf = useRef(cells);
   cellsOf.current = cells;
+  const holdsNow = useCallback((card: T) => {
+    clubNow.current = card;
+    setOnServer(card);
+  }, [setOnServer]);
+  /** The copy and what it was made over, gone together. */
+  const forget = useCallback(() => {
+    try {
+      window.localStorage.removeItem(key);
+      window.localStorage.removeItem(heldKey);
+    } catch {
+      /* a blocked store holds nothing to forget */
+    }
+  }, [key, heldKey]);
 
   /** Anything left from a previous visit means the last one did not finish. */
   useEffect(() => {
     setOnline(typeof navigator === "undefined" || navigator.onLine !== false);
     try {
       const raw = window.localStorage.getItem(key);
-      if (raw) setRecovered(JSON.parse(raw) as T);
+      onDevice.current = raw;
+      if (raw) {
+        const over = window.localStorage.getItem(heldKey);
+        madeOver.current = over ? (JSON.parse(over) as T) : null;
+        setRecoveredOver(madeOver.current);
+        setRecovered(JSON.parse(raw) as T);
+      }
     } catch {
       // A malformed or unreadable entry is not worth failing a round over.
       // The card on the server is still there; this was only the safety net.
     }
-  }, [key]);
+  }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
     if (!enabled || holding || value.current === null) return;
@@ -224,7 +259,7 @@ export function usePendingCard<T>({
       // What the server says it holds now — read back from the row it wrote,
       // where the save can. Every "Sent" on the screen is measured against it.
       const holds = serverHoldsAfter(outcome, sent);
-      if (holds !== null) setOnServer(holds);
+      if (holds !== null) holdsNow(holds);
       /**
        * THE SEND RESOLVED AND THE ROW DOES NOT SAY WHAT WAS SENT. Not landed,
        * whatever the answer called itself: the device copy stays, the queue
@@ -238,17 +273,27 @@ export function usePendingCard<T>({
         return;
       }
       setRefusal("");
+      // The club has answered for what was sent: anything still on the phone is now made over this.
+      madeOver.current = null;
       // A newer card was entered while this one was out. The device copy and
       // the queue are the NEWER card's — clearing them here would leave its
       // holes on neither the phone nor the server — and it goes next.
       if (value.current !== null && value.current !== sent) {
+        madeOver.current = clubNow.current;
+        try {
+          if (Array.isArray(madeOver.current) && window.localStorage.getItem(key) === onDevice.current) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
+        } catch {
+          /* said when the card itself could not be kept */
+        }
         goAgain = true;
         return;
       }
       // Cleared ONLY here. Anywhere else and there is a moment where neither
-      // the device nor the server is holding the scorer's holes.
+      // the device nor the server is holding the scorer's holes. And only the
+      // copy THIS screen put there: one left and opened again keeps its newer
+      // card under the same key, while this answer was still on its way.
       try {
-        window.localStorage.removeItem(key);
+        if (window.localStorage.getItem(key) === onDevice.current) forget();
       } catch {
         /* a full or blocked store is not a reason to report a failed save */
       }
@@ -287,8 +332,10 @@ export function usePendingCard<T>({
     }
     // `holding` is a dependency, not a value read at push time: the hole that
     // completes the card flips it false in the same render that schedules the
-    // send, so the debounced attempt has to be the new one.
-  }, [enabled, holding, key, send]);
+    // send, so the debounced attempt has to be the new one (`latestAttempt`: the
+    // timer held the old one, which was still holding, and a finished card sat
+    // on the phone until the next retry).
+  }, [enabled, holding, key, heldKey, forget, holdsNow, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -297,7 +344,13 @@ export function usePendingCard<T>({
       // THE DEVICE FIRST. Synchronous, before any await, so a request that
       // never returns cannot leave this hole existing only in memory.
       try {
-        window.localStorage.setItem(key, JSON.stringify(next));
+        const kept = JSON.stringify(next);
+        madeOver.current ??= clubNow.current;
+        // A match's copy carries its own read (`QueuedMatchCard`); a plain card's is kept beside it.
+        if (madeOver.current !== null && Array.isArray(next)) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
+        else window.localStorage.removeItem(heldKey);
+        window.localStorage.setItem(key, kept);
+        onDevice.current = kept;
         setUnkept(false);
       } catch {
         // Private mode or a full store: carry on, the network may still work —
@@ -313,9 +366,12 @@ export function usePendingCard<T>({
       setHeld(false);
 
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(attempt, debounceMs);
+      timer.current = setTimeout(() => {
+        timer.current = null;
+        void latestAttempt.current();
+      }, debounceMs);
     },
-    [attempt, debounceMs, key, queued],
+    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
   );
 
   /** Retry on a schedule, and immediately when the signal comes back. */
@@ -394,14 +450,22 @@ export function usePendingCard<T>({
       window.removeEventListener("offline", sleep);
       clearInterval(t);
     };
-  }, [attempt, queued, sending, held, holding]);
+  }, [attempt, queued, sending, held, holding, setOnline, tick]);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  /**
+   * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
+   * timer that was stopped with the screen: the 18th, then Board, and the club never had the 18th. Only a tap that has not
+   * been tried yet: it is on the phone already, so one that fails here is found again when the card is opened, as one that
+   * failed before is. There it is looked at against what the club holds by then, which nobody is here to see now.
+   */
+  useSaveBeforeLeaving(() => {
+    // One is out: the newest goes behind it by itself (`goAgain`).
+    if (inFlight.current) return;
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    void latestAttempt.current();
+  });
 
   // The card the queue holds, or — with nothing waiting — the server's, which is then what the phone shows.
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];
@@ -430,31 +494,26 @@ export function usePendingCard<T>({
     refusal,
     push,
     recovered,
-    heard: (serverHolds: T) => setOnServer(serverHolds),
+    recoveredOver,
+    heard: holdsNow,
     landed: () => inFlight.current ?? Promise.resolve(),
-    clearRecovered: () => {
+    clearRecovered: (open = false) => {
       setRecovered(null);
-      try {
-        window.localStorage.removeItem(key);
-      } catch {
-        /* nothing to do */
-      }
+      if (!open) madeOver.current = null;
+      forget();
     },
     settle: (serverHolds: T) => {
       value.current = null;
       setOnPhone(null);
-      setOnServer(serverHolds);
+      holdsNow(serverHolds);
+      madeOver.current = null;
       queuedAt.current = 0;
       setQueued(false);
       setHeld(false);
       setRefused(false);
       setRefusal("");
       setRecovered(null);
-      try {
-        window.localStorage.removeItem(key);
-      } catch {
-        /* nothing to do */
-      }
+      forget();
     },
   };
 }

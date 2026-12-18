@@ -31,7 +31,7 @@
  * perfectly reasonable on its own.
  */
 
-import { isCurrencyCode, money, DEFAULT_CURRENCY } from "./money-format";
+import { isCurrencyCode, latinDigits, money, DEFAULT_CURRENCY } from "./money-format";
 import { dateWordsFor, fieldsAt, fieldsOfDay, writeDate, writeDayRange, type DateShape } from "./date-words";
 
 export { DEFAULT_CURRENCY };
@@ -177,6 +177,26 @@ export function plainSpaces(text: string): string {
 }
 
 /**
+ * WHAT THE PLATFORM IS ALWAYS ASKED FOR: THE GREGORIAN YEAR, IN LATIN DIGITS (2026-12-10).
+ *
+ * Every date here that the table (`date-words.ts`) does not hold is written by
+ * Intl in the club's tag, and some tags carry their own calendar and digits:
+ * `th-TH` counts years in the Buddhist era, so 14 May 2026 came out
+ * "14 พ.ค. 2569", and `ar-SA` writes "١٤ مايو ٢٠٢٦". Neither is offered in the
+ * picker, and either can be stored. A Thai club would then read 2569 on every
+ * screen while every date box beside it (a Gregorian control) offered 2026:
+ * two year systems on one screen is the off-by-543 confusion itself, so the
+ * Buddhist year is deliberately NOT written. The month words stay the
+ * language's own; the year and the digits are the ones the rest of the app
+ * writes. Every `Intl.DateTimeFormat` handed a club's tag takes its options
+ * through this (`the-platform-writes-gregorian-latin.test.ts` sweeps for one
+ * that does not), and money takes the digits half (`latinDigits`).
+ */
+export function platformOptions(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+  return { ...latinDigits(options), calendar: "gregory" };
+}
+
+/**
  * One ordinary space each side of a tilde that marks a range.
  *
  * THE NEXT DIFFERENCE AFTER THE SPACES (2026-10-11). `plainSpaces` makes two
@@ -231,8 +251,13 @@ function evenRangeMark(text: string): string {
  * — `plainSpaces` above exists because they already disagreed once — while
  * `getWeekInfo` is also missing from some browsers. A week that started on
  * Monday in the HTML and Sunday after hydration would redraw every square.
+ *
+ * Thailand joined 2026-12-10: its calendars start on Sunday (CLDR's `firstDay`
+ * for th-TH is 7), and a Thai club was drawn a Monday week. The UAE is NOT
+ * here: it has kept a Saturday-Sunday weekend since 2022, its week starts on
+ * Monday, and CLDR agrees.
  */
-const SUNDAY_FIRST_REGIONS = new Set(["US", "CA", "MX", "BR", "IN", "JP", "KR", "TW", "HK", "PH", "IL", "ZA"]);
+const SUNDAY_FIRST_REGIONS = new Set(["US", "CA", "MX", "BR", "IN", "JP", "KR", "TW", "HK", "PH", "IL", "ZA", "TH"]);
 
 export function firstDayOfWeek(locale: string = DEFAULT_LOCALE): 0 | 1 {
   const region = (locale ?? "").split("-")[1]?.toUpperCase() ?? "";
@@ -256,7 +281,7 @@ export function usesTwentyFourHourClock(locale: string = DEFAULT_LOCALE): boolea
   const words = dateWordsFor(locale);
   if (words) return !words.hour12;
   try {
-    const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+    const cycle = new Intl.DateTimeFormat(locale, platformOptions({ hour: "numeric" })).resolvedOptions().hourCycle;
     return cycle === "h23" || cycle === "h24";
   } catch {
     return false;
@@ -287,15 +312,28 @@ export function formatDay(iso: string, locale: string = DEFAULT_LOCALE): string 
   if (Number.isNaN(d.getTime())) return value;
   try {
     return plainSpaces(
-      new Intl.DateTimeFormat(locale, {
+      new Intl.DateTimeFormat(locale, platformOptions({
         month: "short",
         day: "numeric",
         year: "numeric",
         timeZone: "UTC",
-      }).format(d),
+      })).format(d),
     );
   } catch {
     return value;
+  }
+}
+
+/** The long name of a calendar day ("Monday"), in the club's words, by `formatDay`'s rules. "" for what is not a day. */
+export function formatWeekday(iso: string, locale: string = DEFAULT_LOCALE): string {
+  const day = fieldsOfDay(iso);
+  if (!day) return "";
+  const words = dateWordsFor(locale);
+  if (words) return words.daysLong[day.weekday];
+  try {
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ weekday: "long", timeZone: "UTC" })).format(new Date(Date.UTC(day.year, day.month - 1, day.day, 12))));
+  } catch {
+    return "";
   }
 }
 
@@ -334,7 +372,7 @@ export function formatClock(at: Date, locale: string | undefined, options: Intl.
   const shape = clockShape(options);
   const fields = words && shape ? fieldsAt(at, options.timeZone) : null;
   if (words && shape && fields) return writeDate(words, shape, fields);
-  const format = new Intl.DateTimeFormat(locale, options);
+  const format = new Intl.DateTimeFormat(locale, platformOptions(options));
   const own = OWN_DAY_PERIODS[format.resolvedOptions().locale.split("-")[0]];
   if (!own) return plainSpaces(format.format(at));
   const parts = format.formatToParts(at);
@@ -370,7 +408,7 @@ export function formatDayAt(at: Date, locale: string = DEFAULT_LOCALE, timeZone?
   const fields = words ? fieldsAt(at, timeZone) : null;
   if (words && fields) return writeDate(words, "day", fields);
   try {
-    return plainSpaces(new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) }).format(at));
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ month: "short", day: "numeric", year: "numeric", ...(timeZone ? { timeZone } : {}) })).format(at));
   } catch {
     return "";
   }
@@ -382,7 +420,7 @@ export function formatMonthDayAt(at: Date, locale: string = DEFAULT_LOCALE, time
   const fields = words ? fieldsAt(at, timeZone) : null;
   if (words && fields) return writeDate(words, "monthDay", fields);
   try {
-    return plainSpaces(new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", ...(timeZone ? { timeZone } : {}) }).format(at));
+    return plainSpaces(new Intl.DateTimeFormat(locale, platformOptions({ month: "short", day: "numeric", ...(timeZone ? { timeZone } : {}) })).format(at));
   } catch {
     return "";
   }
@@ -418,12 +456,12 @@ export function formatDayRange(
   const end = new Date(`${b}T00:00:00Z`);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return formatDay(a, locale);
   try {
-    const fmt = new Intl.DateTimeFormat(locale, {
+    const fmt = new Intl.DateTimeFormat(locale, platformOptions({
       month: "short",
       day: "numeric",
       year: "numeric",
       timeZone: "UTC",
-    });
+    }));
     return evenRangeMark(plainSpaces(fmt.formatRange(start, end)));
   } catch {
     return `${formatDay(a, locale)} – ${formatDay(b, locale)}`;
@@ -438,7 +476,7 @@ export function formatMonth(iso: string, locale: string = DEFAULT_LOCALE): strin
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   try {
     return plainSpaces(
-      new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
+      new Intl.DateTimeFormat(locale, platformOptions({ month: "short", timeZone: "UTC" })).format(
         new Date(`${value}T00:00:00Z`),
       ),
     );
@@ -491,6 +529,11 @@ export function formatMonthIn(iso: string, f: Formatting): string {
  *   fr-FR   day first, space as the thousands separator
  *   es-ES   day first, another European grouping
  *   zh-CN   year first
+ *   en-CA   month first like the US, but its own dollar is "$" and the US one "US$"
+ *   fr-CA   day first, "13 h 05" for a time, "1 234,56 $" — the trailing dollar
+ *   en-NZ   as Australia for a date; its own dollar is "$", where en-AU writes "NZD"
+ *   en-AE   day first, twelve-hour clock, the dirham written "AED"
+ *   th-TH   Thai month words with the GREGORIAN year (2026, never 2569) and the baht sign
  *
  * Golf's centre of gravity is not the United States alone, and this app
  * defaulted every date to American for its whole life — Japan, Korea and
@@ -499,12 +542,21 @@ export function formatMonthIn(iso: string, f: Formatting): string {
  */
 export const LOCALES: Array<{ tag: string; label: string }> = [
   { tag: "en-US", label: "United States — May 14, 2026" },
+  // Canada, New Zealand, the UAE and Thailand since 2026-12-11 (international readiness, S3). A
+  // Canadian club had to choose "United States" and read its own dollars as "CA$1,234.50"; a New
+  // Zealand club shared Australia's line and read "NZD 1,234.50". Each line writes its own country's
+  // dollar as "$". Thailand's year is the Gregorian one (see READ_AS in build-date-words.mjs).
+  { tag: "en-CA", label: "Canada (English) — May 14, 2026" },
+  { tag: "fr-CA", label: "Canada (French) — 14 mai 2026" },
   { tag: "en-GB", label: "United Kingdom & Ireland — 14 May 2026" },
-  { tag: "en-AU", label: "Australia & New Zealand — 14 May 2026" },
+  { tag: "en-AU", label: "Australia — 14 May 2026" },
+  { tag: "en-NZ", label: "New Zealand — 14 May 2026" },
   { tag: "en-IN", label: "India — 14 May 2026" },
+  { tag: "en-AE", label: "United Arab Emirates — 14 May 2026" },
   { tag: "ja-JP", label: "Japan — 2026年5月14日" },
   { tag: "ko-KR", label: "Korea — 2026. 5. 14." },
   { tag: "zh-CN", label: "China — 2026年5月14日" },
+  { tag: "th-TH", label: "Thailand — 14 พ.ค. 2026" },
   { tag: "de-DE", label: "Germany & Austria — 14.05.2026" },
   { tag: "fr-FR", label: "France — 14 mai 2026" },
   { tag: "es-ES", label: "Spain — 14 may 2026" },

@@ -8,6 +8,7 @@ import { playOverEvent } from "./prize-ready-event";
 import { PrizesScreen } from "./console/prizes";
 import { MoneyScreen } from "./console/money";
 import { savedBeforeReload, prizesCard } from "./save-settled";
+import { live } from "./live";
 
 test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
@@ -49,6 +50,19 @@ test.beforeAll(async ({}, testInfo) => {
   const made = await playOverEvent(myMark);
   data.eventId = made.event.id;
   clubOf = made.club;
+  // Cards, so the suggestion is a RESULT: gross 90, 89, 88, 87 (pars plus one, player i saving a shot on i holes), off
+  // 6, 9.4, 12.8 and 16.2, so nobody is level on gross or on net and the last player leads both.
+  for (const [i, p] of made.players.entries()) {
+    await prisma.scorecard.create({
+      data: {
+        eventId: made.event.id,
+        stageId: made.stages[0].id,
+        playerId: p.id,
+        strokes: JSON.stringify(rf.CARD_PARS.map((par, h) => (h < i ? par : par + 1))),
+        status: "approved",
+      },
+    });
+  }
 });
 
 test.afterAll(async () => {
@@ -91,6 +105,7 @@ test("one prize per player: ticked, the net refused to the gross winner beside t
   // ── the box ticked ──────────────────────────────────────────────────────
   const box = page.getByLabel("One prize per player", { exact: true });
   await expect(box).not.toBeChecked();
+  await live(box);
   await box.check();
   await expect
     .poll(async () => (await prisma.event.findUnique({ where: { id: data.eventId } }))?.onePrizePerPlayer, { timeout: 20_000, message: "the box was not stored" })
@@ -176,6 +191,7 @@ test.describe("@redesign", () => {
       await rf.signIn(context, baseURL!, club, event.id);
       const screen = new PrizesScreen(page);
       await screen.open();
+      await live(page.getByLabel("One prize per player", { exact: true }));
       await page.getByLabel("One prize per player", { exact: true }).check();
       await expect
         .poll(async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).onePrizePerPlayer, { timeout: 20_000, message: "the box was not stored" })
@@ -185,6 +201,7 @@ test.describe("@redesign", () => {
       await money.open();
       await expect(page.getByText(/One prize per player is on/), "Winners & money does not say the rule is on").toBeVisible();
       const winner = players[1].id;
+      await live(money.winnerOf(best));
       await money.winnerOf(best).selectOption(winner);
       await expect
         .poll(async () => (await rf.prisma.prize.findFirstOrThrow({ where: { eventId: event.id, category: best } })).winnerId, { timeout: 20_000, message: "the award was not recorded" })

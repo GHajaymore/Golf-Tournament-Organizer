@@ -1,5 +1,7 @@
 import { resolveMatch } from "./match";
-import type { HoleResult } from "./types";
+import { countbackDetail, countbackPassedOver } from "./match-tiebreak";
+import { decidedOutcome, strokeIndexOfMatch, type MatchTiebreak } from "./standings";
+import type { HoleResult, Match } from "./types";
 
 /**
  * A match, from the point of view of one of the two people in it.
@@ -59,6 +61,20 @@ export interface MatchSides {
    * — it fills in hole by hole": no hole is coming.
    */
   roundClosed?: boolean;
+  /**
+   * The round's all-square rule and the card it is decided on (QS5). Without
+   * it a level match is "Halved"; with it the match is read by
+   * `decidedOutcome`, the one reader the table and the head-to-head use, so a
+   * match the countback gave to somebody never reads "Halved" to its players.
+   */
+  tiebreak?: MatchTiebreak;
+  /** The match row's own id, stage, group and round, for a card chosen per match. */
+  matchRef?: Pick<Match, "id" | "stageId" | "groupId" | "round">;
+  /**
+   * The position on the card the match is read from (`matchStartsIn`): the hole its group went off, 1 for the first
+   * tee. Absent reads from the 1st, so a reader that has a stored match always hands it on.
+   */
+  startHole?: number;
 }
 
 /**
@@ -96,7 +112,7 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
     };
   }
 
-  const r = resolveMatch(m.holes);
+  const r = resolveMatch(m.holes, m.startHole);
   const started = m.holes.some((h) => h !== null);
   if (!started) {
     if (m.roundClosed) return { opponent, state: "Not played", ahead: null, complete: false, notStarted: false };
@@ -108,8 +124,29 @@ export function myMatchView(m: MatchSides): MyMatchView | null {
   const myLead = iAmA ? r.lead : -r.lead;
 
   if (r.complete) {
+    let why = "";
+    if (r.winner === "H" && m.tiebreak) {
+      const asMatch: Match = {
+        id: "-", stageId: "-", groupId: "-", round: 0,
+        ...m.matchRef,
+        playerAId: m.playerAId, playerBId: m.playerBId, holes: m.holes, forfeitedBy: "", startHole: m.startHole,
+      };
+      const outcome = decidedOutcome(asMatch, m.tiebreak);
+      if (outcome === "A" || outcome === "B") {
+        const iWon = (outcome === "A") === iAmA;
+        const detail = countbackDetail(m.holes, strokeIndexOfMatch(m.tiebreak.strokeIndex, asMatch), m.tiebreak.sequence);
+        return {
+          opponent,
+          state: iWon ? `Won on the countback${detail ? ` (${detail})` : ""}` : "Lost on the countback",
+          ahead: iWon,
+          complete: true,
+          notStarted: false,
+        };
+      }
+      why = countbackPassedOver(m.holes, strokeIndexOfMatch(m.tiebreak.strokeIndex, asMatch), m.tiebreak.sequence);
+    }
     if (r.winner === "H") {
-      return { opponent, state: "Halved", ahead: null, complete: true, notStarted: false };
+      return { opponent, state: `Halved${why ? ` (${why})` : ""}`, ahead: null, complete: true, notStarted: false };
     }
     // `resultText` is already the golfing form — "3&2" for a match closed out
     // early, "2 UP" for one that went to the last. Lowercased for prose, since

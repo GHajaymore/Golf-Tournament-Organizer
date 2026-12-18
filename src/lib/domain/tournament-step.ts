@@ -14,6 +14,7 @@
  * Now they read `tournamentStatus(facts)`, narrowed to the step by `stepOf`,
  * so none of them can hold a second answer. Pure.
  */
+import { cardTagOf, type NextView } from "./next-press";
 import { DATES_PASSED_UNLAUNCHED, STEP_TAG, type Step, type TournamentStatus } from "./tournament-status";
 
 export interface TournamentStep {
@@ -24,6 +25,8 @@ export interface TournamentStep {
   tag: string;
   /** Under "Play over": what ended play, and that results are not released. "" otherwise. */
   chipDetail: string;
+  /** Whether golf is being played today, as the machine says it (`playDayOf`): "live" only on a day of play. */
+  play: TournamentStatus["play"];
   /** Setup, launch, play or results — the journey the public event page leads with. */
   journey: TournamentStatus["journey"];
   /** Results are in on a tournament never launched. */
@@ -38,6 +41,7 @@ export function stepOf(st: TournamentStatus): TournamentStep {
     chip: st.chip,
     tag: STEP_TAG[st.step],
     chipDetail: st.chipDetail,
+    play: st.play,
     journey: st.journey,
     underWayUnlaunched: st.underWayUnlaunched,
     datesPassed: st.warnings.some((w) => w.says === DATES_PASSED_UNLAUNCHED),
@@ -50,8 +54,15 @@ export function stepOf(st: TournamentStatus): TournamentStep {
  * "Setting up" a month after its last day is what nobody is doing (Ajay's
  * matchplay, 30 Jul to 26 Sep, read "Draft" in October).
  */
-export const DATES_PASSED_WORD = { label: "Dates passed, not launched", tag: "tag-outline" } as const;
+export const DATES_PASSED_WORD = { label: "Dates passed, not published", tag: "tag-outline" } as const;
 
-export function listWordOf(s: TournamentStep): { label: string; tag: string } {
-  return s.datesPassed ? { ...DATES_PASSED_WORD } : { label: s.chip, tag: s.tag };
+/**
+ * `next` is the event's one phase (`eventNext`), REQUIRED: a launched event says `cardTagOf`'s word, the status card's own, so the list
+ * never reads "Live" over an event whose first day has not come (GPL ruling, 11 Dec 2026). Null only where there is no event answer
+ * (a casual round): the machine's chip as it was.
+ */
+export function listWordOf(s: TournamentStep, next: Pick<NextView, "phase" | "phaseWord"> | null): { label: string; tag: string } {
+  if (s.datesPassed) return { ...DATES_PASSED_WORD };
+  const t = cardTagOf(s, next);
+  return { label: t.word, tag: t.tag };
 }

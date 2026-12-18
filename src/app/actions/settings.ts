@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, type TournamentSettings } from "@/lib/tournament-settings";
 import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
@@ -11,6 +12,7 @@ import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { changeWithinLimit } from "@/lib/services/event-limit";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -44,7 +46,7 @@ async function refresh() {
 /** Organizer of the tournament currently open. Assistants don't reshape the
  *  rules of an event — that's the same line Event setup already draws. */
 async function requireOrganizer(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);
@@ -103,7 +105,10 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (teeRefusal) return { ok: false, error: teeRefusal };
 
-  await prisma.event.update({ where: { id: eventId }, data: next });
+  // A league whose weekly sign-up is turned off, with no league table, is a tournament like any other from here: the plan's
+  // limit is asked at that change, before a setting or a code is written. Any other save is never asked it.
+  const saved = await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, (tx) => tx.event.update({ where: { id: eventId }, data: next }));
+  if (!saved.ok) return { ok: false, error: saved.error };
 
   /**
    * A STATE, NOT A TRANSITION.
@@ -161,7 +166,7 @@ export async function regenerateRoundCode(stageId: string): Promise<SettingsResu
  * adjusted a club preference.
  */
 export async function saveOrganizationDefaults(input: Partial<TournamentSettings>): Promise<SettingsResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
 
   // House defaults belong to the club, so this is the club's rule — the same

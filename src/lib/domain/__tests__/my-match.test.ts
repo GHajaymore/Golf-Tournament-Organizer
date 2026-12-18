@@ -144,3 +144,54 @@ describe("a match that was conceded", () => {
     expect(v?.state).toBe("2 up");
   });
 });
+
+describe("QS5: a match the all-square rule gave to somebody is not 'Halved' to its players", () => {
+  // Front nine: B takes 3, A takes 2. Back nine: A takes 3, B takes 2. Level after 18;
+  // A won the last 9, 3-2.
+  const LEVEL = H("BBBAAHHHH" + "AAABBHHHH");
+  const tiebreak = { sequence: ["last-9" as const, "last-6" as const, "last-3" as const, "last-1" as const], strokeIndex: [] as number[] };
+
+  it("tells the winner they won on the countback, with the figures", () => {
+    const v = myMatchView(sides({ holes: LEVEL, tiebreak }));
+    expect(v?.state).toBe("Won on the countback (last 9 holes: 3–2)");
+    expect(v?.ahead).toBe(true);
+    expect(v?.complete).toBe(true);
+  });
+
+  it("tells the loser, from the other end of the same match", () => {
+    const v = myMatchView(sides({ meId: "them", holes: LEVEL, tiebreak }));
+    expect(v?.state).toBe("Lost on the countback");
+    expect(v?.ahead).toBe(false);
+  });
+
+  it("agrees with decidedOutcome, the table's reader, on who won", async () => {
+    const { decidedOutcome } = await import("../standings");
+    const out = decidedOutcome(
+      { id: "m", stageId: "s", groupId: "g", round: 1, playerAId: "me", playerBId: "them", holes: LEVEL, forfeitedBy: "" },
+      tiebreak,
+    );
+    expect(out).toBe("A");
+  });
+
+  it("stays 'Halved' when the round has no all-square rule", () => {
+    expect(myMatchView(sides({ holes: LEVEL }))?.state).toBe("Halved");
+    expect(myMatchView(sides({ holes: LEVEL, tiebreak: { sequence: [], strokeIndex: [] } }))?.state).toBe("Halved");
+  });
+
+  it("stays 'Halved' when the countback cannot separate them", () => {
+    const flat = H("ABABABABH" + "ABABABABH");
+    expect(myMatchView(sides({ holes: flat, tiebreak: { sequence: ["last-9"], strokeIndex: [] } }))?.state).toBe("Halved");
+  });
+
+  it("leaves a match won outright as it was", () => {
+    expect(myMatchView(sides({ holes: H("AAAAAAAAAA"), tiebreak }))?.state).toBe("Won 10&8");
+  });
+});
+
+describe("QS5: both callers hand the round's all-square rule over", () => {
+  it("me.ts and casual-round.ts pass a tiebreak, so the player's screens cannot skip it", async () => {
+    const { readSource } = await import("../../__tests__/source");
+    expect(readSource("src/lib/services/me.ts")).toMatch(/myMatchView\(\{[\s\S]*?tiebreak:[^\n]*state\.countbackCardFor/);
+    expect(readSource("src/lib/services/casual-round.ts")).toMatch(/matchLine\(\{[\s\S]*?tiebreak:[\s\S]*?state\.countbackCardFor/);
+  });
+});

@@ -17,3 +17,13 @@ export const STATE_WORD: Record<TrackState | "held", string> = {
   "not-used": "Not used",
   locked: "Locked",
 };
+
+/**
+ * WHERE THE TRACK IS DRAWN IN FULL: the event home, and nowhere else (the navigation design, S2). Every room keeps its first
+ * screen for its own job, so everywhere else, Event details included, it is folded to ONE line of 48px at most. Written here, a
+ * leaf, so the stepper's chunk (`LifecycleStepper.tsx`, on every event screen) never downloads `lifecycle-track` / `event-next` /
+ * `nav` to ask it (the PE's ruling on #1728's weight, W1). `lifecycle-track.ts` re-exports it.
+ */
+export function stepperOpenOn(here: string): boolean {
+  return here === "/dashboard";
+}

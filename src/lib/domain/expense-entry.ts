@@ -84,10 +84,16 @@ export function resolveExpenseEntry(input: { eventEntry?: string | null }): Expe
  * tournament's ledger would be a setting that locks out the person who set it.
  * So the switch only ever restricts players.
  *
+ * AND ONLY SOMEBODY IN THE FIELD SHARES ITS COSTS. "Anyone playing can add a
+ * cost" is what the setting says, so `inField` is REQUIRED: a member of the
+ * club who is not in this event is looking, not playing, and a line from them
+ * would move what everybody else owes. Somebody who withdrew after playing
+ * still has their money in it and is in the field here (`inTheMoney`).
+ *
  * The refusal it produces lives with the action, because a `"use server"`
  * export is a public HTTP endpoint and a hidden form stops nobody. This is
  * the rule both of them read.
  */
-export function canAddExpense(input: { entry: ExpenseEntry; isStaff: boolean }): boolean {
-  return input.isStaff || input.entry === "anyone";
+export function canAddExpense(input: { entry: ExpenseEntry; isStaff: boolean; inField: boolean }): boolean {
+  return input.isStaff || (input.inField && input.entry === "anyone");
 }

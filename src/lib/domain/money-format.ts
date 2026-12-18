@@ -18,6 +18,35 @@
  * many minor units a currency has, so this asks rather than assumes.
  */
 
+import { plainFigure } from "./decimal-text";
+
+/**
+ * EVERY FIGURE THE PLATFORM WRITES FOR US IS IN LATIN DIGITS (2026-12-10).
+ *
+ * A club stored as `ar-SA` or `ar-EG` (not offered in the picker, but any tag
+ * Intl supports may be saved) had its money written by Intl as "١٬٢٣٤٫٥٠ ر.س."
+ * — Arabic-Indic digits on an English screen, next to Latin digits everywhere
+ * the app writes its own. The screens are in English, so the digits are too:
+ * every `Intl.NumberFormat` and `Intl.DateTimeFormat` handed a CLUB's tag is
+ * handed its options through this, and `locale.ts` adds the Gregorian calendar
+ * on top for a date (`platformOptions`). One place says "Latin digits".
+ */
+export function latinDigits<T extends Intl.NumberFormatOptions | Intl.DateTimeFormatOptions>(options: T): T & { numberingSystem: "latn" } {
+  return { ...options, numberingSystem: "latn" };
+}
+
+/**
+ * THE ONE SIGN, WHICHEVER ENGINE WROTE IT (2026-12-11). For a zh-CN club in won, Node writes the half-width
+ * "₩" and Safari the full-width "￦" (U+FFE6) — server and browser text differ (a hydration mismatch).
+ * Every text Intl gives back with a currency sign in this file goes through here, and the full-width won is
+ * written as the ordinary won (U+20A9). The won ONLY: the yen is left as the platform writes it, because
+ * Japan with yen is among the pairs e2e/formats-agree.spec.ts compares between server and browser (every
+ * tag against every currency) and it was equal on every engine; only China with won differed.
+ */
+export function ordinaryWonSign(text: string): string {
+  return text.replace(/￦/g, "₩");
+}
+
 /** The default, and what every existing row already means. */
 export const DEFAULT_CURRENCY = "USD";
 
@@ -41,6 +70,12 @@ export const CURRENCIES = [
   // Offered since 2026-10-11: "India" has been a date style here all along (`en-IN`),
   // and a club that can write its dates the Indian way could not choose its money.
   { code: "INR", label: "Indian rupee" },
+  // Offered since 2026-12-11 (international readiness, S3), the same fault again: "Korea" was a date
+  // style and the won was not a choice. The won, like the yen, has no minor unit (zero-decimal-currency
+  // audit). Thailand and the UAE came with their date lines.
+  { code: "KRW", label: "South Korean won" },
+  { code: "THB", label: "Thai baht" },
+  { code: "AED", label: "UAE dirham" },
 ] as const;
 
 /**
@@ -129,14 +164,14 @@ export function money(
   const code = (currency || DEFAULT_CURRENCY).toUpperCase();
   const value = Number.isFinite(minorUnits) ? minorUnits : 0;
   try {
-    const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: code });
+    const fmt = new Intl.NumberFormat(locale, latinDigits({ style: "currency", currency: code }));
     const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
-    return fmt.format(value / 10 ** digits);
+    return ordinaryWonSign(fmt.format(value / 10 ** digits));
   } catch {
     // Either the code or the locale was unusable. Falling back on both rather
     // than only the code: a bad locale must not take a money screen down.
     const fmt = new Intl.NumberFormat("en-US", { style: "currency", currency: DEFAULT_CURRENCY });
-    return fmt.format(value / 100);
+    return ordinaryWonSign(fmt.format(value / 100));
   }
 }
 
@@ -160,9 +195,9 @@ export function wholeMoney(
   // currency's own two digits.
   const opts = { style: "currency", currency: code, minimumFractionDigits: 0, maximumFractionDigits: 0 } as const;
   try {
-    return new Intl.NumberFormat(locale, opts).format(value);
+    return ordinaryWonSign(new Intl.NumberFormat(locale, latinDigits(opts)).format(value));
   } catch {
-    return new Intl.NumberFormat("en-US", { ...opts, currency: DEFAULT_CURRENCY }).format(value);
+    return ordinaryWonSign(new Intl.NumberFormat("en-US", { ...opts, currency: DEFAULT_CURRENCY }).format(value));
   }
 }
 
@@ -198,6 +233,20 @@ export function wholeMoney(
  * The one case the text cannot settle is a currency that DOES have three
  * decimals (the Kuwaiti dinar); there, and only there, the club's locale is
  * asked which mark it writes a decimal with.
+ *
+ * THE FIGURE IS THE DIGITS AND THE MARKS BETWEEN THEM (2026-12-10). This kept
+ * every point and comma anywhere in the text, and some currency symbols have
+ * full stops in them: the dirham as an Arabic-language club writes it is
+ * "د.إ.", so "0.01 د.إ." — which `money` above writes for one fils — was read
+ * as "0.01.." (one mark, more than once: grouping) and came back as 1.00, a
+ * hundred times the amount. So only the marks from the first digit to the last
+ * are the figure's; one mark directly before the first digit is too (".5" is
+ * half), unless a letter stands before it (the stop that ends "Rs." or "kr.")
+ * or the digits carry a mark of their own (".0.01" is a symbol's stop, then 0.01).
+ * A mark AFTER the last digit is dropped: "5." is five either way, and a stop
+ * there is far more often a symbol's. And the text is first spelled in ASCII
+ * digits by `plainFigure`, the one reader of typed digits, so "5٠" (a five,
+ * then a zero from an Arabic keyboard) is fifty and not five.
  */
 export function minorUnitsFrom(
   text: string,
@@ -207,10 +256,26 @@ export function minorUnitsFrom(
   const digits = minorUnitDigits(currency);
   // Digits, the two marks and a leading minus — a refund is negative, and
   // spaces, apostrophes and a currency symbol are things people paste. A
-  // typographic minus is a minus.
-  const raw = String(text ?? "").split(String.fromCharCode(0x2212)).join("-");
-  const negative = /^[^0-9.,]*-/.test(raw);
-  const kept = raw.replace(/[^0-9.,]/g, "");
+  // typographic minus is a minus (`plainFigure` spells it so).
+  const raw = plainFigure(text);
+  const first = raw.search(/[0-9]/);
+  if (first < 0) return 0;
+  let last = first;
+  for (let i = raw.length - 1; i > first; i -= 1) {
+    if (raw[i] >= "0" && raw[i] <= "9") {
+      last = i;
+      break;
+    }
+  }
+  const between = raw.slice(first, last + 1).replace(/[^0-9.,]/g, "");
+  const leadingMark =
+    first > 0 &&
+    (raw[first - 1] === "." || raw[first - 1] === ",") &&
+    !/[.,]/.test(between) &&
+    !/[\p{L}\p{M}]/u.test(raw[first - 2] ?? "");
+  const start = leadingMark ? first - 1 : first;
+  const negative = raw.slice(0, start).includes("-");
+  const kept = leadingMark ? raw[first - 1] + between : between;
   const lastDot = kept.lastIndexOf(".");
   const lastComma = kept.lastIndexOf(",");
   let decimalAt = -1;
@@ -222,7 +287,7 @@ export function minorUnitsFrom(
     const once = kept.indexOf(mark) === at;
     const after = kept.length - at - 1;
     if (once && after !== 3) decimalAt = at;
-    else if (once && digits === 3 && mark === decimalMarkOf(locale)) decimalAt = at;
+    else if (once && digits === 3 && mark === decimalMarkOf(locale, currency)) decimalAt = at;
   }
   const whole = (decimalAt >= 0 ? kept.slice(0, decimalAt) : kept).replace(/[.,]/g, "");
   const part = decimalAt >= 0 ? kept.slice(decimalAt + 1).replace(/[.,]/g, "") : "";
@@ -244,7 +309,8 @@ export function minorUnitsFrom(
  * ceiling its action holds the figure to.
  */
 export function moneyBoxRefusal(text: string, cents: number, maxCents: number): string | null {
-  const typed = String(text ?? "");
+  // In ASCII digits, as the reader saw it: "١٢" is a figure here exactly when it is one there.
+  const typed = plainFigure(text);
   if (!/\d/.test(typed)) return "Enter the amount as a figure, like 5 or 12.50 — or 0 for none.";
   if (!Number.isFinite(cents) || cents < 0) return "The amount can't be less than nothing.";
   // Past fifteen digits the figure is not a number JavaScript can hold, and the
@@ -254,10 +320,16 @@ export function moneyBoxRefusal(text: string, cents: number, maxCents: number): 
   return null;
 }
 
-/** The mark a locale writes a decimal with — asked only for a three-decimal currency. */
-function decimalMarkOf(locale: string): string {
+/**
+ * The mark a locale writes a decimal with — asked only for a three-decimal currency. Asked of the very
+ * format `money` writes that currency with (2026-12-10): some locales write an AMOUNT with a different
+ * mark from a plain number (en-FR writes "KWD 1.050" but 1,5), and the plain question read every one of
+ * those dinars back a thousand times too large. In Latin digits, as `money` writes: an Arabic-digit
+ * locale's own mark is U+066B, which the reader has already made a point.
+ */
+function decimalMarkOf(locale: string, currency: string): string {
   try {
-    return new Intl.NumberFormat(locale).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
+    return new Intl.NumberFormat(locale, latinDigits({ style: "currency", currency })).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
   } catch {
     return ".";
   }
@@ -277,7 +349,7 @@ export function currencySymbol(currency: string = DEFAULT_CURRENCY): string {
       style: "currency",
       currency: code,
     }).formatToParts(0);
-    return parts.find((p) => p.type === "currency")?.value ?? code;
+    return ordinaryWonSign(parts.find((p) => p.type === "currency")?.value ?? code);
   } catch {
     return "$";
   }

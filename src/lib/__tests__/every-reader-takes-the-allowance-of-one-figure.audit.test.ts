@@ -183,7 +183,7 @@ describe("the medal, at 95%", () => {
   });
 
   /** The holes the handicapped player is alone on: 1..9 by the Rule, 1..10 rounded first. */
-  const holesOf = (holes: { playerId: string | null; hole: number }[]) =>
+  const holesOf = (holes: readonly { playerId: string | null; hole: number }[]) =>
     holes
       .filter((h) => h.playerId === player.half)
       .map((h) => h.hole)
@@ -207,7 +207,7 @@ describe("the medal, at 95%", () => {
 
 describe("the four-ball, at stroke play's 85%", () => {
   it("each ball plays off 85% of its own unrounded handicap", async () => {
-    const [side] = await teamsForStage(eventId, fourBallId, "Four-Ball", 0, 18);
+    const [side] = await teamsForStage(eventId, fourBallId, "Four-Ball", 0, 18, undefined, null);
     const m = side.members.find((x) => x.playerId === player.tenAndAHalf)!;
     expect([m.handicap, m.handicapExact, m.playing]).toEqual([9, 8.6, 7]);
     expect(side.members.find((x) => x.playerId === player.partner)!.playing).toBe(0);
@@ -223,7 +223,7 @@ describe("the four-ball, at stroke play's 85%", () => {
 
 describe("the foursomes, at 50% of the pair", () => {
   it("adds the two unrounded handicaps and rounds once", async () => {
-    const [side] = await teamsForStage(eventId, foursomesId, "Foursomes", 0, 18);
+    const [side] = await teamsForStage(eventId, foursomesId, "Foursomes", 0, 18, undefined, null);
     // What each is told on the tee is still a whole number.
     expect(side.members.map((m) => m.handicap).sort()).toEqual([10, 11]);
     // Nobody in a foursome has a playing handicap of their own.
@@ -268,7 +268,7 @@ describe("after the freeze, every reader still says what the round was played of
     const row = (await roundHandicapsFor(eventId, medalId)).find((r) => r.playerId === player.half)!;
     expect([row.handicap, row.exact, row.playing, row.source]).toEqual([10, 9.5, 9, "frozen"]);
 
-    const mine = (holes: { playerId: string | null; hole: number }[]) =>
+    const mine = (holes: readonly { playerId: string | null; hole: number }[]) =>
       holes.filter((h) => h.playerId === player.half).map((h) => h.hole);
     const board = mine((await skinsBoard(eventId, medalId, 18, true, SI)).outcome.holes);
     expect(board).toContain(9);
@@ -279,7 +279,7 @@ describe("after the freeze, every reader still says what the round was played of
   });
 
   it("the four-ball side and its net", async () => {
-    const [side] = await teamsForStage(eventId, fourBallId, "Four-Ball", 0, 18);
+    const [side] = await teamsForStage(eventId, fourBallId, "Four-Ball", 0, 18, undefined, null);
     const m = side.members.find((x) => x.playerId === player.tenAndAHalf)!;
     expect([m.handicap, m.handicapExact, m.playing]).toEqual([9, 8.6, 7]);
     const rows = await teamStandings(eventId, fourBallId, "Four-Ball", PARS, SI, "net");
@@ -287,7 +287,7 @@ describe("after the freeze, every reader still says what the round was played of
   });
 
   it("the foursomes pair", async () => {
-    const [side] = await teamsForStage(eventId, foursomesId, "Foursomes", 0, 18);
+    const [side] = await teamsForStage(eventId, foursomesId, "Foursomes", 0, 18, undefined, null);
     expect(side.playingHandicap).toBe(10);
   });
 });

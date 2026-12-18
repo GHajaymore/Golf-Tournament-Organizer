@@ -13,7 +13,7 @@ import { readSwitch, leaderboardRule } from "../../../scripts/leaderboard-rewrit
  * the redesign is OFF. The redesigned board is its own route (`leaderboard/views`), reached at the same address by a rewrite in
  * `next.config.mjs` that is DERIVED from the one switch (`CONSOLE_SCREENS.leaderboard`, `scripts/leaderboard-rewrite.mjs`).
  * This holds: the plain page and the board it draws import nothing of the redesign; and for every state the switch can be in, the
- * rewrite lets through every request `mergesShown` shows the leaderboard redesign to, so flipping the key to "preview" reaches the
+ * rewrite lets through every request `mergesShown` shows the leaderboard redesign to, so flipping the key to "on" reaches the
  * new board and is never answered by the old one silently.
  */
 const PLAIN = ["src/app/(app)/leaderboard/page.tsx", "src/app/(app)/leaderboard/default-board.tsx"];
@@ -49,23 +49,22 @@ describe("the rewrite to the redesigned leaderboard is the one switch's, not a s
   };
   const QUERIES = ["", `?${STEPPER_PREVIEW}=1`, `?${STEPPER_PREVIEW}=1&${BUILD_PREVIEW}=1`, `?${BUILD_PREVIEW}=1`];
 
-  it.each(["building", "preview", "on"] as ScreenState[])(
+  it.each(["building", "on"] as ScreenState[])(
     "with the leaderboard %s, the rewrite lets through every request that shows the redesign (and the route still asks mergesShown)",
     (state) => {
       const states = { ...CONSOLE_SCREENS, leaderboard: state } as Record<ScreenKey, ScreenState>;
       const rule = leaderboardRule({ state, build: BUILD_PREVIEW, stepper: STEPPER_PREVIEW });
       for (const search of QUERIES) {
         // A non-production deployment, an owner or not: the strictest view of who is shown it.
-        const shown = mergesShown(search, { owner: true }, "preview", states, false).has("leaderboard");
+        const shown = mergesShown(search, { owner: true }, "preview", states).has("leaderboard");
         if (shown) expect(matches(rule, search), `${state}: ${search || "(no query)"} shows the redesign but the rewrite misses it`).toBe(true);
       }
       expect(SCREEN_KEYS).toContain("leaderboard");
     },
   );
 
-  it("flipping the key to preview reaches the new board on the stepper's parameter alone, and building does not", () => {
+  it("building needs both parameters; on needs none", () => {
     const rule = (state: ScreenState) => leaderboardRule({ state, build: BUILD_PREVIEW, stepper: STEPPER_PREVIEW });
-    expect(matches(rule("preview"), `?${STEPPER_PREVIEW}=1`)).toBe(true);
     expect(matches(rule("building"), `?${STEPPER_PREVIEW}=1`)).toBe(false);
     expect(matches(rule("building"), `?${STEPPER_PREVIEW}=1&${BUILD_PREVIEW}=1`)).toBe(true);
     expect(matches(rule("on"), "")).toBe(true);

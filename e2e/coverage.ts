@@ -170,22 +170,27 @@ function waitsItsTurn(page: Page): void {
   // `goto` on that page waited the full ten seconds for it (measured by this wait's own control).
   page.on("domcontentloaded", () => savesInFlight.get(page)?.clear());
   // Asking for the same page again cancels a save exactly as asking for another does.
-  const reload = page.reload.bind(page);
-  page.reload = async (...args: Parameters<Page["reload"]>) => {
-    await savesAreBack(page);
-    return watchNavigation(page, `reload ${page.url()}`, () => reload(...args));
-  };
-  const goto = page.goto.bind(page);
-  page.goto = async (...args: Parameters<Page["goto"]>) => {
-    await savesAreBack(page);
+  // One bound for both: a navigation the page's own refresh overlapped is repeated twice at most, and
+  // only for the two abort errors (isRetryableGotoError); a timeout or any other failure is thrown at once.
+  const retryingAbort = async <T>(go: () => Promise<T>): Promise<T> => {
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await watchNavigation(page, `goto ${String(args[0])}`, () => goto(...args));
+        return await go();
       } catch (e) {
         if (attempt >= 2 || !isRetryableGotoError(e)) throw e;
         await page.waitForLoadState("networkidle").catch(() => {});
       }
     }
+  };
+  const reload = page.reload.bind(page);
+  page.reload = async (...args: Parameters<Page["reload"]>) => {
+    await savesAreBack(page);
+    return retryingAbort(() => watchNavigation(page, `reload ${page.url()}`, () => reload(...args)));
+  };
+  const goto = page.goto.bind(page);
+  page.goto = async (...args: Parameters<Page["goto"]>) => {
+    await savesAreBack(page);
+    return retryingAbort(() => watchNavigation(page, `goto ${String(args[0])}`, () => goto(...args)));
   };
 }
 

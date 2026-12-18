@@ -52,11 +52,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { slowLogRefusal as slowLogWhy, slowRequestEnv } from "../ci/slow-request-env.mjs";
 import { join } from "node:path";
-import { findingsSaid, layersFor, limitsFor, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
+import { findingsSaid, layersFor, limitsFor, longestFirst, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
 import { appId } from "./app-id.mjs";
 import { shardFiles } from "./time-shard.mjs";
 import { E2E_OWNER_EMAIL } from "../../e2e/owner-email.mjs";
 import { demoTestMark, E2E_DEMO_REPLAY_TOKEN } from "../../e2e/demo-fixture.mjs";
+import { E2E_FORCE_ERROR_KEY } from "../../e2e/force-error-fixture.mjs";
 
 const PORT = Number(process.env.E2E_PORT ?? 3101);
 const DIST = ".next-e2e";
@@ -90,7 +91,7 @@ if (flag("list")) {
   process.exit(0);
 }
 if (flag("parts")) {
-  console.log(JSON.stringify(partsFor(ROUND, PLAN)));
+  console.log(JSON.stringify(longestFirst(partsFor(ROUND, PLAN))));
   process.exit(0);
 }
 if (!TAG) {
@@ -169,6 +170,9 @@ async function serve(mode) {
     // The demo club it builds is the test's own, as playwright.config.ts gives it — see e2e/demo-fixture.mjs.
     DEMO_CLUB_MARK: demoTestMark(),
     DEMO_REPLAY_TOKEN: E2E_DEMO_REPLAY_TOKEN,
+    // The cue for a screen that throws, as playwright.config.ts gives its server (src/lib/e2e-force-error.ts):
+    // Playwright REUSES this server, so without it error-screen-way-back.spec.ts never sees the error screen.
+    E2E_FORCE_ERROR_KEY,
     // No mail leaves a test server (the owner-console spec presses Send on the early list).
     RESEND_API_KEY: "",
     // As playwright.config.ts gives its server, for the same reasons: no model is asked, and the
@@ -373,10 +377,10 @@ for (const layer of layers) {
   // A share of a phone size's WHOLE suite is cut by measured time (scripts/qa/time-shard.mjs), not by
   // Playwright's --shard, which balances test count: the small phone ran 41.6 minutes whole and the
   // iPhone's second share 40.6 beside its first's 30.8. Whole spec files, every file in exactly one
-  // share (ci-e2e-matrix.test.ts holds that); the desktop keeps --shard (its console crawl is cut
-  // apart and its timings here are not the CI's).
+  // share (ci-e2e-matrix.test.ts holds that). The desktop was cut by --shard until 12 Dec 2026 (40 / 37 / 23
+  // minutes); it is time-cut too now, the console crawl weighing 0 here (its own parts run it).
   const [shardNo, shardOf] = SHARD ? SHARD.split("/").map(Number) : [0, 0];
-  const timeCut = Boolean(SHARD) && !CRAWL_ONLY && specs.length === 0 && projects.length === 1 && projects[0] !== "desktop";
+  const timeCut = Boolean(SHARD) && !CRAWL_ONLY && specs.length === 0 && projects.length === 1;
   const shardArgs = !SHARD ? [] : timeCut ? shardFiles(projects[0], shardNo, shardOf) : [`--shard=${SHARD}`];
   // B171-b: Playwright stops itself, naming the test in flight, before this script's own kill and before the
   // workflow step's timeout (limitsFor in layers.mjs, from measured part durations). A local run has no part id.
@@ -393,7 +397,7 @@ for (const layer of layers) {
   // A run that reports nothing passed has not tested anything, whatever its exit code says.
   const empty = r.passed === 0;
   const partial = [PROJECTS ? PROJECTS.join("+") : "", SHARD ? `shard ${SHARD}` : "", CRAWL_ONLY ? `crawl ${CRAWL}` : ""].filter(Boolean).join(", ");
-  results.push({ ...row(layer), reallyIs: layer.reallyIs + (layer.key === "elsewhere" ? ` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
+  results.push({ ...row(layer), reallyIs: layer.reallyIs + (["elsewhere", "proof-elsewhere"].includes(layer.key) ?` (${env.E2E_TZ})` : ""), ran: true, exit: code, ...r, empty, minutes, unit: "tests", partial });
   say(`${layer.key}${partial ? ` (${partial})` : ""}: ${r.passed} passed, ${r.failed} failed${r.flaky ? `, ${r.flaky} flaky` : ""}${r.didNotRun ? `, ${r.didNotRun} did not run` : ""}, hydration ${r.hydration} — exit ${code}, ${minutes} min${r.stopped ? " — STOPPED ON TIME" : ""}`);
   for (const line of r.said) say(`    ${line}`);
   for (const f of r.failures.slice(0, 12)) say(`    ✗ ${f}`);

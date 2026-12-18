@@ -11,13 +11,18 @@ import { screensShownFor } from "@/lib/services/screens-shown";
 import { isMatch } from "@/lib/tournament-shape";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { clubToday } from "@/lib/domain/club-clock";
+import { viewOf, type NextView } from "@/lib/domain/next-press";
 import { listWordOf, type TournamentStep } from "@/lib/domain/tournament-step";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { tellApart } from "@/lib/domain/tournament-name";
+import { eventNextForMany } from "@/lib/services/event-next";
+import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
+import { cookies } from "next/headers";
+import { DeletedNotice } from "@/components/DeletedNotice";
 
 export const metadata = screenMetadata("/tournaments");
 
-const wordOf = (s: TournamentStep | undefined) => (s ? listWordOf(s) : { label: "", tag: "tag-outline" });
+const wordOf = (s: TournamentStep | undefined, next: NextView | null) => (s ? listWordOf(s, next) : { label: "", tag: "tag-outline" });
 
 /**
  * Every tournament this person can reach, and the acts that are about the SET
@@ -121,17 +126,36 @@ export default async function TournamentsPage() {
    * whose last day went by reads "Dates passed, not launched" by the machine's
    * own warning rather than a second test of the dates.
    */
-  const steps = await tournamentStepsFor(new Map(allEvents.map((ev) => [ev.id, clubToday(ev.organization?.timeZone)])));
+  const dayOf = new Map(allEvents.map((ev) => [ev.id, clubToday(ev.organization?.timeZone)]));
+  const steps = await tournamentStepsFor(dayOf);
+  /**
+   * "LIVE" IS SAID ONLY ON A DAY OF PLAY (the Golf Product Lead, 11 Dec 2026). The machine has one word for every launched event with golf
+   * still to play, so each launched one is asked its ONE phase (`eventNext`), on its own club's day, and the word is the status card's
+   * (`cardTagOf`, through `listWordOf`). One batch per club day: events of one club share a day, and a day is told, never read here.
+   */
+  const launchedOn = new Map<string, string[]>();
+  for (const ev of allEvents) {
+    // A casual round has no phase (`eventNext` is null): it keeps its chip, and is not loaded to be told so.
+    if (isMatch(ev.shape) || steps.get(ev.id)?.step !== "live") continue;
+    const day = dayOf.get(ev.id)!;
+    launchedOn.set(day, [...(launchedOn.get(day) ?? []), ev.id]);
+  }
+  const nextOf = new Map<string, NextView>();
+  for (const [day, ids] of launchedOn) for (const [id, n] of await eventNextForMany(ids, day)) nextOf.set(id, viewOf(n));
+  /** What the last delete said, once (`DeletedNotice` clears it where it is drawn). */
+  const deletedLine = (await cookies()).get(DELETED_COOKIE)?.value ?? "";
+  /** The event this browser had open was deleted somewhere else (`requireEventSession` sent them here). Until they pick, none is "Managing". */
+  const openEventDeleted = session.openEventDeleted === true;
 
   const events = allEvents.map((ev) => ({
     id: ev.id,
     name: ev.name,
     // Every tournament read is in the batch; one deleted between the two reads has no word, not an invented one.
-    word: wordOf(steps.get(ev.id)),
+    word: wordOf(steps.get(ev.id), nextOf.get(ev.id) ?? null),
     dates: ev.dates,
     course: ev.course || ev.courses.map((c) => c.course.name).join(" · "),
     players: ev._count.players,
-    isActive: ev.id === session.eventId,
+    isActive: ev.id === session.eventId && !openEventDeleted,
     hasAccess: accessible.has(ev.id),
     // Copying and deleting are organizer acts — a copy is created inside this
     // tournament's organization, so offering either to a player would show
@@ -168,12 +192,19 @@ export default async function TournamentsPage() {
     <>
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">{section}</div>
-        <h1 className="page-title">Tournaments</h1>
+        <h1 className="page-title">Events</h1>
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
           Every tournament you can reach. Switch between them, start a new one, or copy one you
           have run before.
         </p>
       </div>
+      {/* WHAT THE LAST DELETE SAID, once: the secretary stays on this list with one row fewer (GPL ruling, 11 Dec 2026). */}
+      <DeletedNotice line={deletedLine} />
+      {openEventDeleted && (
+        <p role="status" data-open-event-deleted="" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
+          {OPEN_EVENT_DELETED_LINE}
+        </p>
+      )}
       {/* THE ONE CREATE, while the Events screen is shown (R5), in place of the switcher's own form. Switched off, the switcher is drawn unchanged. */}
       <EventSwitcher
         events={events}

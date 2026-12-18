@@ -12,7 +12,7 @@ import { expectLaunched } from "./end-early";
  * and offered "Start taking entries", then "Mark ready", then Launch. Now:
  *
  *   - the status reads "Setting up", and neither old button is anywhere on the page;
- *   - the one button is Launch tournament, refused in place with the gate's reason
+ *   - the one button is Publish to players, refused in place with the gate's reason
  *     (no dates) while setup cannot launch;
  *   - with the dates set, the same button launches it.
  *
@@ -68,8 +68,8 @@ test("a draft with players says Setting up and offers Launch, refused in place w
     const page = await ctx.newPage();
     watchPageErrors(page, errors);
     await page.goto(`/dashboard?bust=${Date.now()}`);
-    const launch = page.getByRole("button", { name: "Launch tournament" }).first();
-    await expect(launch, "Launch tournament is not the draft's button").toBeVisible({ timeout: 30_000 });
+    const launch = page.getByRole("button", { name: "Publish to players" }).first();
+    await expect(launch, "Publish to players is not the draft's button").toBeVisible({ timeout: 30_000 });
 
     // One step: "Setting up", and the ladder's buttons are gone.
     await expect(page.getByText("Setting up", { exact: true }).first()).toBeVisible();
@@ -84,7 +84,7 @@ test("a draft with players says Setting up and offers Launch, refused in place w
     await expect(launch).toHaveAttribute("aria-disabled", "true");
     const reason = page.locator(`#${await launch.getAttribute("aria-describedby")}`);
     await expect(reason).toContainText(NO_DATES);
-    await expect(reason.getByRole("link", { name: "Open Tournament details" })).toHaveAttribute("href", "/event");
+    await expect(reason.getByRole("link", { name: "Open Event details" })).toHaveAttribute("href", "/event");
     expect(await status(), "refusing changed the tournament").toBe("draft");
 
     // The dates set, the same button launches it — straight from draft.
@@ -92,7 +92,7 @@ test("a draft with players says Setting up and offers Launch, refused in place w
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(launch).toBeEnabled({ timeout: 30_000 });
     await launch.click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expect.poll(status, { timeout: 20_000, message: "Launch did not launch the draft" }).toBe("live");
     await expectLaunched(page);
     expect(errors).toEqual([]);

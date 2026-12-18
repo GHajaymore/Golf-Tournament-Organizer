@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { expectAtLeastPx } from "./at-least-px";
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8"));
 
@@ -411,7 +412,7 @@ test("the answer is big enough to hit with a thumb", async ({ page }) => {
   for (const name of [/I.m playing/, /Can't make it/]) {
     const box = await card.getByRole("button", { name }).boundingBox();
     expect(box, `no ${name} button`).not.toBeNull();
-    expect(box!.height, `${name} was ${box!.height}px`).toBeGreaterThanOrEqual(44);
+    expectAtLeastPx(box!.height, 44, `${name} was ${box!.height}px`);
   }
 });
 

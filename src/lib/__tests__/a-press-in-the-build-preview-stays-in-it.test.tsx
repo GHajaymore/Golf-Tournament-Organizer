@@ -37,12 +37,12 @@ beforeEach(() => {
 
 describe("a link drawn inside the build preview keeps both of its words", () => {
   it("the menu", () => {
-    const got = hrefs(renderToStaticMarkup(<NavSections sections={sections} pathname="/dashboard" preview />));
+    const got = hrefs(renderToStaticMarkup(<NavSections sections={sections} pathname="/dashboard" />));
     expect(got).toEqual(["/stages?stepper=1&build=1", "/leaderboard?round=r1&stepper=1&build=1"]);
   });
 
   it("the phone's tab bar", () => {
-    const got = hrefs(renderToStaticMarkup(<MobileTabBar sections={sections} name="zz Quillstone" role="admin" viewRole="admin" initials="ZQ" brand={null} preview />));
+    const got = hrefs(renderToStaticMarkup(<MobileTabBar sections={sections} name="zz Quillstone" role="admin" viewRole="admin" initials="ZQ" brand={null} />));
     const tabs = got.filter((h) => h.startsWith("/leaderboard"));
     expect(tabs, "the tab bar drew the Board tab").toHaveLength(1);
     expect(tabs[0]).toBe("/leaderboard?round=r1&stepper=1&build=1");
@@ -59,7 +59,7 @@ describe("a link drawn inside the build preview keeps both of its words", () => 
     search = "";
     for (const h of ["/a?b=1&c=%20d#e", "https://example.invalid/p?q=1#h", "//example.invalid/x"]) expect(hrefs(renderToStaticMarkup(<RoomLink href={h}>x</RoomLink>))).toEqual([h]);
     expect(hrefs(renderToStaticMarkup(<RoomLink href="/registration">Entries</RoomLink>))).toEqual(["/registration"]);
-    expect(hrefs(renderToStaticMarkup(<NavSections sections={sections} pathname="/dashboard" preview={false} />))).toEqual(["/stages", "/leaderboard?round=r1"]);
+    expect(hrefs(renderToStaticMarkup(<NavSections sections={sections} pathname="/dashboard" />))).toEqual(["/stages", "/leaderboard?round=r1"]);
   });
 
   it("an address outside the app is left alone", () => {

@@ -66,11 +66,15 @@ describe("a row that holds no position", () => {
     expect(placesByValue(rows, (r) => r.net, placed)).toEqual([null, null]);
   });
 
-  it("does not let an unplayed row join two real ones into one run", () => {
-    // The run must BREAK across the gap: the last row is level with the first
-    // on score, but a place is a position in a list and it is two below.
+  it("shares a place between two level sides whatever is printed between them, and gives the row between no place", () => {
+    // The two 68s have nobody ahead of them, so both are first; the row with
+    // no card holds no place and cannot separate them. This read [1, null, 2]
+    // until FD5: the Golf Pro's ruling (agent report
+    // "golf-pro-fd5-places-8dec", 8 Dec 2026, decision (b)) is that a place is
+    // one more than the number of placed rows that did better, so an unplaced
+    // row cannot split a tie.
     const rows = [side(68, 18), side(0, 0), side(68, 18)];
-    expect(placesByValue(rows, (r) => r.net, placed)).toEqual([1, null, 2]);
+    expect(placesByValue(rows, (r) => r.net, placed)).toEqual([1, null, 1]);
   });
 });
 

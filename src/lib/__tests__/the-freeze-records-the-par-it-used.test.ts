@@ -38,7 +38,8 @@ const PLAYER = { id: "p1", handicap: 12.5, handicapType: "18", teeId: null, gend
 vi.mock("server-only", () => ({}));
 vi.mock("../db", () => ({
   prisma: {
-    stage: { findFirst: async () => ({ holes: 18, teeId: "t1", courseId: "c1" }) },
+    // The freeze also writes the allowance it priced at (S7, `frozenAllowance`), so it reads the round's format.
+    stage: { findFirst: async () => ({ holes: 18, teeId: "t1", courseId: "c1", format: "Stroke Play", type: "Stroke Play Round", countBest: 0 }) },
     event: { findUnique: async () => ({ teePolicy: "own", defaultTeeId: "t1", courseId: "c1" }) },
     tee: { findMany: async () => (db.noTees ? [] : [TEE]) },
     group: { findMany: async () => [] },

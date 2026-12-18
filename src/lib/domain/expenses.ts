@@ -270,6 +270,20 @@ export function combinedBalances(expenseNets: Net[], gameNets: Net[]): Net[] {
  * refunded skins pot as if everyone won money — correct arithmetic, wrong
  * display — and in an expense ledger that is the bug that ends friendships.
  */
+/**
+ * WHAT HAS ALREADY CHANGED HANDS, AND ALL OF IT. A payment counts in full whatever else is still to be played: held back
+ * while any later game was open, Friday's $30 for dinner dropped out of Saturday's settle-up and the app called somebody
+ * square who owed $30 (12 Dec 2026). What is still open is SAID over the list instead (`stillToSettle`).
+ */
+export function paymentNets(payments: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>): Net[] {
+  const counted = new Map<string, number>();
+  for (const p of payments) {
+    counted.set(p.fromPlayerId, (counted.get(p.fromPlayerId) ?? 0) + p.cents);
+    counted.set(p.toPlayerId, (counted.get(p.toPlayerId) ?? 0) - p.cents);
+  }
+  return [...counted].map(([playerId, netCents]) => ({ playerId, netCents }));
+}
+
 export interface PlayerPosition {
   playerId: string;
   /** What the expenses alone say. */

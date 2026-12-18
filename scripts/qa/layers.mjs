@@ -58,6 +58,13 @@ export const SCREEN_SPECS = [
 export const WALK = ["e2e/everything.spec.ts"];
 
 /**
+ * THE STANDARD SET-UP PROOF (U0; QA test plan "under 10", 8 Dec 2026): walked on another day and in every country, not only
+ * in CI's UTC (plan §2: the proof is re-proven every nightly at the far zone and in all six places abroad). Each place
+ * runs it as a part of its own (`proof-*`), never beside the walk: the walk's parts have a 25-minute limit.
+ */
+export const PROOF_SPECS = ["e2e/standard-setup-under-ten.spec.ts"];
+
+/**
  * Where the seeded club is put, round by round, besides Scotland (the suite)
  * and the United States (every round). Three a round, so three rounds visit
  * all of them — or all six in ONE round, `countries: "all"`, which is what a
@@ -280,6 +287,34 @@ function everyLayer(abroad) {
       projects: [],
       minutes: 40,
     })),
+    // THE STANDARD SET-UP PROOF, a part of its own per place (not beside the walk): it runs at three sizes on one
+    // worker, about 10-15 minutes, and the walk's parts are limited to 25 minutes (PART_LIMITS), slowest 14.8.
+    {
+      key: "proof-elsewhere",
+      when: PR_AND_NIGHTLY,
+      name: "The standard set-up, somewhere else",
+      standsFor: "a secretary at a club on another calendar day from the server setting up a small event",
+      reallyIs: "the standard set-up proof with the browser and the seeded club in a zone that is on a different date from this machine right now",
+      cannotSee: "anything but a date or a time written on the wrong day",
+      cookies: "secure",
+      env: { E2E_EVERYTHING: "1", E2E_TZ: "@far-zone" },
+      specs: PROOF_SPECS,
+      projects: [],
+      minutes: 40,
+    },
+    ...abroad.map((place) => ({
+      key: `proof-${place.club}-${place.reader}`,
+      when: PR_AND_NIGHTLY,
+      name: `The standard set-up in ${place.club.toUpperCase()}, read in ${place.reader}`,
+      standsFor: "international organizers setting up a small event",
+      reallyIs: `the standard set-up proof with the seeded club in ${place.club.toUpperCase()}, the browser set to ${place.reader} and its clock to ${place.zone}`,
+      cannotSee: "a wrong figure; a country that is not in this round (a round of three visits three; the nightly visits all six)",
+      cookies: "secure",
+      env: { E2E_EVERYTHING: "1", E2E_CLUB: place.club, E2E_LOCALE: place.reader, E2E_TZ: place.zone },
+      specs: PROOF_SPECS,
+      projects: [],
+      minutes: 40,
+    })),
     {
       key: "tablet-android",
       // Nightly since 2026-10-23: Chromium at a tablet's widths, between the suite's phone and laptop sizes.
@@ -405,10 +440,10 @@ function everyLayer(abroad) {
       // Measured 2026-10-31 on the build machine: a COLD run (no incremental file) of 1,371 mutants is
       // 51 min at concurrency 4, the dry run of the whole unit suite 5 of them; a night with the
       // incremental file and a test or two changed, 10 to 17 min. A cold night is the first one, and
-      // any night after the cache has gone unused for a week. round.yml gives this part 130 minutes
+      // any night after the cache has gone unused for a week. round.yml gives this part 200 minutes
       // rather than every other part's 100, so a slower runner's cold night still finishes.
       command: "node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4",
-      minutes: 115,
+      minutes: 185,
     },
     {
       key: "firefox",
@@ -479,15 +514,38 @@ export const TEXT_PARTS = 3;
  *
  * A round is then about 47 parts for 40 machines. The eleven scenario parts
  * finish in a few minutes, so the last few parts wait about that long.
+ *
+ * RE-CUT 12 Dec 2026 (Ajay: "optimize it"): the longest part, not the number of machines, sets the end of a
+ * round. Measured on runs 48888709230 and 48761159556 (a PR round) and nightly 48798733972, in minutes:
+ *
+ *     iphone-phone 2of2 57 / 50, 1of2 46 / 48      suite-phone 50 / 54, 47 / 49
+ *     suite-small-phone 42 / 35, 34 / 34           suite-desktop 3of3 40 / 41, 1of3 37 / 34, 2of3 23 / 23
+ *     firefox-phone 52 / 45   firefox-desktop 43 / 42 / 28   firefox-small-phone 40 / 39 (nightly)
+ *
+ * Every part is a fixed 2 to 3 minutes of set-up (its own database, the build downloaded) and the rest
+ * test time, which is whole spec files dealt by measured seconds ("time-shard.mjs", from
+ * "spec-durations.json": the one-worker totals are phone 96.8, small phone 75.2, desktop 100.6 minutes, the
+ * console crawl taken out and weighing 0). Planned shares, in minutes of test time, by "node scripts/qa/time-shard.mjs --plan":
+ *
+ *     phone     /2 48.6   /3 32.4   /4 24.3        small phone  /2 38.2  /3 25.5  /4 19.1
+ *     desktop   /3 33.7   /4 25.2                  (no single spec file is over 9 minutes, so no file is split)
+ *
+ * so: phone sizes 4 (24 + set-up about 27), small phone 3 (26 + 2 = 28), desktop 4 (25 + 2 = 27). The
+ * desktop's shares used to be Playwright's "--shard", which balances the NUMBER of tests and gave 40 / 37 / 23
+ * minutes; they are now cut by time like the phones (round.mjs, "timeCut"), as CI's own laptop legs
+ * always were. No test is removed: every file is in exactly one share, and every share is a database of its own (no
+ * spec relies on another file having run before it in the same share: CI has dealt the same files this way
+ * for a month). A TARGETED round's shards stay as they are (one machine per size).
  */
 export const SHARDS = {
-  "suite:desktop": 3,
-  "suite:phone": 2,
-  "suite:small-phone": 2,
-  "firefox:desktop": 2,
-  "firefox:phone": 2,
-  "firefox:small-phone": 2,
-  "iphone:phone": 2,
+  "suite:desktop": 4,
+  "suite:phone": 4,
+  "suite:small-phone": 3,
+  // Four since 12 Dec 2026 (was three; three since 2026-12-10, when two shares ran 46 and 62 minutes and the second hit its 60-minute limit; nightly G113-1).
+  "firefox:desktop": 4,
+  "firefox:phone": 4,
+  "firefox:small-phone": 3,
+  "iphone:phone": 4,
   ipad: 2,
   chrome: 2,
   "tablet-android": 2,
@@ -524,6 +582,30 @@ export function findingsSaid(log) {
     .filter((l) => /^\[every-text-box\] {3}(?!skipped · |locked on every )\S/.test(l))
     .map((l) => l.replace(/^\[every-text-box\] {3}/, "").trim().slice(0, 400));
 }
+
+/**
+ * WHAT A PART TYPICALLY TAKES, in minutes, for ORDER ONLY: GitHub starts a matrix's parts in list order, so the
+ * longest go first and the short scenarios fill in at the end (12 Dec 2026: a long part started last is a round
+ * that ends that much later). From the measured part times above. Nothing reads these for a limit or a verdict.
+ */
+const TYPICAL_MINUTES = [
+  [/^(iphone-phone|firefox-desktop)/, 29],
+  [/^firefox-small-phone/, 28],
+  [/^(suite-phone|suite-small-phone|suite-desktop-\d|firefox-phone)/, 27],
+  [/^suite-desktop-crawl/, 25],
+  [/^(ipad|tablet-android|safari-2)/, 21],
+  [/^(chrome|edge)/, 17],
+  [/^(abroad-|us-club|elsewhere)/, 17],
+  [/^text-boxes/, 15],
+  [/^scenario-b/, 13],
+  [/^proof-/, 11],
+  [/^(scenario-[cd]|safari)/, 8],
+  [/^mutation/, 8],
+];
+/** @param {{ id: string }} part @returns {number} */
+export const typicalMinutes = (part) => TYPICAL_MINUTES.find(([re]) => re.test(part.id))?.[1] ?? 4;
+/** A round's parts, longest first (stable: equal parts keep the layers' order). */
+export const longestFirst = (parts) => parts.map((p, i) => [p, i]).sort((a, b) => typicalMinutes(b[0]) - typicalMinutes(a[0]) || a[1] - b[1]).map(([p]) => p);
 
 /** The `browsers` values that Playwright's container image can run. */
 export const IMAGE_ENGINES = ["chromium", "firefox", "webkit"];
@@ -595,7 +677,7 @@ export function partsFor(round, plan = {}) {
  * (Playwright's `--global-timeout`) read the same figure:
  *   globalMinutes: Playwright stops itself, interrupts the test in flight and names it in its summary;
  *   stepMinutes:   the workflow step's own limit, the backstop for a hang the global timeout cannot cut, and
- *                  at least ten minutes under the job's (100, mutation 130) so the evidence steps still run.
+ *                  at least ten minutes under the job's (100, mutation 200) so the evidence steps still run.
  * MEASURED: the slowest `run` step of each part over five complete rounds (runs 46473436578, 46495871115,
  * 46538990934, 46565136345, 46579412120; 1 Dec 2026), in minutes. The global limit is about 1.4x that, rounded
  * up to five. A part with no row here has not been in a recent round (the weekly's engines, the tablet and
@@ -610,14 +692,18 @@ export const PART_LIMITS = [
   { match: /^text-boxes/, slowest: 24.4, global: 35 },
   { match: /^safari/, slowest: 21.5, global: 30 },
   { match: /^(elsewhere|us-club|abroad-)/, slowest: 14.8, global: 25 },
+  // The standard set-up proof: one spec at three sizes on one worker. NOT measured: sized from the PR's probe
+  // (1.5 + 1.8 minutes of test time per size, about 10 across three) and spec-durations.json (300 s x 3 = 15),
+  // so slowest is the larger 15 and the limit 1.3x it, rounded up. The first round measures it.
+  { match: /^proof-/, slowest: 15, global: 20 },
 ];
 /** The unmeasured parts' Playwright limit, in minutes. */
 export const UNMEASURED_GLOBAL_MINUTES = 60;
 /** The workflow job's limit for a part (round.yml `part`), mutation's longer. */
-export const jobMinutes = (id) => (id === "mutation" ? 130 : 100);
+export const jobMinutes = (id) => (id === "mutation" ? 200 : 100);
 export function limitsFor(part) {
   const job = jobMinutes(part.id);
-  // Not Playwright: Stryker, whose own `minutes` (115) already stops it, and the registry question.
+  // Not Playwright: Stryker, whose own `minutes` (185) already stops it, and the registry question.
   if (part.id === "mutation") return { globalMinutes: 0, stepMinutes: job - 10 };
   if (part.layer === "dependencies") return { globalMinutes: 0, stepMinutes: 15 };
   // A tournament-scenario part already gives every phase its own --global-timeout (round.mjs, 24 minutes).
@@ -798,8 +884,14 @@ export const ARITHMETIC = [
   "src/lib/domain/handicap.ts",
   "src/lib/domain/handicap-policy.ts",
   "src/lib/domain/round-handicap.ts",
+  "src/lib/domain/stored-index.ts", // which index a stored figure is: a nine-hole one is doubled, an 18-hole one is not
+  // recommendedAllowance and the Best Ball side figures: the allowance a round plays at (it is in ARITHMETIC_CORE
+  // of mutation-ratchet.mjs as "a round's allowance and figure"; it sat at "function" until 10 Dec 2026).
+  "src/lib/round-allowance.ts",
   "src/lib/domain/stroke.ts",
   "src/lib/domain/card-points.ts",
+  "src/lib/domain/pick-up-mark.ts", // was this hole picked up: decides a skin and a hole of the club handicap record (A063)
+  "src/lib/domain/phone-card.ts", // a hole's figure and its mark in one value, as every card screen holds and sends it
   "src/lib/services/handicaps.ts",
   "src/lib/services/round-handicap.ts",
   "src/lib/domain/money.ts",
@@ -813,12 +905,16 @@ export const ARITHMETIC = [
   "src/lib/domain/expenses.ts",
   "src/lib/services/skins-pot.ts",
   "src/lib/services/expenses.ts",
+  "src/lib/services/money-book.ts", // the pots, games, cards and contests every money figure is worked from
   "src/lib/domain/contests.ts",
   "src/lib/services/points-standings.ts",
   // A side's playing handicap (Appendix C, of the partners who play) and a match's holes worked from
   // its stroke cards: handicap arithmetic that sat at "function in one area" until J22 (#1000, 2026-11-04).
   "src/lib/services/teams.ts",
   "src/lib/services/match-from-cards.ts",
+  // Which side is in a round and when it began: `scoreWrite` (every score save) and the side's start that pins a
+  // Best Ball side's allowance; it sat at "function" until the PE review of #1739 (11 Dec 2026).
+  "src/lib/services/side-in-round.ts",
   // Every other file that works strokes received, a course or playing handicap, an allowance, a stroke-index
   // allocation or a net score (found by reading who calls holeStrokesReceived, allocatedStrokes, strokesOnHole,
   // matchStrokesGiven, wholeStrokes and holeNumber; #1511 was told ONE round for the first two):
@@ -830,6 +926,11 @@ export const ARITHMETIC = [
   "src/lib/domain/stroke-countback.ts", // the countback on net and gross holes
   "src/lib/domain/figure-working.ts", // strokesOnHole and the sentence that shows how a net figure was worked
   "src/lib/domain/handicap-record.ts", // a club handicap worked from returned cards
+  "src/lib/services/handicap-card.ts", // the par and stroke index of the tees played: what a hole is capped on for a club handicap
+  "src/lib/services/handicap-record.ts", // which tees, course handicap and pick-ups each card is worked from
+  "src/lib/domain/handicap-feed.ts", // which cards feed a handicap, and what a blank counts
+  "src/lib/domain/tee-index.ts", // whose stroke index deals the strokes (live since #1765)
+  "src/lib/domain/tee-par.ts", // the par a Course Handicap is worked from
   "src/lib/domain/hole-on-card.ts", // the one answer to a hole's par and index, and its strokes when the index is missing (P44-B1)
   "src/lib/services/match-card.ts", // per-hole strokes on a match card, from the stroke index
   "src/lib/services/tournament.ts", // the board's net, Stableford and countback, from holeStrokesReceived
@@ -840,6 +941,25 @@ export const ARITHMETIC = [
   "src/lib/domain/team-match-standings.ts",
   "src/lib/services/league.ts",
   "src/lib/services/series.ts",
+  // Which league pair wins because another is not there, what that pays, and who a late pair plays.
+  "src/lib/domain/absent-pair.ts",
+  "src/lib/domain/league-draw.ts",
+  "src/lib/services/league-unopposed.ts",
+  "src/lib/services/league-seat.ts",
+  // Which of a week's meetings has a score, whose Handicap Index parts a tie, and which holes a skins pot is owed (14 Dec 2026).
+  "src/lib/services/league-week.ts",
+  "src/lib/domain/lower-index.ts",
+  "src/lib/services/skins-holes.ts",
+  // Who is first, what a side's rounds add up to, which tees a course is played from, and which cup matches count (14 Dec 2026).
+  "src/lib/domain/first-place.ts",
+  "src/lib/domain/title-match.ts",
+  "src/lib/services/prize-field.ts",
+  "src/lib/services/honours.ts",
+  "src/lib/services/side-finish.ts",
+  "src/lib/services/pair-totals.ts",
+  "src/lib/domain/pair-totals.ts",
+  "src/lib/services/cup-lineup.ts",
+  "src/lib/domain/standard-tees.ts",
 ];
 
 /**
@@ -1006,21 +1126,32 @@ export const TIER_RULES = [
   // The load test and the production canary: they ask the app questions and ship nothing.
   ["tests", ["scripts/load/", "scripts/prod-smoke.mjs"]],
   // Words.
-  ["words", ["docs/", "CLAUDE.md", "README.md", "src/lib/guide-steps.ts", "src/lib/guide-search.ts", "src/lib/player-help.ts", "public/guide/", "scripts/build-guide-pdf.mjs"]],
+  ["words", ["docs/", "CLAUDE.md", "README.md", "src/lib/guide-steps.ts", "src/lib/guide-search.ts", "src/lib/guide/", "src/lib/player-help.ts", "public/guide/", "scripts/build-guide-pdf.mjs"]],
   // The front door and its three sister pages.
   ["landing", ["src/app/page.tsx", "src/lib/landing/", "src/lib/landing-palette.ts", "src/components/landing/", "src/components/LandingAuth.tsx", "src/components/LandingEffects.tsx", "src/components/LandingHomeEffects.tsx", "public/landing/", "src/app/landing.css/", "src/app/faq/", "src/app/privacy/", "src/app/terms/", "scripts/place-landing-shots.mjs", "src/lib/domain/landing-event.ts"]],
   // Core: what every screen stands on.
   ["core", ["prisma/", "package.json", "package-lock.json", "next.config.mjs", "vercel.json", "tsconfig.json", "public/sw.js", "src/middleware.ts", "scripts/build-checked.mjs", "scripts/react-hydration-replay-backport.cjs", "scripts/deploy-migrations.mjs", "scripts/pad-migration-names.mjs"]],
   ["core", ["src/app/layout.tsx", "src/app/globals.css", "src/app/design-system.css", "src/app/fonts.ts", "src/app/(app)/layout.tsx", "src/app/(player)/layout.tsx", "src/lib/themes.ts", "src/lib/nav.ts", "src/lib/player-nav.ts", "src/lib/db.ts"]],
   // Core: who may do what.
-  ["core", ["src/lib/auth.ts", "src/lib/play-auth.ts", "src/lib/roles.ts", "src/lib/access-roles.ts", "src/lib/secure-cookies.ts", "src/lib/rate-limit.ts", "src/lib/domain/session-token.ts", "src/lib/domain/password.ts", "src/lib/domain/access-lockout.ts", "src/lib/domain/rate-limit.ts", "src/lib/services/access.ts", "src/lib/services/org-access.ts", "src/lib/services/player-access.ts", "src/lib/services/match-access.ts", "src/lib/services/game-access.ts", "src/lib/services/action-shared.ts", "src/app/actions/auth.ts"]],
+  ["core", ["src/lib/auth.ts", "src/lib/play-auth.ts", "src/lib/roles.ts", "src/lib/access-roles.ts", "src/lib/secure-cookies.ts", "src/lib/rate-limit.ts", "src/lib/domain/session-token.ts", "src/lib/domain/password.ts", "src/lib/domain/access-lockout.ts", "src/lib/domain/rate-limit.ts", "src/lib/services/access.ts", "src/lib/services/event-club.ts", "src/lib/services/org-access.ts", "src/lib/services/player-access.ts", "src/lib/services/match-access.ts", "src/lib/services/game-access.ts", "src/lib/services/action-shared.ts", "src/app/actions/auth.ts"]],
   // Who the owners are: the sign-in gate reads it (`parseOwnerEmails`), so it is who may sign in at all.
   ["core", ["src/lib/owner.ts", "src/lib/sign-in-gate.ts"]],
   // Core: the arithmetic of golf and of money, and who plays whom.
-  ["core", ["src/lib/domain/stroke.ts", "src/lib/domain/stroke-agg.ts", "src/lib/domain/stroke-countback.ts", "src/lib/domain/match.ts", "src/lib/domain/match-tiebreak.ts", "src/lib/domain/handicap.ts", "src/lib/domain/handicap-policy.ts", "src/lib/domain/round-handicap.ts", "src/lib/domain/card-points.ts", "src/lib/domain/card-totals.ts", "src/lib/domain/ranked-score.ts", "src/lib/domain/standings.ts", "src/lib/domain/level-places.ts", "src/lib/domain/shared-position.ts", "src/lib/domain/cut.ts", "src/lib/domain/bracket.ts", "src/lib/domain/bracket-flights.ts", "src/lib/domain/draw.ts", "src/lib/domain/league-draw.ts", "src/lib/domain/grouping.ts", "src/lib/domain/team.ts", "src/lib/domain/team-match-standings.ts", "src/lib/domain/cup.ts", "src/lib/domain/pair-totals.ts"]],
-  ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/stroke-cut.ts", "src/lib/domain/league-meeting.ts", "src/lib/domain/series.ts", "src/lib/services/league.ts", "src/lib/services/series.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
+  ["core", ["src/lib/domain/stroke.ts", "src/lib/domain/stroke-agg.ts", "src/lib/domain/stroke-countback.ts", "src/lib/domain/match.ts", "src/lib/domain/match-tiebreak.ts", "src/lib/domain/handicap.ts", "src/lib/domain/handicap-policy.ts", "src/lib/domain/round-handicap.ts", "src/lib/round-allowance.ts", "src/lib/domain/card-points.ts", "src/lib/domain/pick-up-mark.ts", "src/lib/domain/phone-card.ts", "src/lib/domain/card-totals.ts", "src/lib/domain/ranked-score.ts", "src/lib/domain/standings.ts", "src/lib/domain/level-places.ts", "src/lib/domain/shared-position.ts", "src/lib/domain/cut.ts", "src/lib/domain/bracket.ts", "src/lib/domain/bracket-flights.ts", "src/lib/domain/draw.ts", "src/lib/domain/league-draw.ts", "src/lib/domain/grouping.ts", "src/lib/domain/team.ts", "src/lib/domain/team-match-standings.ts", "src/lib/domain/cup.ts", "src/lib/domain/pair-totals.ts", "src/lib/domain/overall-rounds.ts", "src/lib/domain/stored-index.ts"]],
+  ["core", ["src/lib/domain/money.ts", "src/lib/domain/money-layout.ts", "src/lib/domain/money-mode.ts", "src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts", "src/lib/domain/nassau.ts", "src/lib/domain/derived-games.ts", "src/lib/domain/carry.ts", "src/lib/domain/expenses.ts", "src/lib/domain/score-payload.ts", "src/lib/services/scorecard-write.ts", "src/lib/services/handicaps.ts", "src/lib/services/round-handicap.ts", "src/lib/services/tournament.ts", "src/lib/services/skins-pot.ts", "src/lib/services/expenses.ts", "src/lib/services/money-book.ts", "src/lib/domain/contests.ts", "src/lib/services/points-standings.ts", "src/lib/services/teams.ts", "src/lib/services/match-from-cards.ts", "src/lib/services/side-in-round.ts", "src/lib/services/stroke-cut.ts", "src/lib/services/regroup.ts", "src/lib/domain/league-meeting.ts", "src/lib/domain/series.ts", "src/lib/services/league.ts", "src/lib/services/series.ts", "src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts", "src/lib/domain/figure-working.ts", "src/lib/domain/handicap-record.ts", "src/lib/services/match-card.ts", "src/lib/services/cup.ts", "src/lib/services/bracket-results.ts", "src/lib/services/finish-order.ts", "src/lib/services/intake-lock.ts", "src/lib/services/limits.ts", "src/lib/services/event-limit.ts", "src/lib/domain/runs-over-weeks.ts", "src/lib/services/entitlements.ts", "src/lib/plans.ts"]],
   // The one answer to what a card holds for a hole (P44-B1): every points, net and pick-up reader asks it.
   ["core", ["src/lib/domain/hole-on-card.ts"]],
+  // The club handicap record: which cards feed it, the tees' own card a hole is capped on, whose par and whose stroke index.
+  ["core", ["src/lib/services/handicap-card.ts", "src/lib/services/handicap-record.ts", "src/lib/domain/handicap-feed.ts", "src/lib/domain/tee-index.ts", "src/lib/domain/tee-par.ts"]],
+  // A league pair that is not there: what it costs, who wins for want of opponents, who a late pair plays (`league-draw.ts` is above).
+  ["core", ["src/lib/domain/absent-pair.ts", "src/lib/services/league-unopposed.ts", "src/lib/services/league-seat.ts", "src/lib/services/league-week.ts"]],
+  // Whose Handicap Index parts a tie, and which holes a skins pot is owed.
+  ["core", ["src/lib/domain/lower-index.ts", "src/lib/services/skins-holes.ts"]],
+  // Who is first, what a side's rounds add up to, the tees a course is played from and which cup matches count (14 Dec 2026).
+  ["core", ["src/lib/domain/first-place.ts", "src/lib/domain/title-match.ts", "src/lib/services/prize-field.ts", "src/lib/services/honours.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
+  // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
+  // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];

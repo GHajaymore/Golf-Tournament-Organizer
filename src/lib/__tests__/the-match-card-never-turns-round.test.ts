@@ -41,7 +41,7 @@ describe("the match card never turns round", () => {
   });
 
   it("never turns a match's holes round, on any screen that keeps one", () => {
-    const keepers = ["src/components/MatchKeeper.tsx", "src/components/MatchStrokeKeeper.tsx", "src/components/HoleResultCard.tsx", "src/components/PlayClient.tsx", "src/lib/services/match-card.ts"];
+    const keepers = ["src/components/MatchKeeper.tsx", "src/components/MatchStrokeKeeper.tsx", "src/components/HoleResultCard.tsx", "src/components/PlayMatchStep.tsx", "src/lib/services/match-card.ts"];
     for (const file of keepers) expect(readSource(file), file).not.toMatch(FLIP);
     expect(readSource("src/lib/services/match-card.ts")).not.toMatch(/\bflipped\b|\biAmA\b/);
     // The answer a result was saved from was "me" or "them" from the holder's side.

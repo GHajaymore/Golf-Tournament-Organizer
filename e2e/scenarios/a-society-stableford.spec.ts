@@ -5,6 +5,7 @@ import { PLANS } from "../../src/lib/plans";
 import { seed, setPlanFor, names, indexes, memberSession, eventFacts, rng, card, MARK, COURSE, COURSE_CITY, becomesEnabled } from "./kit.mjs";
 import { expectLaunched, pressComplete } from "../end-early";
 import { verifyByCode } from "../verify-by-code";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament A: a community golf society on Birdie ($49),
@@ -299,8 +300,8 @@ test("five A", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch, and the board public", async () => {
       await open(page, "/dashboard");
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
       await open(page, "/event");
       await page.locator("label", { hasText: "Anyone with the link" }).first().click();
@@ -443,6 +444,7 @@ test("five A", async ({ page, context, baseURL }, testInfo) => {
         note(`${label}: offered ${options.slice(1, 4).map((o) => o.t.trim()).join(" | ")} -> ${choice?.t.trim()}`);
         if (!choice) continue;
         taken.add(choice.v);
+        await live(pick);
         await pick.selectOption(choice.v);
         await page.waitForTimeout(1500);
       }

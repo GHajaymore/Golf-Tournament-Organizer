@@ -4,7 +4,9 @@ import { prisma } from "@/lib/db";
 import { derivedKey } from "@/lib/auth";
 import { generateAccessCode } from "@/lib/codes";
 import { Prisma } from "@prisma/client";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { NONCE_WINDOW_MINUTES, waitingCapFor, type CleanedGuest } from "@/lib/domain/guest-entry";
+import { nameKey } from "@/lib/domain/tournament-name";
 import { entryLinkIsOpen } from "@/lib/services/registration";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
@@ -21,9 +23,12 @@ const NONCE_KEY = "guest-entry-nonce";
 /**
  * The Ask-to-play nonce, kept as a keyed hash bound to the EVENT and to this browser's device (C3.5): the same nonce
  * from another device, or for another event, hashes to a different value and finds nothing.
+ *
+ * And bound to the NAME on the form (`nameKey`: case and spacing ignored), so a retry is matched to the same guest:
+ * another name is an entry of its own. The name never matches anything by itself.
  */
-export function nonceHashOf(nonce: string, eventId: string, deviceHash: string): string {
-  return createHmac("sha256", derivedKey(NONCE_KEY)).update(`${eventId}|${deviceHash}|${nonce}`).digest("hex");
+export function nonceHashOf(nonce: string, eventId: string, deviceHash: string, name: string): string {
+  return createHmac("sha256", derivedKey(NONCE_KEY)).update(`${eventId}|${deviceHash}|${nonce}|${nameKey(name)}`).digest("hex");
 }
 
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
@@ -76,7 +81,7 @@ export async function guestEntryRefusal(event: { id: string; guestEntryOpen: boo
   return null;
 }
 
-/** A waiting guest entry that this nonce (from this device, inside its window) already made, or null (C3.5). */
+/** A waiting guest entry that this nonce (this device, this guest's name, inside its window) already made, or null (C3.5). */
 export async function entryForNonce(eventId: string, nonceHash: string, now = new Date()) {
   const since = new Date(now.getTime() - NONCE_WINDOW_MINUTES * 60_000);
   return prisma.playerPass.findFirst({
@@ -108,9 +113,7 @@ export async function createWaitingGuest(
       data: {
         eventId: event.id,
         name: guest.name,
-        handicap: guest.declared ?? 0,
-        handicapSource: guest.declared === null ? "none" : "manual",
-        handicapType: "18",
+        ...storedIndex(guest.declared, "18", "manual"),
         seed: (maxSeed._max.seed ?? 0) + 1,
         status: "pending",
         standing: "guest",

@@ -33,9 +33,40 @@ export function flightCountFor(
   config: FlightConfig = { mode: "auto" },
   rule?: FormationRule,
 ): number {
-  if (playerCount <= 0) return 0;
+  return flightPlanFor(playerCount, config, rule).drawn;
+}
 
-  let requested: number;
+export interface FlightPlan {
+  /** Flights actually drawn. */
+  drawn: number;
+  /** Flights the setting called for, before the "nobody plays alone" limit. */
+  asked: number;
+  /** Players in each flight drawn. */
+  sizes: number[];
+  /** Said where the press was when the setting was not honoured; null when nothing needs saying. */
+  reason: string | null;
+}
+
+const flightsWord = (n: number): string => `${n} flight${n === 1 ? "" : "s"}`;
+
+/**
+ * THE FLIGHTS A FIELD IS DRAWN INTO, AND WHY (Golf Pro ruling 4, 8 Dec 2026). The flight setting is a
+ * request and the draw is the result: three players asking for two flights get ONE flight of three,
+ * never 2 + 1 (a player with nobody to play) and never a refusal, and the reason is carried beside the
+ * count. `flightCountFor` is this function's `drawn`.
+ *
+ * `reason` is null when the count asked is the count drawn, and when nothing was asked (auto). One
+ * player is the exception: said whatever was asked, because a field of one is worth a word.
+ */
+export function flightPlanFor(
+  playerCount: number,
+  config: FlightConfig = { mode: "auto" },
+  rule?: FormationRule,
+): FlightPlan {
+  if (playerCount <= 0) return { drawn: 0, asked: 0, sizes: [], reason: null };
+
+  let asked: number;
+  let askedWords: string | null = null;
   if (rule === "divisions" && config.mode === "auto") {
     /**
      * DIVISIONS ARE PRIZE BANDS, NOT PLAYING GROUPS. "About four a flight" is
@@ -43,21 +74,41 @@ export function flightCountFor(
      * divided by handicap splits the field for prizes, and a club runs one,
      * two or three of those — never ten divisions of four.
      */
-    requested = divisionCountFor(playerCount);
+    asked = divisionCountFor(playerCount);
   } else if (config.mode === "count" && config.value) {
-    requested = Math.max(1, Math.min(playerCount, Math.round(config.value)));
+    asked = Math.max(1, Math.round(config.value));
+    askedWords = `You asked for ${flightsWord(asked)}.`;
   } else if (config.mode === "perFlight" && config.value) {
     const per = Math.max(2, Math.round(config.value));
-    requested = Math.max(1, Math.ceil(playerCount / per));
+    asked = Math.max(1, Math.ceil(playerCount / per));
+    askedWords = `You asked for ${per} players a flight.`;
   } else {
-    requested = Math.max(2, Math.round(playerCount / 4));
+    asked = Math.max(2, Math.round(playerCount / 4));
   }
 
   // At most one flight per pair of players. A lone entrant still gets a single
   // flight — there is nowhere else to put them — but nobody else is ever left
   // in one on their own.
   const playable = Math.max(1, Math.floor(playerCount / 2));
-  return Math.max(1, Math.min(requested, playable));
+  const drawn = Math.max(1, Math.min(asked, playable));
+  const sizes = flightSizes(playerCount, drawn);
+
+  let reason: string | null = null;
+  if (askedWords !== null && (drawn !== asked || playerCount === 1)) {
+    const result = sizes.every((x) => x === sizes[0])
+      ? `${flightsWord(drawn)} of ${sizes[0]}`
+      : `${flightsWord(drawn)}: ${sizes.join(" and ")}`;
+    if (playerCount === 1) {
+      reason = `${askedWords} With 1 player there is one flight of 1.`;
+    } else if (asked <= playerCount) {
+      // Flights of one would have been drawn: 2a - n of them.
+      const alone = 2 * asked - playerCount;
+      reason = `${askedWords} With ${playerCount} players ${alone === 1 ? "one" : alone} would be left alone, so this is ${result}.`;
+    } else {
+      reason = `${askedWords} With ${playerCount} players a flight needs at least two, so this is ${result}.`;
+    }
+  }
+  return { drawn, asked, sizes, reason };
 }
 
 /**

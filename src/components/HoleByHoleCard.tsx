@@ -1,17 +1,18 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
-import { useAdvanceSettle } from "./useAdvanceSettle";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ADVANCE_MS, useAdvanceSettle } from "./useAdvanceSettle";
 import { TapNotTaken } from "./TapNotTaken";
+import { StrokePad } from "./StrokePad";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { useSeenOnce } from "./useSeenOnce";
 import { usePageIsLive } from "./usePageIsLive";
-import { toParText } from "@/lib/domain";
-import { distinctLabels } from "@/lib/format";
-import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { distinctLabels, firstName } from "@/lib/format";
+import { MAX_STROKES_PER_HOLE, scoreMark, scoreWord } from "@/lib/domain/score-payload";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { parseHoleTranscript } from "@/lib/domain/score-entry-input";
+import { firstToScore, holeComplete, nextPlace, type CardCursor } from "@/lib/domain/card-cursor";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
 import { pinLong, pinShort, type PinSheet } from "@/lib/domain/pin-sheet";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -35,21 +36,22 @@ import { HoleSyncMark, HoleSyncWords, holeSyncSaid } from "./HoleSync";
  * play and score by flight for fairness — so grouping here by flight would put
  * players on the screen who are not standing next to the scorer.)
  *
- * The control adapts to how many are on the card, because the right control is
- * not the same at one player as at four:
+ * ONE PAD, WHOEVER IS ON THE CARD (C2b, 11 Dec 2026): `StrokePad`, one press a
+ * score. A group's players are tiles UNDER it (12 Dec 2026: above it four names
+ * pushed the last key below the tab bar of a phone) and the pad belongs to the LIT
+ * one, named on the line above the pad; a press scores them and lights the next with nothing on the hole, and the
+ * press that finishes the hole moves everybody on (`card-cursor.ts`). The
+ * steppers it replaced took two presses for a bogey, and a double tap on one
+ * wrote a bogey for a par.
  *
- *   one   — the full par-relative pad, named the way golfers name the scores.
- *           A player posting their own round has the whole screen for it.
- *   many  — a row each with a stepper. Four pads do not fit a phone, and the
- *           scorer already knows the number; they need to enter it, not choose
- *           it from a menu.
+ * NO KEY MOVES UNDER A PRESS. Whatever above the pad changes as scores go in
+ * holds its room: the lit name. Everything else is said BELOW the pad, where it
+ * can arrive at any time and move nothing a thumb is on: where the score is (and
+ * a refusal), a typed 1, 2 or 3, a partner's signature, and the players' tiles.
  *
  * State lives in the parent, so this view and the full grid are two windows
  * onto one card and neither can drift from the other.
  */
-
-/** Quick picks relative to par. Outside this, type it. */
-const RELATIVE = [-2, -1, 0, 1, 2, 3];
 
 export interface CardPlayer {
   id: string;
@@ -93,17 +95,8 @@ export interface CardPlayer {
  * is exactly the size of drift nobody notices and nobody can explain later.
  *
  * `scoreMark` returns the class suffix and `design-system.css` owns the
- * drawing. Both boxes below carry `sc-score` for that reason; their own
- * inline sizes stay, because those are about this screen's layout rather than
- * about what the score means.
+ * drawing. The tiles' boxes carry `sc-score` for that reason, as the pad's does.
  */
-
-/** What a golfer calls it, which is what belongs on the button. */
-function nameFor(rel: number, par: number | undefined): string {
-  const word = scoreWord(par ? par + rel : null, par);
-  // The pad's button keeps its short word; the rule says "Double bogey".
-  return word === "Double bogey" ? "Double" : word;
-}
 
 /**
  * There was a second, private copy of `firstName` here, and with it the same
@@ -115,6 +108,18 @@ function nameFor(rel: number, par: number | undefined): string {
  * wrong card. `distinctLabels` widens only the names that clash, so a
  * fourball of four different first names looks exactly as it did.
  */
+
+/**
+ * Where the card is. ONE STATE, so the hole, whose score the pad takes and
+ * whether the hole was finished when it was opened can never be read at
+ * different moments. `from` is the press that brought the card here by itself.
+ */
+interface Place {
+  hole: number;
+  lit: string | null;
+  wasComplete: boolean;
+  from?: { hole: number; lit: string | null };
+}
 
 export function HoleByHoleCard({
   players,
@@ -132,7 +137,6 @@ export function HoleByHoleCard({
   pickedUp,
   onPickUp,
   voice = false,
-  dense = false,
   sync,
   refusal = "",
 }: {
@@ -146,16 +150,6 @@ export function HoleByHoleCard({
   /** The server's own words for a refusal, said at the hole beside "Not sent". */
   refusal?: string;
   /**
-   * HOLE 1 FOR THE WHOLE FOURSOME ON ONE PHONE SCREEN — a casual round's card
-   * (2026-10-06). Measured at 393x727 the fourth player's row ended at 808px,
-   * and a four-ball's at 985 under four "Picked up" buttons. So: a shorter
-   * hole header with the mic beside the number, the mic's notes under the
-   * rows, and the pick-ups behind one control — opened by itself whenever
-   * anybody has picked up on the hole. Scoring is every hole; picking up is
-   * occasional.
-   */
-  dense?: boolean;
-  /**
    * Offer the mic even when nobody on the card is known to be holding the
    * phone — a casual round's card (2026-10-06), whose voice entry stays on
    * the main screen whoever set the round up. Names and card order ("four
@@ -166,9 +160,11 @@ export function HoleByHoleCard({
    * Which holes each card picked up on, and the control to say so. Two
    * callers, both where the Rules allow it: MATCH PLAY (2026-10-06), where a
    * pick-up is out of the hole and concedes it once the whole side is out;
-   * and a STANDARD STABLEFORD card (2026-10-08, Rule 21.1b), where it scores
-   * zero points and is recorded as net double bogey. Absent on a medal card,
-   * which must be holed out, so no other card grows a button.
+   * and a STABLEFORD card (2026-10-08, Rule 21.1b), where it scores the
+   * table's worst and net double bogey is recorded beside it. What was SAID of
+   * the hole (`cardPickUps`), so a score pressed at that figure is a score.
+   * Absent on a medal card, which must be holed out, so no other card grows a
+   * button.
    */
   pickedUp?: Record<string, boolean[]>;
   onPickUp?: (playerId: string, hole: number, on: boolean) => void;
@@ -200,8 +196,8 @@ export function HoleByHoleCard({
    * read. Defaults TRUE so the organizer's own entry screen, which the setting
    * does not govern, behaves exactly as it did.
    *
-   * It hides the mic and nothing else: the pad and the steppers always render.
-   * They are how a misheard "four" for "five" gets fixed, which the mic's own
+   * It hides the mic and nothing else: the pad always renders. It is how a
+   * misheard "four" for "five" gets fixed, which the mic's own
    * read-back line exists to prompt — removing them with the mic on would leave
    * a player who was misheard no way to correct it.
    */
@@ -223,6 +219,20 @@ export function HoleByHoleCard({
    * moves nothing when it leaves.
    */
   const micHint = useSeenOnce("mic-hint");
+
+  const strokesOf = (id: string) => cards[id] ?? new Array(holes).fill(null);
+  /** The card as `card-cursor` reads it. A pick-up finishes a hole as a score does. */
+  const cursor: CardCursor = {
+    players: players.map((p) => p.id),
+    signed: (id) => players.some((p) => p.id === id && p.signed === true),
+    done: (id, i) => strokesOf(id)[i] != null || pickedUp?.[id]?.[i] === true,
+    holes,
+  };
+  // For the timer and the microphone, which answer after this render: the card as it is THEN.
+  const now = useRef(cursor);
+  now.current = cursor;
+  const openOn = (i: number, lit = firstToScore(now.current, i)): Place => ({ hole: i, lit, wasComplete: holeComplete(now.current, i) });
+
   // Open where the card has got to.
   //
   // With the phone's holder known, that is THEIR next hole in playing order —
@@ -236,24 +246,36 @@ export function HoleByHoleCard({
   // someone is missing" — scoring is allowed to be partial, so one player who
   // has not reported would pin the screen to hole 1 for the whole round while
   // everyone else played on.
-  const [hole, setHole] = useState(() => {
+  const [place, setPlace] = useState<Place>(() => {
+    const last = Math.max(0, holes - 1);
     if (meId) {
-      const mine = Array.from({ length: holes }, (_, i) => (cards[meId] ?? [])[i] ?? null);
+      // 0 for a hole finished by picking up: only "is anything there" is asked of it.
+      const mine = Array.from({ length: holes }, (_, i) => (cards[meId] ?? [])[i] ?? (cursor.done(meId, i) ? 0 : null));
       const next = nextHoleToPlay(mine, startHole);
-      return next === null ? Math.max(0, holes - 1) : next - 1;
+      return openOn(next === null ? last : next - 1);
     }
-    for (let i = 0; i < holes; i += 1) {
-      if (players.every((p) => (cards[p.id] ?? [])[i] == null)) return i;
-    }
-    return Math.max(0, holes - 1);
+    const fresh = Array.from({ length: holes }, (_, i) => i).find((i) => !players.some((p) => cursor.done(p.id, i)));
+    return openOn(fresh ?? last);
   });
+  const { hole } = place;
+  /**
+   * WHOSE SCORE THE PAD TAKES. Kept, never worked out from who is missing: a
+   * partner's card arriving from their own phone must not change whose key is
+   * under the scorer's thumb. It moves on its own only when the lit card can no
+   * longer be scored here (signed, or another group was opened).
+   */
+  const lit = players.find((p) => p.id === place.lit && !p.signed) ?? players.find((p) => p.id === firstToScore(cursor, hole));
+  const litId = lit?.id ?? null;
 
   /** One label per player, in the same order, guaranteed to differ. */
   const shortened = distinctLabels(players.map((p) => p.name));
   const labels = players.map((p, i) => p.label?.trim() || shortened[i]);
 
   const par = pars[hole];
+  /** The hole on the card, by the course's number. */
+  const holeNo = holeNumber(hole, firstHole);
   const solo = players.length === 1;
+  const labelOf = (id: string | null) => labels[players.findIndex((p) => p.id === id)] ?? "";
 
   /**
    * ONE PENDING ADVANCE, CANCELLED BY ANYTHING THAT MOVES THE CARD (2026-10-09).
@@ -263,7 +285,7 @@ export function HoleByHoleCard({
    * the strip, Next — inside that window was yanked back by the stale timer,
    * and their next score landed on the hole behind: walked on a member's card,
    * the 12th's 3 written over the 11th. So there is one timer, any navigation
-   * clears it, and when it fires it advances only from the hole it was set on.
+   * clears it, and when it fires it advances only from the place it was set on.
    */
   const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelAdvance = () => {
@@ -271,60 +293,98 @@ export function HoleByHoleCard({
     advance.current = null;
   };
   useEffect(() => cancelAdvance, []);
-  // B117: a pad tap in the first 400ms of the new hole is the second half of a double-tap.
+  // B117: a pad tap in the first 400ms of the new hole, or of the next player, is the second half of a double-tap.
   const settle = useAdvanceSettle();
   const go = (next: number) => {
     cancelAdvance();
     settle.clear(); // a deliberate move ends the window
-    setHole(Math.max(0, Math.min(holes - 1, next)));
+    setPlace(openOn(Math.max(0, Math.min(holes - 1, next))));
   };
-  const advanceFrom = (from: number) => {
+  /** Tapping a name: how one score on the hole is put right, and how a typed one is finished. */
+  const light = (id: string) => {
     cancelAdvance();
-    if (from >= holes - 1) return;
+    settle.clear();
+    setPlace(openOn(hole, id));
+  };
+  const advanceFrom = (from: Place) => {
+    cancelAdvance();
     settle.stamp();
     advance.current = setTimeout(() => {
       advance.current = null;
+      if (from.lit === null) return;
+      const to = nextPlace({ ...now.current, hole: from.hole, player: from.lit, wasComplete: from.wasComplete });
+      if (to.hole === from.hole && to.player === from.lit) return;
       settle.markAdvanced();
-      setHole((h) => (h === from ? from + 1 : h));
-    }, 160);
+      setPlace((p) => (p === from ? { ...openOn(to.hole, to.player), from } : p));
+    }, ADVANCE_MS);
   };
+  // The lit card was signed, or is not on the card any more: the pad is somebody else's now, and a tap on its way
+  // was not meant for them. Before the browser can deliver one.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- asked on every draw; it ends at once when the two agree, which its own write makes them
+  useLayoutEffect(() => {
+    if (place.lit === litId) return;
+    cancelAdvance();
+    settle.stamp();
+    settle.markAdvanced();
+    setPlace(openOn(hole, litId));
+  });
 
-  const strokesOf = (id: string) => cards[id] ?? new Array(holes).fill(null);
+  /**
+   * A REFUSAL COMES INTO VIEW BY ITSELF. It is said under the pad (a line above it would move the keys under the thumb),
+   * and on a 568px phone that is below the screen: the scorer saw "Not saved" and could not see why. Scrolled to as it
+   * arrives, or when the hole it is about is opened, the least that shows it. No key moves on the page.
+   */
+  const sayHere = useRef<HTMLDivElement | null>(null);
+  const refusedHere = sync?.[hole] === "refused";
+  useEffect(() => {
+    if (refusedHere) sayHere.current?.scrollIntoView?.({ block: "nearest" });
+  }, [refusedHere, hole]);
 
-  /** Running to-par over the holes that player has actually completed. */
-  const toParOf = (id: string) => {
-    const s = strokesOf(id);
-    let total = 0;
-    let played = 0;
-    for (let i = 0; i < holes; i += 1) {
-      if (s[i] == null) continue;
-      total += (s[i] as number) - (pars[i] ?? 0);
-      played += 1;
-    }
-    return { toPar: total, played };
-  };
+  /** The name each tile shows: the first name, or where two share one the initial and last word (never the same twice). */
+  const tileLabels = labels.map((label, n) => {
+    const p = players[n];
+    if (p.label?.trim() || label === firstName(p.name)) return label;
+    const words = p.name.trim().split(/\s+/);
+    return words.length < 2 ? label : `${words[0][0]} ${words[words.length - 1]}`;
+  }).map((t, n, all) => (all.filter((x) => x.toLowerCase() === t.toLowerCase()).length > 1 ? labels[n] : t));
 
   /**
    * `moveOn` is false while a score is being TYPED: "10" arrives as "1" then
    * "0", and advancing on the "1" recorded a 10 as an ace and threw the "0" at
    * the next hole (walked 2026-10-09: GROSS 1, TO PAR -3 on a par 4). The pad's
    * buttons are one deliberate value each and move on; the typed box moves on
-   * at Enter.
+   * at Enter, and on a group's card at a finished figure (`typed`).
    */
   const set = (playerId: string, v: number | null, moveOn = true) => {
     if (moveOn && settle.refused()) return;
     onSet(playerId, hole, v);
-    // Only advance on a solo card. On a group card the scorer is part way
-    // through the hole and moving the screen out from under them would be
-    // actively hostile.
-    if (solo && moveOn && v != null) advanceFrom(hole);
+    if (moveOn && v != null) advanceFrom(place);
     else cancelAdvance();
+  };
+
+  /** The 1, 2 or 3 just typed, for whom and on which hole: what the line under the pad says is still to come. */
+  const [waiting, setWaiting] = useState<{ id: string; hole: number; v: number } | null>(null);
+
+  /**
+   * A FIGURE TYPED FOR ONE OF SEVERAL. 4 to 30: no digit can follow it, so it is
+   * finished, and the next player is lit as a key lights them. Only Enter did
+   * that, an iPhone's number pad has no Enter, and the next key pressed was the
+   * next player's score over this one's 10. A 1, 2 or 3 waits: "10" starts as "1".
+   * One player's card waits for Enter or Next whatever is typed.
+   */
+  const typed = (playerId: string, v: number | null) => {
+    if (!solo && settle.refused()) return;
+    set(playerId, v, false);
+    if (!solo && v !== null && v * 10 > MAX_STROKES_PER_HOLE) advanceFrom(place);
+    setWaiting(!solo && v !== null && v * 10 <= MAX_STROKES_PER_HOLE ? { id: playerId, hole, v } : null);
   };
 
   /**
    * SAY THE HOLE. One press, one hole, the whole group. What was heard is
    * written through `onSet` exactly as taps are, then read back in a line so
-   * a misheard "four" for "five" is seen and fixed with the stepper.
+   * a misheard "four" for "five" is seen and fixed on the pad. It never moves
+   * the hole: what was heard has to be read first, and the tap that fixes it
+   * does not move it either (`wasComplete`).
    */
   const listen = () => {
     // A second tap stops it. The ring said "listening" and the tap did
@@ -344,11 +404,18 @@ export function HoleByHoleCard({
           players.map((p) => ({ id: p.id, name: p.name, isMe: p.id === meId })),
           par ?? 4,
         );
-        const names = players.filter((p) => got[p.id] !== undefined);
+        // A signed card takes nothing from here, so it is not said to have.
+        const names = players.filter((p) => got[p.id] !== undefined && !p.signed);
         for (const p of names) onSet(p.id, hole, got[p.id]);
+        if (names.length) {
+          cancelAdvance();
+          const c = now.current;
+          const heardAll = holeComplete({ ...c, done: (id, i) => c.done(id, i) || (i === hole && names.some((p) => p.id === id)) }, hole);
+          setPlace((p) => (p.hole === hole ? { ...p, wasComplete: heardAll } : p));
+        }
         setHeard(
           names.length
-            ? `Heard “${transcript}” — ${names.map((p) => `${p.name.split(" ")[0]} ${got[p.id]}`).join(", ")}. Check and fix with − and +.`
+            ? `Heard “${transcript}” — ${names.map((p) => `${labelOf(p.id)} ${got[p.id]}`).join(", ")}. ${solo ? "Check it, and tap the right score to fix it." : "Check them. Tap a name to fix one."}`
             : `Heard “${transcript}” but no scores in it. Try “four five three four”.`,
         );
       },
@@ -388,7 +455,7 @@ export function HoleByHoleCard({
       className="btn btn-secondary"
       onClick={listen}
       aria-pressed={listening}
-      aria-label={solo ? `Say your score for hole ${holeNumber(hole, firstHole)}` : `Say the scores for hole ${holeNumber(hole, firstHole)}`}
+      aria-label={solo ? `Say your score for hole ${holeNo}` : `Say the scores for hole ${holeNo}`}
       style={{
         width: 48,
         height: 48,
@@ -423,12 +490,39 @@ export function HoleByHoleCard({
     </span>
   ) : null;
 
-  /** Dense: the pick-ups behind one control, open whenever one is in use. */
-  const [picksAsked, setPicksAsked] = useState(false);
-  const picksOpen = !dense || picksAsked || players.some((p) => pickedUp?.[p.id]?.[hole] === true);
+  const pickedAt = (id: string, i: number) => pickedUp?.[id]?.[i] === true;
 
-  const holeDone = (i: number) => players.every((p) => strokesOf(p.id)[i] != null);
-  const holeStarted = (i: number) => players.some((p) => strokesOf(p.id)[i] != null);
+  /** One player's hole in words. THE PICK-UP FIRST: it is there only because it was pressed, and the figure beside it is
+      the handicap's, never a score anybody played. */
+  const said = (id: string, i: number) => {
+    const v = strokesOf(id)[i];
+    const word = scoreWord(v, pars[i]).toLowerCase();
+    return pickedAt(id, i) ? "picked up" : v != null ? <><strong>{v}</strong>{word && `, ${word}`}</> : "no score yet";
+  };
+  /** The hole before this one, as it was taken: one player in words, a group in figures. */
+  const readBack = (i: number) => (
+    <>
+      Hole {holeNumber(i, firstHole)}:{" "}
+      {solo
+        ? said(players[0].id, i)
+        : !players.some((p) => cursor.done(p.id, i))
+          ? "no score yet"
+          : players.map((p, n) => {
+              const v = strokesOf(p.id)[i];
+              return (
+                <span key={p.id}>
+                  {n > 0 && ", "}
+                  {labels[n]} {v != null || pickedAt(p.id, i) ? <strong>{pickedAt(p.id, i) ? "X" : v}</strong> : "no score yet"}
+                </span>
+              );
+            })}
+      {solo && <span className="sr-only">. Now hole {holeNo}.</span>}
+    </>
+  );
+
+  const holeDone = (i: number) => holeComplete(cursor, i);
+  const holeStarted = (i: number) => players.some((p) => cursor.done(p.id, i));
+  const shotsDrawn = players.some((p) => pars.some((_, i) => p.shotsOn?.(i)));
 
   /**
    * Swipe between holes.
@@ -457,11 +551,42 @@ export function HoleByHoleCard({
     go(dx < 0 ? hole + 1 : hole - 1);
   };
 
+  /** Whose score the pad takes, this hole's shots, and Picked up at its right. Its height is held on every hole of a card
+   *  that ever draws it, so the keys never move between holes or players. One player's is above the pad; a group's is under it. */
+  const whoLine = lit && (!solo || onPickUp || shotsDrawn) && (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: solo || onPickUp ? 44 : 20, marginTop: 8 }}>
+      <div className="sc-who">
+        <ShotsLine player={lit} hole={hole} label={solo ? undefined : labelOf(lit.id)} />
+        {!solo && players.map((p) => <span key={p.id} aria-hidden="true" data-room={longestLine(p, labelOf(p.id), holes)} />)}
+      </div>
+      {onPickUp && (
+        <PickUpToggle
+          name={lit.name}
+          hole={holeNo}
+          on={pickedAt(lit.id, hole)}
+          live={live}
+          holding={settle.holding}
+          // ONE WIDTH, pressed or not, so a press re-wraps neither the shots nor the button. 124px is the
+          // least that holds the longer words in two lines (34px of the 44); past 204 they are one line.
+          style={{ flex: "0 0 clamp(124px, 50%, 204px)", padding: "0 8px" }}
+          onToggle={(on) => {
+            // The second half of a double tap is not "undo": it left the hole blank with nothing said.
+            if (settle.refused() || (!on && settle.justTapped())) return;
+            onPickUp(lit.id, hole, on);
+            // Out of the hole is a hole finished: on to the next.
+            if (on) advanceFrom(place);
+            else cancelAdvance();
+          }}
+        />
+      )}
+    </div>
+  );
+
   return (
     <div>
       {/* Position in the round, and which holes are in. Doubles as navigation,
           so a hole written down wrong is two taps away. */}
-      <div ref={stripRef} style={{ display: "flex", gap: 4, marginBottom: dense ? 10 : 16, overflowX: "auto", paddingBottom: 2 }}>
+      <div ref={stripRef} style={{ display: "flex", gap: 4, marginBottom: 10, overflowX: "auto", paddingBottom: 2 }}>
         {Array.from({ length: holes }, (_, i) => {
           const done = holeDone(i);
           const part = !done && holeStarted(i);
@@ -506,228 +631,144 @@ export function HoleByHoleCard({
 
       <div
         className="card elev-sm"
-        style={{ padding: dense ? "14px 14px" : "18px 16px", touchAction: "pan-y" }}
+        style={{ padding: 14, touchAction: "pan-y" }}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        <div style={{ display: "flex", alignItems: dense ? "center" : "flex-start", justifyContent: "space-between", gap: dense ? 10 : 14 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.09em", textTransform: "uppercase", color: "var(--color-neutral-400)" }}>
               Hole
             </div>
-            <div style={{ fontFamily: "var(--font-heading)", fontSize: 54, lineHeight: 1, fontVariantNumeric: "tabular-nums", ...(dense ? { fontSize: 42 } : {}) }}>
-              {holeNumber(hole, firstHole)}
+            <div style={{ fontFamily: "var(--font-heading)", fontSize: 42, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+              {holeNo}
             </div>
           </div>
-          {/* Dense: the mic beside the number, where the eye already is. */}
-          {dense && micButton}
-          <div style={{ textAlign: "right", fontSize: 15, lineHeight: dense ? 1.45 : 1.6, color: "var(--color-neutral-400)" }}>
+          {/* The mic beside the number, where the eye already is. */}
+          {micButton}
+          <div style={{ textAlign: "right", fontSize: 15, lineHeight: 1.45, color: "var(--color-neutral-400)" }}>
             <div>Par <strong style={{ color: "var(--color-text)", fontSize: 20 }}>{par ?? "—"}</strong></div>
             {/* A length of 0 is a card with no yardage on it, not a hole of
                 nought yards — "0 yds" on the first tee reads as a broken card.
-                Dense puts the length and the index on one line. */}
-            {dense ? (
-              <div style={{ fontVariantNumeric: "tabular-nums" }}>
-                {[(yards[hole] ?? 0) > 0 ? `${yards[hole]} ${distance.short}` : "", strokeIndex[hole] != null ? `S.I. ${strokeIndex[hole]}` : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </div>
-            ) : (
-              <>
-                {(yards[hole] ?? 0) > 0 && <div style={{ fontVariantNumeric: "tabular-nums" }}>{yards[hole]} {distance.short}</div>}
-                {strokeIndex[hole] != null && <div>S.I. {strokeIndex[hole]}</div>}
-              </>
-            )}
-            {/* Where the hole is cut today, from the committee's pin sheet. */}
-            {pins[hole] && (
-              <div style={{ fontVariantNumeric: "tabular-nums" }}>
-                {/* The long form is read aloud; an aria-label here, on a
-                    role-less div, was ignored and the short code read instead. */}
-                <span aria-hidden="true">
-                  Pin <strong style={{ color: "var(--color-text)" }}>{pinShort(pins[hole])}</strong>
-                </span>
-                <span className="sr-only">{`Pin: ${pinLong(pins[hole])}`}</span>
+                The length and the index share one line. */}
+            <div style={{ fontVariantNumeric: "tabular-nums" }}>
+              {[(yards[hole] ?? 0) > 0 ? `${yards[hole]} ${distance.short}` : "", strokeIndex[hole] != null ? `S.I. ${strokeIndex[hole]}` : ""]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+            {/* Where the hole is cut today, from the committee's pin sheet. A sheet with a hole missing keeps
+                the line, or the keys would sit higher on that hole than on the one before it. */}
+            {pins.some(Boolean) && (
+              <div style={{ fontVariantNumeric: "tabular-nums", minHeight: "1.45em" }}>
+                {pins[hole] && (
+                  <>
+                    {/* The long form is read aloud; an aria-label here, on a
+                        role-less div, was ignored and the short code read instead. */}
+                    <span aria-hidden="true">
+                      Pin <strong style={{ color: "var(--color-text)" }}>{pinShort(pins[hole])}</strong>
+                    </span>
+                    <span className="sr-only">{`Pin: ${pinLong(pins[hole])}`}</span>
+                  </>
+                )}
               </div>
             )}
           </div>
         </div>
 
-        {/* Where this hole's score is, in words: on the phone, sent, or not
-            sent and why — under the hole's number, where the eye already is. */}
-        {sync && <HoleSyncWords sync={sync[hole]} refusal={refusal} />}
+        {lit && <TapNotTaken show={settle.flash} who={solo || (place.from && place.from.hole !== hole) ? `Hole ${holeNo}` : labelOf(lit.id)} />}
 
-        {/* Said, not tapped — a round button beside the hole rather than a
-            full-width bar, so the pad stays above the fold on a phone. The
-            name says what it does for a screen reader; the ring says it is
-            listening. */}
-        {micOn && !dense && (
-          <>
-            <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10 }}>
-              {micButton}
-              {micWords}
-            </div>
-            {/* What the mic does, in the one place it is offered on this card. */}
-            <MicNote style={{ marginTop: 6, marginBottom: 2 }} />
-          </>
-        )}
-
-        {solo ? (
-          <>
-            <TapNotTaken show={settle.flash} hole={holeNumber(hole, firstHole)} />
-            <SoloPad
-              player={players[0]}
-              hole={hole}
-              firstHole={firstHole}
-              par={par}
-              value={strokesOf(players[0].id)[hole] ?? null}
-              onPick={(v, moveOn) => set(players[0].id, v, moveOn)}
-              onDone={() => advanceFrom(hole)}
-              live={live}
-              holding={settle.holding}
-            />
-            {onPickUp && (
-              <PickUpToggle
-                name={players[0].name}
-                hole={holeNumber(hole, firstHole)}
-                on={pickedUp?.[players[0].id]?.[hole] === true}
-                live={live}
-                holding={settle.holding}
-                onToggle={(on) => {
-                  if (settle.refused()) return;
-                  onPickUp(players[0].id, hole, on);
-                  // Out of the hole is a hole finished: on to the next.
-                  if (on) advanceFrom(hole);
-                  else cancelAdvance();
-                }}
-              />
-            )}
-          </>
-        ) : (
-          <div style={{ marginTop: dense ? 10 : 16, display: "flex", flexDirection: "column", gap: dense ? 8 : 10 }}>
-            {players.map((p, idx) => {
-              const value = strokesOf(p.id)[hole] ?? null;
+        {/* THE PLAYERS ARE ONE ROW ABOVE THE PAD, 52px high whatever the names are (12 Dec 2026): the scorer's question is
+            "who is missing?", and under the keys it needed a scroll. The row takes the place of the line that says whose
+            score the keys take, which a group now has UNDER the keys, so no name can move a key. */}
+        {!solo && (
+          <div className="sc-tiles">
+            {players.map((p, n) => {
+              const v = strokesOf(p.id)[hole] ?? null;
               const shots = p.shotsOn?.(hole) ?? 0;
-              const { toPar, played } = toParOf(p.id);
-              const picked = pickedUp?.[p.id]?.[hole] === true;
+              const word = scoreWord(v, par).toLowerCase();
+              const up = pickedAt(p.id, hole);
+              const score = up ? "picked up" : v != null ? `${v}${word && `, ${word}`}` : "not scored";
               return (
-                <div key={p.id} style={{ paddingTop: 10, borderTop: "1px solid var(--color-divider)" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
+                <button
+                  key={p.id}
+                  type="button"
+                  className="sc-tile"
+                  onClick={() => light(p.id)}
+                  disabled={!live || p.signed}
+                  aria-current={p.id === litId ? "true" : undefined}
+                  aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}${shots > 0 ? `, receives ${shots} shot${shots === 1 ? "" : "s"}` : shots < 0 ? `, gives back ${-shots} shot${shots === -1 ? "" : "s"}` : ""}${p.signed ? ", signed" : ""}`}
                 >
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 16, fontWeight: 550, overflowWrap: "anywhere" }}>
-                      {labels[idx]}
-                      {shots > 0 && (
-                        <span
-                          title={`${shots} handicap ${shots === 1 ? "stroke" : "strokes"} on this hole`}
-                          style={{ marginLeft: 5, color: "var(--color-accent-200)", fontWeight: 700 }}
-                        >
-                          {"•".repeat(shots)}
-                        </span>
-                      )}
-                    </span>
-                    <span style={{ display: "block", fontSize: 13, color: "var(--color-neutral-400)", fontVariantNumeric: "tabular-nums" }}>
-                      {/* A to-par only where there is a par to be under.
-                          `toParOf` sums `s[i] - (pars[i] ?? 0)`, so with no
-                          course card it returns the GROSS — and this line then
-                          read "+16 thru 4" for four bogeys. The holes played
-                          are still a fact and still worth saying. */}
-                      {played
-                        ? pars.length > 0
-                          ? `${toParText(toPar)} thru ${played}`
-                          : `thru ${played}`
-                        : "no score yet"}
-                      {p.signed && " · signed — only the committee can change it"}
-                    </span>
-                  </span>
-
-                  {/* A stepper, not a pad: the scorer knows the number and is
-                      entering it, not choosing from a menu. First tap of + or −
-                      starts from par, which is the commonest score on any hole. */}
-                  {!p.signed && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      aria-label={`One fewer stroke for ${p.name} on hole ${holeNumber(hole, firstHole)}`}
-                      disabled={!live}
-                      onClick={() => set(p.id, Math.max(1, (value ?? (par ?? 4) + 1) - 1))}
-                      style={{ minWidth: 44, minHeight: 44, fontSize: 18, padding: 0 }}
-                    >
-                      −
-                    </button>
-                  )}
-                  <span
-                    className={`sc-score${scoreMark(value, par)}`}
-                    role="img"
-                    aria-label={`${p.name}, hole ${holeNumber(hole, firstHole)}${picked ? ", picked up" : value == null ? ", not scored" : `, ${value} strokes`}`}
-                    style={{
-                      // `.sc-score` is `width: 100%` for the grid cells it was
-                      // written for; in this row that took 193 of 311px and
-                      // squeezed the player's name to a letter per line. The
-                      // group view was never rendered until 2026-09-19.
-                      width: 44,
-                      flex: "none",
-                      minWidth: 44,
-                      minHeight: 44,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: 19,
-                      fontWeight: 700,
-                      fontVariantNumeric: "tabular-nums",
-                      color: value == null ? "var(--color-neutral-400)" : "var(--color-text)",
-                    }}
-                  >
-                    {picked ? "X" : value ?? "–"}
-                  </span>
-                  {!p.signed && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      aria-label={`One more stroke for ${p.name} on hole ${holeNumber(hole, firstHole)}`}
-                      disabled={!live}
-                      onClick={() => set(p.id, (value ?? (par ?? 4) - 1) + 1)}
-                      style={{ minWidth: 44, minHeight: 44, fontSize: 18, padding: 0 }}
-                    >
-                      +
-                    </button>
-                  )}
-                </div>
-                {/* Under the row rather than a fifth control in it: at 320px
-                    the name already shares the row with three 44px targets. */}
-                {onPickUp && picksOpen && !p.signed && (
-                  <PickUpToggle
-                    name={p.name}
-                    hole={holeNumber(hole, firstHole)}
-                    on={picked}
-                    live={live}
-                    compact
-                    onToggle={(on) => onPickUp(p.id, hole, on)}
-                  />
-                )}
-                </div>
+                  <span>{tileLabels[n]}</span>
+                  {/* The X before the figure, as the read-back says it, and no mark of a score nobody made. */}
+                  <b className={`sc-score${up ? "" : scoreMark(v, par)}`}>{up ? "X" : (v ?? "–")}</b>
+                  {shots > 0 && <i aria-hidden="true">{"•".repeat(shots)}</i>}
+                </button>
               );
             })}
-            {onPickUp && !picksOpen && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ alignSelf: "flex-start", minHeight: 44, fontSize: 14 }}
-                onClick={() => setPicksAsked(true)}
-              >
-                <Icon name="x" /> Somebody picked up?
-              </button>
-            )}
           </div>
         )}
 
-        {/* Dense: what the mic heard, and what it does, under the rows — so
-            the rows themselves start right under the hole. */}
-        {micOn && dense && (
+        {lit && (
+          <>
+            {solo && whoLine}
+            <StrokePad
+              label={solo ? `Score for hole ${holeNo}` : `Score for ${labelOf(lit.id)}, hole ${holeNo}`}
+              boxLabel={solo ? `Strokes on hole ${holeNo}` : `Strokes for ${lit.name} on hole ${holeNo}`}
+              par={par}
+              // A pick-up is the button above, lit: no key on the pad was pressed for it.
+              strokes={pickedAt(lit.id, hole) ? null : (strokesOf(lit.id)[hole] ?? null)}
+              onPick={(v, moveOn) => (moveOn === false ? typed(lit.id, v) : set(lit.id, v))}
+              onDone={() => !settle.refused() && advanceFrom(place)}
+              onType={cancelAdvance}
+              live={live}
+              holding={settle.holding}
+            />
+            {!solo && whoLine}
+          </>
+        )}
+
+        {/* BELOW THE PAD, because they come and go when they like: a refusal is several lines, arrives a second
+            after the press and leaves with the next one, and a partner may sign on their own phone at any time. */}
+        {/* Where this hole's score is, in words: on the phone, sent, or not sent and why. ONE slot, and a refusal
+            is said in it, in the server's words: the line's height is held on a blank hole, so the words arriving
+            move nothing under the thumb. (It was above the pad, 21px at 393 and 41 at 320 of blank over the keys, and
+            a refusal said below the pad was out of sight on a 568px phone.) */}
+        {sync && (
+          <div ref={sayHere} className="sc-sync">
+            <HoleSyncWords sync={sync[hole]} refusal={refusal} />
+          </div>
+        )}
+        {/* A 1, 2 OR 3 TYPED: more may follow (a 10), so the card waits, and says so. Held at two lines, always, so the
+            words arriving move no key. A polite live region, so a screen reader hears it once. It goes with the next
+            digit, a tap on a name, Enter or the light moving on: it is only true of the lit player's own figure. */}
+        {!solo && (
+          <p data-waiting-digit aria-live="polite" style={{ margin: "8px 0 0", minHeight: 42, fontSize: 14, lineHeight: 1.45 }}>
+            {lit && waiting && waiting.id === lit.id && waiting.hole === hole && strokesOf(lit.id)[hole] === waiting.v
+              ? `${labelOf(lit.id)}: ${waiting.v} so far. Type another digit for 10 or more, or tap the next name.`
+              : ""}
+          </p>
+        )}
+
+        {players.map((p, n) => p.signed && (
+          <p key={p.id} style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.45 }}>
+            {labels[n]}’s card is signed. Only the committee can change it.
+          </p>
+        ))}
+        {/* What the last press did, for a screen reader: the key keeps the focus while the pad changes hands. */}
+        {!solo && (
+          <span className="sr-only" aria-live="polite">
+            {place.from?.lit && lit && (
+              <>
+                {labelOf(place.from.lit)} {said(place.from.lit, place.from.hole)}. Now {place.from.hole !== hole && `hole ${holeNo}, `}
+                {labelOf(lit.id)}.
+              </>
+            )}
+          </span>
+        )}
+
+        {/* What the mic heard, and what it does, under the scores — so the
+            scores themselves start right under the hole. */}
+        {micOn && (
           <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 4 }}>
             {micWords}
             <MicNote />
@@ -735,9 +776,21 @@ export function HoleByHoleCard({
         )}
       </div>
 
+      {/* THE READ-BACK (C2a). The card moves on 160ms after a press, so the score just entered is
+          read here, and Previous goes back to it. Below the pad, its line held, so it moves no key;
+          a group's is held at two lines, so it does not move Next either. */}
+      <p
+        aria-live={solo ? "polite" : undefined}
+        aria-atomic={solo ? "true" : undefined}
+        className="text-muted"
+        style={{ minHeight: solo ? 22 : 42, margin: "10px 0 0", fontSize: 14, lineHeight: 1.5 }}
+      >
+        {hole > 0 && readBack(hole - 1)}
+      </p>
+
       {/* A named group of two: a screen reader hears what Previous and Next step through, and the
           console sweep (`e2e/console-sweep.ts`, rule 2) knows a pager at the end of its run by this shape. */}
-      <div role="group" aria-label="Holes" style={{ display: "flex", gap: 8, marginTop: 12 }}>
+      <div role="group" aria-label="Holes" style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <button type="button" className="btn btn-secondary" onClick={() => go(hole - 1)} disabled={hole === 0} style={{ flex: 1, minHeight: 46 }}>
           <Icon name="caret-left" /> Previous
         </button>
@@ -759,7 +812,7 @@ function PickUpToggle({
   hole,
   on,
   onToggle,
-  compact = false,
+  style,
   live = true,
   holding = false,
 }: {
@@ -767,7 +820,7 @@ function PickUpToggle({
   hole: number;
   on: boolean;
   onToggle: (on: boolean) => void;
-  compact?: boolean;
+  style?: React.CSSProperties;
   /** False until the page's script is running: a tap before then is lost. */
   live?: boolean;
   /** B117: the card has just moved on; the pad is not taking taps for a moment (aria-disabled, never disabled). */
@@ -783,10 +836,12 @@ function PickUpToggle({
       aria-disabled={holding ? "true" : undefined}
       onClick={() => onToggle(!on)}
       style={{
-        marginTop: compact ? 6 : 12,
         minHeight: 44,
-        width: compact ? undefined : "100%",
         fontSize: 14,
+        // "Picked up — tap to undo" wraps beside the shots on a 320px phone; held, it is not dimmed.
+        whiteSpace: "normal",
+        opacity: holding ? 1 : undefined,
+        ...style,
         ...(on ? { borderColor: "var(--color-accent)", color: "var(--color-accent-200)", fontWeight: 600 } : {}),
       }}
     >
@@ -795,125 +850,29 @@ function PickUpToggle({
   );
 }
 
-/** The one-player pad: named, par-relative, and big enough for a gloved thumb. */
-function SoloPad({
-  player,
-  hole,
-  par,
-  value,
-  onPick,
-  onDone,
-  firstHole = 1,
-  live,
-  holding = false,
-}: {
-  player: CardPlayer;
-  hole: number;
-  /** The course's number for index 0 — 10 on a back nine. */
-  firstHole?: number;
-  par: number | undefined;
-  value: number | null;
-  /** `moveOn` false while a score is still being typed — see `set`. */
-  onPick: (v: number | null, moveOn?: boolean) => void;
-  /** The typed score is finished (Enter): move on as a tap would. */
-  onDone?: () => void;
-  /** False until the page's script is running: a tap before then is lost. */
-  live: boolean;
-  /** B117: see `PickUpToggle`. */
-  holding?: boolean;
-}) {
-  /**
-   * ONE ID PER CARD (2026-11-05): "hbh-other" was a constant, so a page holding
-   * two cards — the group's scorer keeping every ball of a match on stroke
-   * cards — carried two inputs with one id, and the label could land on the
-   * hidden one. Prefixed, so a test can still find the box by its kind.
-   */
-  const otherId = `hbh-other-${useId()}`;
-  const shots = player.shotsOn?.(hole) ?? 0;
-  // The dot's sentence, when one was handed down — `strokesOnHole`'s.
-  const why = shots !== 0 ? (player.shotsWhy?.(hole) ?? null) : null;
-  const mark =
-    shots > 0
-      ? `${"•".repeat(shots)} ${shots === 1 ? "1 shot" : `${shots} shots`} on this hole`
-      : `${"+".repeat(-shots)} ${shots === -1 ? "1 shot" : `${-shots} shots`} given back on this hole`;
+/** "• 1 shot", "++ 2 shots given back", or nothing. */
+function shotsWords(shots: number): string {
+  const n = Math.abs(shots);
+  return n === 0 ? "" : `${(shots > 0 ? "•" : "+").repeat(n)} ${n} shot${n === 1 ? "" : "s"}${shots > 0 ? "" : " given back"}`;
+}
+
+/** The longest line this player's name and shots make on any hole: the room the line above the pad holds for them. */
+function longestLine(player: CardPlayer, label: string, holes: number): string {
+  const words = Array.from({ length: holes }, (_, i) => shotsWords(player.shotsOn?.(i) ?? 0));
+  const longest = words.reduce((a, b) => (b.length > a.length ? b : a), "");
+  return longest ? `${label} · ${longest}` : label;
+}
+
+/** "• 1 shot on this hole", or a group's "Ben · • 1 shot"; it opens its reason when one was handed down (`strokesOnHole`'s). */
+function ShotsLine({ player, hole, label }: { player: CardPlayer; hole: number; label?: string }) {
+  const words = shotsWords(player.shotsOn?.(hole) ?? 0);
+  if (!words && !label) return null;
+  const mark = label ? words : `${words} on this hole`;
   return (
-    <>
-      {shots !== 0 && (
-        <div style={{ margin: "10px 0 0", fontSize: 14, color: "var(--color-accent-200)", fontWeight: 600 }}>
-          <FigureWhy
-            figure={mark}
-            working={why}
-            name={mark}
-            shape="inline"
-          />
-        </div>
-      )}
-      {/* `keep-grid` is not decoration. globals.css stacks every inline grid
-          inside <main> on phones — `main [style*="grid-template-columns"]` with
-          !important — because most two-column layouts have no business staying
-          side by side at 375px. This one does: six par-relative picks in a
-          single column is a scrolling list, not a keypad. The rule's own
-          comment says the hole grid opts out; it simply never did, so the pad
-          shipped as six stacked full-width buttons. */}
-      <div
-        className="keep-grid"
-        style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, marginTop: 16 }}
-      >
-        {RELATIVE.map((rel) => {
-          const n = (par ?? 4) + rel;
-          if (n < 1) return null;
-          const chosen = value === n;
-          return (
-            <button
-              key={rel}
-              type="button"
-              // A tap SETS the score, it never clears it (2026-10-09). This
-              // toggled: tapping the chosen value again cleared the hole. With
-              // the card moving on 160ms after a tap, a double-tap on "4 Par" —
-              // a glove, a bump in the cart — set the 4, cleared it, then
-              // advanced anyway, and the hole was silently blank: walked on a
-              // member's phone, both of her first two holes gone. Clearing is
-              // still there, deliberately, by emptying "Other".
-              onClick={() => onPick(n)}
-              disabled={!live}
-              aria-disabled={holding ? "true" : undefined}
-              aria-pressed={chosen}
-              style={{
-                // 56px: above the 44px touch minimum, with a glove on.
-                minHeight: 56,
-                borderRadius: 10,
-                cursor: "pointer",
-                border: chosen ? "2px solid var(--color-accent)" : "1px solid var(--color-divider)",
-                background: chosen ? "var(--color-accent-900)" : "var(--color-surface)",
-                color: "var(--color-text)",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 1,
-              }}
-            >
-              <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{n}</span>
-              <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>{nameFor(rel, par)}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-        <label htmlFor={otherId} style={{ fontSize: 14, color: "var(--color-neutral-400)" }}>Other</label>
-        <input
-          id={otherId}
-          className={`input sc-score${scoreMark(value, par)}`}
-          inputMode="numeric"
-          value={value ?? ""}
-          onChange={(e) => onPick(parseStroke(e.target.value), false)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && value != null) onDone?.();
-          }}
-          aria-label={`Strokes on hole ${holeNumber(hole, firstHole)}`}
-          style={{ width: 76, minHeight: 44, textAlign: "center", fontSize: 17, fontVariantNumeric: "tabular-nums" }}
-        />
-      </div>
-    </>
+    <div>
+      {label}
+      {label && words && " · "}
+      {words && <FigureWhy figure={mark} working={player.shotsWhy?.(hole) ?? null} name={mark} shape="inline" />}
+    </div>
   );
 }

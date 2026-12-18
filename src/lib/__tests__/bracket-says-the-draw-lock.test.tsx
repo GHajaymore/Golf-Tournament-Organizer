@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readSource } from "./source";
 
 vi.mock("@/app/actions/tournament", () => ({ openCorrection: async () => ({ ok: true }), endCorrection: async () => ({ ok: true }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 const { ScopeLockBanner } = await import("@/components/ScopeLockBanner");
 const { locksFor, scopeLockOf } = await import("@/lib/domain/tournament-status");

@@ -5,6 +5,7 @@ import { approveSignup, removeSignup, setGuestEntry } from "@/app/actions/tourna
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { pressFailure } from "@/lib/domain/shown-event";
 import { useCaughtUp } from "./useAction";
 import { Icon } from "./Icon";
 
@@ -41,9 +42,9 @@ export function GuestEntrySwitch({ on, until, locked }: { on: boolean; until: st
                   setShown(!next);
                   setError(res.error ?? "That change was not saved.");
                 }
-              } catch {
+              } catch (e) {
                 setShown(!next);
-                setError("That change was not saved. Check the connection.");
+                setError(pressFailure(e, "That change was not saved. Check the connection."));
               }
             });
           }}

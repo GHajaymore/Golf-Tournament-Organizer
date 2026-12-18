@@ -66,7 +66,9 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
   it("setStageCourse asks the rule's round-tees before it writes, and returns the refusal — no question, no re-freeze", () => {
     const b = body(COURSES, "setStageCourse");
     expect(b).toMatch(/const refused = changed \? await roundRefusal\(eventId, stageId, \{ kind: "round-tees" \}\) : null;\s*if \(refused\) return \{ ok: false, error: refused \};/);
-    expect(b.indexOf("roundRefusal(")).toBeLessThan(b.search(FIRST_WRITE));
+    // Its write is the one both doors to a round's venue share (`writeRoundVenue`), and it writes nothing of its own.
+    expect(b.search(FIRST_WRITE)).toBe(-1);
+    expect(b.indexOf("writeRoundVenue(tx, ")).toBeGreaterThan(b.indexOf("roundRefusal("));
     expect(b).not.toMatch(/afterTermChange|beforeTermChange|needsConfirm: true/);
   });
 
@@ -100,7 +102,10 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
   it("a round's day and deadline, and dating every round, ask the rule's 'day' (refused once completed)", () => {
     const played = body(TOURNAMENT, "setStagePlayedOn");
     expect(played).toMatch(/roundVerdictFor\(eventId, stageId, \{ kind: "day" \}\)/);
-    expect(played.indexOf("roundVerdictFor(")).toBeLessThan(played.search(FIRST_WRITE));
+    // Its one write is inside the transaction that asks the plan's limit of the move (ruling 15, 14 Dec 2026).
+    expect(played).not.toMatch(FIRST_WRITE);
+    expect(played).toContain("tx.stage.updateMany(");
+    expect(played.indexOf("roundVerdictFor(")).toBeLessThan(played.indexOf("tx.stage.updateMany("));
     // Said beside the save once scores exist (J39/J40 PR 2 joins the notices-off line to it).
     expect(played).toMatch(/judged\.verdict\.warn === "schedules" \? SCHEDULES_WORDS/);
     expect(played).toMatch(/return said \? \{ ok: true, said \}/);
@@ -136,7 +141,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
   });
 
   it("the rounds a cut was made out of are the one answer's, read by the door and the screen alike", () => {
-    expect(readSource("src/lib/domain/cut-ready.ts")).toMatch(/export function cutsMadeAfter\([\s\S]*?cutHasBeenMade\(r, rounds\[i - 1\]\)/);
+    expect(readSource("src/lib/domain/cut-ready.ts")).toMatch(/export function cutsMadeAfter\([\s\S]{0,400}cutHasBeenMade\(stages, /);
     expect(readSource("src/lib/services/round-change.ts")).toMatch(/cutsMade: cutsMadeAfter\(stages\)/);
   });
 

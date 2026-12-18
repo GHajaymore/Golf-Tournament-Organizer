@@ -4,21 +4,17 @@ import {
   WHERE_WORDS,
   createAnswersRefusal,
   createButtonWord,
-  createKinds,
+  createCourse,
   daysQuestion,
-  oneCourseFace,
   runningFor,
-  setForYou,
   setupAnswersFor,
   startingName,
   whereFacts,
   type CreateAnswers,
 } from "@/lib/domain/create-answers";
 import { countQuestion } from "@/lib/domain/setup-questions";
-import { formatDayRange } from "@/lib/domain/locale";
 import type { Where } from "@/lib/domain/event-where";
 import { whereOf } from "@/lib/domain/event-where";
-import { playKindsFor } from "@/lib/domain/play-kind";
 import { draftFromAnswers } from "@/lib/domain/setup-questions";
 import { readSource } from "./source";
 
@@ -27,7 +23,7 @@ const EVERY_WHERE: readonly Where[] = ["one", "several", "open", "unset"];
 
 /** Worked by hand from a Wednesday, 2 Dec 2026: the next Saturday is the 5th. */
 const TODAY = "2026-12-02";
-const HOME = { id: "c1", name: "Larchmere Links" };
+const HOME = createCourse({ id: "c1", name: "Larchmere Links", standingTeeId: null, tees: [] });
 const mk = (over: Partial<CreateAnswers> = {}): CreateAnswers => ({
   kind: "tournament",
   firstDay: "2026-12-05",
@@ -37,25 +33,17 @@ const mk = (over: Partial<CreateAnswers> = {}): CreateAnswers => ({
   ...over,
 });
 
-describe("the kinds a club is offered are its country's words (one list, `playKindsFor`)", () => {
-  it("a US club is not offered British words, and a British one is", () => {
-    const us = createKinds("us").map((k) => k.label);
-    const uk = createKinds("uk").map((k) => k.label);
-    expect(us).not.toContain("Roll-up");
-    expect(uk).toContain("Roll-up");
-    expect(us).toContain("Tournament");
-  });
-
-  it("is exactly the list `playKindsFor` makes, never a list of this file's own", () => {
-    expect(createKinds("us")).toEqual(playKindsFor("us"));
-    expect(readSource("src/lib/domain", "create-answers.ts")).toContain("playKindsFor(");
-  });
-
-  it("the button says what it makes, in the club's word", () => {
+describe("the button says what it makes, in the club's word", () => {
+  it("names the kind in its country's word", () => {
     expect(createButtonWord("tournament", "us")).toBe("Create tournament");
     // The US word for it is the table's: "charity outing" (a UK club is offered "charity day").
     expect(createButtonWord("charity", "us")).toBe("Create charity outing");
     expect(createButtonWord("charity", "uk")).toBe("Create charity day");
+    expect(createButtonWord("league", "us")).toBe("Create league");
+  });
+
+  it("the kind's word is the table's (`playKindsFor`), never a list of this file's own", () => {
+    expect(readSource("src/lib/domain", "create-answers.ts")).toContain("playKindsFor(");
   });
 });
 
@@ -79,8 +67,21 @@ describe("the three questions become the questionnaire's answers", () => {
   });
 
   it("the name starts as a suggestion and a kind's word, never blank", () => {
-    expect(startingName(mk({ kind: "tournament" }), "us", "stroke")).toBe("Saturday Medal");
+    expect(startingName(mk({ kind: "tournament" }), "us", "stroke")).toBe("Saturday Stroke Play");
+    // "Medal" is the British word for the day.
+    expect(startingName(mk({ kind: "tournament" }), "uk", "stroke")).toBe("Saturday Medal");
+    expect(startingName(mk({ kind: "tournament" }), "au", "stroke")).toBe("Saturday Stroke");
+    expect(startingName(mk({ kind: "tournament" }), "uk", "stableford")).toBe("Saturday Stableford");
     expect(startingName(mk({ kind: "charity" }), "us", "stroke")).toBe("Charity outing");
+  });
+
+  it("the suggested name carries the first day's own weekday, and falls back to Saturday with no day", () => {
+    expect(startingName(mk({ firstDay: "2026-12-06" }), "us", "stroke")).toBe("Sunday Stroke Play");
+    expect(startingName(mk({ firstDay: "2026-12-07" }), "us", "stroke")).toBe("Monday Stroke Play");
+    expect(startingName(mk({ firstDay: "2026-12-09" }), "uk", "stableford")).toBe("Wednesday Stableford");
+    expect(startingName(mk({ firstDay: "" }), "us", "stroke")).toBe("Saturday Stroke Play");
+    // Two days carry no weekday, whatever day they start.
+    expect(startingName(mk({ kind: "championship", days: 2, firstDay: "2026-12-06" }), "us", "stroke")).not.toContain("Sunday");
   });
 });
 
@@ -93,8 +94,6 @@ describe("WHERE: the answers map to stored facts through whereOf, and only throu
   it("with no home course, one course reads as nothing yet, not as a course", () => {
     const f = whereFacts("one", null);
     expect(whereOf(f.event, f.venueCount)).toBe("unset");
-    expect(oneCourseFace(null)).toBe("Default · to be confirmed");
-    expect(oneCourseFace(HOME)).toBe("Larchmere Links");
   });
 
   it("CONTROL: it keeps no second reading of the course mode", () => {
@@ -111,40 +110,19 @@ describe("WHERE: the answers map to stored facts through whereOf, and only throu
   });
 });
 
-describe("Set for you: printed from the records the create path writes", () => {
-  it("a one-day event: one round, on the day, at the home course, a draft", () => {
-    const lines = setForYou(mk(), "us", TODAY, HOME, "en-US");
-    expect(lines).toContain("At Larchmere Links");
-    expect(lines.join("\n")).toMatch(/^One round, Stroke Play, 18 holes · /);
-    expect(lines[lines.length - 1]).toBe("A draft: nothing is published and nobody is invited");
-  });
-
-  it("a two-day event says two rounds and the two days, from the draft the writer stores", () => {
-    const lines = setForYou(mk({ kind: "championship", days: 2 }), "us", TODAY, HOME, "en-US");
-    expect(lines[0]).toMatch(/^2 rounds, /);
-    expect(lines[0]).toContain(formatDayRange("2026-12-05", "2026-12-06", "en-US"));
-  });
-
+describe("the draft the rows are read from", () => {
   it("a league's weeks are a week apart (the days are the draft's own, not a second reading)", () => {
     const weeks = setupAnswersFor(mk({ kind: "league", days: 4 }), "us", TODAY);
     expect(weeks.running).toBe("league");
-    expect(setForYou(mk({ kind: "league", days: 4 }), "us", TODAY, HOME, "en-US")[0]).toMatch(/^4 rounds, /);
     // Week four is 21 days after week one: 5 Dec + 21 = 26 Dec, worked by hand.
     expect(draftFromAnswers(weeks).rounds.map((r) => r.playedOn)).toEqual(["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"]);
   });
 
-  it("with no home course it says the course is to be confirmed, never a made-up one", () => {
-    const lines = setForYou(mk(), "us", TODAY, null, "en-US");
-    expect(lines).toContain("Course to be confirmed");
-    expect(lines.join("\n")).not.toContain("Larchmere");
+  it("a knockout has one first day and its rounds are played by the days set on the draw", () => {
+    const a = setupAnswersFor(mk({ shape: "knockout" }), "us", TODAY);
+    expect(a.running).toBe("knockout");
+    expect(draftFromAnswers(a).shape).toBe("knockout");
   });
-
-  it("says who keeps the card, from scoringForNewRound's answer in its own words", () => {
-    const lines = setForYou(mk(), "us", TODAY, HOME, "en-US");
-    // A new tournament's round starts with one scorer per group (`scoringDefaults`), said as the Scoring tile says it.
-    expect(lines).toContain("Who keeps the card: One scorer per group");
-  });
-
 });
 
 describe("createAnswersRefusal: the payload is checked at the boundary", () => {

@@ -50,6 +50,40 @@ async function board(page: Page) {
   await expect(page.locator("main h1")).toBeVisible();
 }
 
+/** A medal and a night of matches in one tournament: the answer says which of them wins, so Rounds shows it (14 Dec 2026). */
+test("a medal and matches together: Rounds shows the question, says what it decides, and keeps the answer", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const mixed = await makeEvent(club, "Medal and Matches", { status: "draft", stages: [{}, { type: "Round Robin", format: "Match Play" }], players: 4 });
+  const medals = await makeEvent(club, "Two Medals", { status: "draft", stages: [{}, {}], players: 4 });
+  const open = async (id: string) => {
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+    await signIn(context, baseURL!, club, id);
+    const page = await context.newPage();
+    watchPageErrors(page, errors, "secretary");
+    await gotoStages(page);
+    return { context, page };
+  };
+  const shown = await open(mixed.event.id);
+  try {
+    const card = shown.page.locator('[data-standings-over="unasked"]');
+    await expect(card, "a medal and matches are not asked about").toBeVisible();
+    await expect(card).toContainText("In one competition, the last of them to be played decides who wins.");
+    await card.locator("label").filter({ has: shown.page.getByText("A season", { exact: true }) }).click();
+    const saved = async () => (await prisma.event.findUniqueOrThrow({ where: { id: mixed.event.id }, select: { standingsOver: true } })).standingsOver;
+    await expect.poll(saved, { timeout: 30_000, message: "the answer was not saved" }).toBe("season");
+  } finally {
+    await shown.context.close();
+  }
+  const control = await open(medals.event.id);
+  try {
+    await expect(control.page.locator("[data-standings-over]"), "CONTROL: two medals add up either way").toHaveCount(0);
+  } finally {
+    await control.context.close();
+  }
+  expect(errors, "a screen threw").toEqual([]);
+});
+
 test("the secretary is asked, the answer is saved, and the board follows it", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(240_000);
   const errors: string[] = [];

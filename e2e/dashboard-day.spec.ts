@@ -7,6 +7,7 @@ import * as messages from "./console/messages";
 import { prisma, makeClub, dropClub, makeEvent, signInWith } from "./rounds-fixture";
 import { assistantFor } from "./state-fixtures";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * THE DASHBOARD ON TOURNAMENT DAY — Ajay, 2026-10-05: "I just want a clean
@@ -121,6 +122,7 @@ test.describe("@redesign home the Share card", () => {
     let card = await home.openShare();
     await expect(home.visibility(card, /^Anyone with the link$/), "CONTROL: the fixture's board is not public").toBeChecked();
 
+    await live(home.visibility(card, /^Organizers and players$/));
     await home.visibility(card, /^Organizers and players$/).check();
     await home.saveAndWait(card);
     // Kept on the server, not only in the card.
@@ -136,7 +138,7 @@ test.describe("@redesign home the Share card", () => {
     // One home for the block: the Event card, in the same preview, does not draw it.
     await page.goto(consoleUrl("/event", "build"));
     await page.locator("h1").first().waitFor({ state: "visible" });
-    await expect(page.getByRole("heading", { level: 1, name: "Tournament details" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Event details" })).toBeVisible();
     await expect(page.getByText("Who can see the leaderboard"), "the Event card still draws the share block").toHaveCount(0);
     await expect(page.locator(".card-title", { hasText: /^Round Codes$/ }), "the Event card still draws the round codes").toHaveCount(0);
 

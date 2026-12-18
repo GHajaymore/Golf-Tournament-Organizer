@@ -203,21 +203,24 @@ describe("a tie at a round robin's cut line, settled the committee's way", () =>
     const res = await settleCutTie(r1, [id.bea, id.cat], [id.bea]);
     expect(res).toEqual({ ok: true, notice: "Recorded. Round 2 was drawn before this, so it does not have this result yet. Redraw Round 2 so the draw uses it." });
     expect(await roundTwoField(), "nothing moved on its own").toEqual(["ann", "cat"]);
-    const redrawn = await generateNextRound(r2);
+    // It asks first, with the number, and moves nothing until it is answered (H7 F1).
+    expect(await generateNextRound(r2)).toMatchObject({ ok: false, needsConfirm: true, existing: 1 });
+    expect(await roundTwoField()).toEqual(["ann", "cat"]);
+    const redrawn = await generateNextRound(r2, true);
     expect(redrawn.ok, "error" in redrawn ? redrawn.error : "").toBe(true);
     expect(await roundTwoField(), "the redraw uses it").toEqual(["ann", "bea"]);
   });
 
   it("a countback: the table's own tie-break — Bea won their meeting", async () => {
     await setStageCutTies(r2, "countback");
-    const drawn = await generateNextRound(r2);
+    const drawn = await generateNextRound(r2, true);
     expect(drawn.ok, "error" in drawn ? drawn.error : "").toBe(true);
     expect(await roundTwoField()).toEqual(["ann", "bea"]);
   });
 
   it("the default, ties go through: all three on 4 points or more are drawn", async () => {
     await setStageCutTies(r2, "ties");
-    const drawn = await generateNextRound(r2);
+    const drawn = await generateNextRound(r2, true);
     expect(drawn.ok, "error" in drawn ? drawn.error : "").toBe(true);
     expect(await roundTwoField()).toEqual(["ann", "bea", "cat"]);
   });

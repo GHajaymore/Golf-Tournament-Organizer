@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { makeBoardPublic, readPublicBoard } from "./public-board";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 
 /**
  * A CLUB STABLEFORD, RUN FROM NOTHING — the commonest weekly competition there
@@ -59,7 +60,7 @@ const READY: Record<string, (page: Page) => Locator> = {
   "/event": (p) => p.getByLabel("Tournament dates, first day"),
   "/registration": (p) => p.getByRole("button", { name: "Add to field" }),
   "/stages": (p) => p.getByRole("button", { name: /^Stroke play round/ }),
-  "/dashboard": (p) => p.getByRole("button", { name: "Launch tournament" }),
+  "/dashboard": (p) => p.getByRole("button", { name: "Publish to players" }),
   "/entry": (p) => p.getByLabel("Player", { exact: true }),
   "/leaderboard": (p) => p.getByText(FIELD[0].name).first(),
 };
@@ -120,8 +121,8 @@ test("a new organizer runs a club Stableford to a points board", async ({ page, 
   await test.step("launch", async () => {
     await makeBoardPublic(page);
     await open(page, "/dashboard");
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 
@@ -130,6 +131,7 @@ test("a new organizer runs a club Stableford to a points board", async ({ page, 
       await open(page, "/entry");
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: p.name }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();

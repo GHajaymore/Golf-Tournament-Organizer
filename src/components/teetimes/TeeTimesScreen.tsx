@@ -46,12 +46,14 @@ export interface TeeTimesScreenProps {
   previewMode: ConsoleMode | null;
   /** Drawn above the sections: the members ask on an empty field. */
   above?: ReactNode;
+  /** The room's hint line and its "How this works" link, directly under the title (UX-2); nothing is drawn without it. */
+  hint?: ReactNode;
 }
 
 /** Open on a phone: the section marked Needs you, and the sheet itself (the draw). */
 const SHEET: DrawSectionKey = "draw";
 
-export function TeeTimesScreen({ kicker, roundLabel, roundChip, tabs, activeStageId, find, needs, keys, needsYou, sections, previewMode, above }: TeeTimesScreenProps) {
+export function TeeTimesScreen({ kicker, roundLabel, roundChip, tabs, activeStageId, find, needs, keys, needsYou, sections, previewMode, above, hint }: TeeTimesScreenProps) {
   const to = (href: string) => (previewMode && !href.startsWith("#") ? consoleUrl(href, previewMode) : href);
   const carry = previewMode ? consoleUrl("/", previewMode).split("?")[1] : undefined;
   return (
@@ -68,9 +70,12 @@ export function TeeTimesScreen({ kicker, roundLabel, roundChip, tabs, activeStag
             </div>
           )}
         </div>
-        <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
-          Once a round has been played you can re-pair off the leaderboard and send the leaders out last.
-        </MoreInfo>
+        {hint}
+        {!hint && (
+          <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
+            Once a round has been played you can re-pair off the leaderboard and send the leaders out last.
+          </MoreInfo>
+        )}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, minWidth: 0, marginBottom: 8 }}>

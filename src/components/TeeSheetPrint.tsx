@@ -80,6 +80,12 @@ export interface PrintTeamRound {
   format: string;
   /** The allowance in force, as a percentage. */
   allowance: number;
+  /**
+   * The same as the card prints it: "85%", or a Best Ball round's figure for each size of side
+   * (`teamAllowanceShort`, S7). What the terms line says, so the card never names a figure a side
+   * is not playing at.
+   */
+  allowanceSaid: string;
   /** Sides of more than one. False for singles match play, which shares every
    *  other rule on this card and has no better ball. */
   teams: boolean;
@@ -251,9 +257,10 @@ export function TeeSheetPrint({
         // No percentage on a shared ball: a scramble's side handicap is a
         // descending share of each member's, not one figure, so naming a
         // percentage there would state something untrue.
-        teamRound.sharedBall ? "" : `${teamRound.allowance}% handicap`,
+        // And none on a gross match, which gives no shots ("" from the print kit).
+        teamRound.sharedBall || !teamRound.allowanceSaid ? "" : `${teamRound.allowanceSaid} handicap`,
         // Singles: "the lower" reads oddly of four people and correctly of two.
-        teamRound.matchPlay && !teamRound.teams ? "shots off the lower handicap" : "",
+        teamRound.matchPlay && !teamRound.teams && teamRound.allowanceSaid ? "shots off the lower handicap" : "",
         // WHERE THE DOTS COME FROM, said out loud. On a match card they are
         // the difference off the lowest handicap in the match, which is why
         // a player's dots do not match the Hcp box beside their name.

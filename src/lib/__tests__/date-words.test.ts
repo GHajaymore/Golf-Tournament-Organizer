@@ -5,6 +5,7 @@ import { DATE_WORD_TAGS, dateWordsFor, fieldsAt, fieldsOfDay, writeDate, writeDa
 import { LOCALES, formatClock, formatDay, formatDayAt, formatDayRange, formatMonthDayAt, usesTwentyFourHourClock } from "@/lib/domain/locale";
 import { shortDate } from "@/lib/domain/round-dates";
 import { clubClockInWords } from "@/lib/domain/club-clock";
+import { CURRENCIES, minorUnitsFrom, money } from "@/lib/domain/money-format";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -43,6 +44,10 @@ const DASH = ch(0x2013);
 const [NEN, GATSU, NICHI, WAVE] = [ch(0x5e74), ch(0x6708), ch(0x65e5), ch(0xff5e)];
 // Korean: year, month, day.
 const [NYEON, WOL, IL] = [ch(0xb144), ch(0xc6d4), ch(0xc77c)];
+// Thai: the short months May ("pho kho"), June, December, January, and Thursday's short name.
+const [TH_MAY, TH_JUN, TH_DEC, TH_JAN] = [`${ch(0xe1e)}.${ch(0xe04)}.`, `${ch(0xe21, 0xe34)}.${ch(0xe22)}.`, `${ch(0xe18)}.${ch(0xe04)}.`, `${ch(0xe21)}.${ch(0xe04)}.`];
+const TH_THU = ch(0xe1e, 0xe24, 0xe2b, 0xe31, 0xe2a);
+const NBSP = ch(0xa0);
 
 const DAY = "2026-05-14"; // a Thursday
 const AFTER_NOON = new Date("2026-05-14T13:05:00Z");
@@ -65,7 +70,72 @@ describe("what each country's club reads", () => {
       "de-DE": ["14. Mai 2026", "Do., 14. Mai", "14. Mai"],
       "fr-FR": ["14 mai 2026", "jeu. 14 mai", "14 mai"],
       "es-ES": ["14 may 2026", "jue, 14 may", "14 may"],
+      // Offered since 2026-12-11 (S3). English Canada is month first, as its neighbour is.
+      "en-CA": ["May 14, 2026", "Thu, May 14", "May 14"],
+      "fr-CA": ["14 mai 2026", "jeu. 14 mai", "14 mai"],
+      "en-NZ": ["14 May 2026", "Thu, 14 May", "14 May"],
+      "en-AE": ["14 May 2026", "Thu, 14 May", "14 May"],
+      // Thai month words, and the GREGORIAN year: 2026, never the Buddhist 2569.
+      "th-TH": [`14 ${TH_MAY} 2026`, `${TH_THU} 14 ${TH_MAY}`, `14 ${TH_MAY}`],
     });
+  });
+
+  it("the lines added for Canada, New Zealand, the UAE and Thailand: spans, clocks, and the year Thailand counts", () => {
+    const spans = (tag: string) => [formatDayRange("2026-05-14", "2026-05-16", tag), formatDayRange("2026-05-30", "2026-06-02", tag), formatDayRange("2026-12-30", "2027-01-02", tag)];
+    // English Canada closes the dash between two months, where the United States spaces it.
+    expect(spans("en-CA")).toEqual([`May 14${DASH}16, 2026`, `May 30${DASH}Jun 2, 2026`, `Dec 30, 2026${DASH}Jan 2, 2027`]);
+    expect(spans("fr-CA")).toEqual([`14${DASH}16 mai 2026`, `30 mai ${DASH} 2 juin 2026`, `30 d${ch(0xe9)}c. 2026${DASH}2 janv. 2027`]);
+    expect(spans("en-NZ")).toEqual([`14${DASH}16 May 2026`, `30 May ${DASH} 2 Jun 2026`, `30 Dec 2026${DASH}2 Jan 2027`]);
+    expect(spans("en-AE")).toEqual([`14${DASH}16 May 2026`, `30 May ${DASH} 2 Jun 2026`, `30 Dec 2026${DASH}2 Jan 2027`]);
+    expect(spans("th-TH")).toEqual([`14${DASH}16 ${TH_MAY} 2026`, `30 ${TH_MAY} ${DASH} 2 ${TH_JUN} 2026`, `30 ${TH_DEC} 2026${DASH}2 ${TH_JAN} 2027`]);
+    const clock = (tag: string) => [formatClock(BEFORE_NOON, tag, TIME), formatClock(AFTER_NOON, tag, TIME), formatClock(BEFORE_NOON, tag, STAMP)];
+    expect(clock("en-CA")).toEqual(["1:05 a.m.", "1:05 p.m.", "May 14, 01:05 a.m."]);
+    // Quebec writes the hour with an "h" in it, spaced.
+    expect(clock("fr-CA")).toEqual(["1 h 05", "13 h 05", "14 mai, 01 h 05"]);
+    expect(clock("en-AE")).toEqual(["1:05 AM", "1:05 PM", "14 May, 01:05 AM"]);
+    expect(clock("th-TH")).toEqual(["1:05", "13:05", `14 ${TH_MAY} 01:05`]);
+    // 13:05 UTC is 09:05 in Toronto in May, and 17:05 in Dubai.
+    expect(clubClockInWords("America/Toronto", "fr-CA", AFTER_NOON)).toBe(`jeudi 14 mai ${ch(0xe0)} 09 h 05`);
+    expect(clubClockInWords("Asia/Dubai", "en-AE", AFTER_NOON)).toBe("Thursday, 14 May at 05:05 PM");
+    // No Thai line counts from the Buddha: not one day of a year, not one span into the next.
+    for (let i = 0; i < 365; i++) {
+      const day = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      expect(formatDay(day, "th-TH"), day).toMatch(/ 2026$/);
+    }
+    expect(formatDayRange("2026-12-30", "2027-01-02", "th-TH")).not.toMatch(/2569|2570/);
+  });
+
+  it("each new line writes its own country's money the way its members do", () => {
+    // What the picker lines are FOR. A Canadian club had to choose "United States", and its own
+    // dollars read "CA$1,234.50"; a New Zealand club shared Australia's line and read "NZD 1,234.50".
+    expect(money(123_450, "CAD", "en-US"), "CONTROL: what a Canadian club read before its line").toBe("CA$1,234.50");
+    expect(money(123_450, "NZD", "en-AU"), "CONTROL: what a New Zealand club read before its line").toBe(`NZD${NBSP}1,234.50`);
+    expect(money(123_450, "CAD", "en-CA")).toBe("$1,234.50");
+    expect(money(123_450, "CAD", "fr-CA")).toBe(`1${NBSP}234,50${NBSP}$`);
+    expect(money(123_450, "NZD", "en-NZ")).toBe("$1,234.50");
+    expect(money(123_450, "THB", "th-TH")).toBe(`${ch(0xe3f)}1,234.50`);
+    expect(money(123_450, "AED", "en-AE")).toBe(`AED${NBSP}1,234.50`);
+    // Spain groups nothing under five figures, and the won has no minor unit: 50,000 won is 50000.
+    expect(money(123_450, "EUR", "es-ES")).toBe(`1234,50${NBSP}${ch(0x20ac)}`);
+    expect(money(50_000, "KRW", "ko-KR")).toBe(`${ch(0x20a9)}50,000`);
+    // And each is read back as the figure it was.
+    for (const [code, tag] of [["CAD", "en-CA"], ["CAD", "fr-CA"], ["NZD", "en-NZ"], ["THB", "th-TH"], ["AED", "en-AE"], ["EUR", "es-ES"], ["KRW", "ko-KR"]]) {
+      expect(minorUnitsFrom(money(123_450, code, tag), code, tag), `${tag} ${code}`).toBe(123_450);
+    }
+  });
+
+  it("the picker offers each new line's currency", () => {
+    const codes = CURRENCIES.map((c) => c.code as string);
+    for (const code of ["CAD", "NZD", "KRW", "THB", "AED"]) expect(codes, `${code} is not a choice`).toContain(code);
+    for (const tag of ["en-CA", "fr-CA", "en-NZ", "en-AE", "th-TH", "es-ES", "ko-KR"]) expect(LOCALES.map((l) => l.tag), `${tag} is not a choice`).toContain(tag);
+    // Each new label's sample is what its line writes for 14 May 2026: the label a secretary picks by is true.
+    // (Older labels show a short numeric form for some places, Germany's 14.05.2026, so are not held to it.)
+    for (const tag of ["en-CA", "fr-CA", "en-NZ", "en-AE", "th-TH", "en-AU"]) {
+      const label = LOCALES.find((l) => l.tag === tag)!.label;
+      expect(label.split(" — ")[1], tag).toBe(formatDay(DAY, tag));
+    }
+    // Australia no longer speaks for New Zealand.
+    expect(LOCALES.find((l) => l.tag === "en-AU")!.label).not.toMatch(/New Zealand/);
   });
 
   it("a span of days inside a month, across two, and across a year", () => {
@@ -125,13 +195,13 @@ describe("what each country's club reads", () => {
 
   it("which clock a tee sheet runs on comes from the same table", () => {
     const twentyFour = LOCALES.filter(({ tag }) => usesTwentyFourHourClock(tag)).map(({ tag }) => tag);
-    expect(twentyFour).toEqual(["en-GB", "ja-JP", "zh-CN", "de-DE", "fr-FR", "es-ES"]);
+    expect(twentyFour).toEqual(["fr-CA", "en-GB", "ja-JP", "zh-CN", "th-TH", "de-DE", "fr-FR", "es-ES"]);
   });
 });
 
 describe("the table is complete", () => {
   it("CONTROL: the table is found, and a tag is looked up whatever its capitals", () => {
-    expect(DATE_WORD_TAGS.length).toBeGreaterThanOrEqual(14);
+    expect(DATE_WORD_TAGS.length).toBeGreaterThanOrEqual(17);
     expect(dateWordsFor("en-gb")).toBe(dateWordsFor("en-GB"));
     expect(dateWordsFor(" en-GB ")).toBe(dateWordsFor("en-GB"));
     // A language is not a place: Britain's line is not handed to "en", nor America's to "en-XX".

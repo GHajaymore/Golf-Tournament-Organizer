@@ -18,7 +18,7 @@ import { readSource, stripComments } from "./source";
  */
 
 const FAMILIES: Family[] = ["stroke", "stableford", "match", "roundRobinFlights", "knockout", "flightedKnockout", "teamCup", "league", "casual"];
-const ROUND: DrawRound = { type: "Round Robin", format: "Four-Ball", hasSavedSheet: false };
+const ROUND: DrawRound & { cutEnabled: boolean } = { cutEnabled: false, type: "Round Robin", format: "Four-Ball", hasSavedSheet: false };
 
 describe("Draw this week is mounted once", () => {
   it("for every family and both switch states, Teams plus Tee times & draw mount it exactly once", () => {
@@ -43,7 +43,7 @@ describe("Draw this week is mounted once", () => {
     expect(drawControlsOf(ROUND, { ...live, league: true }).leagueWeek).toBe(true);
     expect(drawControlsOf(ROUND, { ...live, league: false }).leagueWeek).toBe(false);
     expect(drawControlsOf(ROUND, live).leagueWeek).toBe(false);
-    expect(drawControlsOf({ type: "Stroke Play Round", format: "Stroke Play" }, { ...live, league: true }).leagueWeek, "a round of individuals has no pairs to draw").toBe(false);
+    expect(drawControlsOf({ type: "Stroke Play Round", format: "Stroke Play", cutEnabled: false }, { ...live, league: true }).leagueWeek, "a round of individuals has no pairs to draw").toBe(false);
     // It is a weekly job: asked in the first week, and while the league is only being set up.
     expect(drawControlsOf(ROUND, { launched: false, isFirst: true, completed: false, league: true }).leagueWeek).toBe(true);
   });

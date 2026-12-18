@@ -6,7 +6,7 @@ import { PrismaClient } from "@prisma/client";
  * THE LAUNCH DIALOG IS TRUE (R10b; Q2, the Tournament Director), against real rows.
  *
  * The dialog's three lists are worked out BEFORE the press (`launchListsOf`), and the press then does what it does. The
- * invariant that keeps the dialog honest: after `launchTournament`, the scopes the machine locks are exactly the scopes
+ * invariant that keeps the dialog honest: after `publishToPlayers`, the scopes the machine locks are exactly the scopes
  * list 1 named, nothing before the press was locked, and list 3 named the gaps the tournament really had.
  *
  * One tournament at a club on UTC: a net round, four entered, one with no handicap index (`handicapSource: "none"`), no tee
@@ -14,9 +14,9 @@ import { PrismaClient } from "@prisma/client";
  *
  *   before the press   nothing is locked (every scope open)
  *   list 1             names the seven scopes launch locks, never money or the tee sheet
- *   list 2             the board's stored visibility, "Tee times are not published yet" (none is), and that no message goes out
+ *   list 2             the board's stored visibility, "Tee times are not published yet: no tee sheet is saved", and that no message goes out
  *   list 3             names BOTH gaps: the player with no index, and the round with no tee sheet, each with its link
- *   the press          `launchTournament` goes through
+ *   the press          `publishToPlayers` goes through
  *   after the press    `locksFor` locks exactly list 1's scopes; nothing was messaged (no row in any outbox the app keeps)
  *   CONTROL            a list 1 with one scope dropped (or one added) is not the locked set: the comparison can fail
  *
@@ -40,12 +40,14 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
-import { launchTournament } from "@/app/actions/tournament";
+import { publishToPlayers } from "@/app/actions/tournament";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 import { settingsOf } from "@/lib/services/tournament";
 import { readLockFacts } from "@/lib/services/tournament-facts";
-import { LOCK_SCOPES, launchDialogOf, lockFactsOf, locksFor, type LockScope } from "@/lib/domain/tournament-status";
-import { launchListsOf, teeTimesFactsOf, LAUNCH_SENDS_NOTHING, TEE_TIMES_NOT_PUBLISHED, type LaunchLists } from "@/lib/domain/launch-lists";
+import { LOCK_SCOPES, locksFor, type LockScope } from "@/lib/domain/tournament-status";
+import { type LaunchLists } from "@/lib/domain/launch-lists";
+import { PUBLISH_NO_SHEET_SAVED, PUBLISH_SENDS_NOTHING } from "@/lib/domain/publish-to-players";
+import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { LEADERBOARD_VISIBILITY_LABEL } from "@/lib/tournament-settings";
 import { clubToday } from "@/lib/domain/club-clock";
 
@@ -135,12 +137,9 @@ describe("the launch lists say what launch does", () => {
     // Before the press: the lists, read as the layout reads them (the machine's status, the stored row's settings).
     const read = await tournamentStatusNow(event.id);
     if (!read) throw new Error("no status");
-    expect(await lockedScopes(event.id), "something was locked before launch").toEqual([]);
+    expect(await lockedScopes(event.id), "something was locked before publishing").toEqual([]);
     const stored = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
-    const lists = launchListsOf(launchDialogOf(read.status, false), lockFactsOf(read.facts), {
-      leaderboardVisibility: settingsOf(stored).leaderboardVisibility,
-      ...teeTimesFactsOf(read.facts.rounds),
-    });
+    const { lists } = await publishSayingsFor({ eventId: event.id, told: read, settings: settingsOf(stored) });
 
     // List 1: the seven scopes the lock table says, by hand; never money or the tee sheet.
     expect(lists.fixed.map((f) => f.scope)).toEqual(["details", "rounds", "field", "flights", "draw", "sides", "cup"]);
@@ -148,8 +147,8 @@ describe("the launch lists say what launch does", () => {
     const board = lists.players.find((p) => p.key === "board")!;
     expect(board.text).toContain(LEADERBOARD_VISIBILITY_LABEL[settingsOf(stored).leaderboardVisibility]);
     expect(lists.players.map((p) => p.key), "the tee times line is missing or out of place").toEqual(["board", "teeTimes", "message"]);
-    expect(lists.players.find((p) => p.key === "teeTimes")?.text, "tee times are said published though none is").toBe(TEE_TIMES_NOT_PUBLISHED);
-    expect(lists.players.at(-1)?.text).toBe(LAUNCH_SENDS_NOTHING);
+    expect(lists.players.find((p) => p.key === "teeTimes")?.text, "tee times are said published though none is").toBe(PUBLISH_NO_SHEET_SAVED);
+    expect(lists.players.at(-1)?.text).toBe(PUBLISH_SENDS_NOTHING);
     // List 3 names both gaps, each with its own link.
     const open = [...(lists.open?.rows ?? []), ...(lists.open?.alsoOpen ?? [])];
     expect(open.some((w) => w.says.includes("no handicap index") && w.href === "/stages"), "the no-index player is not named").toBe(true);
@@ -159,7 +158,7 @@ describe("the launch lists say what launch does", () => {
     jar.clear();
     await createSession(adminId);
     await setActiveEvent(event.id);
-    expect(await launchTournament(), "launch was refused").toEqual({ ok: true });
+    expect(await publishToPlayers(event.id), "launch was refused").toMatchObject({ ok: true });
     expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status).toBe("live");
 
     // After it: exactly list 1's scopes are locked, and a wrong list 1 would not be.

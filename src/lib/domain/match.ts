@@ -3,6 +3,7 @@
 
 import type { HoleResult } from "./types";
 import { holeStrokesReceived , allocationHoles } from "./stroke";
+import { playOrder, playOrderStart } from "./next-hole";
 
 export interface MatchResolution {
   /** Holes with a non-null value. */
@@ -22,6 +23,32 @@ export interface MatchResolution {
 }
 
 /**
+ * A match card in the order its holes were PLAYED (QS1, 2026-12-09).
+ *
+ * A card is stored in hole-NUMBER order: index 0 is the 1st. A match sent off
+ * the 10th tee on a two-tee start, or off any hole in a shotgun, plays 10–18
+ * and then 1–9, and Rule 3.2a(3) — a match ends when one side leads by more
+ * holes than remain to be played — counts "remain" in that order. A hole's
+ * number is only its label. Read in number order, a match won 3&2 on the 7th
+ * green went on to be scored as the 8th and 9th were walked in, and closed
+ * out, dormie and "holes to play" were all counted from the wrong hole.
+ *
+ * `startHole` is the POSITION on the card the match went off, 1..holes, as
+ * the tee sheet stores it — never the number on the course
+ * (`startHoleNumber`): a back-nine card sent off "3" went off the 12th, and
+ * 12 is outside a nine-hole card, so it would be read as 1. It is OPTIONAL and
+ * defaults to 1 so that no caller had to change when the domain learnt it; a
+ * reader that knows the group's start passes it, and
+ * `match-start-hole-is-passed.test.ts` lists every reader that does not yet.
+ * The order itself is ONE rule, `playOrder` / `playOrderStart` in
+ * next-hole.ts, which `nextHoleToPlay` reads too.
+ */
+function holesInPlayOrder(holes: HoleResult[], startHole: number): HoleResult[] {
+  if (playOrderStart(startHole, holes.length) === 1) return holes;
+  return playOrder(holes.length, startHole).map((n) => holes[n - 1]);
+}
+
+/**
  * Find the hole at which the match was decided, if it was.
  *
  * Rule 3.2a(3): a match ends when one side leads by more holes than remain.
@@ -29,16 +56,18 @@ export interface MatchResolution {
  * reading only the final state is how a match that ended 3&2 came to be
  * reported as "1 UP" because the players carried on and lost 17 and 18.
  *
- * The scan runs over the contiguous run of decided holes from the first. It
- * stops at the first undecided hole on purpose: nothing past a hole with no
- * result is known, so a match cannot be proven closed out beyond it.
+ * The scan runs over the contiguous run of decided holes from the first one
+ * PLAYED. It stops at the first undecided hole on purpose: nothing past a hole
+ * with no result is known, so a match cannot be proven closed out beyond it.
+ * `atIndex` is a position in PLAY order (see `holesInPlayOrder`).
  */
-function closeoutOf(holes: HoleResult[]): { atIndex: number; remaining: number } | null {
-  const total = holes.length;
+function closeoutOf(holes: HoleResult[], startHole = 1): { atIndex: number; remaining: number } | null {
+  const played = holesInPlayOrder(holes, startHole);
+  const total = played.length;
   let a = 0;
   let b = 0;
   for (let i = 0; i < total; i += 1) {
-    const h = holes[i];
+    const h = played[i];
     if (h === null) return null;
     if (h === "A") a += 1;
     else if (h === "B") b += 1;
@@ -64,10 +93,30 @@ function closeoutOf(holes: HoleResult[]): { atIndex: number; remaining: number }
  * on a match that did not happen that way.
  *
  * A whole-card match (nobody closed out) returns the card unchanged.
+ *
+ * The list is in PLAY order: entry i is the (i+1)th hole played, hole number
+ * `((startHole - 1 + i) % holes.length) + 1`. From the 1st tee (the default)
+ * that is hole-number order, as it always was. A reader that indexes the
+ * result by hole NUMBER (`holesDiffOn`'s stroke-index lookup) asks
+ * `countedOnTheCard`, which lays it back.
  */
-export function countedHoles(holes: HoleResult[]): HoleResult[] {
-  const closeout = closeoutOf(holes);
-  return closeout ? holes.slice(0, closeout.atIndex + 1) : holes;
+export function countedHoles(holes: HoleResult[], startHole = 1): HoleResult[] {
+  const played = holesInPlayOrder(holes, startHole);
+  const closeout = closeoutOf(holes, startHole);
+  return closeout ? played.slice(0, closeout.atIndex + 1) : played;
+}
+
+/**
+ * The same holes laid back on the CARD: entry i is hole i + 1, null where the hole was not played or came after the
+ * match was won. For a reader that looks a hole up by its number, as the toughest-N steps do by stroke index.
+ */
+export function countedOnTheCard(holes: HoleResult[], startHole = 1): HoleResult[] {
+  const order = playOrder(holes.length, startHole);
+  const card: HoleResult[] = new Array(holes.length).fill(null);
+  countedHoles(holes, startHole).forEach((h, i) => {
+    card[order[i] - 1] = h;
+  });
+  return card;
 }
 
 /**
@@ -97,10 +146,13 @@ export function countedHoles(holes: HoleResult[]): HoleResult[] {
  * COMPLETE: nothing is left to play, so `remaining` is zero. A scheduled match
  * nobody has touched is stored as `"[]"`, so without this line a round of
  * matches that had never been started would read as finished.
+ *
+ * `startHole` (optional, 1 by default) is the hole the match went off; the
+ * closeout is counted in the order the holes were played (`holesInPlayOrder`).
  */
-export function matchIsOver(holes: HoleResult[]): boolean {
+export function matchIsOver(holes: HoleResult[], startHole = 1): boolean {
   if (!holes.some((h) => h !== null)) return false;
-  return resolveMatch(holes).complete;
+  return resolveMatch(holes, startHole).complete;
 }
 
 /**
@@ -109,8 +161,8 @@ export function matchIsOver(holes: HoleResult[]): boolean {
  * short list reads as fewer holes left: five wins in a list of five would be a
  * match won 5 up with nothing to play.
  */
-export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number): boolean {
-  return matchIsOver(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null));
+export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number, startHole = 1): boolean {
+  return matchIsOver(Array.from({ length: holeCount }, (_, i) => holes[i] ?? null), startHole);
 }
 
 /**
@@ -127,11 +179,14 @@ export function matchIsOverAfter(holes: readonly HoleResult[], holeCount: number
  * strict tests came to be confused three times in the first place — see
  * `match-settled-source.test.ts`. A caller written later should not have to
  * know that a forfeit counts.
+ *
+ * `startHole` (optional, 1 by default): the position the match went off, as
+ * for `matchIsOver`.
  */
-export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | null }): boolean {
+export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | null }, startHole = 1): boolean {
   if (m.forfeitedBy) return true;
   try {
-    return matchIsOver(JSON.parse(m.holes) as HoleResult[]);
+    return matchIsOver(JSON.parse(m.holes) as HoleResult[], startHole);
   } catch {
     // An unreadable card is not a finished match. Reading it as one would
     // settle a round, and money, on a parse error.
@@ -139,13 +194,50 @@ export function storedMatchIsOver(m: { holes: string; forfeitedBy?: string | nul
   }
 }
 
-export function resolveMatch(holes: HoleResult[]): MatchResolution {
+/**
+ * WHY A CONCESSION CANNOT BE RECORDED HERE, or null (G4, ruled 12 Dec 2026). A match may be conceded only before it is
+ * decided (Rule 3.2b(1)), and one won on its card is. Recorded all the same, the side bet paid the card's winner and the
+ * standings the other one. A match level after its last hole is not won, so it may still be conceded in a play-off.
+ * `holes` and `startHole` as `resolveMatch` takes them; the action and the screen that offers it both ask here.
+ */
+export const CONCESSION_AFTER_THE_MATCH =
+  "This match is already won on its card, so it can't be conceded (Rule 3.2b(1)). If the card is wrong, correct the card.";
+export function concessionRefusal(holes: HoleResult[], startHole: number): string | null {
+  return matchIsOver(holes, startHole) && resolveMatch(holes, startHole).winner !== "H" ? CONCESSION_AFTER_THE_MATCH : null;
+}
+
+/**
+ * WHICH SIDE CONCEDED OR WITHDREW, or null: `Match.forfeitedBy` holds that side's id, the player's in a singles match and
+ * the team's where two sides meet. The other side won, whatever the holes on the card say (Rule 3.2b(2): a concession is
+ * final), so a reader asks this before it resolves the holes.
+ */
+export function sideThatConceded(m: {
+  forfeitedBy?: string | null;
+  playerAId?: string | null;
+  playerBId?: string | null;
+  teamAId?: string | null;
+  teamBId?: string | null;
+}): "A" | "B" | null {
+  const by = (m.forfeitedBy ?? "").trim();
+  if (!by) return null;
+  if (by === m.playerAId || by === m.teamAId) return "A";
+  if (by === m.playerBId || by === m.teamBId) return "B";
+  return null;
+}
+
+/**
+ * `startHole` (optional, 1 by default) is the hole the match went off. The
+ * closeout, `remaining` and therefore dormie are counted in PLAY order — off
+ * the 10th that is 10–18 then 1–9 — because Rule 3.2a(3) counts the holes that
+ * remain to be PLAYED, not the ones with higher numbers.
+ */
+export function resolveMatch(holes: HoleResult[], startHole = 1): MatchResolution {
   const total = holes.length;
 
   // `remaining` and `complete` below need the closeout itself, not only the
   // holes it selects — see the two reads further down.
-  const closeout = closeoutOf(holes);
-  const counted = countedHoles(holes);
+  const closeout = closeoutOf(holes, startHole);
+  const counted = countedHoles(holes, startHole);
 
   let holesWonA = 0;
   let holesWonB = 0;
@@ -317,6 +409,26 @@ export function marginToHoles(
   // matters; halved filler preserves the correct lead without inventing losses.
   void loseSym;
   return holes;
+}
+
+/**
+ * THE HOLE TO READ A STORED MATCH FROM, where the tee sheet says its group went off `startHole` (12 Dec 2026).
+ *
+ * The group's own start, but for a result that came in as a WINNER AND A MARGIN. `marginToHoles` writes that out as a
+ * card from the 1st, wins last, whatever tee the group went off, and read from the 10th it is another match: "3&2"
+ * never finishes (the two blanks fall in the middle) and "2 UP" reads 2&1. So a card that is over read from the 1st
+ * goes back to the 1st when
+ *   - it is not over from the group's start. No card really played from there can do that: up by more than 18 - j after
+ *     holes 1 to j, with the holes from the start to the 18th already behind it, is up by more than the S - 1 - j left
+ *     even if every one of those went the other way;
+ *   - or it is exactly the card `marginToHoles` writes for its own result.
+ */
+export function storedMatchStart(holes: HoleResult[], startHole: number): number {
+  if (startHole === 1 || !matchIsOver(holes, 1)) return startHole;
+  if (!matchIsOver(holes, startHole)) return 1;
+  const { winner, resultText } = resolveMatch(holes, 1);
+  const writtenOut = winner === null ? null : marginToHoles(winner, resultText, holes.length);
+  return writtenOut?.every((h, i) => h === holes[i]) ? 1 : startHole;
 }
 
 /*

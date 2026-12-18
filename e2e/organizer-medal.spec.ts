@@ -3,6 +3,8 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, MEDAL_PARS, MEDAL_COURSE, organizerEvent, setRoundFormat } from "./organizer-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { expectLaunched, pressComplete } from "./end-early";
+import { live } from "./live";
+import { pressSaveAndWaitForIt } from "./save-lands";
 
 /**
  * A CLUB MEDAL, RUN FROM NOTHING BY SOMEBODY WHO HAS NEVER USED THE APP.
@@ -113,8 +115,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     await open(page, "/event");
     await pressRadio(page.getByRole("radio", { name: /Anyone with the link/ }));
     const saveSettings = page.getByRole("button", { name: "Save settings" });
-    await saveSettings.click();
-    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
+    await pressSaveAndWaitForIt(page, saveSettings);
   });
 
   await test.step("enter the field", async () => {
@@ -156,7 +157,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
 
   await test.step("launch", async () => {
     await open(page, "/dashboard");
-    await page.getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).click();
     const dialog = page.getByRole("dialog");
     /**
      * A REFUSAL IS SAID WHERE THE PRESS WAS (2026-10-16). Another tab sets the
@@ -167,11 +168,11 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
      */
     const { stages } = await organizerEvent(TOURNAMENT);
     await setRoundFormat(stages[0].id, "Match Play");
-    await dialog.getByRole("button", { name: "Launch tournament" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("Not launched. Round 1 cannot be scored in the format it is set to", { timeout: 20_000 });
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Not published. Round 1 cannot be scored in the format it is set to", { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Make results final" })).toHaveCount(0);
     await setRoundFormat(stages[0].id, "Stroke Play");
-    await dialog.getByRole("button", { name: "Launch tournament" }).click();
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 
@@ -181,6 +182,7 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
       // Options read "Name (hcp X)", so the player is found by name.
       const picker = page.getByLabel("Player", { exact: true });
       const value = await picker.locator("option", { hasText: p.name }).first().getAttribute("value");
+      await live(picker);
       await picker.selectOption(value!);
       const full = page.getByRole("button", { name: "Full card" });
       if (await full.count()) await full.click();

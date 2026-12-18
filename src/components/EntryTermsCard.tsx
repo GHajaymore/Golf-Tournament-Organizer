@@ -5,6 +5,7 @@ import { useCaughtUp } from "./useAction";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 /**
  * ENTRY TERMS — ONE PLACE FOR "ARE ENTRIES OPEN, UNTIL WHEN, HOW MANY, WITH
@@ -92,8 +93,8 @@ export function EntryTermsCard({
       try {
         const res = await setEntriesOpen(open);
         if (!res.ok) setError(res.error ?? "That didn’t save. Try again.");
-      } catch {
-        setError("That change was not saved. Check the connection and try again.");
+      } catch (e) {
+        setError(pressFailure(e, "That change was not saved. Check the connection and try again."));
       }
     });
 
@@ -109,8 +110,8 @@ export function EntryTermsCard({
         }
         setSaved({ opens, closes, cap });
         setSaidSaved(true);
-      } catch {
-        setError("That change was not saved. Check the connection.");
+      } catch (e) {
+        setError(pressFailure(e, "That change was not saved. Check the connection."));
       }
     });
 
@@ -279,8 +280,8 @@ export function EntryTermsCard({
                     try {
                       const res = caughtUp(await setRegistrationApproval(v));
                       if (!res.ok) setError(res.error ?? "That change was not saved.");
-                    } catch {
-                      setError("That change was not saved. Check the connection.");
+                    } catch (e) {
+                      setError(pressFailure(e, "That change was not saved. Check the connection."));
                     }
                   })
                 }

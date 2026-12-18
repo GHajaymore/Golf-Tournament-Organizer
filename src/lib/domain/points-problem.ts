@@ -15,7 +15,7 @@ export type LeaguePointsInput = {
 
 const LABELS: ReadonlyArray<readonly [keyof LeaguePointsInput, string]> = [
   ["winPts", "Points for a win"],
-  ["tiePts", "Points for a tie"],
+  ["tiePts", "Points for a halved match"],
   ["lossPts", "Points for a loss"],
   ["holeRatioPts", "Points per hole won"],
   ["bonusPts", "Bonus points"],
@@ -28,7 +28,8 @@ export function pointsProblem(p: LeaguePointsInput): string | null {
     if (typeof v !== "number" || !Number.isFinite(v)) return `${label} must be a number.`;
     if (v < 0) return `${label} can't be less than 0.`;
   }
-  if (p.tiePts > p.winPts) return "A tie can't be worth more than a win. Lower the tie points or raise the win points.";
-  if (p.lossPts > p.tiePts) return "A loss can't be worth more than a tie. Lower the loss points or raise the tie points.";
+  // The screen's word is Halve (ScoringClient's Win, Halve, Loss boxes), so the refusals say "halved" (D7).
+  if (p.tiePts > p.winPts) return "A halved match can't be worth more than a win. Lower Halve or raise Win.";
+  if (p.lossPts > p.tiePts) return "A loss can't be worth more than a halved match. Lower Loss or raise Halve.";
   return null;
 }

@@ -101,6 +101,9 @@ describe("the ledger a player is handed", () => {
         isStaff: true,
       });
       expect(asStaff.canAddExpense, "the setting locked out the person who set it").toBe(true);
+      // Not playing, so no row of her own: she still has the form.
+      const treasurer = await moneyFor(event.id, `${MARK}-treasurer@example.invalid`, { isStaff: true });
+      expect(treasurer).toMatchObject({ playerId: "", canAddExpense: true, runsIt: true });
     } finally {
       await teardown(org.id, event.id);
     }

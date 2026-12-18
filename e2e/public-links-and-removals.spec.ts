@@ -3,6 +3,7 @@ import { test, expect, type Page, type Browser } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { live } from "./live";
 
 /**
  * A NEW PUBLIC LINK, AND ENTRIES TAKEN OUT IN BULK, AS THE ORGANIZER DOES THEM (2026-10-21).
@@ -193,6 +194,7 @@ test("entries deleted together: the one who has played is withdrawn and keeps th
   await prisma.scorecard.create({ data: { eventId: ids.entries, stageId: ids.stroke, playerId: ids.players.Juniper, strokes: JSON.stringify(new Array(18).fill(4)) } });
 
   await open(page, "/registration");
+  await live(page.getByRole("checkbox", { name: "Select Ivy Marsh" }));
   await page.getByRole("checkbox", { name: "Select Ivy Marsh" }).check();
   await page.getByRole("checkbox", { name: "Select Juniper Marsh" }).check();
   const remove = page.getByRole("button", { name: "Delete 2 selected" });

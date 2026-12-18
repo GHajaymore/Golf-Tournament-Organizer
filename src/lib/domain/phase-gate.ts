@@ -10,7 +10,7 @@
  * the first tee, a field is flighted the morning of.
  *
  * THE TRANSITIONS BETWEEN PHASES ARE A DIFFERENT QUESTION, and they were not
- * guarded at all. `launchTournament` checked nothing: a tournament with no
+ * guarded at all. `publishToPlayers` checked nothing: a tournament with no
  * rounds and nobody in it would go live, and go live LOCKED, because launching
  * locks it (setup is locked by launch). The organizer's next move is then to unlock the
  * thing they just locked in order to build the tournament they just published.
@@ -33,7 +33,7 @@
 // NOT on this list, and two copies of that is two answers.
 import { PRE_LAUNCH_STATUSES } from "./lifecycle-state";
 import { missingCardsRefusal } from "./round-card-status";
-import { isPlayingRound } from "@/lib/stage-types";
+import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { roundNumber, type NumberedStage } from "./round-label";
 
 export interface LaunchFacts {
@@ -85,11 +85,37 @@ export interface LaunchFacts {
   undrawn: readonly string[];
   /** Whether any flight exists — says which screen comes first for `undrawn`. */
   flightsMade: boolean;
+  /**
+   * The rounds scored off a handicap whose tees nobody has chosen (`teesOwedFact`), or null when none is.
+   * Required, so a caller that forgets it fails to compile instead of publishing over a guess (RD-39).
+   */
+  teesOwed: TeesOwed | null;
+}
+
+/**
+ * THE TEES NOBODY CHOSE (RD-39; `teesOwedFact` in `launch-check.ts` is the one rule). The rounds that still need
+ * them, in play order, and the one place that answers it: the event's own tees on Event details, or the round's own,
+ * where the event's are chosen at another course (or may no longer be changed).
+ */
+export interface TeesOwed {
+  rounds: readonly { id: string; label: string }[];
+  on: "event" | "round";
 }
 
 /** Two or more names, said the way a person says them: "Round 1, Round 2 and Round 3". */
 function andList(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * PUBLISHING WITH NO TEES CHOSEN IS REFUSED (RD-39; the Golf Pro's GP-2). A Course Handicap is worked from the Course
+ * Rating, Slope and par OF THE TEES PLAYED (Rules of Handicapping, Rule 6.1), and a score goes live the moment an
+ * event is published, so a set nobody named would be frozen into the first card. The words are the ruled ones.
+ */
+export function teesRefusal(owed: TeesOwed | null): string | null {
+  if (!owed || owed.rounds.length === 0) return null;
+  const which = owed.on === "round" ? ` for ${andList(owed.rounds.map((r) => r.label || "the round"))}` : "";
+  return `Choose the tees${which} first. Handicaps are worked from the tees played.`;
 }
 
 /**
@@ -102,19 +128,19 @@ function andList(names: readonly string[]): string {
  */
 export function launchRefusal(facts: LaunchFacts): string | null {
   if (facts.playingRounds < 1) {
-    return "There are no rounds yet, so there is nothing to play. Add a round on Rounds & formats, then launch.";
+    return "There are no rounds yet, so there is nothing to play. Add a round on Rounds & formats, then publish.";
   }
   if (facts.confirmed < 1) {
-    return "Nobody is entered yet, so there is nobody to launch it for. Add players, or approve the entries waiting, on Entries, then launch.";
+    return "Nobody is entered yet, so there is nobody to publish it to. Add players, or approve the entries waiting, on Entries, then publish.";
   }
   if (!facts.dated) {
     // "Tournament details" is the screen's name in the sidebar. This said
     // "Tournament setup", which is no screen a newcomer can find.
-    return "This tournament has no dates, so nobody can plan around it. Add them on Tournament details — mark them tentative if the committee hasn't fixed them yet — then launch.";
+    return "This tournament has no dates, so nobody can plan around it. Add them on Event details — mark them tentative if the committee hasn't fixed them yet — then publish.";
   }
   if (facts.unscorable.length > 0) {
     const names = facts.unscorable.join(" and ");
-    return `${names} cannot be scored in the format ${facts.unscorable.length === 1 ? "it is" : "they are"} set to. Choose another format on ${facts.unscorable.length === 1 ? "its card" : "their cards"} on Rounds & formats, then launch.`;
+    return `${names} cannot be scored in the format ${facts.unscorable.length === 1 ? "it is" : "they are"} set to. Choose another format on ${facts.unscorable.length === 1 ? "its card" : "their cards"} on Rounds & formats, then publish.`;
   }
   /**
    * SETUP THAT MAKES A ROUND UNSCORABLE (2026-10-31, gap G3 — the panel: tournament
@@ -125,19 +151,19 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * launch dialog (`launchCheck`), never a refusal: a club may run those its way.
    */
   if (facts.noSides) {
-    return "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then launch.";
+    return "This tournament is played in sides and none are made yet, so its team rounds cannot be scored. Make the sides on Teams & pairs, then publish.";
   }
   if (facts.cupTeams !== null && facts.cupTeams !== 2) {
     return facts.cupTeams === 0
-      ? "A team cup needs its two teams, and none are named yet, so no session can be scored. Name them on Team cup, then launch."
-      : `A team cup is two teams, and this one has ${facts.cupTeams}, so no session can be scored. Make it two on Team cup, then launch.`;
+      ? "A team cup needs its two teams, and none are named yet, so no session can be scored. Name them on Team cup, then publish."
+      : `A team cup is two teams, and this one has ${facts.cupTeams}, so no session can be scored. Make it two on Team cup, then publish.`;
   }
   if (facts.undrawn.length > 0) {
     const one = facts.undrawn.length === 1;
     const subject = `${andList(facts.undrawn)} ${one ? "has" : "have"} no pairings, so there are no matches to score.`;
     return facts.flightsMade
-      ? `${subject} Generate them on Rounds & formats, then launch.`
-      : `${subject} Make flights on Flights and generate the pairings on Rounds & formats, then launch.`;
+      ? `${subject} Generate them on Rounds & formats, then publish.`
+      : `${subject} Make flights on Flights and generate the pairings on Rounds & formats, then publish.`;
   }
   /**
    * A round the format cannot score. Score entry already refused it — on the
@@ -145,7 +171,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * index decide this; an unchecked card, missing distances or unrated tees
    * are warnings elsewhere and never stop a launch.
    */
-  return missingCardsRefusal(facts.missingCards);
+  return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);
 }
 
 export interface PlayFacts {
@@ -190,7 +216,7 @@ export function playRefusal(facts: PlayFacts): string | null {
   if (!PRE_LAUNCH_STATUSES.includes(facts.status)) return null;
   // Already under way. Not ours to stop halfway through.
   if (facts.anyResult) return null;
-  return "This tournament hasn’t been launched yet, so play hasn’t started. An organizer can launch it from the dashboard.";
+  return "This tournament hasn’t been published to players yet, so play hasn’t started. An organizer can publish it from the dashboard.";
 }
 
 export interface FinishFacts {
@@ -276,12 +302,49 @@ export function roundsInWords(numbers: number[]): string {
 export function completingCheckFor(
   stages: readonly (NumberedStage & { id: string; closedAt?: Date | string | null })[],
   roundsWithResults: ReadonlySet<string>,
+  /** The knockout's draws, or null where the tournament has none. */
+  knockout: { draws: readonly KnockoutDrawFact[] } | null,
 ): { refuse: string } | { ask: string } | null {
-  return completingRoundsCheck(
+  const rounds = completingRoundsCheck(
     stages
       .filter((s) => isPlayingRound(s.type))
       .map((s) => ({ number: roundNumber(stages, s.id), hasResult: roundsWithResults.has(s.id), closed: s.closedAt != null })),
   );
+  if (rounds) return rounds;
+  const begun = stages.some((s) => isKnockoutRound(s.type) && roundsWithResults.has(s.id));
+  const ask = knockout && begun ? unfinishedKnockoutAsk(knockout.draws) : null;
+  return ask ? { ask } : null;
+}
+
+/** A draw as completing judges it: `DrawFacts`, which the state machine already reads. */
+export interface KnockoutDrawFact {
+  /** "", "Plate", "Flight 2": as the draw is named on screen. */
+  label: string;
+  /** Players in it; a draw of one has no tie to play. */
+  entrants: number;
+  /** Its Final has a winner. */
+  finalDecided: boolean;
+}
+
+/**
+ * COMPLETING A KNOCKOUT WHOSE FINAL HAS NOT BEEN PLAYED (12 Dec 2026). It was let
+ * through without a word, and then the winner of the medal before it was named
+ * champion and the season table filled in the medal's order. A committee may
+ * abandon a knockout, so it is ASKED, and told what it gets: no champion and no
+ * places (`finishingPositions` gives none). Null when every Final is decided.
+ */
+export function unfinishedKnockoutAsk(draws: readonly KnockoutDrawFact[]): string | null {
+  const open = draws.filter((d) => d.entrants >= 2 && !d.finalDecided);
+  if (open.length === 0) return null;
+  const mainOpen = open.includes(draws[0]);
+  const named = draws.length > 1 ? open.map((d) => d.label).filter(Boolean) : [];
+  const what =
+    named.length === 0
+      ? "The knockout is not finished: its Final has no result."
+      : named.length === 1
+        ? `The knockout is not finished: the ${named[0]} Final has no result.`
+        : `The knockout is not finished: the ${named.slice(0, -1).join(", ")} and ${named[named.length - 1]} Finals have no result.`;
+  return `${what} Completing now names no champion${mainOpen ? " and gives nobody a place" : " there"}.`;
 }
 
 export function completingRoundsCheck(rounds: CompletingRound[]): { refuse: string } | { ask: string } | null {
@@ -293,6 +356,23 @@ export function completingRoundsCheck(rounds: CompletingRound[]): { refuse: stri
   return {
     ask: `${roundsInWords(unplayed)} ${one ? "has" : "have"} no scores. Completing will close ${one ? "it" : "them"} as not played, and results will be decided on the rounds played.`,
   };
+}
+
+/**
+ * COMPLETING OVER A CUT THAT IS WAITING TO BE MADE AGAIN (11 Dec 2026) is REFUSED, as a result nobody has settled is
+ * (`finishRefusal`), and for the same reason: who made the cut decides who holds a place, and a pot.
+ *
+ * A round re-opened after its cut (`cutsToMakeAgain`) is made again by marking it finished. Completing closes every
+ * open round and makes no cut (Ajay, 5 Oct 2026), so it closed them over the OLD one: players read "Missed the cut" who
+ * had made it, on a card corrected since. Refused rather than made here, because marking the round finished IS
+ * the committee approving the cut. A cut never made at all is not this: completing makes none, and nobody has missed it.
+ *
+ * The first such round only, in play order: the cut after a later one is drawn from the field this one settles.
+ */
+export function reopenedCutRefusal(rounds: readonly { label: string; cutToMakeAgain: boolean }[]): string | null {
+  const round = rounds.find((r) => r.cutToMakeAgain)?.label;
+  if (!round) return null;
+  return `${round} was re-opened after its cut was made, so who made the cut isn’t settled. Tick “This round is finished” on ${round} on Rounds & formats to make the cut again, then finish.`;
 }
 
 /** Every status a tournament can hold, in the order it passes through them. */
@@ -332,7 +412,7 @@ export function statusMove(from: string, to: string): StatusMove {
   if (launched && PRE_LAUNCH_STATUSES.includes(to)) {
     return {
       kind: "refuse",
-      error: "This tournament has been launched, so it can’t go back to setting up. Make a committee correction to change it — its players keep seeing it while you do.",
+      error: "This tournament has been published to players, so it can’t go back to setting up. Make a committee correction to change it — its players keep seeing it while you do.",
     };
   }
   /**
@@ -346,7 +426,7 @@ export function statusMove(from: string, to: string): StatusMove {
   if (PRE_LAUNCH_STATUSES.includes(to)) {
     return {
       kind: "refuse",
-      error: "There is one Setting up step before launch, so there is nothing to move it to. Launch it from the dashboard when setup is done.",
+      error: "There is one Setting up step before publishing, so there is nothing to move it to. Publish it from the dashboard when setup is done.",
     };
   }
   if (to === "live" && !launched) return { kind: "launch" };

@@ -7,6 +7,7 @@ import { makeClub as makeFixtureClub, makeEvent as makeFixtureEvent, dropClub as
 import { openScreen } from "./console";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { LeaderboardPage } from "./console/leaderboard";
+import { live } from "./live";
 
 /**
  * THE ORGANIZER'S BOARD AND THE PUBLIC BOARD GIVE EVERY PLAYER THE SAME PLACE.
@@ -205,6 +206,7 @@ test.describe("@redesign the board and the public link agree after a card is ent
         await openScreen(page, ScoreEntryPage.path(round));
         const picker = page.getByLabel("Player", { exact: true });
         const value = await picker.locator("option", { hasText: made.players[i].name }).first().getAttribute("value");
+        await live(picker);
         await picker.selectOption(value!);
         const full = page.getByRole("button", { name: "Full card" });
         if (await full.count()) await full.click();

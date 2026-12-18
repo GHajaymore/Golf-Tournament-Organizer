@@ -66,6 +66,32 @@ export function parseTeeSheet(json: string): TeeSheet | null {
 }
 
 /**
+ * THE MOST PLAYERS A GROUP TAKES: four. A group takes four at most; nobody puts
+ * a fifth player into a group on the morning, and a sheet with five in one is
+ * refused at save and publish (`groupSizeRefusal`, the one sentence). A single
+ * stays allowed (an odd field or a withdrawal leaves one; the committee appoints
+ * a marker, Rule 3.3b). A group drawn as a twosome still has room for two.
+ */
+export const GROUP_MOST = 4;
+
+/**
+ * THE ONE SIZE CHECK, for save and for publish: the first group holding more than
+ * four of `field`, in words with the way out, or null. Only players in `field` are
+ * counted (a withdrawn player still stored in a draft is not); a stranger is refused
+ * by `validateTeeSheet`, once, in its own words.
+ */
+export function groupSizeRefusal(sheet: TeeSheet, field: ReadonlySet<string>): string | null {
+  for (const g of sheet.groups) {
+    const inField = g.playerIds.filter((id) => field.has(id)).length;
+    if (inField > GROUP_MOST) {
+      const over = inField - GROUP_MOST;
+      return `${g.name || "A group"} has ${inField} players. A group takes four at most. Move ${over === 1 ? "one" : `${over}`} to another group.`;
+    }
+  }
+  return null;
+}
+
+/**
  * Whether a sheet can be published against a field.
  *
  * The checks are the ones that make a sheet wrong on the day: a player drawn
@@ -75,6 +101,9 @@ export function parseTeeSheet(json: string): TeeSheet | null {
 export function validateTeeSheet(sheet: TeeSheet, confirmedIds: Set<string>): string[] {
   const problems: string[] = [];
   const seen = new Map<string, string>();
+  // Counted on the field it is given, as `placeInGroup` and the moves count (`sheetFieldFor`).
+  const tooMany = groupSizeRefusal(sheet, confirmedIds);
+  if (tooMany) problems.push(tooMany);
   for (const g of sheet.groups) {
     if (g.playerIds.length === 0) problems.push(`${g.name || "A group"} has nobody in it.`);
     for (const id of g.playerIds) {
@@ -185,6 +214,25 @@ export function sheetStatusLine(s: { published: boolean; onScreenIsSaved: boolea
     : `${what} — the draw below is new and not saved. ${s.published ? "Players still have the published sheet" : "The saved sheet is unchanged"} until you save this one.`;
 }
 
+/**
+ * THE HOLE A MATCH WENT OFF: the start of the group the sheet puts its players in, as a position on the card; 1 where
+ * there is no sheet or none of them is on it. Read off the SAVED sheet, published or not: saving it is the committee
+ * saying where each group starts, and publishing only tells the field. Players split over two groups (a sheet changed
+ * by hand) take the group most of them are in.
+ */
+export function startHoleOfMatch(sheet: TeeSheet | null, playerIds: readonly string[]): number {
+  let best = 1;
+  let most = 0;
+  for (const g of sheet?.groups ?? []) {
+    const here = g.playerIds.filter((id) => playerIds.includes(id)).length;
+    if (here > most) {
+      most = here;
+      best = g.startHole;
+    }
+  }
+  return best;
+}
+
 /** The group a player is drawn in, for "your tee time" on their dashboard. */
 export function groupForPlayer(sheet: TeeSheet, playerId: string): TeeSheetGroup | null {
   return sheet.groups.find((g) => g.playerIds.includes(playerId)) ?? null;
@@ -254,7 +302,7 @@ export function teeSheetDrift(sheet: TeeSheet, confirmedIds: Set<string>): TeeSh
  * sheet — so a withdrawn name never appears in a group. The stored JSON is
  * left alone; this is a view, not a migration.
  */
-export function teeSheetAsPlayed(sheet: TeeSheet, confirmedIds: Set<string>): TeeSheet {
+export function teeSheetAsPlayed(sheet: TeeSheet, confirmedIds: ReadonlySet<string>): TeeSheet {
   return {
     ...sheet,
     groups: sheet.groups.map((g) => ({
@@ -292,13 +340,6 @@ export function driftSentence(drift: TeeSheetDrift, cutOut: ReadonlySet<string> 
 
 /* ------------------------------------------------- day-of changes (PR B) */
 
-/**
- * THE MOST PLAYERS A GROUP TAKES: four. A group in stroke play goes out as a
- * two-, three- or four-ball (the draw's own sizes, 2 to 4); nobody puts a fifth
- * player into a group on the morning. A group drawn as a twosome still has room
- * for two.
- */
-export const GROUP_MOST = 4;
 
 /** A group a player could be put in, with how many of the field are in it now. */
 export interface GroupWithRoom {
@@ -315,6 +356,17 @@ export interface GroupWithRoom {
 }
 
 /**
+ * HAS THIS TIME ON A SHEET COME? By the club's wall clock (`clubWallClock`), on the round's own day (Rule 5.3a); on a later
+ * day every time has. A round with no day, and a time that cannot be read on the day itself, have not.
+ */
+export function teeTimeHasCome(time: string, roundDay: string, now: { day: string; minutes: number }): boolean {
+  if (!roundDay) return false;
+  if (now.day !== roundDay) return now.day > roundDay;
+  const at = minutesOfTeeTime(time);
+  return at !== null && now.minutes >= at;
+}
+
+/**
  * WHICH GROUPS ARE ALREADY OUT (panel review of #1029, must-fix 1). A group
  * whose starting time has come on the round's day, by the club's wall clock,
  * has teed off (Rule 5.3a); on a later day every group has. They stay
@@ -323,13 +375,7 @@ export interface GroupWithRoom {
  * groups still to go come first. `roundDay` "" (no day) marks nobody.
  */
 export function markTeedOff(groups: readonly GroupWithRoom[], roundDay: string, now: { day: string; minutes: number }): GroupWithRoom[] {
-  const out = (g: GroupWithRoom) => {
-    if (!roundDay) return false;
-    if (now.day !== roundDay) return now.day > roundDay;
-    const at = minutesOfTeeTime(g.time);
-    return at !== null && now.minutes >= at;
-  };
-  const marked = groups.map((g) => ({ ...g, teedOff: out(g) }));
+  const marked = groups.map((g) => ({ ...g, teedOff: teeTimeHasCome(g.time, roundDay, now) }));
   return [...marked.filter((g) => !g.teedOff), ...marked.filter((g) => g.teedOff)];
 }
 
@@ -338,10 +384,11 @@ export function markTeedOff(groups: readonly GroupWithRoom[], roundDay: string, 
  * out as a twosome. Leave it, or put someone in on the Tee sheet." Null when
  * the group is still four strong. `round` is "" on a one-round tournament.
  */
-export function shortGroupLine(
+export function shortGroupLineIn(
   round: string,
   short: { name: string; left: number },
   terms: { groupOfTwo: string; groupOfThree: string },
+  room: string,
 ): string | null {
   if (short.left >= GROUP_MOST) return null;
   const how =
@@ -352,7 +399,16 @@ export function shortGroupLine(
         : short.left === 1
           ? "goes out with one player"
           : "has nobody left in it";
-  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on the Tee sheet.`;
+  return `${round ? `${round}, ${short.name}` : short.name} ${how}. Leave it, or put someone in on ${room}.`;
+}
+
+/**
+ * The 3-argument form `actions/tournament.ts` still calls (that file is held by another builder). The room is named here as the
+ * menu names it (`nav.ts`, "/foursomes"; `tee-sheet-placement.test.ts` holds the two together) so this module imports no menu.
+ * RETIRE it when tournament.ts passes `screenName("/foursomes")` to `shortGroupLineIn`.
+ */
+export function shortGroupLine(round: string, short: { name: string; left: number }, terms: { groupOfTwo: string; groupOfThree: string }): string | null {
+  return shortGroupLineIn(round, short, terms, "Tee times & draw");
 }
 
 /** Said after the drift banner when the sheet leaves players with no tee time, pointing at "Put in a group". */

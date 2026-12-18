@@ -1,4 +1,5 @@
 import { MoreInfo } from "./MoreInfo";
+import { screenName } from "@/lib/nav";
 import type { AttendanceReport as Report } from "@/lib/services/attendance-report";
 
 /**
@@ -176,7 +177,7 @@ export function AttendanceReport({ report }: { report: Report }) {
           screen, at reading size (2026-10-05). */}
       <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
         <b>✓</b> said they were in · <b>✕</b> said they were out · <b>·</b> in by default ·{" "}
-        <b>–</b> out by default. Change an answer on the round itself, from Tee sheet or Score
+        <b>–</b> out by default. Change an answer on the round itself, from {screenName("/foursomes")} or Score
         entry.
       </p>
     </div>

@@ -1,6 +1,6 @@
-import { loadEventState, standingRows } from "@/lib/services/tournament";
-import { standingsFactLines } from "@/lib/domain/standings-facts";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { boardIsStableford, decidedBy, loadEventState, matchPlaces, resultView, standingRows, type EventState } from "@/lib/services/tournament";
+import { totalNoteOf } from "@/lib/services/side-finish";
+import { standingsFactLines, matchPlayFactLine } from "@/lib/domain/standings-facts";
 import { skinsSeasonFor } from "@/lib/services/skins-pot";
 import { currencyForEvent } from "@/lib/services/organization";
 import { money as formatMoney } from "@/lib/domain/money-format";
@@ -32,6 +32,27 @@ export interface DraftFacts {
   rounds: number;
 }
 
+/**
+ * THE STANDINGS A DRAFT IS WRITTEN FROM, the commentary line's and the message's (14 Dec 2026): the table that decides the
+ * event (`resultView`), on cards or on match points, each player with his place in it. The commentary line had a list of its
+ * own, which was match points even where a medal after them decided. Where nobody is first (`decidedBy`) nobody is numbered:
+ * a list that begins "1." names a winner.
+ */
+export function standingsToWriteFrom(state: EventState, limit = 10): { heading: string; lines: string[]; names: string[] } {
+  const numbered = decidedBy(state) !== "nothing";
+  if (state.boardIsStroke) {
+    // The BOARD's rows, through the board's readers — see `standingsFactLines`.
+    return standingsFactLines(standingRows(state), { isStableford: boardIsStableford(state), unit: state.strokeUnitLabel, numbered }, limit);
+  }
+  const places = matchPlaces(state);
+  const placed = state.overall.flatMap((r) => (places.has(r.player.id) ? [{ ...r, rank: places.get(r.player.id)! }] : [])).slice(0, limit);
+  return {
+    heading: "Standings (match play points, best first):",
+    lines: placed.map((r) => matchPlayFactLine(r, numbered)),
+    names: placed.map((r) => r.player.name),
+  };
+}
+
 /** Two decimal places without a floating-point tail. */
 /* Amounts here go into a message a club SENDS to its members, so writing
    them in the wrong currency is wrong in front of the people it is about.
@@ -47,8 +68,10 @@ export interface DraftFacts {
 export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
   const currency = await currencyForEvent(eventId);
   const money = (cents: number) => formatMoney(cents, currency);
-  const state = await loadEventState(eventId);
-  if (!state) return { text: "", names: [], eventName: "", empty: true, rounds: 0 };
+  const loaded = await loadEventState(eventId);
+  if (!loaded) return { text: "", names: [], eventName: "", empty: true, rounds: 0 };
+  // The table that decides the event, as the report has it: a message named the medal's winner where the matches after it decided.
+  const state = resultView(loaded);
 
   const lines: string[] = [];
   const names = new Set<string>();
@@ -72,29 +95,16 @@ export async function draftFactsFor(eventId: string): Promise<DraftFacts> {
 
   // Stroke and match tournaments rank on different things; say which, because
   // "leading by two" means strokes in one and holes in the other.
-  // The BOARD's rows, through the board's readers — see `standingsFactLines`.
-  const board = state.boardIsStroke
-    ? standingsFactLines(standingRows(state), {
-        isStableford: state.boardStage ? isStablefordRound(state.boardStage.scoringBasis, state.boardStage.format) : false,
-        unit: state.strokeUnitLabel,
-      })
-    : null;
-  if (board && board.lines.length > 0) {
+  const board = standingsToWriteFrom(state);
+  if (board.lines.length > 0) {
     note("");
     note(board.heading);
     for (const line of board.lines) note(line);
     for (const n of board.names) names.add(n);
-  } else if (!state.boardIsStroke && state.overall.length > 0) {
-    note("");
-    note("Standings (match play points, best first):");
-    for (const r of state.overall.slice(0, 10)) {
-      names.add(r.player.name);
-      const st = r.stats;
-      note(
-        `  ${r.rank}. ${r.player.name} — ${st.points} pts from ${st.played} played (${st.wins}W ${st.losses}L ${st.ties}H)`,
-      );
-    }
   }
+  // Which rounds the table is the total of, or that nobody won the tournament.
+  const total = names.size > 0 ? await totalNoteOf(state) : "";
+  if (total) note(total);
 
   // Money is the part a club reads twice, so it goes in exactly as recorded
   // rather than being described.

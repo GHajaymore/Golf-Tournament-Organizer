@@ -2,6 +2,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { focusScopeLockBanner } from "./scope-lock-focus";
+import { noSignal, NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
  * Call a server action, keep the screen disabled while it runs, and say so if
@@ -63,6 +65,20 @@ export function useCaughtUp() {
   };
 }
 
+/**
+ * A press's answer, in words beside it where the action threw: a screen showing another event than the open one, or no
+ * signal (H9 F7, 13 Dec 2026), which otherwise put the app's error page over everything the person had typed.
+ */
+export async function inWords<T extends { ok: boolean; error?: string }>(fn: () => Promise<T>): Promise<T | { ok: false; error: string; lock?: undefined }> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (noSignal(e)) return { ok: false, error: NO_SIGNAL_PRESS_AGAIN };
+    if (!isOtherEventError(e)) throw e;
+    return { ok: false, error: OTHER_EVENT_WORDS };
+  }
+}
+
 export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
@@ -82,7 +98,7 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   ) =>
     startTransition(async () => {
       setError("");
-      const res = caughtUp(await fn());
+      const res = caughtUp(await inWords(fn));
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;

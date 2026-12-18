@@ -4,6 +4,7 @@ import { THIRD_PLACE_HELP } from "@/lib/domain/third-place";
 import { Icon } from "./Icon";
 import { useOptimistic, useTransition } from "react";
 import { useAction, useCaughtUp } from "./useAction";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 /**
  * Whether this knockout plays off for third, and making the match.
@@ -65,8 +66,8 @@ export function ThirdPlaceControl({
               try {
                 const res = caughtUp(await setThirdPlace(stageId, next));
                 if (!res.ok) setError(res.error ?? "That change was not saved.");
-              } catch {
-                setError("That change was not saved. Check the connection.");
+              } catch (e) {
+                setError(pressFailure(e, "That change was not saved. Check the connection."));
               }
             });
           }}

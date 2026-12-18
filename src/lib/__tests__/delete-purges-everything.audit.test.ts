@@ -29,6 +29,18 @@ const strokes = JSON.stringify(PARS);
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+// deleteEvent leaves one sentence in a cookie ("thq-deleted"); there is no request here, so the jar stands in for it.
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
 // deleteEvent lands with a redirect; the audit is of the rows, not the landing.
 vi.mock("next/navigation", () => ({
   redirect: () => {
@@ -96,6 +108,8 @@ async function eventWith(suffix: string) {
 async function seedRound(evId: string, stageId: string, playerId: string, teamId: string) {
   await prisma.scorecard.create({ data: { eventId: evId, stageId, playerId, strokes, status: "approved" } });
   await prisma.teamScorecard.create({ data: { eventId: evId, stageId, teamId, strokes } });
+  // When the side began the round (A062): goes with the round and with the tournament.
+  await prisma.sideInRound.create({ data: { eventId: evId, stageId, teamId, beganAt: new Date(), thereAtFreeze: true } });
   await prisma.roundHandicap.create({ data: { eventId: evId, stageId, playerId, override: 5 } });
   await prisma.handicapPost.create({ data: { eventId: evId, stageId, playerId, postKey: `${evId}:${stageId}:${playerId}` } });
   const expense = await prisma.expense.create({ data: { eventId: evId, stageId, description: "zz cart", amountCents: 100, paidBy: playerId } });
@@ -268,12 +282,12 @@ describe("removing a round", () => {
     expect(res.ok).toBe(true);
     expect(await prisma.stage.count({ where: { id: r2 } })).toBe(0);
     const stageTables = tablesWith("stageId");
-    expect(stageTables).toEqual(expect.arrayContaining(["Scorecard", "RoundHandicap", "Expense", "SideGame", "Match"]));
+    expect(stageTables).toEqual(expect.arrayContaining(["Scorecard", "RoundHandicap", "Expense", "SideGame", "Match", "SideInRound"]));
     for (const t of stageTables) {
       expect(await rowsIn(t, "stageId", r2), `${t} still holds the deleted round`).toBe(0);
     }
     // The other round is still whole.
-    for (const t of ["Scorecard", "TeamScorecard", "RoundHandicap", "HandicapPost", "Expense", "Contest", "SideGame", "TournamentFund"]) {
+    for (const t of ["Scorecard", "TeamScorecard", "SideInRound", "RoundHandicap", "HandicapPost", "Expense", "Contest", "SideGame", "TournamentFund"]) {
       expect(await rowsIn(t, "stageId", r1), `${t} lost the OTHER round`).toBe(1);
     }
     expect(await rowsIn("ExpenseShare", "playerId", ann)).toBe(1);
@@ -303,8 +317,21 @@ describe("deleting a tournament", () => {
   });
 
   it("leaves no table holding it, and the other tournament untouched", async () => {
+    const entries = await prisma.player.count({ where: { eventId } });
+    expect(entries).toBeGreaterThan(0);
+    jar.clear();
     await expect(deleteEvent(eventId)).rejects.toThrow("NEXT_REDIRECT"); // it lands on a surviving tournament
     expect(await prisma.event.count({ where: { id: eventId } })).toBe(0);
+    // The one sentence it leaves in the cookie, written out from the documented wording (domain/deleted-words.ts):
+    // the quoted name, "was deleted, with its N player(s) and every score.", then where they land.
+    const first = `“${TAG} main” was deleted, with its ${entries} ${entries === 1 ? "player" : "players"} and every score.`;
+    const said = jar.get("thq-deleted") ?? "";
+    expect(said.startsWith(first), `the cookie says: ${said}`).toBe(true);
+    expect([
+      "",
+      ` You are now in “${TAG} other”.`,
+      " Create a tournament to carry on.",
+    ]).toContain(said.slice(first.length));
     const eventTables = tablesWith("eventId").filter((t) => t !== "Event");
     expect(eventTables).toEqual(expect.arrayContaining(["HonoursEntry", "SmsDelivery", "EmailFailure", "Scorecard", "AuditLog"]));
     for (const t of eventTables) {

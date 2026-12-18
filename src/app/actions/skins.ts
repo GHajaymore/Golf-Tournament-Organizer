@@ -72,9 +72,9 @@ function potName(net: boolean, scope: string, groupKey: string): string {
  * the refusal is about golf and belongs next to the rule, not inlined into a
  * validation block where the next reader will not see it.
  */
-async function formatOfStage(stageId: string): Promise<string> {
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { format: true } });
-  return stage?.format ?? "";
+async function potRefusalFor(stageId: string): Promise<string | null> {
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { format: true, scoreInput: true, scoringBasis: true } });
+  return stage ? perPlayerPotRefusal(stage) : null;
 }
 
 /**
@@ -130,8 +130,11 @@ export async function saveSkinsPot(
    *
    * At the WRITE, because a `"use server"` export is a public endpoint and the
    * screen hiding the control stops nobody.
+   *
+   * Only TURNING ONE ON is refused: a pot staked before the round was set to
+   * one card for the side must still come off, so zero and no note goes through.
    */
-  const refusal = perPlayerPotRefusal(await formatOfStage(stageId));
+  const refusal = buyIn > 0 || (input.stakeNote ?? "").trim() ? await potRefusalFor(stageId) : null;
   if (refusal) return { ok: false, error: refusal };
   if (!isSkinsScope(input.scope)) {
     return { ok: false, error: "Choose the front nine, the back nine, or all eighteen." };

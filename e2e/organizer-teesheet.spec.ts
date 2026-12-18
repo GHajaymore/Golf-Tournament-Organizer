@@ -4,6 +4,7 @@ import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
 import { addDays, dayIn, prisma } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * THE TEE SHEET, FROM THE SECRETARY'S DRAW TO A MEMBER'S PHONE.
@@ -95,9 +96,9 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
     await page.getByRole("button", { name: /^Add stroke play round/ }).click();
     await expect(page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ })).toBeVisible({ timeout: 20_000 });
 
-    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 
@@ -121,7 +122,7 @@ test("the secretary draws and publishes the tee sheet; a member sees their time 
 
     await test.step("the secretary draws threes, balanced on handicap, off two tees, and saves a draft", async () => {
       await open(page, "/foursomes", page.getByRole("button", { name: /^Balanced handicap/ }));
-      await expect(page.getByRole("heading", { level: 1, name: "Tee sheet" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible();
       await page.getByRole("button", { name: /^Balanced handicap/ }).click();
       await page.locator("label.seg-opt", { hasText: /^\s*3\s*$/ }).click();
       await page.locator("label.seg-opt", { hasText: /^\s*Split\s*$/ }).click();
@@ -253,6 +254,7 @@ test.describe("@redesign the draw on Tee times & draw", () => {
       const choose = card.getByLabel(`Group for ${day.unplaced.name}`);
       // Group 1 holds four (read from the fixture): only Group 2 is offered.
       await expect(choose.locator("option").nth(1)).toContainText("Group 2");
+      await live(choose);
       await choose.selectOption({ index: 1 });
       await card.getByRole("button", { name: "Put in group" }).click();
       await expect

@@ -161,7 +161,7 @@ export function guestCodesNote(codesWillTurnOn: boolean): string {
 
 /** Said when an entry without an email turned round codes on. */
 export const CODES_TURNED_ON =
-  "Players without an email score with the round code, so round codes are on now too. Change it on Tournament details.";
+  "Players without an email score with the round code, so round codes are on now too. Change it on Event details.";
 
 /** The roster's line after entering members who have no email. */
 export function rosterNoEmailYet(names: string, words: GolfWords): string {

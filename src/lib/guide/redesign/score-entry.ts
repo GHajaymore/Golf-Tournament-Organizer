@@ -9,6 +9,9 @@ import type { GuideVariant } from "./index";
 export const SCORE_ENTRY_GUIDE: GuideVariant = {
   screen: "scoreEntry",
   replaces: [],
+  // The room's hint and the section its "How this works" link opens (UX-2); the words live here, never in a page.
+  hint: "Enter each group's scores, then close the round when every card is in.",
+  sectionId: "scoreentry",
   sections: [
     {
       id: "scoreentry",
@@ -18,7 +21,7 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "where", text: "On the day → Score entry → Close Round n" },
         {
           kind: "p",
-          text: "Closing a round and its scoring window are on Score entry now, under the round you are scoring, and no longer on Rounds & formats. Wherever the guide says to close a round on Rounds & formats, read Score entry. The **Close Round n** button on What's next, the one on the Dashboard's status card, and the Dashboard's **Every card is in** card (which no longer closes the round in place) open Score entry at that round. Every round has it, a side's round and a cup session as much as a medal. On a phone the section is one line (**Close Round 2 · 3 cards to come**); it is open, and marked **Needs you**, while a card is still to come.",
+          text: "Closing a round and its scoring window are on Score entry now, under the round you are scoring, and no longer on Rounds & formats. Wherever the guide says to close a round on Rounds & formats, read Score entry. The **Close Round n** button on What's next, the one on Home's status card, and Home's **Every card is in** card (which no longer closes the round in place) open Score entry at that round. Every round has it, a side's round and a cup session as much as a medal. On a phone the section is one line (**Close Round 2 · 3 cards to come**); it is open, and marked **Needs you**, while a card is still to come.",
         },
         { kind: "h", text: "Cards still to come" },
         {
@@ -35,16 +38,16 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "h", text: "Is this round over?" },
         {
           kind: "p",
-          text: "Tick **This round is finished** to tell the board the round is over; the ⓘ beside it says what that does. If a card is not yet approved (or signed, where players sign), it asks first and names whose: **Close anyway** or **Keep it open**. If nobody has played a hole in the round yet, it asks first as well (“Nobody has played a hole in Round 2 yet. Close it anyway?”): on a stroke board closing takes every player's place away, so if play was rained off, press **Keep it open** and change the round's day under **Played on** on Rounds & formats. A match conceded before play counts as a result and is not asked. A disputed card stops the close until you settle it. Untick it to take a late card; nothing is lost either way.",
+          text: "Tick **This round is finished** to tell the board the round is over; the ⓘ beside it says what that does. If a card is not yet approved (or signed, where players sign), it asks first and names whose: **Close anyway** or **Keep it open**. If nobody has played a hole in the round yet, it asks first as well (“Nobody has played a hole in Round 2 yet. Close it anyway?”): on a stroke board closing takes every player's place away, so if play was rained off, press **Keep it open** and change the round's day under **Played on** on Rounds & formats. A match conceded before play counts as a result and is not asked. A disputed card stops the close until you settle it. Untick it to take a late card; nothing is lost either way. With two rounds on one day, Home, Score entry and the board open on the first, and move to the second when every card is in, when you tick this, or when more than half the field has started the second round, so a player who never turned up holds nobody. Score entry stays on the round you opened, so a pile of the first round's cards keeps going on the first round; open it again from the menu for the round being played. A late card for the first round can still be entered: choose that round here. A knockout, or a round scored by hand, has no cards to count, so with one of those second, tick this to move on. Each player's phone follows that player's own card, match or tee time, and the other round is one press away on My card.",
         },
         { kind: "h", text: "After the tournament is completed" },
         {
           kind: "p",
-          text: "Once the tournament is completed its result is final (Rule 20.2e), so Score entry is read-only: **Import scores** and **Clear scores** are gone, every card can be looked at but not typed over, the hole boxes and **Save scorecard** are shut, and **This round is finished** cannot be unticked. The screen says why in one line. To correct a card, **Reopen** the tournament on the Dashboard, make the correction, and complete it again. A card refused on the server in the same words is put back to what was stored.",
+          text: "Once the tournament is completed its result is final (Rule 20.2e), so Score entry is read-only: **Import scores** and **Clear scores** are gone, every card can be looked at but not typed over, the hole boxes and **Save scorecard** are shut, and **This round is finished** cannot be unticked. The screen says why in one line. To correct a card, **Reopen** the tournament on Home, make the correction, and complete it again. A card refused on the server in the same words is put back to what was stored.",
         },
         {
           kind: "p",
-          text: "The same holds for everything that changes a result, not only a stroke. On a completed tournament a knockout's winner or margin cannot be changed or taken back (tapping the champion again does nothing), a reported tie result cannot be approved or turned down, a match or card cannot be disputed, confirmed, approved or reopened, a round's handicap figure cannot be changed, and a player cannot be disqualified or reinstated. Each press says so, in those words, where you pressed it. **Reopen** the tournament on the Dashboard, make the change (a disqualification goes on the record as it does at any time), and complete it again. Paying prizes and settling up is still open after the close.",
+          text: "The same holds for everything that changes a result, not only a stroke. On a completed tournament a knockout's winner or margin cannot be changed or taken back (tapping the champion again does nothing), a reported tie result cannot be approved or turned down, a match or card cannot be disputed, confirmed, approved or reopened, a round's handicap figure cannot be changed, and a player cannot be disqualified or reinstated. Each press says so, in those words, where you pressed it. **Reopen** the tournament on Home, make the change (a disqualification goes on the record as it does at any time), and complete it again. Paying prizes and settling up is still open after the close.",
         },
         { kind: "h", text: "A round of matches" },
         {

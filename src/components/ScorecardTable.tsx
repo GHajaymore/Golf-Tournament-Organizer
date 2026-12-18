@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardHeading } from "@/lib/domain/card-heading";
-import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { useTypedScore } from "./useTypedScore";
 import type { PointsTable } from "@/lib/domain/card-points";
 import { useDistanceWords } from "./DistanceUnitProvider";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -97,9 +99,10 @@ export function ScoreCell({
   /** The working line's id, for `aria-describedby` / `aria-controls`. */
   explainId?: string;
   /**
-   * MATCH PLAY ONLY (2026-10-06): this ball picked up here, shown as the "X" a
-   * paper card carries — and typed as one. Absent on every card that is holed
-   * out, so no medal grid reads an X.
+   * This ball picked up here, shown as the "X" a paper card carries — and typed
+   * as one where `onPickUp` is given: match play (2026-10-06), a Stableford card
+   * (A063) and a partner's own ball in a four-ball. Absent on every card that is
+   * holed out, so no medal grid reads an X.
    */
   pickedUp?: boolean;
   onPickUp?: (on: boolean) => void;
@@ -139,8 +142,11 @@ export function ScoreCell({
    * screen reader hears eighteen identical boxes twice over.
    */
   const label = `${who ? `${who}, hole` : "Hole"} ${holeNumber(hole, firstHole)}${par ? `, par ${par}` : ""}`;
-  const mark = scoreMark(value, par);
+  // No mark of a score nobody made: the figure beside a pick-up is the handicap's.
+  const mark = pickedUp ? "" : scoreMark(value, par);
   const shotsId = useId();
+  const shown = pickedUp ? "X" : String(value ?? "");
+  const entry = useTypedScore(label, shown);
   /** What the dots say, in words (the dots are `aria-hidden`): "receives 1 shot". */
   const shotWords =
     shots > 0
@@ -151,9 +157,45 @@ export function ScoreCell({
   /** A read cell's whole name: who, hole, par, then the score, its word, the shots and the net. */
   const word = scoreWord(value, par);
   const said =
-    value != null
+    pickedUp
+      ? `${label}: ${["picked up", shotWords].filter(Boolean).join(", ")}`
+      : value != null
       ? `${label}: ${[String(value), word.toLowerCase(), shotWords, net != null ? `net ${net}` : ""].filter(Boolean).join(", ")}`
       : label;
+
+  /**
+   * ONE SCORE, THEN THE NEXT HOLE — which is what makes this card
+   * fillable in one pass and why the separate "type the whole card"
+   * box is gone.
+   *
+   * Without it, typing a card meant tapping eighteen boxes on a phone,
+   * and that is what the typed box existed to avoid: a second place to
+   * enter the same scores, in a different notation, on the same screen.
+   * Ajay, 2026-09-21: "this is not making any sense … make it simple."
+   * The simple version is that the card behaves like a card.
+   *
+   * Only on a COMPLETE score, so it cannot run away mid-number. A 1 may be
+   * the start of a 10, 11 or 12, so it waits for the next figure (an ace is
+   * moved on from by hand, or with Tab); every other score is finished. It
+   * used to move on from a 1 as well, and the 0 of a 10 was typed by going
+   * back to it, which is the very press that now replaces a held score (C0).
+   *
+   * `data-score-cell` rather than a ref array: the cells are rendered
+   * by a nested component per hole, and a query against the card's own
+   * inputs is one line where threading refs through is a prop on every
+   * row. It reads the live DOM in an event handler, never during
+   * render.
+   */
+  const moveOn = (strokes: number, from: HTMLInputElement) => {
+    if (strokes === 1) return;
+    entry.done();
+    const card = from.closest("table");
+    if (!card) return;
+    const cells = Array.from(card.querySelectorAll<HTMLInputElement>("input[data-score-cell]"));
+    const next = cells[cells.indexOf(from) + 1];
+    next?.focus();
+    next?.select();
+  };
 
   const dots =
     shots !== 0 ? (
@@ -202,7 +244,7 @@ export function ScoreCell({
           <button
             type="button"
             className={`sc-score${mark} sc-explain touch-target`}
-            aria-label={`${label}${value != null ? `, ${value}` : ""}${shots !== 0 ? `, ${Math.abs(shots)} ${shots > 0 ? "received" : "given back"}` : ""} — how its strokes were worked out`}
+            aria-label={`${label}${pickedUp ? ", picked up" : value != null ? `, ${value}` : ""}${shots !== 0 ? `, ${Math.abs(shots)} ${shots > 0 ? "received" : "given back"}` : ""} — how its strokes were worked out`}
             aria-expanded={explained}
             aria-controls={explainId}
             onClick={onExplain}
@@ -210,11 +252,11 @@ export function ScoreCell({
             // grid's 30px at a desk.
             style={{ ...box, minHeight: "var(--tap-min, 30px)", background: "transparent", border: 0, color: "inherit", font: "inherit", cursor: "pointer" }}
           >
-            {value ?? "–"}
+            {pickedUp ? "X" : (value ?? "–")}
           </button>
         ) : (
           <span className={`sc-score${mark}`} role="img" aria-label={said} style={{ ...box, minHeight: 30 }}>
-            {value ?? "–"}
+            {pickedUp ? "X" : (value ?? "–")}
           </span>
         )}
         {/* The net for this hole, small, under the gross. Only where there is
@@ -250,61 +292,33 @@ export function ScoreCell({
         className={`input sc-score${mark}`}
         inputMode="numeric"
         aria-label={label}
-        value={pickedUp ? "X" : value ?? ""}
+        value={shown}
         data-score-cell
         // Entering a box says why its hole has the strokes it has, on the
         // card's working line (2026-10-24) — the dot is in this box.
-        onFocus={onExplain}
+        // And a tap holds the score ready to be typed over: the next figure replaces it.
+        onFocus={(e) => {
+          entry.open(e);
+          onExplain?.();
+        }}
+        onClick={entry.open}
         aria-describedby={[onExplain && explained ? explainId : "", shotWords ? shotsId : ""].filter(Boolean).join(" ") || undefined}
+        // The score it already holds, typed again, is that hole done too.
+        onInput={(e) => {
+          if (entry.again(e) && !pickedUp && value !== null) moveOn(value, e.currentTarget);
+        }}
         onChange={(e) => {
-          // "X" — picked up — where a card offers it. Anything else typed over
-          // an X takes the pick-up back and is read as a score.
-          if (onPickUp) {
-            const typed = e.target.value.replace(/^X/i, "").trim();
-            if (/^[xX]$/.test(e.target.value.trim())) {
-              onPickUp(true);
-              return;
-            }
-            if (pickedUp) {
-              onPickUp(false);
-              onSet(parseStroke(typed));
-              return;
-            }
+          const said = entry.read(e);
+          // No score at all ("0", "99", a letter, a space) changes nothing and moves nowhere: the box goes back to what it held.
+          if (said.kind === "nothing") return;
+          // "X", picked up, where a card offers it. A score typed over an X, or the X deleted, takes the pick-up back.
+          if (said.kind === "picked-up") {
+            onPickUp?.(true);
+            return;
           }
-          const read = parseStroke(e.target.value);
-          onSet(read);
-          /**
-           * ONE SCORE, THEN THE NEXT HOLE — which is what makes this card
-           * fillable in one pass and why the separate "type the whole card"
-           * box is gone.
-           *
-           * Without it, typing a card meant tapping eighteen boxes on a phone,
-           * and that is what the typed box existed to avoid: a second place to
-           * enter the same scores, in a different notation, on the same screen.
-           * Ajay, 2026-09-21: "this is not making any sense … make it simple."
-           * The simple version is that the card behaves like a card.
-           *
-           * Only on a COMPLETE score, so it cannot run away mid-number. A hole
-           * can take two figures — a 10, 11 or 12 — so advancing on the first
-           * keystroke would make those unenterable; `parseStroke` returning a
-           * value below 10 with one character typed is the safe moment, and
-           * anything longer is left to the player to move on from.
-           *
-           * `data-score-cell` rather than a ref array: the cells are rendered
-           * by a nested component per hole, and a query against the card's own
-           * inputs is one line where threading refs through is a prop on every
-           * row. It reads the live DOM in an event handler, never during
-           * render.
-           */
-          if (read == null || read >= 10 || e.target.value.length !== 1) return;
-          const card = e.target.closest("table");
-          if (!card) return;
-          const cells = Array.from(
-            card.querySelectorAll<HTMLInputElement>("input[data-score-cell]"),
-          );
-          const next = cells[cells.indexOf(e.target) + 1];
-          next?.focus();
-          next?.select();
+          if (pickedUp) onPickUp?.(false);
+          onSet(said.kind === "score" ? said.strokes : null);
+          if (said.kind === "score") moveOn(said.strokes, e.target);
         }}
       />
       {shotWords && (
@@ -341,10 +355,22 @@ export function ScorecardTable({
   courseName = "",
   venueIsHome = false,
   pointsTable = null,
+  pickedUp = [],
+  onPickUp,
+  roundOver = false,
   firstHole = 1,
   handicapParts = null,
   sync,
 }: {
+  /**
+   * The holes picked up (`cardPickUps`), each shown as the "X" a paper card
+   * carries: the figure recorded beside it is the handicap's, not a score.
+   */
+  pickedUp?: readonly boolean[];
+  /** Picked up, typed as an "X" or taken back by typing over it. Absent where the round offers no pick-up. */
+  onPickUp?: (hole: number, on: boolean) => void;
+  /** The round is closed: a blank hole scores as `cardPoints` says (-3 on the Modified table). */
+  roundOver?: boolean;
   /**
    * What `playingHandicap` was priced from — the round's parts
    * (`state.strokeHandicapPartsFor`) — so the net's working can say how the
@@ -438,11 +464,20 @@ export function ScorecardTable({
     playingHandicap,
     handicapParts,
     pointsTable,
+    pickedUp,
+    roundOver,
     firstHole,
     locale,
   });
   const fig = cw.figures;
   const { played, gross, parThru, received, net } = fig;
+  /**
+   * What these holes add up to, or nothing: a hole picked up has no score, so the nine it is on and the card have no total
+   * (`cardGrossTotal`, as the board says it), and a card with no gross has no net.
+   */
+  const total = (from: number, to: number) =>
+    cardGrossTotal({ strokes: strokes.slice(from, to), pickedUp: pickedUp.slice(from, to), holes: to - from })?.total ?? null;
+  const holed = total(0, holes);
   const hasShots = shotsPerHole.some((n) => (n ?? 0) !== 0);
 
   /**
@@ -452,7 +487,7 @@ export function ScorecardTable({
    */
   const whyId = useId();
   const [why, setWhy] = useState<{ kind: "hole"; i: number } | { kind: "net" } | { kind: "points" } | null>(null);
-  const netWhy = cw.net;
+  const netWhy = holed === null ? null : cw.net;
   const pointsWhy = cw.pointsWhy;
   const whyText =
     why?.kind === "hole"
@@ -511,7 +546,7 @@ export function ScorecardTable({
     );
   const cell = (i: number) => {
     const g = strokes[i];
-    const netHole = showNet && typeof g === "number" && g > 0 ? g - (shotsPerHole[i] ?? 0) : null;
+    const netHole = showNet && typeof g === "number" && g > 0 && !pickedUp[i] ? g - (shotsPerHole[i] ?? 0) : null;
     return (
       <ScoreCell
         key={i}
@@ -522,6 +557,8 @@ export function ScorecardTable({
         net={netHole}
         firstHole={firstHole}
         onSet={onSet ? (v) => onSet(i, v) : undefined}
+        pickedUp={pickedUp[i] === true}
+        onPickUp={onSet && onPickUp ? (on) => onPickUp(i, on) : undefined}
         {...(explains
           ? {
               onExplain: () => toggle({ kind: "hole", i }),
@@ -672,10 +709,10 @@ export function ScorecardTable({
             <tr>
               <td>{scoreLabel}</td>
               {front.map((i) => cell(i))}
-              {isEighteen && <td className="sc-tot">{sum(strokes, 0, 9) || "—"}</td>}
+              {isEighteen && <td className="sc-tot">{total(0, 9) ?? "—"}</td>}
               {back.map((i) => cell(i))}
-              {isEighteen && <td className="sc-tot">{sum(strokes, 9, holes) || "—"}</td>}
-              <td className="sc-tot">{gross || "—"}</td>
+              {isEighteen && <td className="sc-tot">{total(9, holes) ?? "—"}</td>}
+              <td className="sc-tot">{holed ?? "—"}</td>
             </tr>
           </tbody>
         </table>
@@ -694,7 +731,7 @@ export function ScorecardTable({
         }}
       >
         <Total label="Holes in" value={`${played} of ${holes}`} />
-        <Total label="Gross" value={gross ? String(gross) : "—"} />
+        <Total label="Gross" value={holed === null ? "—" : String(holed)} />
         {/* A points round is decided on its points, so they take to-par's place. */}
         {pars.length > 0 && pointsTable && (
           <Total
@@ -711,10 +748,10 @@ export function ScorecardTable({
         {hasShots && (
           <Total
             label="Net"
-            value={gross && fig.netKnown ? String(net) : "—"}
+            value={holed !== null && fig.netKnown ? String(net) : "—"}
             hint={
-              playingHandicap != null && fig.netKnown
-                ? `${gross || 0} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
+              playingHandicap != null && fig.netKnown && holed !== null
+                ? `${holed} gross less ${Math.round(received)} of a ${playingHandicap} playing handicap`
                 : undefined
             }
             {...(netWhy

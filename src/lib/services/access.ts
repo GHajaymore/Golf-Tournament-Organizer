@@ -1,6 +1,10 @@
 import "server-only";
+import { cache } from "react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import type { Role } from "../roles";
+import { byAddress } from "../domain/my-entry";
+import type { SeatsHeld } from "../domain/staff-leaving";
 
 /**
  * Two-level access resolution.
@@ -55,6 +59,9 @@ function orgRoleGrantsAdmin(role: string): boolean {
   return role === "owner" || role === "admin";
 }
 
+/** The person at this address, read once for a draw of a screen: the two below and `organizationIdsFor` all start from it. */
+export const userByEmail = cache(async (email: string) => prisma.user.findUnique({ where: { email }, select: { id: true, name: true } }));
+
 /**
  * The effective role for a person in one tournament, or null if they have no
  * access at all.
@@ -63,7 +70,7 @@ export async function effectiveAccess(email: string, eventId: string): Promise<E
   const [account, event, user] = await Promise.all([
     prisma.account.findUnique({ where: { eventId_email: { eventId, email } } }),
     prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } }),
-    prisma.user.findUnique({ where: { email }, select: { id: true, name: true } }),
+    userByEmail(email),
   ]);
 
   const fromEvent: EffectiveAccess | null = account
@@ -101,6 +108,97 @@ export async function effectiveAccess(email: string, eventId: string): Promise<E
   return fromEvent ?? fromOrg;
 }
 
+/** The roles of an event that are a seat on its staff: they run it, where a player opens it. */
+const EVENT_STAFF = ["admin", "assistant"];
+
+/** Every staff seat this person holds on the club's events, and which of those events nobody else organizes. */
+async function staffSeatsOf(tx: Prisma.TransactionClient, organizationId: string, email: string) {
+  const seats = await tx.account.findMany({
+    where: { event: { organizationId }, role: { in: EVENT_STAFF }, ...byAddress(email) },
+    select: { id: true, eventId: true, name: true, role: true, event: { select: { name: true } } },
+    orderBy: [{ event: { createdAt: "asc" } }, { id: "asc" }],
+  });
+  const others = seats.length
+    ? await tx.account.findMany({
+        where: { eventId: { in: seats.map((s) => s.eventId) }, role: "admin", id: { notIn: seats.map((s) => s.id) } },
+        select: { eventId: true },
+      })
+    : [];
+  const organized = new Set(others.map((o) => o.eventId));
+  return { seats, alone: seats.filter((s) => s.role === "admin" && !organized.has(s.eventId)) };
+}
+
+/** What ends if this person stops being club staff, for the question a screen asks first (`domain/staff-leaving.ts`). */
+export async function seatsHeldAt(organizationId: string, email: string, tx: Prisma.TransactionClient = prisma): Promise<SeatsHeld> {
+  const { seats, alone } = await staffSeatsOf(tx, organizationId, email);
+  return { running: new Set(seats.map((s) => s.eventId)).size, alone: alone.map((s) => s.event.name) };
+}
+
+/**
+ * LEAVING A CLUB'S STAFF ENDS EVERY EVENT SEAT (Golf Product Lead, 14 Dec 2026). A person's role comes from two places
+ * (`effectiveAccess`), and both end together: this is called in the SAME transaction as the club seat, by every door that
+ * takes one away: removed, made a Member or a Guest, or leaving.
+ *
+ *   their seats   every organizer and assistant role on this club's events ends. Where they are entered to play, the account
+ *                 stays as a player's (`syncPlayerAccount` made it one); their entries and results are never touched.
+ *   `heir`        an event left with no organizer is given one in the same breath, so none is ever without. The caller names
+ *                 them: the person pressing, or whoever a leaver chose.
+ *
+ * Every event says it in its own log. Answers the names of the events handed over, for the screen to say.
+ */
+export async function endStaffAccess(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  email: string,
+  by: {
+    /** Who takes an event left with no organizer. Null where the caller has already refused that case. */
+    heir: { email: string; name: string } | null;
+    /** Who pressed. */
+    actor: string;
+    /** "was removed from the club", "was made a Member of the club", "left the club". */
+    because: string;
+  },
+): Promise<{ handedOver: string[] }> {
+  const { seats, alone } = await staffSeatsOf(tx, organizationId, email);
+  if (seats.length === 0) return { handedOver: [] };
+  // A caller that forgot the heir is refused here rather than leaving an event with nobody.
+  if (alone.length > 0 && !by.heir) throw new Error("endStaffAccess: an event would be left with no organizer, and nobody was named to take it");
+
+  const entered = new Set(
+    (
+      await tx.player.findMany({
+        where: { eventId: { in: seats.map((s) => s.eventId) }, ...byAddress(email), status: { not: "withdrawn" } },
+        select: { eventId: true },
+      })
+    ).map((p) => p.eventId),
+  );
+  await tx.account.updateMany({ where: { id: { in: seats.filter((s) => entered.has(s.eventId)).map((s) => s.id) } }, data: { role: "player" } });
+  await tx.account.deleteMany({ where: { id: { in: seats.filter((s) => !entered.has(s.eventId)).map((s) => s.id) } } });
+
+  const heir = by.heir;
+  const takes = new Set(alone.map((s) => s.eventId));
+  if (heir && takes.size > 0) {
+    const held = await tx.account.findMany({ where: { eventId: { in: [...takes] }, ...byAddress(heir.email) }, select: { id: true, eventId: true } });
+    await tx.account.updateMany({ where: { id: { in: held.map((h) => h.id) } }, data: { role: "admin" } });
+    const has = new Set(held.map((h) => h.eventId));
+    await tx.account.createMany({
+      data: [...takes]
+        .filter((eventId) => !has.has(eventId))
+        .map((eventId) => ({ eventId, email: heir.email.trim().toLowerCase(), name: heir.name || heir.email, role: "admin" })),
+    });
+  }
+
+  await tx.auditLog.createMany({
+    data: seats.map((s) => ({
+      eventId: s.eventId,
+      actor: by.actor,
+      action: "staff.ended",
+      detail: `${s.name || email} ${by.because} and no longer helps run this event.${takes.has(s.eventId) && heir ? ` ${heir.name || heir.email} organizes it now.` : ""}`,
+    })),
+  });
+  return { handedOver: [...new Map(alone.map((s) => [s.eventId, s.event.name])).values()] };
+}
+
 export interface AccessReportEvent {
   id: string;
   name: string;
@@ -125,6 +223,8 @@ export interface AccessReportPerson {
   invited?: boolean;
   /** Effective role per event, keyed by event id. Absent = no access. */
   access: Record<string, { role: Role; source: RoleSource }>;
+  /** What ends if they stop being club staff, for the question asked before the press. Club staff only. */
+  seats?: SeatsHeld;
 }
 
 export interface AccessReport {
@@ -194,6 +294,7 @@ export async function organizationAccessReport(organizationId: string): Promise<
     person.memberId = m.id;
     person.hasLogin = unseen ? false : !!m.user.password;
     person.invited = unseen;
+    person.seats = await seatsHeldAt(organizationId, m.user.email);
     if (orgRoleGrantsAdmin(m.role)) {
       for (const e of events) person.access[e.id] = { role: "admin", source: "organization" };
     }
@@ -251,7 +352,7 @@ export interface AccessibleEvent {
  * colleagues created, which defeats the point of a shared tenant.
  */
 export async function accessibleEvents(email: string): Promise<AccessibleEvent[]> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  const user = await userByEmail(email);
 
   const accounts = await prisma.account.findMany({
     where: { email },

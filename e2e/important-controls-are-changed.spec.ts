@@ -1,4 +1,5 @@
 import { test, expect } from "./coverage";
+import { live } from "./live";
 import { statusFixture, dayFromNow, prisma } from "./status-fixture";
 import { watchPageErrors } from "./page-errors";
 
@@ -42,12 +43,15 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const [first, second, third] = field;
     expect(first.handicapType, "the fixture's player starts on an 18-hole index").not.toBe("9");
     const stageId = f.stageIds[0];
+    // `live()` (./live): a dropdown or tick-box changed before React owns it is put back by design (nightly G117-1).
 
     // ── Handicaps: Entries, the 9-hole / 18-hole choice beside the index ─────────────────────────
     await page.goto(`/registration?bust=${Date.now()}`);
     const kind = page.getByLabel(new RegExp(`^Handicap index for ${first.name} `));
     await expect(kind).toHaveValue("18");
+    await live(kind, "the handicap type select");
     await kind.selectOption("9");
+    await expect(kind, "the choice did not stay in the select").toHaveValue("9");
     await expect
       .poll(async () => (await prisma.player.findUniqueOrThrow({ where: { id: first.id } })).handicapType, { timeout: 20_000, message: "the handicap type was not saved" })
       .toBe("9");
@@ -62,6 +66,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const stakeOf = (kindName: string) => prisma.sideGame.findFirst({ where: { eventId: f.eventId, stageId, kind: kindName }, select: { buyInCents: true } });
     expect(await stakeOf("low-gross"), "the fixture has no side game yet").toBeNull();
     const lowGross = page.getByLabel("Stake for Low gross");
+    await live(lowGross, "the Low gross stake");
     await lowGross.fill("12.50");
     await lowGross.press("Tab");
     await expect.poll(async () => (await stakeOf("low-gross"))?.buyInCents ?? null, { timeout: 20_000, message: "the Low gross stake was not recorded" }).toBe(1250);
@@ -77,6 +82,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     const tick = (name: string) => page.getByLabel(`Select ${name}`, { exact: true });
     await expect(tick(second.name), "the roster has not drawn its rows").toBeVisible();
     await expect(page.getByRole("button", { name: /Delete \d+ selected/ })).toHaveCount(0);
+    await live(tick(second.name), "the first tick-box");
     await tick(second.name).check();
     await expect(page.getByRole("button", { name: "Delete 1 selected" })).toBeVisible();
     await tick(third.name).check();
@@ -92,6 +98,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     await page.goto(`/entry?bust=${Date.now()}`);
     const picker = page.getByLabel("Player", { exact: true });
     await expect(picker).toBeVisible();
+    await live(picker);
     await picker.selectOption(second.id);
     // The card now in front of us is the second player's: a score typed and saved lands on THEIR row.
     const full = page.getByRole("button", { name: "Full card" });
@@ -106,6 +113,7 @@ test("the organizer changes the handicap type, two stakes, the scoring player an
     // Read back: after a reload the picker's player still has the card.
     await page.goto(`/entry?bust=${Date.now()}`);
     await expect(picker, "Score entry has not drawn its player picker").toBeVisible();
+    await live(picker);
     await picker.selectOption(second.id);
     if (await full.count()) await full.click();
     await expect(page.getByLabel("Hole 1, par 4")).toHaveValue("4");

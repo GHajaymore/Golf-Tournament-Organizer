@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { seasonWordOf } from "../domain/board-word";
 import { byAddress } from "../domain/my-entry";
 import { clubToday } from "../domain/club-clock";
 import { currentSeason, seasonWindow, type Season } from "../domain/club-season";
@@ -17,6 +18,7 @@ import { playerAppShut } from "../domain/lifecycle-state";
 import { money, minorUnitDigits } from "../domain/money-format";
 import { canSeeLeaderboard } from "../tournament-settings";
 import { isPlayingRound } from "../stage-types";
+import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { clubEventsFor } from "./club-events";
 import { liveBoard, type LiveBoardView } from "./live-board";
 import { reportPlace, reportStandings, unrankedWords } from "./event-report";
@@ -58,7 +60,7 @@ import { TEAM_SESSION } from "./cup";
  */
 
 export interface SeasonFigure {
-  label: "Gross" | "Net" | "Points" | "Played";
+  label: "Gross" | "Net" | "Points" | "Played" | "Missed the cut";
   value: string;
 }
 
@@ -130,9 +132,9 @@ function hasHole(json: string): boolean {
   }
 }
 
-/** The board's chip, word for word: Final once the committee has closed it, All in, or Live. */
+/** The season list's word (`seasonWordOf`): the board's, but "Final" only when the event is over. "Live" only on a day of play. */
 function stateWord(board: LiveBoardView): string {
-  return board.official ? "Final" : board.allIn ? "All in" : "Live";
+  return seasonWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
 }
 
 export async function mySeasonFor(email: string, activeEventId: string): Promise<MySeason> {
@@ -196,8 +198,9 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
       select: { contest: { select: { eventId: true, name: true } } },
     }),
     prisma.honoursEntry.findMany({
-      where: { organizationId, eventId: { in: eventIds }, playerId: { in: myIds } },
-      select: { eventId: true, note: true },
+      // A side's line names no player (`playerId` ""): it is theirs where their side holds first place, below.
+      where: { organizationId, eventId: { in: eventIds }, playerId: { in: [...myIds, ""] } },
+      select: { eventId: true, playerId: true },
     }),
     organizationAllows(organizationId, "honours"),
   ]);
@@ -256,14 +259,16 @@ export async function mySeasonFor(email: string, activeEventId: string): Promise
       ...prizes.filter((p) => p.eventId === row.eventId).map((p) => ({ what: p.category, amount: prizeAmount(p.amount) })),
       ...contestWins.filter((c) => c.contest.eventId === row.eventId).map((c) => ({ what: c.contest.name, amount: "" })),
     ];
-    const honour = honoursOn && honours.some((h) => h.eventId === row.eventId) ? "Champion" : "";
-
     // Not on the board at all — a withdrawal before a shot, say — is said as the entry.
     const result = (await resultOn(row.eventId, own, cup.has(row.eventId), final, counted)) ?? {
       kind: "entry" as const,
       note: entryWords(entry, rounds, final),
     };
-    out.push({ ...base, result, prizes: won, honour });
+    // THE TITLE IS EACH PARTNER'S (14 Dec 2026): the board keeps one line for the pair, under no player's id, so neither of
+    // them was a champion on their own season. A team cup's line is the team's and has no place here to read it from.
+    const first = result.kind === "side" && /^T?1$/.test(result.place);
+    const champion = honoursOn && honours.some((h) => h.eventId === row.eventId && (h.playerId ? own.has(h.playerId) : first));
+    out.push({ ...base, result, prizes: won, honour: champion ? "Champion" : "" });
   }
 
   const { holes, bests } = seasonBests(counted);
@@ -294,10 +299,13 @@ async function resultOn(
   counted: CountedResult[],
 ): Promise<SeasonResult | null> {
   if (cup) return { kind: "board", note: "Team cup · see the board" };
-  const board = await liveBoard(eventId);
+  // The event's places are the overall's, whatever round its board is on (`overallView`).
+  const board = await liveBoard(eventId, OVERALL_VIEW);
   if (!board) return { kind: "board", note: "See the board" };
   if (board.manualFormat) return { kind: "manual" };
   if (board.draws.length > 0) return { kind: "board", note: "Knockout · see the draw" };
+  // Rounds that make no total: nobody has a place in the tournament, and the last round's is not it.
+  if (board.noResult) return { kind: "board", note: board.totalNote };
 
   const standing = reportStandings(board);
   const state = stateWord(board);
@@ -343,6 +351,7 @@ async function resultOn(
       ],
     };
   }
+  if (row.cutScore) return { kind: "place", place, state, figures: [{ label: "Missed the cut", value: row.cutScore }] };
   const figures: SeasonFigure[] = board.isStableford
     ? [
         { label: "Points", value: String(row.points) },

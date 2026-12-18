@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readdirSync, existsSync } from "node:fs";
+import { readdirSync, existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { readSource, readVerbatim, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
@@ -258,14 +259,14 @@ describe("no build fetches a font", () => {
   it("names font files that exist", () => {
     // All three files sit two directories below the repository, so one base resolves any's paths.
     const paths = [...(FONTS + SCOREBOARD_FACE + PRINT_FACE).matchAll(/path:\s*"([^"]+)"/g)].map((m) => m[1]);
-    expect(paths.length).toBe(14);
+    expect(paths.length).toBe(18);
     const missing = paths.filter((p) => !existsSync(join(process.cwd(), "src/app", p)));
     expect(missing, "a package update moved these").toEqual([]);
   });
 
   it("pins the font packages exactly, because fonts.ts names their files", () => {
     const pkg = JSON.parse(readVerbatim("package.json")) as { dependencies?: Record<string, string> };
-    for (const name of ["@fontsource-variable/fraunces", "@fontsource-variable/oswald"]) {
+    for (const name of ["@fontsource-variable/fraunces", "@fontsource-variable/geist", "@fontsource-variable/oswald"]) {
       expect(pkg.dependencies?.[name], name).toMatch(/^\d+\.\d+\.\d+$/);
     }
   });
@@ -281,10 +282,14 @@ describe("no build fetches a font", () => {
     // upright and italic — and its display cut (2026-10-11: the optical-size
     // axis, latin only, for the front door's headlines); Oswald in five, its
     // latin called twice since 2026-10-31 (the scoreboard's hinted, the print kit's not).
-    expect(display.length, "Fraunces: latin upright, latin italic, display cut, latin-ext, vietnamese; Oswald in 5, latin twice").toBe(11);
+    expect(display.length, "Fraunces: latin upright, latin italic, display cut, latin-ext, vietnamese; Oswald in 5, latin twice; Geist Sans in 3").toBe(14);
     for (const face of display) expect(face).toMatch(/prop: "unicode-range"/);
-    // Geist Mono is one file for every character it has, as its package ships it.
-    expect(CALLS.length, "the eleven display calls and Geist Mono").toBe(12);
+    // Geist Mono is one file for every character it has, as its package ships it. Geist Sans's symbols face
+    // is the full file limited to the codepoints the five fontsource ranges leave out, so it has a range too.
+    expect(CALLS.length, "the fourteen display calls, Geist Mono and Geist Sans's symbols").toBe(16);
+    const symbols = CALLS.filter((f) => /geist-symbols\.woff2/.test(f));
+    expect(symbols.length).toBe(1);
+    expect(symbols[0]).toMatch(/prop: "unicode-range"/);
   });
 
   it("keeps the fallbacks Google's build shipped, and puts each last", () => {
@@ -325,15 +330,95 @@ describe("a screen is hinted only the faces it draws", () => {
     .filter((f) => !f.includes("__tests__"));
   const importing = (what: RegExp) => FILES.filter((f) => what.test(readSource(f)));
 
-  it("preloads one face from the root layout's own file: the upright heading", () => {
+  it("preloads two faces from the root layout's own file: the upright heading and the body's latin", () => {
     const calls = FONTS.split("localFont({").slice(1);
     // The control: the calls were found, and most of them say they do not preload.
-    expect(calls.length).toBe(10);
+    expect(calls.length).toBe(14);
     const on = preloads(calls);
-    expect(on.length, "a second face is preloaded on every screen in the app").toBe(1);
-    expect(on[0]).toMatch(/fraunces-latin-wght-normal\.woff2/);
-    expect(on[0], "the heading's italic is back in the preloaded call").not.toMatch(/italic/);
+    expect(on.length, "a third face is preloaded on every screen in the app").toBe(2);
+    const fraunces = on.filter((c) => /fraunces-latin-wght-normal\.woff2/.test(c));
+    expect(fraunces.length).toBe(1);
+    expect(fraunces[0], "the heading's italic is back in the preloaded call").not.toMatch(/italic/);
+    expect(on.filter((c) => /geist-latin-wght-normal\.woff2/.test(c)).length, "the body's latin face is not the other preload").toBe(1);
   });
+
+  it("serves the body face in its ranges, and hints only the latin one (weight slice S1)", () => {
+    /**
+     * `geist/font/sans` is one call over the whole typeface, 69.7 KB, hinted on
+     * every screen; the latin file is 29.4 KB. Importing it again puts those 40 KB
+     * back on every screen in the app, and nothing would look wrong.
+     */
+    const everyFile = sources(join(process.cwd(), "src"))
+      .map((f) => f.slice(process.cwd().length + 1).split("\\").join("/"))
+      .filter((f) => !f.includes("__tests__"));
+    const importsIt = everyFile.filter((f) => /(from|import\()\s*["']geist\/font\/sans["']/.test(readSource(f)));
+    expect(importsIt, "geist/font/sans is imported again: its whole typeface is preloaded on every screen").toEqual([]);
+
+    const geist = FONTS.split("localFont({").slice(1).filter((f) => /@fontsource-variable\/geist\//.test(f));
+    // The control: the three ranges were found.
+    expect(geist.length).toBe(3);
+    const hinted = preloads(geist);
+    expect(hinted.length, "more than the latin Geist file is hinted").toBe(1);
+    expect(hinted[0]).toMatch(/geist-latin-wght-normal\.woff2/);
+    // The symbols face is hinted nowhere, and is never the package's whole 69.7 KB file.
+    expect(FONTS, "the symbols face points at the whole typeface again").not.toMatch(/geist-sans\/Geist-Variable\.woff2/);
+    const whole = FONTS.split("localFont({").slice(1).filter((f) => /geist-symbols\.woff2/.test(f));
+    expect(whole.length).toBe(1);
+    expect(preloads(whole), "the symbols face is hinted: the whole typeface downloads on every screen").toEqual([]);
+
+    // The name every stylesheet reads is still set, on <html>, ahead of the metric-matched fallback.
+    expect(FONTS).toMatch(/"--font-geist-sans": fontStack\(/);
+    expect(FONTS).toMatch(/"Geist Fallback"\)/);
+    expect(readSource("src/app/layout.tsx")).toMatch(/\.\.\.bodyFontVars/);
+    expect(readSource("src/app/globals.css")).toMatch(/font-family:\s*"Geist Fallback";[^}]*size-adjust:\s*106\.28%/);
+  });
+
+  it("keeps the symbols subset small, whole, and covering every symbol the app writes", () => {
+    /**
+     * Google's ranges leave out the arrows and triangles the app draws. They come from a
+     * 3 KB subset of Geist (scripts/subset-geist-symbols.mjs). Pointing it back at the
+     * whole file puts 69.7 KB on the front door, whose arrow is in the body face.
+     */
+    type Kit = { version: string; characterSet: number[]; variationAxes: Record<string, { min: number; max: number }> };
+    const fontkit = createRequire(import.meta.url)("next/dist/compiled/@next/font/dist/fontkit").default as (b: Buffer) => Kit;
+    const bytes = readFileSync(join(process.cwd(), "src/app/font-files/geist-symbols.woff2"));
+    expect(bytes.length, "the symbols file is no longer the small subset").toBeLessThan(4_500);
+    const font = fontkit(bytes);
+    expect(font.version).toBe("Version 1.800");
+    expect(font.variationAxes.wght.min).toBe(100);
+    expect(font.variationAxes.wght.max).toBe(900);
+
+    const declared = (call: string): number[] =>
+      (call.match(/"unicode-range", value: "([^"]+)"/)?.[1] ?? "").split(",").flatMap((t) => {
+        const [a, b] = t.slice(2).split("-");
+        const lo = parseInt(a, 16);
+        const hi = parseInt(b ?? a, 16);
+        return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+      });
+    const calls = FONTS.split("localFont({").slice(1);
+    const symbolsRange = declared(calls.filter((c) => /geist-symbols\.woff2/.test(c))[0]);
+    expect(symbolsRange.length, "the control: the symbols range was read").toBeGreaterThan(5);
+    // U+FFFF is the subsetter's own placeholder.
+    const inFile = font.characterSet.filter((c) => c < 0xfffe).sort((a, b) => a - b);
+    expect(inFile, "the file's characters are not the declared unicode-range").toEqual([...symbolsRange].sort((a, b) => a - b));
+
+    // Every character the app writes (outside comments and tests) that the full Geist has and no
+    // other Geist face covers must be in the symbols range, or it falls to the system face.
+    const full = fontkit(readFileSync(join(process.cwd(), "node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2")));
+    const fullSet = new Set(full.characterSet);
+    const covered = new Set([...calls.filter((c) => /@fontsource-variable\/geist\//.test(c)).flatMap(declared), ...symbolsRange]);
+    const missing = new Set<string>();
+    for (const f of sources(join(process.cwd(), "src"))) {
+      const rel = f.slice(process.cwd().length + 1).split("\\").join("/");
+      if (rel.includes("__tests__") || /\.test\./.test(rel)) continue;
+      for (const ch of readSource(rel)) {
+        const cp = ch.codePointAt(0)!;
+        // U+0300-036F is the accent-stripping regex's own range in four lookup helpers, never drawn.
+        if (cp > 0x7f && !(cp >= 0x300 && cp <= 0x36f) && fullSet.has(cp) && !covered.has(cp)) missing.add("U+" + cp.toString(16).toUpperCase() + " " + ch);
+      }
+    }
+    expect([...missing], "the app writes these in Geist and no Geist face has them: add them to scripts/subset-geist-symbols.mjs and the range").toEqual([]);
+  }, WHOLE_TREE_SWEEP_TIMEOUT);
 
   it("takes Geist Mono from its own call, because the package's cannot be told not to preload", () => {
     expect(importing(/["']geist\/font\/mono["']/), "geist/font/mono preloads on every route that imports it").toEqual([]);

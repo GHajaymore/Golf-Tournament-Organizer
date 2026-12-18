@@ -2,16 +2,17 @@ import Link from "next/link";
 import { requireSession } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
 import { NOINDEX } from "@/lib/site";
-import { orgSetupFactsFor, organizationsForOrganizer } from "@/lib/services/organization";
+import { orgSetupFactsFor, organizationsForOrganizer, themeForOrganization } from "@/lib/services/organization";
 import { orgSetupState } from "@/lib/domain/org-setup";
 import { clubToday } from "@/lib/domain/club-clock";
 import { golfRegister } from "@/lib/domain/golf-terms";
 import { resolveLocale } from "@/lib/domain/locale";
-import { teeViewsOf } from "@/lib/services/handicaps";
+import { cardParOf, teeViewsOf } from "@/lib/services/handicaps";
 import { Lockup } from "@/components/Lockup";
 import { LOGO_SIZE } from "@/components/Logo";
 import { SetupQuestions, type SetupCourse, type SetupOrg } from "@/components/SetupQuestions";
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateGround } from "@/components/create/CreateGround";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 
@@ -95,7 +96,8 @@ export default async function NewTournamentPage() {
       gender: t.gender,
       courseRating: t.courseRating,
       slopeRating: t.slopeRating,
-      par: t.par,
+      // The par the round is scored and priced from: the card's (F3).
+      par: cardParOf(t),
       rated: t.rated,
       pars: t.pars,
       yards: t.yards,
@@ -106,7 +108,12 @@ export default async function NewTournamentPage() {
   // one, on the server's day until it is given a zone, in US golf words.
   const fallback: SetupOrg = { id: "", name: "", today: clubToday(""), locale: resolveLocale(null), register: golfRegister(facts?.country ?? "") };
 
-  return (
+  // THE ONE CREATE, while the Events screen is shown (R5). Its whole screen wears the theme of the club the event is filed under by
+  // default; the questionnaire keeps the ground it has always had.
+  const shown = (await screensShownFor(session)).has("events");
+  const contexts = shown ? await createContextsFor(session.email, facts?.country ?? "") : [];
+
+  const screen = (
     <main
       style={{
         minHeight: "100vh",
@@ -122,14 +129,15 @@ export default async function NewTournamentPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, gap: 12 }}>
           <Lockup size={LOGO_SIZE.md} />
           <Link href="/choose?stay=1" className="btn btn-secondary" style={{ fontSize: 13 }}>
-            Set it up yourself
+            {/* Beside the create, "Set it up yourself" would be a second door to the same form. */}
+            {shown ? "Your events" : "Set it up yourself"}
           </Link>
         </div>
-        {/* THE ONE CREATE, while the Events screen is shown (R5): the same three questions every door asks. Switched off, the questionnaire below is drawn unchanged. */}
-        {(await screensShownFor(session)).has("events") ? (
+        {/* The same four lines every door asks. Switched off, the questionnaire below is drawn unchanged. */}
+        {shown ? (
           <CreateEvent
             door="new"
-            contexts={await createContextsFor(session.email, facts?.country ?? "")}
+            contexts={contexts}
             organizationNamed={facts?.named ?? false}
             clubSteps={(setup?.outstanding ?? []).map((s) => ({ key: s.key, title: s.title, href: s.href }))}
             orgKind={facts?.kind ?? ""}
@@ -150,4 +158,5 @@ export default async function NewTournamentPage() {
       </div>
     </main>
   );
+  return shown ? <CreateGround theme={await themeForOrganization(contexts[0].organizationId)}>{screen}</CreateGround> : screen;
 }

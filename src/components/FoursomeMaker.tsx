@@ -1,9 +1,13 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
+import { eighteenHoleFigure, inEighteens } from "@/lib/domain/stored-index";
 import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
-import { formGroups, type FormationRule, type Player } from "@/lib/domain";
+import { registersDraw, useOfferDraw } from "./next/publish-draw";
+import { formGroups } from "@/lib/domain/grouping";
+import { seededRandom } from "@/lib/domain/seeded-random";
+import type { FormationRule, Player } from "@/lib/domain/types";
 import { listNames } from "@/lib/format";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { useTransition } from "react";
@@ -83,6 +87,10 @@ export function FoursomeMaker({
   canMove = false,
   door = null,
   saveDoor = null,
+  publishDoor = saveDoor,
+  unpublishDoor = saveDoor,
+  isRound1 = false,
+  eventPublished = true,
   moveMode = "players",
   replace = null,
 }: {
@@ -95,8 +103,22 @@ export function FoursomeMaker({
   moveMode?: MoveMode;
   /** Why nobody can move anyone now (`fieldRefusal(…, "place-in-group")`), or null. The controls are not drawn while it is set. */
   door?: string | null;
-  /** Why the sheet cannot be saved, published or taken back now (`teeSheetDoors`: a completed tournament), or null. The buttons are drawn shut and this is said beside them. */
+  /**
+   * Why the sheet cannot be saved as a draft now, or null (`teeSheetDoors`): a completed tournament; or a published sheet whose round
+   * has scores, which a draft save would hide. The button is drawn shut and this is said beside it.
+   */
   saveDoor?: string | null;
+  /** Why it cannot be saved and published now (a completed tournament), or null. */
+  publishDoor?: string | null;
+  /** Why a published sheet cannot be taken back now (completed, or the round has scores), or null. */
+  unpublishDoor?: string | null;
+  /**
+   * Round 1, and a round a tee sheet is asked of. Until the tournament is published, "Publish to players" in the strip above saves
+   * what is on this screen before it publishes (`publish-draw.ts`); the screen offers its own save and nothing more.
+   */
+  isRound1?: boolean;
+  /** The tournament has been published to players. */
+  eventPublished?: boolean;
   /** Saved slots that have begun (teed off, or a card in), with why — `slotLocks`. Index to sentence. */
   locks?: Record<number, string>;
   /** Staff, on a saved sheet whose field rule allows a change: the move controls are drawn. */
@@ -158,6 +180,17 @@ export function FoursomeMaker({
   // From the saved sheet, so a re-draw keeps how the field went off.
   const [startType, setStartType] = useState<StartStyle>(startStyleOf(savedStart));
   const [saveState, setSaveState] = useState<{ savedAt: string; published: boolean }>({ savedAt, published });
+  // The sheet as last saved, so the status line can ask whether the draw on
+  // screen IS it (`sameSheet`) rather than only whether the controls are open.
+  const [savedSnapshot, setSavedSnapshot] = useState<readonly TeeSheetGroup[]>(savedGroups);
+  // The server's answer wins when it changes: "Publish to players" publishes this sheet from the strip, not from here.
+  const [told, setTold] = useState({ savedAt, published });
+  if (told.savedAt !== savedAt || told.published !== published) {
+    setTold({ savedAt, published });
+    setSaveState({ savedAt, published });
+    // A move, a replacement or another organizer changed the saved sheet: that one is the saved sheet now.
+    setSavedSnapshot(savedGroups);
+  }
   /**
    * Whether this round has a sheet of record yet.
    *
@@ -168,6 +201,12 @@ export function FoursomeMaker({
    * eighty.
    */
   const savedDraw = !!saveState.savedAt;
+  /**
+   * A group has teed off or has a card in (S4). The whole field cannot be drawn again then: `saveTeeSheet` refuses unless every
+   * started group comes back exactly as it was, and a fresh draw almost never does. "Re-draw this sheet" is not offered; the groups
+   * that have not started are changed one at a time with the move controls below, which already skip the ones that have.
+   */
+  const groupStarted = Object.keys(locks).length > 0;
   /**
    * Open while there is no sheet, because then the builder IS the screen.
    *
@@ -187,9 +226,6 @@ export function FoursomeMaker({
   const [confirmPublish, setConfirmPublish] = useState(false);
   // Publishing the SAVED draft as it stands — no re-draw, so nothing resets.
   const [confirmPublishSaved, setConfirmPublishSaved] = useState(false);
-  // The sheet as last saved, so the status line can ask whether the draw on
-  // screen IS it (`sameSheet`) rather than only whether the controls are open.
-  const [savedSnapshot, setSavedSnapshot] = useState<readonly TeeSheetGroup[]>(savedGroups);
   // From the saved sheet, so a re-draw starts at its times — `drawTimesFrom`.
   const savedTimes = drawTimesFrom(savedGroups);
   const [firstTee, setFirstTee] = useState(savedTimes.firstTee ?? "08:00");
@@ -206,13 +242,6 @@ export function FoursomeMaker({
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const positionOf = useMemo(() => positionLookup(standings), [standings]);
-  const rng = useMemo(() => {
-    let s = seed || 1;
-    return () => {
-      s = (s * 1103515245 + 12345) & 0x7fffffff;
-      return s / 0x7fffffff;
-    };
-  }, [seed]);
 
   /**
    * The sides that are playing THIS round — trimmed to the players on the
@@ -226,6 +255,8 @@ export function FoursomeMaker({
   const requestsApply = !bySides && algo !== "standings" && requests.length > 0;
 
   const drawn = useMemo(() => {
+    // Made new for every deal, so the page being read again after a save deals the draw that was saved. Only Reshuffle changes it.
+    const rng = seededRandom(seed);
     let formed;
     if (bySides) {
       // Whole sides, never split. The rule above only decides their ORDER:
@@ -247,7 +278,7 @@ export function FoursomeMaker({
       formed =
         algo === "standings"
           ? groupByStandings(players, positionOf, size, (i) => `fs-${i}`)
-          : formGroups(players, algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
+          : formGroups(inEighteens(players), algo, { mode: "perFlight", value: size }, (i) => `fs-${i}`, rng);
     }
     const ordered = orderGroups(formed, order, positionOf, rng);
     // PAIRING REQUESTS, after the draw has decided everything else — never on
@@ -258,7 +289,7 @@ export function FoursomeMaker({
       return { groups: res.groups, kept: res.kept, split: res.split };
     }
     return { groups: ordered, kept: [] as string[][], split: [] as string[][] };
-  }, [players, algo, order, size, rng, positionOf, bySides, playingSides, requests, requestsApply]);
+  }, [players, algo, order, size, seed, positionOf, bySides, playingSides, requests, requestsApply]);
   const groups = drawn.groups;
 
   // The club's clock — "08:10" for a club on the 24-hour clock, "8:10 AM" for
@@ -332,23 +363,47 @@ export function FoursomeMaker({
     .map(([s, n]) => `${n} ${sizeName[Number(s)] ?? `${s}-ball`}${n > 1 ? "s" : ""}`)
     .join(" · ");
 
+  /** The draw on the screen, as the sheet it is saved as. */
+  const sheetNow = () => ({ savedAt: "", startType, groups: previewSheet });
+
+  /**
+   * WHAT "PUBLISH TO PLAYERS" SAVES FIRST (S4): Round 1's groups on this screen, when they are not the saved ones. A new draw is
+   * saved as a draft; changes laid over a saved sheet are saved as those changes. Both are this screen's own saves, with the
+   * server's own checks, and neither tells anybody anything.
+   */
+  useOfferDraw(
+    registersDraw({
+      isRound1: isRound1 && !!stageId,
+      eventPublished,
+      sheetPublished: saveState.published,
+      drawOnScreen: draftGroups.length > 0,
+      sameAsSaved: shown.source === "saved" ? moves.length === 0 : savedDraw && sameSheet(previewSheet, savedSnapshot),
+    }),
+    {
+      stageId,
+      replaces: savedDraw,
+      save: async () => {
+        if (shown.source === "saved") {
+          const res = await moveInTeeSheet(stageId, savedAt, moves);
+          if (res.ok) setMoves([]);
+          return res;
+        }
+        const sheet = sheetNow();
+        const res = await saveTeeSheet(stageId, sheet, false);
+        if (res.ok) {
+          setSavedSnapshot(sheet.groups);
+          // The sheet the players are sent is what she reads next, not the controls that made it.
+          setShowDrawControls(false);
+        }
+        return res;
+      },
+    },
+  );
+
   const persist = (publish: boolean) => {
     setSaveError("");
     startSaveTransition(async () => {
-      const sheet = {
-        savedAt: "",
-        startType,
-        groups: groups.map((g, i) => {
-          const slot = slots[i];
-          return {
-            name: `Group ${i + 1}`,
-            startHole: slot.startHole,
-            half: slot.half,
-            time: slot.time,
-            playerIds: g.playerIds,
-          };
-        }),
-      };
+      const sheet = sheetNow();
       const res = await saveTeeSheet(stageId, sheet, publish);
       if (!res.ok) {
         setSaveError(res.error ?? "Couldn't save the sheet.");
@@ -460,7 +515,7 @@ export function FoursomeMaker({
           field of eight has the same problem as a field of eighty: whatever
           the size, the builder is either the task or in the way of it, and
           which one it is depends on whether the round has been drawn. */}
-      {savedDraw && !showDrawControls && !saveDoor && (
+      {savedDraw && !showDrawControls && !publishDoor && !groupStarted && (
         <button
           type="button"
           onClick={() => setShowDrawControls(true)}
@@ -491,6 +546,12 @@ export function FoursomeMaker({
           </span>
           <Icon name="caret-down" style={{ fontSize: 13, color: "var(--color-neutral-500)", marginLeft: "auto", flex: "none" }} />
         </button>
+      )}
+
+      {savedDraw && groupStarted && !publishDoor && (
+        <p className="card elev-sm text-muted" data-redraw-shut style={{ marginBottom: 16, fontSize: 14, lineHeight: 1.45, border: "1px dashed var(--color-divider)" }}>
+          A group has started, so this sheet cannot be drawn again. Move a group that has not started with the controls below.
+        </p>
       )}
 
       {showDrawControls && (
@@ -717,7 +778,7 @@ export function FoursomeMaker({
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={savePending || groups.length === 0 || !!saveDoor}
+                disabled={savePending || groups.length === 0 || !!publishDoor}
                 onClick={() => setConfirmPublish(true)}
               >
                 <Icon name="megaphone" /> Save &amp; publish
@@ -726,7 +787,7 @@ export function FoursomeMaker({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={savePending || !!saveDoor}
+                  disabled={savePending || !!unpublishDoor}
                   onClick={() => { setConfirmPublish(false); unpublish(); }}
                 >
                   <Icon name="eye-slash" /> Unpublish
@@ -867,7 +928,7 @@ export function FoursomeMaker({
                 published: saveState.published,
                 onScreenIsSaved: shown.source === "saved" || sameSheet(previewSheet, savedSnapshot),
               })}
-              {shown.source === "saved" ? " Re-draw it to change it." : ""}
+              {shown.source === "saved" && !groupStarted && !publishDoor ? " Re-draw it to change it." : ""}
             </>
           )}
         </p>
@@ -884,7 +945,7 @@ export function FoursomeMaker({
       {stageId && savedDraw && !saveState.published && shown.source === "saved" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 14px" }}>
           {!confirmPublishSaved ? (
-            <button type="button" className="btn btn-primary" disabled={savePending || !!saveDoor} onClick={() => setConfirmPublishSaved(true)}>
+            <button type="button" className="btn btn-primary" disabled={savePending || !!publishDoor} onClick={() => setConfirmPublishSaved(true)}>
               <Icon name="megaphone" /> Publish this sheet
             </button>
           ) : (
@@ -987,7 +1048,7 @@ export function FoursomeMaker({
             <div key={`${shown.source}-${i}`} id={`group-${i + 1}`} className="card elev-sm" style={{ gap: 6, scrollMarginTop: 80 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span style={{ fontWeight: 600, fontSize: 14 }}>{g.name || `Group ${i + 1}`}</span>
-                <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => p.handicap))}</span>
+                <span className="text-muted" style={{ fontSize: 13 }}>avg {avg(gp.map((p) => eighteenHoleFigure(p)))}</span>
               </div>
               <div className="tag tag-accent" style={{ alignSelf: "flex-start", fontSize: 13 }}>
                 <Icon name="clock" style={{ marginRight: 4 }} />

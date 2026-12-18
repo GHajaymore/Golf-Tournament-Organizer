@@ -206,7 +206,7 @@ describe("the long explanations are still there, one tap away", () => {
 
   it("what a new tournament inherits", () => {
     expect(card("house defaults")).toContain("never rewrites an event in progress");
-    expect(card("money")).toContain("Prizes &amp; payouts");
+    expect(card("money")).toContain("Prizes &amp; side games");
   });
 });
 

@@ -5,13 +5,16 @@ import { headers } from "next/headers";
 import { getSession, type Session } from "./auth";
 import { canAccessScreen, landingScreenFor } from "./roles";
 import { signInUrlFor } from "./domain/safe-next";
-import { loadEventState, type EventState } from "./services/tournament";
+import { loadEventState, settingsOf, type EventState } from "./services/tournament";
+import { keepingPreview } from "./services/screens-shown";
+import { canSeeLeaderboard, STANDINGS_SCREENS } from "./tournament-settings";
 import { prisma } from "./db";
 import { screenAppliesToMatch } from "./nav";
 import { getPlayerViewer, type PlayerViewer } from "./player-viewer";
 import { holdsGuestCookie } from "./guest-auth";
 import { mayPlayThroughLink } from "./domain/player-link";
 import { isMatch } from "./tournament-shape";
+import { AFTER_DELETE } from "./domain/deleted-words";
 
 /**
  * The sign-in URL, remembering where this request was trying to go.
@@ -93,10 +96,21 @@ export async function requireAccountViewer(): Promise<Session> {
  * tournament yet holds a valid session with no event — every screen inside the
  * app shell needs one, so send them to the picker to create or choose it.
  */
-export async function requireEventSession(): Promise<Session> {
+export async function requireEventSession(opts: { listOfEvents?: boolean } = {}): Promise<Session> {
   const session = await requireSession();
   if (!session.eventId) redirect("/choose");
+  // The event they had open was deleted somewhere else: a list to pick from, saying so, and never another event's screen in its place.
+  // Staff only: a player's own screens write nothing of the club's. `stay=1`: with one event left the picker sends them to its screen.
+  if (session.openEventDeleted && !opts.listOfEvents && session.role !== "player")
+    redirect((await opensTheList(session)) ? AFTER_DELETE : "/choose?stay=1");
   return session;
+}
+
+/** May this person open the Events list? The list is an Organizer's, and a casual round has none. `/choose` is everybody's. */
+async function opensTheList(session: Session): Promise<boolean> {
+  if (!canAccessScreen(session.viewRole, "tournaments")) return false;
+  const left = await prisma.event.findUnique({ where: { id: session.eventId }, select: { shape: true } });
+  return !isMatch(left?.shape);
 }
 
 /**
@@ -190,10 +204,21 @@ async function refuseTournamentScreenOnCasualRound(eventId: string, key: string)
 
 /** Guard a screen key against the current view-role. */
 export async function requireScreen(key: string): Promise<Session> {
-  const session = await requireEventSession();
+  const session = await requireEventSession({ listOfEvents: key === "tournaments" });
   if (!canAccessScreen(session.viewRole, key)) redirect(deniedLanding(session.viewRole, key));
   await refuseTournamentScreenOnCasualRound(session.eventId, key);
+  await refuseStandingsKeptFromPlayers(session, key);
   return session;
+}
+
+/**
+ * A BOARD KEPT FROM PLAYERS IS KEPT ON EVERY SCREEN THAT CARRIES IT (`STANDINGS_SCREENS`): asked at the one door every console
+ * screen comes through, of the settings the menu reads. Home says why (`STANDINGS_HELD`).
+ */
+async function refuseStandingsKeptFromPlayers(session: Session, key: string): Promise<void> {
+  if (!STANDINGS_SCREENS.has(key) || session.viewRole !== "player") return;
+  const event = await prisma.event.findUnique({ where: { id: session.eventId } });
+  if (event && !canSeeLeaderboard(settingsOf(event), session.viewRole)) redirect(await keepingPreview("/dashboard"));
 }
 
 export async function requireState(): Promise<{ session: Session; state: EventState }> {
@@ -201,6 +226,16 @@ export async function requireState(): Promise<{ session: Session; state: EventSt
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/choose");
   return { session, state };
+}
+
+/**
+ * A CASUAL ROUND IS ONE SCREEN, AND IT IS NOT THE DASHBOARD (Ajay, 2026-10-06): its card, where it stands, the money and the
+ * round's settings are all on `/entry`, so the dashboard only sends it there. ONE RULE, ASKED TWICE: by the layout straight
+ * after the round's own row, because a whole console used to be worked out for an answer that was thrown away (14 Dec 2026);
+ * and by the dashboard itself, because moving between screens does not draw the layout again.
+ */
+export async function casualHome(pathname: string | null, shape: string | null | undefined): Promise<void> {
+  if (pathname === "/dashboard" && isMatch(shape)) redirect(await keepingPreview("/entry"));
 }
 
 /**

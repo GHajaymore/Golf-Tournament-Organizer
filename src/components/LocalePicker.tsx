@@ -66,7 +66,7 @@ export function LocalePicker({ locale }: { locale: string }) {
             date and a number are set out, which is what a member notices first.
           </p>
           <p>
-            A single tournament can be set to write its own way, on Tournament details — for an
+            A single tournament can be set to write its own way, on Event details — for an
             invitational run to conventions the visiting field expects rather than the ones this{" "}
             {org.noun} writes its letters in.
           </p>

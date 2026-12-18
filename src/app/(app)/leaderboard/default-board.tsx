@@ -4,8 +4,9 @@ import { cupBoard, TEAM_SESSION, type CupBoardResult } from "@/lib/services/cup"
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { scoringMismatch } from "@/lib/domain/scoring-mismatch";
 import { isHeadToHead, isPlayingRound } from "@/lib/stage-types";
-import { computeHighlights, resultsSheetRows, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
-import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardIsStableford, boardKindOf, computeHighlights, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, resultsSheetRows, shownRoundOf, standingRows, settingsOf, withBoardRound } from "@/lib/services/tournament";
+import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
@@ -15,19 +16,21 @@ import { METERED_TIER } from "@/lib/plans";
 import { CommentaryPanel } from "@/components/CommentaryPanel";
 import { LeaderboardBoard } from "@/components/LeaderboardBoard";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { eventNextFor } from "@/lib/services/event-next";
 import { TeamLeaderboard } from "@/components/TeamLeaderboard";
-import { weekBasis, isStablefordRound } from "@/lib/domain/week-basis";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { SkinsLeaderboard, NassauLeaderboard, ModifiedStablefordLeaderboard } from "@/components/PointsLeaderboard";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
+import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
 import { isMatch } from "@/lib/tournament-shape";
 import { boardIntro, boardFootnote, boardShowsHighlights, boardShowsCommentary } from "@/lib/domain/board-copy";
 import { unitIsNet } from "@/lib/domain/ranked-score";
 import { ManualRoundBoard } from "@/components/ManualRoundBoard";
 import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
 import { eventPairTotals } from "@/lib/services/pair-totals";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { boardKindForRound } from "@/lib/stage-types";
 import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
 import { BracketClient } from "@/components/BracketClient";
 import { isBracketMode, drawBrackets, type BracketMode } from "@/lib/domain";
@@ -73,7 +76,18 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
    * `RoundPicker` Side games uses; with none given, nothing changes.
    */
   const state = withBoardRound(loaded, params.round);
-  const choices = leaderboardRounds(loaded.stages);
+  /**
+   * A TEAM CUP'S LEADERBOARD IS THE CUP — the same board `/live` and the
+   * player's Board tab show. This screen showed a cup session's pairs as a
+   * round-robin table ("P W L ½ · PTS"), which ranks nothing a cup is decided
+   * on, so the organizer and the members were reading two different boards.
+   * A medal beside it is its own competition: the board opens on it while it is
+   * played, and goes back to the cup (ruling 5 of RD-08, 14 Dec 2026).
+   */
+  const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(loaded.event.id) : null;
+  // WHICH BOARD OPENS is `defaultBoardIs`'s to say (B150 D4), not this page's: the cup, then the draw, then the table.
+  const opens = defaultBoardIs(boardFactsOf({ stages: state.stages, viewedStageType: state.boardStage?.type, roundPicked: state.roundPicked === true, weekReady: false, cupReady: cupResult?.ok === true }));
+  const choices = cupResult?.ok ? cupRounds(loaded.stages) : leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const picker =
     choices.length > 0 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
@@ -82,7 +96,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         </span>
         <RoundPicker
           rounds={choices}
-          activeStageId={state.boardStage?.id ?? ""}
+          activeStageId={opens === "cup" ? OVERALL_VIEW : shownRoundOf(state)}
           label="Which round the leaderboard shows"
           // The redesign's preview survives a round change, or the tabs vanish with it (the board asks nothing of `?view=` here).
           carry={previewCarry}
@@ -90,10 +104,17 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         />
       </div>
     ) : null;
+  // A round being played that is not in the total opens on its own table, and says so (`withBoardRound`).
+  // No way to a cup that is not set up yet (`cupBoard` has no answer for it).
+  const besideTheCup = onARoundBesideTheCup(state);
+  const ownResult = <OwnResultHeading heading={ownResultHeading(state)} press={cupResult?.ok === true || !besideTheCup} carry={previewCarry} cup={besideTheCup} />;
+  const totalNote = await totalNoteOf(state);
   const withPicker = (board: React.ReactNode) => (
     <>
       {picker}
+      {ownResult}
       {board}
+      <TotalNote note={totalNote} />
     </>
   );
   const { event } = state;
@@ -112,9 +133,9 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
   /**
    * THE ROUND, not only the format. `boardKind` asks the format alone, so a
    * team format on a Round Robin reached the team STROKE board and the match
-   * results were thrown away — see `boardKindForRound`.
+   * results were thrown away — see `boardKindForRound`, which `boardKindOf` asks.
    */
-  const kind = boardKindForRound(activeStage?.format, activeStage?.type);
+  const kind = boardKindOf(state);
 
   /**
    * NO ROUNDS, NO BOARD.
@@ -147,21 +168,14 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     );
   }
 
-  /**
-   * A TEAM CUP'S LEADERBOARD IS THE CUP — the same board `/live` and the
-   * player's Board tab show. This screen showed a cup session's pairs as a
-   * round-robin table ("P W ½ L · PTS"), which ranks nothing a cup is decided
-   * on, so the organizer and the members were reading two different boards.
-   */
-  const cupResult = state.stages.some((s) => s.type === TEAM_SESSION) ? await cupBoard(event.id) : null;
-  // WHICH BOARD OPENS is `defaultBoardIs`'s to say (B150 D4), not this page's: the cup, then the draw, then the table.
-  const opens = defaultBoardIs(boardFactsOf({ stages: state.stages, viewedStageType: activeStage?.type, weekReady: false, cupReady: cupResult?.ok === true }));
   if (opens === "cup" && cupResult?.ok) {
     return (
       <>
         <div className="page-kicker">Overview</div>
         <h1 className="page-title">Leaderboard</h1>
         <div style={{ marginTop: 16 }}>
+          {/* A medal beside the cup is one press away; a cup of sessions alone has nothing to pick. */}
+          {picker}
           {/* The redesigned board draws the cup as the Team cup screen does: the score, the report, and the staff's Print… link. */}
           {redesign ? redesign.cup(cupResult) : <CupScoreboard board={cupResult.board} />}
         </div>
@@ -273,14 +287,16 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
       return withPicker(<SkinsLeaderboard board={board} net={net} roundClosed={activeStage.closedAt != null} />);
     }
     if (kind === "nassau") {
-      return withPicker(<NassauLeaderboard rows={await nassauBoard(session.eventId, activeStage.id)} roundClosed={activeStage.closedAt != null} />);
-    }
-    if (kind === "modified-stableford") {
-      const rows = await modifiedStablefordBoard(
-        session.eventId, activeStage.id, c.pars, c.holeDifficulty,
+      return withPicker(
+        <NassauLeaderboard
+          rows={await nassauBoard(session.eventId, activeStage.id)}
+          roundClosed={activeStage.closedAt != null}
+          // A Final result whose nines wait: the same form, on Score entry (QS2).
+          addNines={{ href: (matchId) => `/entry?m=${encodeURIComponent(matchId)}` }}
+        />,
       );
-      return withPicker(<ModifiedStablefordLeaderboard rows={rows} />);
     }
+    if (kind === "modified-stableford") return withPicker(<ModifiedStablefordLeaderboard rows={await modifiedStablefordOn(state)} />);
   }
 
   /**
@@ -318,10 +334,9 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
   const casualRound = isMatch(state.event.shape);
   const boardCopy = {
     // The ROUND this board is showing, not the event around it — the
-    // footnote describes what is on screen. Its `stableford` neighbour has
-    // always read the stage, which is half of the same question.
+    // footnote describes what is on screen. `stableford` is the TABLE's unit.
     isStroke: state.boardIsStroke,
-    stableford: isStablefordRound(activeStage?.scoringBasis, activeStage?.format),
+    stableford: boardIsStableford(state),
     casual: casualRound,
     // Net to par on a net board — the board's own caption decides, as it
     // does for the column itself (`toParOnBasis` via `unitIsNet`).
@@ -329,7 +344,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     // What the board can truthfully say about flights and a cut — see
     // `BoardCopyInput`. One flight is no flights; no lit row is no line.
     flighted: state.groups.length > 1,
-    advancing: state.advancingIds.size > 0,
+    advancing: rows.some((r) => r.advancing),
   };
   const commentary = await prisma.commentary.findMany({
     where: { eventId: session.eventId },
@@ -344,9 +359,12 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
     when: ago(c.createdAt),
   }));
 
+  // "Live" only on a day of play, the status card's phase (request-cached with the layout's ask). A casual round has no phase and keeps its word.
+  const boardNext = await eventNextFor(event.id, state.today);
   return (
     <>
       {picker}
+      {ownResult}
       <div
         style={{
           display: "flex",
@@ -386,7 +404,7 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
             `allIn` — it will not notice a round that is finished but not yet
             closed — and never wrong in the other direction, which is the half
             that matters for a label claiming to be live. */}
-        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} />
+        <LiveRefresh renderedAt={new Date().toISOString()} compact final={event.status === "completed"} playDay={!boardNext || boardNext.phase === "live"} waiting={!!boardNext && boardNext.phase === "upcoming"} />
       </div>
 
       {boardShowsHighlights(casualRound) && highlights.length > 0 && (
@@ -434,17 +452,26 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
                 round by its own format; see `scoringMismatch`. */}
             <b>The Scoring setting does not match the rounds.</b> {mismatch.message}{" "}
             <Link href="/event" style={{ color: "var(--color-accent-200)" }}>
-              Tournament details
+              Event details
             </Link>
           </p>
         </div>
       )}
 
       <div className="card elev-sm">
-        <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={isStablefordRound(activeStage?.scoringBasis, activeStage?.format)} rows={rows} isStaff={isStaff} />
+        <LeaderboardBoard isStroke={state.boardIsStroke} isStableford={boardIsStableford(state)} rows={rows} isStaff={isStaff} />
+        <TotalNote note={totalNote} />
         <p className="text-muted" style={{ fontSize: 13, marginTop: 8 }}>
           {boardFootnote(boardCopy)}
         </p>
+        {/* A match that came in as a Final result: the hole step not used on a
+            tied group, and the per-hole points it does not carry (QS3). */}
+        {!state.boardIsStroke &&
+          state.standingsNotes.map((note) => (
+            <p key={note} className="text-muted" style={{ fontSize: 13, marginTop: 6 }}>
+              {note}
+            </p>
+          ))}
       </div>
 
       {boardShowsCommentary(casualRound) && (

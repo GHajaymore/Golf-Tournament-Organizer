@@ -1,4 +1,5 @@
 import type { GuideBlock, GuideSection } from "./guide-steps";
+import { SYNONYM_ROWS } from "./guide-synonyms";
 
 /**
  * SEARCH OVER THE ORGANIZER'S GUIDE (Ajay, 2026-10-10).
@@ -25,6 +26,8 @@ export interface GuideEntry {
   heading: string;
   /** The text itself, with the guide's [[button]] and **bold** marks removed. */
   text: string;
+  /** What a long item says first, in a line a result can show: the whole text when it is short. */
+  summary: string;
 }
 
 /** The guide's marks, as plain words. */
@@ -35,6 +38,19 @@ export function plainGuideText(s: string): string {
 /** The anchor a heading block is given on the page — one rule, read by both. */
 export function headingAnchor(sectionId: string, blockIndex: number): string {
   return `${sectionId}-${blockIndex}`;
+}
+
+/** The longest line a result shows, and where a long item is cut. */
+const SUMMARY_MAX = 150;
+
+/** The first sentence of an item, cut on a word if it is still long. Short items are their own summary. */
+export function summaryOf(text: string): string {
+  const t = text.trim();
+  if (t.length <= SUMMARY_MAX) return t;
+  const first = t.match(/^.+?[.!?](?=\s|$)/)?.[0] ?? t;
+  if (first.length <= SUMMARY_MAX) return first;
+  const cut = first.slice(0, SUMMARY_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40))}…`;
 }
 
 function textsOf(b: GuideBlock): string[] {
@@ -64,46 +80,40 @@ export function guideIndex(sections: readonly GuideSection[]): GuideEntry[] {
     const section = `${s.part} · ${s.title}`;
     let heading = "";
     let anchor = s.id;
+    // The part's own title is findable too ("On the day", "Words you will meet"), landing at the top of the part.
+    out.push({ anchor, section, heading: "", text: s.title, summary: s.title });
     s.blocks.forEach((b, i) => {
       if (b.kind === "h") {
         heading = b.text;
         anchor = headingAnchor(s.id, i);
         // The heading itself is findable: "Flights", "Prizes".
-        out.push({ anchor, section, heading, text: b.text });
+        out.push({ anchor, section, heading, text: b.text, summary: b.text });
         return;
       }
-      for (const t of textsOf(b)) out.push({ anchor, section, heading, text: plainGuideText(t) });
+      for (const t of textsOf(b)) {
+        const text = plainGuideText(t);
+        out.push({ anchor, section, heading, text, summary: summaryOf(text) });
+      }
     });
   }
   return out;
 }
 
 /**
- * THE SAME THING BY ANOTHER NAME. A literal search fails on the first word the
- * guide happens to spell differently: the guide writes "Waitlist" and the
- * app's own screens say "waiting list", so the obvious query found nothing —
- * caught by this file's test the day it was written. Each pair is tried both
- * ways. Kept short and literal on purpose: every entry is a phrase a secretary
- * really types for a word the guide really uses.
+ * THE SAME THING BY ANOTHER NAME. A literal search fails on the first word the guide happens to spell differently
+ * (the guide writes "Waitlist", the screens say "waiting list"). The table is `guide-synonyms.ts`; each row says
+ * what a typed phrase is also searched as. The query's own words come first in the list; a result found only
+ * through a row ranks below every result found through the query itself.
  */
-const SAME: readonly (readonly [string, string])[] = [
-  ["waiting list", "waitlist"],
-  ["tee times", "tee sheet"],
-  ["tee time", "tee sheet"],
-  ["sign off", "approve"],
-  ["scorecard", "card"],
-  ["payout", "prizes"],
-  ["play-off", "tie"],
-  ["playoff", "tie"],
-];
 
-/** The query, and the query with each known phrase swapped for its twin. */
-function variants(query: string): string[][] {
+/** The query, and the query with each known phrase swapped for what it means. The first is always the query itself. */
+function variants(query: string, onlyEqualRank = false): string[][] {
   const q = query.toLowerCase().replace(/\s+/g, " ").trim();
   const all = new Set([q]);
-  for (const [a, b] of SAME) {
-    if (q.includes(a)) all.add(q.replace(a, b));
-    else if (q.includes(b)) all.add(q.replace(b, a));
+  const found = (phrase: string) => ` ${q} `.includes(` ${phrase} `);
+  for (const { said, means, equalRank } of SYNONYM_ROWS) {
+    if (onlyEqualRank && !equalRank) continue;
+    if (found(said)) all.add(q.replace(said, means));
   }
   return [...all].map((v) => v.split(" ").filter(Boolean));
 }
@@ -116,21 +126,46 @@ export function searchGuide(index: readonly GuideEntry[], query: string, limit =
   const ways = variants(query);
   const wanted = ways[0];
   if (wanted.join("").length < 2) return [];
-  const hits = index.filter((e) => {
-    const hay = `${e.heading} ${e.text}`.toLowerCase();
-    return ways.some((words) => words.every((w) => hay.includes(w)));
-  });
-  const inHeading = (e: GuideEntry) =>
-    ways.some((words) => words.every((w) => e.heading.toLowerCase().includes(w)));
-  const ranked = [...hits.filter(inHeading), ...hits.filter((e) => !inHeading(e))];
-  // One result per place: three steps under one heading are one destination.
-  const seen = new Set<string>();
-  const out: GuideEntry[] = [];
+  // A word matches where a word of the guide STARTS with it: "draw" is not found inside "withdrawals".
+  const has = (hay: string, w: string) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(hay);
+  const all = (hay: string) => ways.some((words) => words.every((w) => has(hay, w)));
+  // The query's own words, before any other way of saying it: a hit found only through the synonym table ranks below.
+  // (The pairs the guide already searched both ways before this table keep their old rank: `equalRank`.)
+  const ownWays = variants(query, true);
+  const exact = (hay: string) => ownWays.some((words) => words.every((w) => has(hay, w)));
+  const phrase = (hay: string) => ways.some((words) => has(hay, words.join(" ")));
+  const hits = index.filter((e) => all(`${e.heading} ${e.text}`.toLowerCase()));
+  const inHeading = (e: GuideEntry) => all(e.heading.toLowerCase());
+  const inText = (e: GuideEntry) => all(e.text.toLowerCase());
+  // Best first: the whole phrase in a heading, then in an item, then every word in a heading, then the rest.
+  const tier = (e: GuideEntry) =>
+    phrase(e.heading.toLowerCase()) ? 0 : phrase(e.text.toLowerCase()) ? 1 : inHeading(e) ? 2 : 3;
+  const ownWords = (e: GuideEntry) => (exact(`${e.heading} ${e.text}`.toLowerCase()) ? 0 : 1);
+  const ranked = hits
+    .map((e, i) => ({ e, i }))
+    // Among equals the SHORTER item first: a one-line answer beats a long paragraph that mentions the word in passing.
+    .sort((a, b) => ownWords(a.e) - ownWords(b.e) || tier(a.e) - tier(b.e) || a.e.text.length - b.e.text.length || a.i - b.i)
+    .map((x) => x.e);
+  // One result per place: three steps under one heading are one destination. The one shown is the item that holds
+  // the words itself (the answer), not the bare heading line, so its snippet reads as the answer.
+  const best = new Map<string, GuideEntry>();
   for (const e of ranked) {
-    if (seen.has(e.anchor)) continue;
-    seen.add(e.anchor);
-    out.push(e);
-    if (out.length >= limit) break;
+    const have = best.get(e.anchor);
+    if (!have) best.set(e.anchor, e);
+    else if (!inText(have) && inText(e)) best.set(e.anchor, e);
+    else if (have.text === have.heading && inText(e) && e.text !== e.heading) best.set(e.anchor, e);
   }
-  return out;
+  return [...best.values()].slice(0, limit);
+}
+
+/**
+ * WHAT A RESULT SHOWS UNDER ITS TITLE: the sentence of the item that holds the query, so a hit in a long item reads as
+ * the answer and not as the first words of a paragraph. Falls back to the item's first-sentence summary.
+ */
+export function snippetFor(entry: GuideEntry, query: string): string {
+  if (entry.text.length <= SUMMARY_MAX) return entry.text;
+  const words = variants(query)[0];
+  const sentences = entry.text.split(/(?<=[.!?])\s+/);
+  const hit = sentences.find((s) => words.length > 0 && words.every((w) => s.toLowerCase().includes(w)));
+  return hit ? summaryOf(hit) : entry.summary;
 }

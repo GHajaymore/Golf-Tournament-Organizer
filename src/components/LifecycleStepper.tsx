@@ -7,8 +7,10 @@ import "./lifecycle-stepper.css";
 import { Icon } from "./Icon";
 import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
 import { RefusedAction } from "./RefusedAction";
-import { STATE_WORD, stepperOpenOn, type LifecycleTrack, type TrackGroup, type TrackState, type TrackStep } from "@/lib/domain/lifecycle-track";
-import { nowPressDrawn } from "@/lib/domain/now-press";
+// Leaves only (the PE's ruling on #1728, W1): the words and "where is it open" from `lifecycle-words`, the track's shapes as types.
+import { STATE_WORD, stepperOpenOn } from "@/lib/domain/lifecycle-words";
+import type { LifecycleTrack, TrackGroup, TrackState, TrackStep } from "@/lib/domain/lifecycle-track";
+import { nowOn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import type { ConsoleMode } from "@/lib/console-url";
 
@@ -45,44 +47,38 @@ export interface StepperPress {
   /** The publish dialog's facts, only while the job is publishing. */
   publish: PublishDialog | null;
   previewMode: ConsoleMode | null;
+  /** The addresses on the track this person is refused at (`shutTo`, worked out by the layout): said, never linked. */
+  shut: readonly string[];
 }
 
-const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: false, publish: null, previewMode: null };
+const NO_PRESS: StepperPress = { mayPress: true, archived: null, homeShown: false, publish: null, previewMode: null, shut: [] };
 
 export function LifecycleStepper({
   track,
   here: told,
-  preview = false,
   press = NO_PRESS,
 }: {
   track: LifecycleTrack | null;
   /** The screen it is drawn on: read from the router; given only by a test. */
   here?: string;
-  /** Drawn by `?stepper=1` while the switch is off: links keep the preview on. */
-  preview?: boolean;
   press?: StepperPress;
 }) {
   const path = usePathname();
   const why = useId();
-  const keep = useKeepingPreview(preview);
+  // Inside the engineer's building preview the address says so, and a link keeps it on; anywhere else a link is plain.
+  const keep = useKeepingPreview();
   if (!track) return null;
   const here = told ?? path ?? "";
   const cur = track.steps[track.current];
   const job = track.job;
-  const refused = !job.enabled;
-  const wayOut = job.wayOut && job.wayOut.href.split(/[?#]/)[0] !== here ? job.wayOut : null;
-  const drawn = nowPressDrawn({ door: job.door, here, homeShown: press.homeShown });
+  const { complete, refused, wayOut, drawn, offer: offerHere } = nowOn(here, track, press);
   const nowPress = (variant: "primary" | "strip") => (
-    <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} preview={preview} />
+    <NowPress job={job} variant={variant} here={here} homeShown={press.homeShown} mayPress={press.mayPress} archived={press.archived} publish={press.publish} previewMode={press.previewMode} />
   );
-  const complete = track.now === null;
-  // Launch is offered beside the job while it is not the job (publishing is the last stop; the machine allows it earlier).
-  const jobPublishes = job.door.kind === "press" && job.door.act === "publish";
-  const offerHere = !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown);
-  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} preview={preview} /> : null);
+  const offer = (variant: "primary" | "strip") => (offerHere && press.publish ? <LaunchOffer publish={press.publish} variant={variant} previewMode={press.previewMode} /> : null);
 
   if (!stepperOpenOn(here)) {
-    // FOLDED: one line, 48px at most, on a phone too.
+    // FOLDED: one line, 48px at most, on a phone too (below 360px a second row when the phase and the press cannot share one).
     const context = complete ? "" : refused ? (job.refusal ?? job.text) : job.text || cur.label;
     return (
       <section className="ls ls-folded" aria-label="Where this tournament is" data-phase={track.phase} data-state={cur.state}>
@@ -94,7 +90,20 @@ export function LifecycleStepper({
             {STATE_WORD.held}
           </span>
         )}
-        {context && <span className="ls-line">{context}</span>}
+        {context && (
+          // The words after the last " · " of a quiet line ("… · nothing to do until then") go at 430px and under, where the strip
+          // cut them as "… · nothin…" (S7, UI/UX sign-off 12 Dec 2026). Still in the text, so a reader and a test find it whole.
+          <span className="ls-line">
+            {job.quiet && !refused && context.includes(" · ") ? (
+              <>
+                {context.slice(0, context.lastIndexOf(" · "))}
+                <span className="ls-tail">{context.slice(context.lastIndexOf(" · "))}</span>
+              </>
+            ) : (
+              context
+            )}
+          </span>
+        )}
         {refused && wayOut && (
           <Link href={keep(wayOut.href)} className="ls-link ls-strip-press">
             {wayOut.says} <Icon name="caret-right" />
@@ -145,7 +154,7 @@ export function LifecycleStepper({
               <ol className="ls-stops">
                 {g.steps.map((s) => (
                   <li key={s.key} className="ls-stop" data-state={s.state} aria-current={s === cur && !complete ? "step" : undefined}>
-                    <StopLabel step={s} here={here} keep={keep} className="ls-stop-link">
+                    <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-stop-link">
                       <Dot state={s.state} />
                       <span className="ls-stop-label">{s.label}</span>
                       <span className="ls-stop-word">{STATE_WORD[s.state]}</span>
@@ -171,7 +180,7 @@ export function LifecycleStepper({
                   <li key={s.key} className="ls-row" data-state={s.state} data-current={s === cur && !complete ? "" : undefined}>
                     <Dot state={s.state} />
                     <span className="ls-row-body">
-                      <StopLabel step={s} here={here} keep={keep} className="ls-row-label">
+                      <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-row-label">
                         {s.label}
                       </StopLabel>{" "}
                       <span className="ls-row-word">{STATE_WORD[s.state]}</span>
@@ -190,10 +199,11 @@ export function LifecycleStepper({
 
 /**
  * A stop's name: a link to its room, except where a link would invite the wrong thing: a Not used or Locked stop (nothing to
- * change), and the stop whose room is this screen (a link to itself).
+ * change), the stop whose room is this screen (a link to itself), and a room that refuses this person (`shut`).
  */
-function StopLabel({ step, here, keep, className, children }: { step: TrackStep; here: string; keep: (p: string) => string; className: string; children: React.ReactNode }) {
-  const inert = step.state === "not-used" || step.state === "locked" || step.href.split(/[?#]/)[0] === here;
+function StopLabel({ step, here, shut, keep, className, children }: { step: TrackStep; here: string; shut: readonly string[]; keep: (p: string) => string; className: string; children: React.ReactNode }) {
+  const path = step.href.split(/[?#]/)[0];
+  const inert = step.state === "not-used" || step.state === "locked" || path === here || shut.includes(path);
   if (inert) return <span className={className}>{children}</span>;
   return (
     <Link href={keep(step.href)} className={className}>

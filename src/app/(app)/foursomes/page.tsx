@@ -6,7 +6,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { roundLabel, roundLabelWith } from "@/lib/domain/round-label";
 import { teamsForStage, teamStandings } from "@/lib/services/teams";
 import { needsTeams } from "@/lib/formats";
-import { loadEventState, playingStages } from "@/lib/services/tournament";
+import { leadersSoFar, loadEventState, playingStages } from "@/lib/services/tournament";
 import { printKit } from "@/lib/services/print-kit";
 import { staleSentence } from "@/lib/domain/print-kit";
 import type { ConsoleMode } from "@/lib/console-url";
@@ -15,7 +15,8 @@ import { STEPPER_PREVIEW } from "@/lib/domain/lifecycle-track";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { openTournamentJob } from "@/lib/services/whats-next";
 import { scopeLockFor, completionLockFor, screenLocksFor, tournamentStatusFor } from "@/lib/services/tournament-status";
-import { isKnockoutRound } from "@/lib/stage-types";
+import { asksTeeSheet, isKnockoutRound } from "@/lib/stage-types";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { courseDayOf } from "@/lib/domain/timeline-step";
 import { drawSections, drawControlsOf, matchGeneratorPlace, needsYouSection, knockoutSetupOf, knockoutSetupPlace, cupLineupPlace, cupSettingsPlace } from "@/lib/domain/draw-sections";
@@ -37,8 +38,12 @@ import { needSentence, phaseTitle } from "@/lib/domain/lifecycle-track";
 import { RoundHandicaps } from "@/components/RoundHandicaps";
 import { LockedOnce } from "@/components/setup/LockedOnce";
 import { TeeTimesScreen } from "@/components/teetimes/TeeTimesScreen";
+import { RoomHint, roomHintShows } from "@/components/RoomHint";
+import { HowThisWorks } from "@/components/HowThisWorks";
+import { TEE_TIMES_GUIDE } from "@/lib/guide/redesign/tee-times";
+import { tableInClubWords } from "@/lib/domain/golf-terms";
 import { CutWaitingCard } from "@/components/teetimes/CutWaitingCard";
-import { SheetDriftCard } from "@/components/teetimes/SheetDriftCard";
+import { SheetDriftCard, SheetHoldsTheCutOutCard } from "@/components/teetimes/SheetDriftCard";
 import { PrintDoor } from "@/components/teetimes/PrintDoor";
 import { LeagueDraw } from "@/components/LeagueDraw";
 import { leagueDrawPlace } from "@/lib/domain/draw-sections";
@@ -55,7 +60,7 @@ import { settingsOf } from "@/lib/services/tournament";
 import { tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
 import { replaceWorldFor } from "@/lib/services/tee-sheet-replace";
 import { TEAM_SESSION, cupBoard } from "@/lib/services/cup";
-import { sheetFieldFor } from "@/lib/services/sheet-field";
+import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { parseTeeSheet, teeSheetDrift, driftSentence, groupsWithRoom, markTeedOff, undrawnOn } from "@/lib/domain/tee-sheet";
 import { clubWallClock } from "@/lib/domain/club-clock";
 import { cleanIsoDate } from "@/lib/domain/round-dates";
@@ -64,7 +69,7 @@ import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { moveModeOf } from "@/lib/domain/tee-sheet-moves";
 import { teeSheetDoorsFor } from "@/lib/services/tee-sheet-change";
 import { strokeCutField, strokeCutOutcomeOf, cutTieRefusal } from "@/lib/services/stroke-cut";
-import { cutFeederOf } from "@/lib/domain/cut-ready";
+import { cutFeederOf, cutIsMadeByTheDraw, tableCutGivesCards } from "@/lib/domain/cut-ready";
 import { shortDate } from "@/lib/domain/round-dates";
 import { roundCard } from "@/lib/services/course-resolution";
 import { formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
@@ -138,18 +143,10 @@ export default async function FoursomesPage({
    * lists rank the whole field, including people who haven't teed off — taking
    * them wholesale would hand every player a position before a ball was
    * struck, and "leaders out last" would then draw the sheet off nothing but
-   * alphabetical noise.
+   * alphabetical noise. So it is who HOLDS a place (`leadersSoFar`): a card
+   * that stopped short holds none, and nor does a player who met nobody.
    */
-  const standings: Standing[] = state.isStroke
-    ? state.strokeStandings
-        // Ranked, not merely started: a card that stopped short holds no
-        // position, and drawing "leaders out last" off a rank of 0 would put
-        // those players out first for a reason nobody chose.
-        .filter((s) => s.ranked)
-        .map((s) => ({ playerId: s.player.id, position: s.rank }))
-    : state.overall
-        .filter((r) => r.stats.played > 0)
-        .map((r) => ({ playerId: r.player.id, position: r.rank }));
+  const standings: Standing[] = leadersSoFar(state);
 
   /**
    * The SELECTED round's hole count, not round one's.
@@ -215,8 +212,16 @@ export default async function FoursomesPage({
    * round cannot be made, so the sheet below is still the whole field — and a
    * secretary drawing it should know why, and that nobody has been picked.
    */
+  const cutByTable = !!stage && (tableCutGivesCards(state.playRounds, stage.id) || cutIsMadeByTheDraw(state.playRounds, stage.id) !== null);
   const cutWaiting = await (async () => {
     if (!stage || cutField || !stage.cutEnabled) return "";
+    // A cut on a round robin's table is made by giving out this round's cards, or drawing its matches: nothing is waiting on a tie.
+    if (cutByTable) {
+      const name = roundLabel(state.stages, stage.id);
+      const from = roundLabel(state.stages, cutFeederOf(state.playRounds, stage.id)?.feeder.id ?? "") || "the round robin";
+      const press = tableCutGivesCards(state.playRounds, stage.id) ? `giving out ${name}'s cards` : `drawing ${name}'s matches`;
+      return `It is taken on ${from}'s table, and ${press} makes it. Until then this sheet is drawn from the whole field.`;
+    }
     // The round a stroke cut into this one is taken out of (`cutFeederOf`, the
     // one answer to "which round decides a cut").
     const line = cutFeederOf(state.playRounds, stage.id);
@@ -228,6 +233,7 @@ export default async function FoursomesPage({
       made.outcome.undecided,
       made.names,
       roundLabel(state.stages, feeder.id) || "the round before",
+      !!feeder.closedAt,
     )} Until then this sheet is drawn from the whole field.`;
   })();
 
@@ -269,6 +275,8 @@ export default async function FoursomesPage({
    */
   const isStaff = session.role === "admin" || session.role === "assistant";
   const undrawn = savedSheet && isStaff ? undrawnOn(savedSheet, fieldIds) : [];
+  // Saved before the cut was made, with players it left out: the press to publish is refused, so it is said first.
+  const cutOutOnSheet = stage && savedSheet && isStaff && !stage.teeSheetPublished ? await sheetCutRefusal(session.eventId, stage.id, savedSheet, "shown") : null;
   // THE ONE TEE-SHEET RULE (`teeSheetChangeAllowed`), asked of this round — the same doors the actions refuse by.
   const doors = stage ? await teeSheetDoorsFor(session.eventId, stage.id) : null;
   const placeDoor = undrawn.length > 0 ? (doors?.place ?? null) : null;
@@ -332,7 +340,7 @@ export default async function FoursomesPage({
   /** The round's sides, so partners go out together on the sheet (`groupBySides`). */
   const teams =
     stage && needsTeams(stage.format)
-      ? await teamsForStage(session.eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights)
+      ? await teamsForStage(session.eventId, stage.id, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null)
       : [];
   /**
    * A PAIRS ROUND IS DRAWN BY THE SIDES' POSITION (2026-10-10). Round 2 of a
@@ -438,6 +446,8 @@ export default async function FoursomesPage({
       )}
       anyUndrawn={drift.undrawn.length > 0}
     />
+  ) : cutOutOnSheet ? (
+    <SheetHoldsTheCutOutCard sentence={cutOutOnSheet} />
   ) : null;
 
   /* Mounted whenever staff have a saved sheet, though nobody is undrawn: the
@@ -467,6 +477,11 @@ export default async function FoursomesPage({
         canMove={canMove}
         door={moveDoor}
         saveDoor={doors?.save ?? null}
+        publishDoor={doors?.publish ?? null}
+        unpublishDoor={doors?.unpublish ?? null}
+        // Round 1 before the tournament is published: "Publish to players" saves the draw on this screen first (S4).
+        isRound1={!!stage && stage.id === rounds[0]?.id && asksTeeSheet(stage)}
+        eventPublished={isLaunched(state.event.status)}
         moveMode={stage ? moveModeOf(stage) : "groups"}
         locks={slotLocks}
         replace={replace}
@@ -688,8 +703,20 @@ export default async function FoursomesPage({
     const sectionLocks = [...(flightsLock ? [flightsLock] : []), ...(sheetLock ? [sheetLock] : []), ...(sidesLock ? [sidesLock] : []), ...(leagueLock ? [leagueLock] : []), ...roundsFacts.locks];
     const groupsOf = savedSheet?.groups ?? [];
     const who = membersAskEl || weekFieldEl || cutWaiting || handicapRows.length > 0;
+    // THE ROOM'S HINT AND ITS GUIDE SECTION (UX-2): both from the variant, in the club's golf words; none typed here.
+    // THIS round's own fact: the hint is gone once this round has a saved sheet (not the track's draw stop, which
+    // reads Done for a set-up event with entries closed and no sheet, and follows only the first round).
+    const sheetMade = groupsOf.length > 0;
+    const helpSection = TEE_TIMES_GUIDE.sections.find((s) => s.id === TEE_TIMES_GUIDE.sectionId);
     return (
       <TeeTimesScreen
+        hint={
+          roomHintShows(sheetMade) ? (
+            <RoomHint hint={TEE_TIMES_GUIDE.hint}>
+              {helpSection && <HowThisWorks section={tableInClubWords(helpSection, terms)} />}
+            </RoomHint>
+          ) : null
+        }
         kicker={phaseTitle("draw", told.status.family)}
         roundLabel={roundLabel(state.stages, stage.id)}
         roundChip={chips[stage.id] ?? { chip: "Upcoming", tone: "neutral" }}
@@ -716,12 +743,12 @@ export default async function FoursomesPage({
         sections={{
           whoIn: who
             ? {
-                state: cutWaiting ? "The cut is waiting on a tie" : `${field.length} in the field`,
+                state: cutWaiting ? (cutByTable ? "The cut is not made yet" : "The cut is waiting on a tie") : `${field.length} in the field`,
                 node: (
                   <>
                     {membersAskEl}
                     {weekFieldEl}
-                    <CutWaitingCard text={cutWaiting} />
+                    <CutWaitingCard text={cutWaiting} onTie={!cutByTable} />
                     {handicapRows.length > 0 && (
                       <RoundHandicaps stageId={stage.id} rows={handicapRows} roundName={roundLabel(rounds, stage.id) || "this round"} />
                     )}
@@ -780,7 +807,7 @@ export default async function FoursomesPage({
     <>
       <div style={{ marginBottom: 20 }}>
         <div className="page-kicker">Manage</div>
-        <h1 className="page-title">Tee sheet</h1>
+        <h1 className="page-title">Tee times &amp; draw</h1>
         {/* One line, the rest an ⓘ away (2026-10-05). */}
         <MoreInfo short="Who plays together, in what order, from which tee." style={{ marginTop: 6 }}>
           Once a round has been played you can re-pair off the leaderboard and send the leaders out last.
@@ -789,7 +816,7 @@ export default async function FoursomesPage({
 
       {membersAskEl}
       {weekFieldEl}
-      <CutWaitingCard text={cutWaiting} />
+      <CutWaitingCard text={cutWaiting} onTie={!cutByTable} />
       {driftEl}
       {placeEl}
       {pairingEl}

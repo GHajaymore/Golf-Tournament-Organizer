@@ -98,7 +98,7 @@ async function rendersCleanly(page: Page) {
 test.describe("the organizer's money screens", () => {
   test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
-  test("Prizes & payouts is reachable from the nav and shows the prize", async ({ page }) => {
+  test("Prizes & side games is reachable from the nav and shows the prize", async ({ page }) => {
     await page.goto("/dashboard");
     await page.waitForLoadState("networkidle");
 
@@ -121,7 +121,7 @@ test.describe("the organizer's money screens", () => {
     await page.waitForLoadState("networkidle");
 
     // "Side games" since the menu was named as organizers say it (was Group games).
-    await navigateTo(page, /side games/i);
+    await navigateTo(page, /^Side games$/); // exact: "Prizes & side games" holds the words too
     await expect(page).toHaveURL(/\/group-games/);
     await rendersCleanly(page);
     await expect(page.getByRole("heading", { level: 1, name: "Side games" })).toBeVisible();
@@ -148,11 +148,11 @@ test.describe("the organizer's money screens", () => {
     expect(body, "the screen renders no money at all").toMatch(/[\d]+\.\d{2}|[£$€¥]/);
   });
 
-  test("Reports & export opens", async ({ page }) => {
+  test("Results opens", async ({ page }) => {
     await page.goto("/dashboard");
     await page.waitForLoadState("networkidle");
 
-    await navigateTo(page, /reports/i);
+    await navigateTo(page, /^Results$/);
     await expect(page).toHaveURL(/\/reports/);
     await rendersCleanly(page);
   });

@@ -7,6 +7,9 @@ import type { GuideVariant } from "@/lib/guide/redesign";
 export const ROUNDS_GUIDE: GuideVariant = {
   screen: "rounds",
   replaces: ["rounds"],
+  // The room's hint and the section its "How this works" link opens (UX-2); the words live here, never in a page.
+  hint: "Say what each round is: its day, its format and how many holes.",
+  sectionId: "rounds",
   sections: [
     {
       id: "rounds",

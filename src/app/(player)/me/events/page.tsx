@@ -151,11 +151,23 @@ export default async function ClubEventsPage() {
            club had published nothing (walked 2026-09-28). */
         <div className="card elev-sm" style={{ marginTop: 16 }}>
           <span className="card-title">No tournaments yet</span>
-          <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
+          <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 14 }}>
             {club
-              ? `${club.name}'s tournaments appear here to enter once published.`
-              : "A club's tournaments appear here once it adds you."}
+              ? `${club.name}'s tournaments appear here once they are published.`
+              : "A club's tournaments appear here once it adds you."}{" "}
+            Meanwhile you can play a casual round with a friend.
           </p>
+          {/* Secondary buttons, never a filled primary: this card has nothing
+              to press that the player was asked to. WayForward makes its
+              first link primary, so the row is drawn here with its classes. */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14, minWidth: 0 }}>
+            <Link className="btn btn-secondary" href="/match/new" style={{ minHeight: 44 }}>
+              <Icon name="flag" /> Play a casual round
+            </Link>
+            <Link href="/me/help" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, gap: 6 }}>
+              <Icon name="question" /> How this works
+            </Link>
+          </div>
         </div>
       ) : (
         <ClubEventsList events={events} openAction={openTournament} season={season} today={await todayForEvent(session.eventId)} />

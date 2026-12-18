@@ -1,14 +1,17 @@
 "use server";
-import { byAddress } from "@/lib/domain/my-entry";
+import { myPlayerIds } from "@/lib/services/me";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor, assertEventWritable } from "@/lib/services/club-archive";
 import { isContestKind, CONTEST_LABEL } from "@/lib/domain/contests";
 import { SPONSOR_NAME_MAX, sponsorUrl } from "@/lib/domain/contest-board";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
+import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
+import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
 import { money } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 
@@ -33,7 +36,7 @@ export interface ContestResult {
 const NAME_MAX = 60;
 
 async function requireStaff(): Promise<{ eventId: string; name: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) throw new Error("Not signed in");
   // `role`, not `viewRole` — see the note on `requireStaff` in card-photo.ts.
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -180,6 +183,7 @@ export async function setContestWinners(contestId: string, winnerIds: string[]):
   const contest = await contestInEvent(eventId, contestId);
 
   const winners = new Set(await fieldIds(eventId, winnerIds));
+  const waited = (await contestsToConfirmAgain(eventId)).has(contestId);
 
   await prisma.$transaction([
     prisma.contestEntry.updateMany({ where: { contestId }, data: { won: false } }),
@@ -227,10 +231,20 @@ export async function setContestWinners(contestId: string, winnerIds: string[]):
     });
   }
 
+  /**
+   * This line answers a "confirm again" (G3), so it carries the contest it is about (`matchId`, the line's subject). An
+   * empty answer to one is the committee saying nobody won it; and a disqualified player named all the same is allowed,
+   * and on the record as confirmed after his disqualification.
+   */
+  const ruledOut = winners.size
+    ? await prisma.player.findMany({ where: { eventId, id: { in: [...winners] }, status: "disqualified" }, select: { name: true } })
+    : [];
+  const after = ruledOut.length ? `. Confirmed after the disqualification: ${ruledOut.map((p) => p.name).join(", ")}` : "";
   await logAudit(
     eventId,
-    "contest.winners",
-    winners.size ? `${contest.name}: ${winners.size} winner(s)` : `${contest.name}: reopened`,
+    CONTEST_WINNERS,
+    winners.size ? `${contest.name}: ${winners.size} winner(s)${after}` : `${contest.name}: ${waited ? "nobody won it" : "reopened"}`,
+    { matchId: contest.id },
   );
   revalidatePath("/", "layout");
   return { ok: true };
@@ -262,10 +276,11 @@ export async function requestContestEntry(contestId: string, join: boolean): Pro
   });
   if (!contest) return { ok: false, error: "That game isn't in this tournament." };
 
-  const me = await prisma.player.findFirst({
-    where: { eventId: session.eventId, ...byAddress(session.email) },
-    select: { id: true, name: true },
-  });
+  // In the field is `myPlayerIds`, the one answer: a confirmed entry at the caller's own address.
+  const mine = [...(await myPlayerIds(session.eventId, session.email))];
+  const me = mine.length
+    ? await prisma.player.findFirst({ where: { id: { in: mine }, eventId: session.eventId }, orderBy: { id: "asc" }, select: { id: true, name: true } })
+    : null;
   if (!me) return { ok: false, error: "You aren't in this tournament's field." };
 
   const existing = await prisma.contestEntry.findUnique({

@@ -28,6 +28,12 @@ describe("holdsPosition", () => {
     expect(holdsPosition({ ranked: false, started: true })).toBe(false); // 5&4 card, no place
   });
 
+  it("a rank of 0 is no place: a table whose final has still to be won keeps its order and places nobody", () => {
+    const card = { ranked: true, started: true };
+    expect([holdsPosition({ ...card, rank: 0 }), holdsPosition({ ...card, rank: 1 })]).toEqual([false, true]);
+    expect(positionLabel([{ id: "me", rank: 0, ...card }, { id: "rival", rank: 0, ...card }], "me")).toBe("");
+  });
+
   it("is the gate the player's own position label reads", () => {
     // A player level on rank 1 with a rival who has not teed off is not tied —
     // the rival holds no position, so it is a solo lead, not "T1".

@@ -48,6 +48,11 @@
  * audit file is correct without its author knowing this rule exists.
  */
 import "dotenv/config";
+import { vi } from "vitest";
+
+// An audit presses the real actions with no browser, so it is taken to be on the screen of the event its session has open
+// (`services/shown-event-header.ts`). A test of the rule itself unmocks this and says which event is on screen.
+vi.mock("@/lib/services/shown-event-header", () => ({ screenShows: async () => true }));
 
 // No audit test may hold the real GolfCourseAPI key (50 free searches a day). Empty, not deleted:
 // a test file's own `import "dotenv/config"` would put a deleted variable back from `.env`, and

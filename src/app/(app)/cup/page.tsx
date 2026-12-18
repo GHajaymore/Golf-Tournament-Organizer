@@ -13,7 +13,7 @@ import { cupLineupPlace, cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { headers } from "next/headers";
-import { cupLineupPropsFor } from "@/lib/services/cup-teams";
+import { cupLineupPropsFor, playersInLineup } from "@/lib/services/cup-teams";
 import { PLAYER_TABS, cupTeamsHome, playerTabHref } from "@/lib/domain/players-tabs";
 
 export const metadata = screenMetadata("/cup");
@@ -127,7 +127,7 @@ async function StaffLineup({
       <CupTeams
         teams={cupTeams.teams}
         unplaced={cupTeams.unplaced}
-        inLineup={board.sessions.flatMap((s) => s.matches.flatMap((m) => m.playerIds))}
+        inLineup={playersInLineup(board)}
         locked={teamsLocked}
       />
     ) : (

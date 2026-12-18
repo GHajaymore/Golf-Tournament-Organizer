@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { clubOfEvent, planOfClub } from "@/lib/services/event-club";
 import { DEFAULT_PLAN, featureAllowed, METERED_FEATURES, type FeatureKey } from "@/lib/plans";
 
 /**
@@ -39,10 +39,7 @@ export async function organizationAllows(
   organizationId: string,
   feature: FeatureKey,
 ): Promise<boolean> {
-  const sub = await prisma.subscription.findUnique({
-    where: { organizationId },
-    select: { plan: true, featureOverrides: true, planTermsApply: true },
-  });
+  const sub = await planOfClub(organizationId);
   // No row is grandfathered, like a row that predates the terms.
   return featureAllowed(sub?.plan ?? DEFAULT_PLAN, sub?.featureOverrides, feature, sub?.planTermsApply === true);
 }
@@ -73,10 +70,7 @@ export async function entitlementForEvent(
    * everywhere `organizationAllows` is asked and refused it everywhere this
    * is, which is four of the app's gates. One question, one answer.
    */
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organizationId: true },
-  });
+  const event = await clubOfEvent(eventId);
   if (!event) return { allowed: featureAllowed(DEFAULT_PLAN, "", feature) };
 
   if (await organizationAllows(event.organizationId, feature)) return { allowed: true };

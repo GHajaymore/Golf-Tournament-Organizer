@@ -244,7 +244,7 @@ describe("a team side is priced off the round too", () => {
       data: { eventId, stageId, playerId: aId, override: 12 },
     });
 
-    const [view] = await teamsForStage(eventId, stageId, "Four-Ball", 100, 18);
+    const [view] = await teamsForStage(eventId, stageId, "Four-Ball", 100, 18, undefined, null);
     const ainsley = view.members.find((m) => m.playerId === aId);
     const brody = view.members.find((m) => m.playerId === bId);
 

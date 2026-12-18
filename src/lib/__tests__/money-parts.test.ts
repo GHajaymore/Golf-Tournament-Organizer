@@ -122,7 +122,7 @@ describe("a field's pots and contests are mounted once", () => {
     expect(prizesPage).toContain('fieldGamesHome({ casual: isMatch(state.event.shape) }) === "prizes"');
     expect(gamesPage).toContain('fieldGamesHome({ casual }) === "group-games"');
     // Prizes: every pot and contest mount sits between the first fieldGamesHere guard and the season's skins that follows them.
-    const from = prizesPage.indexOf("fieldGamesHere && week && perPlayerPotRefusal");
+    const from = prizesPage.indexOf("fieldGamesHere && week && noCardPots");
     const to = prizesPage.indexOf("<SettleHalf");
     expect(from).toBeGreaterThan(-1);
     for (const m of prizesPage.matchAll(/<(SkinsPotClient|ContestsClient)\b/g)) {
@@ -222,7 +222,7 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
   });
 
   it("Winners & money opens on the switch's own guard, draws each half once, and asks the same readers", () => {
-    expect(moneyPage).toMatch(/const session = await requireScreen\("prizes"\);\s*const shown = await screensShownFor\(session\);\s*if \(!shown\.has\("money"\)\) redirect\("\/prizes"\);/);
+    expect(moneyPage).toMatch(/const session = await requireScreen\("prizes"\);\s*const shown = await screensShownFor\(session\);\s*if \(!shown\.has\("money"\)\) redirect\(await keepingPreview\("\/prizes"\)\);/);
     expect((moneyPage.match(/<PrizesClient\b/g) ?? []).length).toBe(1);
     expect(moneyPage).toContain('part={prizeTableHalf("money", true)}');
     expect((moneyPage.match(/<SettleHalf\b/g) ?? []).length).toBe(1);

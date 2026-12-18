@@ -340,7 +340,7 @@ export function MessagesClient({
               }}
             >
               {!m.mine && (
-                <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.75, marginBottom: 2 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text-muted)", marginBottom: 2 }}>
                   {m.authorName || "A player"}
                   {/* S8: written through a guest's player link. */}
                   {m.guest && (
@@ -351,7 +351,7 @@ export function MessagesClient({
                 </div>
               )}
               <div data-authored style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{m.body}</div>
-              <div style={{ fontSize: 13, opacity: 0.7, marginTop: 3, textAlign: "right" }}>
+              <div style={{ fontSize: 13, color: m.mine ? "var(--color-on-accent)" : "var(--color-text-muted)", marginTop: 3, textAlign: "right" }}>
                 {when(m.createdAt, locale, now)}
               </div>
             </div>

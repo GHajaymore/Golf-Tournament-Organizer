@@ -2,6 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { seedCup, teardownCup } from "./cup-fixture.mjs";
+import { live } from "./live";
 
 /**
  * EVERY PLAYER SCREEN READS IN SHORT LINES — as several different players.
@@ -202,6 +203,7 @@ test("a cup player, before and after their session is announced, and one sitting
   await page.goto(`/cup?bust=${Date.now()}`);
   const card = page.getByRole("region", { name: "Saturday four-balls lineup" });
   for (const [i, n] of ["Ailsa Blue", "Bram Blue"].entries()) {
+    await live(card.getByLabel(`Blues player ${i + 1}, Saturday four-balls`));
     await card.getByLabel(`Blues player ${i + 1}, Saturday four-balls`).selectOption({ label: n });
   }
   for (const [i, n] of ["Edda White", "Finn White"].entries()) {

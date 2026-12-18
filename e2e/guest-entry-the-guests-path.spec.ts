@@ -2,6 +2,7 @@ import { test, expect, type Page, type BrowserContext, type Browser, type TestIn
 import { prisma, makeClub, dropClub, makeEvent, dayIn, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { journey, ceilingBreaches } from "./journey";
+import { expectAtLeastPx } from "./at-least-px";
 import { GUEST_WORDS } from "../src/lib/domain/guest-entry";
 
 /**
@@ -185,7 +186,7 @@ test.describe("a guest's own path on the sign-up link", () => {
     const retry = form.getByRole("button", { name: GUEST_WORDS.tryAgain });
     await expect(retry).toBeVisible();
     const box = await retry.boundingBox();
-    expect(box?.height ?? 0, "Try again is at least 48 px tall").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float
+    expectAtLeastPx(box?.height ?? 0, 48, "Try again is at least 48 px tall");
     await expect(name, "the name is kept").toHaveValue("Inge Rowntree");
     await expect(form.getByLabel("Handicap, if you have one")).toHaveValue("21.6");
     await expect(form.getByLabel("Who invited you?")).toHaveValue("Corin");

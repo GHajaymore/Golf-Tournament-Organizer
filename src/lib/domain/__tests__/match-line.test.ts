@@ -81,3 +81,20 @@ describe("a stored match said in a line, for Score entry (2026-10-17)", () => {
     expect(storedMatchLine("{}", "Blues", "Whites")).toBe("");
   });
 });
+
+describe("QS5: the casual line follows the round's all-square rule", () => {
+  const holes = [..."BBBAAHHHH" + "AAABBHHHH"] as HoleResult[];
+  const tiebreak = { sequence: ["last-9" as const], strokeIndex: [] as number[] };
+  const base = { aId: "a", bId: "b", aName: "Ann", bName: "Bea", holes };
+
+  it("names who the countback gave it to", () => {
+    expect(matchLine({ ...base, tiebreak })).toBe("Ann won on the countback (last 9 holes: 3–2)");
+  });
+  it("says Halved when there is no rule", () => {
+    expect(matchLine(base)).toBe("Halved — all square after 18");
+    expect(matchLine({ ...base, tiebreak: { sequence: [], strokeIndex: [] } })).toBe("Halved — all square after 18");
+  });
+  it("leaves a match won outright alone", () => {
+    expect(matchLine({ ...base, holes: [..."AAAAAAAAAA"].concat(Array(8).fill(null)) as HoleResult[], tiebreak })).toBe("Ann won 10&8");
+  });
+});

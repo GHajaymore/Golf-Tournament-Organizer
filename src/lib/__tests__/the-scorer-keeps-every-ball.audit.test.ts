@@ -37,7 +37,7 @@ vi.mock("next/navigation", async (original) => ({
 
 const { claimPlayerSlot, savePlayMatchCard } = await import("@/app/actions/play");
 const { matchKeptBy, matchKeptByChosen } = await import("@/lib/domain/match-kept-by");
-const { renderToStaticMarkup } = await import("react-dom/server");
+const { drawn } = await import("./drawn");
 const { default: PlayPage } = await import("@/app/play/page");
 const { clearRateLimit } = await import("@/lib/rate-limit");
 const { generateAccessCode } = await import("@/lib/codes");
@@ -142,7 +142,7 @@ describe("a match kept on stroke cards, one scorer per group", () => {
 
   it("CONTROL: the /play page draws a picker of every ball for the scorer", async () => {
     await phoneOf(ids.ann);
-    const html = renderToStaticMarkup(await PlayPage({ searchParams: Promise.resolve({}) }));
+    const html = await drawn(await PlayPage({ searchParams: Promise.resolve({}) }));
     expect(html).toContain('aria-label="Whose card"');
     expect(html).toContain(`${TAG} bea`);
   });
@@ -156,7 +156,7 @@ describe("a match kept on stroke cards, one scorer per group", () => {
    */
   it("the scorer's page with two balls carries every id once, and the card not picked is hidden and inert", async () => {
     await phoneOf(ids.ann);
-    const html = renderToStaticMarkup(await PlayPage({ searchParams: Promise.resolve({}) }));
+    const html = await drawn(await PlayPage({ searchParams: Promise.resolve({}) }));
     const idsOnPage = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
     const twice = idsOnPage.filter((id, i) => idsOnPage.indexOf(id) !== i);
     expect(idsOnPage.some((id) => id.startsWith("hbh-other")), "CONTROL: the sweep sees the pad's box").toBe(true);

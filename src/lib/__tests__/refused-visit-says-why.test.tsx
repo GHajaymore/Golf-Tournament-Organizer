@@ -33,7 +33,7 @@ const html = (query: string) => {
 describe("the landing screen after a refused visit", () => {
   it("names the screen that did not open, and who holds it", () => {
     const out = html("denied=event");
-    expect(out).toContain("Tournament details");
+    expect(out).toContain("Event details");
     expect(out).toContain("organizer");
   });
 

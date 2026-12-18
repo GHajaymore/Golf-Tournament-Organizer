@@ -127,7 +127,8 @@ const CLUB_ZONE = process.env.E2E_TZ ?? "";
  * vocabularies a screen speaks, on every screen at once.
  *
  * `E2E_CLUB=us` seeds the same club in Indiana; `in`, `ie`, `za`, `au` and
- * `jp` put it in five more of the countries the landing page names. Unset, it
+ * `jp` put it in five more of the countries the landing page names; `ca`, `nz`,
+ * `kr`, `de` (and, by hand, `es`, `th`, `ae`) came on 2026-12-11. Unset, it
  * is in Scotland, as it was.
  */
 const PLACES = {
@@ -138,6 +139,16 @@ const PLACES = {
   za: { city: "Stellenbosch", country: "ZA", currency: "ZAR", currencySymbol: "R", locale: "en-ZA" },
   au: { city: "Ballarat", country: "AU", currency: "AUD", currencySymbol: "$", locale: "en-AU" },
   jp: { city: "Karuizawa", country: "JP", currency: "JPY", currencySymbol: "¥", locale: "ja-JP" },
+  // Added 2026-12-11 (international readiness). `ca`, `nz`, `kr` and `de` are the four new test countries; `es`, `th`
+  // and `ae` are for runs by hand only (no ABROAD row). Every town is invented. The seed writes no phone number or
+  // postcode, so there is no shape to keep here; the dollar of Canada and of New Zealand is "$" in its own language.
+  ca: { city: "Elmbrook Bay", country: "CA", currency: "CAD", currencySymbol: "$", locale: "en-CA" },
+  nz: { city: "Tarawhiti", country: "NZ", currency: "NZD", currencySymbol: "$", locale: "en-NZ" },
+  kr: { city: "Haneulgol", country: "KR", currency: "KRW", currencySymbol: "₩", locale: "ko-KR" },
+  de: { city: "Lindenrode", country: "DE", currency: "EUR", currencySymbol: "€", locale: "de-DE" },
+  es: { city: "Olmedales", country: "ES", currency: "EUR", currencySymbol: "€", locale: "es-ES" },
+  th: { city: "Ban Suan Rim", country: "TH", currency: "THB", currencySymbol: "฿", locale: "th-TH" },
+  ae: { city: "Wadi Noor", country: "AE", currency: "AED", currencySymbol: "AED", locale: "en-AE" },
 };
 const CLUB_PLACE = PLACES[(process.env.E2E_CLUB ?? "gb").toLowerCase()];
 if (!CLUB_PLACE) throw new Error(`E2E_CLUB=${process.env.E2E_CLUB} is not a country the seed knows: ${Object.keys(PLACES).join(", ")}`);

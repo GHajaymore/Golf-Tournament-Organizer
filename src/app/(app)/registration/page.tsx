@@ -18,9 +18,11 @@ import { bodyInProse, bodyShortLabel } from "@/lib/domain/handicap-body";
 import { phoneRequiredFor } from "@/lib/plans";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { fieldCapFor } from "@/lib/services/limits";
-import { SetupFlowRail, SetupFlowFooter } from "@/components/SetupFlowRail";
+import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { recentChanges } from "@/lib/services/recent-changes";
+import { measuredHeldBy } from "@/lib/services/confirm-again";
+import { measuredHeldWords } from "@/lib/domain/confirm-again";
 import { RecentChanges } from "@/components/RecentChanges";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { awaitingApproval, formatDeadline, parseDeadlineIso } from "@/lib/registration";
@@ -92,6 +94,8 @@ export default async function RegistrationPage() {
     fieldFacts && flagsUnplaced(fieldFacts.family, fieldFacts.flights) ? unplacedWords(state.confirmed.filter((p) => !p.groupId).map((p) => p.name)) : "";
   // Where this screen sits in setting the tournament up. Null for a match.
   const flow = await setupRailFor(session.eventId);
+  // What each player is the recorded winner of that was measured, said before he is disqualified (G3).
+  const held = isLaunched(state.event.status) ? await measuredHeldBy(session.eventId) : new Map<string, Array<{ what: string; pot: boolean }>>();
   const brand = await brandForEvent(session.eventId);
   const roster = await rosterForEvent(session.eventId);
   // The club's handicap body — GHIN, England Golf, Golf Ireland … — for the
@@ -200,7 +204,6 @@ export default async function RegistrationPage() {
 
   return (
     <>
-      <SetupFlowRail flow={flow} href="/registration" />
       {/* THE PLAYERS ROOM (R6): the tab strip, only while Players is shown; the page below is unchanged. */}
       {room && <PlayersTabs tabs={room.tabs} active="entries" search={room.search} />}
       {/* Every door on this screen (the roster pick, a late entry, a CSV import, an approval) lands its
@@ -291,12 +294,12 @@ export default async function RegistrationPage() {
           setup lock, since that is when the lock is on. */}
       {isLaunched(state.event.status) && (
         <DisqualifyPanel
-          field={state.confirmed.map((p) => ({ id: p.id, name: p.name }))}
+          field={state.confirmed.map((p) => ({ id: p.id, name: p.name, holds: measuredHeldWords(p.name, held.get(p.id) ?? []) }))}
           disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
           // A league is a field that changes week to week — attendance tracked
           // per round. Not "more than one stroke round": a 36-hole
           // championship is that too, and there a DQ IS for every round.
-          league={tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode)}
+          season={tracksPerRound(settingsOf(state.event).attendanceMode as AttendanceMode) ? state.event.name : null}
         />
       )}
       {/* WHO WITHDREW (2026-10-09, grid cell T45). Removing a player who has

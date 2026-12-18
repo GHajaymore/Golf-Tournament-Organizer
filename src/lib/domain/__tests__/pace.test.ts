@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { holesEntered, hoursAndMinutes, minutesPerHole, paceOfPlay, teeInstant } from "../pace";
+import { clubMinute, holesEntered, hoursAndMinutes, minutesPerHole, paceOfPlay, teeMinute } from "../pace";
 
 /**
  * Pace of play is judged against each group's OWN schedule — its tee time plus
@@ -12,24 +12,24 @@ const at = (h: number, m: number) => new Date(2026, 8, 28, h, m);
 const PER_HOLE = 255 / 18;
 
 const one = (thru: number, now: Date, size = 4, holes = 18) =>
-  paceOfPlay({ playedOn: DAY, holes, paceMinutes: 0, groups: [{ name: "G1", time: "8:00 AM", size, thru }], now })[0];
+  paceOfPlay({ playedOn: DAY, holes, paceMinutes: 0, groups: [{ name: "G1", time: "8:00 AM", size, thru }], zone: "", now })[0];
 
 describe("reading a tee time", () => {
   it("takes the ways a sheet writes it, on the round's day, in local time", () => {
-    expect(teeInstant(DAY, "8:10 AM")).toEqual(at(8, 10));
-    expect(teeInstant(DAY, "8:10am")).toEqual(at(8, 10));
-    expect(teeInstant(DAY, "1:30 PM")).toEqual(at(13, 30));
-    expect(teeInstant(DAY, "14:30")).toEqual(at(14, 30));
+    expect(teeMinute(DAY, "8:10 AM")).toBe(clubMinute(DAY, 8 * 60 + 10));
+    expect(teeMinute(DAY, "8:10am")).toBe(clubMinute(DAY, 8 * 60 + 10));
+    expect(teeMinute(DAY, "1:30 PM")).toBe(clubMinute(DAY, 13 * 60 + 30));
+    expect(teeMinute(DAY, "14:30")).toBe(clubMinute(DAY, 14 * 60 + 30));
     // The two that catch out a naive 12-hour parser.
-    expect(teeInstant(DAY, "12:05 PM")).toEqual(at(12, 5));
-    expect(teeInstant(DAY, "12:05 AM")).toEqual(at(0, 5));
+    expect(teeMinute(DAY, "12:05 PM")).toBe(clubMinute(DAY, 12 * 60 + 5));
+    expect(teeMinute(DAY, "12:05 AM")).toBe(clubMinute(DAY, 0 * 60 + 5));
   });
 
   it("is no time when there is nothing to read", () => {
-    expect(teeInstant(DAY, "")).toBeNull();
-    expect(teeInstant(DAY, "morning")).toBeNull();
-    expect(teeInstant(DAY, "13:10 PM")).toBeNull();
-    expect(teeInstant("", "8:10 AM")).toBeNull();
+    expect(teeMinute(DAY, "")).toBeNull();
+    expect(teeMinute(DAY, "morning")).toBeNull();
+    expect(teeMinute(DAY, "13:10 PM")).toBeNull();
+    expect(teeMinute("", "8:10 AM")).toBeNull();
   });
 });
 
@@ -87,7 +87,7 @@ describe("is a group keeping up", () => {
   it("a finished group is finished, however late, and says when it was due", () => {
     const r = one(18, at(15, 0));
     expect(r.state).toBe("finished");
-    expect(r.dueIn).toEqual(new Date(at(8, 0).getTime() + 255 * 60_000));
+    expect(r.dueMinute).toBe(clubMinute(DAY, 8 * 60 + 255));
   });
 
   it("long after it was due in, a group short of holes is cards to chase, not slow play", () => {
@@ -121,10 +121,11 @@ describe("is a group keeping up", () => {
       holes: 18,
       paceMinutes: 0,
       groups: [{ name: "G9", time: "", size: 4, thru: 3 }],
+      zone: "",
       now: at(10, 0),
     });
     expect(r.state).toBe("untimed");
-    expect(r.dueIn).toBeNull();
+    expect(r.dueMinute).toBeNull();
   });
 });
 

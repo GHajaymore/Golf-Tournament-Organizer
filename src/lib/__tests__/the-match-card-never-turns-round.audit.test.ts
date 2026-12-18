@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { renderToStaticMarkup } from "react-dom/server";
+import { drawn } from "./drawn";
 import { generateAccessCode } from "../codes";
 import { clearRateLimit } from "../rate-limit";
 
@@ -154,7 +154,7 @@ async function playPageAs(who: string): Promise<string> {
   jar.clear();
   expect(await claimPlayerSlot(CODE, p[who])).toEqual({ ok: true });
   expect((await getPlaySession())?.playerId, "the session is not the holder's").toBe(p[who]);
-  return renderToStaticMarkup(await PlayPage({ searchParams: Promise.resolve({}) }));
+  return drawn(await PlayPage({ searchParams: Promise.resolve({}) }));
 }
 
 // `&amp;` is decoded LAST: first, "&amp;quot;" (the text `&quot;`) would become `"`.

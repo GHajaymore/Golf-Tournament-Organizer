@@ -4,6 +4,8 @@ import { loadEventState } from "./tournament";
 import { SEASON_LOCKED } from "../plans";
 import { organizationAllows } from "./entitlements";
 import { finishingPositions } from "./finish-order";
+import { partnersPlaces, sidesFinish } from "./side-finish";
+import { completedBefore, SIDES_SCORE_IN_A_SEASON_FROM } from "../domain/rule-dates";
 import { cupResult } from "./cup";
 import { isGuestStandIn } from "../domain/attendance";
 import { isGuest } from "../domain/entry-standing";
@@ -119,7 +121,10 @@ export async function finishOrderFor(eventId: string): Promise<(EventFinish & { 
   // it has none of: the winning team's players share first, the other team's
   // the place after them, a halved cup everybody first (2026-10-30).
   const cup = await cupResult(eventId);
-  const ordered = cup ? cupFinishingPositions(cup) : finishingPositions(state);
+  // A PAIRS EVENT is decided by its sides (`sidesFinish`), and partners hold their side's place: it gave its winners no
+  // points at all. One completed before the line keeps the season it was part of (`SIDES_SCORE_IN_A_SEASON_FROM`).
+  const sides = cup || completedBefore(state.event, SIDES_SCORE_IN_A_SEASON_FROM) ? null : await sidesFinish(state);
+  const ordered = cup ? cupFinishingPositions(cup) : sides ? partnersPlaces(sides.sides) : finishingPositions(state);
 
   // B46: a guest who stood in through Replace holds a place but scores no individual season points.
   const attendance = await prisma.roundAttendance.findMany({ where: { eventId }, select: { playerId: true, decidedBy: true } });

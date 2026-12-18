@@ -1,14 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { statusCardOf } = await import("@/lib/domain/tournament-status");
-const { facts, round, launched } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
+const { facts, round, launched, MOVING_JOB } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 
 /**
  * WHY THE NEXT PHASE ISN'T AVAILABLE — SAID WHERE THE PRESS WOULD BE.
@@ -36,6 +37,7 @@ const bar = (disputed: number) =>
   renderToStaticMarkup(
     <LifecycleBar launchHere
       status={statusCardOf({ ...played, review: { pendingConfirmations: 0, disputed } })}
+      job={MOVING_JOB}
       isAdmin
       summary={summary}
     />,

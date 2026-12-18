@@ -5,7 +5,10 @@
       "main": false,
       "round/*": false,
       "breaks/*": false,
-      "dependabot/*": false
+      "dependabot/*": false,
+      "claude/*": false,
+      "pics/*": false,
+      "check/*": false
     }
   },
   "crons": [

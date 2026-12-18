@@ -195,6 +195,36 @@ describe("formatting a date or an amount asks the club, not a hardcoded locale",
 });
 
 /**
+ * AND THE APP'S OWN CLOCK HELPERS ARE NEVER HANDED `undefined` FOR THE LOCALE (S5, F23).
+ *
+ * `formatClock(at, undefined, …)` is the same viewer-locale defect as `toLocaleTimeString()` under another spelling:
+ * `undefined` hands the language to the device, so an ar-AE or ko-KR phone read "1:05 م" on an English club's screen,
+ * and the server (which draws the same line) answers in its own. The sweep above never saw it. The locale is the
+ * CLUB's (`formattingForEvent(...).locale`), or `DEFAULT_LOCALE` where there is no club (an email to a person).
+ */
+const HELPER_WITH_UNDEFINED_LOCALE =
+  /\bformat(?:Clock|DayAt|MonthDayAt|Day|Month)\(\s*[^,()]*(?:\([^()]*\))?[^,()]*,\s*undefined\b/g;
+
+describe("a clock helper is never asked in the device's own language", () => {
+  it("the matcher's control: it sees each spelling the three clocks used", () => {
+    for (const sample of [
+      `formatClock(new Date(), undefined, { hour: "2-digit" })`,
+      `formatClock(new Date(since), undefined, { hour: "numeric" })`,
+      `formatClock(clubMinuteAsWallClock(minute), undefined, { timeZone: "UTC" })`,
+      `formatDayAt(now, undefined, "UTC")`,
+    ]) {
+      expect([...sample.matchAll(HELPER_WITH_UNDEFINED_LOCALE)].length, sample).toBe(1);
+    }
+    expect([...`formatClock(at, locale, { hour: "numeric" })`.matchAll(HELPER_WITH_UNDEFINED_LOCALE)].length).toBe(0);
+  });
+
+  it("no source file hands one of them undefined for the locale", () => {
+    const offenders = files.filter((f) => [...readSource(f).matchAll(HELPER_WITH_UNDEFINED_LOCALE)].length > 0);
+    expect(offenders.sort(), "these ask the DEVICE's language: pass the club's locale (or DEFAULT_LOCALE where there is no club)").toEqual([]);
+  });
+});
+
+/**
  * ONE TOURNAMENT, ONE CURRENCY, END TO END.
  *
  * Everything a tournament takes or pays out — buy-ins, pots, prizes, expenses,
@@ -234,15 +264,19 @@ describe("a tournament's money is all in one currency", () => {
    * `startCheckout` (2026-10-02) is the third, and the plainest: the club
    * PAYING for its plan through Stripe, charged in the same currency its plan
    * panel quotes. Checkout must charge exactly what the panel showed.
+   *
+   * `clubCurrencyRefusal` (2026-12-12) is the fourth: the club CHANGING its currency. It formats nothing; it resolves every
+   * tournament through `formattingFor` under the old currency and the new one, to see whose recorded money would move.
    */
   const CLUB_OWN_BILL = [
     "src/app/actions/billing.ts",
     "src/app/actions/messaging.ts",
     "src/lib/services/close-terms.ts",
+    "src/lib/services/money-recorded.ts",
   ];
 
-  /** Only the resolver may ask an organization what currency it is in. */
-  const RESOLVER = ["src/lib/services/organization.ts"];
+  /** Only the resolver's one reading of the club may ask an organization what currency it is in (`clubOfEvent`, 14 Dec 2026). */
+  const RESOLVER = ["src/lib/services/event-club.ts"];
 
   it("reads an organization's currency in one place, plus the club's own bill", () => {
     const asking = files.filter((f) => {
@@ -260,12 +294,16 @@ describe("a tournament's money is all in one currency", () => {
   });
 
   it("finds the resolver it is protecting — the sweep's own control", () => {
-    // If `organization.ts` stopped querying a currency at all, the assertion
+    // If `clubOfEvent` stopped querying a currency at all, the assertion
     // above would go green for the wrong reason.
-    const src = readSource("src/lib/services/organization.ts");
+    const src = readSource("src/lib/services/event-club.ts");
     expect(src, "the resolver no longer reads a currency").toMatch(/currency:\s*true/);
     expect(src, "the resolver no longer honours the tournament's override").toContain(
-      "currencyOverride",
+      "currencyOverride: true",
+    );
+    // And the one answer is still worked out from that reading, club and tournament both.
+    expect(readSource("src/lib/services/organization.ts")).toMatch(
+      /const event = await clubOfEvent\(eventId\);\s*return formattingFor\(event\?\.organization, event\);/,
     );
   });
 });

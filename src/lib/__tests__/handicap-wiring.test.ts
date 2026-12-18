@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import { teeRatingFor } from "../services/handicaps";
 import { courseHandicap } from "../domain/handicap";
+import { teeCheck } from "../domain/venue";
 
 const read = (p: string) => readSource(p);
 
@@ -66,18 +67,27 @@ describe("nine-hole rounds don't halve twice", () => {
 describe("tee validation guards the whole field's strokes", () => {
   const src = read("src/app/actions/courses.ts");
 
+  // Since S5 the actions keep no validator of their own: every door asks `teeCheck` (domain/venue.ts), so the
+  // guarantees are asked of IT, by behaviour. Against real rows: `one-tee-rule-at-every-door.audit.test.ts`.
+  const refusals = (courseRating: number, slopeRating: number) => teeCheck({ name: "Blue", courseRating, slopeRating, par: 72 }).refusals;
+
+  it("asks the one tee rule, and keeps no private range", () => {
+    expect(src).toMatch(/teeProblems\(/);
+    expect(src).not.toMatch(/function teeProblem\(|MIN_SLOPE/);
+  });
+
   it("bounds the slope to the published range", () => {
-    expect(src).toMatch(/MIN_SLOPE.*MAX_SLOPE|slopeRating < MIN_SLOPE/);
+    expect([54, 55, 155, 156].map((s) => refusals(70, s).length)).toEqual([1, 0, 0, 1]);
   });
 
   it("refuses a course rating with no slope", () => {
     // The rating term alone is small and misleading; the slope term is the one
     // that actually scales for difficulty.
-    expect(src).toMatch(/Course Rating without a Slope Rating/);
+    expect(refusals(70, 0)).toEqual(["A Course Rating without a Slope Rating can't be used. Enter both, or neither."]);
   });
 
   it("treats zero as unrated rather than as a slope of zero", () => {
-    expect(src).toMatch(/input\.slopeRating !== 0/);
+    expect(refusals(0, 0)).toEqual([]);
     expect(courseHandicap(14.2, { slopeRating: 0 })).toBe(14);
   });
 
@@ -149,12 +159,16 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     expect(service).toMatch(/flightTeeId: p\.groupId \? flightTeeOf\.get\(p\.groupId\)/);
   });
 
-  it("builds every domain player from the resolved map", () => {
-    // toDomainPlayer without a course handicap falls back to the raw index, so
-    // any bare call inside loadEventState is a missed conversion.
+  it("gives every player on a table of match points the figure the one rule gives, and prices nothing off it", () => {
+    // Ruling 9 (14 Dec 2026): what parts two players level there is the Handicap Index, and a card asks `handicapFor`.
     const inside = service.slice(service.indexOf("export async function loadEventState"));
-    const bare = inside.match(/toDomainPlayer\((?!.*hcpOf)[^)]*\)/g) ?? [];
-    expect(bare, `bare toDomainPlayer calls: ${bare.join(", ")}`).toEqual([]);
+    const calls = inside.match(/toDomainPlayer\([^;]*/g) ?? [];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    const others = calls.filter((c) => !/^toDomainPlayer\([\w.]+, lowerIndex\(/.test(c));
+    expect(others, `players built on another figure: ${others.join(" | ")}`).toEqual([]);
+    expect(service.match(/\blowerIndexAfter\((?!playerId)/g), "worked out once").toHaveLength(1);
+    // And the day is asked before it: a tournament already completed keeps the order it published.
+    expect(service).toMatch(/completedBefore\(event, LOWER_INDEX_FROM\)[\s\S]{0,160}: lowerIndexAfter\(stages, roundHandicaps, players\);/);
   });
 
   it("feeds stroke standings the resolved map rather than raw handicaps", () => {
@@ -196,17 +210,25 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // named its own venue was scored off another club's slope.
     expect(recompute).toMatch(/roundCourseHandicaps\(\{/);
     expect(recompute).toMatch(/match: matchVenue/);
+    // `priced` is the round's own rows and the players, as THIS MATCH reads them: where it is played at a course of its own
+    // the round's frozen course figure is not its figure (13 Dec 2026, `playersInMatch`). The rows still come from the round.
+    expect(recompute).toMatch(/const priced = playersInMatch\([\s\S]{0,60}\(id\) => teamRound\.get\(id\), matchVenue\)/);
+    expect(recompute).toMatch(/players: priced\.players,/);
     // The EXACT reader, with the unrounded figure handed to it: both uses below
     // take an allowance, and an allowance is taken before rounding (Rule 6.2a).
     expect(recompute).toMatch(
-      /roundHandicapExactOf\(teamRound\.get\(p\.id\), teamHcp\.get\(p\.id\) \?\? p\.handicap, teamHcp\.exact\(p\.id\)/,
+      /roundHandicapExactOf\(priced\.rowOf\(p\.id\), teamHcp\.get\(p\.id\) \?\? p\.handicap, teamHcp\.exact\(p\.id\)/,
     );
     // A shared ball: each member's EXACT figure, and whether they left the
     // field, through the one function that prices a side (2026-11-04: this
-    // handed every member to `sidePlayingHandicap`, withdrawn or not).
+    // handed every member to `sidePlayingHandicap`, withdrawn or not). Since
+    // FA1b (2026-12-08) the members reach it through `matchSideBalls`, the one
+    // builder of a side's balls, which the league table uses too.
     expect(recompute).toMatch(
-      /sideHandicapFromPartners\(\s*members\.map\(\(m\) => \(\{ exact: playsOffExact\(m\.player\), withdrawn: hasLeftTheField\(m\.player\.status\) \}\)\)/,
+      /members\.map\(\(m\) => \(\{\s*playerId: m\.playerId,\s*exact: playsOffExact\(m\.player\),\s*withdrawn: hasLeftTheField\(m\.player\.status\),\s*parStrokes: roundParStrokesOf\(priced\.rowOf\(m\.playerId\), teamHcp\.parStrokes\(m\.playerId\)\),?\s*\}\)\)/,
     );
+    expect(recompute).toMatch(/return matchSideBalls\(/);
+    expect(read("src/lib/services/match-side-balls.ts")).toMatch(/sideHandicapFromPartners\(partners, round\)/);
     /**
      * THE GUARANTEE, NOT THE SHAPE. This pinned `courseHandicap:
      * playsOff(m.player)` — the field of a `TeamMemberCard`, because the match
@@ -222,7 +244,9 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // Since 2026-10-14 through `playingHandicapInRound`, the one place a round
     // is priced (`a-round-is-priced-one-way.test.ts`), handed this round's row
     // and the same converted figures `playsOffExact` reads.
-    expect(recompute).toMatch(/playingHandicap: playingHandicapInRound\(teamPricing, teamRound\.get\(m\.player\.id\), \{/);
+    // Since FA1b the price is `matchSideBalls`'s `playsOff`, which sets each ball's `playingHandicap`.
+    expect(recompute).toMatch(/return playingHandicapInRound\(teamPricing, priced\.rowOf\(m\.player\.id\), \{/);
+    expect(read("src/lib/services/match-side-balls.ts")).toMatch(/playingHandicap: playsOff\(p\.playerId\)/);
     expect(recompute).toMatch(/exact: teamHcp\.exact\(m\.player\.id\) \?\? m\.player\.handicap,/);
     expect(recompute).not.toMatch(/courseHandicap: m\.player\.handicap/);
     expect(recompute).not.toMatch(/playingHandicap: m\.player\.handicap/);
@@ -251,10 +275,12 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // printed card call, which is what makes "both online and paper cards
     // should match" true by construction rather than by coincidence. Two call
     // sites: the shared ball and the four-ball.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(t\.playingHandicap, low,/);
+    // `playsOffHere` asks the round's basis first: a gross match draws no dots (F1, 13 Dec 2026).
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(t\.playingHandicap\), low,/);
+    expect(entry).toMatch(/teamMatchPlay \? playsOffInMatch\(activeStage\.scoringBasis, playing\) : playing/);
     // What a player's own ball plays off comes with the side (`TeamMemberView.playing`).
     // The screen used to work it out itself, off the rounded course handicap.
-    expect(entry).toMatch(/shots: matchStrokesPerHole\(m\.playing \?\? 0, low,/);
+    expect(entry).toMatch(/shots: matchStrokesPerHole\(playsOffHere\(m\.playing \?\? 0\), low,/);
     expect(entry).not.toMatch(/AllowancePct\) \/ 100/);
     // The shape it used to have, which reads perfectly well and is wrong.
     expect(entry).not.toMatch(/shots: allocatedStrokes\(m\.handicap, teamAllowance,/);
@@ -265,7 +291,8 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // a future caller re-deriving the subtraction inline, which is exactly how
     // the three readers drifted apart in the first place.
     // The printed card is built in the Print kit's service since 2026-10-23.
-    const card = readSource("src/lib/services/print-kit.ts");
+    // The strokes of a match on paper are dealt in `print-matches.ts` since 13 Dec 2026, match by match.
+    const card = readSource("src/lib/services/print-matches.ts");
     const entry = readSource("src/app/(app)/entry/page.tsx");
     for (const src of [card, entry]) {
       expect(src).toMatch(/matchStrokesPerHole\(/);
@@ -282,7 +309,15 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     const save = actions.slice(actions.indexOf("deriveMatchFromItsCards"));
     // And since 2026-10-14 the PLAYING handicap the screens show, through the one
     // place a round is priced: the allowance and the strokes for the pars with it.
-    expect(save).toMatch(/playingHandicapInRound\(stage, netRound\.get\(p\.id\), \{/);
+    // And as MATCH PLAY, whatever format the round was left on (F6, 13 Dec 2026).
+    expect(save).toMatch(/const pricing = matchPricing\(stage, event\);/);
+    // The round's row for the player, as this match reads it (`playersInMatch`): the same row, but where the match is at its own course.
+    expect(save).toMatch(/const priced = playersInMatch\([\s\S]{0,400}\(id\) => netRound\.get\(id\),\s*match,\s*\)/);
+    expect(save).toMatch(/playingHandicapInRound\(pricing, priced\.rowOf\(p\.id\), \{/);
+    const state = readSource("src/lib/services/tournament.ts");
+    expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/matchPricing\(round, event\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);
+    // And paper asks that same figure, never one of its own.
+    expect(readSource("src/lib/services/print-matches.ts")).toMatch(/off\(state\.matchHandicapFor\(id, m\.id\)\)/);
     expect(save).toMatch(/whole: netHcp\.get\(p\.id\) \?\? p\.handicap,/);
     expect(save).toMatch(/parStrokes: netHcp\.parStrokes\(p\.id\),/);
     expect(save).toMatch(/netMode \? netFor\(playerA\) : 0/);
@@ -293,9 +328,15 @@ describe("every engine receives a Course Handicap, not an Index", () => {
   });
 
   it("falls back to the raw index everywhere, so unrated courses are unchanged", () => {
-    // Every fallback is `?? p.handicap`. That is what makes this migration
+    // Every fallback is the player's own index. That is what makes this migration
     // invisible until a club actually enters a rating.
-    expect(service).toMatch(/courseHcp\.get\(p\.id\) \?\? p\.handicap/);
+    // Standings level on the lower handicap: the order a tournament completed before ruling 9 published was by the Course
+    // Handicap, or the player's own index where there is none. One going on now goes by the index itself, above.
+    expect(service).toMatch(/courseHcp\.get\(id\) \?\? players\.find\(\(p\) => p\.id === id\)\?\.handicap \?\? NO_FIGURE/);
+    // And no read of it, the board's or a match's, is left without a fallback.
+    const reads = service.match(/\bcourseHcp\.(?:get|exact)\([^()]*\)[^\n]{0,4}/g) ?? [];
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((r) => !/\) \?\? /.test(r))).toEqual([]);
     expect(teams).toMatch(/\?\? m\.player\.handicap/);
     // Net match play resolves both players through one helper now, so the
     // fallback is written once — `p` is whichever of the two is being priced.
@@ -314,7 +355,8 @@ describe("individual standings play off the Playing Handicap", () => {
     // taken there by `playingHandicapInRound` — or its parts, which is the same
     // call with the working kept (`playingHandicapPartsInRound`, 2026-10-24) —
     // which this resolver hands the stage.
-    expect(read("src/lib/round-allowance.ts")).toMatch(/effectiveAllowance\(round\.format, round\.handicapAllowance, round\.type\)/);
+    // The three statements of `round-allowance.ts` (`allowanceForBall` since S7) are held in
+    // `round-allowance-wiring.test.ts`, which reads that module's text and so cannot run in the sandbox.
     expect(src).toMatch(/playingHandicap(Parts)?InRound\(stage, ctx\.roundHandicapFor/);
     // The per-round Course Handicap still reaches playingHandicapFrom with the
     // round's allowance. Asserted on the two facts rather than on one exact
@@ -326,15 +368,15 @@ describe("individual standings play off the Playing Handicap", () => {
     // And it is the UNROUNDED figure the allowance is taken of. `resolved.handicap`
     // here was the defect: 95% of a rounded course handicap, rounded again.
     expect(src).toMatch(/exact: byRound\.exact\(playerId\)/);
-    expect(read("src/lib/round-allowance.ts")).toMatch(/roundPlayingHandicap\(resolved\.exact, allowance, parStrokes\)/);
     expect(src).not.toMatch(/PlayingHandicap(From)?\(resolved\.handicap/);
   });
 
-  it("leaves flight formation on the Course Handicap", () => {
-    // Flights measure ability; the allowance is a competition condition. The
-    // draw must not shrink because the medal plays at 95%.
+  it("puts the confirmed field on the table, each in the flight he was in at that round", () => {
     const src = read("src/lib/services/tournament.ts");
-    expect(src).toMatch(/const domainPlayers = confirmed\.map\(\(p\) => toDomainPlayer\(p, hcpOf\(p\)\)\)/);
+    expect(src).toMatch(/const domainPlayers = onTheTableAfter\(tableRound, tableField\);/);
+    // `tableField` is the confirmed field with the flight each player was in at that round, and nothing else of theirs changed.
+    expect(src).toMatch(/const tableField = fieldAsOf\([^;]*, confirmed\);/);
+    expect(src).toMatch(/field\.map\(\(p\) => \(\{ \.\.\.p, groupId: then\.get\(p\.id\) \?\? p\.groupId \}\)\) : field;/);
   });
 });
 

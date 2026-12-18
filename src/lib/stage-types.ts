@@ -185,7 +185,7 @@ export const STAGE_TYPE_INFO: StageTypeInfo[] = [
   },
   {
     /**
-     * A SESSION OF A TEAM CUP (2026-09-28) — the Ryder Cup shape: two teams,
+     * A SESSION OF A TEAM CUP (2026-09-28) — the team-match shape: two teams,
      * a lineup of matches the captains pick, every match a point. Four-balls,
      * foursomes or singles, by the round's format.
      *
@@ -196,7 +196,7 @@ export const STAGE_TYPE_INFO: StageTypeInfo[] = [
      */
     key: "Team Session",
     label: "Team session",
-    blurb: "Two teams, a lineup of matches, a point each — a Ryder Cup session.",
+    blurb: "Two teams, a lineup of matches, a point each.",
     description: "A session of the team cup: the captains' lineup, every match worth a point.",
     icon: "ph ph-users-four",
     generatesPairings: false,
@@ -460,6 +460,14 @@ export function roundIsStroke(type: string, format?: string): boolean {
 /** Rounds the field actually plays, in play order. */
 export function isPlayingRound(type: string): boolean {
   return lookupStageType(type)?.isPlayingRound ?? false;
+}
+
+/**
+ * IS A TEE SHEET THIS ROUND'S QUESTION? Asked only of a round the field turns up for together: never a round of drawn matches, a
+ * knockout, a team session, or a round a cut feeds. The machine's `teeSheetSaved` is null where this is false.
+ */
+export function asksTeeSheet(s: { type: string; cutEnabled: boolean }): boolean {
+  return isPlayingRound(s.type) && !generatesPairings(s.type) && !isKnockoutRound(s.type) && s.type !== "Team Session" && !s.cutEnabled;
 }
 
 /**

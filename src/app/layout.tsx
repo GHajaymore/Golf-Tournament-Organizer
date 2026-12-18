@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { GeistSans } from "geist/font/sans";
-import { GeistMono, displayFontVars } from "./fonts";
+import { GeistMono, displayFontVars, bodyFontVars } from "./fonts";
 /**
  * THE ICON FONT IS GONE.
  *
@@ -87,6 +86,10 @@ import { siteOrigin } from "@/lib/site";
  * the app, so Geist Mono comes from `./fonts` with it off rather than from
  * `geist/font/mono`, and the scoreboard's Oswald is hinted by the one screen
  * that hangs a scoreboard. See "WHAT IS PRELOADED" in `./fonts.ts`.
+ *
+ * Since 2026-12-11 Geist Sans is the same: `./fonts` calls it in its ranges and
+ * only the Latin file (29.4 KB, not the whole typeface's 69.7 KB) is hinted.
+ * `geist/font/sans` is no longer imported anywhere.
  */
 
 export const metadata: Metadata = {
@@ -207,7 +210,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} style={displayFontVars}>
+    <html lang="en" className={GeistMono.variable} style={{ ...displayFontVars, ...bodyFontVars }}>
       <body>
         {/* First in the body, so every <use href="#i-…"> below it resolves
             against symbols that are already in the document. */}

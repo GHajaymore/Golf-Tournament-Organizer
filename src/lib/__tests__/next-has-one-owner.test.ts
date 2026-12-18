@@ -43,7 +43,6 @@ const LEGACY_NEXT_READERS: Record<string, string> = {
   "src/app/(app)/foursomes/page.tsx": "S4",
   "src/app/(app)/reports/page.tsx": "S5",
   "src/components/LifecycleBar.tsx": "S6",
-  "src/components/launch/LaunchConfirm.tsx": "S4",
   "src/lib/services/launch-shell.ts": "S4",
   "src/lib/services/whats-next.ts": "S6",
 };
@@ -93,7 +92,6 @@ describe("what is next has one owner", () => {
     expect(found.get("src/lib/services/launch-shell.ts")).toBeDefined();
     expect(found.has("src/app/(app)/layout.tsx"), "S2: the layout reads eventNext only").toBe(false);
     expect(found.get("src/components/LifecycleBar.tsx")).toContain("nextAction");
-    expect(found.get("src/components/launch/LaunchConfirm.tsx")).toContain("actWords");
   });
 
   it("CONTROL: the matchers catch a planted second copy, and not a comment about one", () => {

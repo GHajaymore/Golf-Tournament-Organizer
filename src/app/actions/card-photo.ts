@@ -1,6 +1,7 @@
 "use server";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { entitlementForEvent } from "@/lib/services/entitlements";
@@ -78,7 +79,7 @@ export interface CardPhotoResult {
  * surprise rather than the one that adds a restriction.
  */
 async function requireStaff(): Promise<{ eventId: string; who: string }> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session?.eventId) throw new Error("Not signed in");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");

@@ -3,12 +3,14 @@ import { cache } from "react";
 import { prisma } from "../db";
 import { awaitingApproval, entriesOpen, parseDeadlineIso } from "../registration";
 import { eventNext, type EventNext, type EventNextFacts } from "../domain/event-next";
-import { shortDate } from "../domain/round-dates";
+import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { roundLabel } from "../domain/round-label";
 import { tournamentStatus } from "../domain/tournament-status";
-import { isPlayingRound } from "../stage-types";
+import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { formattingForEvent } from "./organization";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
+import { winnerToConfirmAgain } from "./confirm-again";
+import { CONTEST_CONFIRM_AGAIN, PRIZE_CONFIRM_AGAIN } from "../domain/confirm-again";
 import { entriesClosedFact } from "./registration";
 import { loadEventState } from "./tournament";
 import { tournamentFactsForMany } from "./tournament-facts";
@@ -21,7 +23,7 @@ import { fieldLimitFor } from "./waitlist";
  *
  * COST (stated, as the brief asks): one `tournamentFactsForMany` batch for the status (the same read What's
  * next makes), one `needsStrokesFor` batch, one event read with its stages and organization, one player
- * read, and the ONE NEW QUERY, a single `prisma.prize.groupBy` for every event at once: the placing prizes
+ * read, one read of which events ever had a prize taken back, and the ONE NEW QUERY, a single `prisma.prize.groupBy` for every event at once: the placing prizes
  * offered and how many have a winner. `loadEventState` is read only for an event with a field and a round
  * still open, exactly as What's next reads it.
  *
@@ -43,12 +45,13 @@ export async function eventNextForMany(
   const out = new Map<string, EventNext>();
   if (eventIds.length === 0) return out;
 
-  const [events, factsOf, strokes, prizeRows, players] = await Promise.all([
+  const [events, factsOf, strokes, prizeRows, players, taken] = await Promise.all([
     prisma.event.findMany({
       where: { id: { in: [...eventIds] } },
       include: {
         organization: { select: { timeZone: true } },
-        stages: { select: { id: true, type: true, playedOn: true, closedAt: true } },
+        // In play order: the first playing round is the one the event's own day is lent to (`playingRoundDays`).
+        stages: { orderBy: { position: "asc" }, select: { id: true, type: true, playedOn: true, closedAt: true } },
       },
     }),
     tournamentFactsForMany(eventIds, today),
@@ -60,7 +63,14 @@ export async function eventNextForMany(
       _count: { _all: true, winnerId: true },
     }),
     prisma.player.findMany({ where: { eventId: { in: [...eventIds] } }, select: { eventId: true, status: true } }),
+    // Whose prize or contest a ruling ever took back: only those are asked whether one still waits (G3).
+    prisma.auditLog.findMany({
+      where: { eventId: { in: [...eventIds] }, action: { in: [PRIZE_CONFIRM_AGAIN, CONTEST_CONFIRM_AGAIN] } },
+      distinct: ["eventId"],
+      select: { eventId: true },
+    }),
   ]);
+  const everTaken = new Set(taken.map((t) => t.eventId));
 
   const prizesOf = new Map<string, { offered: boolean; placing: number; placingAwarded: number }>();
   for (const r of prizeRows) {
@@ -103,7 +113,8 @@ export async function eventNextForMany(
         ? { state: "open", closesOn }
         : { state: "closed", closesOn };
 
-    const dayOf = new Map(e.stages.map((s) => [s.id, s.playedOn]));
+    // Each round's day: its own, else the event's first day for the first round. Every day below is read from here.
+    const dayOf = playingRoundDays(e.stages.filter((s) => isPlayingRound(s.type)), e.startOn);
     const strokeRounds: readonly NeedsStrokesRound[] = strokes.get(e.id) ?? [];
     const firstNeeding = strokeRounds.find((r) => r.players.length > 0);
     const firstScratch = strokeRounds.find((r) => r.scratch.length > 0);
@@ -116,18 +127,20 @@ export async function eventNextForMany(
       board: null,
       startOn: e.startOn,
       endOn: e.endOn,
-      strokes: firstNeeding ? { roundId: firstNeeding.stageId, round: firstNeeding.label, day: firstNeeding.day, count: firstNeeding.players.length } : null,
+      strokes: firstNeeding ? { roundId: firstNeeding.stageId, round: firstNeeding.label, day: dayOf.get(firstNeeding.stageId) ?? "", count: firstNeeding.players.length } : null,
       scratch: firstScratch ? { roundId: firstScratch.stageId, round: firstScratch.label, count: firstScratch.scratch.length } : null,
       guestMorning: await guestMorningOf(e, today),
       confirmed: field,
       entries,
       rounds: tf.rounds.map((r) => ({ id: r.id, day: dayOf.get(r.id) ?? "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: r.teeSheetPublished })),
       finish: prizesOf.get(e.id) ?? { offered: false, placing: 0, placingAwarded: 0 },
-      // GP-2 (the tees asked, never defaulted) is N9's fact; until the machine carries it, it is not held against Event details.
+      // GP-2 (the tees asked, never defaulted) is the machine's own: Event details HOLDS while publishing waits for them
+      // (`teesOwedFact`, RD-39), and this reads every step's hold. Nothing is asked a second time here.
       teesChosen: null,
       groups: tf.groups,
       unplacedInFlights: tf.unplacedInFlights,
       share: share.get(e.id) ?? null,
+      winnerAgain: everTaken.has(e.id) && (status.step === "live" || status.step === "play-over") ? await winnerToConfirmAgain(e.id, status.step === "play-over") : null,
     };
 
     // A sheet to publish or a card to chase only with a field and a round still open (as What's next reads it).
@@ -136,14 +149,15 @@ export async function eventNextForMany(
       if (state) {
         const next = state.nextUnplayedRound;
         const b = state.boardStage;
+        // The event's day is lent to the sheet only where a tee sheet is the round's question: a knockout nobody dated is not asked for one.
         facts.nextSheet = next
-          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: next.playedOn, published: next.teeSheetPublished }
+          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
           : null;
         facts.board = b
           ? {
               roundId: b.id,
               round: roundLabel(state.stages, b.id) || "The round",
-              day: b.playedOn,
+              day: dayOf.get(b.id) ?? "",
               closed: b.closedAt != null,
               unit: state.boardProgress.unit,
               started: state.boardProgress.started,

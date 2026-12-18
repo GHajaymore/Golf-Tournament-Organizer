@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * @redesign: THE NEW TEE TIMES & DRAW SCREEN ON A COMPLETED TOURNAMENT (R9a gate 1, F1). Completed is the one state where the
@@ -47,6 +48,7 @@ test.describe("@redesign tee times on a completed tournament", () => {
       await expect(moveList).toBeVisible();
 
       // A move is drafted on the screen that stays open.
+      await live(moveList);
       await moveList.selectOption({ label: "Group 2 · 8:10 AM · 2 players" });
       await expect(page.getByText("1 change not saved yet.")).toBeVisible();
 

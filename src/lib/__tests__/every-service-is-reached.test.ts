@@ -48,6 +48,12 @@ const UNREACHED: Record<string, string> = {
   // after it arrived: the roster screen asks it now, which is the screen its
   // own comment always said should. Two of the nine are gone within a day of
   // being written down, which is the argument for writing them down.
+  "best-ball-at-change.ts:bestBallChangeNoticeFor":
+    "Golf Product Lead ruling 9 (9 Dec 2026): the notice to a Best Ball event under way when the figure went per side, written with the train. Its screen is the Rounds screen, whose page is held by other open pull requests; the wiring PR mounts it, wraps the two presses below in a staff-only action with its spec, and removes these three lines.",
+  "best-ball-at-change.ts:moveBestBallToTheRules":
+    "The notice's press, 'Use the Rules' figure from Round N' (ruling 9). Wired with the notice, above.",
+  "best-ball-at-change.ts:keepBestBallFigure":
+    "The other notice's press, 'Keep 85%' (ruling 9). Wired with the notice, above.",
   "courses.ts:isMultiCourse":
     "Whether a tournament rotates venues, so the single-course case can stay invisible. Every picker decides that for itself instead.",
   "courses.ts:eventCourses":

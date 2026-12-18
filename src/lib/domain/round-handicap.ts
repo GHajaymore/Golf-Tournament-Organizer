@@ -30,6 +30,7 @@
  */
 
 import { wholeStrokes } from "./handicap";
+import { eighteenHoleFigure } from "./stored-index";
 
 /** Where a round's handicap came from, most specific first. */
 export type HandicapSource = "frozen" | "override" | "member";
@@ -145,6 +146,50 @@ export interface RoundHandicapRow {
   override?: number | null;
   /** The strokes for tees of a higher par, as they stood when the round froze. See `roundParStrokesOf`. */
   frozenParStrokes?: number | null;
+  /** The eighteen-hole index the frozen figure was worked from, for a match played at its own course. See `rowForMatch`. */
+  frozenIndex?: number | null;
+  /**
+   * WHAT THIS PLAYER'S BALL IS RECOMMENDED, where that is worked per side (Best
+   * Ball, S7): the figure for the side as drawn, or the old 85/90 for a round
+   * frozen before it was (`bestBallSideAllowances`). Resolved by the loader
+   * (`roundHandicapRows`, `eventRoundHandicapRows`), never by a screen. Null:
+   * the round's own recommendation, `recommendedAllowance(format, type)`.
+   *
+   * REQUIRED (PE review M1, 9 Dec 2026): while it was optional, `loadEventState`
+   * built its rows without it and the player's own card, side-game money and the
+   * result priced a Best Ball ball at 85 while the board said 75. A row builder
+   * that leaves it out no longer compiles.
+   */
+  sideAllowance: number | null;
+}
+
+/**
+ * The frozen fact and the committee's figure without the side figure: what the
+ * readers of the HANDICAP (`roundParStrokesOf`, `roundHandicapExactOf`) need.
+ * Only a reader that prices a BALL takes a whole `RoundHandicapRow`.
+ */
+export type RoundHandicapFacts = Omit<RoundHandicapRow, "sideAllowance">;
+
+/**
+ * WHETHER A ROUND FROZE BEFORE THE ALLOWANCE WAS WRITTEN DOWN WITH IT (S7, 2026-12-06).
+ *
+ * The freeze keeps the course handicap and, since `RoundHandicap.frozenAllowance`,
+ * the allowance the player's ball was recommended. A frozen row WITHOUT one was
+ * frozen before that column existed — the same marker `frozenExact` and
+ * `frozenParStrokes` use, and no date: a date in the code is the day it was
+ * written, not the day it reached the club.
+ *
+ * Asked of the ROUND, not of one row: a round part-played under the old figure
+ * keeps it for every side, and a player frozen into it later does not start a
+ * second rule beside the first.
+ */
+export function roundFrozenBeforeSideAllowance(
+  rows: Iterable<{ frozen?: number | null; frozenAllowance?: number | null }>,
+): boolean {
+  for (const r of rows) {
+    if (typeof r.frozen === "number" && (r.frozenAllowance === null || r.frozenAllowance === undefined)) return true;
+  }
+  return false;
 }
 
 /**
@@ -160,11 +205,71 @@ export interface RoundHandicapRow {
  * keeps exactly the nets it was given. The fault is corrected from the next
  * round on, not by moving finishing places after the prize-giving.
  */
-export function roundParStrokesOf(row: RoundHandicapRow | null | undefined, live: number): number {
+export function roundParStrokesOf(row: RoundHandicapFacts | null | undefined, live: number): number {
   if (row && typeof row.frozen === "number") {
     return typeof row.frozenParStrokes === "number" && Number.isFinite(row.frozenParStrokes) ? row.frozenParStrokes : 0;
   }
   return Number.isFinite(live) ? live : 0;
+}
+
+/** Where one match says it was played. Both empty, or no match at all, is the round's own course. */
+export interface MatchPlace {
+  courseId?: string | null;
+  teeId?: string | null;
+}
+
+/**
+ * WHETHER A PLAYER'S FROZEN FIGURE IS WORKED AGAIN FOR ONE MATCH (PE design, 13 Dec 2026).
+ *
+ * A round freezes a COURSE Handicap, worked at the round's course. A match that names its own course or tees is played
+ * at another, so its strokes are another number (Rules of Handicapping 6.1: the index, times that course's slope, plus
+ * its rating less its par). What the freeze protects is the INDEX the player held when the round began (Rule 6.1a), and
+ * that is what stays fixed: 15.2 v 9.6 is 6 strokes at home and 7 at the away course, before the round's first card and after.
+ *
+ * Not where the committee has given a figure: it is theirs, for the round, wherever the match is played. And not where the
+ * round kept no index (frozen before A065): there is nothing to work from, and such a match keeps the round's figure.
+ */
+function workedAgainForMatch(row: RoundHandicapFacts | null | undefined, match: MatchPlace | null): row is RoundHandicapFacts & { frozenIndex: number } {
+  if (!match || (!match.courseId && !match.teeId)) return false;
+  if (!row || typeof row.frozen !== "number" || typeof row.override === "number") return false;
+  return typeof row.frozenIndex === "number" && Number.isFinite(row.frozenIndex);
+}
+
+/** One player's row as ONE MATCH reads it: without the round's own course figures where the match is worked again. */
+export function rowForMatch<R extends RoundHandicapFacts>(row: R | undefined, match: MatchPlace | null): R | undefined {
+  return row && workedAgainForMatch(row, match) ? { ...row, frozen: null, frozenExact: null, frozenParStrokes: null } : row;
+}
+
+/**
+ * WHO PLAYS A MATCH, AND OFF WHAT — the one question every pricer of a match asks before it works a Course Handicap
+ * (`a-match-elsewhere-is-priced-one-way.test.ts` refuses one that does not): the stored result of singles and of sides, the
+ * league table, the sides on a screen, the phone and Score entry, and the printed card.
+ *
+ * Both halves come back together, because either alone is wrong: `players` to hand to `roundCourseHandicaps`, each at the
+ * index the round froze where the match is worked again, and `rowOf`, the rows to price with. A match that names
+ * neither a course nor a set of tees (`null`, or both empty) gets back exactly what it gave.
+ */
+export function playersInMatch<P extends { id: string; handicap: number; handicapType?: string }, R extends RoundHandicapFacts>(
+  players: readonly P[],
+  rowOf: (playerId: string) => R | undefined,
+  match: MatchPlace | null,
+): { players: P[]; rowOf: (playerId: string) => R | undefined } {
+  return {
+    players: players.map((p) => {
+      const row = rowOf(p.id);
+      return workedAgainForMatch(row, match) ? { ...p, handicap: row.frozenIndex, handicapType: "18" } : p;
+    }),
+    rowOf: (playerId) => rowForMatch(rowOf(playerId), match),
+  };
+}
+
+/**
+ * The index to freeze beside the course figure: the player's own, as an eighteen-hole index. Kept where the committee gave the
+ * figure too: no match is priced from it there (`workedAgainForMatch`), and it is what parts him from a level player at a cut
+ * (ruling 9), which an index changed afterwards must not move.
+ */
+export function indexToFreeze(player: { handicap: number; handicapType?: string }): number | null {
+  return Number.isFinite(player.handicap) ? eighteenHoleFigure(player) : null;
 }
 
 /**
@@ -175,7 +280,7 @@ export function roundParStrokesOf(row: RoundHandicapRow | null | undefined, live
  * `CourseHandicaps.exact(id)`; with none in hand the whole number stands.
  */
 export function roundHandicapExactOf(
-  row: RoundHandicapRow | null | undefined,
+  row: RoundHandicapFacts | null | undefined,
   member: number,
   memberExact?: number | null,
 ): number {

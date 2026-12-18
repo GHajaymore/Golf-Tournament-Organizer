@@ -1,20 +1,25 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useStateHere } from "./useStateHere";
 import Link from "next/link";
 import { useSeenOnce } from "./useSeenOnce";
 import { HoleByHoleCard } from "@/components/HoleByHoleCard";
 import { ScorecardTable, type CardBrand } from "@/components/ScorecardTable";
 import { saveScorecard, certifyScorecard, disputeScorecard } from "@/app/actions/tournament";
-import { usePendingCard } from "@/components/usePendingCard";
+import { useClubCard, type CardQuestion } from "@/components/useClubCard";
 import { CardConflict } from "@/components/CardConflict";
 import { RuleCite } from "@/components/RuleCite";
-import { toParText } from "@/lib/domain";
-import { cardRevision } from "@/lib/domain/pending-card";
-import { stablefordPickUp, type PointsTable } from "@/lib/domain/card-points";
+import { toParText } from "@/lib/domain/stroke";
+import { askedNow, takenInWords } from "@/lib/domain/card-write";
+import { cardGrossTotal } from "@/lib/domain/card-gross";
+import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
+import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
 import { certifyPrompt, certifiedNote } from "@/lib/domain/card-approval";
+import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
 import { startDictation, type Dictation } from "@/lib/dictation";
@@ -52,7 +57,15 @@ import type { PinSheet } from "@/lib/domain/pin-sheet";
  * Certify stays a button, and stays deliberate. Saving is bookkeeping;
  * certifying is a statement under Rule 3.3b that these hole scores are right.
  */
-export function PlayerCard({
+export function PlayerCard(props: PlayerCardProps) {
+  // One player's card in one round and no other's. It is all state, and the page is drawn again by every save: the save of
+  // the last hole drew the next round's heading over these scores, and Certify signed them as that round's (13 Dec 2026).
+  return <OneCard key={`${props.stageId}:${props.playerId}`} {...props} />;
+}
+
+type PlayerCardProps = Parameters<typeof OneCard>[0];
+
+function OneCard({
   stageId,
   playerId,
   playerName,
@@ -77,6 +90,7 @@ export function PlayerCard({
   partners = [],
   startHole = 1,
   pointsTable = null,
+  roundOver = false,
   voiceEntry = true,
   pins = [],
   firstHole = 1,
@@ -107,6 +121,11 @@ export function PlayerCard({
    * round is won on — through `cardPoints`, the board's own arithmetic.
    */
   pointsTable?: PointsTable | null;
+  /**
+   * The round is closed (`skinsRoundClosed`): no more holes are coming, so a
+   * blank hole scores as the board scores it (`cardPoints`, -3 on Modified).
+   */
+  roundOver?: boolean;
   /**
    * The rest of the foursome on the round's PUBLISHED tee sheet, whose cards
    * this player may keep (`services/group-cards.ts` — the same rule
@@ -151,8 +170,10 @@ export function PlayerCard({
    *  paper one. Optional; an unbranded card simply has no header. */
   brand?: CardBrand | null;
   /** The card as already returned. Opening blank and then saving would erase
-   *  a round that was half entered on the ninth tee. */
-  initialStrokes: (number | null)[];
+   *  a round that was half entered on the ninth tee. Each hole is its figure
+   *  and what was said of it (`KeptHole`); plain figures are a card nobody has
+   *  marked. */
+  initialStrokes: KeptHole[];
   /**
    * The revision of the card this screen was rendered from.
    *
@@ -189,16 +210,33 @@ export function PlayerCard({
    */
   signs?: boolean;
 }) {
-  const [strokes, setStrokes] = useState<(number | null)[]>(() =>
+  // Each hole's figure and what was said of it, in one value (`KeptHole`); `strokes` is the figures alone.
+  const [kept, setKept] = useStateHere<KeptHole[]>(() =>
     Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null),
   );
+  const strokes = useMemo(() => figuresOf(kept), [kept]);
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState("");
-  const [state, setState] = useState(status);
+  const [state, setState] = useStateHere(status);
   /** Hole by hole for the round; the full card for checking it after. */
   const [view, setView] = useState<"hole" | "card">("hole");
   /** Keeping score for yourself, or for the whole group on this phone. */
   const [who, setWho] = useState<"me" | "group">("me");
+  /**
+   * THE GROUP'S HOLES ARE ON THIS PHONE, NOT SENT. Read after the page is drawn (an effect), never while drawing it: the
+   * server has no store, so a read in the render would be a different screen from the browser's. Read again each time
+   * Me comes back, which is when the group's queue has had its chance to send.
+   */
+  const [groupKept, setGroupKept] = useState(false);
+  const partnerKey = partners.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (who !== "me") return;
+    try {
+      setGroupKept(partnersHoldUnsent(stageId, partnerKey ? partnerKey.split(",") : [], (k) => window.localStorage.getItem(k)));
+    } catch {
+      setGroupKept(false);
+    }
+  }, [who, stageId, partnerKey]);
   /** The full card's microphone, and what it heard. See the button below. */
   const [listening, setListening] = useState(false);
   // The recogniser in flight, so a second tap on "Listening…" actually stops
@@ -210,12 +248,20 @@ export function PlayerCard({
   // The "Read your 18 scores down the card" line, until the mic has been used
   // once on this phone — the same key the hole view's "Or say it" uses.
   const micHint = useSeenOnce("mic-hint");
-  const [error, setError] = useState("");
-  /** What the server holds, when it refused our write for disagreeing. */
-  const [conflict, setConflict] = useState<{ strokes: (number | null)[]; revision: string } | null>(null);
-  const revision = useRef(initialRevision);
+  const [error, setError] = useStateHere("");
+  /** The player and the club have each changed one hole: theirs to choose. The two cards differ on those holes only. */
+  const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
+  /** What the club changed on this card while it was open, said until the next press. */
+  const [clubChanged, setClubChanged] = useStateHere("");
+  /** Holes found on this phone that say another score than the club's, as this screen was drawn: the player is asked. */
+  const [found, setFound] = useStateHere<{ club: KeptHole[]; asked: number[]; cleared: boolean } | null>(null);
+  // As of now, for the send: a press and its debounce fall between renders.
+  const foundNow = useRef(found);
+  foundNow.current = found;
+  /** The round and player these holes are entered for, as drawn: the server refuses them for any other (`drawnForAnother`). */
+  const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId }));
   /** The card as the server held it when this screen was drawn — the queue's starting point for "Sent". */
-  const [drawnCard] = useState<(number | null)[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
+  const [drawnCard] = useState<KeptHole[]>(() => Array.from({ length: holes }, (_, i) => initialStrokes[i] ?? null));
 
   const filled = strokes.filter((s) => s != null).length;
   const complete = filled >= holes;
@@ -231,13 +277,16 @@ export function PlayerCard({
    * server totals by, so this screen and the board cannot disagree.
    */
   const { locale } = useFormatting();
+  /** The holes picked up: what was said of each, as the board reads them (`cardPickUps`). */
+  const pickedUp = useMemo(() => cardPickUps(kept, pointsTable), [kept, pointsTable]);
   const summary = useMemo(() => {
     // The card's own figures and their working (`cardWorking`) — the same call
     // the full card's totals row prints from, so the strip and the card agree.
-    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, locale });
+    const cw = cardWorking({ holes, pars, strokeIndex, strokes, shotsPerHole, playingHandicap, handicapParts, pointsTable, pickedUp, roundOver, locale });
     const fig = cw.figures;
     return {
-      gross: fig.gross,
+      // None after a hole picked up, as on the board: such a card has no gross total (Rule 3.3c), and so no net.
+      gross: cardGrossTotal({ strokes, pickedUp, holes })?.total ?? null,
       played: fig.played,
       toPar: fig.gross - fig.parThru,
       net: fig.net,
@@ -247,7 +296,7 @@ export function PlayerCard({
       netWhy: cw.net,
       pointsWhy: cw.pointsWhy,
     };
-  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, playingHandicap, handicapParts, locale]);
+  }, [strokes, pars, strokeIndex, shotsPerHole, holes, pointsTable, pickedUp, roundOver, playingHandicap, handicapParts, locale]);
 
   /**
    * WHY THIS HOLE HAS THE DOTS IT HAS — the sentence from `strokesOnHole`, the
@@ -261,16 +310,17 @@ export function PlayerCard({
   };
 
   /**
-   * Write on every change, not on a button.
+   * Written on every change, not on a button, and debounced, so tapping through
+   * a hole is one request rather than four.
    *
-   * Debounced so tapping through a hole is one request rather than four, and
-   * the latest card is read from a ref: two taps inside one render both
-   * started from the same array otherwise, and the second wrote the first
-   * one's hole back to null.
+   * The card as of this instant, a press not yet drawn included: a save's answer may come between a press and the render
+   * that shows it, and two taps inside one render must not both start from the same card.
    */
-  const latest = useRef(strokes);
-  latest.current = strokes;
-  const dirty = useRef(false);
+  const latest = useRef(kept);
+  const putCard = (next: KeptHole[]) => {
+    latest.current = next;
+    setKept(next);
+  };
 
   /**
    * The card is kept on the phone BEFORE the network is tried.
@@ -280,66 +330,45 @@ export function PlayerCard({
    * lost the holes they had entered — and the screen went on showing them
    * until it reloaded. See domain/pending-card.ts.
    */
-  const card = usePendingCard<(number | null)[]>({
+  // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
+  const card = useClubCard({
     stageId,
     playerId,
     // What the server held when this screen was drawn: every hole on it is "Sent".
-    drawnFrom: drawnCard,
-    cells: (v) => v,
+    drawn: drawnCard,
+    revision: initialRevision,
     enabled: !locked,
     // This tournament takes the whole card and this one is not whole yet. The
     // holes still go to the device on every tap; only the request waits, and
     // the hole that completes the card releases it.
     holding: !savePartial && !complete,
-    send: async (value) => {
-      const res = await saveScorecard(stageId, playerId, value, revision.current);
-      if (!res.ok) {
-        /**
-         * Somebody else wrote this card while we were away.
-         *
-         * NOT thrown: a throw would be retried, and retrying is the one thing
-         * that must not happen — every attempt would overwrite their change
-         * the moment it stopped disagreeing. The queue holds, the strokes stay
-         * on the phone, and a person decides.
-         *
-         * "held" is what makes that true. A bare `return` resolved the promise,
-         * which the queue read as a successful send — so it deleted the device
-         * copy and cleared the queue while this chooser was on screen, and the
-         * comment above described something the code did not do.
-         */
-        setConflict(res.conflict);
-        // The server holds THEIR card now, and the holes are measured against it.
-        card.heard(Array.from({ length: holes }, (_, i) => res.conflict.strokes[i] ?? null));
-        return "held";
-      }
-      revision.current = res.revision;
-      setConflict(null);
+    // Each hole's figure with what was said of it, and the club's answer read the same way (A063).
+    write: async (value, _read, revision) => {
+      const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, undefined, { pickUps: marksOf(value), drawnFor });
+      if (!res.ok && res.refused) throw new Error(res.refused);
+      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) } };
       setError("");
       /**
        * The badge is what the SERVER says the card is, not what this screen
-       * guessed a save would do to it.
-       *
-       * It used to read `s === "certified" ? "entered" : s` — every successful
-       * save retracts the signature. That was true of the server once and is
-       * not now: a save only de-certifies when the NUMBERS changed, because
-       * the console re-saves every unchanged card in a tee group and the retry
-       * queue can replay a card seconds after `certifyScorecard` signed it.
-       *
-       * The second case is this screen's own. A player finishing a round on
-       * patchy signal certifies, the queued card goes up a moment later
-       * unchanged, and the badge fell back to "entered" over a card the
-       * committee held as certified — telling a player who had signed that
-       * they had not, with nothing they could do but sign again.
-       *
-       * Taking the answer removes the copy rather than correcting it, so the
-       * next change to what a save does to a status cannot leave this screen
-       * behind. It is also strictly more informative: a card another screen
-       * disputed now reads as disputed instead of keeping whatever this one
-       * last believed.
+       * guessed a save would do to it: a save takes the signature back only
+       * when the numbers changed. Guessed here, a queued card going up
+       * unchanged a moment after the player signed told them they had not.
        */
       setState(res.status);
-      // READ BACK: the card as the row now holds it. A hole is "Sent" only where this agrees.
-      return { serverHolds: Array.from({ length: holes }, (_, i) => res.stored[i] ?? null) };
+      return { ok: true, revision: res.revision, stored: keptCard(res.stored, res.storedPickUps, holes) };
+    },
+    shown: () => latest.current,
+    take: (taken) => {
+      putCard(taken.card);
+      if (taken.changed.length > 0) setClubChanged(takenInWords("Your", taken.changed, firstHole));
+    },
+    ask: setQuestion,
+    // A question is open about holes found on this phone: nothing goes until it is answered, and everything is kept.
+    wait: (value) => {
+      const open = foundNow.current;
+      if (open && stillAsked(open, value)) return true;
+      setFound(null);
+      return false;
     },
   });
 
@@ -357,22 +386,44 @@ export function PlayerCard({
     [card.recovered, holes],
   );
   const recoveredDiffers =
-    !!card.recovered && cardRevision(recoveredFitted) !== cardRevision(strokes);
+    !!card.recovered && cardRevision(answersOf(recoveredFitted)) !== cardRevision(answersOf(kept));
 
+  /**
+   * HOLES FOUND ON THE PHONE GO BACK ON THE CARD AT ONCE (12 Dec 2026, the player expert's walk).
+   *
+   * They used to wait in a question under the card, and nothing said so at the keys. A scorer who reloaded on the 7th tee
+   * and went on scoring sent a card without the 6th, over the only copy of it. So they are on the card before anything
+   * can be pressed, and only a hole the club holds another score for is asked about (`foundOnThePhone`).
+   */
   useEffect(() => {
-    // Nothing to decide: drop it rather than leave a stale key on the phone.
-    if (card.recovered && !recoveredDiffers) card.clearRecovered();
+    if (!card.recovered) return;
+    // The committee has approved the card: nothing on it moves here.
+    if (locked && recoveredDiffers) return;
+    const clubs = latest.current;
+    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, had: card.recoveredOver ?? [], holes, signed: state === "certified" });
+    // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
+    card.clearRecovered(back.asked.length > 0);
+    // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
+    // figure is the same score, and still goes (`saysMore`).
+    if (cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
+    const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked, cleared: back.asked.some((i) => clearedSince(card.recoveredOver?.[i], clubs[i])) } : null;
+    setFound(ask);
+    foundNow.current = ask;
+    putCard(back.card);
+    card.push(back.card);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card.recovered, recoveredDiffers]);
+  }, [card.recovered, recoveredDiffers, locked]);
+  /** The club's score on the holes asked about, and this card's everywhere else. */
+  const withTheClubs = (open: { club: KeptHole[]; asked: number[] }) =>
+    latest.current.map((v, i) => (open.asked.includes(i) ? (open.club[i] ?? null) : v));
 
   /**
    * WHICH DISAGREEMENT THE CHOOSER IS ASKING ABOUT — decided here, rendered in
    * ONE place.
    *
    * There were two `<CardConflict>` call sites at different positions in the
-   * JSX below, one guarded by `conflict` and one by `!conflict &&
-   * recoveredDiffers`. They are mutually exclusive, so only ever one showed —
-   * but because they sat at different positions, a flip between the two states
+   * JSX below, one guarded by the conflict and one by its absence. They are
+   * mutually exclusive, so only ever one showed — but because they sat at different positions, a flip between the two states
    * made React UNMOUNT one and MOUNT the other rather than update in place.
    *
    * CLAUDE.md's entry on the `offline.spec:245` intermittent names exactly
@@ -390,36 +441,31 @@ export function PlayerCard({
    * than two that alternate, and `CardConflict` holds no state, so nothing is
    * preserved across the flip that should not be.
    */
-  const chooser = conflict
-    ? {
-        kind: "conflict" as const,
-        mine: strokes,
-        theirs: conflict.strokes,
-        onKeepMine: () => {
-          // Adopt their revision so the next write is no longer stale, then
-          // push ours on top. This is the destructive choice and is only ever
-          // reached by somebody tapping "Keep mine".
-          revision.current = conflict.revision;
-          setConflict(null);
-          card.push(latest.current);
-        },
-        onTakeTheirs: () => {
-          // Their card becomes what this screen is editing. Nothing is sent:
-          // the server already holds exactly this.
-          revision.current = conflict.revision;
-          const theirs = Array.from({ length: holes }, (_, i) => conflict.strokes[i] ?? null);
-          dirty.current = false;
-          setStrokes(theirs);
-          latest.current = theirs;
-          setConflict(null);
-          // Settled, not merely forgotten: there is nothing left to send, so
-          // the queue is emptied too. `clearRecovered` alone left it flagged
-          // and the status line warning for the rest of the round. And the
-          // server holds exactly their card, so every hole of it reads "Sent".
-          card.settle(theirs);
-        },
-      }
-    : recoveredDiffers
+  const open = question && askedNow(question, kept);
+  const chooser = open
+    ? { kind: "conflict" as const, ...open, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+    : found && stillAsked(found, kept)
+      ? {
+          // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
+          kind: found.cleared ? ("conflict" as const) : ("recovered" as const),
+          mine: kept,
+          theirs: withTheClubs(found),
+          onKeepMine: () => {
+            setFound(null);
+            foundNow.current = null;
+            card.push(latest.current);
+          },
+          onTakeTheirs: () => {
+            const next = withTheClubs(found);
+            setFound(null);
+            foundNow.current = null;
+            putCard(next);
+            // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
+            if (cardRevision(next) === cardRevision(found.club)) card.settle(next);
+            else card.push(next);
+          },
+        }
+    : locked && recoveredDiffers
       ? {
           /**
            * The situation, which this did not say — so the recovery case
@@ -430,11 +476,9 @@ export function PlayerCard({
            */
           kind: "recovered" as const,
           mine: recoveredFitted,
-          theirs: strokes,
+          theirs: kept,
           onKeepMine: () => {
-            dirty.current = true;
-            setStrokes(recoveredFitted);
-            latest.current = recoveredFitted;
+            putCard(recoveredFitted);
             card.clearRecovered();
             // Straight back into the queue: these holes have never reached the
             // server.
@@ -480,22 +524,22 @@ export function PlayerCard({
     chooserWasOpen.current = chooserOpen;
   }, [chooserOpen]);
 
-  useEffect(() => {
-    if (!dirty.current || locked) return;
-    card.push(latest.current);
-    // `card.push` is stable and the ref carries the latest strokes, so this
-    // deliberately watches the VALUE rather than the callback.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strokes, locked]);
-
-  const setHole = (hole: number, value: number | null) => {
-    dirty.current = true;
+  /** One hole onto the phone now, and to the server a moment later. */
+  const keepHole = (hole: number, value: KeptHole) => {
     setNote("");
-    setStrokes((prev) => {
-      const next = [...prev];
-      next[hole] = value;
-      return next;
-    });
+    setClubChanged("");
+    const next = [...latest.current];
+    next[hole] = value;
+    putCard(next);
+    if (!locked) card.push(next);
+  };
+  /** A score tapped, typed or heard: the hole was holed out in it, whatever the figure (A063). */
+  const setHole = (hole: number, value: number | null) => keepHole(hole, holedIn(value));
+  /** Picked up, pressed or taken back. The figure recorded is net double bogey; with no par on the card, nothing is. */
+  const pickUp = (hole: number, on: boolean) => {
+    const figure = pickUpFigure(pars, shotsPerHole, hole, holes);
+    if (on && figure === null) return;
+    keepHole(hole, on ? pickedUpAt(figure) : null);
   };
 
   /**
@@ -529,7 +573,8 @@ export function PlayerCard({
     micHint.markSeen();
     const started = startDictation({
       onTranscript: (transcript) => {
-        const firstGap = strokes.findIndex((s) => s == null);
+        // The card as it is NOW, not as it was when the microphone was pressed.
+        const firstGap = latest.current.findIndex((s) => s == null);
         const startIndex = firstGap === -1 ? 0 : firstGap;
         /**
          * `pars` AS GIVEN, not `pars.slice(0, holes)`.
@@ -543,7 +588,8 @@ export function PlayerCard({
          */
         const parsed = parseStrokesTranscript(transcript, pars, startIndex);
         if (parsed.length) {
-          parsed.forEach((v, i) => setHole(startIndex + i + 1, v));
+          // Holes count from nought here, as `startIndex` does: a 1 added wrote every score a hole late.
+          parsed.forEach((v, i) => setHole(startIndex + i, v));
           setListenHint(
             `Heard “${transcript}” — filled ${parsed.length} hole${parsed.length === 1 ? "" : "s"} from ${startIndex + 1}. Check them.`,
           );
@@ -617,61 +663,28 @@ export function PlayerCard({
     startTransition(async () => {
       try {
         // Save first: certifying a card the server has not seen would certify
-        // whatever was last written, which is not what is on this screen.
+        // whatever was last written, which is not what is on this screen. A
+        // hole still on its way goes before it (`saveNow`), and the queue is
+        // told what the row now holds, so the same card is not sent again.
         //
-        // (The dispute path below deliberately does NOT save first — see it.)
-        //
-        // And wait for a hole that is still on its way (2026-10-13). The last
-        // hole is tapped and the card signed in one breath; the hole's own
-        // save was out, this one went with the revision from before it, and
-        // the player signing their card was told the committee had edited it.
-        await card.landed();
-        // Captured, not re-read after the await: `settle()` below has to know
-        // whether THIS card is the one still outstanding.
-        const sent = latest.current;
-        const res = await saveScorecard(stageId, playerId, sent, revision.current);
-        if (!res.ok) {
-          // Certifying is a statement under Rule 3.3b that these hole scores
-          // are right. Signing one while two versions disagree would be
-          // vouching for numbers this player has not seen.
-          setConflict(res.conflict);
+        // (The dispute path above deliberately does NOT save first — see it.)
+        const saved = await card.saveNow();
+        // Certifying is a statement under Rule 3.3b that these hole scores are
+        // right, so the player reads what the club changed before they sign it,
+        // and signs nothing while a hole is being asked about.
+        if (saved === "changed") setClubChanged((said) => said.replace(/Check it\.$/, "Check it, then certify."));
+        if (saved === "not-saved") setError("Couldn't save that card.");
+        if (saved !== "saved") return;
+        const signed = await certifyScorecard(stageId, playerId, drawnFor);
+        if (!signed.ok) {
+          setError(signed.error ?? "Couldn't certify that card.");
           return;
         }
-        revision.current = res.revision;
-        // Saved beside the queue, so the queue is told what the row now holds.
-        card.heard(Array.from({ length: holes }, (_, i) => res.stored[i] ?? null));
-        await certifyScorecard(stageId, playerId);
+        setClubChanged("");
         setState("certified");
         setNote(certifiedNote(staffApproves));
-        /**
-         * Nothing is outstanding, so the queue must be told.
-         *
-         * `certify` saves through the action directly, not through the queue —
-         * and it saves `latest.current`, which is exactly what the queue was
-         * holding. Leaving it queued left the status line reading "Saving…"
-         * over a card the committee already had, and sent the identical card
-         * again on the next retry.
-         *
-         * That replay is what turned the badge back to "entered": it was a
-         * successful save, and a successful save used to mean de-certified on
-         * this screen. The badge is fixed above by taking the server's word;
-         * this stops the pointless replay that exposed it.
-         *
-         * Guarded, because settling clears the DEVICE copy. A hole typed
-         * between the save above and this line is not covered by what was
-         * just certified, and dropping it would lose a stroke that exists
-         * nowhere else.
-         *
-         * By IDENTITY rather than by comparing revisions: `setHole` builds a
-         * new array every time, so `latest.current === sent` is exactly "no
-         * hole has been typed since". A revision comparison would be a second
-         * way of asking the same question that can quietly answer `false`
-         * forever if the two sides ever hash differently shaped arrays — and
-         * a guard that never fires looks identical to a guard that works.
-         */
-        if (latest.current === sent) card.settle(Array.from({ length: holes }, (_, i) => res.stored[i] ?? null));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't certify that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : e instanceof Error ? e.message : "Couldn't certify that card.");
       }
     });
 
@@ -744,6 +757,8 @@ export function PlayerCard({
             courseName={courseName}
             venueIsHome={venueIsHome}
             pointsTable={pointsTable}
+            pickedUp={pickedUp}
+            roundOver={roundOver}
             firstHole={firstHole}
           />
         </>
@@ -784,7 +799,7 @@ export function PlayerCard({
             }}
           >
             <Stat label="Thru" value={summary.played === 0 ? "–" : String(summary.played)} />
-            <Stat label="Gross" value={summary.gross === 0 ? "–" : String(summary.gross)} />
+            <Stat label="Gross" value={summary.gross === null ? "–" : String(summary.gross)} />
             {/* On a points round the card shows its points in place of to-par,
                 which a Stableford round is not decided on. */}
             {knownCourse && pointsTable && (
@@ -804,9 +819,9 @@ export function PlayerCard({
             {knownCourse && shotsPerHole.length > 0 && (
               <Stat
                 label="Net"
-                value={summary.played === 0 || !summary.netKnown ? "–" : String(summary.net)}
+                value={summary.gross === null || !summary.netKnown ? "–" : String(summary.net)}
                 hint={`Playing handicap ${playingHandicap}`}
-                working={summary.netWhy}
+                working={summary.gross === null ? null : summary.netWhy}
               />
             )}
           </section>
@@ -857,6 +872,11 @@ export function PlayerCard({
               </div>
             )}
           </div>
+          {view === "hole" && who === "me" && partners.length > 0 && groupKept && (
+            <p data-group-kept style={{ margin: "0 0 10px", fontSize: 14, lineHeight: 1.45, color: "var(--color-neutral-400)" }}>
+              {GROUP_KEPT_ON_PHONE}
+            </p>
+          )}
 
           {view === "hole" && who === "group" && partners.length > 0 ? (
             <GroupScoring
@@ -866,8 +886,8 @@ export function PlayerCard({
               yards={yards}
               strokeIndex={strokeIndex}
               me={{ id: playerId, name: playerName, shotsOn: (hole: number) => shotsPerHole[hole] ?? 0 }}
-              myStrokes={strokes}
-              onSetMine={setHole}
+              myStrokes={kept}
+              onSetMine={keepHole}
               mySync={card.holes}
               myRefusal={card.refusal}
               partners={partners}
@@ -876,9 +896,8 @@ export function PlayerCard({
               showVoice={voiceEntry}
               pins={pins}
               firstHole={firstHole}
-              dense
-              // The partners' pick-ups as well as the holder's (Rule 21.1b).
-              offerPickUp={pointsTable === "standard"}
+              // The partners' pick-ups as well as the holder's (Rule 21.1b), on either table.
+              pointsTable={pointsTable}
             />
           ) : view === "hole" ? (
             <HoleByHoleCard
@@ -904,22 +923,17 @@ export function PlayerCard({
               // Where each hole is — on this phone, sent, or not sent — from the queue itself.
               sync={card.holes}
               refusal={card.refusal}
-              // Bogey on the first screen — see `HoleByHoleCard`'s `dense`.
-              dense
               // STABLEFORD PICK-UP (Rule 21.1b, 2026-10-08): out of the hole
-              // with no point to play for. Recorded as net double bogey — zero
-              // points, and the handicap system's own figure for the hole — so
-              // the card can be finished. A hole already at that figure reads as
-              // picked up: it scores the same zero either way.
-              {...(pointsTable === "standard"
+              // with no better result to play for. Recorded as net double bogey
+              // — the handicap system's own figure for the hole — so the card
+              // can be finished, and scored as the table's worst (0, or -3 on
+              // Modified: Golf Pro, 8 Dec 2026). A pick-up because it was
+              // pressed, never because of the figure: a hole holed in that many
+              // is a score, and can win a skin (A063).
+              {...(pointsTable
                 ? {
-                    pickedUp: {
-                      [playerId]: strokes.map(
-                        (v, i) => v != null && v === stablefordPickUp(pars[i] ?? 4, shotsPerHole[i] ?? 0),
-                      ),
-                    },
-                    onPickUp: (_pid: string, hole: number, on: boolean) =>
-                      setHole(hole, on ? stablefordPickUp(pars[hole] ?? 4, shotsPerHole[hole] ?? 0) : null),
+                    pickedUp: { [playerId]: pickedUp },
+                    onPickUp: (_pid: string, hole: number, on: boolean) => pickUp(hole, on),
                   }
                 : {})}
             />
@@ -988,6 +1002,9 @@ export function PlayerCard({
               venueIsHome={venueIsHome}
               onSet={setHole}
               pointsTable={pointsTable}
+              pickedUp={pickedUp}
+              onPickUp={pointsTable ? pickUp : undefined}
+              roundOver={roundOver}
               firstHole={firstHole}
               sync={card.holes}
             />
@@ -1007,10 +1024,10 @@ export function PlayerCard({
 
             Which one it is asking about is decided in `chooser` above, beside
             the handlers — including the tab-eviction case this module exists
-            for, where holes found on the phone have never reached the server
-            and nothing may be auto-sent, because the device copy can be
-            twenty minutes old and the committee may have corrected the card
-            since. That is the same argument this chooser settles, which is
+            for, where a hole found on the phone says another score than the
+            club's: the device copy can be twenty minutes old and the committee
+            may have corrected the card since, so that one is never sent
+            unasked. That is the same argument this chooser settles, which is
             why it is the same chooser and now literally the same element.
           */}
           {chooser && (
@@ -1066,6 +1083,13 @@ export function PlayerCard({
             )}
           </div>
 
+          {/* After the line above, which is the first thing read: what the club changed while this card was open. */}
+          {clubChanged && (
+            <p role="status" style={{ fontSize: 14, margin: "6px 0 0", lineHeight: 1.5 }}>
+              {clubChanged}
+            </p>
+          )}
+
           {/* CERTIFY ARRIVES WITH THE LAST HOLE (Ajay, 2026-10-05). A greyed
               button and "Certify once all 18 holes are in" sat under the pad
               for four hours a round, doing nothing and saying so. The line
@@ -1085,7 +1109,8 @@ export function PlayerCard({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={pending || !complete || state === "certified"}
+                // Signing says these scores are right (Rule 3.3b): never while one is still asked about.
+                disabled={pending || !complete || state === "certified" || chooser !== null}
                 onClick={certify}
                 style={{ width: "100%", minHeight: 52, marginTop: 10 }}
               >

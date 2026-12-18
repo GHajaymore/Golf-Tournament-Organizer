@@ -32,6 +32,7 @@
  */
 
 import { launchCheck, type LaunchCheck, type UnratedTees } from "./launch-check";
+import type { TeesOwed } from "./phase-gate";
 
 /**
  * ONE ROUND, as the guide has to judge it.
@@ -131,11 +132,6 @@ export interface SetupRound {
    * a league whose players arrange their own times has none.
    */
   teeSheetSaved?: boolean;
-  /**
-   * The saved sheet has been shown to players (`Stage.teeSheetPublished`). Read only by the launch dialog's tee-sheet
-   * warning (`launchCheck`): a sheet saved and never published gives nobody a time either (the TD's list 3, #1339).
-   */
-  teeSheetPublished?: boolean;
 }
 
 /**
@@ -190,10 +186,10 @@ export interface SetupFacts {
    */
   unratedTees?: UnratedTees | null;
   /**
-   * Nobody chose the tees (`teesUnchosenFact`, GP-2): the field is scored off the first set by position. Optional, false
-   * when absent; `tournament-facts.ts` builds it.
+   * The rounds whose tees nobody chose (`teesOwedFact`, RD-39): Publish refuses it, and the Details step is not done
+   * while the event's own tees would answer it. Optional, nothing owed when absent; `tournament-facts.ts` builds it.
    */
-  teesUnchosen?: boolean;
+  teesOwed?: TeesOwed | null;
   /**
    * The bracket is the tournament's first round, so the whole field is drawn
    * and there is nothing for flights to decide. See the `grouping` step.
@@ -333,7 +329,7 @@ export interface SetupFlow {
   /**
    * WHAT LAUNCH SAYS, whatever stage setup is at — the refusal and the
    * warnings (`launchCheck`), built from these same facts and steps. The
-   * dashboard's button and `launchTournament` read this through
+   * dashboard's button and `publishToPlayers` read this through
    * `launchCheckFor`, so all three ask one builder (gap G3, 2026-10-31).
    */
   launch: LaunchCheck;
@@ -359,20 +355,9 @@ function roundOwesCourse(f: SetupFacts): boolean {
   return (f.missingCards ?? []).some((c) => !c.course);
 }
 
-/**
- * THE ONE RULE FOR "THE TEES WERE NEVER CHOSEN" (GP-2). True only where tees can be chosen (a fixed course that has some)
- * and nobody has: no event tees, no round tees, and a policy that does not choose per flight.
- */
-export function teesUnchosenFact(a: {
-  fixedCourse: boolean;
-  teesOnCourse: number;
-  eventTeeId: string | null;
-  roundTeeIds: readonly (string | null)[];
-  teePolicy: string;
-}): boolean {
-  if (!a.fixedCourse || a.teesOnCourse === 0) return false;
-  if (a.teePolicy === "flight") return false;
-  return a.eventTeeId == null && a.roundTeeIds.every((id) => id == null);
+/** The tees are owed HERE, on Event details (`TeesOwed.on`); a round's own are asked for on Rounds & formats. */
+function owesEventTees(f: SetupFacts): boolean {
+  return f.teesOwed?.on === "event";
 }
 
 /** The order, and the test for each step. Labels arrive from the nav. */
@@ -394,7 +379,7 @@ const STEPS: ReadonlyArray<{
         ? "It still needs a name."
         : !f.launched && roundOwesCourse(f)
           ? "Add the course it is played on."
-          : !f.launched && f.teesUnchosen
+          : !f.launched && owesEventTees(f)
             ? "Choose the tees it is played from."
             : "Say where it is played, or what day.",
     /**
@@ -411,7 +396,7 @@ const STEPS: ReadonlyArray<{
      * neither is a name and nothing else, and there is nothing downstream that
      * can be decided about it.
      */
-    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !f.teesUnchosen)),
+    done: (f) => f.named && (f.dated || f.venued) && (f.launched || (!roundOwesCourse(f) && !owesEventTees(f))),
   },
   {
     key: "stages",
@@ -643,8 +628,8 @@ export const SETUP_ORDER: readonly string[] = [
   // Only in a team cup, in place of the two below — see the step.
   "/cup",
   // Only in a tournament with a round played in sides — see the step. Listed
-  // here so every reader places it the same way when it is present; the
-  // journey card filters it out when it is not (see TournamentJourney).
+  // here so every reader places it the same way when it is present; a flow
+  // without it simply has no such step.
   "/teams",
   "/grouping",
   // The money, last — see the step. It is the only one of the five that is not
@@ -652,35 +637,6 @@ export const SETUP_ORDER: readonly string[] = [
   // "changeable per tournament later" without saying where.
   "/prizes",
 ];
-
-/**
- * The setup screens THIS tournament walks, in `SETUP_ORDER`.
- *
- * `stepHrefs` is the flow's own list of steps. A conditional step — one with
- * `applies`, which today is only Teams & pairs — is kept only when the flow has
- * it, so the journey card does not show a medal a Teams chip it can never tick.
- * Absent, and it is the always-present steps: what the card showed before a
- * conditional step existed.
- */
-export function setupScreens(stepHrefs?: readonly string[]): string[] {
-  const conditional = STEPS.filter((s) => s.applies).map((s) => s.href);
-  if (stepHrefs) return SETUP_ORDER.filter((h) => !conditional.includes(h) || stepHrefs.includes(h));
-  /**
-   * NO LIST: the steps a PLAIN tournament has, asked of each step's own
-   * `applies` rather than assumed absent. Teams & pairs is opt-in (only a team
-   * event) and Flights opt-out (every tournament but a straight knockout) —
-   * treating every conditional step as absent dropped Flights from the card
-   * the day it gained its exception.
-   */
-  const plain: SetupFacts = {
-    confirmed: 0, rounds: [], groups: 0, named: false, dated: false, venued: false,
-    moneyAnswered: false, launched: false,
-  };
-  return SETUP_ORDER.filter((h) => {
-    const s = STEPS.find((x) => x.href === h);
-    return !s?.applies || s.applies(plain);
-  });
-}
 
 /** Sort anything carrying an `href` into `SETUP_ORDER`, unknown hrefs last. */
 export function bySetupOrder<T extends { href: string }>(items: readonly T[]): T[] {
@@ -722,7 +678,7 @@ export function setupFlow(facts: SetupFacts, labelFor: (href: string) => string)
   const readyToLaunch = complete && !facts.launched;
   // The launch gate's verdict from these facts and these steps — see launch-check.ts.
   const launch = launchCheck(
-    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null },
+    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null, teesOwed: facts.teesOwed ?? null },
     steps,
     labelFor,
   );

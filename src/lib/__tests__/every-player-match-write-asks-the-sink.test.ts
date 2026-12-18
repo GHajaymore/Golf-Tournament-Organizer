@@ -22,7 +22,7 @@ const ASKS_THE_SINK = /\b(?:mayWriteMatch|assertOwnMatch|roundClosedRefusal)\s*\
 // Any client name: `prisma`, a transaction's `tx`, `db`, a callback's `t` ... a writer inside `$transaction` is a writer.
 // A side card is written through `writeMatchSideCard` (services/match-side-card.ts), the one writer of it: calling it is writing.
 const WRITES =
-  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\bwriteMatchSideCard\s*\(/;
+  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\bwriteMatchSideCard\s*\(|\bwriteTeamCard\s*\(/;
 // A CALL to a staff gate, never a role comparison: `applyMatchResult` compares roles to let staff skip ONE check and is a
 // player's door, so a comparison would excuse the very action this sweep is for (found by the mutation below).
 const STAFF_ONLY = /\b(?:requireAdmin|requireStaff|requireAdminEvent|requireStaffEvent)\s*\(/;
@@ -54,6 +54,15 @@ export function writersThatSkipTheSink(source: string, exempt: Record<string, st
 }
 
 describe("every action that writes a match or its cards", () => {
+  it("a match's venue: both doors ask `matchVenueRefusal`, which asks the sink for a player, before the write (F5)", () => {
+    const src = readSource("src/app/actions/courses.ts").replace(/\r\n/g, "\n");
+    expect(src.split("async function matchVenueRefusal(")[1].split("\n}\n")[0]).toMatch(/role === "player"[\s\S]*assertOwnMatch\(/);
+    for (const door of ["setMatchCourse", "nameMatchVenue"]) {
+      expect(actionsOf(src).get(door), door).toMatch(/await matchVenueRefusal\(session, match\)[\s\S]*return putMatchAt\(/);
+      expect(actionsOf(src).get(door), door).not.toMatch(WRITES);
+    }
+  });
+
   for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts"]) {
     it(`${file}: asks the sink, is staff-only, or is named as no result write`, () => {
       expect(writersThatSkipTheSink(readSource(file))).toEqual([]);

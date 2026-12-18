@@ -57,6 +57,12 @@ What it does now (`services/golfcourseapi-live.ts`, called from `services/course
 - **Pick**: `fetchDirectoryCourse("gca:..", live)` fetches that ONE course, judges it with `cardRefusal` (`gcaCard`) and
   upserts it into `CourseCatalog`, so the next club asks us. A refused card is stored as its reason, never as a
   card, and never blanks a card already held. Re-check against source (`fetchLiveDirectoryCourse`) reads without storing.
+- **Whose card** (row 12, the Golf Pro, 9 Dec 2026): the provider lists tee sets by gender, and the women's card
+  can have its own pars and index. `gcaCourseCard` makes the course's ONE card the men's complete card, otherwise
+  any complete card; one gender only or identical cards keep the first complete card as before. The set it came
+  from is marked `cardFrom: true` on the stored catalogue tees (`CourseCatalog.tees`; not the `cardFrom()` function
+  of `domain/course-directory.ts`). That card is a fallback for the STROKE INDEX only, never a set's par: every set
+  keeps its own `par_total`. The mark is not carried to a club's course: import copies each tee's named fields only.
 - **Down or slow**: a 6 second timeout; any failure returns the plain-words notice (`GCA_UNAVAILABLE_NOTICE`) and
   never throws, and the paste box and manual entry stay beside it. No `GOLFCOURSE_API_KEY` means silence, not a notice.
 - Courses already stored (`gca:` rows) stay. The key is configuration: never log it, never put one in a test.
@@ -100,6 +106,20 @@ were scored on; yardage is never invented
 (blank stores 0, none at all stores `[]`). Rows saved before this may carry the fingerprint (18 x 4, index 1..18,
 18 x 400): `scripts/report-placeholder-club-courses.ts` counts them read-only; what to do with them is the
 owner's call. Test: `club-course-card.test.ts`, `club-course-name-only-has-no-card.audit.test.ts`.
+
+### A missing stroke index is never hole order (N-S2b, 11 Dec 2026)
+
+`saveClubCourse` stopped inventing one on 5 Dec; three doors still did. `clubCourses` and `eventCourses` handed the
+screens 4s, 400s and 1 to 18 for a missing card, and score entry's course prompt put them in its boxes and saved them.
+`assignCardRows` read a pasted table's unlabelled hole numbers as the index. `applySourceCard` wrote the directory's
+eighteen zeros over a club's own index. Now the services hand over `[]`, `cardBoxes` (`domain/club-course-card.ts`)
+turns a missing column into empty boxes, an unlabelled 1 to 18 row is always the holes (a LABELLED one is the club's
+word), `saveCustomCourse` goes through `clubCardToStore`, and a directory card with no index keeps the club's.
+
+**Cards already stored in hole order are SAID, not changed**: `inHoleOrder` (`domain/card-trust.ts`) warns where the
+course is picked and scored until somebody verifies the card. Rounds have been scored on them, so nothing is rewritten
+and they are not treated as missing. 26 of 1,551 exported directory cards (1.7%) read this way, which is why it warns
+and never refuses.
 
 ## No stroke index, no strokes (B2, 5 Dec 2026)
 

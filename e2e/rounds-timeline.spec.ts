@@ -71,17 +71,18 @@ test("the timeline guides: the next thing first with its consequence, opened in 
 
     // ── the step, as the context bar says it (state machine PR 5c, J16) ──
     await expect(page.locator(".rt-hero-step .tag"), "the timeline's chip").toHaveText("Setting up");
-    await expect(page.locator(".event-context-bar .tag").first()).toHaveText("Setting up");
+    // The context bar draws no chip beside the track (one screen says it once, on for good 10 Dec 2026); the timeline's is the one.
+    await expect(page.locator(".event-context-bar .tag")).toHaveCount(0);
 
     // ── guided: the machine's next thing first — Launch, refused in place with its reason and way
     //    out, exactly as the dashboard draws it — then each round's own needs, in setup order ──
     const needs = page.getByRole("region", { name: /Needs you/ });
     await expect(needs).toBeVisible();
     const lead = needs.locator(".rt-need-next");
-    const launch = lead.getByRole("button", { name: "Launch tournament" });
+    const launch = lead.getByRole("button", { name: "Publish to players" });
     await expect(launch, "the lead is not the machine's next action").toHaveAttribute("aria-disabled", "true");
     await expect(lead, "the refusal is not said in the lead").toContainText("This tournament has no dates");
-    await expect(lead.getByRole("link", { name: "Open Tournament details" })).toHaveAttribute("href", "/event");
+    await expect(lead.getByRole("link", { name: "Open Event details" })).toHaveAttribute("href", "/event");
     const words = (await innerTextsOf(needs.locator(".rt-need-rest .rt-need-words"))).filter((w) => w.startsWith("Round"));
     expect(words, "Needs you is not in the order a round is set up").toEqual([
       "Round 2 has no tee times — players cannot see when they start.",
@@ -89,7 +90,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
       "Round 3 has no tee times — players cannot see when they start.",
     ]);
     // The refusal is the lead, so its step is not a line again below it.
-    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Tournament details/ })).toHaveCount(0);
+    await expect(needs.locator(".rt-need-rest .rt-need-words").filter({ hasText: /^Event details/ })).toHaveCount(0);
     // ── said once: the old "1 round has no date" notice does not repeat the Needs you line ──
     await expect(
       page.getByRole("button", { name: /rounds? (has|have) no date/ }),
@@ -99,7 +100,7 @@ test("the timeline guides: the next thing first with its consequence, opened in 
     await expect(filled, "more than one filled button on the screen").toHaveCount(1);
     await expect(filled).toHaveAttribute("aria-disabled", "true");
     // Round 2's tee times are a quiet link straight to its tee sheet.
-    await expect(needs.getByRole("link", { name: "Tee sheet for Round 2" })).toHaveAttribute("href", `/foursomes?round=${r2.id}`);
+    await expect(needs.getByRole("link", { name: "Tee times & draw for Round 2" })).toHaveAttribute("href", `/foursomes?round=${r2.id}`);
     // ── each round's chip names its first need — the same need its line says (D7) ──
     await expect(page.locator(`[id="round-${r2.id}"] .tag`).first()).toHaveText("No tee times");
     await expect(page.locator(`[id="round-${r3.id}"] .tag`).first()).toHaveText("No date");
@@ -184,9 +185,9 @@ test("the timeline guides: the next thing first with its consequence, opened in 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-// R4: the same job through the redesigned screen, deleted at R17 with the old screen.
+// RD-08: the same jobs on the redesigned card.
 test.describe("@redesign", () => {
-  test("a round with no day reads one setting short, and dating it closes the gap", async ({ page, context, baseURL }, testInfo) => {
+  test("a round with no day is asked for its day, and dating it answers the question", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
     const mark = `${markFor(testInfo.project.name)}-ring`;
@@ -199,25 +200,23 @@ test.describe("@redesign", () => {
       });
       await signIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
-      const set = async (round: string) => {
-        const words = await screen.column(round).locator("[data-round-ring]").innerText();
-        return Number(words.match(/^(\d+) of \d+ set$/)?.[1] ?? Number.NaN);
-      };
       await screen.open();
-      expect(await set("Round 3"), "the undated round is not short of its day").toBeLessThan(await set("Round 1"));
-      await screen.dayInput("Round 3").fill(addDays(today, 21));
+      await expect(screen.round("Round 1")).toHaveAttribute("data-row-state", "answered");
+      await expect(screen.round("Round 3"), "the undated round is not asked for its day").toHaveAttribute("data-row-state", "asks");
+      await expect(screen.round("Round 3")).toContainText("Which day is Round 3 played?");
+      await (await screen.change(screen.round("Round 3"))).getByLabel("Day", { exact: true }).fill(addDays(today, 21));
+      await screen.saveAndWait("Save Round 3", "Round 3 saved.");
       await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[2].id } })).playedOn, { message: "the day was not stored" }).toBe(addDays(today, 21));
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.dayInput("Round 3"), "the day typed did not survive a reload").toHaveValue(addDays(today, 21));
-      expect(await set("Round 3"), "dating the round did not close the gap").toBe(await set("Round 1"));
+      await screen.reload();
+      await expect(screen.round("Round 3"), "dating the round did not answer the question").toHaveAttribute("data-row-state", "answered");
+      await expect((await screen.change(screen.round("Round 3"))).getByLabel("Day", { exact: true }), "the day typed did not survive a reload").toHaveValue(addDays(today, 21));
     } finally {
       await dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
 
-  test("Use the default on an undated round's Day stores the day the app proposed", async ({ page, context, baseURL }, testInfo) => {
+  test("the proposed day on an undated round's line is stored when it is pressed and saved", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
     const mark = `${markFor(testInfo.project.name)}-dflt`;
@@ -232,12 +231,13 @@ test.describe("@redesign", () => {
       const screen = new RoundsScreen(page);
       await screen.open();
       expect((await prisma.stage.findUniqueOrThrow({ where: { id: stages[2].id } })).playedOn, "the proposal was stored before anybody pressed it").toBe("");
-      await screen.column("Round 3").getByRole("button", { name: `Use the default (${last})` }).click();
-      await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[2].id } })).playedOn, { message: "Use the default stored no day" }).toBe(last);
-      await expect(screen.dayInput("Round 3")).toHaveValue(last);
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.dayInput("Round 3"), "the proposed day did not survive a reload").toHaveValue(last);
+      const line = await screen.change(screen.round("Round 3"));
+      await line.getByRole("button", { name: /^Use .*, the event's first day, one round a day$/ }).click();
+      await expect(line.getByLabel("Day", { exact: true })).toHaveValue(last);
+      await screen.saveAndWait("Save Round 3", "Round 3 saved.");
+      await expect.poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[2].id } })).playedOn, { message: "the proposed day was not stored" }).toBe(last);
+      await screen.reload();
+      await expect((await screen.change(screen.round("Round 3"))).getByLabel("Day", { exact: true }), "the proposed day did not survive a reload").toHaveValue(last);
     } finally {
       await dropClub(mark);
     }
@@ -264,33 +264,26 @@ test.describe("@redesign", () => {
       const screen = new RoundsScreen(page);
       await screen.open();
 
-      // The event's answer is said on the tile first, so the added round can be seen to start with it.
-      const tile = screen.scoringTile();
+      // The event's answer is given first, so the added round can be seen to start with it.
+      const tile = await screen.scoringTile();
       await tile.getByRole("button", { name: "Change who keeps the card" }).click();
       await pressRadio(tile.getByRole("radio", { name: "Organizer only (paper cards)" }));
       await tile.getByRole("button", { name: "Save" }).click();
       await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).scoreKeeping, { timeout: 15_000, message: "the event's answer was not saved" }).toBe("organizer");
 
       // Add a stroke play round, one round, the day left empty.
-      await page.getByRole("button", { name: /^Add a round/ }).click();
-      await page.getByRole("button", { name: /Stroke play round/ }).first().click();
-      const add = page.getByRole("button", { name: "Add stroke play round" });
-      await expect(add).toBeEnabled();
-      await add.click();
-      await expect(screen.column("Round 3"), "the new round did not arrive").toBeVisible();
+      await pressRadio((await screen.add()).getByRole("radio", { name: /^Stroke play\b/ }));
+      await screen.saveAndWait("Add Round 3", "The round is added.");
+      await expect(screen.round("Round 3"), "the new round did not arrive").toBeVisible();
       const added = () => prisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 2 } });
       await expect.poll(async () => (await added()).playedOn, { timeout: 15_000, message: "the proposed day was not stored at add" }).toBe(last);
       expect((await added()).scoreKeeping, "the new round did not start with the event's answer").toBe("organizer");
 
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await expect(screen.dayInput("Round 3"), "the stored day did not survive a reload").toHaveValue(last);
-      // The app proposed this day and the club never chose it, so the mark is true: Default (`markOf`).
-      const dayMark = screen.column("Round 3").locator('[data-setup-field="Day"] [data-mark="default"]');
-      await expect(dayMark, "the day equals the proposal and says so").toBeVisible();
-      await expect(dayMark).toHaveText("Default");
+      await screen.reload();
+      const line = await screen.change(screen.round("Round 3"));
+      await expect(line.getByLabel("Day", { exact: true }), "the stored day did not survive a reload").toHaveValue(last);
       // The day is stored, so nothing offers to store it again.
-      await expect(screen.column("Round 3").getByRole("button", { name: /Use the default/ })).toHaveCount(0);
+      await expect(line.getByRole("button", { name: /^Use / })).toHaveCount(0);
     } finally {
       await dropClub(mark);
     }

@@ -193,7 +193,7 @@ describe("where the answer comes from", () => {
     // `certifyCard`'s own comment: "the doors into this row cannot drift apart
     // again". There are two screens a player can sign on and they had the
     // sentence copied.
-    for (const f of ["src/components/PlayerCard.tsx", "src/components/PlayClient.tsx"]) {
+    for (const f of ["src/components/PlayerCard.tsx", "src/components/PlayCardStep.tsx"]) {
       const src = readSource(f);
       expect(src).toMatch(/certifyPrompt\(/);
       expect(src).not.toMatch(/The committee accepts it after that/);

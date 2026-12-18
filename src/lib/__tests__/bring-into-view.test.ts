@@ -51,7 +51,7 @@ describe("a refusal is brought into view by the one stable function", () => {
       "src/components/BracketFlights.tsx",
       "src/components/FlightBoard.tsx",
       "src/components/LoginPanel.tsx",
-      "src/components/PlayClient.tsx",
+      "src/components/PlayCardStep.tsx",
       "src/components/RoundAllowance.tsx",
       "src/components/RoundClosedControl.tsx",
       "src/components/RoundTeamScoring.tsx",

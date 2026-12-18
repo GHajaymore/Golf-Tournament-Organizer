@@ -172,13 +172,13 @@ describe("after Give: the consequence, priced by the board's own calculation", (
    */
   const medal = { format: "Stroke Play", type: "Stroke Play Round", scoringBasis: "net", handicapAllowance: 95 };
   it("18 strokes at 95% plays off 17; with a stroke for a higher par, 18", () => {
-    const flat = playingHandicapPartsInRound(medal, { override: 18 }, { whole: 0, exact: 0, parStrokes: 0 });
+    const flat = playingHandicapPartsInRound(medal, { override: 18, sideAllowance: null }, { whole: 0, exact: 0, parStrokes: 0 });
     expect(flat.allowance).toBe(95);
     expect(flat.playing).toBe(17);
     expect(figureGivenSaid({ name: "Zz Okello", strokes: 18, playing: flat.playing, allowance: flat.allowance, round: "Round 1" })).toBe(
       "Zz Okello: 18 strokes, given by you. At 95% plays off 17 in Round 1.",
     );
-    expect(playingHandicapPartsInRound(medal, { override: 18 }, { whole: 0, exact: 0, parStrokes: 1 }).playing).toBe(18);
+    expect(playingHandicapPartsInRound(medal, { override: 18, sideAllowance: null }, { whole: 0, exact: 0, parStrokes: 1 }).playing).toBe(18);
   });
 });
 

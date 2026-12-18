@@ -52,23 +52,31 @@ export function scoredCardPar(card: { pars: readonly number[] } | null, stored: 
  * "empty inherits from the course"), else the course's. A ladies' set whose card is par 72 on a par-71
  * course is a par-72 set, and Rule 6.2b gives its players the difference from the field's lowest par:
  * with her Course Handicap worked from 72 and the stroke added, her net counted against the round's
- * par-71 card is still gross - Course Rating - Index x Slope / 113. Null when neither card is usable.
+ * par-71 card is still gross - Course Rating - Index x Slope / 113. A list of nine against an
+ * eighteen-hole course is not its card. Null when neither card is usable.
  */
 export function teeCard(
   own: readonly number[] | null | undefined,
   course: readonly number[] | null | undefined,
 ): { pars: readonly number[] } | null {
-  const pars = usablePars(own) ?? usablePars(course);
+  const mine = usablePars(own);
+  const theirs = usablePars(course);
+  // A nine is not the card of an eighteen-hole course: repeated, it would price holes 10 to 18 off holes 1 to 9.
+  const pars = mine && !(theirs && theirs.length > mine.length) ? mine : theirs;
   return pars ? { pars } : null;
 }
 
 /**
- * True when a typed tee par is not the card's: the warning on the tee editor. Never a refusal: the
- * strokes are worked from the card either way, and the warning says so.
+ * THE PAR A SET OF TEES IS STORED WITH, at every door a person types one at (F3): the card's, whatever was
+ * typed. The typed figure is used only where there is no card to add up, and there a nine's par (27 to 45) is
+ * stored for the EIGHTEEN, exactly as `scoredCardPar` counts a nine-hole card, because every rating this app
+ * holds is an eighteen-hole rating. A card added later then changes nothing.
+ *
+ * The directory import is not this: it keeps the par each set was published with (the Golf Pro, 9 Dec 2026).
  */
-export function teeParDisagrees(stored: { par: number }, card: { pars: readonly number[] } | null): boolean {
-  if (!usablePars(card?.pars)) return false;
-  return scoredCardPar(card, stored) !== stored.par;
+export function teeParToStore(card: { pars: readonly number[] } | null, typed: number): number {
+  const whole = Math.round(typed);
+  return scoredCardPar(card, { par: whole >= 27 && whole <= 45 ? 2 * whole : whole });
 }
 
 /**

@@ -20,8 +20,17 @@ const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
 
 /** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
 export function transactionBodies(src: string): string[] {
+  return callsFrom(src, /\$transaction\(\s*async\s*\(\s*tx\b/g);
+}
+
+/**
+ * The writes handed to `takeBackAwardsWith` (S3 of the review of #1775): the transaction is that helper's, which locks the
+ * Event before it calls them, asserted below of the helper itself. So a write in one has its lock, and needs none of its own.
+ */
+const writesHandedOver = (src: string): string[] => callsFrom(src, /\btakeBackAwardsWith\(/g);
+
+function callsFrom(src: string, start: RegExp): string[] {
   const out: string[] = [];
-  const start = /\$transaction\(\s*async\s*\(\s*tx\b/g;
   let m: RegExpExecArray | null;
   while ((m = start.exec(src))) {
     let i = src.indexOf("(", m.index);
@@ -50,6 +59,25 @@ export function writesBeforeEventLock(body: string): boolean {
 
 /** Transactions that must stay as they are, by file and the Match/Team write they hold, each with its reason. */
 const ALLOWED: { file: string; contains: string; reason: string }[] = [];
+
+/** A service handed the transaction, whose every call is inside a body that has already locked the Event (held below). */
+const HANDED_THE_LOCK: Record<string, string[]> = {
+  "src/lib/services/league-seat.ts": ["seatLatePair"],
+  // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
+  "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
+  "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+};
+
+/** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
+export function callsWithoutTheLock(src: string, name: string): number {
+  const call = new RegExp(`(?<!function )\\b${name}\\(`, "g");
+  const all = [...src.matchAll(call)].length;
+  const held = transactionBodies(src).reduce((n, body) => {
+    const l = body.search(LOCKED);
+    return n + [...body.matchAll(call)].filter((m) => l !== -1 && l < m.index!).length;
+  }, 0);
+  return all - held;
+}
 
 function files(dir: string): string[] {
   return readdirSync(join(process.cwd(), dir), { withFileTypes: true })
@@ -96,12 +124,25 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     const found: string[] = [];
     for (const f of [...files("src/app/actions"), ...files("src/lib/services")]) {
       let src = readSource(f);
-      for (const body of transactionBodies(src)) src = src.replace(body, "");
+      for (const body of [...transactionBodies(src), ...writesHandedOver(src)]) src = src.replace(body, "");
       for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g)) {
-        if (m[1] !== "prisma") found.push(`${f}: ${m[0]}`);
+        if (m[1] !== "prisma" && !HANDED_THE_LOCK[f]) found.push(`${f}: ${m[0]}`);
       }
     }
     expect(found, "name the helper in the lock order, or call it only inside a body that locks first").toEqual([]);
+    for (const [home, name] of Object.entries(HANDED_THE_LOCK).flatMap(([file, names]) => names.map((n) => [file, n] as const))) {
+      expect(callsWithoutTheLock(readSource(home), name), `${name} is called in its own file before the Event is locked`).toBe(0);
+      const callers = [...files("src/app/actions"), ...files("src/lib/services")].filter((f) => f !== home && new RegExp(`\\b${name}\\(`).test(readSource(f)));
+      expect(callers.length, `${name} is called by nobody: take it off the list`).toBeGreaterThan(0);
+      expect(callers.filter((f) => callsWithoutTheLock(readSource(f), name) > 0), `${name} is called before the Event is locked`).toEqual([]);
+    }
+    expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await seat(tx); await lockEventFirst(tx, id); }); await seat(db);", "seat"), "CONTROL").toBe(2);
+    expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await lockEventFirst(tx, id); await seat(tx); });", "seat"), "CONTROL").toBe(0);
+    // The helper that runs them takes the lock before anything else in its transaction, and then the write.
+    const [own] = transactionBodies(readSource("src/lib/services/confirm-again.ts")).filter((b) => /await write\(tx\)/.test(b));
+    expect(own.search(LOCKED)).toBeGreaterThan(-1);
+    expect(own.search(LOCKED), "the Event is locked before the awards are read and before the write").toBeLessThan(Math.min(own.indexOf("takeBackAwards("), own.indexOf("await write(tx)")));
+    expect(writesHandedOver('await takeBackAwardsWith(e, C, async (tx) => { await tx.match.update({}); }); await tx.team.update({});'), "CONTROL: only what is inside the call").toEqual(["(e, C, async (tx) => { await tx.match.update({}); }"]);
     const planted = "async function h(db: X) { await db.match.deleteMany({}); } await prisma.match.count();";
     expect([...planted.matchAll(/\b(\w+)\.(match|team)\.(deleteMany)\b/g)].filter((m) => m[1] !== "prisma")).toHaveLength(1);
   });

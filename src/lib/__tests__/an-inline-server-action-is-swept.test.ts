@@ -58,7 +58,7 @@ const ACTION_NAMES = readdirSync(join(SRC, "app", "actions"))
   );
 
 /** What the exported-action sweep accepts as "says who may call it", plus the actions that say it for you. */
-const CHECKS = ["getSession(", "requireEventSession(", "requireMembership(", "requireSession(", "getPlaySession(", "getGuestSession(", "getPlayerViewer(", "requireActor(", "isOwner(", "requireScoreEntry"];
+const CHECKS = ["getSession(", "sessionOnScreen(", "sessionOrRefusal(", "requireEventSession(", "requireMembership(", "requireSession(", "getPlaySession(", "getGuestSession(", "getPlayerViewer(", "requireActor(", "isOwner(", "requireScoreEntry"];
 const says = (body: string) =>
   CHECKS.some((c) => body.includes(c)) || ACTION_NAMES.some((n) => new RegExp(String.raw`\b${n}\(`).test(body));
 

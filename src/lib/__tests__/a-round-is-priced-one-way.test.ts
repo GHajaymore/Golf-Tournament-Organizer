@@ -62,13 +62,13 @@ describe("a round's playing handicap", () => {
 
   it("a frozen round keeps what it froze, the strokes for the pars with it", () => {
     // 95% of 12.4 is 11.78, which is 12; it froze none for the pars, and today's 1 is not its.
-    const row = { frozen: 12, frozenExact: 12.4, frozenParStrokes: 0 };
+    const row = { frozen: 12, frozenExact: 12.4, frozenParStrokes: 0, sideAllowance: null };
     expect(playingHandicapInRound(MEDAL, row, off(10.4, 1))).toBe(12);
   });
 
   it("a committee's figure is the figure the allowance is taken of", () => {
     // 95% of 8 is 7.6, which is 8, and one for the pars.
-    expect(playingHandicapInRound(MEDAL, { override: 8 }, off(10.4, 1))).toBe(9);
+    expect(playingHandicapInRound(MEDAL, { override: 8, sideAllowance: null }, off(10.4, 1))).toBe(9);
   });
 
   it("the committee's own allowance wins over the format's", () => {

@@ -29,7 +29,7 @@ and the engineering checklist in `.claude/agents/tourneyhq-engineer.md` (every i
 - A DRAFT PR of tests only (no app code), on a `claude/tests-<name>` branch; you cannot run Playwright on this
   machine and you do not wait for CI (STANDARDS a): push, hand back with the head sha, and the main session sends
   back any red on your final head that is yours.
-- Run `npm run qa:changed`, the full vitest suite, lint, and the whole audit config if you add audit tests; report
-  counts. Commit with explicit paths; never stash; never touch an event with real people; no PII.
+- Run `npm run qa:changed` and quote it; the suite, lint and audit config are CI's on your pushed head (STANDARDS q),
+  never this desktop's. Commit with explicit paths; never stash; never touch an event with real people; no PII.
 - Hand back in the length the brief sets: PR, head sha, what each test proves, mutation proof, the checks you ran with counts and exit codes, and
   any finding against the app.

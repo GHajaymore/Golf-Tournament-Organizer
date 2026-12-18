@@ -43,8 +43,6 @@ export function TournamentFormatting({
   clubCurrency: string;
   canEdit: boolean;
 }) {
-  // A society is not a club, and this control says so. See OrgProfileProvider.
-  const org = useOrgProfile();
   const [loc, setLoc] = useState(localeOverride);
   const [cur, setCur] = useState(currencyOverride);
   const [pending, start] = useTransition();
@@ -68,6 +66,40 @@ export function TournamentFormatting({
     });
   };
 
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <FormattingFields loc={loc} cur={cur} clubLocale={clubLocale} clubCurrency={clubCurrency} disabled={pending || !canEdit} onChange={save} />
+      {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
+      {saved && !error && (
+        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          <Icon name="check" /> Saved
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * THE TWO QUESTIONS, each with its worked example, and no Save of their own. `TournamentFormatting` above keeps each choice as it is
+ * made; the Money line of Event details in the new look keeps both with the dock's one Save (`event/EventDetails.tsx`).
+ */
+export function FormattingFields({
+  loc,
+  cur,
+  clubLocale,
+  clubCurrency,
+  disabled,
+  onChange,
+}: {
+  loc: string;
+  cur: string;
+  clubLocale: string;
+  clubCurrency: string;
+  disabled: boolean;
+  onChange: (locale: string, currency: string) => void;
+}) {
+  // A society is not a club, and this control says so. See OrgProfileProvider.
+  const org = useOrgProfile();
   /**
    * What this tournament ACTUALLY reads as, resolved exactly the way the server
    * resolves it.
@@ -108,8 +140,8 @@ export function TournamentFormatting({
           className="input"
           aria-label="Dates and numbers for this tournament"
           value={loc}
-          disabled={pending || !canEdit}
-          onChange={(e) => save(e.target.value, cur)}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value, cur)}
         >
           <option value="">Follow the {org.noun} — {clubLocaleLabel}</option>
           {LOCALES.map((l) => (
@@ -152,8 +184,8 @@ export function TournamentFormatting({
           className="input"
           aria-label="Currency for this tournament"
           value={cur}
-          disabled={pending || !canEdit}
-          onChange={(e) => save(loc, e.target.value)}
+          disabled={disabled}
+          onChange={(e) => onChange(loc, e.target.value)}
         >
           <option value="">Follow the {org.noun} — {clubCurrencyLabel}</option>
           {CURRENCIES.map((c) => (
@@ -179,13 +211,6 @@ export function TournamentFormatting({
           .
         </p>
       </div>
-
-      {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: 0 }}>{error}</p>}
-      {saved && !error && (
-        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-          <Icon name="check" /> Saved
-        </p>
-      )}
     </div>
   );
 }

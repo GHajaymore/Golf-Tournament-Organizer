@@ -104,14 +104,14 @@ describe("a launched tournament's checklist folds to one line", () => {
   ];
 
   it("says how much is done, in one line, with the rows a tap away", () => {
-    const html = renderToStaticMarkup(<SetupChecklist items={items} folded />);
+    const html = renderToStaticMarkup(<SetupChecklist items={items} shut={[]} folded />);
     expect(html).toMatch(/<details/);
     expect(html).toContain("Setup checklist · 2 of 3 done");
     expect(html).toContain("No flights yet");
   });
 
   it("is unchanged where it is not folded — the control", () => {
-    const html = renderToStaticMarkup(<SetupChecklist items={items} />);
+    const html = renderToStaticMarkup(<SetupChecklist items={items} shut={[]} />);
     expect(html).not.toMatch(/<details/);
     expect(html).toContain("Setup checklist");
   });

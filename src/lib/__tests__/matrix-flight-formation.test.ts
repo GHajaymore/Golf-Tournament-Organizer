@@ -23,7 +23,7 @@
  * with the worked answer, and is not fixed here.
  */
 import { describe, it, expect } from "vitest";
-import { formGroups, flightCountFor, divisionCountFor, flightSizes } from "../domain/grouping";
+import { formGroups, flightCountFor, flightPlanFor, divisionCountFor, flightSizes, type FlightConfig } from "../domain/grouping";
 import type { Player } from "../domain/types";
 
 const pid = (k: number) => `p${String(k).padStart(2, "0")}`;
@@ -178,20 +178,70 @@ describe("(d) flight count and per-flight settings across fields of 1 to 9", () 
     expect(g[0].playerIds.slice().sort()).toEqual(["p01", "p02", "p03"]);
   });
 
-  // OWED FIX: Golf Pro ruling 4 (golf-pro-probes-2030z-8dec.md, "Three players asking for two
-  // flights"): three players asking for two flights become ONE flight of three with a reason
-  // shown, never 2+1, never a refusal; whenever the flights drawn are not the flights asked
-  // for, the screen gives the reason beside the count. The draw above already does the first
-  // half. The reason is the owed half. The fix is QUEUED, not yet built: it lives in
-  // GroupingControls.tsx, which PR #1487 holds. When that lands, drop `.fails` and assert the
-  // reason text ("You asked for 2 flights. With 3 players one would be left alone, so this is
-  // 1 flight of 3.").
-  // Today the screen shows only "1 flight - 3 players"; `flightCountFor` returns a bare number
-  // with no reason to carry.
-  it.fails("PROBE: a setting that is not honoured is said (3 players asked for 2 flights: a reason is available)", () => {
-    const answer: unknown = flightCountFor(3, { mode: "count", value: 2 }, "balanced");
-    // On paper the answer to "how many flights" for this request must come with why it is not 2.
-    expect(typeof answer === "object" && answer !== null && "reason" in answer).toBe(true);
+  // Golf Pro ruling 4 (8 Dec 2026): the flight setting is a request; whenever the flights drawn are not
+  // the flights asked for, the reason is carried beside the count. One flight of three, never 2 + 1,
+  // never a refusal (the draw above); the reason is `flightPlanFor(...).reason`. The table is the
+  // ruling's, worked by hand: a flight of one has nobody to play.
+  describe("the reason a flight count was not honoured (ruling 4)", () => {
+    const count = (value: number): FlightConfig => ({ mode: "count", value });
+    it("3 players asked for 2 flights: 1 flight of 3, and the sentence", () => {
+      expect(flightPlanFor(3, count(2), "balanced")).toEqual({
+        drawn: 1,
+        asked: 2,
+        sizes: [3],
+        reason: "You asked for 2 flights. With 3 players one would be left alone, so this is 1 flight of 3.",
+      });
+    });
+    it("2 players asked for 2 flights: 1 flight of 2, with a reason", () => {
+      const plan = flightPlanFor(2, count(2), "balanced");
+      expect([plan.drawn, plan.asked, plan.sizes]).toEqual([1, 2, [2]]);
+      expect(plan.reason).toBe("You asked for 2 flights. With 2 players 2 would be left alone, so this is 1 flight of 2.");
+    });
+    it("CONTROL: 4 players asked for 2 flights: 2 + 2, nothing to say", () => {
+      expect(flightPlanFor(4, count(2), "balanced")).toEqual({ drawn: 2, asked: 2, sizes: [2, 2], reason: null });
+    });
+    it("5 players asked for 3 flights: 3 + 2, and the reason names the 2 flights", () => {
+      const plan = flightPlanFor(5, count(3), "balanced");
+      expect([plan.drawn, plan.asked, plan.sizes]).toEqual([2, 3, [3, 2]]);
+      expect(plan.reason).toBe("You asked for 3 flights. With 5 players one would be left alone, so this is 2 flights: 3 and 2.");
+    });
+    it("6 players asked for 10 flights: 2 + 2 + 2, with a reason", () => {
+      const plan = flightPlanFor(6, count(10), "balanced");
+      expect([plan.drawn, plan.asked, plan.sizes]).toEqual([3, 10, [2, 2, 2]]);
+      expect(plan.reason).toBe("You asked for 10 flights. With 6 players a flight needs at least two, so this is 3 flights of 2.");
+    });
+    it("5 players at 2 per flight: 3 + 2, and the reason says what was asked", () => {
+      const plan = flightPlanFor(5, { mode: "perFlight", value: 2 }, "balanced");
+      expect([plan.drawn, plan.asked, plan.sizes]).toEqual([2, 3, [3, 2]]);
+      expect(plan.reason).toBe("You asked for 2 players a flight. With 5 players one would be left alone, so this is 2 flights: 3 and 2.");
+    });
+    it("1 player, whatever was asked: one flight of 1, said", () => {
+      for (const config of [count(1), count(3), { mode: "perFlight", value: 4 } as FlightConfig]) {
+        const plan = flightPlanFor(1, config, "balanced");
+        expect([plan.drawn, plan.sizes]).toEqual([1, [1]]);
+        expect(plan.reason).toMatch(/With 1 player there is one flight of 1\.$/);
+      }
+    });
+    it("auto: nothing was asked, nothing is said, the count is as today", () => {
+      for (const n of [1, 2, 3, 5, 8, 17, 40]) {
+        const plan = flightPlanFor(n, { mode: "auto" }, "balanced");
+        expect(plan.reason).toBeNull();
+        expect(plan.drawn).toBe(flightCountFor(n, { mode: "auto" }, "balanced"));
+        expect(plan.sizes.reduce((x, y) => x + y, 0)).toBe(n);
+      }
+      expect(flightPlanFor(3, { mode: "auto" }, "divisions").reason).toBeNull();
+    });
+    it("drawn always equals flightCountFor, and a reason appears exactly when drawn differs from asked", () => {
+      for (let n = 1; n <= 12; n++) {
+        for (let v = 1; v <= 14; v++) {
+          for (const config of [count(v), { mode: "perFlight", value: v } as FlightConfig]) {
+            const plan = flightPlanFor(n, config, "balanced");
+            expect(plan.drawn).toBe(flightCountFor(n, config, "balanced"));
+            if (n > 1) expect(plan.reason === null).toBe(plan.drawn === plan.asked);
+          }
+        }
+      }
+    });
   });
 });
 

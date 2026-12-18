@@ -58,7 +58,7 @@ const ALLOWED: Record<string, { reads: number; why: string }> = {
     reads: 1,
     why: "mount-only state inside useEffect; PromotedBadge draws nothing until there is a clock",
   },
-  "src/components/GuestWaitingCard.tsx": {
+  "src/components/GuestWaitingCardView.tsx": {
     reads: 1,
     why: "the time of the last check, read in the effect and in the Check now handler, never while rendering (`stamp`)",
   },

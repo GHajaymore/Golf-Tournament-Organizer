@@ -19,7 +19,7 @@ const calls: { model: string; op: string; args: unknown }[] = [];
 let lockFails: unknown = null;
 const tx = new Proxy({} as Record<string, unknown>, {
   get: (_t, model: string) =>
-    new Proxy({}, { get: (_m, op: string) => async (args: unknown) => { calls.push({ model, op, args }); return { count: 0 }; } }),
+    new Proxy({}, { get: (_m, op: string) => async (args: unknown) => { calls.push({ model, op, args }); return op === "findMany" ? [] : op === "findUnique" ? null : { count: 0 }; } }),
 });
 vi.mock("@/lib/db", () => ({
   prisma: {

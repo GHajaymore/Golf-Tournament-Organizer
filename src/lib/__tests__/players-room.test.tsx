@@ -48,15 +48,15 @@ describe("the tabs follow the sidebar's own rule for Teams and Cup", () => {
 });
 
 describe("the sidebar's stage counts and the tabs' counts are one predicate each", () => {
-  // `layout.tsx` adopts `teamAndCupCounts` at its next Core change; until then this holds its two counts to the same predicates.
+  // `layout.tsx` takes both off the rounds it has already loaded (14 Dec 2026), `teamAndCupCounts` asks the database: this holds the two to the same predicates.
   const read = (p: string) => stripComments(readFileSync(join(process.cwd(), p), "utf8"));
   const TEAM = /stage\.count\(\s*\{[^}]*format:\s*\{\s*in:\s*TEAM_FORMAT_NAMES\s*\}/;
   const CUP = /stage\.count\(\s*\{[^}]*type:\s*"Team Session"/;
 
   it("layout.tsx and team-cup-counts.ts count team rounds and cup sessions by the same two predicates", () => {
-    for (const file of ["src/app/(app)/layout.tsx", "src/lib/services/team-cup-counts.ts"]) {
-      expect(read(file), `${file}: team rounds`).toMatch(TEAM);
-    }
+    expect(read("src/lib/services/team-cup-counts.ts"), "team-cup-counts.ts: team rounds").toMatch(TEAM);
+    expect(read("src/app/(app)/layout.tsx"), "layout.tsx: team rounds").toContain("(roundState?.stages ?? []).filter((s) => TEAM_FORMAT_NAMES.includes(s.format)).length");
+    expect(read("src/app/(app)/layout.tsx"), "layout.tsx: the rounds' types").toContain("const stageTypes = (roundState?.stages ?? []).map((s) => s.type);");
     expect(read("src/lib/services/team-cup-counts.ts"), "team-cup-counts.ts: cup sessions").toMatch(CUP);
     // The sidebar's cup flag is `navFlagsOf`'s since R10b (the menu's three questions, asked once): the same type the count above reads.
     expect(read("src/app/(app)/layout.tsx"), "layout.tsx: cup sessions").toMatch(/navFlagsOf\(stageTypes\)/);
@@ -65,7 +65,7 @@ describe("the sidebar's stage counts and the tabs' counts are one predicate each
   });
 
   it("no third file counts stages by either predicate", () => {
-    const own = new Set(["app/(app)/layout.tsx", "lib/services/team-cup-counts.ts"]);
+    const own = new Set(["lib/services/team-cup-counts.ts"]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
         const p = join(dir, n);
@@ -163,7 +163,7 @@ describe("how players get in has ONE home (mounted once)", () => {
     expect(howInHome(false)).toBe("event");
   });
 
-  it("the Event page's boolean and the Entries tab's card both ask it, and only those two mount the pieces", () => {
+  it("the Event page's boolean and the Entries tab's card both ask it, and only those and the new Event details mount the pieces", () => {
     const read = (p: string) => stripComments(readFileSync(join(process.cwd(), p), "utf8"));
     expect(read("src/app/(app)/event/page.tsx")).toContain('howInHere={!shown.has("players")}');
     const entries = read("src/app/(app)/registration/page.tsx");
@@ -179,7 +179,9 @@ describe("how players get in has ONE home (mounted once)", () => {
       .filter((f) => /<EntriesHowIn\b|<EntriesWeeklySignUp\b/.test(stripComments(readFileSync(f, "utf8"))))
       .map((f) => f.slice(join(process.cwd(), "src").length + 1).replace(/\\/g, "/"))
       .sort();
-    expect(mounters).toEqual(["components/PlaySettings.tsx", "components/players/EntriesHowInCard.tsx"]);
+    expect(mounters).toEqual(["components/PlaySettings.tsx", "components/event/EventDetails.tsx", "components/players/EntriesHowInCard.tsx"]);
+    // The new Event details draws them by the page's same boolean, never on its own.
+    expect(read("src/components/event/EventDetails.tsx")).toMatch(/\{p\.howInHere && \([^)]*\) && line\("sign-in"/);
   });
 });
 

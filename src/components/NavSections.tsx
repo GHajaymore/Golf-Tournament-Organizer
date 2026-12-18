@@ -20,7 +20,7 @@ import { Icon } from "./Icon";
  *              `aria-current="step"`, as the stepper's own stop is
  *   children   the screens grouped beneath an entry, indented under it
  *
- * `preview`: drawn by `?stepper=1` while the switch is off, so every link keeps the preview on.
+ * Inside the engineer's building preview (`?stepper=1&build=1`) every link keeps it on; the address says so (`useKeepingPreview`).
  */
 const HEADING: CSSProperties = {
   fontSize: 13,
@@ -33,20 +33,18 @@ const HEADING: CSSProperties = {
 export function NavSections({
   sections,
   pathname,
-  preview = false,
   onNavigate,
   headEmpty = false,
 }: {
   sections: NavSection[];
   pathname: string | null;
-  preview?: boolean;
   /** The drawer closes itself when a link is pressed. */
   onNavigate?: () => void;
   /** The drawer draws a section's heading row even when it has no words (its first row's spacing). */
   headEmpty?: boolean;
 }) {
   const here = activeEntryKey(sections, pathname);
-  const keep = useKeepingPreview(preview);
+  const keep = useKeepingPreview();
   const link = (it: NavItem, beneath: boolean) => (
     <Link
       key={it.key}

@@ -44,7 +44,7 @@ import { isManualFormat } from "@/lib/formats";
 
 import { roundStanding } from "@/lib/domain/round-standing";
 
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { leftByApply, type RoundDoors } from "@/lib/domain/round-change";
 import { SaveState } from "./SaveState";
 
 
@@ -56,13 +56,15 @@ import type { PickedCardNote } from "@/lib/domain/picked-card";
 
 
 import { chainIssues, issuesForRound } from "@/lib/format-chain";
-import { seededFromQualifiers, nextPlayingStage, isPlayingRound } from "@/lib/stage-types";
+import { nextPlayingStage, isPlayingRound } from "@/lib/stage-types";
+import { drawControlsOf } from "@/lib/domain/draw-sections";
 
 
 import { type RoundScoringInfo } from "./RoundTeamScoring";
 
 
 import { type RoundAllowanceInfo } from "./RoundAllowance";
+import type { RoundTeesView } from "@/lib/domain/round-tees-view";
 import { NeedsStrokesBand, type BandRound } from "./NeedsStrokesBand";
 import type { RoundHandicapView } from "@/lib/services/round-handicap";
 import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
@@ -84,7 +86,7 @@ import { type BracketMode } from "@/lib/domain/bracket";
 
 
 
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 import type { CutTieOnCard } from "./CutReadyCard";
 import { SidePanel } from "./SidePanel";
@@ -165,10 +167,14 @@ export interface StageView {
     playersAnswer: boolean;
   } | null;
   matchCount: number;
+  /** An interclub league's week of pairs: drawn from the clubs' pairs, never from the round before (`drawControlsOf`). */
+  leagueWeek?: boolean;
   /** Venue for this round; null means the tournament's own course. */
   courseId: string | null;
   /** full | front | back — which nine, when the round is 9 holes. */
   nine: string;
+  /** The sets to choose from, or null where the round asks nothing of its own (`roundTeesView`). Optional: a screen that does not pass it draws none. */
+  tees?: RoundTeesView | null;
   /**
    * WHAT THE ROUNDS RULE SAYS OF THIS ROUND (J12, PR 7b; `roundDoors`): each of
    * its format, allowance, tees, day and delete, refused in a sentence or open.
@@ -215,7 +221,7 @@ export interface QualValues {
 
 function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
   const ctx = useRoundCtx(props);
-  const { stage, isFirst, standing, allStages, confirmedCount, chainWarnings, expanded, onToggle, sharedWithAll, asPanel, facts, roundStep, playingCount, locale, launched, underWay, thisRound, basis, format, customizeOpen, setCustomizeOpen, saveStatus, notGenerated, roundRaisesTies, customizeParts, intoNext, summaryLine, sameAsAllLine, roundColor, roundText, playByOnFace } = ctx;
+  const { stage, isFirst, standing, playChip, allStages, confirmedCount, chainWarnings, expanded, onToggle, sharedWithAll, asPanel, facts, roundStep, playingCount, locale, launched, underWay, thisRound, basis, format, customizeOpen, setCustomizeOpen, saveStatus, notGenerated, roundRaisesTies, customizeParts, intoNext, summaryLine, sameAsAllLine, roundColor, roundText, playByOnFace } = ctx;
   
   
 
@@ -269,7 +275,7 @@ function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
           above; this is the same line for a medal or a Stableford, which had no
           control at all until 2026-10-13 — and a field under thirty may play at
           100% (Appendix C). */}
-      {launched && !isFirst && !seededFromQualifiers(stage.type) && !ctx.drawMoved && (
+      {drawControlsOf(stage, { launched, isFirst, completed: false, league: stage.leagueWeek }).nextRound && !ctx.drawMoved && (
         <DrawRound stage={stage} label={thisRound || "this round"} />
       )}
       <RoundAllowanceBlock ctx={ctx} />
@@ -470,7 +476,7 @@ function StageCard(props: RoundCardProps & { onTheDayHere: boolean }) {
                 Round 2 "Active" (2026-10-16). */}
             {!asPanel && underWay && !notGenerated && (
               <span className="tag tag-neutral">
-                {standing === "active" ? "In play" : standing === "played" ? "Played" : "Upcoming"}
+                {playChip ?? (standing === "active" ? "In play" : standing === "played" ? "Played" : "Upcoming")}
               </span>
             )}
             {!asPanel && notGenerated && (
@@ -709,15 +715,19 @@ function EveryRound({
       // a basis refused for another reason was counted as changed.
       const hasScores = new Set<string>();
       const refused = new Set<string>();
-      const note = (id: string, r: unknown) => {
-        if (!r || typeof r !== "object" || (r as { ok?: boolean }).ok !== false) return;
-        if ((r as { needsConfirm?: boolean }).needsConfirm) hasScores.add(id);
-        else refused.add(id);
+      // What a skins pot is played over now, said once however many rounds it is true of.
+      const alsoSaid = new Set<string>();
+      const note = (id: string, r: unknown, sayIt = false) => {
+        const took = sayIt ? (r as { said?: string; nine?: string } | undefined) : undefined;
+        // "This round is now the back nine" is one round's, so it says which; the other sentence is true of them all.
+        if (took?.said) alsoSaid.add(took.nine ? `${roundLabelOf(rounds, id)}: ${took.said}` : took.said);
+        const left = leftByApply(r);
+        if (left) (left === "scored" ? hasScores : refused).add(id);
       };
       for (const s of unplayed) {
         try {
           if (f && f !== s.format) note(s.id, await setStageFormat(s.id, f));
-          if (h && h !== s.holes) note(s.id, await setStageHoles(s.id, h));
+          if (h && h !== s.holes) note(s.id, await setStageHoles(s.id, h), true);
           if (b && !isStablefordFormat(f || s.format) && b !== s.scoringBasis) note(s.id, await setStageScoringBasis(s.id, b));
         } catch {
           refused.add(s.id);
@@ -729,6 +739,7 @@ function EveryRound({
       onDone(
         [
           `${changed.length} round${changed.length === 1 ? "" : "s"} changed.`,
+          ...alsoSaid,
           scored.length ? `Left as they were, because play has begun: ${names(scored)} — change those on their own cards.` : "",
           refusedRounds.length ? `Not changed: ${names(refusedRounds)} — the change was refused; open the round to see why.` : "",
         ]
@@ -832,6 +843,8 @@ export function StagesClient({
   flightCount = 1,
   venues = [],
   homeVenue = "",
+  toughestUnknown = {},
+  totalNotices = {},
   chainsRounds = true,
   activeStageId = null,
   roundsWithResults = [],
@@ -847,6 +860,7 @@ export function StagesClient({
   linkedRound = null,
   roundFacts = null,
   courseDay = null,
+  playChips = null,
   strokesBand = [],
   onTheDayHere = true,
   standingsOver,
@@ -872,6 +886,8 @@ export function StagesClient({
    * state machine on the server (`courseDayOf`, PR 5c / J16). Timeline only; never worked out here.
    */
   courseDay?: CourseDay | null;
+  /** Each round's chip once play has begun, by id, from the state machine (`roundPlayStep`). */
+  playChips?: Record<string, string> | null;
   /** A round named in the address (`?round=<id>`): opened on arrival, if it is one of these. */
   linkedRound?: string | null;
   /**
@@ -904,6 +920,10 @@ export function StagesClient({
   venues?: Array<{ id: string; name: string; cardNote?: PickedCardNote | null }>;
   /** The tournament's own course. Only used when `venues` has more than one. */
   homeVenue?: string;
+  /** Per round, why its card cannot say which its toughest holes are; a round left out has no such trouble. */
+  toughestUnknown?: Record<string, string>;
+  /** Per round, what it means that it is not scored the way the event's total is (`roundNotices`); a round left out is. */
+  totalNotices?: Record<string, string>;
   /** Whether rounds feed each other — false for a single-round tournament. */
   chainsRounds?: boolean;
   /** The round actually being played, decided on the server so this screen
@@ -1045,6 +1065,7 @@ export function StagesClient({
             expanded={openRound === s.id}
             onToggle={() => setOpenRound((cur) => (cur === s.id ? null : s.id))}
             isFirst={i === 0}
+            playChip={playChips?.[s.id] ?? null}
             standing={roundStanding({
               isActive: activeStageId === s.id,
               index: i,
@@ -1063,7 +1084,8 @@ export function StagesClient({
             flightCount={flightCount}
             venues={venues}
             homeVenue={homeVenue}
-            chainWarnings={issuesForRound(chain, s.position).map((w) => w.message)}
+            toughestUnknown={toughestUnknown[s.id] ?? ""}
+            chainWarnings={[...(totalNotices[s.id] ? [totalNotices[s.id]] : []), ...issuesForRound(chain, s.position).map((w) => w.message)]}
             chainsRounds={chainsRounds}
           />
         );

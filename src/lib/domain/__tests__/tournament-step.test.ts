@@ -15,7 +15,7 @@ import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut, round
  * take.
  */
 
-const word = (f: TournamentFacts) => listWordOf(stepOf(tournamentStatus(f)));
+const word = (f: TournamentFacts) => listWordOf(stepOf(tournamentStatus(f)), null);
 
 describe("stepOf is the machine's step, and nothing of its own", () => {
   it("agrees with tournamentStatus in every family at every step", () => {

@@ -262,10 +262,10 @@ describe("what may move in a round: the screen and the server are held to one an
 });
 
 describe("the field of a sheet is one service's answer, asked by the page and by the move", () => {
-  it("the page and both writers that count a group's room call sheetFieldFor, and none re-derives attendance", () => {
+  it("the page and the three writers that count a group's room (place, move, publish) call sheetFieldFor, and none re-derives attendance", () => {
     const action = readSource("src", "app", "actions", "tee-sheet.ts");
     const page = readSource("src", "app", "(app)", "foursomes", "page.tsx");
-    expect(action.match(/sheetFieldFor\(session\.eventId, stageId\)/g)?.length).toBe(2);
+    expect(action.match(/sheetFieldFor\(session\.eventId, stageId\)/g)?.length).toBe(3);
     expect(page).toMatch(/sheetFieldFor\(session\.eventId, stage\.id\)/);
     expect(page).not.toMatch(/resolveAttendance\(/);
   });

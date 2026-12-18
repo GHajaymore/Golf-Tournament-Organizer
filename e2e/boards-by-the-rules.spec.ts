@@ -403,8 +403,9 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
  * AND EVERY TEAM BOARD: A SIDE'S GROSS AND NET, FROM ITS CARDS AND ITS PLAYERS.
  *
  * The figure a format plays at is the app's own statement of it (the round's
- * card prints it): 85% for a four-ball at stroke play, for best ball and for a
- * shamble; half the pair for foursomes and alternate shot; 60% of the lower
+ * card prints it): 85% for a four-ball at stroke play and for a shamble; for
+ * best ball the figure for the side's own shape (`bestBallStrokePlay`, below);
+ * half the pair for foursomes and alternate shot; 60% of the lower
  * handicap and 40% of the higher for greensomes and Chapman; 25, 20, 15 and 10
  * for a scramble of four, lowest first, 30, 20 and 10 for one of three, and 35
  * and 15 for one of two. What is
@@ -413,9 +414,9 @@ test("every stroke-play and Stableford board the seeded club has prints the gros
  * added, and the total is rounded once (6.2a, and the committee procedures for
  * formats with one team handicap).
  *
- * Whether 85% is the right figure for best ball in sides of FOUR is a separate
- * question, and the answer in Appendix C is no (best 1 of 4 is 75%). That is
- * written down in `docs/deferred-register.md` and not judged here.
+ * Best ball has been priced per side since S7 (Golf Product Lead ruling, 9 Dec
+ * 2026): until then this held it to 85% whatever the side, so the seeded
+ * festival's best 1 of 4 went red the day the app played it at the Rules' 75%.
  */
 const SHARES: Record<string, Record<number, number[]>> = {
   "Chapman / Pinehurst": { 2: [60, 40] },
@@ -425,6 +426,23 @@ const SHARES: Record<string, Record<number, number[]>> = {
 };
 const HALF_THE_PAIR = new Set(["Foursomes", "Alternate Shot"]);
 const OWN_BALL: Record<string, number> = { "Four-Ball": 85, "Best Ball": 85, Shamble: 85 };
+/**
+ * A BEST BALL SIDE AT STROKE PLAY (or Stableford, which takes the stroke-play
+ * column), from its shape AS DRAWN and the balls that count — written from
+ * Appendix C here, not asked of the app's `bestBallAllowance`:
+ *
+ *     best 1 of 2 (four-ball) 85 · best 1 of 4 75 · best 2 of 4 85 · best 3 of 4 100
+ *     all 4 of 4 100; every ball of a pair or a three counting 100 (club convention);
+ *     a three counting one or two 85 (club convention).
+ *
+ * The count is the round's, capped at the side (best 3 in a side of two is both).
+ */
+function bestBallStrokePlay(size: number, countBest: number) {
+  const counting = Math.min(size, Math.max(1, countBest));
+  if (counting === size) return 100;
+  if (size === 4) return ({ 1: 75, 2: 85, 3: 100 } as Record<number, number>)[counting];
+  return 85;
+}
 
 test("every team board the seeded club has prints the gross and net its cards and its players' handicaps give", async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "one size: the figures do not depend on the width of the screen");
@@ -474,19 +492,21 @@ test("every team board the seeded club has prints the gross and net its cards an
             ? (here2(teeOf(p.group?.teeId)) ?? roundTee)
             : (here2(teeOf(p.teeId)) ?? here2(teeOf(p.group?.teeId)) ?? roundTee);
       /**
-       * Rule 6.2b: where every player plays their own ball, one on tees of a
-       * higher par than the lowest the FIELD is playing is given the difference,
-       * after the allowance. The field is everybody confirmed in the tournament.
-       * Not over nine holes, not in a round counted in points, and not for a
-       * side that shares one ball — the app gives none there and says so in
-       * the deferred register.
+       * Rule 6.2b: a player on tees of a higher par than the lowest the FIELD is
+       * playing is given the difference, after the allowance. The field is
+       * everybody confirmed in the tournament. Not over nine holes, and not in a
+       * round counted in points. A side that shares one ball is given the average
+       * of its players' (Golf Product Lead, 13 Dec 2026), after its shares and
+       * before its one rounding — but not in a tournament completed before
+       * 12 Dec 2026, which keeps what it published.
        */
       const field = await prisma.player.findMany({ where: { eventId: ev.id, status: "confirmed" }, include: { group: true } });
       const fieldPars = field.map((x) => teeFor(x)?.par).filter((n): n is number => typeof n === "number" && n > 0);
       const lowestPar = fieldPars.length > 0 ? Math.min(...fieldPars) : null;
       const pointsRound = stage.scoringBasis.trim().toLowerCase() === "stableford";
+      const publishedBefore = event.status === "completed" && (event.completedAt === null || event.completedAt < new Date("2026-12-12T00:00:00Z"));
       const parStrokesFor = (t: Tee | null) =>
-        !shared && !pointsRound && holes === 18 && t && lowestPar !== null && t.par > lowestPar ? t.par - lowestPar : 0;
+        !pointsRound && !(shared && publishedBefore) && holes === 18 && t && lowestPar !== null && t.par > lowestPar ? t.par - lowestPar : 0;
       const teams = await prisma.team.findMany({
         where: { stageId: stage.id },
         include: { members: { orderBy: { position: "asc" }, include: { player: { include: { group: true } } } } },
@@ -533,11 +553,15 @@ test("every team board the seeded club has prints the gross and net its cards an
           const flat = stage.handicapAllowance > 0 ? stage.handicapAllowance : 50;
           let side: number;
           let first: number;
+          // The average of the players' strokes for the pars, kept whole: everything over the size of the side.
+          const size = playing.length;
+          const pars6 = forPars.reduce((a, b) => a + b, 0);
+          if (net && pars6 > 0) onHigherPar += 1;
           if (shares) {
-            side = nearest(sorted.reduce((sum, n, i) => sum + n * (shares[i] ?? 0), 0), unit * 100);
+            side = nearest(sorted.reduce((sum, n, i) => sum + n * (shares[i] ?? 0), 0) * size + pars6 * unit * 100, unit * 100 * size);
             first = nearest(sorted.reduce((sum, n, i) => sum + nearest(n, unit) * (shares[i] ?? 0), 0), 100);
           } else if (HALF_THE_PAIR.has(stage.format) || stage.handicapAllowance > 0) {
-            side = nearest(sorted.reduce((a, b) => a + b, 0) * flat, unit * 100);
+            side = nearest(sorted.reduce((a, b) => a + b, 0) * flat * size + pars6 * unit * 100, unit * 100 * size);
             first = nearest(sorted.reduce((a, b) => a + nearest(b, unit), 0) * flat, 100);
           } else {
             said.push(`${where}: NOT CHECKED — no shares are published for a side of ${playing.length}`);
@@ -549,8 +573,15 @@ test("every team board the seeded club has prints the gross and net its cards an
           netTotal = gross - strokeIndex.reduce((sum, rank) => sum + shotsOn(side, rank, holes), 0);
           if (drawn && net && drawn.hcap !== String(side)) wrong.push(`${where}: plays off ${drawn.hcap}, the Rules give ${side} (rounded first it is ${first})`);
         } else {
-          const pct = stage.handicapAllowance > 0 ? stage.handicapAllowance : OWN_BALL[stage.format];
           const count = stage.countBest > 0 ? Math.min(stage.countBest, playing.length) : 1;
+          // Best Ball is priced by the side as drawn (`t.members`, every member: a side short of a
+          // player was left out above), not by the format.
+          const pct =
+            stage.handicapAllowance > 0
+              ? stage.handicapAllowance
+              : stage.format === "Best Ball"
+                ? bestBallStrokePlay(t.members.length, count)
+                : OWN_BALL[stage.format];
           const balls = playing.map((m, i) => {
             const card = cards.find((c) => c.teamId === t.id && c.playerId === m.player.id);
             const own = net ? nearest(n18[i] * pct, unit * 100) + forPars[i] : 0;

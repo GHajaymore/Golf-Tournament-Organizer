@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, returnCard, centre, saidBeside, NAMES } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, returnCard, addDays, dayIn, centre, saidBeside, NAMES } from "./rounds-fixture";
 
 /**
  * A SECRETARY'S TOURNAMENTS: last year's copied, the old one opened again, and
@@ -13,6 +13,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, returnCard, centre, said
  *                 their format, holes and basis, the course card — and none of
  *                 the field, the cards or the money; it starts as a draft with
  *                 no dates, and the secretary is taken into it
+ *   a knockout    "Start from: Match Play — knockout" makes one net bracket, and the
+ *                 secretary lands on its Entries
  *   Manage        opens the other tournament: the console is in it, and its
  *                 field is the one shown
  *   on Par        a club on the free plan runs one tournament at a time, so the
@@ -128,6 +130,38 @@ test("last year's medal is copied without its field, cards or money, and Manage 
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+/** The knockout start (14 Dec 2026): picked under "Start from", it makes one bracket and lands on Entries, where its field is made. */
+test("a knockout is started from the list, and the secretary lands on its Entries", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("ko", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const { event } = await makeEvent(club, "Spring Medal", { stages: [{}], players: 4 });
+    await signIn(context, baseURL!, club, event.id);
+    await openTournaments(page);
+    const name = `${mark} Singles Knockout`;
+    await page.getByLabel("Create a new tournament", { exact: true }).fill(name);
+    await page.getByLabel("How is it played?", { exact: true }).selectOption({ label: "A knockout" });
+    await page.getByLabel("Start from", { exact: true }).selectOption({ label: "Match Play — knockout" });
+    const create = page.getByRole("button", { name: "Create tournament" });
+    await centre(create);
+    await create.click();
+    await page.waitForURL(/\/registration/, { timeout: 60_000 });
+    await expect(page.getByLabel("Player name", { exact: true }), "the knockout's Entries did not open").toBeVisible({ timeout: 30_000 });
+    const made = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, name }, include: { stages: true } });
+    expect({ shape: made.shape, bracketMode: made.bracketMode, rounds: made.stages.map((s) => [s.type, s.format, s.scoringBasis]) }).toEqual({
+      shape: "knockout",
+      bracketMode: "single",
+      rounds: [["Bracket Stage", "Match Play", "net"]],
+    });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("on the free plan a second tournament is refused beside Create, and nothing is made", async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
@@ -188,7 +222,15 @@ test("a practice tournament is deleted only when asked twice, with every row of 
 
     await bin.click();
     await page.getByRole("button", { name: `Delete ${name} for good`, exact: true }).click();
-    await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
+    // THE SECRETARY STAYS ON THE LIST (GPL ruling, 11 Dec 2026): one row fewer and a line saying what went, never another event's Home.
+    const said = page.locator("[data-deleted-notice]");
+    await expect(said, "the delete did not say what went").toHaveText(`\u201C${name}\u201D was deleted, with its 4 players and every score.`, { timeout: 30_000 });
+    expect(new URL(page.url()).pathname, "deleting an event moved the secretary off the Events list").toBe("/tournaments");
+    expect(new URL(page.url()).search, "the deleted event's name is in the address").toBe("");
+    // The notice clears its cookie once it has said the line (after hydration), so wait for that before the next visit.
+    await expect.poll(async () => (await context.cookies()).some((c) => c.name === "thq-deleted"), { message: "the line's cookie was never cleared" }).toBe(false);
+    // The event they were in is the one they are still in: deleting another row leaves it alone.
+    await expect(page.locator("tbody tr").filter({ hasText: keep.event.name }).getByText("Managing", { exact: true })).toBeVisible();
     await expect
       .poll(() => rowsOf(practice.event.id), { message: "the deleted tournament left rows behind" })
       .toEqual({ event: 0, players: 0, rounds: 0, cards: 0, pots: 0 });
@@ -199,6 +241,8 @@ test("a practice tournament is deleted only when asked twice, with every row of 
     await expect(page.locator("tbody tr").filter({ hasText: keep.event.name }), "the other tournament is not listed").toHaveCount(1);
     await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted tournament is still listed").toHaveCount(0);
     await expect(page.getByText("1 total", { exact: true })).toBeVisible();
+    // Said once: a fresh visit has nothing to say.
+    await expect(page.locator("[data-deleted-notice]"), "the line was said again on the next visit").toHaveCount(0);
   } finally {
     await dropClub(mark);
   }
@@ -225,7 +269,8 @@ test("the list lines up, says why a tournament cannot be deleted, and reads true
   const club = await makeClub(mark);
   const other = await makeClub(away);
   try {
-    const live = await makeEvent(club, "Club Championship", { status: "live", stages: [{}], players: 2 });
+    // Live is a day of play (N-LIVE): its round is on the club's today.
+    const live = await makeEvent(club, "Club Championship", { status: "live", stages: [{ playedOn: await clubsToday(club) }], players: 2 });
     const passed = await makeEvent(club, "Summer Matchplay", {
       stages: [{}],
       players: 3,
@@ -247,7 +292,7 @@ test("the list lines up, says why a tournament cannot be deleted, and reads true
     const row = (name: string) => page.locator("tbody tr").filter({ hasText: name });
 
     // ── the status says what is true ──
-    await expect(row("Summer Matchplay").locator(".tag")).toHaveText("Dates passed, not launched");
+    await expect(row("Summer Matchplay").locator(".tag")).toHaveText("Dates passed, not published");
     await expect(row("Club Championship").locator(".tag").first()).toHaveText("Live");
     // Undated, so nothing has passed: it reads its ordinary status. The fixture stores
     // "draft", the one Setting up step before launch (G1; the only pre-launch word since A045).
@@ -296,6 +341,59 @@ test("the list lines up, says why a tournament cannot be deleted, and reads true
     expect(await prisma.event.count({ where: { id: passed.event.id } }), "Keep deleted it").toBe(1);
   } finally {
     await dropClub(away);
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/** The club's own day, read from its row. */
+const clubsToday = async (club: { orgId: string }) =>
+  dayIn((await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } })).timeZone);
+
+/**
+ * DELETING THE EVENT YOU ARE IN STAYS ON THE LIST, AND SAYS WHERE YOU ARE NOW (GPL ruling, 11 Dec 2026): never dropped on another event's
+ * Home with its live buttons. And the Events list says what the club's Home says: a launched event whose first day has not come reads
+ * Upcoming, never Live. A round played two days ago that nobody closed reads Play over (N-NOTCLOSED).
+ */
+test("deleting the event you are in stays on the Events list, names the one you are in now, and an event ahead reads Upcoming", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("in", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    // The fixture’s own facts: the older one is the one deleted, the newer one is what the secretary lands in (the most recent survivor).
+    const going = await makeEvent(club, "Practice Day", { status: "draft", stages: [{}], players: 1 });
+    const ahead = await makeEvent(club, "Autumn Open", { status: "live", stages: [{ playedOn: "2099-06-12" }], players: 2 });
+    // Played two days ago by the club's clock, its card in, and nobody closed it: no golf is being played today (N-NOTCLOSED).
+    const notClosed = await makeEvent(club, "Winter Greensomes", { status: "live", stages: [{ playedOn: addDays(await clubsToday(club), -2) }], players: 1 });
+    await returnCard(notClosed.event.id, notClosed.stages[0].id, notClosed.players[0].id);
+    await prisma.event.update({ where: { id: going.event.id }, data: { createdAt: new Date("2026-03-02T12:00:00Z") } });
+    await prisma.event.update({ where: { id: ahead.event.id }, data: { createdAt: new Date("2026-04-06T12:00:00Z") } });
+    await prisma.event.update({ where: { id: notClosed.event.id }, data: { createdAt: new Date("2026-02-02T12:00:00Z") } });
+    await signIn(context, baseURL!, club, going.event.id);
+    await openTournaments(page);
+    await expect(page.locator("tbody tr").filter({ hasText: notClosed.event.name }).locator(".tag").first(), "a round nobody closed still reads Live on the list").toHaveText("Play over");
+    // Upcoming until the club's first day, with no dot: the same word Home's status card says.
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }).locator(".tag").first(), "an event ahead reads Live on the list").toHaveText("Upcoming");
+
+    const name = going.event.name;
+    await page.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+    await page.getByRole("button", { name: `Delete ${name} for good`, exact: true }).click();
+    const said = page.locator("[data-deleted-notice]");
+    await expect(said, "the delete did not say what went and where the secretary is now").toHaveText(
+      `\u201C${name}\u201D was deleted, with its 1 player and every score. You are now in \u201C${ahead.event.name}\u201D.`,
+      { timeout: 30_000 },
+    );
+    expect(new URL(page.url()).pathname, "deleting the event they were in dropped the secretary off the list").toBe("/tournaments");
+    await expect(page.locator("tbody tr").filter({ hasText: name }), "the deleted event is still listed").toHaveCount(0);
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }).getByText("Managing", { exact: true }), "the most recent survivor is not the one being managed").toBeVisible();
+    await expect(page.getByText("2 total", { exact: true })).toBeVisible();
+    await expect.poll(async () => (await context.cookies()).some((c) => c.name === "thq-deleted"), { message: "the line\u2019s cookie was never cleared" }).toBe(false);
+    await page.reload();
+    await expect(page.locator("tbody tr").filter({ hasText: ahead.event.name }), "the list did not draw after a reload").toHaveCount(1);
+    await expect(page.locator("[data-deleted-notice]"), "a reload said it again").toHaveCount(0);
+  } finally {
     await dropClub(mark);
   }
   expect(errors, errors.join("\n")).toEqual([]);

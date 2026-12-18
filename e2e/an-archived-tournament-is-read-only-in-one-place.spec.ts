@@ -105,7 +105,7 @@ test("an archived tournament's working screens are read-only, say why once, and 
     /** A link inside a locked screen, to press once the walk is done. */
     let link: { screen: string; href: string } | null = null;
 
-    for (const [screen, name] of [["/stages", "Rounds & formats"], ["/registration", "Registration"], ["/foursomes", "Tee sheet"]] as const) {
+    for (const [screen, name] of [["/stages", "Rounds & formats"], ["/registration", "Registration"], ["/foursomes", "Tee times & draw"]] as const) {
       await page.goto(`${screen}?bust=${Date.now()}`);
       const banner = page.locator("[data-archive-banner]");
       await expect(banner, `${name} does not say the tournament is read-only`).toBeVisible({ timeout: 30_000 });

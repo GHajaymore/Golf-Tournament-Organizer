@@ -4,7 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { makeCommitteeCorrection, CORRECTION_REASON } from "./committee-correction";
+import { expectAtLeastPx } from "./at-least-px";
 import { inViewOnceTheLockIsDrawn, RIGHT_ENDS, watchTheBannersMove, theBannersMoves, allowMotion, restoreReducedMotion } from "./refusal-in-view";
+import { live } from "./live";
 
 /**
  * EVERY LOCKED CONTROL IS REFUSED IN WORDS, NOT AN ERROR PAGE (state machine PR 5b; J10).
@@ -83,7 +85,10 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
   // The fixture's facts, read from the fixture: the live medal, with flights and its rounds.
   const ev = club.events.find((e) => e.slug === "medal")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
-  expect(event.status, "the seeded medal is not launched").toBe("live");
+  expect(event.status, "the seeded medal is not published").toBe("live");
+  // The club's clock is set. Where it is not, an organizer's first screen offers the browser's own (`ClubClockAdopter`) and is drawn
+  // again by the answer: it caught up with the lock before the press, and its Save was rightly off (Firefox, nightly 49000180385).
+  await prisma.organization.update({ where: { id: event.organizationId }, data: { timeZone: "UTC" } });
   expect(event.correctionScope, "the seeded medal already has a correction open").toBeNull();
   /**
    * THE OLD BLANKET FLAG, ON (9b): this file's copy of the medal is made a tournament unlocked
@@ -218,10 +223,10 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     };
 
     await pressedAfterTheLock({
-      label: "Tournament details · Save",
+      label: "Event details · Save",
       path: "/event",
       scope: "details",
-      heading: /^Tournament details$/,
+      heading: /^Event details$/,
       said: LIVE("change the tournament’s details"),
       stored: async () => (await prisma.event.findUniqueOrThrow({ where: { id: ev.id } })).name,
       press: async (p) => {
@@ -324,7 +329,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     const cupTeams = await prisma.group.findMany({ where: { eventId: cupEv.id, stageId: null, isCarrier: false }, orderBy: { position: "asc" } });
     expect(cupTeams.length, "the seeded cup does not have two teams").toBe(2);
     const cupTeam = cupTeams[0];
-    expect((await prisma.event.findUniqueOrThrow({ where: { id: cupEv.id } })).status, "the seeded cup is not launched").toBe("live");
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: cupEv.id } })).status, "the seeded cup is not published").toBe("live");
     await context.addCookies([{ name: "ng_active_event", value: sign(cupEv.id), url: baseURL! }]);
     await pressedAfterTheLock({
       label: `Team cup · Save name on ${cupTeam.name}`,
@@ -364,7 +369,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       await expect(said, "Money · Add a prize: the refusal was not said").toBeVisible({ timeout: 20_000 });
       await expect(said, "Money · Add a prize: the refusal was said off screen").toBeInViewport();
       expect(await inViewOnceTheLockIsDrawn(said), "Money · Add a prize: the refusal is neither in view nor ended at the Locked banner once it is drawn").toMatch(RIGHT_ENDS);
-      await expect(page.getByRole("heading", { level: 1, name: /^Prizes & payouts$/ }), "Money · the screen was replaced by an error page").toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /^Prizes & side games$/ }), "Money · the screen was replaced by an error page").toBeVisible();
       const moneyBanner = page.getByRole("region", { name: "Locked" });
       await expect(moneyBanner, "Money · the screen did not catch up with the lock").toContainText(/Prizes and games offered · Locked because the tournament is completed\./, { timeout: 20_000 });
       await expect(moneyBanner.getByRole("link", { name: "Reopen it on the dashboard" }), "Money · Reopen is not offered on the banner").toBeVisible();
@@ -375,6 +380,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
       const made = await prisma.prize.create({ data: { eventId: ev.id, position: 99, category: prizeName, amount: 0 } });
       await open("/prizes");
       const winner = (await prisma.player.findFirstOrThrow({ where: { eventId: ev.id, status: "confirmed" }, orderBy: { name: "asc" } })).id;
+      await live(page.getByLabel(`Winner of ${prizeName}`).locator("visible=true"));
       await page.getByLabel(`Winner of ${prizeName}`).locator("visible=true").selectOption(winner);
       await expect
         .poll(async () => (await prisma.prize.findUniqueOrThrow({ where: { id: made.id } })).winnerId, { message: "Money · awarding a prize was refused on a completed tournament" })
@@ -389,7 +395,7 @@ test("each locked control, pressed on a screen drawn before the lock, is refused
     await pressedAfterTheLock(entriesPress);
     const button = page.getByRole("region", { name: "Locked" }).getByRole("button", { name: "Make a committee correction" });
     const box = await button.boundingBox();
-    expect(box?.height ?? 0, "the banner's button is under 48 px high on a phone").toBeGreaterThanOrEqual(47.99); // 48 px less a Firefox float (47.99998)
+    expectAtLeastPx(box?.height ?? 0, 48, "the banner's button is under 48 px high on a phone");
     await button.click();
     const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
     await expect(dialog.getByLabel("Open which part"), "the dialog did not open on the refused part").toHaveValue("field");

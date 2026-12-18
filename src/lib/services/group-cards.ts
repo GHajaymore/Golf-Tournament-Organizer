@@ -3,13 +3,17 @@ import { prisma } from "../db";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { publishedFoursomes, partnersOf } from "../domain/group-entry";
 import { cardRevision, NO_CARD_REVISION } from "../domain/pending-card";
+import { answersOf, keptCard, type KeptHole } from "../domain/phone-card";
+import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
+import { toldCutField } from "./stroke-cut";
 
 /** A partner's card as the marker's phone needs it. */
 export interface PartnerCard {
   id: string;
   name: string;
-  strokes: (number | null)[];
+  /** Each hole's figure with what was said of it, as the phone holds it. */
+  strokes: KeptHole[];
   /** The stored card's revision, so a stale write comes back as a conflict. */
   revision: string;
   status: string;
@@ -31,7 +35,9 @@ export async function partnerCardsFor(input: {
   holes: number;
   confirmed: readonly { id: string; name: string }[];
 }): Promise<PartnerCard[]> {
-  const byId = new Map(input.confirmed.map((p) => [p.id, p.name]));
+  // Nobody who missed the cut into the round is a partner in it: they have no card here to keep (`toldCutField`, H7 F4).
+  const told = await toldCutField(input.eventId, input.stage.id);
+  const byId = new Map(input.confirmed.filter((p) => !told || told.has(p.id)).map((p) => [p.id, p.name]));
   const foursomes = publishedFoursomes(
     parseTeeSheet(input.stage.teeSheet),
     input.stage.teeSheetPublished,
@@ -42,7 +48,7 @@ export async function partnerCardsFor(input: {
 
   const rows = await prisma.scorecard.findMany({
     where: { eventId: input.eventId, stageId: input.stage.id, playerId: { in: ids } },
-    select: { playerId: true, strokes: true, status: true },
+    select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
   });
   const rowOf = new Map(rows.map((r) => [r.playerId, r]));
 
@@ -57,7 +63,7 @@ export async function partnerCardsFor(input: {
     }
     // Sized to the round the same way `meFor` sizes the player's own card, so
     // the revision hashes the same array the phone will hold.
-    const strokes = Array.from({ length: input.holes }, (_, i) => raw[i] ?? null);
+    const strokes = keptCard(raw, storedPickUpMarks(row?.pickUpMarks, input.holes), input.holes);
     return [
       {
         id,
@@ -65,7 +71,7 @@ export async function partnerCardsFor(input: {
         strokes,
         // No card yet is NO_CARD_REVISION, not "" — the empty string means
         // "write unconditionally" to the server (see the card page).
-        revision: row ? cardRevision(strokes) : NO_CARD_REVISION,
+        revision: row ? cardRevision(answersOf(strokes)) : NO_CARD_REVISION,
         status: row?.status ?? "entered",
       },
     ];

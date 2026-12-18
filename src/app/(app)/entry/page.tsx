@@ -2,6 +2,7 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
+import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -13,18 +14,19 @@ import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
 import { loadEventState, effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
-import { canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
+import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
-import { CourseSetupPrompt } from "@/components/CourseSetupPrompt";
+import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
-import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray } from "@/lib/courses";
+import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
   courseForMatch,
   courseForRound,
   cardForMatch,
   cardForStage,
+  cleanNine,
 } from "@/lib/services/course-resolution";
 import type { HoleResult } from "@/lib/domain";
 import { storedMatchLine } from "@/lib/domain/match-line";
@@ -32,47 +34,56 @@ import { needsTeams, entryModeFor, findFormat } from "@/lib/formats";
 import { generatesPairings, isHeadToHead, isKnockoutRound, isIndividualStrokeRound, isPlayingRound } from "@/lib/stage-types";
 import { isMatch } from "@/lib/tournament-shape";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
-import { teamsForStage, effectiveAllowance, effectiveCountBest } from "@/lib/services/teams";
+import { teamsByMatch, effectiveCountBest } from "@/lib/services/teams";
+import { ballsAHoleNeeds } from "@/lib/domain/side-card";
+import { boardRulesFor } from "@/lib/domain/board-rules";
 import { aggregateTeamCard, singleBallTeamCard, matchStrokesPerHole, matchStrokesCount } from "@/lib/domain/team";
-import { TeamEntryClient, type TeamEntryRow } from "@/components/TeamEntryClient";
-import { TeamScoreImport } from "@/components/TeamScoreImport";
-import { isNetBasis } from "@/lib/domain/match-entry";
+import type { TeamEntryRow } from "@/components/TeamEntryClient";
+import { isNetBasis, playsOffInMatch } from "@/lib/domain/match-entry";
 import { holeStrokesReceived } from "@/lib/domain/stroke";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import { courseModeOf, needsVenue } from "@/lib/domain/venue";
-import { resolveTeamEntry, teamEntryNote } from "@/lib/domain/team-entry";
+import { holesWithNoSideScore, noSideScoreWords, resolveTeamEntry, sideTakesPickUps, teamEntryNote } from "@/lib/domain/team-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
-import { firstHoleOf } from "@/lib/domain/hole-number";
+import { firstHoleOf, holeNumber } from "@/lib/domain/hole-number";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { TEAM_SESSION, cupSessionsFor } from "@/lib/services/cup";
+import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
-import Link from "next/link";
+import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
-import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
+import { ninesAskedOnRound } from "@/lib/services/final-result";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
-import { resolveMatch, matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
-import { ConfirmMatchResult, ReopenMatchResult } from "@/components/ConfirmMatchResult";
+import { matchIsDone } from "@/lib/domain/absent-pair";
+import { resolveMatch, matchIsOver } from "@/lib/domain/match";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bracketDraws } from "@/lib/domain/my-tie";
-import { screensShownFor } from "@/lib/services/screens-shown";
+import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
+import { cutNowOf } from "@/lib/services/cut-now";
+import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
 import { cardsReturned } from "@/lib/domain/cards-returned";
 import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
+import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { roundUnderWay } from "@/lib/domain/round-under-way";
 import { fieldDoors } from "@/lib/domain/field-change";
 import { fieldFactsFor } from "@/lib/services/field-change";
@@ -110,7 +121,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const settings = settingsOf(state.event);
   // Not back to `/dashboard` on a casual round: that sends a casual round
   // here, and the two would hand the request to each other for ever.
-  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : "/dashboard");
+  if (!canEnterScores(settings, session.viewRole)) redirect(casualRound ? "/me" : await keepingPreview("/dashboard"));
 
   // Only demand a course when the scoring actually uses one. A community
   // match-play league has no fixed venue — opponents play wherever suits them
@@ -206,11 +217,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * told "No sides drawn yet", with no way to reach their own match. Found
    * 2026-10-05 walking a cup as its players.
    */
-  const cup = await cupSessionsFor(state, session.email, isStaff);
+  // On a day with several rounds a player's own (`ownRoundToday`): the desk's waits for the field, and his card does not.
+  const ownToday =
+    !isStaff && state.dayRounds.length > 0 ? ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null) : null;
+  const cup = await cupSessionsFor(ownToday ? { ...state, roundOfTheDay: ownToday } : state, session.email, isStaff);
   // A link to a cup session not yet announced opens nothing for a player.
   const asked = pickedRound ? state.stages.find((s) => s.id === pickedRound) ?? null : null;
   const picked = asked && (isStaff || !lineupHidden(asked)) ? asked : null;
-  const activeStage = picked ?? cup.defaultStage ?? state.activeStage ?? state.stages[0] ?? null;
+  const activeStage = picked ?? cup.defaultStage ?? ownToday ?? state.activeStage ?? state.stages[0] ?? null;
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS THE ADDRESS NAMES THE ROUND, as My card's does. Every save draws this page again, and the
+   * day's round moves while the secretary types the morning's paper cards: her next side's card would have gone on Round 2.
+   * `pickedRound`, not `picked`: a session not announced is answered with another round, and must not be asked for again.
+   */
+  if (!casualRound && !pickedRound && activeStage && state.dayRounds.some((s) => s.id === activeStage.id)) {
+    const match = String((await searchParams)?.m ?? "");
+    redirect(await keepingPreview(`/entry?round=${encodeURIComponent(activeStage.id)}${match ? `&m=${encodeURIComponent(match)}` : ""}`));
+  }
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;
@@ -252,7 +275,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // Before launch a withdrawal with no history DELETES the player, so it is not offered as WD here.
     const fieldFacts = await fieldFactsFor(session.eventId);
     const withdrawDoor = !launched
-      ? "Withdrawing is offered here once the tournament is launched; before that, remove the player on Players."
+      ? "Withdrawing is offered here once the tournament is published; before that, remove the player on Players."
       : fieldFacts
         ? fieldDoors(fieldFacts).withdraw
         : null;
@@ -278,12 +301,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         tick={closingTickShown(activeStage)}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
-        // A match round counts its MATCHES, finished by holes or a forfeit (`storedMatchIsOver`, never `resolveMatch(...).complete`).
+        // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
+        // `resolveMatch(...).complete`).
         matches={
           closingKind(activeStage) === "match" && closingTickShown(activeStage)
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
-                return { finished: own.filter((m) => storedMatchIsOver(m)).length, total: own.length };
+                return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
               })()
             : null
         }
@@ -387,6 +411,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      * kept by tapping could not be closed by hand.
      */
     const autoConfirm = allowsAutoConfirm(settingsOf(state.event));
+    const startOf = new Map(roundMatches.map((m) => [m.id, m.startHole]));
     const signOff = new Map(
       rows.map((r) => {
         let holes: HoleResult[] = [];
@@ -395,12 +420,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         } catch {
           holes = [];
         }
-        const resolved = resolveMatch(holes);
+        const readFrom = startOf.get(r.id) ?? 1;
+        const resolved = resolveMatch(holes, readFrom);
         const status = effectiveScoreStatus(r, autoConfirm);
         return [
           r.id,
           {
-            waiting: matchIsOver(holes) && status === "pending",
+            waiting: matchIsOver(holes, readFrom) && status === "pending",
             disputed: status === "disputed",
             // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
             signedOff: r.scoreStatus === "confirmed",
@@ -518,11 +544,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       resolveTeamEntry(activeStage.format, activeStage.scoreInput, activeStage.scoringBasis) ===
       "side-only";
     const holeCount = holesPlayed(activeStage.holes);
-    const teams = await teamsForStage(session.eventId, activeStage.id, activeStage.format, activeStage.handicapAllowance, holeCount, activeStage.allowanceWeights);
-    const teamById = new Map(teams.map((t) => [t.id, t]));
     const stageMatches = state.matches.filter(
       (m) => m.stageId === activeStage.id && m.teamAId && m.teamBId,
     );
+    // Each match's sides off the tees THAT match was played from, as its stored
+    // result is (8 Dec 2026); the round's own ("", no match) for names and the list.
+    const sidesOf = await teamsByMatch(session.eventId, activeStage.id, activeStage.format, activeStage.handicapAllowance, holeCount, activeStage.allowanceWeights, stageMatches);
+    const teamById = sidesOf("");
+    const teams = [...teamById.values()];
 
     // Kept by tapping: the one tap view above.
     if (stageMatches.length > 0 && matchKeptBy(activeStage) === "holes") {
@@ -543,7 +572,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         return new Array(holeCount).fill(null);
       }
     };
-    /** The holes this card picked up on — match play's "X". */
+    /** The holes this card picked up on, its "X". */
     const picksOf = (teamId: string, matchId: string, playerId: string): boolean[] => {
       const row = cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId);
       try {
@@ -575,6 +604,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const teamCard = teamResolved ? cardForStage(teamResolved, activeStage) : null;
     const teamPars = teamCard?.pars ?? [];
     const teamStrokeIndex = teamCard?.strokeIndex ?? [];
+    /** The card ONE MATCH is on: the round's, unless the match names its own course or nine. Its stored result's own chain. */
+    const cardOfMatch = (matchId: string): typeof teamCard => {
+      const m = stageMatches.find((x) => x.id === matchId);
+      if (!m || (!m.courseId && cleanNine(m.nine) === "full")) return teamCard;
+      const own = courseForMatch(m.courseId ? venueById.get(m.courseId) ?? null : null, teamVenue ?? soleVenue, state.event);
+      return own ? cardForMatch(own, m, activeStage) : null;
+    };
 
     /**
      * A TEAM MATCH IS PLAYED OFF THE LOWEST HANDICAP IN IT, and this screen
@@ -594,6 +630,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      */
     const teamMatchPlay = isHeadToHead(activeStage.type);
     const sideOnlyFormat = findFormat(activeStage.format).ball === "single";
+    // A gross match gives nobody a stroke, so it draws no dots and has no low: the stored result's own question. A medal
+    // keeps each player's figure, whose net is always shown beside the gross.
+    const levelMatch = teamMatchPlay && !isNetBasis(activeStage.scoringBasis);
+    const playsOffHere = (playing: number): number => (teamMatchPlay ? playsOffInMatch(activeStage.scoringBasis, playing) : playing);
     // What each player's own ball plays off comes WITH the side, from
     // `teamsForStage`. This screen worked it out by hand — a fourth copy of the
     // allowance arithmetic, taken of the rounded course handicap.
@@ -601,15 +641,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       if (!teamMatchPlay) return 0;
       const m = stageMatches.find((x) => x.id === matchId);
       if (!m) return 0;
-      const a = teamById.get(m.teamAId);
-      const b = teamById.get(m.teamBId);
+      const a = sidesOf(matchId).get(m.teamAId);
+      const b = sidesOf(matchId).get(m.teamBId);
       if (!a || !b) return 0;
       // A shared ball is measured against the other SIDE; a four-ball against
       // every player in it. Same split `matchHolesOffTheLow` makes.
       const figures = sideOnlyFormat
         ? [a.playingHandicap, b.playingHandicap]
         : [...a.members, ...b.members].map((x) => x.playing ?? 0);
-      return Math.min(...figures.map((n) => Math.round(n)));
+      return Math.min(...figures.map((n) => Math.round(playsOffHere(n))));
     };
     const rows: TeamEntryRow[] = [];
     /**
@@ -623,10 +663,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
      */
     const matchLineOf = (matchId: string): string => {
       const m = stageMatches.find((x) => x.id === matchId);
-      return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "") : "";
+      return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "", m.startHole) : "";
     };
     const pushRow = (teamId: string, matchId: string, opponentName?: string) => {
-      const t = teamById.get(teamId);
+      // A medal row has no match (""), and reads the round's tees.
+      const t = sidesOf(matchId).get(teamId);
       if (!t) return;
       /**
        * THE SHOTS EACH CARD RECEIVES, hole by hole.
@@ -647,18 +688,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        * `playingHandicap` is already allowance-applied — `singleBallTeamCard`
        * uses it raw — so the allowance is 100 rather than applied twice.
        */
-      const teamAllowance = effectiveAllowance(activeStage.format, activeStage.handicapAllowance, activeStage.type);
+      // The side's own figure, as the board takes it (a Best Ball side by its shape, S7).
+      const teamAllowance = t.allowance;
       // Zero on a medal round, so `- low` is the identity there and nothing
       // about a four-ball medal changes.
       const low = lowInMatch(matchId);
+      // The holes the strokes fall on are this match's own card's, as its result places them.
+      const onCard = cardOfMatch(matchId);
+      const rowPars = onCard?.pars ?? [];
+      const rowStrokeIndex = onCard?.strokeIndex ?? [];
       const cardRows =
         sideOnly
           ? [{
               playerId: "",
               playerName: "",
               handicap: 0,
-              received: teamMatchPlay ? matchStrokesCount(t.playingHandicap, low) : null,
-              shots: matchStrokesPerHole(t.playingHandicap, low, teamStrokeIndex),
+              received: teamMatchPlay ? matchStrokesCount(playsOffHere(t.playingHandicap), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, ""),
               pickedUp: picksOf(teamId, matchId, ""),
             }]
@@ -669,8 +715,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               // Said, not scored on: a partner who has left the field plays off
               // nothing, and the words list who actually plays.
               playing: m.withdrawn ? null : m.playing,
-              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(m.playing ?? 0, low) : null,
-              shots: matchStrokesPerHole(m.playing ?? 0, low, teamStrokeIndex),
+              received: teamMatchPlay && !m.withdrawn ? matchStrokesCount(playsOffHere(m.playing ?? 0), low) : null,
+              shots: matchStrokesPerHole(playsOffHere(m.playing ?? 0), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, m.playerId),
               pickedUp: picksOf(teamId, matchId, m.playerId),
             }));
@@ -678,9 +724,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         sideOnly
           ? singleBallTeamCard(
               cardRows[0].strokes,
-              teamPars,
+              rowPars,
               t.playingHandicap,
-              teamStrokeIndex,
+              rowStrokeIndex,
             )
           : aggregateTeamCard(
               cardRows.map((c) => ({
@@ -691,12 +737,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                 // And the strokes for tees of a higher par, as the board gives them (Rule 6.2b).
                 parStrokes: t.members.find((m) => m.playerId === c.playerId)?.parStrokes ?? 0,
               })),
-              teamPars,
-              teamStrokeIndex,
+              rowPars,
+              rowStrokeIndex,
               teamAllowance,
               effectiveCountBest(activeStage.format, activeStage.countBest),
               // The same ball the board counts — see `aggregateTeamCard`.
               activeStage.scoringBasis.trim().toLowerCase() === "gross" ? "gross" : "net",
+              // And as many balls in as the board asks before it adds a hole (`ballsAHoleNeeds`).
+              ballsAHoleNeeds(activeStage, t.members.length, boardRulesFor(state.event)),
             );
       rows.push({
         teamId,
@@ -705,12 +753,27 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         opponentName,
         playingHandicap: t.playingHandicap,
         matchLow: teamMatchPlay && matchId ? low : null,
+        levelMatch: levelMatch && matchId !== "",
+        // Sent only where the match is not on the round's card, and named: the scorer sees which course the holes are.
+        own: onCard && onCard !== teamCard ? { name: onCard.name, pars: rowPars, strokeIndex: rowStrokeIndex, firstHole: firstHoleOf(onCard) } : undefined,
         cards: cardRows,
         grossTotal: card.grossTotal,
         netTotal: card.netTotal,
         netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
+        // Said to whoever keeps the side's card, never skipped in silence. Not in a match (the hole is conceded) and not
+        // on points (the hole is worth none).
+        noScore:
+          teamMatchPlay || sideOnly || weekBasis(activeStage.scoringBasis, activeStage.format) === "stableford"
+            ? ""
+            : noSideScoreWords(
+                holesWithNoSideScore(
+                  cardRows.filter((c) => !t.members.find((m) => m.playerId === c.playerId)?.withdrawn),
+                  holeCount,
+                  effectiveCountBest(activeStage.format, activeStage.countBest),
+                ).map((h) => holeNumber(h, firstHoleOf(onCard))),
+              ),
       });
     };
 
@@ -734,12 +797,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // page source whether it is rendered or not.
     let visible = rows;
     if (!isStaff) {
-      const me = await prisma.player.findFirst({
-        where: { eventId: session.eventId, email: session.email },
-        select: { id: true },
-      });
+      const myIds = await myPlayerIds(session.eventId, session.email);
       const mine = new Set(
-        teams.filter((t) => t.members.some((m) => m.playerId === me?.id)).map((t) => t.id),
+        teams.filter((t) => t.members.some((m) => myIds.has(m.playerId))).map((t) => t.id),
       );
       /**
        * AND ONLY THE CARD THEY MAY SAVE. In a format where each partner keeps
@@ -750,28 +810,33 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        */
       visible = rows
         .filter((r) => mine.has(r.teamId))
-        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => c.playerId === me?.id) }));
+        .map((r) => (sideOnly ? r : { ...r, cards: r.cards.filter((c) => myIds.has(c.playerId)) }));
     }
 
     const teamEntry = (
         <TeamEntryClient
+          // This round's cards and no other's: the round is changed by a link, which keeps a screen's state.
+          key={activeStage.id}
+          stageId={activeStage.id}
           casual={casualRound}
           // A cup session by the name the club gave it — "Saturday foursomes" —
-          // with the format beside it; any other team round by its format.
-          round={
-            activeStage.type === TEAM_SESSION && activeStage.description.trim()
-              ? `${activeStage.description.trim()} · ${activeStage.format}`
-              : `${activeStage.format}`
-          }
+          // with the format beside it; any other team round by its format. And
+          // its number first on a day with several rounds, which may share both.
+          round={[
+            state.dayRounds.length > 0 ? roundLabel(state.stages, activeStage.id) : "",
+            activeStage.type === TEAM_SESSION ? activeStage.description.trim() : "",
+            activeStage.format,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           teams={visible}
           pars={teamPars}
           strokeIndex={teamStrokeIndex}
           note={teamEntryNote(activeStage.format, activeStage.scoreInput, activeStage.scoringBasis)}
           holes={holeCount}
           firstHole={firstHoleOf(teamCard)}
-          // Against an opponent, a side can pick up — and has conceded the
-          // hole when nobody on it is left in. Never on a team medal.
-          pickUp={teamMatchPlay && stageMatches.length > 0}
+          // Against an opponent, and on a stroke round where each partner plays their own ball. Never on one ball's medal card.
+          pickUp={sideTakesPickUps(teamMatchPlay, sideOnly) && (!teamMatchPlay || stageMatches.length > 0)}
           meId={casualRound ? (await hostPlayerId()) : undefined}
         />
     );
@@ -801,6 +866,23 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             holes={holeCount}
             field={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
             team={{ shared: sideOnly, sides: teams.map((t) => ({ id: t.id, name: t.name })) }}
+          />
+        )}
+        {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results (N4): a team round had no Clear scores, and
+            the whole round's side cards, team matches, freeze and starts go in its one press. Not once completed. */}
+        {session.viewRole === "admin" && !completedWords && teams.length > 0 && (
+          <TeamClearScores
+            stageId={activeStage.id}
+            roundLabel={roundLabel(state.stages, activeStage.id)}
+            players={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
+            locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+            sideCards={cards.length}
+            playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
+            playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
+            committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
+            payments={await paymentsRecorded(session.eventId)}
+            sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
+            matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
         )}
         {teamEntry}
@@ -994,7 +1076,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           return {
             ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
-            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field"),
+            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws),
           };
         })()
       : undefined;
@@ -1043,13 +1125,15 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
       const cards = await prisma.scorecard.findMany({ where: { eventId: session.eventId, stageId: stage.id } });
-      const cardsByPlayer: Record<string, (number | null)[]> = {};
+      const cardsByPlayer: Record<string, KeptHole[]> = {};
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.
       const cardStatus: Record<string, string> = {};
       for (const c of cards) {
         try {
-          cardsByPlayer[c.playerId] = JSON.parse(c.strokes) as (number | null)[];
+          // With what was said of each hole, so the committee sees a pick-up as one and can put it right (N-PK3).
+          const strokes = JSON.parse(c.strokes) as (number | null)[];
+          cardsByPlayer[c.playerId] = keptCard(strokes, storedPickUpMarks(c.pickUpMarks, strokes.length), strokes.length);
         } catch {
           cardsByPlayer[c.playerId] = [];
         }
@@ -1076,6 +1160,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
        * session before `mine` filters it, so a player sees their match's real
        * number, not "Match 1".
        */
+      // Whether the Final result form asks the Nassau's nines, asked of the round once (QS2).
+      const asksNinesOf = await ninesAskedOnRound(session.eventId, stage.id);
       const cupSession = stage.type === "Team Session";
       const sessionOrder = new Map(
         state.matches
@@ -1161,6 +1247,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
             holes,
+            startHole: m.wentOff,
+            // A Final result rather than a card, and its nines (QS2).
+            resultOnly: readResultOnly(m),
+            asksNines: asksNinesOf(m.holes),
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),
             bStrokes: matchStrokesByKey[`${m.id}:B`] ?? new Array(holeCount).fill(null),
@@ -1254,6 +1344,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             hasCard: parseHoleArray(v.pars) !== null && parseHoleArray(v.strokeIndex) !== null,
           };
         })(),
+        // S5b: course, a usable card and CHOSEN tees all decided, so Score entry may put the block under the card on a phone.
+        venueSettled: (() => {
+          const v = stageCourse ?? soleVenue;
+          if (!v || parseHoleArray(v.pars) === null || !hasUsableIndex(v.strokeIndex)) return false;
+          const sets = clubLibrary.find((c) => c.id === v.id)?.tees ?? [];
+          return sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId);
+        })(),
         // The card this round is scored against. Empty when no real course
         // resolves, which renders hole numbers only rather than printing some
         // other course's par over a round played elsewhere.
@@ -1269,6 +1366,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           holes: holeCount,
           stageId: stage.id,
           cardsByPlayer,
+          over: skinsRoundClosed(stage, state.event),
           cardStatus,
           // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,
           // frozen at the first card, so the picker never prints a live index beside a net worked from another (WA-5).
@@ -1289,9 +1387,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
            * the card is what they are doing; a player does not.
            */
           teeGroups: (() => {
-            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? []).map(
-              (g) => ({ name: g.name, time: g.time, playerIds: g.playerIds }),
-            );
+            // Less anybody who missed the cut into the round: they have no card in it (`cutFieldOf`).
+            const made = state.cutField(stage.id, "recorded");
+            const sheet = ((isStaff || stage.teeSheetPublished ? parseTeeSheet(stage.teeSheet)?.groups : []) ?? [])
+              .map((g) => ({ name: g.name, time: g.time, playerIds: g.playerIds.filter((id) => !made || made.has(id)) }))
+              .filter((g) => !made || g.playerIds.length > 0);
             // A casual round has no tee sheet, and without one entry scored a
             // single player at a time. Its players are the card — see
             // `casualCardGroups`. Staff only, as the sheet's draft is.
@@ -1443,15 +1543,19 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // or allow one off a format the rows were never scored by. The whole
       // point of the gate is that a confident wrong rank is worse than silence,
       // and asking about the wrong round is how it becomes one.
-      const rows = usesStandardBoard(state.boardStage?.format) ? standingRows(state) : [];
+      // And never a place in an event whose standings the organizer keeps: said so instead (`standingsHeld`).
+      const standingsHeld = !canSeeLeaderboard(settings, session.viewRole);
+      const placedOn = afterItsFinal(state);
+      const rows = !standingsHeld && usesStandardBoard(placedOn.boardStage?.format) ? standingRows(placedOn) : [];
       const idx = rows.findIndex((r) => r.id === myId);
       voice = {
         playerName: me.name,
+        standingsHeld,
         handicapByRound,
         opponentByRound,
         // "Of" the field: a WD or DQ row on the sheet is not somebody to beat.
         position:
-          idx >= 0 ? { rank: rows[idx].rank, of: rows.filter((r) => !r.withdrew && !r.disqualified).length } : undefined,
+          idx >= 0 && rows[idx].rank > 0 ? { rank: rows[idx].rank, of: rows.filter((r) => !r.withdrew && !r.disqualified).length } : undefined,
       };
     }
   }
@@ -1460,6 +1564,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      paymentsRecorded={await paymentsRecorded(session.eventId)}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}
@@ -1475,6 +1580,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         name: c.name,
         city: c.city,
         hasCard: c.hasCard,
+        // Its pars, so a set typed there is judged against the card it is played on.
+        pars: c.pars,
         // The sets it is played from. Carried so the open-course prompt can
         // offer a tee BOX rather than only a free-text set — a course the
         // club already has usually already has its ratings too.
@@ -1517,8 +1624,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       venueIsHome={!!brand?.homeCourseId && brand.homeCourseId === (soleVenue?.id ?? "")}
     />
   );
+  // A score corrected after the cut, said on the screen it was corrected on (`cutNowOf`): for the round the cut was
+  // taken out of and the round it made.
+  const cutNow = isStaff && !casualRound && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id)) ? await cutNowOf(session.eventId) : null;
   const entryWithClosing = (
     <>
+      {cutNow && (cutNow.feederId === activeStage?.id || cutNow.nextId === activeStage?.id) && <CutOutOfStepCard cut={cutNow} />}
       {entry}
       {await closingFor(absentByStage[activeStage?.id ?? ""] ?? [])}
       {await cardsReturnedFor(absentByStage[activeStage?.id ?? ""] ?? [])}

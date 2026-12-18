@@ -26,10 +26,10 @@ import type { HoleResult } from "../types";
 
 /** A decided match card: `w` wins 3&2 (four holes up after 16), or a halve over 18. */
 const decided = (w: CupSide | "H"): CupMatchInput => {
-  if (w === "H") return { holes: ["A", "B", ...Array<HoleResult>(16).fill("H")], conceded: null };
-  return { holes: [...Array<HoleResult>(3).fill(w), ...Array<HoleResult>(13).fill("H"), null, null], conceded: null };
+  if (w === "H") return { holes: ["A", "B", ...Array<HoleResult>(16).fill("H")], startHole: 1, conceded: null };
+  return { holes: [...Array<HoleResult>(3).fill(w), ...Array<HoleResult>(13).fill("H"), null, null], startHole: 1, conceded: null };
 };
-const unplayed: CupMatchInput = { holes: Array<HoleResult>(18).fill(null), conceded: null };
+const unplayed: CupMatchInput = { holes: Array<HoleResult>(18).fill(null), startHole: 1, conceded: null };
 
 /** Counted by hand: a point a win, a half a halve. */
 function byHand(results: Array<CupSide | "H">): [number, number] {

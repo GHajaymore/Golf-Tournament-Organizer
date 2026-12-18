@@ -4,14 +4,16 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readSource } from "./source";
 
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");
 const { LifecycleStepper } = await import("@/components/LifecycleStepper");
+const { RailNow } = await import("@/components/shell/RailNow");
 const { trackFrom } = await import("@/lib/domain/lifecycle-track");
 const { eventNext } = await import("@/lib/domain/event-next");
 const { nowPressDrawn } = await import("@/lib/domain/now-press");
@@ -31,7 +33,7 @@ import type { TournamentFacts } from "@/lib/domain/tournament-status";
  * `NowPress` replaced `ShellLaunch`: the event's one job, drawn inside the stepper (the strip's trailing action in a room, the Now
  * panel's button on the event home) and by nothing else. While Home is shown the status card draws no Launch and the Now press
  * does, on every screen; while it is not, the card draws it on the dashboard and the strip everywhere else. Across both and every
- * set-up screen, a page holds exactly one control that says "Launch tournament", ready or refused. The count is the instrument, and
+ * set-up screen, a page holds exactly one control that says "Publish to players", ready or refused. The count is the instrument, and
  * CONTROL below plants a second to prove it counts.
  *
  * Every name is invented.
@@ -39,7 +41,7 @@ import type { TournamentFacts } from "@/lib/domain/tournament-status";
 
 const TODAY = "2026-11-20";
 const day = (iso: string) => shortDate(iso, "en-GB");
-const summary = { name: "zz-r10b Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
+const summary = { eventId: "e1", name: "zz-r10b Medal", dates: "Nov 28", course: "zz Links", format: "Stroke Play", overall: "Stroke play", players: 24, flights: 0, rounds: 2 };
 
 const medal = (o: Partial<TournamentFacts> = {}) =>
   facts({ startOn: "2026-11-28", endOn: "2026-11-29", confirmed: 24, groups: 0, rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1 })], ...o });
@@ -56,7 +58,8 @@ function setup(f: TournamentFacts, refuse: boolean) {
     label: status.nextAction!.label,
     summary,
     launchOpen: check,
-    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", teeSheetPublished: false, teeSheetAsked: true }),
+    lists: launchListsOf(check, lockFactsOf(f), { leaderboardVisibility: "participants", tells: [] }),
+    drawn: null,
     enabled: status.nextAction!.enabled,
     refusal: status.nextAction!.disabledBecause,
     wayOut: status.nextAction!.wayOut,
@@ -67,7 +70,7 @@ function setup(f: TournamentFacts, refuse: boolean) {
 function pageOf(f: TournamentFacts, refuse: boolean, here: string, home: boolean, extraPress = false): string {
   const { status, next, track, publish } = setup(f, refuse);
   const shown: ReadonlySet<ScreenKey> = new Set<ScreenKey>(home ? ["home"] : []);
-  const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+  const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
   const t: TournamentJobFacts = { eventId: "e1", name: summary.name, awaitingApproval: 0, entriesClose: "", nextSheet: null, board: null, status, startOn: f.startOn, endOn: f.endOn };
   const stepper = <LifecycleStepper track={track} here={here} press={press} />;
   return renderToStaticMarkup(
@@ -82,9 +85,9 @@ function pageOf(f: TournamentFacts, refuse: boolean, here: string, home: boolean
   );
 }
 
-/** Every button or link whose own words say "Launch tournament": the controls a person could press to launch. */
+/** Every button or link whose own words say "Publish to players": the controls a person could press to publish. */
 function launchControls(html: string): number {
-  return (html.match(/<(button|a)\b[^>]*>(?:(?!<\/\1>)[\s\S])*?Launch tournament(?:(?!<\/\1>)[\s\S])*?<\/\1>/g) ?? []).length;
+  return (html.match(/<(button|a)\b[^>]*>(?:(?!<\/\1>)[\s\S])*?Publish to players(?:(?!<\/\1>)[\s\S])*?<\/\1>/g) ?? []).length;
 }
 const nowPresses = (html: string) => (html.match(/data-now-press=/g) ?? []).length;
 
@@ -118,7 +121,7 @@ describe("exactly one Launch control per page, and one Now press", () => {
 
   it("the machine's refusal is drawn under the Now button on the home, with its way out; in a room the strip says it and links the way out", () => {
     const home = pageOf(medal(), true, "/dashboard", true);
-    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+    expect(home).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
     expect(home).toContain("Nobody is entered yet.");
     expect(home).toContain("Open Players");
     const room = pageOf(medal(), true, "/stages", true);
@@ -131,16 +134,16 @@ describe("exactly one Launch control per page, and one Now press", () => {
 describe("who is offered the press", () => {
   const { track, publish } = setup(medal(), false);
   const draw = (over: Partial<Parameters<typeof LifecycleStepper>[0]["press"]> = {}) =>
-    renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, ...over }} />);
+    renderToStaticMarkup(<LifecycleStepper track={track} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [], ...over }} />);
 
   it("the Organizer is offered Publish (it opens the dialog), staff with no dialog are offered none", () => {
-    expect(draw()).toContain("Launch tournament");
+    expect(draw()).toContain("Publish to players");
     // The layout hands an assistant no dialog (publish null), so the press has nothing to open and is not drawn.
     expect(launchControls(draw({ publish: null }))).toBe(0);
   });
   it("a read-only archive disables it and says why", () => {
     const html = draw({ archived: "This event is archived and read-only." });
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Launch tournament/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Publish to players/);
     expect(html).toContain("This event is archived and read-only.");
   });
   it("nowPressDrawn: a quiet wait, a go door to this very room, and the card's own buttons are not drawn", () => {
@@ -181,10 +184,98 @@ describe("the pages are wired to one answer", () => {
     }
     return out;
   }
-  it("NowPress is mounted by the stepper, once, and by nothing else; ShellLaunch is gone", () => {
-    expect(mounts()).toEqual(["src/components/LifecycleStepper.tsx"]);
-    expect((readSource("src", "components", "LifecycleStepper.tsx").match(/<NowPress[\s/>]/g) ?? []).length).toBe(1);
+  it("NowPress is mounted by the stepper, once, and by the desktop rail, once, and the rail's strip stands aside; ShellLaunch is gone", () => {
+    expect(mounts().sort()).toEqual(["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]);
+    for (const f of ["src/components/LifecycleStepper.tsx", "src/components/shell/RailNow.tsx"]) expect((readSource(f).match(/<NowPress[\s/>]/g) ?? []).length, f).toBe(1);
+    // ONE AT A TIME (RD-15): where the desktop bar is drawn the strip is not, and the rail is only drawn where the bar is.
+    const sheet = readSource("src/components/shell/shell.css");
+    expect(sheet).toMatch(/#club-theme:has\(> \.sh-bar\) \.ls-folded,[^{}]*\{\s*display: none;\s*\}/);
+    // ...and the strip is hidden under the SAME question that draws the bar and the rail (wider than 820px, where the console hides
+    // `.app-sidebar` at 820 and under): were the two to differ there would be a width with no press, or two.
+    const hide = sheet.indexOf("#club-theme:has(> .sh-bar) .ls-folded,");
+    expect(hide, "CONTROL: the rule was found").toBeGreaterThan(0);
+    expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the rail's own media question").toBe("@media screen and (min-width: 821px) {");
+    expect(readSource("src/app/globals.css")).toMatch(/@media \(max-width: 820px\) \{\s*\.app-sidebar \{\s*display: none !important;/);
+    // On Home the Now box keeps the press, so the rail draws no Now there at all.
+    // ...nor on the club's own screens, where the rail asks for nothing.
+    expect(readSource("src/components/shell/EventRail.tsx")).toMatch(/\{!home && !roomSaysNext\(here\) && !club && <RailNow /);
     expect(() => statSync("src/components/launch/ShellLaunch.tsx")).toThrow();
+  });
+  it("on a phone the strip stands aside where the foot is drawn, and the foot draws the one press by the same two questions", () => {
+    // ONE AT A TIME ON A PHONE TOO (RD-16): the strip is hidden under the width the foot is drawn at, and only where there is a foot.
+    const sheet = readSource("src/components/shell/phone.css");
+    const hide = sheet.indexOf("#club-theme:has(> .sp-foot) .ls-folded,");
+    expect(hide, "CONTROL: the rule was found").toBeGreaterThan(0);
+    expect(sheet.slice(hide)).toMatch(/^[^{}]*\{\s*display: none;\s*\}/);
+    expect(sheet.slice(0, hide).match(/@media[^{]*\{/g)?.pop(), "the strip's hiding rule is inside the phone's own media question").toBe("@media screen and (max-width: 820px) {");
+    const foot = readSource("src/components/shell/PhoneFoot.tsx");
+    expect(foot).toMatch(/const asks = !stepperOpenOn\(here\) && !roomSaysNext\(here\) && !nav\.club\.includes\(here\);/);
+    expect(foot).toMatch(/\{asks && track && <RailNow [^>]* line \/>\}/);
+    expect(foot.match(/<RailNow /g)).toHaveLength(1);
+  });
+});
+
+/** THE RAIL'S GREEN BOX says one thing and offers one press: publishing is offered there only when it can be pressed (UI/UX review, 14 Dec). */
+describe("the rail's Now offers Publish only when it can be pressed", () => {
+  function rail(refuse: boolean): string {
+    const f = medal();
+    const { status, publish } = setup(f, refuse);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
+    return renderToStaticMarkup(<RailNow track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [] }} />);
+  }
+  it("refused: no Publish button, no reason under it, and one link at most", () => {
+    const html = rail(true);
+    expect(html, "CONTROL: the box is drawn").toContain('class="sh-now"');
+    expect(launchControls(html), html).toBe(0);
+    expect(html).not.toContain("ls-offer-refused");
+    expect((html.match(/<a\b/g) ?? []).length, html).toBeLessThanOrEqual(1);
+  });
+  it("ready: one Publish button", () => {
+    const html = rail(false);
+    expect(launchControls(html), html).toBe(1);
+    expect(html).toContain('data-act="publish"');
+  });
+});
+
+/** THE SAME, ON ONE ROW AT THE FOOT OF A PHONE (RD-16): the row is drawn for its presses, so a refused Publish is not on it at all. */
+describe("the phone's Now line offers Publish only when it can be pressed", () => {
+  function line(refuse: boolean, teesChosen: boolean, over: { shut?: string[]; publish?: null } = {}): string {
+    const f = medal();
+    const { status, publish } = setup(f, refuse);
+    const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen }), today: TODAY, day })!;
+    return renderToStaticMarkup(
+      <RailNow track={trackFrom(next, status)} here="/stages" line press={{ mayPress: true, archived: null, homeShown: true, publish: over.publish === null ? null : publish, previewMode: null, shut: over.shut ?? [] }} />,
+    );
+  }
+  it("beside another job and ready: both presses are on the row, the job's words are Home's, and Publish is there once", () => {
+    const html = line(false, false);
+    expect(launchControls(html), html).toBe(1);
+    expect(nowPresses(html), html).toBe(2);
+    expect(html).toContain("Open Event details");
+    expect(html).not.toContain("sp-line-says");
+  });
+  it("beside another job and refused: the job alone, with its words, and no dead button", () => {
+    const html = line(true, false);
+    expect(launchControls(html), html).toBe(0);
+    expect(nowPresses(html), html).toBe(1);
+    expect(html).toContain("sp-line-says");
+    expect(html).not.toContain("ls-offer-refused");
+  });
+  it("as the job itself: the words and the one press", () => {
+    const html = line(false, true);
+    expect(launchControls(html), html).toBe(1);
+    expect(nowPresses(html), html).toBe(1);
+    expect(html).toContain("sp-line-says");
+  });
+  it("refused as the job itself: Needs you and the way out", () => {
+    const html = line(true, true);
+    expect(launchControls(html), html).toBe(0);
+    expect(html).toContain("Needs you");
+    expect(html).toContain("Open Players");
+  });
+  it("a person who may not open the job's room, and is handed no dialog, has no line at all", () => {
+    expect(line(false, false, { shut: ["/event"], publish: null })).toBe("");
+    expect(line(false, false, { publish: null }), "CONTROL").not.toBe("");
   });
 });
 
@@ -220,7 +311,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const f = medal();
     const { status, publish } = setup(f, refuse);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null };
+    const press = { mayPress: true, archived: null, homeShown: home, publish, previewMode: null, shut: [] };
     return { next, html: renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here={here} press={press} />) };
   }
   for (const here of ["/stages", "/dashboard"]) {
@@ -232,7 +323,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     });
     it(`refused: the button is drawn refused on ${here}, with the machine's reason and its way out`, () => {
       const { html } = tees(true, here, true);
-      expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Launch tournament/);
+      expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*>[\s\S]*?Publish to players/);
       expect(html).toContain("Nobody is entered yet.");
       expect(html).toContain("Open Players");
     });
@@ -244,7 +335,7 @@ describe("Launch is offered while it is not the job (the tees or the tee sheet c
     const f = medal();
     const { status } = setup(f, false);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null }} />);
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish: null, previewMode: null, shut: [] }} />);
     expect(launchControls(html)).toBe(0);
   });
 });
@@ -256,7 +347,7 @@ describe("a refused Launch SHOWS its reason at 320px, wrapped under the button (
     const f = medal();
     const { status, publish } = setup(f, true);
     const next = eventNext({ status, facts: nextFactsOf(f, { teesChosen: false }), today: TODAY, day })!;
-    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null }} />);
+    const html = renderToStaticMarkup(<LifecycleStepper track={trackFrom(next, status)} here="/stages" press={{ mayPress: true, archived: null, homeShown: true, publish, previewMode: null, shut: [] }} />);
     const id = html.match(/aria-describedby="(launch-offer-why-[a-z]+)"/)?.[1];
     expect(id, html).toBeTruthy();
     expect(html).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*Nobody is entered yet\\.[\\s\\S]*Open Players`));

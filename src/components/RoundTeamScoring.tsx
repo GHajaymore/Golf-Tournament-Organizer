@@ -5,6 +5,8 @@ import { useState } from "react";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
+import type { BestBallAllowanceSaid } from "@/lib/round-allowance";
+import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
   setStageAllowanceWeights,
@@ -38,6 +40,8 @@ export interface RoundScoringInfo {
   allowanceOverridden: boolean;
   /** True where the recommendation is club convention, not a published rule. */
   allowanceIsConvention: boolean;
+  /** A Best Ball round's own words, where no one figure is true of every side (`bestBallAllowanceSaid`); null for any other. */
+  bestBall: BestBallAllowanceSaid | null;
   /** Per-player shares, best player first, or null for a format without a split. */
   shares: number[] | null;
   recommendedShares: number[] | null;
@@ -70,6 +74,10 @@ interface Rescore {
   cards: number;
   /** The rounds rule's words, where it asked (a term changed after play — J12, PR 7b). */
   says?: string;
+  /** A Best Ball count change's own question, button and kept value (Golf Product Lead ruling, point 5). */
+  headline?: string;
+  confirmLabel?: string;
+  keepLabel?: string;
   call: (force: boolean) => Promise<TeamResult>;
   close: () => void;
 }
@@ -82,7 +90,11 @@ export function RoundTeamScoring({
 }: {
   stageId: string;
   info: RoundScoringInfo;
-  /** Setup is locked. How many scores count and how they are recorded refuse it in words (`refuseIfLocked`, "rounds"), said under that setting's Save. */
+  /**
+   * Setup is locked. How scores are recorded, and how many count on every format but Best Ball, refuse it in words
+   * (`refuseIfLocked`, "rounds"), said under that setting's Save. A Best Ball round's count is its allowance and takes
+   * the allowance's door instead (`countIsTheAllowance`, Golf Product Lead ruling of 10 Dec 2026).
+   */
   locked?: boolean;
   /**
    * THE ALLOWANCE AND THE SPLIT ASK THE ROUNDS RULE instead (J12, PR 7b;
@@ -97,6 +109,9 @@ export function RoundTeamScoring({
   const pending = saving || locked;
   // The allowance and the split: the rounds rule's door where one came, else the lock.
   const pricing = saving || (allowanceDoor === undefined ? locked : allowanceDoor !== null);
+  // How many scores count: on a Best Ball round it IS the allowance, so it is drawn by the allowance's door and stays
+  // open under the "is live" banner like the allowance beside it; on every other format, by the lock.
+  const counting = countIsTheAllowance(info.name) ? pricing : pending;
   const [rescore, setRescore] = useState<Rescore | null>(null);
 
   /**
@@ -112,6 +127,9 @@ export function RoundTeamScoring({
      foot of the panel, below every other setting — out of view on a phone (round G245-1 saw
      "0% is playing off scratch" there, 2026-10-21). */
   const [errorKind, setErrorKind] = useState<RescoreKind | null>(null);
+  /* What a confirmed re-score did, said under the setting that did it ("Round 1 now counts best 2. 6 cards
+     re-scored at 85%."): its own body rather than `run`, which does not hand the result on. */
+  const [done, setDone] = useState<{ kind: RescoreKind; says: string } | null>(null);
 
   const save = (kind: RescoreKind, call: (force: boolean) => Promise<TeamResult>, close: () => void) =>
     startTransition(async () => {
@@ -120,13 +138,14 @@ export function RoundTeamScoring({
       setRescore(null);
       const res = await call(false);
       if (res.needsConfirm) {
-        setRescore({ kind, cards: res.cards ?? 0, says: res.says, call, close });
+        setRescore({ kind, cards: res.cards ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel, call, close });
         return;
       }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      setDone(res.done ? { kind, says: res.done } : null);
       close();
     });
 
@@ -134,13 +153,18 @@ export function RoundTeamScoring({
     const r = rescore;
     if (!r) return;
     setErrorKind(r.kind);
-    run(
-      () => r.call(true),
-      () => {
-        setRescore(null);
-        r.close();
-      },
-    );
+    startTransition(async () => {
+      setError("");
+      setDone(null);
+      const res = await r.call(true);
+      if (!res.ok) {
+        setError(res.error ?? "Couldn't save that.");
+        return;
+      }
+      setRescore(null);
+      setDone(res.done ? { kind: r.kind, says: res.done } : null);
+      r.close();
+    });
   };
 
   const rescoreWarning = (kind: RescoreKind, keepLabel: string) =>
@@ -148,8 +172,10 @@ export function RoundTeamScoring({
       <RescoreWarning
         cards={rescore.cards}
         consequence={rescore.says ?? RESCORE_CONSEQUENCE[kind]}
-        keepLabel={keepLabel}
-        pending={kind === "countBest" ? pending : pricing}
+        keepLabel={rescore.keepLabel ?? keepLabel}
+        headline={rescore.headline}
+        confirmLabel={rescore.confirmLabel}
+        pending={kind === "countBest" ? counting : pricing}
         onConfirm={confirmRescore}
         onCancel={() => {
           rescore.close();
@@ -167,12 +193,21 @@ export function RoundTeamScoring({
         </p>
       )}
       {rescoreWarning(kind, keepLabel)}
+      {done?.kind === kind && (
+        <p className="text-muted" role="status" style={{ margin: 0, fontSize: 13 }}>
+          {done.says}
+        </p>
+      )}
     </>
   );
 
   const [editingAllowance, setEditingAllowance] = useState(false);
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
+  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
+  const perSide = info.bestBall !== null && !info.allowanceOverridden;
+  /** What the round plays with no committee figure: one figure, or a Best Ball round's own words for its sides'. */
+  const ownFigure = info.bestBall?.ownFigures ?? `${info.recommendedAllowance}%`;
   const [allowance, setAllowance] = useState("");
   const [editingShares, setEditingShares] = useState(false);
   const [shares, setShares] = useState<string[]>([]);
@@ -242,6 +277,15 @@ export function RoundTeamScoring({
       <>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {/* A BEST BALL ROUND IS PRICED PER SIDE (S7, PE review M2): no one figure is stated, because
+              no one figure is true for every side (75% for a four at best 1, 85% for a three). */}
+          {info.bestBall ? (
+            <>
+              Handicap allowance <b style={{ color: "var(--color-text)" }}>{info.bestBall.figure}</b>
+              {info.bestBall.rest}
+            </>
+          ) : (
+          <>
           Handicap allowance <b style={{ color: "var(--color-text)" }}>{info.allowance}%</b>
           {sharedBall ? " of the side's combined course handicaps" : ""}
           {/* The words after the figure are `allowanceSaid`'s, which an individual
@@ -253,13 +297,16 @@ export function RoundTeamScoring({
             isConvention: info.allowanceIsConvention,
             replacesSplit: !!info.shares,
           })}
+          </>
+          )}
         </p>
         <button
           type="button"
           className="btn btn-secondary"
           style={{ padding: "2px 10px", fontSize: 13 }}
           onClick={() => {
-            setAllowance(String(info.allowance));
+            // Per side, nothing is pre-filled: saving a figure plays it for EVERY side, so it is typed, never inherited.
+            setAllowance(perSide ? "" : String(info.allowance));
             setEditingAllowance((o) => !o);
           }}
         >
@@ -319,14 +366,14 @@ export function RoundTeamScoring({
                 );
               }}
             >
-              {info.shares ? "Back to the split" : `Back to ${info.recommendedAllowance}%`}
+              {info.shares ? "Back to the split" : `Back to ${ownFigure}`}
             </button>
           )}
         </div>
       )}
       </>
       )}
-      {warning("allowance", `${info.allowance}%`)}
+      {warning("allowance", perSide ? ownFigure : `${info.allowance}%`)}
 
       {/* Only formats scored by a per-player split get this. A flat percentage
           cannot express greensomes' 60/40, and offering the control to a
@@ -480,7 +527,7 @@ export function RoundTeamScoring({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending}
+            disabled={counting}
             onClick={() => {
               const n = figureOr(readWhole(countBest), Number.NaN);
               save(
@@ -496,7 +543,7 @@ export function RoundTeamScoring({
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={pending}
+              disabled={counting}
               onClick={() => {
                 save(
                   "countBest",

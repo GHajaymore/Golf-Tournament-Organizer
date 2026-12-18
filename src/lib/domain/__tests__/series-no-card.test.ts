@@ -26,6 +26,9 @@ function strokeState(
 ): PositionsInput {
   return {
     isStroke: true,
+    boardIsStroke: true,
+    event: { status: "live", completedAt: null },
+    stages: [],
     brackets: noBracket,
     matches: [],
     strokeStandings: rows.map((r) => ({
@@ -50,6 +53,9 @@ function matchState(
 ): PositionsInput {
   return {
     isStroke: false,
+    boardIsStroke: false,
+    event: { status: "live", completedAt: null },
+    stages: [],
     brackets: noBracket,
     matches: [],
     strokeStandings: [],
@@ -252,6 +258,9 @@ describe("the finishing order only reports players who returned something", () =
     const bracketState = (view: ReturnType<typeof buildBracket>, matches: unknown[]): PositionsInput =>
       ({
         isStroke: false,
+        stages: [{ type: "Bracket Stage" }],
+        event: { status: "live", completedAt: null },
+        players: [],
         // Both draws, as the real EventState always carries — an empty
         // consolation is a knockout with no second flight. finishingPositions
         // now reads both (split-flight fix), so the fixture must have both.

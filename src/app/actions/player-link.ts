@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { PLAYER_LINK_WORDS, passStatusWords, readHandOver, suggestsNewLink } from "@/lib/domain/player-link";
 import { ensurePass, mutePass, passStatusFor, revokePass, rotatePass } from "@/lib/services/player-link";
@@ -27,7 +28,7 @@ import { forgetPassHere } from "@/lib/services/push";
 
 /* The organizer panel's gate and argument check, above every action so no action's text carries them. */
 async function requireStaffSession(opts: { evenArchived?: boolean } = {}) {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") throw new Error("Organizer access required");
   // Turning a link OFF is allowed in a lapsed club's archive (security review SF-5): a leaked link

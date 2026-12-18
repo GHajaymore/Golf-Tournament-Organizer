@@ -7,7 +7,8 @@ import { watchPageErrors } from "./page-errors";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { pressRadio } from "./press-radio";
-import { openScreen } from "./console";
+import { openDisclosure, openScreen } from "./console";
+import { EventScreen } from "./console/event";
 import { PlayersPage } from "./console/players";
 
 /**
@@ -227,8 +228,11 @@ test.describe("@redesign players", () => {
       ).toBeChecked();
       // Event stops drawing it while Players is shown: one home.
       await openScreen(page, "/event");
-      await expect(page.getByLabel("Tournament name")).toBeVisible();
-      await expect(page.getByRole("group", { name: "How players sign in" }), "Event still draws how players sign in").toHaveCount(0);
+      const details = new EventScreen(page);
+      await details.ready();
+      await openDisclosure(details.customise());
+      await expect(details.row("scores")).toBeVisible();
+      await expect(details.row("sign-in"), "Event still draws how players sign in").toHaveCount(0);
     } finally {
       await dropClub(mark);
     }

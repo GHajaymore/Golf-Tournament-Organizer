@@ -4,11 +4,25 @@ import { cardRevision, overwritesUnseen, NO_CARD_REVISION } from "@/lib/domain/p
 import { cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { isCardLocked, statusAfterEdit, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-settings";
-import { freezeRoundHandicaps } from "@/lib/services/round-handicap";
+import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
+import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
-import { writeWhatChanged, cardConflictWords } from "../domain/card-write";
+import { cardConflictWords } from "../domain/card-write";
+import {
+  cardCells,
+  cleanPickUpMarks,
+  marksAfterWrite,
+  pickUpMarksColumn,
+  pickUpWithoutAFigure,
+  storedPickUpMarks,
+  writeMarkedCard,
+  type PickUpMark,
+  type Said,
+} from "../domain/pick-up-mark";
+import { offersPickUp } from "../domain/card-points";
+import { holeNumber } from "../domain/hole-number";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
 
 /**
@@ -73,11 +87,17 @@ export type SaveCardResult =
        * record. Fitted to the round, as everything this file hashes is.
        */
       stored: (number | null)[];
+      /** The marks the row now holds beside those strokes, per hole (`domain/pick-up-mark.ts`). */
+      storedPickUps: PickUpMark[];
     }
   | {
       ok: false;
+      /** Set where the card was drawn for another round (`drawnForAnother`): there is nothing to choose between, and these are the words. */
+      refused?: string;
       conflict: {
         strokes: (number | null)[];
+        /** What the stored card says of each of those holes: a chooser shows a pick-up as one, and Use theirs keeps it. */
+        pickUps: PickUpMark[];
         revision: string;
         /** Set when the caller said what it READ: the holes in dispute, in words. */
         words?: string;
@@ -95,6 +115,12 @@ export function storedCard(json: string, holes: number): (number | null)[] {
   const list = Array.isArray(raw) ? raw : [];
   return Array.from({ length: holes }, (_, i) => (typeof list[i] === "number" ? (list[i] as number) : null));
 }
+
+/** A payload of marks that is not one. Not told to reload: reloading discards the card just typed. */
+const PICK_UPS_REFUSAL = "The picked-up holes didn't arrive as a list for this round, so nothing was saved. Your scores are still on this screen: press Save again.";
+
+/** A hole marked picked up on a round whose card offers no pick-up (`offersPickUp`). */
+export const NO_PICK_UP_HERE_REFUSAL = "Picking up is for a Stableford round.";
 
 export async function writeScorecard(input: {
   eventId: string;
@@ -115,8 +141,18 @@ export async function writeScorecard(input: {
    * Omitted keeps the older rules above.
    */
   readCard?: (number | null)[];
+  /**
+   * What the caller SAYS of each hole it sends: `true` picked up, `false` holed out, `null` not said (A063,
+   * `domain/pick-up-mark.ts`). Unvalidated, like `strokes`. Omitted says nothing: a hole whose figure this write
+   * changes is then "not said", and every other hole keeps the mark it had.
+   */
+  pickUps?: unknown;
+  /** The marks that went with `readCard`. Omitted when the caller was never told them. */
+  readPickUps?: unknown;
+  /** This door's numbers are holed scores (a typed card): a hole whose figure it changes was holed out. */
+  figuresAre?: "holed";
 }): Promise<SaveCardResult> {
-  const { eventId, stageId, playerId, strokes, settings, role, expectedRevision, readCard } = input;
+  const { eventId, stageId, playerId, strokes, settings, role, expectedRevision, readCard, pickUps, readPickUps, figuresAre } = input;
   /**
    * A COMPLETED TOURNAMENT TAKES NO CARD, NEW OR EDITED (WA-7, Golf Pro ruling on Rule 20.2e): its result is final, and
    * Reopen is the way out. Asked HERE, at the sink, so no door (the console, the Round Code surface, a later one) can forget
@@ -130,7 +166,9 @@ export async function writeScorecard(input: {
   // signature is erased at runtime, and these strokes are summed straight into
   // gross, net and Stableford totals — so an out-of-range value does not sit
   // in a column, it lands on the leaderboard.
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true } });
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true, format: true, scoringBasis: true } });
+  // The round and the player this card is for, as the one wrap of a card write asks them (A062).
+  const round = { id: stageId, format: stage?.format ?? "" };
   const roundHoles = holesPlayed(stage?.holes);
   let clean = cleanStrokes(strokes, roundHoles);
   // Names the hole and the number. "Reload the round and try again" was the
@@ -141,6 +179,16 @@ export async function writeScorecard(input: {
   // What the caller read is a payload like any other: validated at the boundary.
   const read = readCard === undefined ? null : cleanStrokes(readCard, roundHoles);
   if (readCard !== undefined && !read) throw new Error(strokeFault(readCard, roundHoles));
+  const firstHole = stage?.nine === "back" ? 10 : 1;
+  // What it says of each hole is a payload too, and it moves money and a handicap: refused, never repaired.
+  const marks = pickUps === undefined ? null : cleanPickUpMarks(pickUps, roundHoles);
+  const readMarks = readPickUps === undefined ? null : cleanPickUpMarks(readPickUps, roundHoles);
+  if ((pickUps !== undefined && !marks) || (readPickUps !== undefined && !readMarks)) throw new Error(PICK_UPS_REFUSAL);
+  if (marks?.includes(true)) {
+    const bare = pickUpWithoutAFigure(clean, marks);
+    if (bare !== null) throw new Error(`Hole ${holeNumber(bare, firstHole)} is marked picked up and has no score recorded for it. Press Picked up on that hole again.`);
+  }
+  const said: Said = marks ? { kind: "marks", marks } : figuresAre === "holed" ? { kind: "holed" } : { kind: "not-said" };
 
   if (!mayReportPartialCard(settings, role)) {
     const filled = clean.filter((s) => typeof s === "number" && s > 0).length;
@@ -160,7 +208,7 @@ export async function writeScorecard(input: {
   // card goes back through `reopenScorecard`, which is organizer-only.
   const existing = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true, status: true, strokes: true },
+    select: { id: true, status: true, strokes: true, pickUpMarks: true },
   });
 
   /**
@@ -193,7 +241,14 @@ export async function writeScorecard(input: {
         return raw[i] ?? null;
       })
     : null;
-  const stored = storedStrokes ? cardRevision(storedStrokes) : "";
+  const storedMarks = storedPickUpMarks(existing?.pickUpMarks ?? null, roundHoles);
+  // A NEW pick-up only where the round's card offers one. One already on the row comes back with every save of the
+  // card, so a round whose scoring was changed after play began still takes the next hole.
+  const newPickUp = marks?.some((m, i) => m === true && !(storedMarks[i] === true && storedStrokes?.[i] === clean?.[i]));
+  if (newPickUp && !offersPickUp(stage?.scoringBasis, stage?.format)) throw new Error(NO_PICK_UP_HERE_REFUSAL);
+  // Hashed as CELLS, so a pick-up and a score holed in the same figure are two cards. A card nobody marked a
+  // pick-up on hashes as its strokes alone, exactly as every phone has always hashed it.
+  const stored = storedStrokes ? cardRevision(cardCells(storedStrokes, storedMarks)) : "";
 
   /**
    * An empty revision is "there was no card when I loaded", NOT "no opinion".
@@ -218,22 +273,28 @@ export async function writeScorecard(input: {
    * before it landed.
    */
   let compareAndSwap = false;
+  const base = storedStrokes ?? new Array<number | null>(roundHoles).fill(null);
+  let cleanMarks: PickUpMark[];
   if (read) {
-    const base = storedStrokes ?? new Array<number | null>(roundHoles).fill(null);
-    const verdict = writeWhatChanged({ read, sent: clean, stored: base });
+    const verdict = writeMarkedCard({ read, readMarks, sent: clean, said, stored: base, storedMarks });
     if (!verdict.ok) {
       return {
         ok: false,
         conflict: {
           strokes: base,
+          pickUps: storedMarks,
           revision: stored,
-          words: cardConflictWords(verdict.conflicts, stage?.nine === "back" ? 10 : 1),
+          words: cardConflictWords(verdict.conflicts, firstHole),
         },
       };
     }
     clean = verdict.card;
+    cleanMarks = verdict.marks;
     compareAndSwap = true;
+  } else {
+    cleanMarks = marksAfterWrite({ storedStrokes: base, storedMarks, written: clean, said });
   }
+  const revision = cardRevision(cardCells(clean, cleanMarks));
 
   if (expected && existing && storedStrokes) {
     /**
@@ -250,8 +311,8 @@ export async function writeScorecard(input: {
      * The paragraph further down already says it — "saving the SAME strokes
      * twice is not a conflict" — and this is where that is made true.
      */
-    if (overwritesUnseen(expected, stored, cardRevision(clean))) {
-      return { ok: false, conflict: { strokes: storedStrokes, revision: stored } };
+    if (overwritesUnseen(expected, stored, revision)) {
+      return { ok: false, conflict: { strokes: storedStrokes, pickUps: storedMarks, revision: stored } };
     }
   }
   if (existing && isCardLocked(existing.status)) throw new Error(LOCKED_CARD_REFUSAL);
@@ -272,35 +333,56 @@ export async function writeScorecard(input: {
    * `cardRevision` is content-derived precisely so that "saving the SAME
    * strokes twice is not a conflict". The two mechanisms disagreed about
    * whether an identical write was a change; now they do not.
+   *
+   * A MARK IS PART OF WHAT WAS SIGNED (A063): whether a 6 was holed or picked up moves a skin and the club handicap
+   * record, so a change to the marks alone retracts a signature too.
    */
-  const changed = !existing || cardRevision(clean) !== stored;
+  const changed =
+    !existing ||
+    revision !== stored ||
+    // A pick-up's cell is "P" whatever its figure, so the figures are asked for themselves.
+    clean.some((v, i) => (v ?? null) !== (storedStrokes?.[i] ?? null)) ||
+    cleanMarks.some((m, i) => m !== storedMarks[i]);
   const reset = existing && changed ? statusAfterEdit(existing.status) : null;
 
   /**
-   * A caller that said what it READ writes through `swapCard`: conditional on
-   * the row still being the one compared above, so a save landing in between
-   * makes the update match nothing and the caller is told, never overwritten.
-   * The upsert below is every other caller's, unchanged.
+   * A caller that said what it READ, or which card it was built on, writes through
+   * `swapCard`: conditional on the row still being the one compared above, so a save
+   * landing in between makes the update match nothing and the caller is told, never
+   * overwritten. The revision alone used to be compared and the card then upserted
+   * over whatever had landed since: two phones saving at once lost one of them, and
+   * both read "Sent" (H9 F8, 13 Dec 2026). The upsert below is every other caller's.
    */
-  if (compareAndSwap) return swapCard({ eventId, stageId, playerId, existing, clean, reset, roundHoles });
+  const pickUpMarks = pickUpMarksColumn(cleanMarks);
+  if (compareAndSwap || expected) return swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles });
 
-  const saved = await prisma.scorecard.upsert({
-    where: { stageId_playerId: { stageId, playerId } },
-    // New strokes retract a certification given for the old ones — the same
-    // rule the match path applies, where any score edit drops the result back
-    // to pending. certifyScorecard re-signs it a moment later on the one
-    // screen that saves and certifies together, so the marker's own flow is
-    // unaffected.
-    update: {
-      strokes: JSON.stringify(clean),
-      ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-    },
-    create: { eventId, stageId, playerId, strokes: JSON.stringify(clean) },
-  });
+  const card = clean;
+  // What the row holds, read inside the write's transaction (Best Ball only): a card sent again with the same strokes
+  // saves no hole, so it does not start the player's side (`savesAHole`, A062).
+  const before = async (db: ScoreDb) =>
+    cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { strokes: true } }));
+  const saved = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card, before }, async (db) => ({
+    landed: true,
+    result: await db.scorecard.upsert({
+      where: { stageId_playerId: { stageId, playerId } },
+      // New strokes retract a certification given for the old ones — the same
+      // rule the match path applies, where any score edit drops the result back
+      // to pending. certifyScorecard re-signs it a moment later on the one
+      // screen that saves and certifies together, so the marker's own flow is
+      // unaffected.
+      update: {
+        strokes: JSON.stringify(card),
+        pickUpMarks,
+        ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+      },
+      create: { eventId, stageId, playerId, strokes: JSON.stringify(card), pickUpMarks },
+    }),
+  }));
   // The round is now being scored, so what it is scored against stops moving.
   // After the write, never before: a card that failed validation above did not
   // start a round. An empty save does not either — see isReturnedCard.
   if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+  else await handicapsFollowAgain(eventId, stageId);
 
   // The revision this write produced, so the caller can keep working from
   // it rather than having to re-read the card to save again.
@@ -310,60 +392,78 @@ export async function writeScorecard(input: {
   // The status comes off the ROW the upsert returned, not from re-applying
   // `reset` here. Re-deriving it would be a third copy of the same rule, and
   // the second copy is what this is fixing.
-  return { ok: true, revision: cardRevision(clean), status: saved.status, stored: storedCard(saved.strokes, roundHoles) };
+  return {
+    ok: true,
+    revision,
+    status: saved.status,
+    stored: storedCard(saved.strokes, roundHoles),
+    storedPickUps: storedPickUpMarks(saved.pickUpMarks, roundHoles),
+  };
 }
 
 /**
  * The compare-and-swap write of a card (see `writeWhatChanged`): updates the row
- * only while it still holds the strokes that were compared, and creates a first
+ * only while it still holds the strokes AND the marks that were compared, and creates a first
  * card only where nobody has made one (the unique key refuses a second). When the
  * row moved, answers a conflict carrying the card as it is now; otherwise freezes
  * the round's handicaps and answers as the upsert path does.
  */
 async function swapCard(input: {
   eventId: string;
-  stageId: string;
+  round: { id: string; format: string };
   playerId: string;
-  existing: { id: string; status: string; strokes: string } | null;
+  existing: { id: string; status: string; strokes: string; pickUpMarks: string | null } | null;
   clean: (number | null)[];
+  cleanMarks: PickUpMark[];
   reset: string | null;
   roundHoles: number;
 }): Promise<SaveCardResult> {
-  const { eventId, stageId, playerId, existing, clean, reset, roundHoles } = input;
-  let landed = true;
-  if (existing) {
-    const won = await prisma.scorecard.updateMany({
-      where: { id: existing.id, strokes: existing.strokes },
-      data: {
-        strokes: JSON.stringify(clean),
-        ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
-      },
-    });
-    landed = won.count > 0;
-  } else {
-    try {
-      await prisma.scorecard.create({ data: { eventId, stageId, playerId, strokes: JSON.stringify(clean) } });
-    } catch (e) {
-      if ((e as { code?: string })?.code !== "P2002") throw e;
-      landed = false;
+  const { eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles } = input;
+  const stageId = round.id;
+  const pickUpMarks = pickUpMarksColumn(cleanMarks);
+  // The strokes compared: the swap lands only while the row still holds them, so they are exactly what it replaced.
+  const before = async () => (existing ? storedCard(existing.strokes, roundHoles) : null);
+  const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean, before }, async (db) => {
+    if (existing) {
+      const won = await db.scorecard.updateMany({
+        // Its status too: a signature or an approval landing in the gap was given for the card it was given for.
+        where: { id: existing.id, strokes: existing.strokes, pickUpMarks: existing.pickUpMarks, status: existing.status },
+        data: {
+          strokes: JSON.stringify(clean),
+          pickUpMarks,
+          ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
+        },
+      });
+      return { landed: won.count > 0, result: won.count > 0 };
     }
-  }
+    // A first card the unique key refuses did not land. Skipped rather than caught, so a refusal inside
+    // `scoreWrite`'s transaction (Best Ball) never aborts it.
+    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks }], skipDuplicates: true });
+    return { landed: made.count > 0, result: made.count > 0 };
+  });
   if (!landed) {
-    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true } });
+    const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true, status: true } });
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
+    const theirMarks = storedPickUpMarks(now?.pickUpMarks ?? null, roundHoles);
+    // The same card from two phones is no disagreement: it is in.
+    if (now && cardRevision(theirs) === cardRevision(clean) && theirMarks.every((m, i) => m === cleanMarks[i])) {
+      return { ok: true, revision: cardRevision(cardCells(theirs, theirMarks)), status: now.status, stored: theirs, storedPickUps: theirMarks };
+    }
     return {
       ok: false,
       conflict: {
         strokes: theirs,
-        revision: cardRevision(theirs),
+        pickUps: theirMarks,
+        revision: cardRevision(cardCells(theirs, theirMarks)),
         words: "This card was changed elsewhere while you were saving. Nothing was overwritten.",
       },
     };
   }
   // The round is now being scored (see `isReturnedCard`), as after the upsert above.
   if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);
+  else await handicapsFollowAgain(eventId, stageId);
   const status = reset ?? existing?.status ?? "entered";
-  return { ok: true, revision: cardRevision(clean), status, stored: clean };
+  return { ok: true, revision: cardRevision(cardCells(clean, cleanMarks)), status, stored: clean, storedPickUps: cleanMarks };
 }
 
 /**
@@ -443,4 +543,9 @@ export async function certifyCard(input: {
     where: { id: card.id },
     data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
   });
+  // A card that was in dispute counts again.
+  if (card.status === "disputed") {
+    const { drawAgainIfClosed } = await import("./knockout-result");
+    await drawAgainIfClosed(input.eventId, input.stageId);
+  }
 }

@@ -97,12 +97,12 @@ describe("one score entry model", () => {
      */
     expect(strokeBoxes.length, "no score boxes found — the sweep is broken").toBeGreaterThanOrEqual(2);
     const names = strokeBoxes.map((f) => f.split(/[\\/]/).pop());
-    for (const known of ["ScorecardTable.tsx", "HoleByHoleCard.tsx"]) {
+    for (const known of ["ScorecardTable.tsx", "HoleByHoleCard.tsx", "StrokePad.tsx"]) {
       expect(names, `${known} draws a score box and the sweep missed it`).toContain(known);
     }
   });
 
-  it("draws a score box in three places, and each one has a reason", () => {
+  it("draws a score box in four places, and each one has a reason", () => {
     /**
      * ONE CELL, everywhere a score goes into a grid.
      *
@@ -116,8 +116,9 @@ describe("one score entry model", () => {
      *
      * TWO EXEMPTIONS, and neither is "it was easier".
      *
-     * `HoleByHoleCard`'s "Other" box is a single control on a
-     * one-hole-at-a-time screen, 76px wide and not inside a table row at all.
+     * `HoleByHoleCard` and its `StrokePad` are a one-hole-at-a-time screen: a
+     * score beside a player's name, and the pad's eighth cell, neither inside
+     * a table row at all.
      * `ScoreCell` renders a `<td>`. Forcing it through would mean a cell
      * component that sometimes is not a cell.
      *
@@ -140,6 +141,7 @@ describe("one score entry model", () => {
     expect(drawsOwn, "a score box drawn outside ScoreCell — use it instead").toEqual([
       "HoleByHoleCard.tsx",
       "ScorecardTable.tsx",
+      "StrokePad.tsx",
       "page.tsx",
     ]);
   });

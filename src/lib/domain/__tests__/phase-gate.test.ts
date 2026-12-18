@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { launchRefusal, finishRefusal } from "../phase-gate";
+import { launchRefusal, finishRefusal, teesRefusal } from "../phase-gate";
 import { readSource } from "../../__tests__/source";
 import { screenName } from "../../nav";
 
-/** Setup that refuses nothing: sides, a cup and draws all as they should be. */
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true } as const;
+/** Setup that refuses nothing: sides, a cup, draws and tees all as they should be. */
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null } as const;
 
 /**
  * GUIDE WITHIN A PHASE, GATE BETWEEN THEM.
@@ -14,7 +14,7 @@ const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true 
  * tournament of the season knows exactly which screen they want and a wizard
  * that will not let them go there is worse than no wizard."
  *
- * The transitions BETWEEN phases had no check at all. `launchTournament` read
+ * The transitions BETWEEN phases had no check at all. `publishToPlayers` read
  * nothing before going live, and going live clears `configUnlocked` — so a
  * tournament with no rounds and nobody entered would publish itself to its
  * field AND lock its own configuration, leaving the organizer to unlock the
@@ -192,7 +192,10 @@ describe("where the gates are enforced", () => {
     // Since the state machine's PR 4 both actions ask the machine, as the
     // dashboard's button does: launch its `refusals.launch` (the flow's own
     // verdict first), a status move `statusRequestOf` (its `refusals.complete`).
-    expect(actions).toMatch(/const refusal = told\.status\.refusals\.launch;/);
+    // S4: the press to live is the service's, which refuses with the machine's answer put through the publish rule.
+    const publish = readSource("src", "lib", "services", "publish-to-players.ts");
+    expect(publish).toMatch(/launchRefusal: told\.status\.refusals\.launch/);
+    expect(publish).toMatch(/if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \}/);
     expect(actions).toMatch(/const request = statusRequestOf\(told\.status, current\.status, status\);/);
     expect(actions).toMatch(/if \(request\.kind === "refuse"\) return \{ ok: false, error: request\.error \};/);
     // Both facts reach the machine's complete refusal from the live state, so
@@ -203,7 +206,7 @@ describe("where the gates are enforced", () => {
     const machine = readSource("src", "lib", "domain", "tournament-status.ts");
     expect(machine).toMatch(/return st\.refusals\.complete \? \{ kind: "refuse", error: st\.refusals\.complete \}/);
     // And the refusal is returned rather than thrown away.
-    expect(actions).toMatch(/if \(refusal\) return \{ ok: false, error: refusal \}/);
+    expect(actions).toMatch(/if \(!res\.ok\) return \{ ok: false, error: res\.error \}/);
   });
 
   it("is checked on the screen too, from the same two functions", () => {
@@ -243,6 +246,25 @@ describe("where the gates are enforced", () => {
      */
     const machine = readSource("src", "lib", "domain", "tournament-status.ts");
     expect(machine).toMatch(/export type NextKind = "launch" \| "complete" \| "reopen" \| "draw" \| "schedule";/);
+  });
+});
+
+describe("tees nobody chose (RD-39)", () => {
+  const READY = { ...SET_UP, playingRounds: 2, confirmed: 8, dated: true, missingCards: [], unscorable: [] };
+  const ROUNDS = [{ id: "r1", label: "Round 1" }, { id: "r2", label: "Round 2" }];
+
+  it("refuses in the ruled words, and names the rounds only where the round's own tees are asked for", () => {
+    expect(teesRefusal(null)).toBeNull();
+    expect(launchRefusal({ ...READY, teesOwed: { rounds: ROUNDS, on: "event" } })).toBe("Choose the tees first. Handicaps are worked from the tees played.");
+    expect(launchRefusal({ ...READY, teesOwed: { rounds: ROUNDS.slice(1), on: "round" } })).toBe("Choose the tees for Round 2 first. Handicaps are worked from the tees played.");
+    expect(launchRefusal({ ...READY, teesOwed: { rounds: ROUNDS, on: "round" } })).toBe("Choose the tees for Round 1 and Round 2 first. Handicaps are worked from the tees played.");
+    expect(launchRefusal(READY)).toBeNull();
+  });
+
+  it("comes last: a round with no card to score against is said first, since its course is what gets chosen next", () => {
+    const owed = { rounds: ROUNDS, on: "event" as const };
+    expect(launchRefusal({ ...READY, teesOwed: owed, missingCards: [{ label: "Round 1", course: "zz Links" }] })).toContain("course card");
+    expect(launchRefusal({ ...READY, teesOwed: owed, confirmed: 0 })).toContain("Nobody is entered yet");
   });
 });
 

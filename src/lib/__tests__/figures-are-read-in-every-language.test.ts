@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { money, minorUnitsFrom, CURRENCIES } from "@/lib/domain/money-format";
+import { money, minorUnitsFrom, moneyBoxRefusal, CURRENCIES } from "@/lib/domain/money-format";
 import { stakeMinorUnits } from "@/lib/domain/local-currency";
 import { LOCALES } from "@/lib/domain/locale";
 import { DATE_WORD_TAGS } from "@/lib/domain/date-words";
@@ -35,7 +35,16 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /** The digits a money box is filled with — `plain` in `CurrencyProvider`, spelled the same way. */
 const inTheBox = (cents: number, currency: string, locale: string) => money(cents, currency, locale).replace(/[^\d.,-]/g, "").trim();
-const TAGS = [...new Set([...LOCALES.map((l) => l.tag), ...DATE_WORD_TAGS])];
+/**
+ * The places asked for on 2026-12-10 (Canada's French, the UAE, Thailand) and an Arabic tag that writes its
+ * own digits. None is offered in the picker yet, and any of them can be stored (`saveOrganizationLocale` takes
+ * any tag Intl knows), so they are walked here by name rather than from `LOCALES`.
+ */
+const STORABLE_TAGS = ["ar-AE", "ar-SA", "th-TH", "fr-CA", "en-AE"];
+const TAGS = [...new Set([...LOCALES.map((l) => l.tag), ...DATE_WORD_TAGS, ...STORABLE_TAGS])];
+/** The money of those places, and the dinar (three decimals): stored codes format, so they must read back too. */
+const STORABLE_CODES = ["AED", "SAR", "THB", "KRW", "KWD", "DKK"];
+const CODES = [...new Set([...CURRENCIES.map((c) => c.code as string), ...STORABLE_CODES])];
 const AMOUNTS = [0, 1, 99, 500, 1050, 12_345, 123_456, 999_999, 100_000_000];
 
 describe("an amount written for a club is read back as that amount", () => {
@@ -43,7 +52,7 @@ describe("an amount written for a club is read back as that amount", () => {
     const wrong: string[] = [];
     let checked = 0;
     for (const locale of TAGS) {
-      for (const { code } of CURRENCIES) {
+      for (const code of CODES) {
         for (const amount of AMOUNTS) {
           checked += 1;
           for (const written of [inTheBox(amount, code, locale), money(amount, code, locale)]) {
@@ -54,15 +63,15 @@ describe("an amount written for a club is read back as that amount", () => {
       }
     }
     // CONTROL: the lists are not empty, and the comma-decimal languages are among them.
-    expect(checked).toBeGreaterThanOrEqual(10 * 9 * AMOUNTS.length);
-    expect(TAGS).toEqual(expect.arrayContaining(["de-DE", "fr-FR", "es-ES", "en-IN", "ja-JP"]));
+    expect(checked).toBeGreaterThanOrEqual(15 * 15 * AMOUNTS.length);
+    expect(TAGS).toEqual(expect.arrayContaining(["de-DE", "fr-FR", "es-ES", "en-IN", "ja-JP", ...STORABLE_TAGS]));
     expect(inTheBox(1050, "EUR", "de-DE"), "CONTROL: German no longer writes a decimal comma, so this test proves nothing").toBe("10,50");
     expect(wrong.slice(0, 20), `${wrong.length} of ${checked * 2} read back wrong`).toEqual([]);
   });
 
   it("a negative amount keeps its sign in every language", () => {
     for (const locale of TAGS) {
-      for (const { code } of CURRENCIES) {
+      for (const code of CODES) {
         const written = money(-4050, code, locale);
         expect(minorUnitsFrom(written, code, locale), `${locale} ${code} "${written}"`).toBe(-4050);
       }
@@ -115,6 +124,12 @@ describe("an amount somebody types is read the way they meant it", () => {
     expect(minorUnitsFrom("1.500", "KWD", "en-US")).toBe(1500);
     expect(minorUnitsFrom("1.500", "KWD", "de-DE")).toBe(1_500_000);
     expect(minorUnitsFrom("1,500", "KWD", "de-DE")).toBe(1500);
+    // Asked of the AMOUNT's mark, not a plain number's: English as written in France sets 1,5 for a
+    // number and "KWD 1.050" for an amount. 1.050 dinar is 1,050 fils.
+    expect(new Intl.NumberFormat("en-FR").format(1.5), "CONTROL: en-FR no longer parts its two marks").toBe("1,5");
+    expect(minorUnitsFrom(money(1050, "KWD", "en-FR"), "KWD", "en-FR")).toBe(1050);
+    // An Arabic keyboard's one and a half dinar: a one, the Arabic decimal mark, five, nought, nought.
+    expect(minorUnitsFrom("١٫٥٠٠", "KWD", "ar-SA")).toBe(1500);
   });
 
   it("every money box is handed the club's language as well as its currency", () => {
@@ -126,7 +141,130 @@ describe("an amount somebody types is read the way they meant it", () => {
   });
 });
 
+/**
+ * A FIGURE TYPED IN ANOTHER SCRIPT'S DIGITS IS THE SAME FIGURE (2026-12-10).
+ *
+ * Found by the international-readiness design (F1-F3): a phone set to Arabic, Persian or Thai types its
+ * own digits, and the money reader threw them away. Arabic-Indic 12.50 read as nothing; "5" and then an
+ * Arabic zero read as 5.00 and was NOT refused, because the box held a digit. And a club stored as
+ * `ar-AE` read its own amounts back a hundred times too large: the dirham is written "د.إ.", and its
+ * stops were taken for the figure's.
+ *
+ * Each text below is BUILT from the figure meant, a digit at a time from the zero of its script's block
+ * (Unicode's own table, U+0660 and so on), not copied from what the code makes of it.
+ */
+const inScript = (zero: number, ascii: string) => ascii.replace(/[0-9]/g, (d) => String.fromCodePoint(zero + Number(d)));
+const ARABIC = 0x0660;
+const PERSIAN = 0x06f0;
+const THAI = 0x0e50;
+const DEVANAGARI = 0x0966;
+const FULL_WIDTH = 0xff10;
+
+describe("an amount typed in another script's digits is read as that amount", () => {
+  const cases: Array<[string, string, string, number]> = [
+    // what, typed, currency, minor units
+    ["Arabic-Indic 12.50 with the Arabic decimal mark", inScript(ARABIC, "12") + "\u066B" + inScript(ARABIC, "50"), "AED", 1250],
+    ["Arabic-Indic 1,234.50 with both Arabic marks", inScript(ARABIC, "1") + "\u066C" + inScript(ARABIC, "234") + "\u066B" + inScript(ARABIC, "50"), "SAR", 123_450],
+    ["Arabic-Indic 12.50 with a Latin point", inScript(ARABIC, "12.50"), "AED", 1250],
+    ["Persian 12", inScript(PERSIAN, "12"), "USD", 1200],
+    ["Thai 12.50", inScript(THAI, "12.50"), "THB", 1250],
+    ["Devanagari 1,250", inScript(DEVANAGARI, "1,250"), "INR", 125_000],
+    ["full-width 500 yen", inScript(FULL_WIDTH, "500"), "JPY", 500],
+    // Fifty: a five from one keyboard and a nought from the other. Read as 5.00 before, and not refused.
+    ["a Latin five and an Arabic nought", "5" + inScript(ARABIC, "0"), "USD", 5000],
+    ["an Arabic five and a Latin nought", inScript(ARABIC, "5") + "0", "USD", 5000],
+    ["a refund in Arabic-Indic digits", "-" + inScript(ARABIC, "40") + "\u066B" + inScript(ARABIC, "50"), "AED", -4050],
+  ];
+  it.each(cases)("%s", (_what, typed, currency, cents) => {
+    for (const locale of TAGS) expect(minorUnitsFrom(typed, currency, locale), `${JSON.stringify(typed)} under ${locale}`).toBe(cents);
+  });
+
+  it("a money box does not refuse a figure the reader reads", () => {
+    const typed = inScript(ARABIC, "12");
+    const cents = minorUnitsFrom(typed, "AED", "ar-AE");
+    expect(cents).toBe(1200);
+    expect(moneyBoxRefusal(typed, cents, 1_000_000)).toBeNull();
+    expect(moneyBoxRefusal(inScript(THAI, "9".repeat(16)), 0, 1_000_000)).toMatch(/too large/);
+    // CONTROL: a box with no figure in any script is still refused, in words.
+    expect(moneyBoxRefusal("abc", 0, 1_000_000)).toMatch(/as a figure/);
+    expect(moneyBoxRefusal("\u216B", 0, 1_000_000), "a Roman twelve is not a figure").toMatch(/as a figure/);
+  });
+});
+
+describe("a currency symbol with a full stop in it is not part of the figure", () => {
+  it("an Arabic-language club reads its own dirhams back as written", () => {
+    // CONTROL: the trap is live in this ICU. ar-AE writes the dirham with two stops in it.
+    const fils = money(1, "AED", "ar-AE");
+    expect(fils).toContain("0.01");
+    expect(fils.split("0.01")[1], "ar-AE no longer writes a stop in the dirham, so this proves nothing").toMatch(/\..*\./);
+    // One fils is one fils, written whole and as the box is filled with it ("0.01..").
+    expect(minorUnitsFrom(fils, "AED", "ar-AE")).toBe(1);
+    expect(minorUnitsFrom(inTheBox(1, "AED", "ar-AE"), "AED", "ar-AE")).toBe(1);
+    expect(minorUnitsFrom(money(123_450, "AED", "ar-AE"), "AED", "ar-AE")).toBe(123_450);
+  });
+
+  const cases: Array<[string, string, number]> = [
+    ["0.01 \u062F.\u0625.", "AED", 1],
+    ["5,00 kr.", "DKK", 500],
+    ["Rs.5", "INR", 500],
+    ["Rs. 1,234.50", "INR", 123_450],
+    ["kr.5", "DKK", 500],
+    // The box's own leftovers: a symbol's stop stripped of its letters, then the figure.
+    [".0.01", "LKR", 1],
+    ["0.01..", "AED", 1],
+  ];
+  it.each(cases)("%s in %s", (typed, currency, cents) => {
+    for (const locale of TAGS) expect(minorUnitsFrom(typed, currency, locale), `${typed} under ${locale}`).toBe(cents);
+  });
+
+  it("CONTROL: a mark that IS the figure's, before or after its digits, still counts", () => {
+    expect(minorUnitsFrom("$.50", "USD")).toBe(50);
+    expect(minorUnitsFrom("\u20AC ,5", "EUR")).toBe(50);
+    expect(minorUnitsFrom("5.", "USD")).toBe(500);
+    expect(minorUnitsFrom("-.5", "USD")).toBe(-50);
+  });
+});
+
 describe("there is one reader of a typed amount", () => {
+  it("and one reader of typed digits: the money reader spells its text through `plainFigure`", () => {
+    const src = readSource("src/lib/domain/money-format.ts");
+    const body = (name: string) => {
+      const at = src.indexOf(`export function ${name}(`);
+      expect(at, `${name} is not in money-format.ts`).toBeGreaterThan(0);
+      const next = src.indexOf("\nexport ", at + 10);
+      return src.slice(at, next < 0 ? undefined : next);
+    };
+    expect(body("minorUnitsFrom")).toContain("plainFigure(text)");
+    expect(body("moneyBoxRefusal")).toContain("plainFigure(text)");
+    // Its own minus handling went with it: a typographic minus is `plainFigure`'s to spell.
+    expect(body("minorUnitsFrom")).not.toContain("0x2212");
+  });
+
+  it("nothing else in the app folds another script's digits for itself", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    // A second folder of digits is a second answer to "is this a figure": the money box once had
+    // none while the decimal boxes had Japanese, and "5" with an Arabic nought meant two things.
+    const FOLDS = [/\\p\{Nd\}/, /\\u(FF10|0660|06F0|0E50|0966)/i, /0xfee0/i];
+    const own: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== "__tests__" && entry.name !== "node_modules") walk(path);
+        } else if (/\.tsx?$/.test(entry.name)) {
+          const file = path.split("\\").join("/");
+          if (file === "src/lib/domain/decimal-text.ts") continue;
+          const src = readSource(path);
+          if (FOLDS.some((f) => f.test(src))) own.push(file);
+        }
+      }
+    };
+    walk("src");
+    expect(own).toEqual([]);
+    // CONTROL: the patterns find the one folder there is.
+    const owner = readSource("src/lib/domain/decimal-text.ts");
+    expect(FOLDS.some((f) => f.test(owner))).toBe(true);
+  });
+
   it("a casual round's stake goes through it — 2,50 a hole is not 250.00", () => {
     // A casual round takes its currency from where it is set up, so in the eurozone this box is
     // typed on a keypad whose decimal key is a comma.

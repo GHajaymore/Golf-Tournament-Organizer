@@ -51,9 +51,7 @@ const OWED: Record<string, number> = {
   "src/app/(player)/me/card/page.tsx": 1, // the player's dots: ships with the held stroke readers (stroke.ts #1407, stroke-agg #1381), so the screens agree
   "src/app/actions/tournament.ts": 1, // held by #1507, #1506, #1501, #1500, #1485, #1483, #1478, #1436, #1398, #1397, #1370, #1340, #1336
   "src/app/play/page.tsx": 2, // held by #1429, #1422
-  "src/components/HoleByHoleCard.tsx": 1, // held by #1499, #1492, #1489
-  "src/components/PlayClient.tsx": 2, // held by #1506
-  "src/components/PlayerCard.tsx": 3, // held by #1506, #1485
+  "src/components/PlayerCard.tsx": 1, // held by #1506, #1485
   "src/components/TeeSheetPrint.tsx": 1, // held by #1495
   "src/lib/domain/skins.ts": 1, // held by #1504
   "src/lib/domain/stroke-agg.ts": 3, // held by #1392, #1381
@@ -72,7 +70,7 @@ const OWED_CEILING_6DEC: Readonly<Record<string, number>> = {
   "src/app/actions/tournament.ts": 1,
   "src/app/play/page.tsx": 2,
   "src/components/HoleByHoleCard.tsx": 1,
-  "src/components/PlayClient.tsx": 2,
+  "src/components/PlayCardStep.tsx": 2, // the same two, moved out of PlayClient.tsx (S5, 11 Dec)
   "src/components/PlayerCard.tsx": 3,
   "src/components/TeeSheetPrint.tsx": 1,
   "src/lib/domain/report-graphics.ts": 1,

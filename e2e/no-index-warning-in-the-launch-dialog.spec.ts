@@ -61,15 +61,20 @@ async function ready(
     players: 4,
     event: { dates: "Soon", startOn: STARTS, endOn: ENDS, moneyMode: "none", ...(opts.league ? { playKind: "league" } : {}) },
   });
-  await prisma.stage.updateMany({ where: { eventId: event.id }, data: { teeSheet: JSON.stringify({ groups: [] }) } });
+  // The sheet is SAVED with every entered player on it (read from the fixture): Publish to players now shows a saved sheet, so a
+  // sheet leaving somebody off would add its own "leaves out ..." row and this walk is about the no-index row coming first.
+  await prisma.stage.updateMany({
+    where: { eventId: event.id },
+    data: { teeSheet: JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "08:10", playerIds: players.map((p) => p.id) }] }) },
+  });
   if (opts.noIndex) await prisma.player.update({ where: { id: players[0].id }, data: { handicap: 0, handicapSource: "none" } });
   return { club, event };
 }
 
 async function openLaunchDialog(page: Page) {
   await page.goto(`/dashboard?bust=${Date.now()}`);
-  const launch = page.getByRole("button", { name: "Launch tournament" }).first();
-  await expect(launch, "Launch tournament is not offered").toBeEnabled({ timeout: 30_000 });
+  const launch = page.getByRole("button", { name: "Publish to players" }).first();
+  await expect(launch, "Publish to players is not offered").toBeEnabled({ timeout: 30_000 });
   await launch.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
@@ -89,7 +94,7 @@ test("a plain net event: the dialog's first row is the player with no index", as
     const first = dialog.getByRole("region", { name: "Still open" }).getByRole("listitem").first();
     await expect(first, "the no-index warning is not the dialog's first row").toContainText(SAYS);
     await expect(first.getByRole("link", { name: /Give strokes/ })).toHaveAttribute("href", "/stages");
-    await expect(first).toContainText("you can still do this after launch");
+    await expect(first).toContainText("you can still do this after publishing");
     expect(errors).toEqual([]);
   } finally {
     await dropClub(mark).catch(() => {});
@@ -160,15 +165,17 @@ test.describe("@redesign the shell's Launch dialog names the player with no inde
       const { club, event } = await ready(mark, "Spring Medal", [{ scoringBasis: "net", playedOn: PLAYED }], { noIndex: true });
       await signIn(context, baseURL!, club, event.id);
       const home = new HomeScreen(page);
-      await page.goto(consoleUrl("/event", "build"));
-      await expect(home.launchButton(), "Launch tournament is not offered in the shell").toBeEnabled({ timeout: 30_000 });
+      // Not Event details (it has its own foot, which sends her to Home to publish) and not Rounds & formats (the link leads there, so
+      // landing there would prove nothing): Entries, a set-up screen whose rail carries the press.
+      await page.goto(consoleUrl("/registration", "build"));
+      await expect(home.launchButton(), "Publish to players is not offered in the shell").toBeEnabled({ timeout: 30_000 });
       await home.launchButton().click();
       const dialog = home.launchDialog();
       await expect(dialog, "the launch dialog did not open").toBeVisible({ timeout: 15_000 });
       const open = home.launchList(dialog, "open");
       const first = open.getByRole("listitem").first();
       await expect(first, "the no-index warning is not the third list's first row").toContainText(SAYS);
-      await expect(first).toContainText("you can still do this after launch");
+      await expect(first).toContainText("you can still do this after publishing");
       const link = first.getByRole("link", { name: /Give strokes/ });
       await expect(link, "the link leaves the preview").toHaveAttribute("href", /^\/stages\?.*build=1/);
       await link.click();

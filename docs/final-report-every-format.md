@@ -78,7 +78,7 @@ only when the tournament used that part of the app:
 | Best round | several rounds in one unit and length | each round's winner, from `roundOutcomesFor` |
 | Biggest climb | a climb of two places or more | the movement |
 | Skins | a club pot that is final | `skinsPotFor` (a provisional pot is left out, as `gameNets` leaves it out) |
-| Side games | a pot the cards settle, or a Nassau | `sidePotResults`, `nassauBoard` |
+| Side games | a pot the cards settle, or a Nassau | `sidePotStates`, `nassauBoard` |
 | Entry fees and costs | a kitty, or shared costs | the fund (`floatSummary`), `moneyFor` expenses |
 | Settle-up | anything owed | `moneyFor(...).transfers` |
 | Coming up | a next round, a deadline, a club tournament taking entries, a pinned notice | the rounds' dates, `registrationStatus`, `Announcement.pinned` |
@@ -165,15 +165,26 @@ seed zz-report`, and `teardown zz-report` to remove them).
    card for a net event — read off the board's own cards and basis
    (`state.countbackBetween`, over `countbackStep` in `stroke-countback.ts`, the
    one ladder). A tie the countback could NOT part stays shared ("Joint winners")
-   until the committee confirms a champion on the honours board, when it reads as
-   a play-off: the champion with the committee's note, the other "lost the
-   play-off". The story moves below the prizes.
+   until the committee says a play-off decided it, in the box that makes the
+   results final: then the winner "won the play-off at the 2nd extra hole", the
+   other "lost the play-off" (`settleFirstPlaces` in `domain/first-place.ts`, read
+   through the board's own places; a flight's play-off the same, in its flight, and
+   two sides of a pairs event the same, each by its players). Rounds of sides that
+   make no total (a gross scramble and a net four-ball) have no prize list and no
+   champion: the last day's best pair won that day (`decidedBy`). Where a tournament holds cards and
+   singles matches, the last round that places players decides it, and the honours board, the season and
+   the prize list read the same table; a final after it names its winner ("won the final 3&2", with no score beside him), and
+   until it is over the report names nobody and says why (`titleMatch`). A final that was halved is shared until the committee
+   says who won the play-off ("won the final in a play-off at the 2nd extra hole"), and a flight with a final of its own has its
+   winner from that (`flightFinals`). Where the final named nobody and the committee has put a champion on the honours board,
+   the report names that player, "Named by the committee", and no second or third. Each flight's own places are on the prize list
+   either way, whoever is or is not first overall. The story moves below the prizes.
 2. **One hero graphic per format** (`domain/report-graphics.ts`,
    `components/report/ReportGraphics.tsx`), chosen where the Rules make it mean
    something: the place after each round, top eight (two rounds or more, the cut
    marked; never one round, never match play); the hole-difficulty strip (one
    round, eight cards or more, average GROSS against par, picked-up Stableford
-   holes left out — `pickedUpHoles` reads a pick-up back as the card does); the
+   holes left out — `saidPickedUp` reads a pick-up as the card and the board do); the
    points as bars (Stableford); the winning side's card with whose ball counted,
    "both" where the partners were level (four-ball; foursomes and scramble show
    the side's card); the champion's path, an upset flagged only where a qualifying
@@ -190,7 +201,7 @@ seed zz-report`, and `teardown zz-report` to remove them).
    twos, $5.00 each" — the share only once final, and only where it divides
    exactly), nearest the pin and longest drive with the hole.
 4. **Money only once final, at the sink.** The side games are read from the
-   money screen's own readers (`skinsPotFor`'s `provisional`, `sidePotResults`,
+   money screen's own readers (`skinsPotFor`'s `provisional`, `sidePotStates`,
    `nassauBoard`'s completed segments — a finished front nine is reported while
    the back is played). While any of them can still change, the settle-up waits
    and one line says "Side games settle when the last card is in."; once nothing
@@ -205,7 +216,7 @@ seed zz-report`, and `teardown zz-report` to remove them).
 7. **The report's own share card** (`live/[token]/report/opengraph-image.tsx`,
    `domain/report-card.ts`): the club large, the event, CHAMPION — "Leads" while
    it is played — the figure, one highlight, TourneyHQ small. Its description is a
-   news line ("Ailsa Thorne wins the Spring Medal after a play-off at Larchfield
+   news line ("Ailsa Thorne wins the Spring Medal in a play-off at Larchfield
    Links"); "Final report" in the title only once final. A board that is not
    public gets a card naming nobody; the card has no field an amount could ride in.
 8. **The club first** on the masthead (name and logo, `brandForEvent`);
@@ -237,8 +248,7 @@ chart-heavy mock on 2026-10-21 as "very complex and hard to understand": read as
 a ruling against MANY charts and axes, not against one labelled picture — each
 graphic is one component to take out if he disagrees.
 
-**Not built, said:** a play-off has no model of its own (the honours note is
-the record); a position sparkline in a league with even attendance; a four-ball
+**Not built, said:** a position sparkline in a league with even attendance; a four-ball
 "both" on a NET card (needs each partner's net per hole; the counted ball is
 named); the cup report carries no money section.
 

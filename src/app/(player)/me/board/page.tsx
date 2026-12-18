@@ -7,8 +7,9 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { loadEventState, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
-import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardIsStableford, boardKindOf, loadEventState, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
+import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
 import { RoundPicker } from "@/components/RoundPicker";
 import { canSeeLeaderboard, isLeaderboardPublic } from "@/lib/tournament-settings";
 import { PlayerLeaderboard } from "@/components/PlayerLeaderboard";
@@ -21,6 +22,7 @@ import { resultLinesFor } from "@/lib/services/tournament-result";
 import { teamStandings } from "@/lib/services/teams";
 import { PairTotalsTable, TeamStandingsTable, teamBoardNote } from "@/components/TeamLeaderboard";
 import { eventPairTotals } from "@/lib/services/pair-totals";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -29,11 +31,13 @@ import {
   NASSAU_NOTE,
   MOD_STABLEFORD_NOTE,
 } from "@/components/PointsLeaderboard";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
-import { weekBasis, isStablefordRound } from "@/lib/domain/week-basis";
+import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
+import { OwnResultHeading, TotalNote } from "@/components/TotalNote";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
+import { weekBasis } from "@/lib/domain/week-basis";
 import { ResultLines } from "@/components/ResultLines";
 import { TheDraw } from "@/components/TheDraw";
-import { boardKindForRound, isKnockoutRound } from "@/lib/stage-types";
+import { isKnockoutRound } from "@/lib/stage-types";
 import { drawnDraws } from "@/lib/domain/my-tie";
 import { seededDraws } from "@/lib/domain/draw-seeding";
 import { parsePlayBy, roundPlayBy, myTieCard } from "@/lib/domain/knockout-play-by";
@@ -84,19 +88,38 @@ export default async function PlayBoardPage({
   // What the committee has said, under the heading of every state this screen has: an update is for the
   // field whether or not there is a board to rank yet. See `CommentaryFeed`.
   const said = <CommentaryFeed eventId={session.eventId} organizer={terms.organizer} />;
-  const choices = leaderboardRounds(loaded.stages);
-  const picker =
+  /**
+   * A TEAM CUP'S BOARD IS THE CUP (2026-09-28): the running score and every
+   * session's matches, the same component the console and /live show. The
+   * individual rankings underneath a cup are not a competition anybody on the
+   * trip is playing. A medal beside it is, and this tab opens on it while it is
+   * played (ruling 5 of RD-08, 14 Dec 2026): `defaultBoardIs` says which.
+   */
+  const cup = await cupBoard(session.eventId);
+  const opens = defaultBoardIs(
+    boardFactsOf({ stages: loaded.stages, viewedStageType: state.boardStage?.type, roundPicked: state.roundPicked === true, weekReady: false, cupReady: cup.ok }),
+  );
+  const choices = cup.ok ? cupRounds(loaded.stages) : leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
+  const roundPicker =
     choices.length > 1 ? (
       <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 14px", flexWrap: "wrap" }}>
         <span style={{ fontSize: 13, color: "var(--color-neutral-400)" }}>Showing</span>
         <RoundPicker
           rounds={choices}
-          activeStageId={state.boardStage?.id ?? ""}
+          activeStageId={opens === "cup" ? OVERALL_VIEW : shownRoundOf(state)}
           label="Which round the board shows"
           style={{ minWidth: 0, maxWidth: "100%" }}
         />
       </div>
     ) : null;
+  // And over a round being played that is not in the total, which this tab opens on: what it is, and the total one press away.
+  const picker = (
+    <>
+      {roundPicker}
+      {/* No way to a cup that is not set up yet (`cupBoard` has no answer for it). */}
+      <OwnResultHeading heading={ownResultHeading(state)} press={cup.ok || !onARoundBesideTheCup(state)} cup={onARoundBesideTheCup(state)} />
+    </>
+  );
 
   if (!canSeeLeaderboard(settingsOf(state.event), session.viewRole)) {
     return (
@@ -116,18 +139,12 @@ export default async function PlayBoardPage({
     );
   }
 
-  /**
-   * A TEAM CUP'S BOARD IS THE CUP (2026-09-28): the running score and every
-   * session's matches, the same component the console and /live show. The
-   * individual rankings underneath a cup are not a competition anybody on the
-   * trip is playing.
-   */
-  const cup = await cupBoard(session.eventId);
-  if (cup.ok) {
+  if (opens === "cup" && cup.ok) {
     return (
       <div>
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: "0 0 10px" }}>Board</h1>
         {said}
+        {roundPicker}
         <CupScoreboard board={cup.board} />
         {/* My matches, not "My card": a cup files no card of a player's own. */}
         {/* And once it is decided, the whole cup on one page — the report the
@@ -212,7 +229,7 @@ export default async function PlayBoardPage({
   // THE ROUND, not only the format (J23): `boardKind` alone sent a four-ball
   // MATCH (a round robin) to the stroke standings table, which the console
   // leaderboard, Reports and /live do not.
-  const kind = boardKindForRound(stage?.format, stage?.type);
+  const kind = boardKindOf(state);
   if (kind !== "standard") {
     /**
      * A TEAM ROUND HAS A BOARD; IT IS JUST NOT A BOARD OF PLAYERS.
@@ -261,12 +278,7 @@ export default async function PlayBoardPage({
             : kind === "modified-stableford"
               ? {
                   kind,
-                  rows: await modifiedStablefordBoard(
-                    state.event.id,
-                    stage.id,
-                    roundCard.pars,
-                    roundCard.holeDifficulty,
-                  ),
+                  rows: await modifiedStablefordOn(state),
                 }
               : null
         : null;
@@ -284,6 +296,11 @@ export default async function PlayBoardPage({
             stage.countBest,
           )
         : null;
+    // Whose own match may offer "Add the nines" (QS2): the viewer's row, found as
+    // `me` is below, by the guest pass's entry or the registration email.
+    const ownId = state.players.find((p) =>
+      session.guest ? p.id === session.guest.playerId : !!session.email.trim() && p.email.trim().toLowerCase() === session.email.trim().toLowerCase(),
+    )?.id;
     // A round robin of team matches is decided on the matches, not the cards:
     // the same table the console leaderboard and /live draw.
     const matchRows =
@@ -335,7 +352,13 @@ export default async function PlayBoardPage({
             {points.kind === "skins" ? (
               <SkinsStandingsTable board={points.board} roundClosed={stage?.closedAt != null} />
             ) : points.kind === "nassau" ? (
-              <NassauMatches rows={points.rows} roundClosed={stage?.closedAt != null} />
+              <NassauMatches
+                rows={points.rows}
+                roundClosed={stage?.closedAt != null}
+                playerWords
+                // Their own match only: the same Final result form (QS2).
+                addNines={ownId ? { href: (matchId) => `/me/match?m=${encodeURIComponent(matchId)}`, onlyFor: ownId } : undefined}
+              />
             ) : (
               <ModifiedStablefordTable rows={points.rows} />
             )}
@@ -360,6 +383,7 @@ export default async function PlayBoardPage({
             />
           </div>
         )}
+        <TotalNote note={await totalNoteOf(state)} />
         {/* THE RESULT STILL BELONGS HERE (2026-09-19). A team round or a round
             scored by hand has no player ranking — which is why this branch
             exists — and that is exactly the day whose result a member cannot
@@ -460,7 +484,7 @@ export default async function PlayBoardPage({
         {/* A LABEL SLOT, so it takes the description only where that reads as
             a label. Demo Cup's is a whole sentence and arrived here upper-cased
             across two lines above a heading saying "Board". See roundKicker. */}
-        {roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings")}
+        {shownRoundOf(state) === OVERALL_VIEW ? "Overall" : roundKicker(stage?.description, roundLabel(state.stages, stage?.id ?? "") || stage?.type || "Standings")}
       </div>
       {/* "Board", the word on the tab the player just tapped.
           This screen called itself "Board" in both of its refusal states and
@@ -504,7 +528,7 @@ export default async function PlayBoardPage({
         <>
           <PlayerLeaderboard
             isStroke={state.boardIsStroke}
-            isStableford={isStablefordRound(stage?.scoringBasis, stage?.format)}
+            isStableford={boardIsStableford(state)}
             rows={rows}
             holes={holes}
             youId={me?.id ?? ""}
@@ -516,6 +540,7 @@ export default async function PlayBoardPage({
             // rendered only on the organizer's console.
             cutNote={cutLineNote(state) ?? ""}
           />
+          <TotalNote note={await totalNoteOf(state)} />
           {drawSection}
         </>
       )}

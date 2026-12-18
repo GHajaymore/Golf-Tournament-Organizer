@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { seed, memberSession, eventFacts, roundCards, rng, card, MARK, COURSE, COURSE_CITY, createTournament } from "./kit.mjs";
 import { expectLaunched } from "../end-early";
 import { openDisclosure } from "../console/index";
+import { live } from "../live";
 
 /**
  * SCENARIO — tournament E: the Eagle club's Matchplay Championship. The
@@ -77,6 +78,7 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
     await test.step("the field: the whole club roster", async () => {
       if ((await eventFacts(E_NAME))!.players.length >= 120) return note("field already in");
       await open(page, "/registration");
+      await live(page.getByRole("checkbox", { name: /^Select all/ }).first());
       await page.getByRole("checkbox", { name: /^Select all/ }).first().check();
       await page.getByRole("button", { name: /^Add \d+ members? to / }).click();
       await page.waitForTimeout(5000);
@@ -111,10 +113,10 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch, the board public, the qualifier's tee sheet", async () => {
       await open(page, "/dashboard");
-      const launch = page.getByRole("button", { name: "Launch tournament" });
+      const launch = page.getByRole("button", { name: "Publish to players" });
       if (await launch.count()) {
         await launch.click();
-        await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
         await expectLaunched(page);
       }
       await open(page, "/event");

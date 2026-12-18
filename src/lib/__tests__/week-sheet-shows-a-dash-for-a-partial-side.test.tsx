@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { drawnWords } from "./drawn-words";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/week", useSearchParams: () => new URLSearchParams() }));
 
@@ -13,17 +14,21 @@ import type { WeekView } from "@/lib/services/week-view";
  */
 const side = (over: Record<string, unknown>) => ({
   teamId: "t1", name: "Zz Side", members: ["Zz Ann", "Zz Bob"], memberIds: ["a", "b"], memberPlaying: [], playingHandicap: 7,
-  gross: 91, net: 777, points: 55, played: 18, toPar: 9, place: null, position: null, ...over,
+  gross: 91, net: 777, points: 55, played: 18, toPar: 9, place: null, position: null, matches: null, ...over,
 });
 
-function cells(basis: "net" | "stableford", s: Record<string, unknown>): string[] {
+function sheet(basis: "net" | "stableford", sides: Record<string, unknown>[]): string {
   const view = {
-    weeks: [], stageId: "s1", label: "Week 1", date: "", format: "Four-Ball", holes: 18, results: [], sides: [side(s)], nightBoard: null,
+    weeks: [], stageId: "s1", label: "Week 1", date: "", format: "Four-Ball", holes: 18, results: [], sides: sides.map(side), nightBoard: null,
     basis, standings: [], standingsAfter: true, skins: [], skinsGames: [], purse: null,
   } as unknown as WeekView;
-  const html = renderToStaticMarkup(<WeekClient view={view} canManageMoney={false} />);
+  return renderToStaticMarkup(<WeekClient view={view} canManageMoney={false} />);
+}
+
+function cells(basis: "net" | "stableford", s: Record<string, unknown>): string[] {
+  const html = sheet(basis, [s]);
   const row = html.split("Zz Side")[1] ?? "";
-  return [...row.split("</tr>")[0].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
+  return [...row.split("</tr>")[0].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((m) => drawnWords(m[1]).trim());
 }
 
 describe("the week sheet's side row", () => {
@@ -39,5 +44,13 @@ describe("the week sheet's side row", () => {
   it("Stableford points the card could not score are a dash", () => {
     expect(cells("stableford", {}).join("|")).toContain("55");
     expect(cells("stableford", { pointsKnown: false }).join("|")).not.toContain("55");
+  });
+});
+
+describe("how many sides are in, on a night of matches", () => {
+  it("counts a match neither pair came to, waits for one still out, and leaves out a pair with nobody to play", () => {
+    const met = (teamId: string, isIn: boolean | null, played = 0) => ({ teamId, matches: { played, wins: 0, halved: played, losses: 0, points: 0, in: isIn } });
+    const html = sheet("net", [met("a", true, 1), met("b", true, 1), met("c", true), met("d", true), met("e", false), met("f", false), met("g", null)]);
+    expect(html).toContain("4 of 6 sides in");
   });
 });

@@ -183,6 +183,17 @@ export interface GuestIdentity {
   status: string;
 }
 
+/**
+ * WHICH PASS A CODE HELD IN THE PAGE BELONGS TO (Security Lead review, 9 Dec 2026). The answer to Ask to play carries
+ * it beside the code, and the waiting card is given the viewer's own; a code is shown only where the two agree, so on
+ * a shared phone a second guest's waiting card can never show the first guest's code (`guest-code-memory.ts`). The
+ * version is part of it: New link makes a new code, and the old one is not this pass's any more. Not a secret: the
+ * pass id and version are what this browser's own cookie names, and they open nothing without its signature.
+ */
+export function guestPassTag(passId: string, version: number): string {
+  return `${passId}:${version}`;
+}
+
 /* ───────────────────────── the guest cookie ───────────────────────── */
 
 /** The cookie a tap on /p sets. Never the code; a pass id, its version and when (S6). */

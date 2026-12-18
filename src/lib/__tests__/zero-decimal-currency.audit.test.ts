@@ -384,3 +384,43 @@ describe("a club that changes its currency under an open screen", () => {
     expect(await prisma.expense.count({ where: { eventId } })).toBe(0);
   });
 });
+
+/**
+ * The won, the other currency with no minor unit (2026-12-11, international readiness S3).
+ *
+ * A Korean club could write its dates the Korean way and could not choose its money until the won was
+ * put in the picker. Once it is a choice it is a stored currency like the yen, and the same hundred-fold
+ * fault is open to it: ₩50,000 for a green fee is 50,000 minor units, never 5,000,000. Typed the way a
+ * Korean club types it, with its grouping comma, and written back in its own locale.
+ */
+describe("a club in won, the other currency with no minor unit", () => {
+  async function setCurrency(code: string) {
+    const ev = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true } });
+    await prisma.organization.update({ where: { id: ev.organizationId }, data: { currency: code } });
+  }
+  afterEach(async () => {
+    await setCurrency("JPY");
+  });
+
+  it("is a choice in the picker, and has no minor unit", async () => {
+    const { CURRENCIES } = await import("@/lib/domain/money-format");
+    expect(CURRENCIES.map((c) => c.code as string), "a Korean club cannot choose its own money").toContain("KRW");
+    expect(minorUnitDigits("KRW")).toBe(0);
+  });
+
+  it("stores ₩50,000 as 50000, not 5000000, and writes it back with no decimal", async () => {
+    await setCurrency("KRW");
+    const currency = await currencyForEvent(eventId);
+    expect(currency, "setup: the club is in won").toBe("KRW");
+
+    const res = await addExpense({ description: `${TAG} green fee`, amountCents: minorUnitsFrom("50,000", currency, "ko-KR"), paidBy: aki });
+    expect(res.ok, res.error).toBe(true);
+    const row = await prisma.expense.findFirstOrThrow({ where: { eventId }, select: { amountCents: true } });
+    expect(row.amountCents, "a hundred-fold error would show here").toBe(50_000);
+
+    const written = money(row.amountCents, currency, "ko-KR");
+    expect(written).toBe(`${String.fromCharCode(0x20a9)}50,000`);
+    expect(written).not.toMatch(/[.,]\d{2}$/);
+    expect(minorUnitsFrom(written, currency, "ko-KR"), "read back as the figure it was").toBe(50_000);
+  });
+});

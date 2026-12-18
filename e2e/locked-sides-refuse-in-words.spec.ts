@@ -32,7 +32,8 @@ import { savedBeforeReload, teamsBar } from "./save-settled";
  *   Rounds & formats  the four-ball's Scores that count
  *                     → refused under that setting's Save, in the same shape
  *                     (its Handicap allowance asks the rounds rule since J12 PR 7b:
- *                     open after launch until the round has scores)
+ *                     open after launch until the round has scores; a Best Ball
+ *                     round's count followed it out of the lock on 10 Dec 2026)
  *
  * WHAT IT CANNOT PRESS, and where each is proved instead: Generate matches (only a
  * round robin of sides has it, and the seeded club has none), a greensomes split
@@ -65,7 +66,7 @@ test("each control behind a locked side, pressed on a screen drawn before the lo
   // The fixture's facts, read from the fixture.
   const ev = club.events.find((e) => e.slug === "fourball")!;
   const event = await prisma.event.findUniqueOrThrow({ where: { id: ev.id } });
-  expect(event.status, "the seeded four-ball is not launched").toBe("live");
+  expect(event.status, "the seeded four-ball is not published").toBe("live");
   const stage = await prisma.stage.findFirstOrThrow({ where: { eventId: ev.id, position: 0 } });
   expect(stage.format, "the seeded four-ball's first round is not a four-ball").toBe("Four-Ball");
   const side = await prisma.team.findFirstOrThrow({
@@ -181,6 +182,8 @@ test("each control behind a locked side, pressed on a screen drawn before the lo
 
     // The allowance left this walk in J12 PR 7b: launch invalidates no allowance, so it asks the
     // rounds rule (`round-changes-after-scores.spec.ts`). How many scores count stays locked.
+    // On a Best Ball round the count left the lock with its allowance (Golf Product Lead ruling, 10 Dec 2026; walked in
+    // `round-changes-after-scores.spec.ts`); this step's round is a Four-Ball, whose count the lock still holds.
     for (const step of [
       {
         label: "Scores that count",

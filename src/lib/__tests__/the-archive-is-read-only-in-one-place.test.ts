@@ -45,7 +45,7 @@ const WRAPPER = ["src", "components", "ArchiveReadOnly.tsx"];
 /** Does this layout draw its screens only inside the read-only wrapper, fed by the archive? */
 function screensWrappedReadOnly(src: string): boolean {
   const flat = src.replace(/\s+/g, " ");
-  const wrapped = /<ArchiveReadOnly archived=\{archived !== null\}> ?\{children\} ?<\/ArchiveReadOnly>/.test(flat);
+  const wrapped = /<ArchiveReadOnly(?: key=\{session\.eventId\})? archived=\{archived !== null\}> ?\{children\} ?<\/ArchiveReadOnly>/.test(flat);
   const childrenOnce = (flat.match(/\{children\}/g) ?? []).length === 1;
   const fedByTheArchive = /const archived = [^;]*archiveRefusalFor\(/.test(flat);
   return wrapped && childrenOnce && fedByTheArchive;
@@ -242,7 +242,7 @@ function actionBody(src: string, name: string): string {
 
 /** Does an action refuse because ITS OWN tournament is archived — the gate, or the archive asked directly? */
 function refusesAnArchivedSource(body: string): boolean {
-  return /assertEventWritable\(|archiveRefusalFor\(|requireStaffEvent\(|requireAdminEvent\(|staffEventOrRefusal\(|adminEventOrRefusal\(/.test(body);
+  return /assertEventWritable\(|archiveRefusalFor\(|requireStaffEvent\(|requireAdminEvent\(|staffEventOrRefusal\(|adminForPress\(/.test(body);
 }
 
 /** Does `recordPrinted` answer an archive with a print and NO write, before anything is saved? */

@@ -33,7 +33,7 @@ describe("the draw of the next round is on exactly one screen", () => {
     let checked = 0;
     for (const family of FAMILIES) {
       for (const type of STAGE_TYPES) {
-        const round = { type, format: type === "Stroke Play Round" ? "Stroke Play" : "Match Play" };
+        const round = { type, format: type === "Stroke Play Round" ? "Stroke Play" : "Match Play", cutEnabled: false };
         for (const isFirst of [true, false]) {
           for (const step of STEPS) {
             for (const keys of SHOWN_STATES) {
@@ -57,7 +57,7 @@ describe("the draw of the next round is on exactly one screen", () => {
   });
 
   it("a round never has it before the tournament is live, on the first round, once it is over, or when seeded from qualifiers", () => {
-    const rr = { type: "Round Robin", format: "Match Play" };
+    const rr = { type: "Round Robin", format: "Match Play", cutEnabled: false };
     expect(drawControlsOf(rr, { isFirst: false, launched: true, completed: false }).nextRound).toBe(true);
     expect(drawControlsOf(rr, { isFirst: true, launched: true, completed: false }).nextRound).toBe(false);
     expect(drawControlsOf(rr, { isFirst: false, launched: false, completed: false }).nextRound).toBe(false);
@@ -65,8 +65,8 @@ describe("the draw of the next round is on exactly one screen", () => {
   });
 
   it("Rounds asks drawControlsOf for the next round's draw, not its own copy of the condition", () => {
-    const rounds = readSource("src", "components", "rounds", "RoundsScreen.tsx");
-    expect(rounds).toMatch(/drawControlsOf\(stage, \{ launched, isFirst, completed \}\)\.nextRound/);
+    const rounds = readSource("src", "components", "rounds", "RoundsCard.tsx");
+    expect(rounds).toMatch(/drawControlsOf\(s, \{ launched, isFirst: stages\[0\]\?\.id === s\.id, completed \}\)\.nextRound/);
     expect(rounds).not.toMatch(/seededFromQualifiers/);
   });
 
@@ -76,7 +76,7 @@ describe("the draw of the next round is on exactly one screen", () => {
   });
 
   it("the OLD Rounds column draws DrawRound only while its door has not moved (Tee times shown, Rounds not)", () => {
-    expect(readSource("src", "components", "StagesClient.tsx")).toMatch(/!seededFromQualifiers\(stage\.type\) && !ctx\.drawMoved && \(/);
+    expect(readSource("src", "components", "StagesClient.tsx")).toMatch(/drawControlsOf\(stage, \{ launched, isFirst, completed: false, league: stage\.leagueWeek \}\)\.nextRound && !ctx\.drawMoved && \(/);
     expect(readSource("src", "app", "(app)", "stages", "page.tsx")).toMatch(/drawMoved=\{drawMoved\}/);
   });
 });

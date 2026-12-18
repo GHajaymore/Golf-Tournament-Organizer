@@ -4,7 +4,7 @@ import type { ScreenKey } from "./console-merges";
 /**
  * THE ONE RULE FOR A SET-UP FIELD'S MARK (redesign R1a).
  *
- * Every redesigned set-up screen draws its fields with `SetupField`, and that component draws only
+ * Every redesigned set-up screen draws its fields with the room kit's `SetupRow` (or `MarkChip`), and those draw only
  * what `markOf` answers. The mark is never written by a screen: a screen that says "Required" about a
  * field launch does not refuse is a lie the organizer acts on, and one that stays silent about a
  * field launch DOES refuse sends them to a Launch button that will not work.
@@ -12,7 +12,8 @@ import type { ScreenKey } from "./console-merges";
  * So the rule is read from the machine, not from the screen. A field names its HOLDER, the thing in
  * `tournamentStatus` that refuses launch while the field is wrong:
  *
- *   { step }    a set-up step (`StatusStep.holds`)
+ *   { step }    a set-up step (`StatusStep.holds`); with `on`, only while it holds for that (`StatusStep.holdsOn`):
+ *               Event details holds for its dates or for its tees, and one is not the other's mark
  *   { need }    one of a round's needs (`RoundNeed.holds`), on ANY round
  *   { action }  the create form's own refusal: there is no event yet for the machine to ask
  *   null        never required
@@ -41,7 +42,7 @@ export interface DefaultOf {
 /** The `StatusStep.key`s that can hold launch. */
 export type HolderStep = "event" | "stages" | "registration" | "cup" | "teams" | "grouping";
 
-export type Holder = { step: HolderStep } | { need: RoundNeedKey } | { action: true } | null;
+export type Holder = { step: HolderStep; on?: "dates" | "tees" } | { need: RoundNeedKey } | { action: true } | null;
 
 export interface FieldSpec {
   screen: ScreenKey;
@@ -51,8 +52,10 @@ export interface FieldSpec {
 export const SETUP_FIELDS = {
   // Event: the create form refuses an empty name itself; the dates are the launch gate's.
   name: { screen: "event", holder: { action: true } },
-  dates: { screen: "event", holder: { step: "event" } },
+  dates: { screen: "event", holder: { step: "event", on: "dates" } },
   venue: { screen: "event", holder: null },
+  // The set the field plays from (RD-39): required only while nobody has chosen one that a handicap is worked from.
+  tees: { screen: "event", holder: { step: "event", on: "tees" } },
   // Rounds & formats: the rounds themselves, then each need a round can carry.
   rounds: { screen: "rounds", holder: { step: "stages" } },
   course: { screen: "rounds", holder: { need: "course" } },
@@ -75,7 +78,7 @@ export type Mark = "required-before-launch" | "required" | "default";
 /** Is the holder open, in this status? Only while the tournament is still being set up. */
 function holderHolds(holder: Holder, st: TournamentStatus): boolean {
   if (holder === null || st.step !== "setting-up") return false;
-  if ("step" in holder) return st.setup.steps.some((s) => s.key === holder.step && s.holds);
+  if ("step" in holder) return st.setup.steps.some((s) => s.key === holder.step && s.holds && (holder.on === undefined || s.holdsOn === holder.on));
   if ("need" in holder) return st.rounds.some((r) => r.needs.some((n) => n.key === holder.need && n.holds));
   return false;
 }

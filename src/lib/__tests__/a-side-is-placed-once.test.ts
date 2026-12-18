@@ -3,15 +3,14 @@ import { readdirSync } from "node:fs";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
- * A SIDE IS PLACED ONCE: `TeamStanding.place`, decided by `teamStandings`.
+ * A SIDE IS PLACED ONCE: `TeamStanding.place`, decided by `teamStandings`, and `PairTotal.place` over several rounds,
+ * decided by `pairTotals`.
  *
  * Six readers numbered the sides themselves with
- * `placesByValue(rows, (r) => teamPlaceValue(basis, r), …)` — the figure alone,
- * no countback — so a team board shared a place the individual board would
- * have separated (`a-side-is-placed-by-countback.audit.test.ts`). They print the
- * row's place now. The one numbering left is the pairs' total over a season's
- * rounds (`pairTotalPlaces`, which `PairTotalsTable` and the final report both
- * print), which has no single card to count back on.
+ * `placesByValue(rows, (r) => teamPlaceValue(basis, r), …)`, the figure alone, no countback, so a team board shared a
+ * place the individual board would have separated (`a-side-is-placed-by-countback.audit.test.ts`). The pairs' total kept
+ * that numbering until 11 Dec 2026, when a level total went to the last round as a player's does. They print the row's
+ * place now, and `teamPlaceValue` is gone.
  */
 describe("a side's place", () => {
   function sources(dir: string, out: string[] = []): string[] {
@@ -42,16 +41,13 @@ describe("a side's place", () => {
     expect(strays, "print ModStablefordRow.place").toEqual([]);
   });
 
-  it("is numbered by the pairs' season total and nowhere else", () => {
-    const calls = sources("src").flatMap((f) => {
-      const code = readSource(f).replace(/export function teamPlaceValue\(/g, "");
-      return (code.match(NUMBERED_HERE) ?? []).map(() => f);
-    });
-    // ONE numbering of the pairs' totals, `pairTotalPlaces`, which the board's
-    // totals table and the final report both print (2026-10-19). It lived
-    // inside `PairTotalsTable` until the report needed the same places.
-    expect(calls, "print TeamStanding.place").toEqual(["src/lib/domain/pair-totals.ts"]);
-    expect(readSource("src/lib/domain/pair-totals.ts")).toMatch(/export function pairTotalPlaces[\s\S]*teamPlaceValue\(basis, r\)/);
-    expect(readSource("src/components/TeamLeaderboard.tsx")).toMatch(/export function PairTotalsTable[\s\S]*pairTotalPlaces\(rows, basis\)/);
+  it("is numbered by no reader: a figure alone never places a side", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const calls = sources("src").flatMap((f) => (readSource(f).match(NUMBERED_HERE) ?? []).map(() => f));
+    expect(calls, "print TeamStanding.place or PairTotal.place").toEqual([]);
+    // Both decide it with the one numbering every board uses.
+    for (const f of ["src/lib/domain/pair-totals.ts", "src/lib/services/teams.ts"]) {
+      expect(readSource(f), f).toMatch(/placesOnCountback\(/);
+    }
+    expect(readSource("src/components/TeamLeaderboard.tsx")).toMatch(/export function PairTotalsTable[\s\S]*placeTexts\(rows\.map\(\(r\) => r\.place\)\)/);
   });
 });

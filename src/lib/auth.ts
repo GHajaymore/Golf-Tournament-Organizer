@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createHmac, timingSafeEqual, scryptSync, randomBytes, hkdfSync } from "node:crypto";
 import { prisma } from "./db";
@@ -146,6 +147,10 @@ export function verifyPasswordHash(password: string, stored: string): boolean {
 export type { Role } from "./roles";
 import type { Role } from "./roles";
 
+/**
+ * Read and never written: one draw's layout, page and services are all handed the SAME session (`sessionThisDraw`), so a field
+ * changed by one of them would be believed by every check after it. Make a new one instead.
+ */
 export interface Session {
   /**
    * The signed-in PERSON, from the User row. Always set.
@@ -156,15 +161,20 @@ export interface Session {
    * budget, an audit line) keys on this; anything that describes their
    * standing in one tournament keys on that.
    */
-  userId: string;
-  accountId: string;
-  eventId: string;
-  name: string;
-  email: string;
+  readonly userId: string;
+  readonly accountId: string;
+  readonly eventId: string;
+  readonly name: string;
+  readonly email: string;
   /** The account's real role. */
-  role: Role;
+  readonly role: Role;
   /** Effective role after an optional admin "preview as player" toggle. */
-  viewRole: Role;
+  readonly viewRole: Role;
+  /**
+   * True when the event this browser had open has been DELETED (on another device, or by the free plan's sweep), so `eventId` is the
+   * one that was left. The console's own screens say so and show the list (`requireEventSession`), never another event in its place.
+   */
+  readonly openEventDeleted?: boolean;
 }
 
 /**
@@ -221,7 +231,21 @@ export async function setPreviewRole(previewRole: string): Promise<void> {
   }
 }
 
+/** The session worked out once for a draw of a screen. React's `cache` is one request's and nobody else's: never a `Map` here. */
+const sessionThisDraw = cache(() => readSession());
+
+/**
+ * WHO IS ASKING, and which tournament they have open.
+ *
+ * Asked by the layout, the page, its title and the services under them, and worked out from nothing each time, more than
+ * once on every screen (14 Dec 2026). One draw now does it once. An action, a route handler and a test are not a draw,
+ * so there every call reads the account, the hold and the role as they stand.
+ */
 export async function getSession(): Promise<Session | null> {
+  return sessionThisDraw();
+}
+
+async function readSession(): Promise<Session | null> {
   const jar = await cookies();
   const held = readSessionValue(verify(jar.get(COOKIE)?.value));
   if (!held) return null;
@@ -268,6 +292,11 @@ export async function getSession(): Promise<Session | null> {
     // landing-event.ts.
     current = landingEvent(accessible, events) ?? accessible[0];
   }
+  // Existence only, as `/choose` asks it: an event they were merely taken out of still exists, and is not described as deleted.
+  const openEventDeleted =
+    !!activeEventId &&
+    current.eventId !== activeEventId &&
+    !(await prisma.event.findUnique({ where: { id: activeEventId }, select: { id: true } }));
 
   const access = await effectiveAccess(user.email, current.eventId);
   const role: Role = access?.role ?? current.role;
@@ -283,6 +312,7 @@ export async function getSession(): Promise<Session | null> {
     email: user.email,
     role,
     viewRole,
+    ...(openEventDeleted ? { openEventDeleted } : {}),
   };
 }
 

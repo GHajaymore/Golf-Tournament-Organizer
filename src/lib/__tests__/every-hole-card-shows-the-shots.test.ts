@@ -31,11 +31,11 @@ describe("a hole-by-hole card is handed each player's shots", () => {
     .filter((f) => !f.endsWith("HoleByHoleCard.tsx") && readSource(f).includes("<HoleByHoleCard"));
 
   it("finds the callers (the control — an empty sweep proves nothing)", () => {
-    expect(callers).toContain("src/components/PlayClient.tsx");
+    expect(callers).toContain("src/components/PlayCardStep.tsx");
     expect(callers.length).toBeGreaterThanOrEqual(5);
   });
 
-  for (const f of ["PlayClient", "GroupScoring", "PlayerCard", "StrokePlayEntry", "ScoreEntryClient"]) {
+  for (const f of ["PlayCardStep", "GroupScoring", "PlayerCard", "StrokePlayEntry", "ScoreEntryClient"]) {
     it(`${f} passes shotsOn`, () => {
       expect(readSource("src", "components", `${f}.tsx`)).toContain("shotsOn:");
     });
@@ -46,7 +46,7 @@ describe("a hole-by-hole card is handed each player's shots", () => {
   });
 
   it("the round-code card uses the shots its totals already use, and the group card each partner's own", () => {
-    expect(readSource("src", "components", "PlayClient.tsx")).toContain("shotsOn: (h: number) => props.shots?.[h] ?? 0");
+    expect(readSource("src", "components", "PlayCardStep.tsx")).toContain("shotsOn: (h: number) => props.shots?.[h] ?? 0");
     expect(readSource("src", "components", "GroupScoring.tsx")).toContain("shotsOn: (h: number) => p.shots?.[h] ?? 0");
     expect(readSource("src", "app", "(player)", "me", "card", "page.tsx")).toContain(
       "partners.map((p) => ({ ...p, shots: shotsFor(p.id) }))",

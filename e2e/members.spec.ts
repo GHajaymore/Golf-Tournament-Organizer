@@ -6,6 +6,7 @@ import { seed, teardown } from "../scripts/seed-club.mjs";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSession } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
 import { openMembers, openHistory } from "./console/members";
+import { live } from "./live";
 
 /**
  * THE CLUB'S MEMBERS LIST, KEPT BY HAND AND FROM A SPREADSHEET.
@@ -260,6 +261,7 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await open(page);
     await expect(row(page, bo), "the roster did not draw its rows after the reload").toBeVisible();
     await expect(row(page, cy)).toHaveCount(0);
+    await live(page.getByLabel("Show inactive"));
     await page.getByLabel("Show inactive").check();
     await expect(row(page, cy), "removed is removed, not set aside").toHaveCount(0);
     await expect(row(page, bo)).toHaveCount(1);

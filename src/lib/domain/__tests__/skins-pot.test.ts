@@ -5,6 +5,9 @@ import {
   settle,
   scopeRange,
   isSkinsScope,
+  potsOnNewHoles,
+  SCOPE_LABEL,
+  type PotOnTheRound,
 } from "../skins-pot";
 import { playSkins } from "../skins";
 
@@ -227,5 +230,87 @@ describe("which holes a pot is played over", () => {
     expect(b.to - b.from).toBe(9);
     expect(f.to).toBe(b.from);
     expect(b.to).toBe(scopeRange("full", 18).to);
+  });
+});
+
+/**
+ * THE POT FOLLOWS ITS ROUND (ruling 10, 14 Dec 2026), held to its whole answer.
+ *
+ * Written for the nightly's mutation ratchet (run 49453746791 on fb9713c, skins-pot.ts 255 of 267): each case kills a
+ * survivor the answer's `.refused` alone could not see. Kept HERE, not only beside the rule's own file: the words that
+ * are module constants are mutated once at load, Stryker then runs the whole suite, and this file is reached inside the
+ * timeout where the smaller one is not (static mutants 649 and 654 were plain timeouts, counted as not caught).
+ *
+ * Which holes two games are played over is worked by `scopeRange`, a route `potsOnNewHoles` does not take (it compares
+ * keys): two games on the same holes, of one money and one group, are one game counted twice.
+ */
+describe("what a change of the round's holes does to its pots: the whole answer", () => {
+  const pot = (id: string, scope: string, more: Partial<PotOnTheRound> = {}): PotOnTheRound => ({ id, net: true, scope, groupKey: "", live: true, keepsItsNine: false, ...more });
+  const NOTHING = { refused: null, overAll: [], keep: [], drop: [] };
+  const holesOf = (scope: "full" | "front" | "back", roundHoles: number) => {
+    const r = scopeRange(scope, roundHoles);
+    return Array.from({ length: r.to - r.from }, (_, i) => r.from + i + 1);
+  };
+
+  it("names each game on the picker by the holes it is played over: All 18, Front 9, Back 9", () => {
+    // The numeral is the count of holes the scope covers on an eighteen-hole card, not a copy of the label.
+    expect(SCOPE_LABEL).toEqual({
+      full: `All ${holesOf("full", 18).length}`,
+      front: `Front ${holesOf("front", 18).length}`,
+      back: `Back ${holesOf("back", 18).length}`,
+    });
+    expect(SCOPE_LABEL.full).toBe("All 18");
+  });
+
+  it("a refusal writes nothing: no pot moved to eighteen, none kept, none dropped (two games become one)", () => {
+    // Nine made eighteen: a front-nine and a back-nine game are both played over holes 1 to 18 — the same holes.
+    expect(holesOf("full", 18)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    // The first was already counted over all eighteen when the second is refused: the answer still carries nothing.
+    expect(potsOnNewHoles([pot("a", "front"), pot("b", "back")], { holes: 18, nine: "back" })).toEqual({
+      refused: "There are two Skins games on the same nine holes. Remove one of them first.",
+      overAll: [],
+      keep: [],
+      drop: [],
+    });
+  });
+
+  it("a refusal writes nothing: the nine already kept is not in the answer (a game with no holes)", () => {
+    // Cut to the back nine: the back game keeps its nine, then the front game has none of holes 10 to 18.
+    expect(holesOf("front", 18).filter((h) => holesOf("back", 18).includes(h))).toEqual([]);
+    expect(potsOnNewHoles([pot("b", "back"), pot("f", "front")], { holes: 9, nine: "back" })).toEqual({
+      refused: "Front 9 Skins has no holes on the back nine. Change or remove that game first.",
+      overAll: [],
+      keep: [],
+      drop: [],
+    });
+  });
+
+  it("cut to nine, a game over all of it and a game a club kept on that nine are two games on the same nine holes", () => {
+    // On a nine-hole round the whole card IS the nine: the "all" game and the front game cover the same holes.
+    expect(holesOf("full", 9)).toEqual(holesOf("front", 9));
+    expect(potsOnNewHoles([pot("all", "full"), pot("f", "front", { keepsItsNine: true })], { holes: 9, nine: "front" })).toEqual({
+      refused: "There are two Skins games on the same nine holes. Remove one of them first.",
+      overAll: [],
+      keep: [],
+      drop: [],
+    });
+    // CONTROL: the kept nine on its own is kept, as ruling 10 says.
+    expect(potsOnNewHoles([pot("f", "front", { keepsItsNine: true })], { holes: 9, nine: "front" })).toEqual({ ...NOTHING, keep: ["f"] });
+  });
+
+  it("an empty row is dropped only when it names no game on the new holes or the same game as another: alone, it stays", () => {
+    // Nobody has agreed anything on it yet, but it names a game the new holes have: it follows the round like any other.
+    expect(potsOnNewHoles([pot("e", "front", { live: false })], { holes: 18, nine: "front" })).toEqual({ ...NOTHING, overAll: ["e"] });
+    expect(potsOnNewHoles([pot("e", "front", { live: false })], { holes: 9, nine: "front" })).toEqual({ ...NOTHING, keep: ["e"] });
+    // CONTROL: the same row on the nine that is not played is taken away.
+    expect(potsOnNewHoles([pot("e", "front", { live: false })], { holes: 9, nine: "back" })).toEqual({ ...NOTHING, drop: ["e"] });
+  });
+
+  it("a row whose stored scope is none of the three is read as all eighteen, so cutting the round to nine refuses nothing", () => {
+    for (const stored of ["", "middle"]) {
+      expect(isSkinsScope(stored), stored).toBe(false);
+      expect(potsOnNewHoles([pot("x", stored)], { holes: 9, nine: "back" }), stored).toEqual(NOTHING);
+      expect(potsOnNewHoles([pot("x", stored)], { holes: 18, nine: "back" }), stored).toEqual({ ...NOTHING, overAll: ["x"] });
+    }
   });
 });

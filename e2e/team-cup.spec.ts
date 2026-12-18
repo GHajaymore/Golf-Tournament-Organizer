@@ -7,6 +7,7 @@ import { PrismaClient } from "@prisma/client";
 import { openCorrectionFor, endCorrectionFor } from "./committee-correction";
 import { prisma as rounds, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { PlayersPage } from "./console/players";
+import { live } from "./live";
 
 /**
  * A TEAM CUP, PLAYED BY ITS PLAYERS — the Ryder Cup shape a golf trip runs,
@@ -679,6 +680,7 @@ test.describe("@redesign players", () => {
       await expect(room.current()).toHaveText("Cup teams");
       const blues = page.getByRole("group", { name: "Team Blues" });
       await expect(blues, "the team made did not survive a reload").toBeVisible();
+      await live(blues.getByLabel("Add a player"));
       await blues.getByLabel("Add a player").selectOption({ index: 1 });
       const bluesId = (await flightsMade()).find((g) => g.name === "Blues")!.id;
       await expect
@@ -718,6 +720,7 @@ test.describe("@redesign players", () => {
       await row.getByRole("link", { name: "Put them on one on Cup teams" }).click();
       await expect(room.current(), "the link left the preview or the tab").toHaveText("Cup teams");
       const team = page.getByRole("group", { name: "Team Flight A" });
+      await live(team.getByLabel("Add a player")); // the link is a whole page load: a choice made before the page is awake is drawn and never sent
       await team.getByLabel("Add a player").selectOption(late.id);
       await expect
         .poll(async () => (await rounds.player.findUniqueOrThrow({ where: { id: late.id } })).groupId, { message: "the player put on the team was not stored" })

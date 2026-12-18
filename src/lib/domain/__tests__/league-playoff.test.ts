@@ -8,6 +8,8 @@ import {
   playoffRoundCount,
   playoffRoundName,
   splitSeason,
+  keptDecisionAwaitingReplay,
+  standingDecision,
   type MeetingOutcome,
 } from "../league-playoff";
 
@@ -188,5 +190,34 @@ describe("a committee decision", () => {
   it("does not ask for a play-off hole once a decision is recorded", () => {
     const level = done("one", "four", 3, 3);
     expect(needsPlayoffHole(m, { ...level, holeWinner: "four", overrode: true })).toBe(false);
+  });
+
+  it("is said while the meeting is over, and not once a clear has made it arranged and not played", () => {
+    const played = { ...done("one", "four", 5, 1), holeWinner: "four", overrode: true, note: "Ineligible player", decidedBy: "Sam" };
+    expect(standingDecision(m, played)).toEqual({ winner: "four", overrode: true, note: "Ineligible player", decidedBy: "Sam" });
+    // The recorded row survives the clear; the meeting is open again, so nobody is "through".
+    expect(standingDecision(m, { ...played, complete: false })).toBeNull();
+    expect(standingDecision(m, undefined)).toBeNull();
+    // A stored winner naming somebody else is no decision of this meeting.
+    expect(standingDecision(m, { ...played, holeWinner: "seven" })).toBeNull();
+    // A level meeting settled on the hole is said the same way (not an override).
+    expect(standingDecision(m, { ...done("one", "four", 3, 3), holeWinner: "one" })?.overrode).toBe(false);
+  });
+});
+
+describe("a committee decision kept through a clear", () => {
+  const m = { seedA: 1, seedB: 4, clubA: "one", clubB: "four" };
+  const kept = { ...done("one", "four", 5, 1), complete: false, holeWinner: "four", overrode: true, note: "Ineligible player", decidedBy: "Sam" };
+
+  it("is owed a line while its meeting is open, so the organizer is told the decision is still there", () => {
+    expect(keptDecisionAwaitingReplay(m, kept)).toBe(true);
+  });
+
+  it("is not owed once the meeting is over again (the decision is then said as the result), nor for a play-off hole, nor for nobody", () => {
+    expect(keptDecisionAwaitingReplay(m, { ...kept, complete: true })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, overrode: false })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, holeWinner: "seven" })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, { ...kept, holeWinner: null })).toBe(false);
+    expect(keptDecisionAwaitingReplay(m, undefined)).toBe(false);
   });
 });

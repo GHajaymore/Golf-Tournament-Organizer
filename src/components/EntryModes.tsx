@@ -1,6 +1,6 @@
 "use client";
-import { useState, type ReactNode } from "react";
-import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "@/components/RoomLink";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { DistanceUnitProvider } from "./DistanceUnitProvider";
@@ -20,6 +20,7 @@ import { Icon } from "./Icon";
 import { KnockoutTies } from "./KnockoutTies";
 import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
+import { figuresOf, type KeptHole } from "@/lib/domain/phone-card";
 
 // Behind a press, and each writes to the server: not part of the first load of a
 // screen used on the course. See LazyPanel.tsx.
@@ -31,6 +32,12 @@ const ClearScores = dynamic(() => orNeedsSignal(() => import("./ClearScores").th
   ssr: false,
   loading: () => <PanelLoading />,
 });
+
+/**
+ * S5b: the width below which the tools are drawn AFTER the card. The same query as `.entry-after-card`
+ * in globals.css: change one, change both.
+ */
+const CARD_FIRST = "(max-width: 599px)";
 
 export interface EntryRound {
   stageId: string;
@@ -92,6 +99,8 @@ export interface EntryRound {
    * same rule, and the two would disagree the first time the chain changed.
    */
   venue: { name: string; courseId: string; hasCard: boolean } | null;
+  /** The course, its card and its tees are all decided, so the block may sit under the card on a phone. Absent is no. */
+  venueSettled?: boolean;
   /**
    * The card THIS round is scored against, already narrowed to its holes.
    *
@@ -110,7 +119,10 @@ export interface EntryRound {
   stroke: {
     holes: number;
     stageId: string;
-    cardsByPlayer: Record<string, (number | null)[]>;
+    /** Each card as stored: every hole's figure with what was said of it (`KeptHole`). */
+    cardsByPlayer: Record<string, KeptHole[]>;
+    /** The round is closed (`skinsRoundClosed`), so a blank hole scores as the board scores it. */
+    over?: boolean;
     /** Where each returned card sits between "entered" and "approved". */
     cardStatus: Record<string, string>;
     /** This round's tee sheet — who shares a card. Empty if none is drawn. */
@@ -144,6 +156,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  paymentsRecorded = 0,
   completedBecause = "",
   sessionNav = null,
   meId,
@@ -225,6 +238,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
+  paymentsRecorded?: number;
   /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
   completedBecause?: string;
 }) {
@@ -232,6 +247,17 @@ export function EntryModes({
   const [clearing, setClearing] = useState(false);
   const [roundIdx, setRoundIdx] = useState(activeIndex);
   const round = rounds[roundIdx] ?? rounds[0];
+  /**
+   * S5b: THE DOM FOLLOWS WHAT IS SHOWN, ONCE. CSS `order` draws the tools after the card on a phone from
+   * the first paint but moves only the picture, so when the page first runs on a phone the same elements are
+   * rendered after the card in the DOM too (Tab and a screen reader follow). Decided ONCE, never again on a
+   * rotation or resize: moving the tools remounts them and would lose a pasted import, an open confirm or a
+   * refusal. After a turn CSS keeps the picture right (`data-card-first`, globals.css).
+   */
+  const [cardFirst, setCardFirst] = useState(false);
+  useEffect(() => {
+    if (window.matchMedia?.(CARD_FIRST).matches) setCardFirst(true);
+  }, []);
 
 
   // Per round, not once for the screen.
@@ -301,43 +327,20 @@ export function EntryModes({
           <span className="card-title" style={{ fontSize: 15 }}>No rounds yet</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.6 }}>
             Scores are entered against a round, so there is nothing to enter here until this
-            tournament has one. Add the first on <a href="/stages">{screenName("/stages")}</a>.
+            tournament has one. Add the first on <Link href="/stages">{screenName("/stages")}</Link>.
           </p>
         </div>
       </>
     );
   }
 
-  return (
-    <>
-      {/* NOT ON A CASUAL ROUND (2026-10-06). Its one screen — `CasualRoundScreen`
-          — heads itself, says what is being played and where, and has no
-          round to pick, no field to import and nothing to clear; every
-          control in this header is already gated off for it. What was left
-          was a second heading over the card. */}
-      {!casual && (
-      <div style={{ marginBottom: 16 }}>
-        <div className="page-kicker">Manage</div>
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
-          {/* NOT renamed, though it was briefly. The sidebar calls this
-              screen "Score entry" on every shape, and a heading that said
-              something else would be the one-name rule broken on the page
-              that has it open — see `screenName`. */}
-          <h1 className="page-title">Score entry</h1>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {rounds.length > 1 && !sessionNav && (
-              <select
-                className="input"
-                style={{ width: "auto" }}
-                aria-label="Round to enter scores for"
-                value={roundIdx}
-                onChange={(e) => setRoundIdx(parseInt(e.target.value, 10))}
-              >
-                {rounds.map((r, i) => (
-                  <option key={r.stageId} value={i}>{r.label}</option>
-                ))}
-              </select>
-            )}
+  /**
+   * S5b: the tools and everything that is not the card, drawn above the card on a wide screen and
+   * after it on a phone. Each is ONE element rendered in ONE of two places (`cardFirst`), never two
+   * copies, so there is never a second radio group sharing `entrytop` or a hidden twin of a button.
+   */
+  const toolsRow = !casual && (
+      <div className="entry-after-card" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, minWidth: 0 }}>
             {/**
               * How the scores are TYPED IN, which is not what the round is.
               *
@@ -370,21 +373,6 @@ export function EntryModes({
                 </label>
               </div>
             )}
-            {(courseName || eventDates) && (
-              /* Allowed to wrap (2026-09-26). It was `nowrap`, and a real
-                 course name — "Braid Hollow — Championship Course" — made
-                 this line 530px wide, which dragged the whole header and the
-                 hole buttons past the edge of a phone: Score entry scrolled
-                 sideways by up to 170px on six of eleven seeded tournaments,
-                 on the screen an organizer uses standing on the course. */
-              <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
-                <Icon name="map-pin" style={{ marginRight: 4 }} />
-                {/* The round's real format leads, because the control above
-                    used to be the only thing on this screen naming a format
-                    and it was naming the wrong one. */}
-                {[round?.format, courseName, eventDates].filter(Boolean).join(" · ")}
-              </span>
-            )}
             {/* NEITHER OF THESE ON A CASUAL ROUND.
                 Importing is "bring in a whole round from a spreadsheet" — a
                 club typing up Saturday's cards on Monday. Clearing is "remove
@@ -416,23 +404,21 @@ export function EntryModes({
                 <Icon name="eraser" /> Clear scores
               </button>
             )}
-          </div>
-        </div>
       </div>
-      )}
+  );
 
-      {sessionNav}
-
+  const extras = (
+    <>
       {/* Before the cards, not buried under them: the questions this answers
           are the ones asked walking to the tee, not after the round. */}
       {voice && (
-        <div className="card elev-sm" style={{ marginBottom: 16 }}>
+        <div className="card elev-sm entry-after-card" style={{ marginBottom: 16 }}>
           <VoiceAsk context={{ ...voice, currentRound: roundIdx + 1 }} />
         </div>
       )}
 
       {clearing && isAdmin && (
-        <div style={{ marginBottom: 16 }}>
+        <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ClearScores
             key={round.stageId}
             stageId={round.stageId}
@@ -440,12 +426,13 @@ export function EntryModes({
             players={players.map((p) => ({ id: p.id, name: p.name }))}
             onClose={() => setClearing(false)}
             locked={setupLocked}
+            payments={paymentsRecorded}
           />
         </div>
       )}
 
       {importing && isStaff && (
-        <div style={{ marginBottom: 16 }}>
+        <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}
             format={round.format}
@@ -455,26 +442,33 @@ export function EntryModes({
           />
         </div>
       )}
+    </>
+  );
 
-      {/* Where this round was played, and its card if the venue has none.
-          Stroke mode only: match play asks the same question per match, one
-          screen down, because two members of a league really do play their
-          match wherever suits them. Two pickers for one answer is worse than
-          none. */}
-      {/* ...UNLESS THERE IS NO VENUE AT ALL, in which case match play needs
-          this too. The delegation above is sound while the tournament has a
-          course: the per-match picker one screen down answers "did this pair
-          play somewhere else", which is a different question and rightly
-          asked per match. It is not sound when the answer to "where is this
-          tournament" is nowhere — that is one answer for the whole field, and
-          the per-match picker cannot give it. It offers only the tournament's
-          venues and the club's library, both empty in exactly this state, so
-          it hides itself by the same arithmetic and match play was left with
-          no route to a course from score entry at all.
+  /* Where this round was played, and its card if the venue has none.
+     Stroke mode only: match play asks the same question per match, one
+     screen down, because two members of a league really do play their
+     match wherever suits them. Two pickers for one answer is worse than
+     none.
 
-          Goes away again the moment a venue resolves, so the "two pickers for
-          one answer is worse than none" rule holds wherever it was true. */}
-      {(mode === "stroke" || !round.venue) && !bracket && (
+     ...UNLESS THERE IS NO VENUE AT ALL, in which case match play needs
+     this too. The delegation above is sound while the tournament has a
+     course: the per-match picker one screen down answers "did this pair
+     play somewhere else", which is a different question and rightly
+     asked per match. It is not sound when the answer to "where is this
+     tournament" is nowhere — that is one answer for the whole field, and
+     the per-match picker cannot give it. It offers only the tournament's
+     venues and the club's library, both empty in exactly this state, so
+     it hides itself by the same arithmetic and match play was left with
+     no route to a course from score entry at all.
+
+     Goes away again the moment a venue resolves, so the "two pickers for
+     one answer is worse than none" rule holds wherever it was true. */
+  // Below the card on a phone only when the page says course, card and tees are all decided (`venueSettled`);
+  // otherwise it warns about scoring and stays above.
+  const venueAfterCard = !!round.venueSettled;
+  const venueBlock = (mode === "stroke" || !round.venue) && !bracket && (
+        <div className={venueAfterCard ? "entry-after-card" : undefined} style={{ minWidth: 0 }}>
         <RoundVenue
           /* `venue-` prefixed, NOT the bare stage id.
              ScoreEntryClient and StrokePlayEntry are siblings of this in the
@@ -501,7 +495,66 @@ export function EntryModes({
           pickersHere={scoreEntryAsksWhere({ onlyForOpenCourse: playedAtOnlyOpen, openCourse })}
           casual={casual}
         />
+        </div>
+  );
+
+  return (
+    <div className="entry-stack" data-card-first={cardFirst || undefined}>
+      {/* NOT ON A CASUAL ROUND (2026-10-06). Its one screen — `CasualRoundScreen`
+          — heads itself, says what is being played and where, and has no
+          round to pick, no field to import and nothing to clear; every
+          control in this header is already gated off for it. What was left
+          was a second heading over the card. */}
+      {/* S5b (WA-28 part 2): THE CARD FIRST ON A PHONE. Layout only. The head is the title and the
+          round picker on ONE row, the format/course line sits under it, and the rarely used tools
+          (how to enter, Import, Clear) and everything that is not the card are drawn AFTER the card
+          below 600px by `.entry-after-card` (CSS `order`, globals.css), so the Player picker and the
+          first hole box are on the first screen from the first paint. Once the page runs, the DOM
+          follows (`cardFirst`), so Tab and a screen reader meet them in the order shown. Controls and
+          presses are unchanged: nothing is hidden, so no spec and no screen reader loses a button. */}
+      {!casual && (
+      <div className="entry-head" style={{ marginBottom: 12 }}>
+        <div className="page-kicker entry-kicker">Manage</div>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minWidth: 0 }}>
+          {/* NOT renamed, though it was briefly. The sidebar calls this
+              screen "Score entry" on every shape, and a heading that said
+              something else would be the one-name rule broken on the page
+              that has it open — see `screenName`. */}
+          <h1 className="page-title" style={{ minWidth: 0 }}>Score entry</h1>
+          {rounds.length > 1 && !sessionNav && (
+            <select
+              className="input"
+              style={{ width: "auto", minWidth: 0, flex: "0 1 auto", maxWidth: "70%" }}
+              aria-label="Round to enter scores for"
+              value={roundIdx}
+              onChange={(e) => setRoundIdx(parseInt(e.target.value, 10))}
+            >
+              {rounds.map((r, i) => (
+                <option key={r.stageId} value={i}>{r.label}</option>
+              ))}
+            </select>
+          )}
+        </div>
+        {(courseName || eventDates) && (
+          /* Allowed to wrap (2026-09-26): a long course name once dragged the whole header past the edge of a phone. */
+          <div className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere", marginTop: 6 }}>
+            <Icon name="map-pin" style={{ marginRight: 4 }} />
+            {/* The round's real format leads. */}
+            {[round?.format, courseName, eventDates].filter(Boolean).join(" · ")}
+          </div>
+        )}
+      </div>
       )}
+
+      {/* Above the card where there is room; after it on a phone (`cardFirst`, rendered at the foot). */}
+      {!cardFirst && toolsRow}
+
+      {sessionNav}
+
+      {!cardFirst && extras}
+
+      {/* With no course the venue block blocks scoring, so it stays above the card at every width. */}
+      {!(cardFirst && venueAfterCard) && venueBlock}
 
       {bracket ? (
         <div className="card elev-sm" style={{ gap: 10 }}>
@@ -567,6 +620,7 @@ export function EntryModes({
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           cardsByPlayer={round.stroke.cardsByPlayer}
+          roundOver={round.stroke.over === true}
           readOnlyBecause={completedBecause}
           cardStatus={round.stroke.cardStatus}
           teeGroups={round.stroke.teeGroups}
@@ -609,9 +663,15 @@ export function EntryModes({
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
-          cards={cardsForReview(round.stroke.cardsByPlayer, round.stroke.cardStatus, players, round.stroke.holes)}
+          cards={cardsForReview(Object.fromEntries(Object.entries(round.stroke.cardsByPlayer).map(([id, card]) => [id, figuresOf(card)])), round.stroke.cardStatus, players, round.stroke.holes)}
         />
       )}
-    </>
+
+      {/* S5b: on a phone the tools come after the card in the DOM as well as on screen, so Tab and a
+          screen reader meet them in the order they are shown. */}
+      {cardFirst && toolsRow}
+      {cardFirst && extras}
+      {cardFirst && venueAfterCard && venueBlock}
+    </div>
   );
 }

@@ -61,7 +61,7 @@ async function entries(page: Page) {
 
 test("a round robin takes a late entrant only with a flight, and draws their matches against it", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(180_000);
-  // Launched and locked, as `launchTournament` leaves it. Four entered, two flights of two (read back below, never assumed).
+  // Launched and locked, as `publishToPlayers` leaves it. Four entered, two flights of two (read back below, never assumed).
   const made = await makeEvent(club, "Spring Round Robin", {
     status: "live",
     stages: [{ type: "Round Robin", format: "Match Play" }],

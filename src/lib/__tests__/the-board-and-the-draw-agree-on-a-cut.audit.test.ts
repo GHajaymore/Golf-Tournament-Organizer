@@ -132,7 +132,7 @@ describe("the board and the draw agree on a round robin's cut", () => {
     await prisma.stage.create({ data: { eventId: t.eventId, type: "Bracket Stage", format: "Match Play", holes: 18, position: 2, description: "Knockout" } });
     await play(t, r1, ROUND_ONE.map(([a, b, w]) => [a, b, oneUp(w)]));
 
-    const drawn = await generateCutRound(t.eventId, r2);
+    const drawn = await generateCutRound(t.eventId, r2, true);
     expect(drawn.ok, "the draw refuses for the tie at Round 2's line").toBe(false);
     const undecided = !drawn.ok && drawn.reason === "cut-tie" ? drawn.undecided : [];
     expect(ties(undecided)).toEqual([[sorted([t.id.bea, t.id.cat]), 1, "playoff"]]);
@@ -154,7 +154,7 @@ describe("the board and the draw agree on a round robin's cut", () => {
     await play(t, r1, ROUND_ONE.map(([a, b, w]) => [a, b, oneUp(w)]));
     await play(t, r2, ROUND_ONE.map(([a, b]) => [a, b, blank]));
 
-    const drawn = await generateCutRound(t.eventId, r3);
+    const drawn = await generateCutRound(t.eventId, r3, true);
     expect(drawn.ok === false && drawn.reason, "the draw: nothing entered in Round 2").toBe("no-results");
     expect(await roundRobinCutOf(t.eventId, r3), "nor does the tie card see a cut to make").toBeNull();
 
@@ -176,8 +176,12 @@ describe("the board and the draw agree on a round robin's cut", () => {
 
     const made = await roundRobinCutOf(t.eventId, r2);
     expect(made, "the draw has something to cut on").not.toBeNull();
-    const drawn = await generateCutRound(t.eventId, r2);
-    expect(drawn.ok === false && drawn.reason, "the draw refuses for a tie").toBe("cut-tie");
+    const early = await generateCutRound(t.eventId, r2, true);
+    expect(early.ok === false && early.reason, "six matches still to play: nobody is level yet").toBe("cut-waits");
+    await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
+    const drawn = await generateCutRound(t.eventId, r2, true);
+    expect(drawn.ok === false && drawn.reason, "finished as it stands, the draw refuses for a tie").toBe("cut-tie");
+    await prisma.stage.update({ where: { id: r1 }, data: { closedAt: null } });
 
     const state = (await loadEventState(t.eventId))!;
     expect(sorted(state.advancingIds)).toEqual(sorted(made!.outcome.through));
@@ -201,7 +205,7 @@ describe("the board and the draw agree on a round robin's cut", () => {
     const firstRound: [string, string, string][] = [];
     for (let a = 0; a < six.length; a += 1) for (let b = a + 1; b < six.length; b += 1) firstRound.push([six[a], six[b], oneUp("A")]);
     await play(t, r1, firstRound);
-    expect(await generateCutRound(t.eventId, r2), "Round 2 is drawn by the cut").toEqual({ ok: true });
+    expect(await generateCutRound(t.eventId, r2, true), "Round 2 is drawn by the cut").toEqual({ ok: true });
     const r2Matches = await prisma.match.findMany({ where: { stageId: r2 } });
     expect(sorted(new Set(r2Matches.flatMap((m) => [m.playerAId, m.playerBId]))), "the top 4").toEqual(sorted([t.id.ann, t.id.bea, t.id.cat, t.id.dot]));
     const winner: Record<string, string> = { "ann|bea": "ann", "ann|cat": "ann", "ann|dot": "ann", "bea|cat": "bea", "cat|dot": "cat", "bea|dot": "dot" };
@@ -251,7 +255,7 @@ describe("the board and the draw agree on a round robin's cut", () => {
       expect(sorted(state.advancingIds), `${name}: the board lights Ann alone`).toEqual([t.id.ann]);
       expect(ties(state.cutTiesUndecided), `${name}: and marks a draw for the one place`).toEqual([[three, 1, "draw"]]);
 
-      const drawn = await generateCutRound(t.eventId, r3);
+      const drawn = await generateCutRound(t.eventId, r3, true);
       expect(drawn.ok, `${name}: the draw refuses until the committee records it`).toBe(false);
       const undecided = !drawn.ok && drawn.reason === "cut-tie" ? drawn.undecided : [];
       expect(ties(undecided), `${name}: for the same tie`).toEqual([[three, 1, "draw"]]);

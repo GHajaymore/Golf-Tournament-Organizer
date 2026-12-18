@@ -21,7 +21,7 @@ describe("a medal set to match play", () => {
     // The remedy, named. A warning that says only that something is wrong
     // leaves the reader exactly where they were.
     expect(m!.message).toContain("Stroke play");
-    expect(m!.message).toContain("Tournament details");
+    expect(m!.message).toContain("Event details");
   });
 
   it("and is not reported once the setting is corrected", () => {

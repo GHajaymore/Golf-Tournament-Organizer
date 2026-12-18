@@ -6,12 +6,14 @@ import {
   railSpeaks,
   type SetupFacts,
   type SetupRound,
-  teesUnchosenFact,
 } from "../setup-flow";
 import { screenName } from "@/lib/nav";
 import { launchRefusal } from "../phase-gate";
 
-const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true } as const;
+const SET_UP = { noSides: false, cupTeams: null, undrawn: [], flightsMade: true, teesOwed: null } as const;
+
+/** Round 1's tees, owed on Event details (`teesOwedFact`). */
+const OWED = { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } as const;
 
 /**
  * ONE ROUND, FULLY SET UP — a round robin with a day and its fixtures drawn.
@@ -150,30 +152,21 @@ describe("what counts as done", () => {
   });
 
   it("is not done until the tees are chosen (GP-2), and says so", () => {
-    const unchosen = flowOf({ named: true, dated: true, teesUnchosen: true });
+    const unchosen = flowOf({ named: true, dated: true, teesOwed: OWED });
     expect(unchosen.steps[0].done).toBe(false);
     expect(unchosen.steps[0].missing).toBe("Choose the tees it is played from.");
-    // Controls: chosen (or nothing to choose) is done.
-    expect(flowOf({ named: true, dated: true, teesUnchosen: false }).steps[0].done).toBe(true);
+    // Controls: chosen (or nothing to choose) is done, and so is a round that asks for its own on Rounds & formats.
+    expect(flowOf({ named: true, dated: true, teesOwed: null }).steps[0].done).toBe(true);
     expect(flowOf({ named: true, dated: true }).steps[0].done).toBe(true);
+    expect(flowOf({ named: true, dated: true, teesOwed: { ...OWED, on: "round" } }).steps[0].done).toBe(true);
   });
 
   it("a launched event is never reopened by the course or the tees", () => {
     const live = { named: true, dated: true, launched: true };
-    expect(flowOf({ ...live, teesUnchosen: true }).steps[0].done).toBe(true);
+    expect(flowOf({ ...live, teesOwed: OWED }).steps[0].done).toBe(true);
     expect(flowOf({ ...live, missingCards: [{ label: "Round 1", course: "" }] }).steps[0].done).toBe(true);
     // Control: the same facts before launch are not done.
-    expect(flowOf({ ...live, launched: false, teesUnchosen: true }).steps[0].done).toBe(false);
-  });
-
-  it("teesUnchosenFact: only a fixed course with tees, with nobody having chosen", () => {
-    const base = { fixedCourse: true, teesOnCourse: 3, eventTeeId: null, roundTeeIds: [null], teePolicy: "own" };
-    expect(teesUnchosenFact(base)).toBe(true);
-    expect(teesUnchosenFact({ ...base, eventTeeId: "t1" })).toBe(false);
-    expect(teesUnchosenFact({ ...base, roundTeeIds: [null, "t2"] })).toBe(false);
-    expect(teesUnchosenFact({ ...base, teePolicy: "flight" })).toBe(false);
-    expect(teesUnchosenFact({ ...base, fixedCourse: false })).toBe(false);
-    expect(teesUnchosenFact({ ...base, teesOnCourse: 0 })).toBe(false);
+    expect(flowOf({ ...live, launched: false, teesOwed: OWED }).steps[0].done).toBe(false);
   });
 
   it("is not done while a round owes a course (WA-9), and says so", () => {
@@ -345,7 +338,7 @@ describe("the hand-off from setting up to running", () => {
      */
     const unfinished = { ...finished, groups: 0 };
     expect(flowOf({ ...unfinished, launched: false }).complete, "the fixture has a step undone").toBe(false);
-    expect(railSpeaks(flowOf({ ...unfinished, launched: false })), "before launch it guides (control)").toBe(true);
+    expect(railSpeaks(flowOf({ ...unfinished, launched: false })), "before publishing it guides (control)").toBe(true);
     expect(railSpeaks(flowOf({ ...unfinished, launched: true }))).toBe(false);
   });
 });

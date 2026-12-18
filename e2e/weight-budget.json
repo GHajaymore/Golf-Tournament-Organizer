@@ -107,28 +107,28 @@
    "requests": 19
   },
   "the organizer's dashboard": {
-   "document": 48128,
-   "script": 207872,
-   "style": 14336,
-   "other": 108544,
-   "total": 378880,
-   "requests": 37
+   "document": 47104,
+   "script": 241664,
+   "style": 16384,
+   "other": 113664,
+   "total": 418816,
+   "requests": 52
   },
   "score entry": {
-   "document": 56320,
-   "script": 242688,
-   "style": 9216,
-   "other": 109568,
-   "total": 416768,
-   "requests": 38
+   "document": 43008,
+   "script": 291840,
+   "style": 16384,
+   "other": 110592,
+   "total": 461824,
+   "requests": 51
   },
   "the leaderboard": {
-   "document": 53248,
-   "script": 182272,
-   "style": 9216,
-   "other": 107520,
-   "total": 352256,
-   "requests": 29
+   "document": 37888,
+   "script": 204800,
+   "style": 16384,
+   "other": 110592,
+   "total": 369664,
+   "requests": 39
   }
  }
 }

@@ -156,10 +156,10 @@ test.describe("the console sweep, as an assistant", () => {
       const day = dayFromNow(10);
       await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Saturday medal", startOn: day, endOn: day } });
       await organizerPage.goto(`/dashboard?bust=${Date.now()}`);
-      await organizerPage.getByRole("button", { name: "Launch tournament" }).first().click();
+      await organizerPage.getByRole("button", { name: "Publish to players" }).first().click();
       const dialog = organizerPage.getByRole("dialog");
       await expect(dialog.getByRole("region", { name: "Still open" })).toBeVisible({ timeout: 15_000 });
-      await dialog.getByRole("button", { name: "Launch tournament" }).click();
+      await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
       await cardsIn(f, f.stageIds[0], f.playerIds.slice(0, 1));
       const beforeLive = { ...seen };

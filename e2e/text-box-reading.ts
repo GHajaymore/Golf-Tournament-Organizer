@@ -85,6 +85,32 @@ export function newlyShown(typed: string, before: Shown, after: Shown): boolean 
   return holds(after) && !holds(before);
 }
 
+/**
+ * THE TEXT BOXES REACT HAS NOT TAKEN OVER YET, by name, out of all the boxes in the working area.
+ *
+ * Whether a box saves as it is left is read off the `onBlur` React gave it. Before React has attached there is none
+ * to read, and a box that acts when it is left reads as one that does not: round train-39-2 pressed "Add a sponsor" for
+ * the Prizes stake that saves as it is left, and reported six findings about a correct screen that train-39-1 had passed.
+ * So an answer is taken only from a page where this is empty (`boxesLive` in the crawl).
+ *
+ * Runs IN THE PAGE: it may use nothing but its own body and `document`.
+ */
+export function unattachedBoxes(): { of: number; names: string[] } {
+  const scope = document.querySelector("main") ?? document.body;
+  const boxes = [...scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].filter(
+    (el) => el.tagName === "TEXTAREA" || ["text", "email", "tel", "url", "number"].includes((el as HTMLInputElement).type),
+  );
+  const names = boxes
+    .filter((el) => !Object.keys(el).some((k) => k.startsWith("__reactProps$")))
+    .map((el) => el.getAttribute("aria-label") || el.getAttribute("id") || el.getAttribute("name") || el.getAttribute("placeholder") || "a box with no name");
+  return { of: boxes.length, names };
+}
+
+/** What the crawl says when it refuses to read such a page. */
+export function notLiveYet(path: string, ms: number, left: { of: number; names: string[] }): string {
+  return `React has not taken over ${left.names.length} of ${left.of} text boxes on ${path} after ${ms / 1000}s, so how they save cannot be read: ${left.names.slice(0, 5).join(", ")}`;
+}
+
 /** The button the crawl matched to a box, and where the two sit. */
 export interface Matched {
   /** What the button does: saves what is in its card, or adds what is in its form as a row. */

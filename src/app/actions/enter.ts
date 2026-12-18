@@ -8,6 +8,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { entryLimitKey } from "@/lib/domain/rate-limit";
 import { accessibleEvents } from "@/lib/services/access";
 import { decideIntake, approvalModeOf, looksLikePhone } from "@/lib/domain/registration-intake";
+import { heldIndex, storedIndex } from "@/lib/domain/stored-index";
 import { phoneRequiredFor } from "@/lib/plans";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -289,13 +290,11 @@ export async function enterThisTournament(eventId: string): Promise<EnterResult>
         name: member?.name || session.name || session.email,
         email: session.email,
         phone,
-        handicap: member?.handicap ?? 0,
-        handicapType: member?.handicapType ?? "18",
         // NO ROSTER ROW, NO INDEX (review of #1144, C1). The stored 0 is a placeholder, not a figure:
         // "manual" here claimed it as the member's index, so a member who entered themselves was a
         // scratch golfer in every net round and nothing asked the committee. "none" is how every reader
         // says "nobody has given a figure" (`hasIndex`, `needsCommitteeFigure`).
-        handicapSource: member ? member.handicapSource : "none",
+        ...(member ? heldIndex(member) : storedIndex(null, "18", "none")),
         gender: member?.gender ?? "",
         // What the club's record holds, as the roster's "Add to field" copies it: this door
         // dropped the home club and the handicap number, so a member who entered themselves
@@ -444,7 +443,7 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
   const launched = launchedForWithdrawal(event);
   for (const row of mine) {
     // The one keep path, shared with the organizer's Withdraw press and a replacement on the tee sheet.
-    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }));
+    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }), { timeout: 15_000 });
   }
   await revokePlayerAccount(eventId, session.email);
 

@@ -10,6 +10,7 @@ import {
   type PrizeHolding,
 } from "../one-prize";
 import { PRIZE_STRUCTURES, prizeStructureLines } from "../prize-structures";
+import { readSource } from "@/lib/__tests__/source";
 
 /**
  * ONE PRIZE PER PLAYER (Ajay, 2026-10-21, C1).
@@ -208,7 +209,68 @@ describe("the winner picker", () => {
       ["bea", true],
       ["cat", false],
     ]);
-    expect(p.holding).toEqual([{ id: "ann", name: "Ann Example", place: 1, holds: "Best gross" }]);
+    expect(p.holding).toEqual([
+      { id: "ann", name: "Ann Example", place: 1, placeText: "1", tied: false, holds: "Best gross" },
+    ]);
+  });
+
+  // FB5. Worked by hand: places 1, 1, 3 -> two level on 1st, so "T1", "T1", "3";
+  // the first free player is level, list order is entry order, so nobody is next in line.
+  it("a place the countback could not break: both T1, and nobody is next in line", () => {
+    const level = [
+      { id: "alder", name: "Alder Example", place: 1 },
+      { id: "birch", name: "Birch Example", place: 1 },
+      { id: "cedar", name: "Cedar Example", place: 3 },
+    ];
+    const p = pickerFor(level, prizes, "n", true);
+    expect(p.free.map((o) => [o.id, o.placeText, o.tied, o.suggested])).toEqual([
+      ["alder", "T1", true, false],
+      ["birch", "T1", true, false],
+      ["cedar", "3", false, false],
+    ]);
+  });
+
+  it("a three-way tie is T1 for all three and suggests nobody", () => {
+    const three = ["a", "b", "c", "d"].map((id, i) => ({ id, name: `Name ${id}`, place: i < 3 ? 1 : 4 }));
+    const p = pickerFor(three, prizes, "n", true);
+    expect(p.free.map((o) => o.placeText)).toEqual(["T1", "T1", "T1", "4"]);
+    expect(p.free.some((o) => o.suggested)).toBe(false);
+  });
+
+  it("level with a HOLDER leaves one player who may take it: Bea is next in line, still printed T1", () => {
+    const shared = [
+      { id: "ann", name: "Ann Example", place: 1 },
+      { id: "bea", name: "Bea Example", place: 1 },
+      { id: "cat", name: "Cat Example", place: 3 },
+    ];
+    const p = pickerFor(shared, prizes, "n", true);
+    expect(p.free.map((o) => [o.id, o.placeText, o.suggested, o.undecided])).toEqual([
+      ["bea", "T1", true, false],
+      ["cat", "3", false, false],
+    ]);
+  });
+
+  it("nobody placed (a side's prize, no cards): the first by the alphabet is not next in line", () => {
+    const none = [{ id: "a", name: "A", place: null }, { id: "b", name: "B", place: null }];
+    expect(pickerFor(none, prizes, "n", true).free.some((o) => o.suggested || o.undecided)).toBe(false);
+  });
+
+  it("the committee's note is not on a skill prize, with the rule off, or on a line already awarded", () => {
+    const level = [{ id: "bea", name: "Bea", place: 1 }, { id: "cat", name: "Cat", place: 1 }];
+    const given = prizes.map((p) => (p.id === "n" ? { ...p, winnerId: "cat" } : p));
+    expect(pickerFor(level, prizes, "n", true).free.every((o) => o.undecided), "CONTROL").toBe(true);
+    expect(pickerFor(level, prizes, "k", true).free.some((o) => o.undecided)).toBe(false);
+    expect(pickerFor(level, prizes, "n", false).free.some((o) => o.undecided)).toBe(false);
+    expect(pickerFor(level, given, "n", true).free.some((o) => o.undecided)).toBe(false);
+  });
+
+  // CONTROL: a countback that DOES separate them is 1, 2, 3 and keeps today's suggestion.
+  it("control: players the countback separated keep the order and the next in line", () => {
+    const p = pickerFor(field, prizes, "n", true);
+    expect(p.free.map((o) => [o.id, o.placeText, o.tied, o.suggested])).toEqual([
+      ["bea", "2", false, true],
+      ["cat", "3", false, false],
+    ]);
   });
 
   it("offers a skill prize, and the box off, in finishing order with nobody set aside", () => {
@@ -235,5 +297,18 @@ describe("what counts", () => {
     for (const s of ["Winner", "Runner-up", "Best gross", "Best net", "Flight A — Winner", "Day two winner", "Longest-serving member's salver"]) {
       expect(looksLikeSkillPrize(s), s).toBe(false);
     }
+  });
+});
+
+// FB5: the screen prints what the picker worked out. A picker that says "T1" is no use if the option text
+// goes on printing the bare place, or the tie note is never shown.
+describe("the prizes screen prints the board's place words", () => {
+  const src = readSource("src/components/PrizesClient.tsx");
+  it("prints placeText, not the bare number, and says a tie is the committee's", () => {
+    expect(src).toMatch(/pl\.placeText \?\? pl\.place/);
+    expect(src).toMatch(/pl\.undecided[^\n]*TIED_PLACE_NOTE/);
+  });
+  it("never preselects: the select's value is only ever the stored winner", () => {
+    expect(src).toMatch(/value=\{p\.winnerId \?\? ""\}/);
   });
 });

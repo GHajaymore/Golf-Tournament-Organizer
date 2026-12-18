@@ -61,7 +61,7 @@ describe("the ladder: the place after each round", () => {
   it("says 'led after every round' only when the winner did, and 'leads' while it is played", () => {
     const g = ladderGraphic({
       rounds,
-      final: [{ id: "b", name: "Bob", place: "1" }, final[0]],
+      final: [{ id: "b", name: "Bob", place: "1" }, { ...final[0], place: "2" }],
       shortLabel: (l) => l,
       completed: false,
       cutAfterRound: "",
@@ -100,7 +100,7 @@ describe("the hole strip: each hole's average gross against par", () => {
     expect(g.cells.map((c) => c.figure)).toEqual(["+0.5", "−0.2", "0.0"]);
     expect(g.cells.map((c) => c.average)).toEqual(["4.5", "2.8", "5.0"]);
     expect(g.cells.map((c) => holeTone(c.overPar))).toEqual(["over", "under", "level"]);
-    expect(g.caption).toBe("The 1st was the hardest, 4.5 on average for a par 4; the 2nd the easiest, 2.8 for a par 3.");
+    expect(g.caption).toBe("The 1st was the hardest, 4.5 on average for a par 4; the 2nd was the easiest, 2.8 on average for a par 3.");
   });
 
   it("leaves a picked-up hole out of the average — and a hole nobody scored on has no figure", () => {

@@ -10,13 +10,13 @@ import { END_EARLY } from "../src/lib/domain/lifecycle-track";
 /**
  * THE LIFECYCLE STEPPER, WALKED AS AN ORGANIZER WALKS A TWO-DAY MEDAL (B03; the panel's ruling, 9 Nov).
  *
- * Behind its switch (`?stepper=1` while it is off). A two-round medal is taken from setting up to play
+ * On for good since 10 Dec 2026: there is no switch. A two-round medal is taken from setting up to play
  * over, and at each step the organizer opens the dashboard and reads three things that must be ONE
  * answer — the stepper's current stop (`aria-current="step"`), the status card's button, and the
  * stepper's line on another screen:
  *
- *   setting up        Launch tournament; the stepper on Launch
- *   launched          Publish the tee sheet (a link to the tee sheet); then, the sheet out, NO button —
+ *   setting up        Publish to players; the stepper on that stop
+ *   published         Publish Round 1's tee times (a link to the tee sheet); then, the sheet out, NO button —
  *                     "Round 1 tees off …"
  *   day 1             Open score entry, "Round 1 · 4 of 6 cards in" — and never Make results final,
  *                     which the machine offers from the first card
@@ -51,9 +51,9 @@ async function noCompleteButMore(page: Page) {
   await expect(statusCard(page).getByRole("button", { name: "More actions", exact: true })).toBeVisible();
 }
 
-/** The dashboard, previewing the stepper: its current stop and the status card's button. */
+/** The dashboard, with the stepper drawn in full: its current stop and the status card's button. */
 async function dashboard(page: Page) {
-  await page.goto("/dashboard?stepper=1");
+  await page.goto(`/dashboard?bust=${Date.now()}`);
   const stepper = page.getByRole("region", { name: "Where this tournament is" });
   await expect(stepper).toBeVisible();
   await noSidewaysScroll(page, "the dashboard");
@@ -78,19 +78,20 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors);
 
-    // SETTING UP: Launch, on the Launch stop.
+    // SETTING UP: Publish to players, on its own stop.
     let d = await dashboard(page);
-    // S2: the Now is the first stop not done (the tee sheet); Launch is offered beside it, below.
-    await expect(d.current).toContainText("Tee sheet");
+    // S2 with A4 (the Golf Product Lead, 10 Dec 2026): the tee sheet not saved holds nothing, so Tee times & draw reads Done and
+    // the Now is the Launch stop itself.
+    await expect(d.current).toContainText("Publish to players");
     await expect(d.stepper).toContainText(/Set up · \d+ of \d+ done/);
-    await expect(page.getByRole("button", { name: "Launch tournament" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publish to players" })).toBeVisible();
 
-    // LAUNCHED, BEFORE THE FIRST TEE: publish the tee sheet — a link, on the Tee times stop.
+    // PUBLISHED WITH NO SHEET, BEFORE THE FIRST TEE: publish Round 1's tee times — a link, on the Tee times stop.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     d = await dashboard(page);
     // S2 (docs/navigation.md, "Upcoming"): the owed sheet is the ROUND's job, and Tee times & draw reads Not used once published.
     await expect(d.current).toContainText("Round 1");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toHaveAttribute("href", "/foursomes?stepper=1");
+    await expect(page.getByRole("link", { name: /Publish Round 1's tee times/ }).first()).toHaveAttribute("href", "/foursomes");
     await noCompleteButMore(page);
 
     // The sheet out: no button at all, only when it tees off.
@@ -116,21 +117,15 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
     await noCompleteButMore(page);
 
-    // THE SAME WITH THE SWITCH OFF (the PM, 10 Nov): the dashboard's button follows the job for everyone.
-    await page.goto(`/dashboard?bust=${Date.now()}`);
-    await expect(page.getByRole("link", { name: /Open score entry/ }).first()).toBeVisible();
-    await expect(page.getByRole("region", { name: "Where this tournament is" }), "the stepper is drawn without its switch").toHaveCount(0);
-    await noCompleteButMore(page);
-
     // Folded on another screen: one line, and a quiet link to where the job is done.
-    await page.goto("/registration?stepper=1");
+    await page.goto(`/registration?bust=${Date.now()}`);
     const folded = page.getByRole("region", { name: "Where this tournament is" });
     await expect(folded).toContainText("Round 1 · 4 of 6 cards in");
     expect((await folded.boundingBox())!.height, "the folded stepper is taller than one line").toBeLessThanOrEqual(48);
-    await expect(folded.getByRole("link", { name: /Open score entry/ })).toHaveAttribute("href", /\/entry\?stepper=1$/);
+    await expect(folded.getByRole("link", { name: /Open score entry/ })).toHaveAttribute("href", /\/entry$/);
     await noSidewaysScroll(page, "Entries");
     // And on Score entry itself, where the job is done, no action.
-    await page.goto("/entry?stepper=1");
+    await page.goto(`/entry?bust=${Date.now()}`);
     await expect(page.getByRole("heading", { level: 1, name: "Score entry" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Where this tournament is" }).getByRole("link")).toHaveCount(0);
 
@@ -145,7 +140,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.scorecard.create({
       data: { eventId: f.eventId, stageId: r1, playerId: typed.id, strokes: JSON.stringify([...new Array(9).fill(5), ...new Array(9).fill(null)]), status: "entered" },
     });
-    await page.goto("/entry?stepper=1");
+    await page.goto(`/entry?bust=${Date.now()}`);
     const lists = page.locator("[data-cards-returned]");
     await expect(lists).toContainText("4 of 6 cards returned");
     await expect(lists.locator("[data-cards-not-returned] li")).toHaveCount(2);
@@ -170,7 +165,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await prisma.stage.update({ where: { id: r1 }, data: { closedAt: new Date() } });
     d = await dashboard(page);
     await expect(d.current).toContainText("Round 2");
-    await expect(page.getByRole("link", { name: /Publish the tee sheet/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Publish Round 2's tee times/ }).first()).toBeVisible();
     await noCompleteButMore(page);
     // The Saturday night the panel named: ending early is there, named for what it does, only when asked
     // for. Opened, not pressed — its question names Round 2 (`completing-asks-about-unplayed-rounds.spec.ts`).
@@ -214,7 +209,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
  * `lifecycle-track.test.ts` holds the sentence for a round's kind; no browser read it. A knockout has no scorecard, so
  * "Close Round 2 when the last card is in" under it is a promise nobody can keep. Two bracket rounds and one recorded
  * winner (`BracketWinner` is keyed by slot, not stage, and any one puts every knockout round under way, so no bracket
- * need be drawn): Round 1 holds the current stop, Round 2 is an under-way stop the track words itself, and "Every step,
+ * need be drawn): Round 1 holds the current stop, Round 2 (tomorrow's, so part played and not under way today) is a stop the track words itself, and "Every step,
  * with its reason" lists it. Read as the organizer reads it: open that list, find Round 2's row.
  */
 test("a knockout round under way says it closes when the last match is finished, never a card", async ({ browser, baseURL }, testInfo) => {
@@ -241,7 +236,7 @@ test("a knockout round under way says it closes when the last match is finished,
     await d.stepper.getByText("Every step, with its reason").click();
     const row = d.stepper.locator(".ls-row").filter({ hasText: "Round 2" });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Under way. Close Round 2 when the last match is finished.");
+    await expect(row).toContainText("Part played. Close Round 2 when the last match is finished.");
     await expect(row, "a knockout has no card to wait for").not.toContainText("card");
     expect(errors).toEqual([]);
   } finally {

@@ -5,7 +5,7 @@ import type { LifecycleTrack } from "../domain/lifecycle-track";
 import { trackOfFacts } from "../domain/__tests__/track-fixtures";
 import type { Family, TournamentFacts } from "../domain/tournament-status";
 import { FAMILIES, FAMILY_FIXTURES, completed, launched, playedOut } from "../domain/__tests__/tournament-facts-fixtures";
-import { DEFAULT_SETTINGS, type TournamentSettings } from "../tournament-settings";
+import { DEFAULT_SETTINGS, STANDINGS_SCREENS, type TournamentSettings } from "../tournament-settings";
 import type { Role } from "../roles";
 import { SCREEN_KEYS, NO_MERGES, mergesShown, relocate, type ScreenKey, type Move } from "../domain/console-merges";
 import { readSource } from "./source";
@@ -214,7 +214,7 @@ describe("the decided menu", () => {
     expect(flatHrefs(flat)).toHaveLength(28);
     expect(menu.map((s) => [s.label, s.items.map((i) => i.label)])).toEqual([
       ["", ["Home", "Messages"]],
-      ["Set up", ["Event details", "Rounds & formats", "Players", "Prizes & side games"]],
+      ["Set up", ["Event details", "Rounds & formats", "Entries", "Prizes & side games"]],
       ["Tee times", ["Tee times & draw"]],
       ["Play", ["Score entry", "Leaderboard"]],
       ["Results", ["Results", "Winners & money"]],
@@ -229,7 +229,7 @@ describe("the decided menu", () => {
     expect(beneath).toEqual({
       Messages: ["Announcements /announcements"],
       // Setup's one order (`SETUP_ORDER`): the field, then its sides, then its flights.
-      Players: ["Entries /registration", "Teams & pairs /teams", "Flights /grouping"],
+      Entries: ["Teams & pairs /teams", "Flights /grouping"],
       "Tee times & draw": ["Print kit /print", "Bracket /bracket", "Team cup /cup", "This week /week"],
       "Winners & money": ["Side games /group-games"],
       Members: ["Member history /member"],
@@ -242,7 +242,7 @@ describe("the decided menu", () => {
     const plain = lifecycleNav(navForRole("admin"), trackOf(dated("stroke")));
     const hrefs = everyEntry(plain).map((i) => i.href);
     for (const gone of ["/bracket", "/cup", "/week", "/teams", "/me"]) expect(hrefs, gone).not.toContain(gone);
-    expect(plain.flatMap((s) => s.items).find((i) => i.label === "Players")?.children?.map((c) => c.label)).toEqual(["Entries", "Flights"]);
+    expect(plain.flatMap((s) => s.items).find((i) => i.label === "Entries")?.children?.map((c) => c.label)).toEqual(["Flights"]);
   });
 
   it("the club's section and its settings keep the outfit's own words", () => {
@@ -257,6 +257,7 @@ describe("the decided menu", () => {
     const keys = everyEntry(menu).map((i) => i.key);
     expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
     // Two doors, one mark: the screen beneath a group's name, else the first door.
+    // One door to the field (S6a): Entries is the screen itself, so it is the one mark.
     expect(activeEntryKey(menu, "/registration")).toBe("registration");
     expect(activeEntryKey(menu, "/prizes")).toBe("prizes");
     expect(activeEntryKey(menu, "/event")).toBe("event");
@@ -279,7 +280,7 @@ describe("the decided menu", () => {
  *                   nothing but those and the rooms they lead into
  *   the children    the Bracket beneath Leaderboard, under today's gate; the event's helpers named
  *                   "Helpers" beneath Club settings, only where `access` is drawn today; the cup's
- *                   teams beneath Players
+ *                   teams beneath Entries
  */
 describe("the redesign's screens in the menu", () => {
   const medal = trackOf(dated("stroke"));
@@ -386,9 +387,8 @@ describe("the redesign's screens in the menu", () => {
     const flat = navForRole("admin", undefined, EVERYTHING);
     const menu = merged("admin", flat);
     expect(menu.flatMap((s) => s.items)).toHaveLength(18);
-    // Four doors retire into rooms the menu already has (This week → Leaderboard, Print kit → Tee times
-    // & draw, Side games → Money, Announcements → Messages); three are re-pointed (Bracket, Helpers,
-    // Courses); two rooms are new.
+    // Three doors retire into rooms the menu already has (Print kit → Tee times & draw, Side games → Money,
+    // Announcements → Messages); four are re-pointed (Bracket, This week, Helpers, Courses); two rooms are new.
     expect(destinations(flat)).toHaveLength(28);
     expect(destinations(menu)).toEqual(
       [...destinations(flat).filter((p) => !["/access", "/announcements", "/bracket", "/group-games", "/print", "/week"].includes(p)), "/courses", "/money"].sort(),
@@ -397,8 +397,8 @@ describe("the redesign's screens in the menu", () => {
     expect(beneath).toEqual({
       // Messages holds no child now: its Announcements door moved into it as a tab (R13), so the entry retired.
       // In setup's one order (`SETUP_ORDER`), which puts the cup's teams before Teams & pairs.
-      Players: ["Entries /registration", "Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
-      Leaderboard: ["Bracket /leaderboard?view=bracket"],
+      Entries: ["Team cup /cup", "Teams & pairs /teams", "Flights /grouping"],
+      Leaderboard: ["Bracket /leaderboard?view=bracket", "This week /leaderboard?view=week"],
       Members: ["Member history /member"],
       "Club settings": ["Helpers /organization#access"],
       "Guide & rules": ["How TourneyHQ works /guide", "Rules reference /rules"],
@@ -431,12 +431,19 @@ describe("the redesign's screens in the menu", () => {
     expect(everyEntry(merged("player", navForRole("player", blind, { hasKnockout: true }))).some((i) => i.key === "bracket")).toBe(false);
   });
 
-  it("a player on a blind event keeps the cup's board where it is: their menu has no Leaderboard to move it into", () => {
+  it("a board kept from players is in nobody's menu but the staff's, whatever the screen that carries it is called", () => {
     const blind = { ...DEFAULT_SETTINGS, leaderboardVisibility: "staff" as const, scoreEntryBy: "players" as const };
-    const flat = navForRole("player", blind, { hasCup: true });
-    expect(flat.flatMap((s) => s.items).some((i) => i.key === "leaderboard")).toBe(false);
-    expect(everyEntry(merged("player", flat)).find((i) => i.key === "cup")?.href).toBe("/cup");
-    // CONTROL: with the board open to the field, the same door is retired into the Leaderboard.
+    const shape = { hasCup: true, hasWeeks: true, hasKnockout: true };
+    const keys = (menu: NavSection[]) => menu.flatMap((s) => s.items).map((i) => i.key);
+    const flat = navForRole("player", blind, shape);
+    for (const key of STANDINGS_SCREENS) {
+      expect(keys(flat), `a player's menu offers ${key}`).not.toContain(key);
+      expect(everyEntry(merged("player", flat)).map((i) => i.key), `a player's merged menu offers ${key}`).not.toContain(key);
+      // CONTROL: staff, and a player once the board is open to the field, are offered every one of them.
+      expect(keys(navForRole("assistant", blind, shape)), `staff have lost ${key}`).toContain(key);
+      expect(keys(navForRole("player", { ...blind, leaderboardVisibility: "participants" }, shape)), `an open board still hides ${key}`).toContain(key);
+    }
+    // With the board open to the field, the cup's own door is retired into the Leaderboard.
     const open = navForRole("player", { ...blind, leaderboardVisibility: "participants" }, { hasCup: true });
     expect(everyEntry(merged("player", open)).some((i) => i.key === "cup")).toBe(false);
   });
@@ -458,13 +465,13 @@ describe("the redesign's screens in the menu", () => {
     ];
     const menu = merged("player", flat, moves);
     expect(everyEntry(menu).find((i) => i.key === "bracket")?.href).toBe("/leaderboard?view=bracket");
-    expect(everyEntry(menu).some((i) => i.key === "week")).toBe(false);
+    expect(everyEntry(menu).find((i) => i.key === "week")?.href).toBe("/leaderboard?view=week");
     expect(longer("player", flat, menu, ALL_SCREENS, moves)).toEqual([]);
-    // An organizer's week retired into Winners & money, while no entry of THIS table opens that room
+    // An organizer's print kit retired into Winners & money, while no entry of THIS table opens that room
     // (its Winners & money row is left out): the check names the door.
     const admin = navForRole("admin", undefined, { hasWeeks: true });
-    const toMoney: Move[] = [{ from: "/week", roles: ["admin"], homes: { "read-the-week": "money" }, room: "money", to: () => "/money" }];
-    expect(longer("admin", admin, merged("admin", admin, toMoney), ALL_SCREENS, toMoney)).toEqual(["/week"]);
+    const toMoney: Move[] = [{ from: "/print", roles: ["admin"], homes: { "print-the-days-paper": "money" }, room: "money", to: () => "/money" }];
+    expect(longer("admin", admin, merged("admin", admin, toMoney), ALL_SCREENS, toMoney)).toEqual(["/print"]);
   });
 });
 

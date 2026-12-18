@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState, useTransition } from "react";
 import { setSingleMatchRule, createSingleMatch } from "@/app/actions/tournament";
-import { idsForKind, type SingleMatchRule } from "@/lib/domain/single-match";
+import { idsForKind, type DrawnMatch, type SingleMatchRule } from "@/lib/domain/single-match";
 import { Icon } from "./Icon";
 import { InfoOrFace } from "@/components/setup/InfoOrFace";
 import { useCaughtUp } from "./useAction";
@@ -29,7 +29,7 @@ export function SingleMatchRulePicker({
   aName,
   bName,
   matchId,
-  stale,
+  drawn,
   rounds,
   players,
   locked,
@@ -45,8 +45,8 @@ export function SingleMatchRulePicker({
   aName: string;
   bName: string;
   matchId: string | null;
-  /** A match exists, but the rule now resolves to different players. */
-  stale: boolean;
+  /** What to say of the match already made when the rule no longer gives it (`drawnMatch`); null when it does. */
+  drawn: DrawnMatch | null;
   /** The other rounds, for "winner of X against winner of Y". */
   rounds: Array<{ id: string; label: string }>;
   players: Array<{ id: string; name: string }>;
@@ -276,15 +276,29 @@ export function SingleMatchRulePicker({
         )}
       </div>
 
-      {stale && (
-        <p className="form-error" style={{ lineHeight: 1.55 }}>
-          <Icon name="warning-circle" /> The match already created for this round is between different
-          players than the rule now gives. Results have changed since it was made — clear the match and create
-          it again if the rule is the one you want.
+      {matchId && drawn && (
+        <p className={drawn.state === "begun" ? "text-muted" : "form-error"} style={{ fontSize: 13, lineHeight: 1.55, margin: 0 }}>
+          <Icon name="warning-circle" /> {drawn.notice}
         </p>
       )}
 
-      {matchId ? (
+      {drawn?.state === "redraw" ? (
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={pending}
+          onClick={() =>
+            startTransition(async () => {
+              setError("");
+              const res = await createSingleMatch(stageId, true);
+              if (!res.ok) setError(res.error ?? "Couldn't draw the match again.");
+            })
+          }
+          style={{ justifyContent: "center" }}
+        >
+          <Icon name="flag-checkered" /> Draw this match again
+        </button>
+      ) : matchId && drawn?.state === "unsettled" ? null : matchId ? (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           <Icon name="check-circle" /> The match is made. Enter its result on Score entry.
         </p>

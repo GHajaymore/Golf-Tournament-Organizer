@@ -1384,6 +1384,55 @@ The two can differ by a stroke for the higher handicaps in a match. Ajay's call
 whether a club should be able to choose; nothing is wrong for a club outside
 those four.
 
+**CLOSED 2026-12-06 (S7):** Best Ball is now priced per SIDE, from the side's
+size as drawn and the round's count (`bestBallAllowance` in `round-allowance.ts`;
+the Golf Pro's ruling golfpro-s7-f1504g1). Sides of four 75/85/100/100 by count,
+a pair 85 (90 in a match, 100 both balls), three of three 100 (the last two
+are no row, J20 below: 100 as a club convention since the 9 Dec ruling). The shapes the
+table does not give — a side of three counting one or two, a side bigger than a
+pair in a match — keep 85 (90) as a club convention; the proposed 80/95 and
+"stroke play + 5" were withdrawn by the Golf Product Lead, 9 Dec 2026. A round frozen before
+`RoundHandicap.frozenAllowance` existed keeps 85 (90) for every side. Left open:
+a FOUR-BALL pair counting both balls still plays at 85 where Appendix C's
+aggregate figure is 100. The entry below is kept as it was written.
+
+**J20, 8 Dec 2026: the shapes Appendix C does not give, corrected.** Read
+against the R&A's current table (the image) and the 2020 text, the table has no
+stroke-play row for a PAIR counting both balls and none for any side of three:
+its every-ball row is "All 4 of 4", a side of four. S7 had priced a pair counting
+both, and three of three, at 100 as "the Rules' figure"; that was an inference.
+Both now keep 85 and are said as a club convention (`bestBallAllowance`;
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`, `BEST_BALL_SIDE_OF_THREE_CONVENTION`),
+and the rules sheet before sides are drawn says "the Rules' four-ball figure",
+not "the Rules' for a pair". The FOUR-BALL line just above is corrected the
+same way: there is no aggregate row for a pair at stroke play, so 85 there is
+not a mismatch with the text, only not the Rules' (the Rounds panel still calls
+it "the recommended allowance for this format"; held page files). No played
+card moves: a round frozen since S7 holds its side's figure in
+`frozenAllowance`, a round frozen before keeps 85 (90), and the dev database
+holds no Best Ball round (read 8 Dec).
+
+**Golf Product Lead, 9 Dec 2026: the FIGURE for every-ball shapes is 100.** J20's
+label stands (no row, so "club convention", never "the Rules'"), but its 85/90
+for a side counting every ball does not: when every ball counts nothing is
+picked, so nothing is cut; both every-ball rows the table has carried say 100;
+and at 85 a best-3 round drawn 4 / 4 / 3 would give the three, who must count
+every ball, fewer strokes than the fours. So a pair counting both, three of
+three, and four of four in a match play 100, club convention
+(`BEST_BALL_EVERY_BALL_CONVENTION`, which replaces
+`BEST_BALL_PAIR_BOTH_COUNT_CONVENTION`). A three counting one or two stays 85
+and any other side in a match 90, convention, closed. Still OPEN, from the same
+ruling: a FOUR-BALL round set to count both balls is priced by
+`recommendedAllowance`, not `bestBallAllowance`, and still plays 85 (90 in a
+match); one small follow-up on `round-allowance.ts` after this merges.
+
+**OPEN (J20): a pair counting both balls IN A MATCH.** The 2020 text lists
+"Total score of 2, match play, 100%"; the R&A's current table does not, and the
+USGA's 2024 text refused the fetch (HTTP 403), so it is unread. Since the 9 Dec
+ruling the pair plays 100 there, said as a club convention. If the 2024 text keeps
+the row: `bestBallAllowance(2, 2, true)` becomes 100 with `rules: true` (only the
+label moves), and the matrix cell in `matrix.test.ts` (J20) moves with it.
+
 **Best Ball plays at 85% whatever the size of the side or the number of balls
 that count, and Appendix C does not.** The table gives best 1 of 4 at 75%, best
 2 of 4 at 85% and best 3 of 4 (and all four) at 100%; a pair playing their best
@@ -1434,12 +1483,27 @@ schema change, and its own decision. The tees the ROUND is played from are now
 kept when the nine changes (`a-rounds-tees-survive-its-nine.audit.test.ts`, and a
 `matrix.test.ts` cell); which nine-hole figures those tees carry is this entry.
 
-**A side that shares one ball gives none either** (foursomes, greensomes, a
-scramble). Appendix C says how the side's handicap is taken from its players';
-what a difference in pars adds to a SIDE is a committee procedure the app does
-not have, and the cases are thin: two partners sharing a ball play the same
-tees except in mixed foursomes, where the tees differ by player and the par
-usually does not.
+**A side that shares one ball is given its strokes for the pars** (foursomes,
+greensomes, a scramble): decided and built 13 Dec 2026, the average of its
+partners' (`sideParStrokes`, `docs/claude/handicaps-and-tees.md`).
+
+**A match at another course is worked from the index the round froze** (found and
+built 13 Dec 2026, `RoundHandicap.frozenIndex`, migration A065; the rule is in
+`docs/claude/handicaps-and-tees.md`). Two things are left as they are. A round whose
+first card came in before the column existed kept no index, so a match of it played
+elsewhere still gets the number of strokes the round's own course gives; clearing
+the round's scores and entering them again works it afresh. And the freeze does not
+hold which TEES a player was on (`frozenTeeId`, `docs/one-rule-one-place.md`): a
+player moved to other tees on the roster after the round's first card is priced off
+the new ones in a match played elsewhere that is worked again after the move.
+
+**A match takes the difference of two WHOLE playing handicaps**: singles, a
+four-ball and every side sharing one ball. Decided 13 Dec 2026 (Golf Product
+Lead), and it is what the app does. The text both bodies share decides it: Rule
+6.2a rounds each Playing Handicap to a whole number, and Appendix C has the lowest
+play off nought and the others receive their own less his. The USGA's committee
+guidance (US pages only) takes the allowance of the unrounded difference, which can
+be one stroke different. After launch, if a US club asks: a club setting for it.
 
 **The field whose lowest par counts is everybody confirmed in the tournament**,
 not the survivors of a cut and not the players with a card in. So after a cut
@@ -1632,38 +1696,67 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
 
-## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+## A stale tab's Launch still launches the tournament the session names — CLOSED 2026-12-12 (was: OPEN, owner S4, 2026-12-08)
 
-F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
-`setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses
-"This screen is out of date" unless that id is still the session's tournament.
-It also stopped `setEventStatus("live")` from launching. `launchNow` has ONE
-caller, `launchTournament()`, pinned by `launch-facts-built-once.test.ts`.
+**Closed by the one rule for every press** (`docs/one-rule-one-place.md`, "which event a press is for"): the browser says which
+event its screen shows on every server action, and `launchTournament`, like every other organizer action that writes, takes its
+session through `sessionOnScreen`, which refuses when another is open. No shown id is passed by a caller, so neither Launch
+mount had to change. Proved by `a-press-lands-on-the-event-it-shows.audit.test.ts` and `e2e/right-event-right-dates.spec.ts`.
+What follows is the entry as it was.
 
-**`launchTournament()` still takes no shown id.** Say tab A shows draft X and tab B
-switches the session to draft Y. Launch in A then launches Y.
+Opened 2026-12-08 (F2, #1553; `sec-review-1553-8dec.md` §6): Complete and Reopen carried the id of the tournament on screen,
+`launchTournament()` did not, so with tab A on draft X and the session moved to draft Y by tab B, Launch in A launched Y.
 
-What limits it today:
+Closed: `launchTournament` is gone. The one door is `publishToPlayers(shownEventId)` (`actions/tournament.ts`), gated through
+`adminForPress`, and both mounts pass the shown id from the dialog's own summary (`LaunchConfirm.tsx`, opened by the status card
+and by the Now press). A press carrying X's id while the session names Y is refused and neither tournament changes:
+`the-publish-door.audit.test.ts`, and in two real tabs `e2e/publish-to-players.spec.ts`.
 
-- It is not a security boundary. Only an Organizer of Y can do it, and only
-  through the full launch gate (`refusals.launch`).
-- It is an integrity defect: the wrong one of the presser's own drafts goes live.
+## The Best Ball "under way" notice and its press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
 
-Why it cannot wait past the sign-in hold:
+#1701 (GPL ruling 9, migration A061) keeps the starting 85% (90% in a match) for
+the remaining Best Ball rounds of an event already under way, and builds the
+notice (`bestBallChangeNoticeFor`) and the press (`moveBestBallToTheRules`,
+`keepBestBallFigure`) as `server-only` services. It adds no `"use server"` action,
+because the Rounds screen (`src/app/(app)/stages/page.tsx`) was held by #1604, #1497
+and #1487. Pricing is already safe; only the organizer's notice and the one press
+are missing. The wiring PR's action must pass the 8 checks listed in #1701's body
+(staff role, no payload, `assertEventWritable`, `rounds` lock, the mark repeated in
+the WHERE, Keep's "nothing played" re-checked in the same write, silent on a
+completed event, a spec plus its `known-actions.json` line). It must also prove the
+press audit can fail (the WHERE without the mark, a played round moved, round 1's
+frozen rows touched) and swap the guide sentence for the press words.
 
-- **Launching tells the field**, and a message sent cannot be taken back.
-- So the gap MUST close before the sign-in hold lifts (`signInsHeld`, the Go live
-  switch).
+## On a 36-hole day, the Round 1 card still out is not named on the home once the desk is on Round 2 — OPEN (2026-12-14)
 
-The fix:
+#1785: Home, Score entry and the boards move to Round 2 when more than half its field has started, so a no-show holds nobody.
+His missing Round 1 card is then listed only on Round 1's own Score entry. A line on the home that names it (Needs you now)
+was left out: it is a new item in that list, with its own words and its own press.
 
-- S4 renames the door to `publishToPlayers(shownEventId)`, gated through
-  `adminForPress`.
-- **BOTH Launch mounts must pass the shown id**: the dashboard's status card
-  (`LifecycleBar`) and the shell's press (`NowPress` / `LaunchOffer` in
-  `next/NowPress.tsx`). Both open `LaunchConfirm.tsx`, which makes the call.
-- The fix is not in #1553 because `LaunchConfirm.tsx` was held by #1543.
-- Security review: `sec-review-1553-8dec.md` §6.
-- Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
-  a Launch carrying X's id while the cookie names Y is refused, and neither
-  tournament changes.
+## The copied Best Ball round's notice and its "Use 85%" press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
+
+GPL ruling 7 (Copy last event and the A060 pin). `cloneEvent` no longer carries the
+85% (90% in a match) that migration A060 wrote as the committee figure of a played
+Best Ball round. A060 left no mark, so the copy recognises the pin as the ruling
+allows: a played Best Ball round whose figure is exactly the old default. The copy
+takes the per-side figure and is marked `bestBallAtChange = "copied"`.
+
+Acceptance 3 is deferred: the notice shown once on the copied round, offering the old
+figure in one press. The words and the press are pure and tested in
+`domain/best-ball-at-change.ts` (`bestBallCopiedNotices`, `copiedFigurePress`,
+`usedTheCopiedFigureSaid`, `usedTheCopiedFigureAuditLine`). They ship with launch
+item 10, the Rounds-page wiring above, which waits on `src/app/(app)/stages/page.tsx`.
+The wiring PR's action needs:
+
+- the same checks as #1701's presses (staff role, no payload, `assertEventWritable`,
+  the `rounds` lock);
+- the write repeating `bestBallAtChange = "copied"`, `handicapAllowance = 0` and
+  "not played" in its WHERE;
+- the audit line filed as `round.recomputed`;
+- its spec and its `known-actions.json` line.
+
+When the notice is on screen, the guide sentence under Copy last event ("set it on the
+round's card") becomes the press words.
+
+Until then the only visible change is the copied round's figure and its rules sheet:
+"Sides of 4: 75%, the Rules' figure" instead of "85% ..., set by the committee".

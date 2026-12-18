@@ -132,6 +132,8 @@ export const CLONED_EVENT_FIELDS = [
   "leagueMatchBonus",
   "leaguePairs",
   "leaguePlayoffClubs",
+  // What happens to a pair that does not turn up. Any week it names is the old season's, whose id no new week has.
+  "leagueAbsentPair",
   /**
    * Travels with the course, which IS copied.
    *
@@ -247,6 +249,8 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
   playSuspendedNote: "travels with playSuspendedAt",
   bracketDraw:
     "last year's draw, made from last year's qualifiers — it holds player ids that belong to the original's field and do not exist in the copy, so carrying it would seed the new knockout with a bracket full of players who are not in the tournament. bracketMode IS carried, because the SHAPE of the knockout is how the club runs it; who was in it is not",
+  firstPlacePlayoffs:
+    "who won the play-off for first place last year, by player id: a result of the original's, and a copy has no results",
 };
 
 /**
@@ -308,6 +312,8 @@ export const CLONE_IGNORED_RELATIONS = [
   "matchScorecards",
   "teams",
   "teamScorecards",
+  // When each side began a round (A062): a fact about rounds played, by sides a copy does not carry.
+  "sidesInRounds",
   "prizes",
   "announcements",
   "auditLogs",
@@ -471,10 +477,13 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
   lineupPublished: "belongs to a cup lineup, and lineups are pairings — never copied, so a copy's sessions start as drafts",
   pinSheet: "where the holes were cut on last year's day — a committee moves them every round",
   printLog: "what the Print kit printed for last year's round — a copy has printed nothing yet",
+  bestBallAtChange:
+    "what migration A061 found when Best Ball went per side: that THAT event was under way, or had not started. A copy is a new competition and takes the Rules' figure (Golf Product Lead ruling 9, 9 Dec 2026: a kept round does not copy)",
   matches: "results and pairings are never copied",
   carriers:
     "the Group rows holding this round's matches — and the matches are not copied, so there is nothing for one to carry. A carrier is created on demand by matchCarrierGroup the first time the copy generates that round",
   teams: "made from the field, which is not copied",
+  sidesBegun: "when each side began last year's round (A062) — a copy's sides have not been drawn, let alone played",
   attendance: "who turned up last year",
   keepers: "who kept each group's card on last year's day — a copy's groups have not met yet",
   skinsPots: "money — see the Event policy",

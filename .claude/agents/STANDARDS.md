@@ -25,7 +25,8 @@ holding a real-looking email or phone number; names are on you.
 *Why:* zero retries is the testing panel's rule; an unexplained red is either the app or a flake with a
 signature (`docs/claude/ci-failure-signatures.md`), and both must be named.
 
-**e. Prove each new test can fail.** Commit, revert the fix, watch the test go red, restore.
+**e. Prove each new test can fail.** Name the break in a `qa-breaks` file (the form is at the top of
+`scripts/qa/breaks.mjs`) and hand it back; the main session runs it on GitHub (rule q).
 *Why:* a test that cannot fail guards nothing, and reads exactly like one that does.
 
 **f. Help and docs travel with the change** (`CLAUDE.md`, "Help and docs travel with the change").
@@ -35,8 +36,7 @@ signature (`docs/claude/ci-failure-signatures.md`), and both must be named.
 their counts and exit codes, and anything not done. Longer detail goes to the notes file the brief names.
 *Why:* the main session reads every hand-back; long ones cost its context and hide what was not done.
 
-**h. No local Playwright, builds or dev servers on the Windows desktop**; CI runs them. tsc, unit tests, lint
-and the audit config are fine.
+**h. No local Playwright, builds or dev servers on the Windows desktop**; CI runs them. Nor anything else heavy: rule q.
 *Why:* Ajay's ruling. *Enforced:* the guard refuses them on Windows.
 
 **i. Commit with explicit paths; never stash, reset or push to `main`** (`CLAUDE.md` hard rules 3–6).
@@ -104,3 +104,9 @@ too (`kill -0 <pid>`), and stop when it is gone.
 *Why:* 5-6 Dec 2026: 15 `until grep …; do sleep 5; done` loops ran 2 to 12 hours waiting on test runs that had died;
 Ajay saw them in the task list twice. *Enforced:* `.claude/hooks/guard.mjs` refuses a Bash `until`/`while` loop that
 sleeps with none of those.
+
+**q. The owner's desktop stays light: an agent runs no vitest, tsc, lint, audit config or mutation run on it.** Read your
+change carefully, commit, push your branch, and GitHub's CI runs all of it; say in the hand-back that nothing was run here.
+No screenshot loops. Never use `tail -f /dev/null` as a timer. Leave nothing running when you hand back.
+*Why:* 13 Dec 2026: 924 leftover `tail` processes (5.4 GB) and four agents' test runs hung Ajay's PC, two days after he first
+said so; "one at a time" was one at a time per agent. *Enforced:* `.claude/hooks/guard.mjs` refuses both on Windows.

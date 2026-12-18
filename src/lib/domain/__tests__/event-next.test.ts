@@ -3,7 +3,7 @@ import { ACT_WORDS, PHASE_WORDS, STOP_ORDER, STOP_SCOPE, countWords, eventNext, 
 import { tournamentStatus } from "../tournament-status";
 import { pressOf } from "../next-press";
 import { FAMILIES, FAMILY_FIXTURES, launched } from "./tournament-facts-fixtures";
-import { ALL_CELLS, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, type Cell } from "./event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, CELL_FAMILIES, CELL_PHASES, TODAY, cellOf, day, sheetTakenBack, type Cell } from "./event-next-fixtures";
 
 /**
  * `eventNext`, cell by cell: every phase of four families, the job's precedence, the entries hinge (GP-6),
@@ -152,7 +152,7 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const n = eventNext({ status: c.status, facts: { ...c.next, board, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(n.phase).toBe("between-rounds");
     expect(n.job.key).toBe("tee-sheet");
-    expect(n.job.action).toBe("Publish the tee sheet");
+    expect(n.job.action).toBe("Publish Round 2's tee times");
   });
 
   it("play over: the job is Make results final, refused in place with the machine's words", () => {
@@ -188,10 +188,12 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
 
   it("the same event is Live on its own day, in the club's calendar", () => {
     const c = cellOf("stroke", "upcoming")!;
-    const sameDay = eventNext({ status: c.status, facts: c.next, today: c.next.rounds[0].day, day })!;
+    // The machine is told the day too: it is what says whether golf is being played today (`status.play`).
+    const told = (today: string) => eventNext({ status: tournamentStatus({ ...c.tf, today }), facts: c.next, today, day })!;
+    const sameDay = told(c.next.rounds[0].day);
     expect(sameDay.phase).toBe("live");
     expect(sameDay.playStopOffered).toBe(true);
-    const dayBefore = eventNext({ status: c.status, facts: c.next, today: "2026-11-08", day })!;
+    const dayBefore = told("2026-11-08");
     expect(dayBefore.phase).toBe("upcoming");
   });
 
@@ -199,7 +201,19 @@ describe("Upcoming lasts until the club's own day (A6)", () => {
     const c = cellOf("stroke", "upcoming")!;
     const owed = eventNext({ status: c.status, facts: { ...c.next, nextSheet: { ...c.next.nextSheet!, published: false } }, today: TODAY, day })!;
     expect(owed.job.key).toBe("tee-sheet");
-    expect(owed.job.action).toBe("Publish the tee sheet");
+    expect(owed.job.action).toBe("Publish Round 1's tee times");
+  });
+
+  it("a sheet taken back on the morning of the round is the job until somebody starts; never saved, or a card under way, it is the cards", () => {
+    const back = read(sheetTakenBack());
+    expect(back.phase).toBe("live");
+    expect(back.job.key).toBe("tee-sheet");
+    expect(back.job.action).toBe("Publish Round 1's tee times");
+    expect(back.job.door).toEqual({ kind: "go", href: "/foursomes" });
+    // Published without tee times on purpose: scoring stays the way in on the day.
+    expect(read(sheetTakenBack({ saved: false })).job.action).toBe("Open score entry");
+    // A player is out: the cards are the job, whatever the sheet says.
+    expect(read(sheetTakenBack({ started: true })).job.action).toBe("Open score entry");
   });
 
   it("a launched event whose sheet is not out has its Now on the ROUND, not on Tee times (the stepper and menu spec words, S2)", () => {
@@ -329,7 +343,7 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
     expect(n.phase).toBe("results-final");
     expect(n.job.key).toBe("award");
     expect(n.job.action).toBe(ACT_WORDS.award);
-    expect(n.job.door).toEqual({ kind: "go", href: "/money" });
+    expect(n.job.door).toEqual({ kind: "go", href: "/prizes#winners" });
     expect(n.stops[n.now!].key).toBe("winners");
   });
 
@@ -370,7 +384,7 @@ describe("the finish: Make results final -> Winners & money -> Complete (WA-10)"
 describe("what a round under way waits for is closing-words' one answer (B139)", () => {
   const underWay = (family: "knockout" | "flightedKnockout" | "stroke") => {
     const base = launched(FAMILY_FIXTURES[family]());
-    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false })) };
+    const tf = { ...base, rounds: base.rounds.map((r) => ({ ...r, hasResult: true, closed: false, playedOn: TODAY })) };
     const cell = cellOf("knockout", "ready")!;
     return eventNext({ status: tournamentStatus(tf), facts: { ...cell.next, rounds: tf.rounds.map((r) => ({ id: r.id, day: "", teeSheetSaved: r.teeSheetSaved, teeSheetPublished: true })) }, today: TODAY, day })!;
   };
@@ -407,6 +421,27 @@ describe("Launch is offered whenever the machine offers it, the job or not", () 
     expect(eventNext({ status: draft.status, facts: draft.next, today: TODAY, day })!.launchOffered).toBe(true);
     const live = cellOf("stroke", "live")!;
     expect(eventNext({ status: live.status, facts: live.next, today: TODAY, day })!.launchOffered).toBe(false);
+  });
+});
+
+/**
+ * A WINNER TO CONFIRM AGAIN (G3, 13 Dec 2026): his own disqualification took him off the contest, and its money waits until the
+ * Committee names somebody. The home, the status card and the button say that one thing, and a dispute still goes first.
+ */
+describe("a prize whose winner was disqualified is the one job until somebody is named", () => {
+  const read = (step: "live" | "play-over", over = {}) => {
+    const c = cellOf("stroke", step)!;
+    const n = eventNext({ status: c.status, facts: { ...c.next, winnerAgain: { what: "Nearest the pin", count: 1, stageId: "r1" }, ...over }, today: TODAY, day })!;
+    return { n, press: pressOf(n.job, c.status.nextAction, false) };
+  };
+  it.each(["live", "play-over"] as const)("%s: the line, the press and its door", (step) => {
+    const { n, press } = read(step);
+    expect(n.job).toMatchObject({ key: "confirm-winner", text: "Nearest the pin needs its winner confirmed again" });
+    expect(press).toMatchObject({ kind: "link", label: "Confirm the winner again", href: "/prizes?round=r1" });
+  });
+  it("two of them are counted, and nothing waiting changes nothing", () => {
+    expect(read("play-over", { winnerAgain: { what: "Nearest the pin", count: 2, stageId: "" } }).n.job.text).toBe("2 prizes need their winners confirmed again");
+    expect(read("play-over", { winnerAgain: null }).n.job.key).not.toBe("confirm-winner");
   });
 });
 
@@ -455,5 +490,70 @@ describe("a draft with an interrupt pending: the interrupt is the one press, Lau
         if (isLaunch) expect(n.job.interrupt, `${c.family} ${c.phase}`).toBe(false);
       }
     }
+  });
+});
+
+describe("after launch, a later round with no date is a job named for the round (A4 follow-up, 10 Dec 2026)", () => {
+  /** A medal with a second round; `dated` gives Round 2 its day. The club's day is told (`TODAY`), never read. */
+  const twoRounds = (phase: "ready" | "upcoming", dated: boolean) => {
+    const c = cellOf("stroke", phase, (f) => ({ ...f, rounds: [f.rounds[0], { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: dated }] }))!;
+    const next = { ...c.next, rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: dated ? "2026-11-20" : "" } : r)) };
+    return eventNext({ status: c.status, facts: next, today: TODAY, day })!;
+  };
+
+  it("Round 1 undated in a two-round event: its day is asked for before its tee sheet, though the event's day is lent to it", () => {
+    const c = cellOf("stroke", "upcoming", (f) => ({
+      ...f,
+      rounds: [{ ...f.rounds[0], scheduled: false }, { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: false }],
+    }))!;
+    const [r1] = c.next.rounds;
+    const facts = {
+      ...c.next,
+      nextSheet: { roundId: r1.id, round: "Round 1", day: r1.day, published: false },
+      rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: "" } : r)),
+    };
+    const n = eventNext({ status: c.status, facts, today: TODAY, day })!;
+    expect(n.phase).toBe("upcoming");
+    expect(n.job).toMatchObject({ key: "schedule", roundId: r1.id, action: "Set Round 1’s day" });
+  });
+
+  it("an undated Round 2 after launch: the job is Set Round 2’s day, opening that round, and its stop is the Now", () => {
+    const n = twoRounds("upcoming", false);
+    expect(n.job.key).toBe("schedule");
+    expect(n.job.action).toBe("Set Round 2’s day");
+    expect(n.job.door).toEqual({ kind: "go", href: "/stages?round=r2" });
+    expect(n.job.enabled).toBe(true);
+    expect(n.job.roundId).toBe("r2");
+    expect(n.stops[n.now!].key).toBe("round-r2");
+    expect(n.stops[n.now!].reason).toBe("Round 2 has no date, so players cannot see when they play.");
+  });
+
+  it("CONTROL: every launched-undated cell of the sweep offers it (the sweep is not passing on nothing)", () => {
+    expect(LAUNCHED_LATER_ROUND_UNDATED.length).toBeGreaterThanOrEqual(5);
+    for (const c of LAUNCHED_LATER_ROUND_UNDATED) {
+      const n = read(c);
+      expect(n.job.key, `${c.family} ${c.phase}`).toBe("schedule");
+      expect(n.job.action, `${c.family} ${c.phase}`).toMatch(/^Set Round \d+’s day$/);
+    }
+  });
+
+  it("it never takes a live round's score entry: live, Round 2 undated, Round 1 under way, the job stays Open score entry", () => {
+    const c = cellOf("stroke", "live", (f) => ({ ...f, rounds: [f.rounds[0], { ...f.rounds[0], id: "r2", position: 1, label: "Round 2", scheduled: false }] }))!;
+    const next = { ...c.next, rounds: c.next.rounds.map((r) => (r.id === "r2" ? { ...r, day: "" } : r)) };
+    const n = eventNext({ status: c.status, facts: next, today: TODAY, day })!;
+    expect(n.job.key).toBe("cards");
+    expect(n.job.action).toBe("Open score entry");
+  });
+
+  it("before launch there is no such job: Launch stays the job", () => {
+    const n = twoRounds("ready", false);
+    expect(n.job.key).toBe("publish");
+    expect(n.job.action).not.toMatch(/date/i);
+  });
+
+  it("once Round 2 is dated there is no such job", () => {
+    const n = twoRounds("upcoming", true);
+    expect(n.job.key).not.toBe("schedule");
+    expect(n.job.action ?? "").not.toMatch(/date/i);
   });
 });

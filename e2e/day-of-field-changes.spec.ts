@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signInWith, sessionOf, returnCard, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * THE MORNING OF PLAY, AS THE ASSISTANT AT THE DESK — day-of field changes, PR A.
  *
- * A launched stroke medal, locked as `launchTournament` leaves it. Before this
+ * A launched stroke medal, locked as `publishToPlayers` leaves it. Before this
  * change every field control on Entries shut at launch: an Assistant could not
  * record one withdrawal, and the Organizer had to unlock the format, the rounds
  * and every handicap to write one name off the sheet. Pressed by an ASSISTANT,
@@ -143,6 +144,7 @@ test("the assistant withdraws, puts back and takes a late entry on a launched me
     await desk.goto(`/grouping?bust=${Date.now()}`);
     await expect(desk.getByTestId("unplaced-flag")).toContainText(`${LATE} is in the field but in no flight.`);
     await entries(desk);
+    await live(desk.getByLabel(`Flight for ${LATE}`));
     await desk.getByLabel(`Flight for ${LATE}`).selectOption({ index: 2 });
     await expect
       .poll(async () => (await prisma.player.findFirst({ where: { eventId, name: LATE }, select: { groupId: true } }))?.groupId ?? null, { timeout: 20_000, message: "the late entrant was not placed" })

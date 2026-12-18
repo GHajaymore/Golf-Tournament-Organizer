@@ -28,6 +28,8 @@ back (`page.route("**/_next/static/**/*.js", …)`, as `e2e/typed-before-load.sp
 type with `pressSequentially` — and wait for the page to be live before a `fill`, or the spec
 itself is the slow-connection user and fails three steps later on a disabled button.
 
+A dropdown or tick-box chosen before the page is live is put back by design (`TypedBeforeLoad.tsx`); call `live()` (`e2e/live.ts`) first (a page object's `open()` is a load too) — `e2e-live-before-the-first-dropdown-or-tick-box.test.ts` refuses a first press after a load without it (nightly G117-1).
+
 **AND A SPEC'S SAVE LANDS BEFORE THE NEXT TAP. ON A COURSE THE NEXT TAP COMES FIRST.** A card
 saves itself after every hole. Until 2026-10-13 each save was sent on its own, so on one bar a
 player three holes ahead of their signal had three saves in the air, and they arrived in whatever
@@ -254,7 +256,7 @@ first half by `src/lib/__tests__/e2e-stubs-block-service-workers.test.ts` (B100)
 On a phone (`max-width: 767px`; the `phone` project is a Pixel 5, 393px) the kit's `SectionFold`
 (`src/components/setup/SectionFold.tsx`, its section marked `data-section="<key>"`) folds every section but the
 ones the caller keeps open. A control inside a folded section is `display: none`, so a press on it fails on the
-phone project only (R9a; R4's "More about Round n" the same). Open it through the page object's opener
+phone project only (R9a). Open it through the page object's opener
 (`openSection(key)`, which calls `openFold(line)` in `e2e/console/index.ts`: click only when `aria-expanded="false"`,
 then assert `"true"`), then find the control INSIDE the section the opener returns, never from `page`. A screen's
 phone-folded parts use `SectionFold`, never a home-made toggle. Any OTHER disclosure (a menu, a round's head, "Customize this round")

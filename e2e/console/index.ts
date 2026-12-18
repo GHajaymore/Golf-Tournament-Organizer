@@ -9,10 +9,21 @@ import type { ScreenKey } from "../../src/lib/domain/console-merges";
  * `SCREENS_BUILT` to its path, and adds a `@redesign` describe to each spec it ports.
  */
 
-/** Opens a building screen (`?stepper=1&build=1`) and waits for its heading. */
+/**
+ * Opens a building screen (`?stepper=1&build=1`), waits for its heading, and then waits until React has taken the
+ * page over. A heading is drawn by the server; a person who reaches for a control before the page is live has a
+ * choice put back (`TypedBeforeLoad` keeps TEXT boxes only, so a dropdown changed that early is reset by
+ * hydration, and Save, still disabled, plans one request fewer: nightly G113, event-setup-calm "a tee save that
+ * does not reach the server"). The signal is the one the round-code specs use: a control React drew carries its
+ * fiber (`__reactFiber$`), read in the page's own world. A screen with no control at all is judged by its heading.
+ */
 export async function openScreen(page: Page, path: string): Promise<void> {
   await page.goto(consoleUrl(path, "build"));
   await page.locator("h1").first().waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('main button, main select, main input:not([type="hidden"]), main textarea') ?? document.querySelector("h1");
+    return !!el && Object.keys(el).some((k) => k.startsWith("__reactFiber$"));
+  });
 }
 
 /**

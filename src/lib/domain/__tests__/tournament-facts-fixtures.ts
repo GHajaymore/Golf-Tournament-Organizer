@@ -4,6 +4,7 @@
  * one through its steps. Invented, and pure: no database, no names of anybody.
  */
 import type { DrawFacts, Family, RoundFacts, TournamentFacts } from "../tournament-status";
+import type { TournamentJob } from "../needs-you-now";
 
 export function round(over: Partial<RoundFacts> & { id: string; position: number }): RoundFacts {
   return {
@@ -15,14 +16,18 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     scorable: true,
     scheduled: true,
     playedOn: "",
+    scoredOn: "",
+    playBy: "",
     drawsPairings: false,
     cutFed: false,
+    cutMadeFrom: null,
     matches: 0,
     matchesOver: 0,
     teeSheetSaved: true,
     teeSheetPublished: false,
     hasResult: false,
     closed: false,
+    cutToMakeAgain: false,
     ...over,
   };
 }
@@ -52,6 +57,8 @@ export function facts(over: Partial<TournamentFacts> = {}): TournamentFacts {
     missingCards: [],
     knockout: null,
     cupDecided: null,
+    cupSettles: null,
+    unwonContests: [],
     review: { pendingConfirmations: 0, disputed: 0 },
     ...over,
   };
@@ -124,7 +131,7 @@ export const FAMILY_FIXTURES: Record<Family, () => TournamentFacts> = {
 
 export const FAMILIES = Object.keys(FAMILY_FIXTURES) as Family[];
 
-/** Launched, as `launchTournament` leaves it: live, configuration locked. */
+/** Launched, as `publishToPlayers` leaves it: live, configuration locked. */
 export function launched(f: TournamentFacts): TournamentFacts {
   return { ...f, status: "live" };
 }
@@ -142,3 +149,13 @@ export function playedOut(f: TournamentFacts): TournamentFacts {
 export function completed(f: TournamentFacts): TournamentFacts {
   return { ...playedOut(f), status: "completed" };
 }
+
+/**
+ * THE JOB WHEN THE JOB IS THE STATUS MOVE (Launch, Complete, Reopen): what `tournamentJob` hands the status card then, so the
+ * card presses the machine's own move. The card has no job-less contract any more (the stepper on for good, 10 Dec 2026, B5):
+ * a test of the card's move hands it this, as the dashboard hands it the real one.
+ */
+export const MOVING_JOB: TournamentJob = {
+  key: "launch", text: "", action: null, href: "/dashboard", enabled: true, disabledBecause: null, wayOut: null,
+  moves: true, quiet: false, roundId: null,
+};

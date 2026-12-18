@@ -6,6 +6,7 @@ import { weekdayOf, isIsoDate, shortDate, INTERVAL_OPTIONS } from "@/lib/domain/
 import { Icon } from "./Icon";
 import { useFormatting } from "./CurrencyProvider";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 /**
  * DATE THE SEASON IN ONE GO — for a tournament whose rounds have no dates.
@@ -54,7 +55,8 @@ export function SeasonDates({
         setNote(`${res.dated} ${res.dated === 1 ? "round" : "rounds"} dated.`);
         if (bare) router.replace(keep(`/stages?dated=${res.dated}&first=${encodeURIComponent(res.first ?? "")}`), { scroll: false });
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't date the rounds.");
+        // Never the message: a production build blanks it, and said a paragraph about server components here.
+        setError(pressFailure(e, "Couldn't date the rounds."));
       }
     });
   };

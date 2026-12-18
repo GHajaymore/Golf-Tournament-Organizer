@@ -14,9 +14,7 @@ import { cardRefusal } from "./scorecard-parse";
  * stroke index, not the 9th green.
  *
  * Read off the STORED strings rather than the decoded arrays the services
- * hand the screens, because `clubCourses` substitutes eighteen 4s for a
- * missing card so the row stays editable — and a placeholder par 72 is
- * exactly the card this must not call complete.
+ * hand the screens: the raw row is what says whether a card is there at all.
  *
  * Never a refusal, for the reason `card-trust.ts` gives: an unchecked card is
  * usable and the decision belongs to the people playing.

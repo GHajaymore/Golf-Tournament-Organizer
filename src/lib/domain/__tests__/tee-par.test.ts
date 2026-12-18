@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoredCardPar, teeParDisagrees, frozenParWords } from "../tee-par";
+import { scoredCardPar, teeCard, frozenParWords } from "../tee-par";
 
 /**
  * GP-1a: the par a Course Handicap is worked from is the CARD's (Rules of Handicapping 6.1). Worked
@@ -28,11 +28,21 @@ describe("scoredCardPar", () => {
   });
 });
 
-describe("teeParDisagrees, the tee editor's warning", () => {
-  it("says so when a typed par is not the card's, and never when there is no card", () => {
-    expect(teeParDisagrees({ par: 72 }, { pars: new Array(18).fill(4) })).toBe(false);
-    expect(teeParDisagrees({ par: 70 }, { pars: new Array(18).fill(4) })).toBe(true);
-    expect(teeParDisagrees({ par: 70 }, null)).toBe(false);
+describe("teeCard: a list of nine is not the card of an eighteen-hole course", () => {
+  // Repeated, the nine would price holes 10 to 18 off holes 1 to 9: 2 x 35 = 70 on a course of 35 and 36.
+  const EIGHTEEN = [4, 4, 3, 4, 5, 4, 3, 4, 4, 4, 4, 3, 5, 4, 4, 4, 4, 4];
+  const NINE = [4, 3, 4, 3, 4, 4, 3, 4, 3];
+
+  it("takes the course's eighteen, so the Course Handicap is worked from 71 and not 70", () => {
+    expect(teeCard(EIGHTEEN.slice(0, 9), EIGHTEEN)).toEqual({ pars: EIGHTEEN });
+    expect(scoredCardPar(teeCard(EIGHTEEN.slice(0, 9), EIGHTEEN), { par: 72 })).toBe(71);
+  });
+
+  it("CONTROL: a nine on a nine, two loops on a nine, and a nine with no course card are the set's own", () => {
+    const own = [5, ...NINE.slice(1)];
+    expect(teeCard(own, NINE)).toEqual({ pars: own });
+    expect(teeCard([...own, ...own], NINE)).toEqual({ pars: [...own, ...own] });
+    expect(teeCard(own, null)).toEqual({ pars: own });
   });
 });
 

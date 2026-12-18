@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { seedCutTie, teardownCutTie, roundTwoField } from "./cut-tie-fixture.mjs";
+import { live } from "./live";
 
 /**
  * A TIE FOR THE LAST PLACE AT A CUT, AS THE SECRETARY SETTLES IT (2026-10-23).
@@ -90,6 +91,7 @@ test("a tie on the cut line is settled the way the secretary chose, and nobody i
 
       // A record of the wrong number is refused where it was pressed.
       await page.goto(`/dashboard?bust=${Date.now()}`);
+      await live(tie.getByLabel("Tamsin Bell"));
       await tie.getByLabel("Tamsin Bell").check();
       await tie.getByLabel("Struan Cowie").check();
       await tie.getByRole("button", { name: "Record the play-off" }).click();
@@ -106,6 +108,7 @@ test("a tie on the cut line is settled the way the secretary chose, and nobody i
       await expect(tie.getByRole("checkbox")).toHaveCount(2);
       await expect(cutCard.getByRole("button", { name: "Approve the cut" })).toBeDisabled();
 
+      await live(tie.getByLabel("Struan Cowie"));
       await tie.getByLabel("Struan Cowie").check();
       await tie.getByRole("button", { name: "Record the draw" }).click();
       await expect(cutCard.getByRole("group", { name: "Tied for the last place" })).toContainText("The draw for the last place is recorded");

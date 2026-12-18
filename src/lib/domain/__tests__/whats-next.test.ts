@@ -185,8 +185,8 @@ describe("what's next: each tournament's next action, as the machine gives it", 
     const soon = told(facts({ startOn: "2026-10-24", endOn: "2026-10-24" }));
     const [j] = jobs(quiet(soon));
     expect(j.key).toBe("launch");
-    expect(j.text).toBe("Starts Sat 24 Oct · ready to launch");
-    expect(j.action).toBe("Launch tournament");
+    expect(j.text).toBe("Starts Sat 24 Oct · ready to publish");
+    expect(j.action).toBe("Publish to players");
     expect(j.href).toBe("/dashboard");
     expect(j.due).toBe("2026-10-24");
     // The fortnight is the tee sheet's: the last day in, the day after out.
@@ -219,8 +219,8 @@ describe("what's next: each tournament's next action, as the machine gives it", 
     expect(played.status.underWayUnlaunched).toBe(true);
     const [j] = jobs(quiet(played));
     expect(j.key).toBe("launch");
-    expect(j.text).toBe("Results are in · not launched");
-    expect(j.action).toBe("Launch tournament");
+    expect(j.text).toBe("Results are in · not published");
+    expect(j.action).toBe("Publish to players");
   });
 
   it("live: the next round's draw is the job when it is the machine's next action", () => {

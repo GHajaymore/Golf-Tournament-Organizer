@@ -165,7 +165,7 @@ describe("a knockout played in the order a club plays it", () => {
     expect(nine.rounds.slice(1).flatMap((r) => r.matches.flatMap((m) => [m.a.name, m.b.name])).filter((x) => x === "Bye")).toEqual([]);
 
     // A plate that is still filling: its gaps are people not yet known, not byes.
-    const plate = buildBracket("consolation", field(2), {}, false);
+    const plate = buildBracket("consolation", [...field(2), { waitingOn: "Loser of X v Y" }, { waitingOn: "Loser of V v W" }], {});
     expect(plate.rounds.flatMap((r) => r.matches.flatMap((m) => [m.a.name, m.b.name]))).not.toContain("Bye");
   });
 });

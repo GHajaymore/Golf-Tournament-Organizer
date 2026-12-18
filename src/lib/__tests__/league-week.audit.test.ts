@@ -244,7 +244,8 @@ describe("one week of a twelve-club league", () => {
      */
     const asHoles = await leagueMeetings(eventId, stageId, "holes");
     const sweep = Math.max(asHoles[0].pointsA, asHoles[0].pointsB);
-    expect(sweep, "six pairings, eighteen holes each").toBe(PAIRS_PER_CLUB * 18);
+    // Winning every hole closes a match out 10&8 on the 10th: the other eight are not counted.
+    expect(sweep, "six pairings, ten holes each").toBe(PAIRS_PER_CLUB * 10);
   });
 });
 
@@ -324,7 +325,9 @@ describe("how many pairs a meeting should have is the LEAGUE's choice", () => {
     /**
      * The control. A setting about the SHAPE must not touch the scoring — a
      * league that declares the wrong number would otherwise silently rescore
-     * its own season.
+     * its own season. Both clubs put up the same six here, so nobody is left
+     * without an opponent; a pair that IS wins its match, up to this number
+     * (ruling 10(a), `a-pair-that-did-not-turn-up.audit.test.ts`).
      */
     await prisma.event.update({ where: { id: eventId }, data: { leaguePairs: 8 } });
     const short = await leagueMeetings(eventId, stageId, "match");

@@ -108,6 +108,16 @@ async function panel(page: Page, tab: "Log in" | "Sign up") {
   await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
 }
 
+/**
+ * Wait for the ANSWER to a log-in press, not a clock: the button reads "Logging in…"
+ * until the server replies. WebKit phone took 4798 ms to answer one attempt (QA gate
+ * 1705, 10 Dec), past the default 5 s, while the button still read "Logging in…".
+ */
+async function answered(page: Page) {
+  await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /Logging in/ })).toHaveCount(0, { timeout: 20_000 });
+}
+
 async function logIn(page: Page, email: string, password: string) {
   await panel(page, "Log in");
   await page.getByPlaceholder("you@email.com").fill(email);
@@ -334,7 +344,8 @@ test("a new organizer comes in by the front door, and the door closes behind the
   // The old password is gone, the new one is the password.
   await page.goto("/");
   await logIn(page, email, PASSWORD);
-  await expect(refusal(page)).toHaveText(/Wrong email or password\./);
+  await answered(page);
+  await expect(refusal(page)).toHaveText(/Wrong email or password\./, { timeout: 20_000 });
   await logIn(page, email, NEW_PASSWORD);
   await page.waitForURL((u) => u.pathname === "/choose", { timeout: 20_000 });
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
@@ -365,7 +376,8 @@ test("a new organizer comes in by the front door, and the door closes behind the
   let last = "";
   for (let i = 0; i < limit + 1; i++) {
     await logIn(page, stranger, `wrong-Guess-number-${i}-of-six`);
-    await expect(refusal(page)).toHaveText(/\S/);
+    await answered(page);
+    await expect(refusal(page)).toHaveText(/\S/, { timeout: 20_000 });
     last = await refusal(page).innerText();
   }
   expect(last, "six wrong passwords in a row were all answered the same").not.toMatch(/Wrong email or password/);

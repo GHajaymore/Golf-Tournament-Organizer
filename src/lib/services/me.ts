@@ -2,27 +2,36 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { mayPlayThroughLink, type GuestIdentity } from "@/lib/domain/player-link";
 import { prisma } from "@/lib/db";
 import { rankedScore, withStrokeBasis } from "@/lib/domain/ranked-score";
-import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
+import { snapshotStanding, cardsIn, isFinished } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
 import { cardRevision } from "@/lib/domain/pending-card";
+import { answersOf, keptCard, type KeptHole } from "@/lib/domain/phone-card";
+import { storedPickUpMarks } from "@/lib/domain/pick-up-mark";
 import { needsTeams, ranksIndividuals } from "@/lib/formats";
-import { roundIsStroke, isKnockoutRound } from "@/lib/stage-types";
+import { roundIsStroke, isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import { myTie, bracketDraws, type MyTie } from "@/lib/domain/my-tie";
 import { bracketResults } from "@/lib/services/bracket-results";
-import { strokeCutField, cutFeederName } from "@/lib/services/stroke-cut";
-import { parseTeeSheet } from "@/lib/domain/tee-sheet";
-import { standingRows, settingsOf, type EventState } from "@/lib/services/tournament";
+import { toldCutField, cutFeederName } from "@/lib/services/stroke-cut";
+import { parseTeeSheet, teeTimeHasCome } from "@/lib/domain/tee-sheet";
+import { clubWallClock } from "@/lib/domain/club-clock";
+import { ownRoundOfTheDay } from "@/lib/domain/current-round";
+import { isCupSession } from "@/lib/domain/cup-lineup";
+import { afterItsFinal, boardIsStableford, flightFinals, flightPlacesOf, overallView, standingRows, settingsOf, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { playersMayEnter } from "@/lib/domain/round-scoring";
 import { cardIsFinished, filledHoles } from "@/lib/domain/card-approval";
+import { hasAnyStroke } from "@/lib/domain/cut-ready";
+import { cardRoundFor } from "@/lib/domain/my-card-round";
+import { playingRoundDays } from "@/lib/domain/round-dates";
 import { positionLabel } from "@/lib/domain/shared-position";
-import { placesWithin } from "@/lib/domain/flight-places";
+import { canSeeLeaderboard } from "@/lib/tournament-settings";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { placeOrdinal } from "@/lib/format";
 import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { myMatchView, type MyMatchView } from "@/lib/domain/my-match";
 import type { HoleResult } from "@/lib/domain/types";
+import type { Stage } from "@prisma/client";
 import { holesPlayed } from "../domain/handicap";
-import { isStablefordRound } from "../domain/week-basis";
 import { firstHoleForRound, startHoleNumber } from "../domain/hole-number";
 
 /**
@@ -90,7 +99,12 @@ export async function myPlayerIds(eventId: string, email: string): Promise<Set<s
  * WHO IS ASKING "WHICH ENTRIES ARE MINE": an account by its proved address,
  * or a guest's player link (J39/J40), which carries no address at all.
  */
-export type Who = { email: string; guest?: GuestIdentity | null };
+export type Who = {
+  email: string;
+  guest?: GuestIdentity | null;
+  /** Who they are looking AS (a `Session`'s own). Left out is a player, which is the answer that shows less. */
+  viewRole?: "admin" | "assistant" | "player";
+};
 
 /**
  * THE ENTRIES THAT ARE THIS VIEWER'S TO PLAY, in this event — the ONE answer
@@ -265,6 +279,8 @@ export interface MyRound {
    *  that opens blank and then saves is a card that erases a round. */
   card: {
     strokes: (number | null)[];
+    /** The same holes with what was said of each (`KeptHole`): what the card screen opens on. */
+    kept: KeptHole[];
     filled: number;
     status: string;
     /**
@@ -343,9 +359,27 @@ export interface Me {
      * as the dashboard's flight standings and the flight results export.
      */
     flightPlace: string;
+    /**
+     * THE ORGANIZER KEEPS THE STANDINGS (`canSeeLeaderboard`): `rank`, `position` and `flightPlace` are empty, because a
+     * place is the board. The player's own score, holes and won and lost are always theirs, and stay.
+     */
+    held: boolean;
   } | null;
   round: MyRound | null;
+  /**
+   * The player's other rounds (`cardRoundFor`). `onward`: their own round, where the card asked for is an earlier one, or
+   * the next of today's; `ready` once it is theirs to start. `unsigned`: an earlier card of theirs not signed, and whether
+   * every hole of it is in. `back`: an earlier round of today's with nothing from them. Null on a one-round event.
+   */
+  otherCards: {
+    onward: (OtherCard & { ready: boolean; ownCard: boolean }) | null;
+    unsigned: (OtherCard & { finished: boolean }) | null;
+    back: (OtherCard & { ownCard: boolean }) | null;
+  };
 }
+
+/** A round as a sentence names it. */
+export type OtherCard = { stageId: string; name: string };
 
 /**
  * This player's place within their own flight, worded — "2nd in Seniors",
@@ -368,23 +402,58 @@ export function flightPlaceFor(state: EventState, playerId: string): string {
  * results export use. 0 is "no place yet". One reader for Today's flight
  * place and the Prizes screen's flight winners (2026-10-08), so the player
  * told "1st in Flight A" and the prize offered for Flight A cannot disagree.
+ *
+ * A final for the tournament's first place moves nobody in a flight: it was played for the tournament, and a flight's prize
+ * is for the rounds. A flight with a final of its own is placed by that (`flightPlacesOf`).
  */
 export function flightStandings(
   state: EventState,
 ): { groupId: string; label: string; rows: { id: string; rank: number }[] }[] {
+  const finals = flightFinals(state);
   return state.groups.map((group, index) => ({
     groupId: group.id,
     label: flightLabel(group.name, index),
-    rows: state.boardIsStroke
-      ? placesWithin(state.strokeStandings.filter((s) => s.player.groupId === group.id)).map((s) => ({
-          id: s.player.id,
-          rank: s.ranked ? s.rank : 0,
-        }))
-      : (state.groupStandings.find((gs) => gs.group.id === group.id)?.ranked ?? []).map((r) => ({
-          id: r.player.id,
-          rank: r.rank,
-        })),
+    rows: flightPlacesOf(state, group.id, finals),
   }));
+}
+
+/** A card of the player's own, and theirs to enter: not a side's, not a match, not one the organizer keeps. */
+const keepsOwnCard = (state: EventState, s: Stage): boolean =>
+  roundIsStroke(s.type, s.format) && !needsTeams(s.format) && playersMayEnter(settingsOf(state.event), s);
+
+/** The next open round, once the committee has closed the one on the board; null while that one is open. */
+function roundAfterTheClosed(state: EventState): Stage | null {
+  if (state.boardStage?.closedAt == null || isFinished(state.event.status)) return null;
+  const at = state.playRounds.findIndex((s) => s.id === state.boardStage!.id);
+  return at < 0 ? null : (state.playRounds.slice(at + 1).find((s) => s.closedAt == null) ?? null);
+}
+
+/**
+ * WHICH OF THE DAY'S ROUNDS THIS PLAYER IS ON, by his own card, match or tee time (`ownRoundOfTheDay`), or null where the
+ * day has one round, is over for the tournament, or holds no round of his. My card, Today, Money's side games, Rules and a
+ * player's Score entry ask it: the round he ACTS on is never the board's.
+ */
+export function ownRoundToday(state: EventState, playerId: string | null, now: Date = new Date()): Stage | null {
+  const day = state.dayRounds;
+  const on = roundAfterTheClosed(state) ?? state.boardStage;
+  const field = day.findIndex((s) => s.id === on?.id);
+  if (!playerId || field < 0 || isFinished(state.event.status)) return null;
+  const clock = clubWallClock(state.timeZone, now);
+  const dayOf = playingRoundDays(state.playRounds, state.event.startOn);
+  const at = ownRoundOfTheDay(
+    day.map((s, i) => {
+      const group = s.teeSheetPublished ? parseTeeSheet(s.teeSheet)?.groups.find((g) => g.playerIds.includes(playerId)) : undefined;
+      return {
+        ...state.partOf(s.id, playerId),
+        open: s.closedAt == null,
+        waits: state.fieldWaits(s.id),
+        timeCome: !!group && teeTimeHasCome(group.time, dayOf.get(s.id) ?? "", clock),
+        reached: i === 0 || day.slice(0, i).some((r) => r.closedAt != null || state.roundsWithResults.has(r.id)),
+      };
+    }),
+    field,
+  );
+  return day[at] ?? null;
 }
 
 /**
@@ -394,7 +463,14 @@ export function flightStandings(
  * organizer who does not play, most often. The caller decides what to show;
  * this does not invent a player.
  */
-export async function meFor(state: EventState, who: Who | string): Promise<Me> {
+export async function meFor(
+  state: EventState,
+  who: Who | string,
+  /** My card's own reading: the round the address names, and a card not signed yet is not left behind (`cardRoundFor`). */
+  myCard?: { asked: string | undefined },
+  /** The instant, for a tee time: read on the club's clock. */
+  now: Date = new Date(),
+): Promise<Me> {
   // An address on its own is an account (the shape every caller had before J39/J40).
   const ids = await myPlayerIdsFor(typeof who === "string" ? { email: who } : who, state.event.id);
   const playerId = [...ids][0] ?? null;
@@ -411,12 +487,18 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
    * (A cut is still honoured there — `cutOut` below — and a completed
    * tournament has no next round.)
    */
-  const boardIdx = state.boardStage ? state.playRounds.findIndex((s) => s.id === state.boardStage!.id) : -1;
-  const nextOpen =
-    state.boardStage?.closedAt != null && state.event.status !== "completed" && boardIdx >= 0
-      ? (state.playRounds.slice(boardIdx + 1).find((s) => s.closedAt == null) ?? null)
-      : null;
-  let stage = nextOpen ?? state.boardStage;
+  const nextOpen = roundAfterTheClosed(state);
+  /**
+   * ON A DAY WITH SEVERAL ROUNDS, HIS OWN (the review of #1785). Nobody's default waits for somebody else's card, nor for a
+   * sheet the club never published: his part of Round 1 in, he is on Round 2; nothing on it, he is on Round 2 once his time
+   * has come or the field is out. Past the last of the day the rules here take him on, as on any other day.
+   */
+  const ownToday = ownRoundToday(state, playerId, now);
+  let stage = ownToday ?? nextOpen ?? state.boardStage;
+  const cards =
+    playerId && state.playRounds.length > 1
+      ? await prisma.scorecard.findMany({ where: { eventId: state.event.id, playerId }, select: { stageId: true, strokes: true, status: true } })
+      : [];
   /**
    * AND PAST A ROUND I HAVE FINISHED, ONCE THE NEXT ONE IS READY (2026-10-10).
    *
@@ -435,21 +517,62 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
    * As far as it holds, not one step: in a league nobody closes, week 3 can
    * find the board still on week 1 and a member with weeks 1 and 2 both done.
    */
-  if (!nextOpen && playerId && stage && state.event.status !== "completed" && boardIdx >= 0) {
-    for (let from = boardIdx; stage && !needsTeams(stage.format); ) {
+  if (!nextOpen && playerId && stage && state.event.status !== "completed") {
+    for (let from = state.playRounds.findIndex((s) => s.id === stage!.id); from >= 0 && stage && !needsTeams(stage.format); ) {
       const after = state.playRounds.slice(from + 1).find((s) => s.closedAt == null) ?? null;
-      if (!after) break;
-      const [mine, nextCards] = await Promise.all([
-        prisma.scorecard.findFirst({ where: { stageId: stage.id, playerId }, select: { strokes: true } }),
-        after.teeSheetPublished ? Promise.resolve(1) : prisma.scorecard.count({ where: { stageId: after.id } }),
-      ]);
-      if (!cardIsFinished(mine?.strokes, holesPlayed(stage.holes)) || nextCards === 0) break;
+      // Which of the day's rounds is his has been answered above.
+      if (!after || (ownToday && state.dayRounds.some((s) => s.id === after.id))) break;
+      const full = cardIsFinished(cards.find((c) => c.stageId === stage!.id)?.strokes, holesPlayed(stage.holes));
+      if (!full || (!after.teeSheetPublished && (await prisma.scorecard.count({ where: { stageId: after.id } })) === 0)) break;
       stage = after;
       from = state.playRounds.findIndex((s) => s.id === after.id);
     }
   }
-  if (!playerId || !stage) {
-    return { playerId, name: player?.name ?? "", standing: null, round: null };
+  const otherCards: Me["otherCards"] = { onward: null, unsigned: null, back: null };
+  if (!playerId || !stage) return { playerId, name: player?.name ?? "", standing: null, round: null, otherCards };
+  if (state.playRounds.length > 1) {
+    const isFull = (s: { id: string; holes: number }) => cardIsFinished(cards.find((c) => c.stageId === s.id)?.strokes, holesPlayed(s.holes));
+    const current = stage.id;
+    // A round's day, by the one rule, against the club's own today.
+    const dayOf = playingRoundDays(state.stages.filter((s) => isPlayingRound(s.type)), state.event.startOn);
+    const at = cardRoundFor({
+      rounds: state.playRounds.map((s) => {
+        const mine = cards.find((c) => c.stageId === s.id);
+        const ownCard = keepsOwnCard(state, s);
+        const part = state.dayRounds.some((r) => r.id === s.id) ? state.partOf(s.id, playerId) : null;
+        return {
+          id: s.id,
+          open: s.closedAt == null,
+          ownCard,
+          begun: !!mine && hasAnyStroke(mine.strokes),
+          signed: mine?.status === "certified" || mine?.status === "approved",
+          finished: part && !ownCard ? part.done : isFull(s),
+          playedToday: dayOf.get(s.id) === state.today,
+          // One the organizer keeps holds nothing for a player to open.
+          alsoToday: !!part?.his && state.event.status !== "completed" && !state.fieldWaits(s.id) && playersMayEnter(settingsOf(state.event), s),
+        };
+      }),
+      current,
+      asked: myCard ? myCard.asked : current,
+    });
+    stage = state.playRounds.find((s) => s.id === at.shown) ?? stage;
+    const shown = stage;
+    const other = (id: string | null) => {
+      const s = state.playRounds.find((r) => r.id === id);
+      // A cup's sessions are all on one screen, Today's: between two of them there is nothing to open.
+      return s && !(isCupSession(s) && isCupSession(shown)) ? { s, card: { stageId: s.id, name: roundNumberLabel(state, s.id) } } : null;
+    };
+    const onward = other(at.onward);
+    otherCards.onward = onward && {
+      ...onward.card,
+      ownCard: keepsOwnCard(state, onward.s),
+      // Reached on another day, it was set up; reached today, by their own card or tee time, perhaps with no sheet out.
+      ready: at.onward === current && (onward.s.teeSheetPublished || !state.dayRounds.some((r) => r.id === onward.s.id)),
+    };
+    const left = other(at.unsigned);
+    otherCards.unsigned = left && { ...left.card, finished: isFull(left.s) };
+    const back = other(at.back);
+    otherCards.back = back && { ...back.card, ownCard: keepsOwnCard(state, back.s) };
   }
 
   const holes = holesPlayed(stage.holes);
@@ -472,7 +595,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
   // field's note. Null field means the round is open to everybody. Asked
   // before the tee group: somebody the cut left out has no tee time in it,
   // even on a sheet drawn before the cut was made (2026-10-09).
-  const cutField = await strokeCutField(state.event.id, stage.id);
+  const cutField = await toldCutField(state.event.id, stage.id);
   const madeIt = !cutField || cutField.has(playerId);
   const mine = (madeIt ? sheet?.groups.find((g) => g.playerIds.includes(playerId)) : null) ?? null;
   const group = mine
@@ -483,7 +606,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
         // The course's number for it — the 12th, not "3", on a back nine.
         startHoleNumber: startHoleNumber(mine.startHole, firstHoleForRound(stage)),
         partners: mine.playerIds
-          .filter((id) => id !== playerId)
+          .filter((id) => id !== playerId && (!cutField || cutField.has(id)))
           .map((id) => state.confirmed.find((p) => p.id === id)?.name)
           .filter((n): n is string => !!n),
       }
@@ -518,9 +641,13 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
         playerAId: m.playerAId,
         playerBId: m.playerBId,
         holes: holeResults,
+        startHole: m.startHole,
         forfeitedBy: m.forfeitedBy,
         nameOf,
         roundClosed: stage.closedAt != null,
+        // A single match goes on to extra holes and a cup's is halved: the countback is the round robins' (`levelMatchIs`).
+        tiebreak: { sequence: levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers)), strokeIndex: state.countbackCardFor },
+        matchRef: { id: m.id, stageId: m.stageId, groupId: m.groupId, round: m.round },
       });
       return view ? { ...view, id: m.id } : null;
     })
@@ -553,7 +680,7 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
 
   const row = await prisma.scorecard.findFirst({
     where: { eventId: state.event.id, stageId: stage.id, playerId },
-    select: { strokes: true, status: true },
+    select: { strokes: true, pickUpMarks: true, status: true },
   });
   let card: MyRound["card"] = null;
   if (row) {
@@ -569,13 +696,16 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
     // Normalised to the round's length so the entry grid and the saved array
     // always agree — a 9-hole round must not be handed an 18-slot card.
     const sized: (number | null)[] = Array.from({ length: holes }, (_, i) => strokes[i] ?? null);
+    const kept = keptCard(sized, storedPickUpMarks(row.pickUpMarks, holes), holes);
     card = {
       strokes: sized,
+      kept,
       filled: filledHoles(sized, holes),
       status: row.status,
-      // From the STORED strokes, sized the same way the client holds them, so
-      // the two sides hash the same array rather than two shapes of it.
-      revision: cardRevision(sized),
+      // From the STORED card, sized the same way the client holds it and hashed
+      // on its answers ("P" for a pick-up) as the server does, so the two sides
+      // hash the same array rather than two shapes of it.
+      revision: cardRevision(answersOf(kept)),
     };
   }
   // A closed round with nothing of this player's on it — see the field. Not
@@ -617,20 +747,24 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
    * bets; neither has a finishing order to be first in.
    */
   const ranked = ranksIndividuals(stage.format);
-  const rows = ranked ? standingRows(state) : [];
+  // Once the final is over his place is the one it gave him, as the board has it.
+  const placedOn = afterItsFinal(state);
+  const rows = ranked ? standingRows(placedOn) : [];
   const standing = rows.find((r) => r.id === playerId) ?? null;
   // "T2" when the position is shared. Whether it IS shared is a fact about the
   // field, so it cannot be read off one row — which is exactly how the screen
   // came to tell a player they were second while two others were equally
   // second. This function had the whole list in hand and passed on one row.
-  const position = positionLabel(rows, playerId);
+  const held = !canSeeLeaderboard(settingsOf(state.event), (typeof who === "string" ? undefined : who.viewRole) ?? "player");
+  const position = held ? "" : positionLabel(rows, playerId);
+  const figureOf = placedOn.tableIs === "overall" || placedOn.tableIs === "so-far" ? overallView(placedOn) : placedOn;
 
   return {
     playerId,
     name: player?.name ?? "",
     standing: standing
       ? {
-          rank: standing.rank,
+          rank: held ? 0 : standing.rank,
           position,
           toPar: standing.toPar,
           thru: standing.thru,
@@ -643,29 +777,31 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
           // Through the one reader, so this screen and the board cannot
           // disagree about what number a player is ranked on.
           scoreText: rankedScore(standing, {
-            isStroke: state.boardIsStroke,
-            isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+            isStroke: placedOn.boardIsStroke,
+            isStableford: boardIsStableford(placedOn),
           }).text,
-          record: state.boardIsStroke ? "" : standing.record,
+          record: placedOn.boardIsStroke ? "" : standing.record,
           scoreLabel: withStrokeBasis(
             rankedScore(standing, {
-              isStroke: state.boardIsStroke,
-              isStableford: isStablefordRound(stage.scoringBasis, stage.format),
+              isStroke: placedOn.boardIsStroke,
+              isStableford: boardIsStableford(placedOn),
             }),
-            state.boardIsStroke && !isStablefordRound(stage.scoringBasis, stage.format),
-            state.strokeUnitLabel,
+            placedOn.boardIsStroke && !boardIsStableford(placedOn),
+            placedOn.strokeUnitLabel,
           ),
           // The board's own progress, through the rule `/reports` reads. See
           // the note on the field.
           note: snapshotStanding({
             status: state.event.status,
-            done: cardsIn(state.boardProgress, isMatch(state.event.shape)),
-            total: state.boardProgress.total,
-            unit: state.boardProgress.unit,
+            // Of the rounds the figure is made of: a medal in play that is not in the total does not change it.
+            done: cardsIn(figureOf.boardProgress, isMatch(state.event.shape)),
+            total: figureOf.boardProgress.total,
+            unit: figureOf.boardProgress.unit,
             casual: isMatch(state.event.shape),
-            roundClosed: state.boardStage?.closedAt != null,
+            roundClosed: figureOf.boardStage?.closedAt != null,
           }).note,
-          flightPlace: playerId ? flightPlaceFor(state, playerId) : "",
+          flightPlace: playerId && !held ? flightPlaceFor(placedOn, playerId) : "",
+          held,
         }
       : null,
     round: {
@@ -748,5 +884,6 @@ export async function meFor(state: EventState, who: Who | string): Promise<Me> {
       knockout: isKnockoutRound(stage.type),
       card,
     },
+    otherCards,
   };
 }

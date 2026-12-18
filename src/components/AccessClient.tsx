@@ -37,13 +37,19 @@ export function RoleChangeConfirm({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
       <p style={{ fontSize: 13, margin: 0, lineHeight: 1.45 }}>
-        Change <b>{change.name}</b> from {change.from} to <b>{change.to}</b>?
+        {change.question ?? (
+          <>
+            Change <b>{change.name}</b> from {change.from} to <b>{change.to}</b>?
+          </>
+        )}
         {change.lastAdmin ? (
           <span style={{ display: "block", color: "var(--color-danger)", marginTop: 2 }}>
             <Icon name="warning" /> This is the only {change.adminName}
             {(change.place ?? "on the event") && ` ${change.place ?? "on the event"}`} — promote someone else first,
             or this will be refused.
           </span>
+        ) : change.ends ? (
+          <span style={{ display: "block", marginTop: 2 }}>{change.ends}</span>
         ) : change.demotion ? (
           <span className="text-muted" style={{ display: "block", marginTop: 2 }}>
             {change.name} loses {change.from} access.
@@ -70,7 +76,7 @@ export function RoleChangeConfirm({
           disabled={pending}
           onClick={onConfirm}
         >
-          <Icon name="check" /> {pending ? "Saving…" : `Yes — make ${change.name} ${change.to}`}
+          <Icon name="check" /> {pending ? "Saving…" : (change.yes ?? `Yes — make ${change.name} ${change.to}`)}
         </button>
         <button
           type="button"
@@ -79,7 +85,7 @@ export function RoleChangeConfirm({
           disabled={pending}
           onClick={onCancel}
         >
-          Cancel
+          {change.no ?? "Cancel"}
         </button>
       </div>
     </div>

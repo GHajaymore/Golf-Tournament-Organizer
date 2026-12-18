@@ -58,12 +58,15 @@ export interface PositionRow {
  * no holes is not ranked — see `isRanked`), so this only changes the match
  * boards, bringing them into line with the player's own screen.
  *
+ * A `rank` of 0 is no place either (14 Dec 2026): a table whose final has still to be won keeps its order and places nobody,
+ * though every card on it is in and ranked.
+ *
  * Every reader that prints a position — the scoreboard tiles, both leaderboard
  * tables and the player's own row — goes through this, so the four cannot
  * disagree about who has a place. Pinned by `holds-position.test.ts`.
  */
-export function holdsPosition(row: { ranked: boolean; started: boolean }): boolean {
-  return row.ranked && row.started;
+export function holdsPosition(row: { ranked: boolean; started: boolean; rank?: number }): boolean {
+  return row.ranked && row.started && row.rank !== 0;
 }
 
 type Placed = { rank: number; ranked: boolean; started: boolean };

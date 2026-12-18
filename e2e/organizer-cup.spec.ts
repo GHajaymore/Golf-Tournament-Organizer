@@ -5,6 +5,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openScreen } from "./console";
+import { live } from "./live";
+import { pressSaveAndWaitForIt } from "./save-lands";
 
 /**
  * A TEAM CUP, SET UP FROM NOTHING BY A NEW ORGANIZER — the half of the cup
@@ -78,8 +80,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
     await tees.selectOption({ index: 1 });
     // The tees are kept by the settings card's own button ("Save settings"), not Save event; it leaves while nothing is unsaved.
     const saveSettings = page.getByRole("button", { name: "Save settings" });
-    await saveSettings.click();
-    await expect(saveSettings).toHaveCount(0, { timeout: 20_000 });
+    await pressSaveAndWaitForIt(page, saveSettings);
   });
 
   await test.step("enter the four players", async () => {
@@ -97,14 +98,13 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("the setup guide asks for the two teams — not sides, not flights", async () => {
-    // The setup rail on the field's own screen: five steps, the cup's teams
-    // among them, and neither of the two a cup does not have.
-    await open(page, "/registration");
-    const main = page.locator("main");
-    await expect(main).toContainText("2 of 5 done");
-    await expect(main).toContainText("Team cup");
-    await expect(main).not.toContainText("Teams & pairs");
-    await expect(main).not.toContainText("Flights");
+    // The track on Home (the set-up rail it replaced is deleted, B5, 10 Dec 2026): the cup's teams are one of its Set up
+    // stops, and neither of the two a cup does not have is.
+    await open(page, "/dashboard");
+    const setup = page.locator('section.ls:not(.ls-folded) [data-group="setup"]');
+    await expect(setup.locator("li.ls-stop").filter({ hasText: "Team cup" }), "the track has no Team cup stop").toHaveCount(1, { timeout: 30_000 });
+    await expect(setup).not.toContainText("Teams & pairs");
+    await expect(setup).not.toContainText("Flights");
   });
 
   await test.step("make the teams on the Team cup screen, by name", async () => {
@@ -158,10 +158,9 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   });
 
   await test.step("the guide counts the teams as done, and moves on to the money", async () => {
-    await open(page, "/registration");
-    const main = page.locator("main");
-    await expect(main).toContainText("3 of 5 done");
-    await expect(main).toContainText("DoneTeam cup");
+    await open(page, "/dashboard");
+    const cup = page.locator('section.ls:not(.ls-folded) [data-group="setup"] li.ls-stop').filter({ hasText: "Team cup" });
+    await expect(cup, "the track does not count the teams as done").toHaveAttribute("data-state", "done", { timeout: 30_000 });
   });
 
   await test.step("the dashboard is the cup, and says the next job is the first lineup", async () => {
@@ -179,6 +178,7 @@ test("a new organizer sets up a team cup", async ({ page }) => {
   await test.step("line up the four-balls and announce them", async () => {
     await open(page, "/cup", page.getByRole("region", { name: "Four-balls lineup" }).getByLabel("Blues player 1, Four-balls"));
     const card = page.getByRole("region", { name: "Four-balls lineup" });
+    await live(card.getByLabel("Blues player 1, Four-balls"));
     await card.getByLabel("Blues player 1, Four-balls").selectOption({ label: "Ash Quayle" });
     await card.getByLabel("Blues player 2, Four-balls").selectOption({ label: "Birch Quayle" });
     await card.getByLabel("Whites player 1, Four-balls").selectOption({ label: "Cedar Quayle" });
@@ -210,8 +210,8 @@ test("a new organizer sets up a team cup", async ({ page }) => {
 
 /**
  * @redesign: THE CUP'S POINTS TO WIN AND HOLDER, ON ROUNDS & FORMATS (R4d; the cup's settings are rounds-scope settings).
- * The organizer of a two-team cup sets points to win and the holder on the card above the rounds, is refused a figure that
- * is not whole or half beside Save, and after a reload sees what was kept, on Rounds and on the cup page's pointer.
+ * The organizer of a two-team cup sets points to win and the holder on the card's To win line, is refused a figure that
+ * is not whole or half over Save, and after a reload sees what was kept, on Rounds and on the cup page's pointer.
  * The teams are read from the fixture (`flights`); one session, four players. A throwaway club, dropped in `finally`.
  * Service workers are not in play (no offline route). Memory: one page, about 150 MB.
  */
@@ -233,32 +233,33 @@ test.describe("@redesign the cup's settings on Rounds & formats", () => {
       await signIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      const tile = screen.cupSettings();
-      await expect(tile).toBeVisible();
+      await expect(screen.row("to-win")).toContainText("More than half the points");
+      // The cup's two teams are its groups, and they are not flights (the line above is drawn, so the card is there to ask).
+      await expect(screen.row("flights"), "a team cup is told it has flights").toHaveCount(0);
+      const tile = await screen.change("to-win");
       const points = tile.getByLabel("Points to win");
-      const holder = tile.getByLabel(/^Holder/);
-      const save = tile.getByRole("button", { name: "Save", exact: true });
 
       // A figure that is not a whole or half number is refused where Save was pressed, and nothing is kept.
       await points.fill("abc");
-      await save.click();
-      const refused = tile.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "whole or half number" });
-      await expect(refused, "a figure that is not a half number was not refused beside Save").toBeVisible();
+      await screen.save("Save the cup").click();
+      await expect(screen.refusal(), "a figure that is not a half number was not refused over Save").toContainText("whole or half number");
+      await expect(screen.refusal()).toBeInViewport();
       expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin).toBe(0);
 
       await points.fill("2.5");
-      await holder.selectOption({ label: flights[1].name });
-      await save.click();
+      await tile.getByLabel(/^Holder/).selectOption({ label: flights[1].name });
+      await screen.saveAndWait("Save the cup", "The cup is saved.");
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, { message: "the points to win were not stored" })
         .toBe(2.5);
 
-      // After a reload the card says what was kept, and holds one tile only.
-      await page.reload();
-      await expect(screen.cupSettings()).toBeVisible();
-      await expect(screen.cupSettings().getByLabel("Points to win"), "the points did not survive a reload").toHaveValue("2.5");
-      await expect(screen.cupSettings().getByLabel(/^Holder/)).toHaveValue(flights[1].id);
-      await expect(page.locator("#cup-target")).toHaveCount(1);
+      // After a reload the line says what was kept, and its boxes hold it.
+      await screen.reload();
+      await expect(screen.row("to-win"), "the points did not survive a reload").toContainText("2.5 points");
+      await expect(screen.row("to-win")).toContainText(`${flights[1].name} hold the cup`);
+      const kept = await screen.change("to-win");
+      await expect(kept.getByLabel("Points to win")).toHaveValue("2.5");
+      await expect(kept.getByLabel(/^Holder/)).toHaveValue(flights[1].id);
 
       // The cup page points here instead of drawing a second copy.
       await openScreen(page, "/cup");
@@ -302,6 +303,7 @@ test.describe("@redesign a cup session's lineup on Tee times & draw", () => {
       await screen.open(stages[0].id);
       const lineup = (await screen.openSection("draw")).getByRole("region", { name: /lineup$/ });
       await expect(lineup, "the session's lineup is not in the draw section").toBeVisible();
+      await live(lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)));
       await lineup.getByLabel(new RegExp(`^${flights[0].name} player 1`)).selectOption({ label: a.name });
       await lineup.getByLabel(new RegExp(`^${flights[1].name} player 1`)).selectOption({ label: b.name });
       await lineup.getByRole("button", { name: "Add match", exact: true }).click();
@@ -324,16 +326,16 @@ test.describe("@redesign a cup session's lineup on Tee times & draw", () => {
 });
 
 /**
- * @redesign: A LAUNCHED CUP'S SETTINGS ON ROUNDS & FORMATS ARE SHUT, AND THE SCREEN SAYS WHY BESIDE SAVE (R4d; QA gate 1 of #1221,
+ * @redesign: A LAUNCHED CUP'S SETTINGS ON ROUNDS & FORMATS ARE FIXED, AND THE CARD SAYS WHY AND THE WAY OUT (R4d; QA gate 1 of #1221,
  * item 1). Points to win and the holder are the rounds scope's, shut from launch. On the old screen that was walked on the cup
  * page (`team-cup.spec.ts`, "a launched cup's points and holder are shut"); once Rounds & formats is shown the cup page draws no
- * tile, so this is the same walk on the screen that now holds it. The CONTROL comes first, on the same cup: before launch Save is
- * open, carries no reason, and keeps a figure. Then the cup goes live, the organizer looks again, and Save is greyed with the
- * machine's words in the same form and on screen; a figure typed in the box is not kept, said after a reload.
+ * tile, so this is the same walk on the screen that now holds it. The CONTROL comes first, on the same cup: before launch the line
+ * has its Change, says no reason, and keeps a figure. Then the cup goes live, the organizer looks again, and the line is Fixed, with no
+ * press on it, and the note under the lines says why, once, with the correction beside it. What was kept is still what it says.
  * A throwaway club, dropped in `finally`. One page, about 150 MB.
  */
 test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
-  test("Save is open and keeps a figure before launch, then is greyed with the lock's reason once the cup is live", async ({ page, context, baseURL }, testInfo) => {
+  test("the line keeps a figure before launch, then is fixed with the lock's reason once the cup is live", async ({ page, context, baseURL }, testInfo) => {
     test.setTimeout(150_000);
     const errors: string[] = [];
     watchPageErrors(page, errors, "secretary");
@@ -350,36 +352,29 @@ test.describe("@redesign a launched cup's settings on Rounds & formats", () => {
       const screen = new RoundsScreen(page);
       const stored = async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin;
 
-      // CONTROL: not yet launched, Save is open, no reason is drawn, and a figure is kept.
+      // CONTROL: not yet launched, the line has its Change, no reason is drawn, and a figure is kept.
       await screen.open();
-      const tile = () => screen.cupSettings();
-      const save = () => tile().getByRole("button", { name: "Save", exact: true });
-      await expect(tile()).toBeVisible();
-      await expect(save(), "CONTROL: a cup not yet launched has a shut Save").toBeEnabled();
-      await expect(tile().locator("#cup-settings-why"), "CONTROL: a cup not yet launched says it is locked").toHaveCount(0);
-      await tile().getByLabel("Points to win").fill("3");
-      await save().click();
-      await expect.poll(stored, { message: "CONTROL: the figure was not kept before launch" }).toBe(3);
+      const line = screen.row("to-win");
+      await expect(line).toBeVisible();
+      await expect(screen.press(line), "CONTROL: a cup not yet launched has no Change").toBeVisible();
+      await expect(screen.lockNotes(), "CONTROL: a cup not yet launched says it is fixed").toHaveCount(0);
+      await (await screen.change("to-win")).getByLabel("Points to win").fill("3");
+      await screen.saveAndWait("Save the cup", "The cup is saved.");
+      await expect.poll(stored, { message: "CONTROL: the figure was not kept before publishing" }).toBe(3);
 
-      // Launch it, and look again: the same screen, now shut.
+      // Launch it, and look again: the same line, now fixed.
       await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
-      await page.reload();
-      await expect(tile()).toBeVisible();
-      await expect(save(), "a launched cup's Save is not greyed").toBeDisabled();
-      // The person scrolls to the Save they cannot press; the reason must then be in view WITH it.
-      await save().scrollIntoViewIfNeeded();
-      const why = tile().locator("#cup-settings-why");
-      await expect(why).toContainText("Locked because the tournament is live.");
-      await expect(why, "the reason is not on screen beside the shut Save").toBeInViewport();
-      await expect(save()).toHaveAccessibleDescription(/Locked because/);
-      // What was kept before launch is what the box still says.
-      await expect(tile().getByLabel("Points to win")).toHaveValue("3");
-
-      // A figure typed into the box cannot be pressed in, and is not there after a reload.
-      await tile().getByLabel("Points to win").fill("5");
-      await expect(save(), "typing re-opened a shut Save").toBeDisabled();
-      await page.reload();
-      await expect(tile().getByLabel("Points to win"), "a figure typed at a shut Save was kept").toHaveValue("3");
+      await screen.reload();
+      await expect(line).toHaveAttribute("data-row-state", "locked");
+      await expect(line).toContainText("Fixed");
+      await expect(screen.press(line), "a launched cup's line still offers its Change").toHaveCount(0);
+      // What was kept before launch is what the line still says.
+      await expect(line).toContainText("3 points");
+      // Why, once, and the way out with it.
+      await expect(screen.lockNotes()).toHaveCount(1);
+      await expect(screen.lockNotes()).toContainText(/points to win/i);
+      await expect(screen.lockNotes()).toContainText("fixed when you published");
+      await expect(screen.lockNotes().getByRole("button", { name: "Make a committee correction" })).toBeVisible();
       expect(await stored(), "the rounds lock let a figure through").toBe(3);
     } finally {
       await dropClub(mark);
@@ -428,8 +423,8 @@ test.describe("@redesign the cup's board says what Rounds saved", () => {
       // The press, on Rounds.
       const screen = new RoundsScreen(page);
       await screen.open();
-      await screen.cupSettings().getByLabel("Points to win").fill("2.5");
-      await screen.cupSettings().getByRole("button", { name: "Save", exact: true }).click();
+      await (await screen.change("to-win")).getByLabel("Points to win").fill("2.5");
+      await screen.saveAndWait("Save the cup", "The cup is saved.");
       await expect
         .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).cupPointsToWin, { message: "the points to win were not stored" })
         .toBe(2.5);

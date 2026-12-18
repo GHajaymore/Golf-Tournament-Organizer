@@ -232,7 +232,7 @@ describe("the words", () => {
       );
       // A result in: the reserve, and how to draw again — never a correction (no correction makes a place).
       expect(says(family, "liveWithResult", "add")).toBe(
-        "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.",
+        "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.",
       );
     }
     expect(says("roundRobinFlights", "live", "add")).toBe(
@@ -248,10 +248,10 @@ describe("the words", () => {
 
   it("details and bulk say what stays open instead", () => {
     expect(says("stroke", "live", "edit")).toBe(
-      "A player’s details are locked once the tournament is launched. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
+      "A player’s details are locked once the tournament is published. To correct one, an Organizer can make a committee correction to the field on the dashboard.",
     );
     expect(says("stroke", "live", "bulk")).toBe(
-      "Importing a list or removing several players at once is locked once the tournament is launched. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
+      "Importing a list or removing several players at once is locked once the tournament is published. Withdraw players one at a time, or ask an Organizer to make a committee correction to the field on the dashboard.",
     );
   });
 
@@ -566,13 +566,13 @@ describe("late entries close at Round 1's last published tee time, by the club's
 
   it("a result in a LATER round shuts it whatever Round 1's sheet says (no score for a round already played)", () => {
     const base = facts("stroke", "live", WHEN[1]);
-    const f = { ...base, playedRound: "Round 2", rounds: [{ ...base.rounds[0], hasResult: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }] };
+    const f = { ...base, playedRound: "Round 2", rounds: [{ ...base.rounds[0], hasResult: false }, { label: "Round 2", closed: false, hasResult: true, cutMadeFrom: null }] };
     const v = fieldChangeAllowed(f, "add");
     expect(v.ok ? "" : v.says).toMatch(/^Late entries are closed\. Round 2 has scores, so Round 1 is over\./);
   });
 
   it("a later round with scores names Score entry in stroke play and in Stableford alike (B152-c)", () => {
-    const rounds = [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }, { label: "Round 2", closed: false, hasResult: true, cutFed: false }];
+    const rounds = [{ label: "Round 1", closed: false, hasResult: true, cutMadeFrom: null }, { label: "Round 2", closed: false, hasResult: true, cutMadeFrom: null }];
     const said = (family: Family) => {
       const v = fieldChangeAllowed({ ...facts(family, "live", WHEN[1]), playedRound: "Round 2", rounds }, "place-in-flight");
       return v.ok ? "" : v.says;

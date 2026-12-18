@@ -1,3 +1,4 @@
+import { throwWhenTheTestAsks } from "@/lib/e2e-force-error";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { NOINDEX } from "@/lib/site";
@@ -54,6 +55,7 @@ export default async function PublicLeaderboardPage({
   params: Promise<{ token: string }>;
   searchParams: Promise<{ round?: string; screen?: string }>;
 }) {
+  await throwWhenTheTestAsks();
   const { token } = await params;
   const { round, screen } = await searchParams;
   /**

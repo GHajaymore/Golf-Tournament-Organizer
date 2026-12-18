@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 
 /**
  * AN ORGANIZER ON ANY PLAN DECIDES WHETHER THE ENTRY FORM ASKS FOR A MOBILE.
@@ -129,12 +130,14 @@ test("an organizer on Par turns the mobile number on and off, and the entry form
     await expect(box, "the switch starts ticked, as the free plan's old lock had it").not.toBeChecked();
     await expect(page.getByText(/Always on/), "the free plan's lock is still drawn").toHaveCount(0);
 
+    await live(box);
     await box.check();
     await expect.poll(required, { timeout: 15_000, message: "ticking the box stored nothing" }).toBe(true);
     expect(await formSays()).toEqual({ word: "required", insists: true });
 
     await page.goto(`/registration?bust=${Date.now()}`);
     await expect(box).toBeChecked({ timeout: 20_000 });
+    await live(box);
     await box.uncheck();
     await expect.poll(required, { timeout: 15_000, message: "unticking the box stored nothing" }).toBe(false);
     expect(await formSays()).toEqual({ word: "optional", insists: false });

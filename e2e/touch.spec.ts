@@ -4,6 +4,7 @@ import { routesForTier } from "../src/lib/nav";
 import { consoleScreens, standaloneScreens, entryUrl } from "./routes";
 import { eachOtherSection } from "./settings-tabs";
 import { undersizedTargets } from "./screen-checks";
+import { expectAtLeastPx } from "./at-least-px";
 
 test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 
@@ -50,7 +51,7 @@ test("controls are thumb-sized on a phone and dense on a desktop", async ({ page
   // touch profile — the 320px one — silently took the desktop branch and
   // asserted the opposite of what it should have.
   if (coarse) {
-    expect(height!, `touch button is ${height}px; iOS asks 44pt and Android 48dp`).toBeGreaterThanOrEqual(44);
+    expectAtLeastPx(height!, 44, `touch button is ${height}px; iOS asks 44pt and Android 48dp`);
   } else {
     expect(
       height!,

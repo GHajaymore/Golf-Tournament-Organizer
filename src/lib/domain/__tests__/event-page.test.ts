@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { eventLinks, eventPhase, eventSections, finalReportReady } from "../event-page";
+import { eventKicker, eventLinks, eventPhase, eventSections, finalReportReady } from "../event-page";
 import { tournamentStatus, type TournamentFacts } from "../tournament-status";
 import { stepOf } from "../tournament-step";
-import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut } from "./tournament-facts-fixtures";
+import { FAMILIES, FAMILY_FIXTURES, completed, facts, launched, playedOut, round } from "./tournament-facts-fixtures";
 
 /**
  * What the event page leads with on each day of a tournament's life
@@ -41,6 +41,23 @@ describe("where the tournament is — the machine's journey", () => {
       expect(phaseOf(f), `${family}, nothing played`).toBe("before");
       expect(phaseOf(played(f)), `${family}, a result in`).toBe("during");
     }
+  });
+});
+
+describe("the line over the name (N-LIVE)", () => {
+  // The club's own day moves; the facts do not. The medal is on 14 Nov 2026.
+  const said = (f: TournamentFacts) => eventKicker(phaseOf(f), stepOf(tournamentStatus(f)).play);
+  it("says Under way only on a day of play", () => {
+    const live = launched(facts());
+    expect(said({ ...live, today: "2026-11-07" }), "launched a week early").toBe("Coming up");
+    expect(said({ ...live, today: "2026-11-14" })).toBe("Under way");
+    expect(said({ ...played(live), today: "2026-11-15" }), "the day after, nobody closed the round").toBe("Play complete");
+    expect(said(facts())).toBe("Coming up");
+    expect(said(completed(facts()))).toBe("Finished");
+  });
+  it("says Between rounds between the days", () => {
+    const two = launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, playedOn: "2026-11-14" }), round({ id: "r2", position: 1, playedOn: "2026-11-21" })] }));
+    expect(said({ ...two, today: "2026-11-16" })).toBe("Between rounds");
   });
 });
 

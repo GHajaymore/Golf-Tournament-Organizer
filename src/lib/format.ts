@@ -1,4 +1,5 @@
 import type { PlayerStats } from "./domain";
+import { holesDiffOf } from "./domain/holes-diff";
 
 /** Lifecycle status display metadata, shared by LifecycleBar (client) and
  * EventContextBar (server) — kept in a plain module so both can import it
@@ -47,11 +48,13 @@ export function placeOrdinal(n: number): string {
 }
 
 export function record(s: PlayerStats): string {
-  return `${s.wins}-${s.ties}-${s.losses}`;
+  // Won-lost-halved, as golf writes a match record (a cup's "2-1-1"), and as the board's columns and files run: W, L, ½.
+  return `${s.wins}-${s.losses}-${s.ties}`;
 }
 
 export function diff(s: PlayerStats): string {
-  const d = s.holesWon - s.holesLost;
+  // A Final result's margin included (QS3): the one reading, `holesDiffOf`.
+  const d = holesDiffOf(s);
   return d > 0 ? `+${d}` : `${d}`;
 }
 

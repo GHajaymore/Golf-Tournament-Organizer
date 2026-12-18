@@ -77,7 +77,7 @@ describe("what a casual round's sidebar offers", () => {
     // The control, and the one that matters most: a change for ONE shape that
     // leaked would rewrite the console for every club in the product.
     const ls = labels(false);
-    for (const kept of ["Entries", "Rounds & formats", "Tournament details", "Messages"]) {
+    for (const kept of ["Entries", "Rounds & formats", "Event details", "Messages"]) {
       expect(ls, kept).toContain(kept);
     }
     expect(sidebar(false).map((s) => s.label)).toContain("Set up");
@@ -174,19 +174,32 @@ describe("what replaces them", () => {
     // away before it renders anything, and has no panel to show anybody else.
     const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
     expect(dash).not.toContain("<CasualRoundPanel");
-    expect(dash).toMatch(/if \(isMatch\(event\.shape\)\) redirect\(await keepingPreview\("\/entry"\)\);/);
+    expect(dash).toContain('await casualHome("/dashboard", (await clubOfEvent((await requireEventSession()).eventId))?.shape);');
+    // The rule itself, said once for this page and the layout.
+    expect(readSource("src/lib/page-helpers.ts")).toMatch(/if \(pathname === "\/dashboard" && isMatch\(shape\)\) redirect\(await keepingPreview\("\/entry"\)\);/);
   });
 
   it("sends a casual round away BEFORE the home and the needs-you-now list are built", () => {
     // The redirect is the ONLY thing keeping a casual cup from What's next, whose lineup line opens /foursomes, which refuses
     // a casual round. So it must stay, and stay ahead of everything that builds or renders those lines (B149-b/B161 tidy).
     const dash = readSource("src", "app", "(app)", "dashboard", "page.tsx");
-    const redirectAt = dash.indexOf('if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));');
+    const redirectAt = dash.indexOf("await casualHome(");
     expect(redirectAt, "the casual redirect is gone").toBeGreaterThan(-1);
-    for (const later of ["secretaryHomeFor(", "<NeedsYouNow", "needsYouNow(", "<WhatsNext"]) {
+    // And before the tournament is loaded at all (14 Dec 2026): the hop read the database a hundred and fifty times to answer "go there".
+    for (const later of ["await requireState()", "secretaryHomeFor(", "<NeedsYouNow", "needsYouNow(", "<WhatsNext"]) {
       const at = dash.indexOf(later);
       expect(at, `${later} is no longer on the dashboard (update this guard)`).toBeGreaterThan(-1);
       expect(redirectAt, `the casual redirect must come before ${later}`).toBeLessThan(at);
+    }
+  });
+
+  it("and the console around it is not worked out first: the layout asks the same rule straight after the round's own row", () => {
+    const layout = readSource("src", "app", "(app)", "layout.tsx");
+    const asked = layout.indexOf('if (!session.openEventDeleted) await casualHome(asked.get("x-pathname"), event?.shape);');
+    expect(asked, "the layout no longer asks").toBeGreaterThan(layout.indexOf("await prisma.event.findUnique("));
+    for (const later of ["await loadEventState(", "await tournamentStatusFor(", "await myPlayerIds(", "await brandForEvent("]) {
+      expect(layout.indexOf(later), `${later} is no longer in the layout (update this guard)`).toBeGreaterThan(-1);
+      expect(asked, `worked out before the hop: ${later}`).toBeLessThan(layout.indexOf(later));
     }
   });
 });
@@ -201,8 +214,14 @@ describe("a casual round is one screen", () => {
   it("has no sidebar and no tab bar", () => {
     const src = layout();
     expect(src).toMatch(/const casualShell = isMatch\(event\?\.shape\)/);
-    expect(src).toMatch(/\{!casualShell && \(\s*<Sidebar/);
-    expect(src).toMatch(/\{!casualShell && \(\s*<MobileTabBar/);
+    // The sidebar, or the desktop frame on a new-look room (RD-15): both under the one question, and drawn nowhere else.
+    expect(src).toMatch(/\{!casualShell &&\s*\(frame \? \(\s*<ConsoleFrameLazy[\s\S]*?\) : \(\s*sidebar\s*\)\)\}/);
+    expect(src.match(/<Sidebar\b/g)).toHaveLength(1);
+    expect(src).toMatch(/const sidebar = \(\s*<Sidebar/);
+    // The tab bar, or the new phone's foot (RD-16): both under the same question, and drawn nowhere else.
+    expect(src).toMatch(/\{!casualShell &&\s*\(phone \? \(\s*<PhoneFootLazy[\s\S]*?\) : \(\s*<MobileTabBar[\s\S]*?\)\)\}/);
+    expect(src.match(/<MobileTabBar\b/g)).toHaveLength(1);
+    expect(src.match(/<PhoneFootLazy\b/g)).toHaveLength(1);
   });
 
   it("still leads back from the pages its More opens", () => {
@@ -255,12 +274,12 @@ describe("a casual round is one screen", () => {
 describe("what a casual round calls the screens it keeps", () => {
   it("calls the export and the overview what they are for a round", () => {
     expect(screenName("/reports", true)).toBe("Export this round");
-    expect(screenName("/reports")).toBe("Reports & export");
+    expect(screenName("/reports")).toBe("Results");
     // "Dashboard" is a word for a desk, and this screen already titles itself
     // "The match" on a casual round — the sidebar was the half still calling
     // it something else.
     expect(screenName("/dashboard", true)).toBe("This round");
-    expect(screenName("/dashboard")).toBe("Dashboard");
+    expect(screenName("/dashboard")).toBe("Home");
   });
 
   it("renames nothing else", () => {
@@ -365,9 +384,26 @@ describe("the card screen on a casual round", () => {
      */
     const src = entry();
     expect(src, "the casual kicker is back").not.toContain('"Playing"');
-    expect(src).toMatch(/\{!casual && \(\s*<div style=\{\{ marginBottom: 16 \}\}>/);
+    // The whole header (S5b: the head and the tools row) is behind `!casual`.
+    expect(src).toMatch(/\{!casual && \(\s*<div className="entry-head"/);
+    expect(src).toMatch(/const toolsRow = !casual && \(\s*<div className="entry-after-card"/);
     const screen = readSource("src/components/CasualRoundScreen.tsx");
     expect(screen).toMatch(/<h1 className="page-title"[^>]*>The round<\/h1>/);
+  });
+
+  it("S5b: the venue block drops under the card only with a card AND tees resolved, and the DOM order is chosen once", () => {
+    const src = entry();
+    // No course, no par/stroke index, or no tees: the warning stays above the card, as today.
+    expect(src).toContain("const venueAfterCard = !!round.venueSettled;");
+    // The page decides it: a usable stroke index (not all zeros) and tees CHOSEN (an inherited name is not a choice).
+    const page = readSource("src/app/(app)/entry/page.tsx");
+    const settled = page.slice(page.indexOf("venueSettled: (() =>"), page.indexOf("// The card this round is scored against"));
+    expect(settled).toContain("!hasUsableIndex(v.strokeIndex)");
+    expect(settled).toContain("sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId)");
+    expect(settled, "an inherited tee name is not a choice").not.toContain("inheritedTeeName");
+    // Chosen ONCE: a listener that followed every rotation would remount the tools and lose a pasted import.
+    expect(src).not.toMatch(/addEventListener\(\s*"change"/);
+    expect(src).toMatch(/if \(window\.matchMedia\?\.\(CARD_FIRST\)\.matches\) setCardFirst\(true\);/);
   });
 
   it("still calls the screen what the sidebar calls it", () => {

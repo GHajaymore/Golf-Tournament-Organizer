@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { eventBand, whenOf, entryWindowNote, entryProgress, placesNote, byBand } from "../club-event-card";
+import { BAND_LABEL, bandLabelFor, playOfRow, eventBand, whenOf, entryWindowNote, entryProgress, placesNote, byBand } from "../club-event-card";
 
 describe("the order of the list", () => {
   it("puts the member's own first and finished last, keeping order within a band", () => {
@@ -28,7 +28,7 @@ describe("the order of the list", () => {
 });
 
 const band = (over: Partial<Parameters<typeof eventBand>[0]> = {}) =>
-  eventBand({ eventStatus: "draft", regState: "open", canEnter: false, entered: false, ...over });
+  eventBand({ eventStatus: "draft", regState: "open", canEnter: false, entered: false, play: null, ...over });
 
 describe("the band on a tournament card", () => {
   it("says Finished over everything, entered or not", () => {
@@ -40,8 +40,28 @@ describe("the band on a tournament card", () => {
     expect(band({ entered: true, eventStatus: "live" })).toBe("entered");
   });
 
-  it("is On now while it is being played and they are not in it", () => {
-    expect(band({ eventStatus: "live" })).toBe("live");
+  it("is On now on a day of play, and they are not in it", () => {
+    expect(band({ eventStatus: "live", play: "live" })).toBe("live");
+  });
+
+  it("is not On now because it was launched, nor because nobody closed its last round (N-LIVE, N-NOTCLOSED)", () => {
+    for (const play of ["upcoming", "between-rounds", "play-over"] as const) {
+      const b = band({ eventStatus: "live", regState: "closed", play });
+      expect(b, play).toBe("closed");
+      expect(BAND_LABEL[b]).not.toBe("On now");
+    }
+    expect(bandLabelFor("closed", "closed", "upcoming")).toBe("Entries closed");
+    expect(bandLabelFor("closed", "closed", "between-rounds")).toBe("Between rounds");
+    expect(bandLabelFor("closed", "closed", "play-over")).toBe("Play complete");
+    // Late entries still open: the member is offered a way in, as before the launch.
+    expect(band({ eventStatus: "live", play: "upcoming", canEnter: true })).toBe("open");
+  });
+
+  it("reads whether it is being played from the machine's step, and from nothing else", () => {
+    expect(playOfRow({ journey: "play", play: "live" })).toBe("live");
+    // A draft nobody has played is not being played on its day, whatever its dates say.
+    expect(playOfRow({ journey: "setup", play: "live" })).toBeNull();
+    expect(playOfRow(null)).toBeNull();
   });
 
   it("is Open only when this member could actually enter", () => {
@@ -55,9 +75,12 @@ describe("the band on a tournament card", () => {
   });
 
   it("files each tournament under one When, by its own status", () => {
-    expect(whenOf("completed")).toBe("finished");
-    expect(whenOf("live")).toBe("now");
-    for (const s of ["draft"]) expect(whenOf(s)).toBe("upcoming");
+    expect(whenOf("completed", null)).toBe("finished");
+    expect(whenOf("live", "live")).toBe("now");
+    expect(whenOf("live", "upcoming")).toBe("upcoming");
+    expect(whenOf("live", "between-rounds")).toBe("upcoming");
+    expect(whenOf("live", "play-over")).toBe("finished");
+    expect(whenOf("draft", null)).toBe("upcoming");
   });
 
   it("files a live tournament the member is IN under On now", () => {
@@ -66,7 +89,7 @@ describe("the band on a tournament card", () => {
     // member was playing in. The two answer different questions.
     const status = "live";
     expect(band({ eventStatus: status, entered: true })).toBe("entered");
-    expect(whenOf(status)).toBe("now");
+    expect(whenOf(status, "live")).toBe("now");
   });
 });
 

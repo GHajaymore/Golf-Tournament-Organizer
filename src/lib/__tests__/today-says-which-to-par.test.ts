@@ -48,6 +48,7 @@ describe("Today's label goes through it", () => {
     expect(at, "scoreLabel is not built in me.ts any more").toBeGreaterThan(0);
     const expr = src.slice(at, src.indexOf("note:", at));
     expect(expr).toMatch(/withStrokeBasis\(/);
-    expect(expr).toMatch(/state\.strokeUnitLabel/);
+    // The table the place is on: the board's, or the one a final decided (`afterItsFinal`).
+    expect(expr).toMatch(/placedOn\.strokeUnitLabel/);
   });
 });

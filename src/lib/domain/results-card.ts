@@ -22,14 +22,18 @@
  * than inferred from a rendered PNG.
  */
 
+import type { EventPhase } from "./event-next";
 import { todaysThru } from "./scoreboard";
 import { rankedScore, unitIsNet, type RankedRow } from "./ranked-score";
 import { placesByValue } from "./flight-places";
+import { wholePlaceCut, sharesFirstPlace } from "./whole-place-cut";
 import { type WeekBasis } from "./week-basis";
 
 /** A standings row, narrowed to what a share card can use. */
 export interface CardRow {
   rank: number;
+  /** On the first row's place: the card gives these the leader's emphasis (`sharesFirstPlace`). */
+  lead: boolean;
   /** "1", "T3" — as the board prints the place. */
   place: string;
   name: string;
@@ -47,11 +51,15 @@ export type ResultsCard =
       event: string;
       subtitle: string;
       rows: CardRow[];
+      /** How many are level on first place (0 when one leads): said on the image so no winner is only a count. */
+      levelAtFirst: number;
       /** How many more are in the field below the rows shown. */
       more: number;
       live: boolean;
       /** Said instead of rows where the board draws matches or a bracket. */
       note: string;
+      /** What a match record on this card reads as ("Record: won-lost-halved"), or "" where no row carries one. */
+      legend: string;
     }
   | {
       /**
@@ -91,6 +99,29 @@ export function fitName(raw: string, max = 22): string {
   return `${cut.slice(0, max - 1)}…`;
 }
 
+/**
+ * How many characters of the event name fit on ONE line at 52px: the title column is 1088px wide, or 780px when
+ * the LIVE pill shares the row. Kept a little short on purpose; the share-card spec's captures show it.
+ */
+export const TITLE_ONE_LINE = { live: 24, still: 34 } as const;
+/** The event name is held to two lines; the rest is an ellipsis, cut at a word. */
+export const TITLE_MAX = { live: 46, still: 66 } as const;
+
+/** Cap the event name at two lines, cut at a word boundary (as `fitSubtitle` does for the line below it). */
+export function fitTitle(raw: string, live = false): string {
+  const max = live ? TITLE_MAX.live : TITLE_MAX.still;
+  const s = clean(raw);
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max - 16 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/** Whether the (fitted) event name takes a second line. A two-line name costs the card one row. */
+export function titleWraps(title: string, live: boolean): boolean {
+  return title.length > (live ? TITLE_ONE_LINE.live : TITLE_ONE_LINE.still);
+}
+
 export interface BoardForCard {
   name: string;
   dates: string;
@@ -111,6 +142,7 @@ export interface BoardForCard {
     roundThru?: number;
     roundHoles?: number;
     missedCut?: string;
+    cutScore?: string;
     missedRound?: string;
     withdrew?: boolean;
     disqualified?: boolean;
@@ -124,6 +156,8 @@ export interface BoardForCard {
   official?: boolean;
   /** Every card expected is complete. */
   allIn?: boolean;
+  /** The event's one phase (`LiveBoardView.phase`): "Live" is said only on a day of play. Null or absent where there is no event answer. */
+  phase?: EventPhase | null;
   /** See `rowsForBoardKind`: where the result is, when it is not rows. */
   note?: string;
 }
@@ -159,7 +193,7 @@ export function cardThru(row: BoardForCard["rows"][number]): string {
  * already put on that basis.
  */
 export function sideRowsForCard(
-  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; place: number | null }[],
+  sides: readonly { name: string; gross: number; net: number; points: number; played: number; toPar: number; parKnown?: boolean; cardIn?: boolean; place: number | null }[],
   basis: WeekBasis,
   holes: number,
 ): BoardForCard["rows"] {
@@ -170,10 +204,12 @@ export function sideRowsForCard(
     name: s.name,
     ranked: places[i] != null,
     started: s.played > 0,
-    thru: s.played,
+    // "F" is a card that is in. A best-two side with one ball at the last has begun every hole and is still out, so
+    // it is written out as the holes it is through, which `thruOf` prints as they are.
+    thru: s.cardIn === false && s.played >= holes ? String(s.played) : s.played,
     holesOwed: holes,
     toPar: s.toPar,
-    parKnown: true,
+    parKnown: s.parKnown !== false,
     points: s.points,
     gross: s.gross,
     net: s.net,
@@ -197,8 +233,19 @@ export function sideRowsForCard(
 export interface BoardKindView {
   kind: string;
   teamRound: boolean;
-  teamRows: Parameters<typeof sideRowsForCard>[0];
+  teamRows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
   teamBasis: WeekBasis;
+  /**
+   * A pairs event's total over its rounds, which the page leads with and the report names the champions from. The card
+   * named whoever led the LAST ROUND instead (11 Dec 2026): a pair two behind on the event, sent to a chat as first.
+   */
+  pairTotals: {
+    basis: WeekBasis;
+    labels: readonly string[];
+    /** The sentence in place of a total, where no pair has one. */
+    none: string | null;
+    rows: readonly (Parameters<typeof sideRowsForCard>[0][number] & { memberIds: readonly string[] })[];
+  } | null;
   holeCount: number;
   skins: { outcome: { standings: readonly { playerId: string; skins: number }[] }; nameById: Record<string, string> } | null;
   modStableford: readonly { name: string; points: number; played: number; place: number | null }[] | null;
@@ -216,11 +263,22 @@ export function rowsForBoardKind(
   if (view.manualFormat) return { rows: [], note: "Results are posted by the organizer." };
   if (view.kind === "team-match") return { rows: [], note: "Open the board for the matches." };
   if (view.teamRound) {
+    // Where no pair has a total, the sides of the round on the board: an empty card said nobody had played (13 Dec 2026).
+    const totals = view.pairTotals?.none ? null : view.pairTotals;
+    const basis = totals?.basis ?? view.teamBasis;
+    const pair = (ids: readonly string[]) => [...ids].sort().join("|");
+    // "Thru" is today's round, as on every board: each pair's holes in the round being played.
+    const today = new Map(view.teamRows.map((t) => [pair(t.memberIds), t.played]));
     return {
-      rows: sideRowsForCard(view.teamRows, view.teamBasis, view.holeCount),
+      rows: totals
+        ? (sideRowsForCard(totals.rows, basis, view.holeCount * totals.labels.length).map((r, i) => {
+            const thru = today.get(pair(totals.rows[i].memberIds));
+            return thru === undefined ? r : { ...r, roundThru: thru, roundHoles: view.holeCount };
+          }) as BoardForCard["rows"])
+        : sideRowsForCard(view.teamRows, basis, view.holeCount),
       ranksOnStrokes: {
-        isStableford: view.teamBasis === "stableford",
-        unit: view.teamBasis === "net" ? "net strokes" : "gross strokes",
+        isStableford: basis === "stableford",
+        unit: basis === "net" ? "net strokes" : "gross strokes",
       },
     };
   }
@@ -257,6 +315,9 @@ export function rowsForBoardKind(
   return {};
 }
 
+/** The key to "2-1-1" on the share card; the board's own columns run in the same order (W, L, ½). */
+export const RECORD_LEGEND = "Record: won-lost-halved";
+
 /** A row the cut, a withdrawal, a DQ or the week's attendance took off the course. */
 const offTheCourse = (r: BoardForCard["rows"][number]) => !!(r.missedCut || r.withdrew || r.disqualified || r.absent);
 
@@ -274,6 +335,8 @@ export function scoreOf(
 ): string {
   const record = clean(String(row.record ?? ""));
   if (record) return record;
+  // Placed behind the final by the score at the cut: the words, since there is no figure on the final's basis.
+  if (row.cutScore) return "Missed the cut";
 
   /**
    * THE FIGURE THE BOARD RANKS ON, through the board's own reader (2026-10-09,
@@ -348,6 +411,19 @@ export function fitSubtitle(raw: string, max = 58): string {
   return `${(space > max - 24 ? cut.slice(0, space) : cut).replace(/[·\s]+$/, "")}…`;
 }
 
+/**
+ * The words at the right of the share card's footer, where the eye already looks for who is not shown.
+ * "N level on T1" is said ONLY when some of the tied leaders are not drawn: when every one of them is on
+ * the card, the card has already said it. One string, so it is one text node (Satori) and costs no height.
+ */
+export function cardFooterWords(card: { rows: ReadonlyArray<{ rank: number }>; levelAtFirst: number; more: number }): string {
+  const drawnLeaders = sharesFirstPlace(card.rows.map((r) => r.rank)).filter(Boolean).length;
+  const parts: string[] = [];
+  if (card.levelAtFirst > drawnLeaders) parts.push(`${card.levelAtFirst} level on T1`);
+  if (card.more > 0) parts.push(`+${card.more} more ${card.more === 1 ? "player" : "players"}`);
+  return parts.join(" · ");
+}
+
 export function resultsCard(
   board: BoardForCard | null,
   visibility: string,
@@ -372,11 +448,26 @@ export function resultsCard(
   // over every ranked row, not the five shown.
   const ranked = board.rows.filter((r) => r.ranked !== false);
   const shared = (rank: number) => ranked.filter((r) => r.rank === rank).length > 1;
-  const rows: CardRow[] = ranked
-    .slice(0, CARD_ROWS)
-    .map((r) => ({
+  // "Live" only while somebody is still out there. A finished tournament
+  // labelled live is the kind of small lie that makes the rest look unsafe.
+  // …and only on a day of play (`board.phase`, the event's one phase): a card left part filled on a round nobody closed is not being played.
+  const live = !board.official && !board.allIn && (board.phase == null || board.phase === "live") && board.rows.some((r) => {
+    if (offTheCourse(r)) return false;
+    const t = cardThru(r);
+    return t !== "" && t !== "F";
+  });
+  const event = fitTitle(board.name, live);
+  // A name on two lines costs a row: the footer (the mark and "+N more") is never what gives way.
+  const rowRoom = titleWraps(event, live) ? CARD_ROWS - 1 : CARD_ROWS;
+  // The card ends on a WHOLE place: never one of three players level on 5th.
+  const drawn = ranked.slice(0, wholePlaceCut(ranked.map((r) => r.rank), rowRoom));
+  const leads = sharesFirstPlace(drawn.map((r) => r.rank));
+  const rows: CardRow[] = drawn
+    .map((r, i) => ({
       rank: r.rank,
-      place: shared(r.rank) ? `T${r.rank}` : String(r.rank),
+      lead: leads[i] && r.rank > 0,
+      // A player of a match round who has met nobody is listed and holds no place (0).
+      place: r.rank <= 0 ? "" : shared(r.rank) ? `T${r.rank}` : String(r.rank),
       name: fitName(r.name),
       score: scoreOf(r, board),
       thru: cardThru(r),
@@ -394,17 +485,14 @@ export function resultsCard(
   return {
     kind: "standings",
     club: clean(club),
-    event: clean(board.name),
+    event,
     subtitle,
     rows,
     more: Math.max(0, counted - rows.length),
+    levelAtFirst: ranked.length > 0 && ranked[0].rank > 0 && shared(ranked[0].rank) ? ranked.filter((r) => r.rank === ranked[0].rank).length : 0,
     note: clean(board.note ?? ""),
-    // "Live" only while somebody is still out there. A finished tournament
-    // labelled live is the kind of small lie that makes the rest look unsafe.
-    live: !board.official && !board.allIn && board.rows.some((r) => {
-      if (offTheCourse(r)) return false;
-      const t = cardThru(r);
-      return t !== "" && t !== "F";
-    }),
+    // A match record is three bare numbers: said once, in golf's order (the board's W, L, ½), so a reader need not know it.
+    legend: rows.some((r) => /^\d+-\d+-\d+$/.test(r.score)) ? RECORD_LEGEND : "",
+    live,
   };
 }

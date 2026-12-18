@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  asResultsSay,
+  forTheCommittee,
   suggestChampion,
+  suggestSideChampions,
   honoursYear,
   honoursByYear,
   CHAMPION_REFUSAL,
@@ -26,6 +29,7 @@ const at = (rank: number, name: string): FinishingPosition => ({
 describe("naming a champion", () => {
   it("names the clear winner and the two behind them", () => {
     const r = suggestChampion({
+      vacant: false,
       completed: true,
       positions: [at(1, "zz Alex Vaughn"), at(2, "zz Sam Okafor"), at(3, "zz Priya Nair"), at(4, "zz Marco Diaz")],
     });
@@ -41,6 +45,7 @@ describe("naming a champion", () => {
     // chosen on the day, a shared title — are not in the data. Taking the
     // first of two players sorted equal would invent a champion.
     const r = suggestChampion({
+      vacant: false,
       completed: true,
       positions: [at(1, "zz Alex Vaughn"), at(1, "zz Sam Okafor"), at(3, "zz Priya Nair")],
     });
@@ -54,20 +59,21 @@ describe("naming a champion", () => {
   it("names nobody for a tournament still being played", () => {
     // A winner goes up when the club says the tournament is over, not when the
     // last card happens to land.
-    const r = suggestChampion({ completed: false, positions: [at(1, "zz Alex Vaughn")] });
+    const r = suggestChampion({ vacant: false, completed: false, positions: [at(1, "zz Alex Vaughn")] });
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.reason).toBe("not-completed");
   });
 
   it("names nobody from an empty board", () => {
-    expect(suggestChampion({ completed: true, positions: [] }).ok).toBe(false);
+    expect(suggestChampion({ vacant: false, completed: true, positions: [] }).ok).toBe(false);
   });
 
   it("ignores players who could not be ranked at all", () => {
     // An unranked player has no position — a card that stopped short holds
     // none — so they are not in the running and not a tie either.
     const r = suggestChampion({
+      vacant: false,
       completed: true,
       positions: [at(0, "zz No Card"), at(1, "zz Alex Vaughn"), at(2, "zz Sam Okafor")],
     });
@@ -80,18 +86,78 @@ describe("naming a champion", () => {
     // Ranks come from whichever board scored the tournament, and a filtered or
     // flighted view can start at something else. The winner is the best rank
     // present, not the literal number one.
-    const r = suggestChampion({ completed: true, positions: [at(3, "zz Alex Vaughn"), at(5, "zz Sam Okafor")] });
+    const r = suggestChampion({ vacant: false, completed: true, positions: [at(3, "zz Alex Vaughn"), at(5, "zz Sam Okafor")] });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.name).toBe("zz Alex Vaughn");
   });
 
+  it("never makes the runner-up champion where the winner was disqualified", () => {
+    const r = suggestChampion({ completed: true, vacant: true, positions: [at(2, "zz Sam Okafor"), at(3, "zz Lee Marsh")] });
+    expect(r).toEqual({ ok: false, reason: "vacant", tied: [] });
+  });
+
   it("has a sentence for every refusal it can return", () => {
     // A board that will not name somebody has to say why, or the committee is
     // left looking at a blank line.
-    for (const reason of ["not-completed", "no-results", "tied", "unconfirmed"] as const) {
+    for (const reason of ["not-completed", "no-results", "tied", "shared", "unconfirmed", "vacant", "unsettled"] as const) {
       expect(CHAMPION_REFUSAL[reason], reason).toBeTruthy();
     }
+  });
+});
+
+describe("the board writes what Results says (14 Dec 2026)", () => {
+  const level = { ok: false as const, reason: "tied" as const, tied: [at(1, "zz Alex Vaughn"), at(1, "zz Sam Okafor")] };
+
+  it("two still level share the title, and the sentence sends a play-off to Results", () => {
+    expect(asResultsSay(level, null)).toEqual({ ok: false, reason: "shared", tied: level.tied });
+    expect(CHAMPION_REFUSAL.shared).toBe("They share first place. A play-off is recorded on Results.");
+  });
+
+  it("a winner carries the play-off that made them one, and nothing where there was none", () => {
+    const won = suggestChampion({ vacant: false, completed: true, positions: [at(1, "zz Sam Okafor"), at(2, "zz Alex Vaughn")] });
+    expect(asResultsSay(won, { note: "Won the play-off" })).toMatchObject({ ok: true, name: "zz Sam Okafor", playoff: { note: "Won the play-off" } });
+    expect(asResultsSay(won, null)).toEqual(won);
+  });
+
+  it("a disqualified winner stays the committee's to decide", () => {
+    const vacant = { ok: false as const, reason: "vacant" as const, tied: [] };
+    expect(asResultsSay(vacant, null)).toEqual(vacant);
+  });
+
+  it("with nobody first, whoever holds a place is the committee's to choose from, and nobody is chosen for it", () => {
+    const places = [at(1, "zz Lee Marsh"), at(2, "zz Sam Okafor")];
+    const none = suggestChampion({ completed: true, vacant: false, positions: [] });
+    expect(forTheCommittee(none, places)).toEqual({ ok: false, reason: "unsettled", tied: [], choices: places });
+    expect(forTheCommittee({ ok: false, reason: "vacant", tied: [] }, places)).toEqual({ ok: false, reason: "vacant", tied: [], choices: places });
+    expect(forTheCommittee(none, []), "nobody to choose from").toEqual(none);
+    const open = suggestChampion({ completed: false, vacant: false, positions: places });
+    expect(forTheCommittee(open, places), "not over yet").toEqual(open);
+  });
+});
+
+describe("the winners of a pairs event (14 Dec 2026)", () => {
+  const pair = (place: number, a: string, b: string, figure: string) => ({ name: `${a} / ${b}`, members: [a, b], place, figure });
+  const first = pair(1, "zz Alex Vaughn", "zz Sam Okafor", "70 gross");
+  const second = pair(2, "zz Priya Nair", "zz Marco Diaz", "72 gross");
+
+  it("names both of them, with what they won on, and no one player's id", () => {
+    expect(suggestSideChampions(true, [second, first])).toEqual({
+      ok: true, playerId: "", name: "zz Alex Vaughn & zz Sam Okafor", runnersUp: [], side: { figure: "70 gross" },
+    });
+  });
+
+  it("two pairs level on every step share one line", () => {
+    const r = suggestSideChampions(true, [first, { ...second, place: 1, figure: "70 gross" }]);
+    expect(r).toMatchObject({ ok: false, reason: "shared", tied: [], sides: { figure: "70 gross" } });
+    if (r.ok) return;
+    expect(r.sides?.name).toContain("zz Alex Vaughn & zz Sam Okafor");
+    expect(r.sides?.name).toContain("zz Priya Nair & zz Marco Diaz");
+  });
+
+  it("nobody before the results are final, nor from an empty board", () => {
+    expect(suggestSideChampions(false, [first])).toMatchObject({ ok: false, reason: "not-completed" });
+    expect(suggestSideChampions(true, [])).toMatchObject({ ok: false, reason: "no-results" });
   });
 });
 

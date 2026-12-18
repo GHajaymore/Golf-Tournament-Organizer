@@ -14,6 +14,7 @@ import {
   addDays,
   dayIn,
 } from "./rounds-fixture";
+import { live } from "./live";
 
 /**
  * TWO PRESSES THAT ANSWER NOTHING (2026-10-21).
@@ -102,17 +103,27 @@ test("Cards in by is stored on a round that is there, and says so beside the box
 
 /** The "Viewing as" switch on whichever chrome this width draws: the sidebar, or the menu drawer. */
 async function viewingAs(page: Page) {
-  const menu = page.getByRole("button", { name: "Open menu" });
-  if (await menu.isVisible()) await menu.click();
   const select = page.locator('select[aria-label="Viewing as"]:visible');
+  // A toggle is pressed ONCE: when the switch is already drawn (a desk's sidebar, or the drawer already open) the opener is not pressed again.
+  const menu = page.getByRole("button", { name: "Open menu" });
+  if (!(await select.isVisible()) && (await menu.isVisible())) await menu.click();
   await expect(select, "the organizer has no Viewing as switch").toBeVisible();
+  // Proved live here, once, so every caller presses a switch that is wired.
+  await live(select);
   return select;
+}
+
+/** Chooses a view; viewingAs has already proved the switch live, so this is the one place that presses it. */
+async function chooseView(page: Page, view: "player" | "admin") {
+  const select = await viewingAs(page);
+  await select.selectOption(view);
 }
 
 /** Whether the menu this width draws offers Rounds & formats. */
 async function offersRounds(page: Page): Promise<boolean> {
   const menu = page.getByRole("button", { name: "Open menu" });
-  if (await menu.isVisible()) await menu.click();
+  // Pressed once, and only when the drawer is shut: an open drawer covers the opener.
+  if (!(await page.getByRole("button", { name: "Close menu" }).isVisible()) && (await menu.isVisible())) await menu.click();
   const n = await page.locator('a[href="/stages"]:visible').count();
   if (await page.getByRole("button", { name: "Close menu" }).isVisible()) await page.getByRole("button", { name: "Close menu" }).click();
   return n > 0;
@@ -137,7 +148,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
     expect(await offersRounds(page), "an organizer is not offered Rounds & formats").toBe(true);
 
     await test.step("Viewing as Player: held, the organizer screens leave the menu and do not open, after a reload", async () => {
-      await (await viewingAs(page)).selectOption("player");
+      await chooseView(page, "player");
       await expect.poll(preview, { message: "the preview was not held" }).toBe("player");
       await open("/dashboard");
       await expect(await viewingAs(page), "the switch does not say whose view this is").toHaveValue("player");
@@ -149,7 +160,7 @@ test("Viewing as a player takes the organizer screens away and keeps the switch 
 
     await test.step("Viewing as Organizer: all of it back", async () => {
       await open("/dashboard");
-      await (await viewingAs(page)).selectOption("admin");
+      await chooseView(page, "admin");
       await expect.poll(preview, { message: "the preview was not let go" }).toBeNull();
       await open("/dashboard");
       expect(await offersRounds(page), "Rounds & formats did not come back").toBe(true);
