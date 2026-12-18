@@ -116,7 +116,7 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
       stood: round.stood ?? (await resultsUnderAwards(round.eventId, round.stageId)),
       tournament,
       words: `${tournament}, ${await roundWordsFor(round.eventId, round.stageId)}`,
-      names: await whoPlays(round.matches.map((m) => m.matchId)),
+      names: await whoPlays(round.eventId, round.matches.map((m) => m.matchId)),
     });
   }
   const over: string[] = [];
