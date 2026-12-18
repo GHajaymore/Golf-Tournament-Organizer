@@ -70,7 +70,9 @@ export function holdsTheSame(kind: string, now: string, was: string): boolean {
   if (kind !== "figure") return false;
   const read = (s: string) => (s.trim() === "" ? 0 : Number(s.trim().replace(",", ".")));
   const [a, b] = [read(now), read(was)];
-  return Number.isFinite(a) && Number.isFinite(b) && a === b;
+  // "+1.2" is 1.2 BETTER than scratch: a box that lost its plus does not hold what it held.
+  const plus = (s: string) => s.trim().startsWith("+");
+  return Number.isFinite(a) && Number.isFinite(b) && a === b && (a === 0 || plus(now) === plus(was));
 }
 
 /** What a screen shows: its words, and what its boxes hold (a box's value is not in `innerText`). */

@@ -27,6 +27,9 @@ const { locksFor, scopeLockOf } = await import("@/lib/domain/tournament-status")
 const { facts, launched, completed } = await import("@/lib/domain/__tests__/tournament-facts-fixtures");
 const { CupOtherPoints } = await import("@/components/CupOtherPoints");
 const { completionLockOf } = await import("@/lib/domain/tournament-status");
+const { GuestApprovals } = await import("@/components/GuestEntryStaff");
+const { GUEST_WORDS } = await import("@/lib/domain/guest-entry");
+const { STAFF_HANDICAP_REFUSAL } = await import("@/lib/domain/registration-intake");
 
 /**
  * A GREYED CONTROL SAYS WHY, BY MARKUP, AND A CARD HAS ONE FILLED BUTTON
@@ -292,5 +295,51 @@ describe("a completed cup's lineup and points say why they are shut (B56)", () =
     expect(html).toMatch(/Add point/);
     const radios = controls(html).filter((c) => c.tag === "input" && /type="radio"/.test(c.attrs));
     expect(radios.filter((r) => isOff(r.attrs))).toHaveLength(0);
+  });
+});
+
+describe("a waiting guest's Approve: grey for the figure in the box, and the line under the box says so", () => {
+  // The box opens on what the guest gave, so `declared` stands in for what is typed: there is no DOM here to type in.
+  const row = (inTheBox: string, netEvent = true) =>
+    draw(
+      <GuestApprovals
+        rows={[{ id: "g1", name: "zz-Robin Vale", askedAt: "08:12", invitedBy: "zz-Corin", declared: inTheBox, sameNameAs: "" }]}
+        netEvent={netEvent}
+        doors={{ approve: null, withdraw: null }}
+      />,
+    );
+  const approve = (html: string) => controls(html).filter((c) => c.tag === "button" && /btn-primary/.test(c.attrs));
+  const box = (html: string) => controls(html).filter((c) => c.tag === "input");
+  const said = (html: string, c: { attrs: string }) => wordsAt(html, attr(c.attrs, "aria-describedby") ?? "nowhere");
+
+  it.each([
+    ["letters", "abc", STAFF_HANDICAP_REFUSAL["not-a-number"]],
+    ["a plus on the wrong side", "2.4+", STAFF_HANDICAP_REFUSAL["not-a-number"]],
+    ["a figure no golfer has", "124", STAFF_HANDICAP_REFUSAL["out-of-range"]],
+    ["nothing", "", GUEST_WORDS.noFigure],
+  ])("%s: Approve is off, and it and the box point at the reason", (_what, inTheBox, why) => {
+    const html = row(inTheBox);
+    expect(approve(html)).toHaveLength(1);
+    expect(box(html)).toHaveLength(1);
+    expect(isOff(approve(html)[0].attrs)).toBe(true);
+    expect(said(html, approve(html)[0])).toBe(why);
+    expect(said(html, box(html)[0])).toBe(why);
+    expect(silent(html)).toEqual([]);
+  });
+
+  it("CONTROL: a figure that reads, a plus one included, leaves Approve open and the line says what they gave", () => {
+    for (const given of ["14.2", "+2.4"]) {
+      const html = row(given);
+      expect(disabledCount(html), given).toBe(0);
+      expect(attr(approve(html)[0].attrs, "aria-describedby"), given).toBeUndefined();
+      expect(said(html, box(html)[0]), given).toBe(GUEST_WORDS.theyGave(given));
+    }
+  });
+
+  it("CONTROL: an event scored gross asks no figure, so nothing is grey", () => {
+    const html = row("", false);
+    expect(box(html)).toHaveLength(0);
+    expect(disabledCount(html)).toBe(0);
+    expect(html).toContain(GUEST_WORDS.grossOnly);
   });
 });

@@ -177,6 +177,7 @@ describe("whether a box was put back as it was", () => {
     expect(holdsTheSame("figure", "0.00", "")).toBe(true);
     expect(holdsTheSame("figure", "40.00", "40")).toBe(true);
     expect(holdsTheSame("figure", "12,5", "12.5")).toBe(true);
+    expect(holdsTheSame("figure", "+1,2", "+1.2")).toBe(true);
   });
 
   it("CONTROL: a figure that is not nought, a word box, and junk are not the same as empty", () => {
@@ -184,6 +185,9 @@ describe("whether a box was put back as it was", () => {
     expect(holdsTheSame("words", "0", "")).toBe(false);
     expect(holdsTheSame("name", "zz-Club", "zz-Club zz")).toBe(false);
     expect(holdsTheSame("figure", "abc", "")).toBe(false);
+    // A plus lost, or gained, on the way back: 1.2 better than scratch is not 1.2.
+    expect(holdsTheSame("figure", "1.2", "+1.2")).toBe(false);
+    expect(holdsTheSame("figure", "+1.2", "1.2")).toBe(false);
   });
 
   it("the crawl's putting back reads with it", () => {
