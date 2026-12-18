@@ -164,7 +164,7 @@ export function pointsTrack(input: {
 }
 
 /**
- * THE CUP SESSION BY SESSION, and the match that clinched it (2026-10-23, the
+ * THE CUP SESSION BY SESSION, and the session that clinched it (2026-10-23, the
  * rich report's hero for a cup): the decided points after each session, added
  * up in play order, and — once a side has reached the points it needed — the
  * session that took it there. Points outside the matches are not in a

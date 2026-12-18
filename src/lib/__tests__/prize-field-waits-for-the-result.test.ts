@@ -11,6 +11,9 @@ import { PRIZE_AWARD_WAITS } from "@/lib/domain/prize-award";
 
 /** The board's live leader must not be offered as "1." while the award is refused (WA-1). */
 const state = {
+  // Always on a real state: one draw, as every stroke-play event has.
+  event: { status: "live", bracketMode: "single" },
+  brackets: { winners: { rounds: [] }, consolation: { rounds: [] } },
   activeStage: { format: "Stroke Play" },
   boardIsStroke: true,
   groups: [],
