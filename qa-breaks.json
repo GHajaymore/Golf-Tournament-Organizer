@@ -1,0 +1,66 @@
+[
+  {
+    "what": "F-SKINS-EARLY the pot works out amounts while a card can still change them",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "= provisional ? [] : players.map(",
+    "to": "= provisional && players.length < 0 ? [] : players.map(",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx",
+      "src/lib/domain/__tests__/skins-pot-is-final.test.ts"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY a pot nobody has played says the stakes go back",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "return !result.provisional && result.claimedSkins === 0;",
+    "to": "return result.claimedSkins === 0;",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY a disputed card no longer holds the amounts",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "const provisional = holesUnplayed > 0 || cardInDispute;",
+    "to": "const provisional = holesUnplayed > 0 || (cardInDispute && holesUnplayed > 0);",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY the card says everyone takes their stake back before anybody is out",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "{!r.provisional && r.claimedSkins === 0 && r.potCents > 0 && (",
+    "to": "{r.claimedSkins === 0 && r.potCents > 0 && (",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY the card draws Won and Net columns on a pot still in play",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "const showAmounts = !forSomethingElse && !r?.provisional;",
+    "to": "const showAmounts = !forSomethingElse;",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY a player kept to his own line loses the pot while it is in play",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "view.result && skinsByPlayer.length > 0 ?",
+    "to": "view.result && skinsByPlayer.length > 0 && shares.length > 0 ?",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "F-SKINS-EARLY the card says what the skins actually won divide by while a hole can still be won",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "{!r.provisional && r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (",
+    "to": "{r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  }
+]
