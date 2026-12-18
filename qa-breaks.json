@@ -1,0 +1,12 @@
+[
+  { "what": "the service never lists a committee decision a clear kept",
+    "file": "src/lib/services/league.ts",
+    "from": ".filter((m) => keptDecisionAwaitingReplay(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)))",
+    "to": ".filter((m) => keptDecisionAwaitingReplay(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)) && m.clubA === \"\")",
+    "audit": ["src/lib/__tests__/a-kept-committee-decision-comes-back.audit.test.ts"] },
+  { "what": "the play-off card never says a committee decision was kept",
+    "file": "src/components/LeaguePlayoffs.tsx",
+    "from": "{round.keptDecisions.map(([a, b]) => (",
+    "to": "{round.keptDecisions.slice(0, 0).map(([a, b]) => (",
+    "unit": ["src/lib/__tests__/a-kept-committee-decision-is-said.test.tsx"] }
+]
