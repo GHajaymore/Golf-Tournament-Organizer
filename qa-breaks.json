@@ -1,0 +1,275 @@
+[
+  {
+    "what": "H13-1 a round away with no tees is priced off another course's set",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "const here = played ? tees.filter((t) => t.courseId === played) : [...tees];",
+    "to": "const here = [...tees];",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts"
+    ]
+  },
+  {
+    "what": "H13-3 and H13-4 a set is priced against the library's card or the typed par, not the card scored on",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!card) return here;",
+    "to": "  if (!card || here.length >= 0) return here;",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts",
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the matches are not worked again after the card is corrected",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "to": "          if (m.matchId !== \"\") continue;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the editor writes the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "    const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);",
+    "to": "    await prisma.course.update({ where: { id: existing.id }, data });\n    const worked: CourseResult = { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the directory's corrections write the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const worked = await writeScoringCard(course, organizationId, data, scoringChanged);",
+    "to": "  await prisma.course.update({ where: { id: course.id }, data });\n  const worked: CourseResult = { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 a prize given on the old result is not asked about again",
+    "file": "src/app/actions/courses.ts",
+    "from": "        await takeBackAwardsIfChanged(eventId, stageId, round.stood, SCORE_CORRECTED);",
+    "to": "        void round.stood;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 a result the committee scored otherwise than its cards is worked again as if it came from them",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "  return before !== null && same(before, stored);",
+    "to": "  return before !== null;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-8 a set typed while a venue is named ties with the course's first",
+    "file": "src/app/actions/courses.ts",
+    "from": "            position: await nextTeePosition(courseId),",
+    "to": "            position: 0,",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: what is to be worked is not on record before the card is written",
+    "file": "src/app/actions/courses.ts",
+    "from": "  for (const round of rounds) await keepOnRecord(courseId, round);",
+    "to": "  void keepOnRecord;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: a match that failed is not kept for the next save",
+    "file": "src/app/actions/courses.ts",
+    "from": "          failed.push(m);",
+    "to": "          void m;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: one failed match stops every round after it",
+    "file": "src/app/actions/courses.ts",
+    "from": "          couldNot(`${round.words}: ${round.names.get(m.matchId) ?? \"a match\"}`, e);",
+    "to": "          throw e;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: a round whose match moved in an earlier save is not asked for its prizes again",
+    "file": "src/app/actions/courses.ts",
+    "from": "      let moved = round.resumed;",
+    "to": "      let moved = false;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: a failure is not named in the answer",
+    "file": "src/app/actions/courses.ts",
+    "from": "    notFinished.push(what);",
+    "to": "    void what;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: a save that does not change the card again leaves the unfinished work alone",
+    "file": "src/lib/services/card-correction.ts",
+    "from": "    if (!r.matchId || record?.courseId !== courseId) return [];",
+    "to": "    if (!scoringChanged || !r.matchId || record?.courseId !== courseId) return [];",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 2: the app's own note is listed as a change",
+    "file": "src/lib/services/recent-changes.ts",
+    "from": "{ notIn: [SCORE_DAY_ACTION, CARD_CORRECTION_OWED] }",
+    "to": "{ notIn: [SCORE_DAY_ACTION] }",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 3: the list of matches to work does not ask whether the tournament is completed",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "isOver.set(eventId, (await refuseScoreWriteIfCompleted(eventId)) !== null);",
+    "to": "isOver.set(eventId, false);",
+    "unit": [
+      "src/lib/__tests__/every-score-writer-asks-the-completed-lock.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 3: a completed tournament left as it was is not named",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "completed.add(match.eventId);",
+    "to": "void 0;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 fix 3: a tournament completed since is worked all the same",
+    "file": "src/app/actions/courses.ts",
+    "from": "      if (await refuseScoreWriteIfCompleted(eventId, \"correct a card\", prisma)) {",
+    "to": "      if (eventId === \"\") {",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+      "src/lib/__tests__/every-score-writer-asks-the-completed-lock.test.ts"
+    ]
+  },
+  {
+    "what": "H13-1 a course that is named and has no tees takes the first set of any other course (teeForPlay)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? null;",
+    "to": "  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? tees[0]?.id ?? null;",
+    "unit": [
+      "src/lib/__tests__/tee-follows-the-course.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 S1 a card somebody else corrected during the save is written over",
+    "file": "src/app/actions/courses.ts",
+    "from": "prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });",
+    "to": "prisma.course.updateMany({ where: { id: courseId }, data });",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 S1 a refused card leaves its matches on record as owed",
+    "file": "src/app/actions/courses.ts",
+    "from": "    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);",
+    "to": "    void rounds;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 S2 the record of a deleted round is still worked, and takes the prizes back",
+    "file": "src/lib/services/card-correction.ts",
+    "from": "  const found = owed.filter((r) => still.has(r.stageId));",
+    "to": "  const found = owed.filter(() => true);",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-1 an archived tournament's matches are worked again on the corrected card",
+    "file": "src/app/actions/courses.ts",
+    "from": "      if (await archiveRefusalFor(eventId)) {\n        leftAsTheyWere",
+    "to": "      if (eventId === \"\") {\n        leftAsTheyWere",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-1 an archived tournament's matches are dropped from the record, so no save after the renewal finishes them",
+    "file": "src/app/actions/courses.ts",
+    "from": "        leftAsTheyWere.add(round.tournament);\n        continue;",
+    "to": "        leftAsTheyWere.add(round.tournament);\n        await takeOffRecord(round);\n        continue;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-2 a card typed and refused over somebody else's does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (!worked.ok) { await refresh(); return worked; }\n    await refresh();",
+    "to": "    if (!worked.ok) return worked;\n    await refresh();",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-2 the directory's card refused over somebody else's does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "scoringChanged);\n  if (!worked.ok) { await refresh(); return worked; }",
+    "to": "scoringChanged);\n  if (!worked.ok) return worked;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-3 the old card is kept on the played tournaments though the course has moved on",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (still === 0) return { ok: false, error: CARD_CHANGED };",
+    "to": "    void still;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-3 a refused keep of the old card, typed by hand, does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "mode, data);\n      if (refusal) { await refresh(); return refusal; }",
+    "to": "mode, data);\n      if (refusal) return refusal;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 R3-3 a refused keep of the old card, from the directory, does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "playedChoice(played));\n    if (refusal) { await refresh(); return refusal; }",
+    "to": "playedChoice(played));\n    if (refusal) return refusal;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-1 R3-4 a casual round moved to a new course leaves that course off the event, and its tees are not read",
+    "file": "src/lib/domain/venue.ts",
+    "from": "keep: [...new Set([next, ...matchCourses",
+    "to": "keep: [...new Set([...matchCourses",
+    "unit": [
+      "src/lib/domain/__tests__/matches-following-the-round.test.ts"
+    ]
+  }
+]
