@@ -1,0 +1,77 @@
+[
+  {
+    "what": "H13-1 a round away with no tees is priced off another course's set",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "const here = played ? tees.filter((t) => t.courseId === played) : [...tees];",
+    "to": "const here = [...tees];",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "H13-3 and H13-4 a set is priced against the library's card or the typed par, not the card scored on",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!card) return here;",
+    "to": "  if (here) return here;",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts",
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the matches are not worked again after the card is corrected",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (!(await workAgainOnTheNewCard(m))) continue;",
+    "to": "    if (m) continue;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the editor writes the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (scoringChanged) await writeScoringCard(existing.id, organizationId, data);",
+    "to": "    if (scoringChanged) await prisma.course.update({ where: { id: existing.id }, data });",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 the directory's corrections write the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (scoringChanged) await writeScoringCard(course.id, organizationId, data);",
+    "to": "  if (scoringChanged) await prisma.course.update({ where: { id: course.id }, data });",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 a prize given on the old result is not asked about again",
+    "file": "src/app/actions/courses.ts",
+    "from": "    await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);",
+    "to": "    void stood;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-2 a result the committee scored otherwise than its cards is worked again as if it came from them",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "  return before !== null && same(before, stored);",
+    "to": "  return before !== null;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "H13-8 a set typed while a venue is named ties with the course's first",
+    "file": "src/app/actions/courses.ts",
+    "from": "            position: await nextTeePosition(courseId),",
+    "to": "            position: 0,",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  }
+]
