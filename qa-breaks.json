@@ -1,0 +1,116 @@
+[
+  {
+    "what": "E2: the entry import drops the Tee column from the entry",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+    "to": "        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+    "audit": [
+      "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+    ]
+  },
+  {
+    "what": "E2: the entry import does not give the member's record the tee",
+    "file": "src/app/actions/tournament.ts",
+    "from": "phone, ghin, homeClub, preferredTee, handicap, handicapType: said",
+    "to": "phone, ghin, homeClub, handicap, handicapType: said",
+    "audit": [
+      "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P3: the older payment page is left open",
+    "file": "src/lib/services/billing.ts",
+    "from": "open.filter((p) => p.id !== newest.id)",
+    "to": "open.filter((p) => p.id === \"\")",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: a club Stripe already bills is handed a second page",
+    "file": "src/lib/services/billing.ts",
+    "from": "  if (paid || stands) {",
+    "to": "  if (paid || (stands && customer === \"\")) {",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: the later of two first presses replaces the club's customer",
+    "file": "src/lib/services/billing.ts",
+    "from": "    where: { organizationId, providerCustomerId: null },",
+    "to": "    where: { organizationId },",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: a page that would not close does not stop the new one being handed out",
+    "file": "src/lib/services/billing.ts",
+    "from": "if (notClosed.some((status) => status !== \"expired\")) return STRIPE_DOWN;",
+    "to": "if (notClosed.length < 0) return STRIPE_DOWN;",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: an older page paid between the check and the close is not read as a payment",
+    "file": "src/lib/services/billing.ts",
+    "from": "const paid = notClosed.includes(\"complete\");",
+    "to": "const paid = notClosed.length < 0;",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: the old fault whole: a paid older page is ignored and the second payable page is handed out",
+    "file": "src/lib/services/billing.ts",
+    "from": "const paid = notClosed.includes(\"complete\");",
+    "to": "const paid = notClosed.length < 0;",
+    "also": [
+      {
+        "from": "if (notClosed.some((status) => status !== \"expired\")) return STRIPE_DOWN;",
+        "to": "if (notClosed.includes(\"open\")) return STRIPE_DOWN;"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: an older page that can be neither closed nor read is taken as closed",
+    "file": "src/lib/services/billing.ts",
+    "from": "() => \"open\" as const",
+    "to": "() => \"expired\" as const",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: a payment is found and the new page is left open to be paid",
+    "file": "src/lib/services/billing.ts",
+    "from": "await Promise.allSettled([stripe.checkout.sessions.expire(newest.id)]);",
+    "to": "await Promise.allSettled([]);",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: a payment is found and somebody else's newer page is left open",
+    "file": "src/lib/services/billing.ts",
+    "from": "stripe.checkout.sessions.expire(newest.id)",
+    "to": "stripe.checkout.sessions.expire(page.id)",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  },
+  {
+    "what": "P3: the refusal names Manage billing before it is on screen",
+    "file": "src/lib/services/billing.ts",
+    "from": "return PAYMENT_BEING_CONFIRMED;",
+    "to": "return PAYMENT_BEING_CONFIRMED && \"This club already has a subscription. Use Manage billing to change it.\";",
+    "unit": [
+      "src/lib/__tests__/one-payment-page-at-a-time.test.ts"
+    ]
+  }
+]
