@@ -204,10 +204,10 @@ export function roundTeeId(
   tees: Array<{ id: string }>,
   configured: string | null | undefined,
 ): string | null {
-  // Safe with the looser shape because `courseId` is null here, and
-  // `defaultTeeFor` returns on a null course before it reads a name or a
-  // rating. The event-level callers genuinely have no round in hand and some
-  // of them hold only ids.
+  // Safe with the looser shape: the course passed is null, and a row that
+  // holds only an id names no course either, so `defaultTeeFor` returns before
+  // it reads a name or a rating and the first row stands. Whole rows that are
+  // all at one course are answered by that course (H13-14).
   return teeForPlay(tees as TeeLike[], { eventDefaultTeeId: configured }, null);
 }
 
@@ -304,6 +304,19 @@ export function teeForPlay(
   };
   const chosen = live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? live(chain.eventDefaultTeeId);
   if (chosen) return chosen;
+  /**
+   * NO COURSE NAMED, AND ONLY ONE IT CAN BE (H13-14). A tournament set up with
+   * "Decide later" and given one venue names no course on itself or its rounds,
+   * and every set here is at that venue. The card is already read from it
+   * (`soleVenueCourse`) and so are its tees (`teesInPlayFor`), so its default
+   * set is the round's. Taking the first row instead took an UNRATED set where
+   * that came first, and the whole field played off bare indexes: 20.6 off
+   * White 70.1 / 125 / par 71 is 22 and was given 21.
+   */
+  if (!courseId && tees.every((t) => t.courseId === tees[0]?.courseId)) {
+    const only = defaultTeeFor(tees[0]?.courseId ?? null, tees);
+    if (only) return only.id;
+  }
   /**
    * Nobody chose, so the course decides — through `defaultTeeFor`, which is
    * the domain's answer to this exact question and was already being asked

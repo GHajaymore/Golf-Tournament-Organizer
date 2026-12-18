@@ -2496,6 +2496,41 @@ describe("a nine-hole round keeps the committee's tees when its nine changes, on
   });
 });
 
+/**
+ * ONE VENUE, NO COURSE NAMED, AND AN UNRATED SET FIRST ON IT, on every field size (H13-14).
+ *
+ * Invariant: naming the only course there is cannot change a handicap. Both events are priced, and
+ * each figure is Rule 6.1a's off the first RATED set, in whole 1/1130ths of a stroke. The fault was
+ * the bare index (an unrated set converts nothing), which is asserted to be another number here.
+ */
+describe("one venue and no course named on the tournament, on every field size (H13-14)", () => {
+  const sets = [
+    { id: "gold", name: "Gold", position: 0, courseRating: 0, slopeRating: 0, par: 71 },
+    { id: "white", name: "White", position: 1, courseRating: 70.1, slopeRating: 125, par: 71 },
+    { id: "blue", name: "Blue", position: 2, courseRating: 72.4, slopeRating: 133, par: 71 },
+  ];
+  const onlyVenue = teeViewsOf({
+    id: "only", name: "zz", pars: "[]", yards: "[]", strokeIndex: "[]",
+    tees: sets.map((t) => ({ ...t, gender: "men", pars: "[]", yards: "[]", strokeIndex: "[]" })),
+  });
+
+  for (const n of FIELD_SIZES) {
+    it(`${n}-player field: priced off White whether or not the course is named`, () => {
+      const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: ((i * 23 + 206) % 360) / 10, teeId: null, gender: null }));
+      for (const courseId of [null, "only"]) {
+        const event = { defaultTeeId: null, courseId, teePolicy: "own", customPars: "", customStrokeIndex: "" };
+        const m = roundCourseHandicaps({ tees: onlyVenue, players, field: players, flightTeeOf: new Map(), stage: { courseId: null }, event });
+        for (const p of players) {
+          const tenths = Math.round(p.handicap * 10);
+          const byTheRule = (tenths * 125 + (701 - 710) * 113) / 1130;
+          expect(m.exact(p.id)!, `${p.id} off ${p.handicap}, course ${courseId ?? "not named"}`).toBeCloseTo(byTheRule, 9);
+          expect(byTheRule).not.toBeCloseTo(tenths / 10, 3);
+        }
+      }
+    });
+  }
+});
+
 describe("the default tee, with no tournament tee chosen, on every field size (WA-3)", () => {
   // Position order (Open, Blue, Green) is NOT name order (Blue, Green, Open): the shape a directory import has.
   const SETS = [
