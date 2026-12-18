@@ -725,7 +725,7 @@
 {"k":"help:casual:open events.","t":"open events.","w":2},
 {"k":"help:casual:tap play a casual round.","t":"tap play a casual round.","w":5},
 {"k":"help:casual:pick the game, the players and","t":"pick the game, the players and the course.","w":8},
-{"k":"help:casual:type a handicap as 12.4, or","t":"type a handicap as 12.4, or +2.4 for a plus. leave a box empty and that player plays off scratch (0).","w":21},
+{"k":"help:casual:type a handicap as 12.4, or","t":"type a handicap as 12.4, or +2.4 for a plus. leave a box empty and that player plays off scratch (0). changing it later? an empty box changes nothing: type 0.","w":31},
 {"k":"help:casual:it needs no tournament and no","t":"it needs no tournament and no {organizer}.","w":7},
 {"k":"help:email-code","t":"Why was I asked for a 6-digit code?","w":8},
 {"k":"help:email-code:setting up your account? we email","t":"setting up your account? we email a 6-digit code first.","w":10},

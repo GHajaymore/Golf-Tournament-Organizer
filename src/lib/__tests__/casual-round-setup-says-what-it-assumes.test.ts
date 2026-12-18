@@ -53,9 +53,11 @@ describe("who plays off scratch because the box was empty", () => {
 });
 
 /**
- * THE HELP SAYS WHAT THE BOX DOES (H19-1). It said "An empty box is not scratch: type 0." while the
- * screen took an empty box as 0 and said so under it, so a reader of the help who left one empty
- * gave a guest's whole handicap away believing the app would ask.
+ * THE HELP SAYS WHAT EACH BOX DOES (H19-1). There are two, and they treat an empty one differently:
+ * setting the round up, empty is 0 and the screen says so under it; once the round is on, the panel
+ * refuses an empty box and leaves the handicap as it was. The help said only "An empty box is not
+ * scratch: type 0.", which was true of the panel and not of the set-up box, so a reader who left one
+ * empty there gave a guest's whole handicap away believing the app would ask.
  */
 describe("the player's Help on an empty handicap box", () => {
   const line = PLAYER_HELP_TOPICS.find((t) => t.id === "casual")!.steps.find((s) => s.startsWith("Type a handicap"))!;
@@ -71,6 +73,11 @@ describe("the player's Help on an empty handicap box", () => {
     expect(scratchNote(["Guest Golfer"])).toContain("plays off scratch (0)");
     expect(line).toContain("Leave a box empty and that player plays off scratch (0).");
     expect(line).not.toMatch(/not scratch/i);
+  });
+
+  it("and it says what the other box does, once the round is on", () => {
+    expect(line).toContain("An empty box changes nothing: type 0.");
+    expect(readSource("src", "components", "CasualRoundPanel.tsx")).toContain("an empty box is not scratch. Type 0 for a scratch golfer.");
   });
 });
 

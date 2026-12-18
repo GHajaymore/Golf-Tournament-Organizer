@@ -305,7 +305,7 @@ export function teeForPlay(
   const chosen = live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? live(chain.eventDefaultTeeId);
   if (chosen) return chosen;
   /**
-   * NO COURSE NAMED, AND ONLY ONE IT CAN BE (H13-14). A tournament set up with
+   * NO COURSE NAMED, AND EVERY SET IS AT ONE COURSE (H13-14). A tournament set up with
    * "Decide later" and given one venue names no course on itself or its rounds,
    * and every set here is at that venue. The card is already read from it
    * (`soleVenueCourse`) and so are its tees (`teesInPlayFor`), so its default
