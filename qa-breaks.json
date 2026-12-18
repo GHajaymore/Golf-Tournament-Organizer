@@ -1,0 +1,56 @@
+[
+  {
+    "what": "1 the day's total is not read again once the try is counted",
+    "file": "src/lib/services/email-code.ts",
+    "from": "  if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };\n",
+    "to": "\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "2 Send a new code sends nothing to a proved address with no password",
+    "file": "src/app/actions/auth.ts",
+    "from": "!user.password && (last.purpose === \"claim\" || last.purpose === \"signup\");",
+    "to": "!user.password && last.purpose === \"device\";",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "3 Send a new code counts against the address only",
+    "file": "src/app/actions/auth.ts",
+    "from": "  const refused = await codeBudgetRefusal(clean);\n  if (refused) return { ok: false, error: refused };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+    "to": "  const limit = await checkRateLimit(\"email-code-send\", clean);\n  if (!limit.allowed) return { ok: false, error: limit.message };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "4 an old claim could replace a password set since",
+    "file": "src/app/actions/auth.ts",
+    "from": "const choosingAPassword = !user.password && (last",
+    "to": "const choosingAPassword = (last",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "5 Send a new code answers at once for an address nobody has used",
+    "file": "src/app/actions/auth.ts",
+    "from": "  if (!user || !last) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+    "to": "  if (!user || !last) {\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "6 Send a new code answers at once for an address that has its password",
+    "file": "src/app/actions/auth.ts",
+    "from": "!choosingAPassword) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+    "to": "!choosingAPassword) {\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  }
+]
