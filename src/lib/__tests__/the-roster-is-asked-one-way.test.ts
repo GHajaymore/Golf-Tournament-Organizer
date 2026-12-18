@@ -27,7 +27,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 const ALLOWED = [
   // Whose branding an email wears: nothing is opened by it.
   "src/lib/email.ts",
-  // `organizationIdsForPlayer`: still counts a lapsed member. To move onto `clubsOnRosterOf`.
+  // `organizationIdsForPlayer`: the casual-round set-up. To move onto `clubsOnRosterOf`.
   "src/lib/services/organization.ts",
 ];
 const HOME = "src/lib/services/access.ts";
