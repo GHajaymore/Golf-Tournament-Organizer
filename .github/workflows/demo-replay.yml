@@ -45,8 +45,24 @@ jobs:
             echo "DEMO_REPLAY_TOKEN is not set: the demo is not played this time."
             exit 0
           fi
-          code=$(curl -s -o answer.json -w "%{http_code}" --max-time 60 \
+          # curl giving up is caught: under `bash -e` it ended this step before it had printed a line.
+          gave_up=0
+          answer=$(curl -s -o answer.json -w "%{http_code} %header{x-vercel-error}" --max-time 60 \
             -H "Authorization: Bearer $DEMO_REPLAY_TOKEN" \
-            "https://tourneyhq.club/api/cron/demo-replay")
-          echo "answered $code: $(cat answer.json)"
-          [ "$code" = "200" ]
+            "https://tourneyhq.club/api/cron/demo-replay") || gave_up=$?
+          code=${answer%% *}
+          host_error=${answer#* }
+          if [ "$gave_up" = "0" ] && [ "$code" = "200" ]; then
+            echo "answered 200: $(cat answer.json)"
+            exit 0
+          fi
+          # This log is public: a failure prints one plain word, the route's own reason
+          # (src/lib/domain/failure-reason.ts) or the host's error code, never a page or a message.
+          reason=$(grep -osE '"reason":"[A-Za-z0-9-]{1,40}"' answer.json | head -n 1 | cut -d '"' -f 4)
+          if [ "$gave_up" != "0" ]; then
+            reason="no-answer-curl-$gave_up"
+          elif [ -z "$reason" ] && [[ "$host_error" =~ ^[A-Z_]{1,60}$ ]]; then
+            reason=$host_error
+          fi
+          echo "::error title=Demo replay failed::answered $code, reason: ${reason:-none-given}"
+          exit 1
