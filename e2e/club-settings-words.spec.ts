@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, centre, dayIn } from "./rounds-fixture";
+import { defaultClubZone } from "./club-zone";
 import { openSettingsTab } from "./settings-tabs";
 import { live } from "./live";
 
@@ -103,11 +104,15 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
   const mark = markFor("season", testInfo.project.name);
   const club = await makeClub(mark);
   try {
-    // Two tournaments a calendar year would put in ONE season (2026), and an
+    // Two tournaments a calendar year would put in ONE season, and an
     // April-to-March season puts in two: March belongs to the season that
-    // began the April before.
-    const { event } = await makeEvent(club, "Spring Foursomes", { stages: [{ playedOn: "2026-03-14" }], players: 2 });
-    await makeEvent(club, "Captain's Day", { stages: [{ playedOn: "2026-05-09" }], players: 2 });
+    // began the April before. Dated in the April-to-March season TODAY is in
+    // (2026–27 until 31 March 2027), so "this season" is true on any day.
+    const [year, month] = dayIn(defaultClubZone()).split("-").map(Number);
+    const opened = month >= 4 ? year : year - 1;
+    const written = (from: number) => `${from}–${String((from + 1) % 100).padStart(2, "0")}`;
+    const { event } = await makeEvent(club, "Spring Foursomes", { stages: [{ playedOn: `${opened}-03-14` }], players: 2 });
+    await makeEvent(club, "Captain's Day", { stages: [{ playedOn: `${opened}-05-09` }], players: 2 });
     await signIn(context, baseURL!, club, event.id);
     const stored = async () => {
       const o = await prisma.organization.findUniqueOrThrow({ where: { id: club.orgId } });
@@ -135,9 +140,9 @@ test("a season from April to March is kept as month and day, worded 2026–27, a
 
     // What the season is FOR: the club's list of tournaments, grouped by it.
     await page.goto(`/me/events?bust=${Date.now()}`);
-    const thisSeason = page.getByText("2026–27 · this season");
-    await expect(thisSeason, "the club's list is not grouped into the 2026–27 season").toBeVisible();
-    await expect(page.getByText("2025–26", { exact: false }).first(), "the March round was not filed in the season before").toBeVisible();
+    const thisSeason = page.getByText(`${written(opened)} · this season`);
+    await expect(thisSeason, "the club's list is not grouped into the season it is in").toBeVisible();
+    await expect(page.getByText(written(opened - 1), { exact: false }).first(), "the March round was not filed in the season before").toBeVisible();
 
     // Cleared, the club is back on the calendar year.
     await openSettings(page, "Money");
