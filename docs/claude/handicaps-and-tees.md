@@ -594,8 +594,12 @@ Player row in the app and allows exactly one to set tees.
   Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
   the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
   `roundsKeepTheOnlyCourse` (`services/round-venue.ts`) now writes the only venue on every unnamed round before another is
-  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course or
-  has a card typed onto it, nor where players choose. A tournament already in that state is NOT altered, since which
+  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course,
+  nor where players choose. Where the tournament has a card of its own (par AND stroke index, `isWholeCard`), writing the course
+  would change that card, so the SET each round was using is written instead: the same 21 for 22 came back there too.
+  Such a round keeps that set if the tournament's tees are changed later. A press that read the round before a colleague's
+  press wrote it is told to try again (`writeRoundVenue`). Deleting the only course copies its card onto the tournament
+  only where scores are in and players do not choose. A tournament already in that state is NOT altered, since which
   course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
   `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
   `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.

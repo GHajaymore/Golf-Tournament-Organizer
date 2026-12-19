@@ -2,10 +2,12 @@ import "server-only";
 import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
-import { hasTypedCard } from "../domain/launch-check";
+import { isWholeCard } from "../courses";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
+import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
+import { EVENT_BUSY_REFUSAL } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -60,21 +62,36 @@ interface VenueAnswer {
  * is added, the only one is written on every round that was reading it. Nothing about those rounds changes: same card, same
  * tees, whether or not they have been played. Their matches inherit it from them.
  *
- * NOT WRITTEN where the round has another answer: the tournament names its course, or has a card typed onto it, which is read
- * before the only venue (writing the venue would change the card); or players choose, and each match says where it was played.
+ * NOT WRITTEN where the round has another answer: the tournament names its course, or players choose, and each match says where it
+ * was played.
+ *
+ * A CARD OF THE TOURNAMENT'S OWN is read before the only venue, so there the course is not written: it would change the card. Only
+ * the tees came from the venue, and those are what a second course takes away, so the SET each round was using is written instead.
+ * A card is par AND stroke index (`isWholeCard`), as the reader has it: pars alone are no card, and such a round reads the venue.
  *
  * `adding` is every course the press puts on the tournament, those it already has among them. `moving` is the round that is
  * being given its own answer in the same press, or null. On the caller's transaction, the Event locked first, so two courses
  * added at once cannot both read one venue.
  */
 export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, adding: readonly string[], moving: string | null): Promise<void> {
-  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, customPars: true, courseMode: true } });
-  if (!event || event.courseId || hasTypedCard(event.customPars) || courseModeOf(event.courseMode) === "open") return;
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, defaultTeeId: true, customPars: true, customStrokeIndex: true, courseMode: true } });
+  if (!event || event.courseId || courseModeOf(event.courseMode) === "open") return;
   const venues = await tx.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
   if (venues.length !== 1) return;
   const only = venues[0].courseId;
   if (adding.every((id) => id === only)) return;
-  await tx.stage.updateMany({ where: { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) }, data: { courseId: only } });
+  const following = { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) };
+  if (isWholeCard(event.customPars, event.customStrokeIndex)) {
+    const sets = await tx.tee.findMany({ where: { courseId: only }, orderBy: [{ position: "asc" }, { name: "asc" }] });
+    for (const round of await tx.stage.findMany({ where: following, select: { id: true, teeId: true } })) {
+      const using = teeForPlay(sets, { stageTeeId: round.teeId, eventDefaultTeeId: event.defaultTeeId }, null);
+      // A set somebody chose is found with any number of courses; only the one nobody chose is lost.
+      if (using === null || using === (round.teeId ?? event.defaultTeeId)) continue;
+      await tx.stage.update({ where: { id: round.id }, data: { teeId: using } });
+    }
+    return;
+  }
+  await tx.stage.updateMany({ where: following, data: { courseId: only } });
 }
 
 /** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */
@@ -174,6 +191,10 @@ export async function venueAsked(
  * ITS NINE IS ASKED OF THE ROUND AS IT IS NOW, under the lock: its holes may have been changed in this same save, or by a
  * colleague while this one waited, and a round cut to the back nine because its Skins game is there stays on it. A Skins game
  * a club set to one nine has no holes on the other, so that move is refused (ruling 10), before anything is written.
+ *
+ * ITS COURSE AND TEES MUST STILL BE THE ONES THIS PRESS READ. What is written was worked out from them before the lock, and a
+ * colleague's press on another round may have written this one's course meanwhile (`roundsKeepTheOnlyCourse`): this one, saving
+ * only a nine or a set of tees, then put null back over it. It is told to try again, and nothing is written.
  */
 export async function writeRoundVenue(
   tx: LockDb,
@@ -182,8 +203,9 @@ export async function writeRoundVenue(
   venue: VenueAnswer,
 ): Promise<{ ok: false; error: string } | null> {
   const { home, casual } = venue;
-  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true } });
+  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true, courseId: true, teeId: true } });
   if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+  if (now.courseId !== venue.from.courseId || now.teeId !== venue.from.teeId) return { ok: false, error: EVENT_BUSY_REFUSAL };
   const from: RoundVenue = { ...venue.from, nine: now.nine };
   const to: RoundVenue = venue.nineChosen ? venue.to : { ...venue.to, nine: now.nine };
   const off = now.holes === 9 && to.nine !== now.nine ? await nineRefusal(tx, eventId, stageId, to.nine) : null;

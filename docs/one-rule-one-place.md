@@ -249,8 +249,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   is the card's" in `docs/claude/handicaps-and-tees.md`.
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
-  round that names no course stays at the one it was on; the tick list on Event
+  round that names no course stays at the one it was on (its tees, where the
+  tournament's own card is what it is scored on); the tick list on Event
   details asks the same function. `a-second-course-is-added-one-way.test.ts` names every writer.
+- **What is said when a round cannot be scored** (19 Dec 2026): `missingCardsNotice`
+  (`domain/round-card-status.ts`) words both notices on Rounds & formats, and says
+  whether the cure is in the course library (a card) or on that screen (a course).
 - **A course's scoring card is written by one function** (H13-2, 18 Dec 2026):
   `writeScoringCard` in `app/actions/courses.ts`, behind the editor and the
   directory's corrections. It works the matches decided on the old card again

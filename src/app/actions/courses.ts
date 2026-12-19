@@ -30,7 +30,7 @@ import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
+import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -49,7 +49,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { courseModeOf, importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -729,26 +729,38 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
   // One transaction: an event that kept the reference but lost the snapshot,
   // or a snapshot written against a course that then failed to delete, are
   // both worse than either outcome alone.
-  await prisma.$transaction([
-    prisma.event.updateMany({
-      where: { courseId, customPars: "" },
-      data: {
-        customPars: course.pars,
-        customYards: course.yards,
-        customStrokeIndex: course.strokeIndex,
-      },
-    }),
-    // And the tournament that names no course, where this is its ONLY one: every round was read off this card too (19 Dec).
-    prisma.event.updateMany({
-      where: { courseId: null, customPars: "", courses: { some: { courseId }, every: { courseId } } },
-      data: {
-        customPars: course.pars,
-        customYards: course.yards,
-        customStrokeIndex: course.strokeIndex,
-      },
-    }),
-    prisma.course.delete({ where: { id: courseId } }),
-  ]);
+  const card = { customPars: course.pars, customYards: course.yards, customStrokeIndex: course.strokeIndex };
+  const busy = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx) => {
+          /**
+           * AND THE TOURNAMENT THAT NAMES NO COURSE, where this is its ONLY one: its rounds were read off this card too (19 Dec).
+           * ONLY WITH A SCORE IN IT. A tournament's own card is read before its venues, so on one nobody has played it would
+           * stand in front of the next course chosen. Never where players choose: each match says where it was played, and a
+           * card on the tournament would stop the question being asked.
+           */
+          const onlyHere = await tx.event.findMany({
+            where: { courseId: null, courses: { some: { courseId }, every: { courseId } } },
+            select: { id: true, courseMode: true, customPars: true, customStrokeIndex: true },
+            orderBy: { id: "asc" },
+          });
+          for (const e of isWholeCard(course.pars, course.strokeIndex) ? onlyHere : []) {
+            if (courseModeOf(e.courseMode) === "open") continue;
+            if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;
+            await lockEventFirst(tx, e.id);
+            if ((await enteredCardCount(e.id, undefined, tx)) === 0) continue;
+            await tx.event.update({ where: { id: e.id }, data: card });
+          }
+          await tx.event.updateMany({ where: { courseId, customPars: "" }, data: card });
+          await tx.course.delete({ where: { id: courseId } });
+          return null;
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (busy) return busy;
 
   await refresh();
   return { ok: true };
@@ -819,6 +831,12 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     await tx.match.updateMany({
       where: { eventId, courseId: { not: null, notIn: [...keep] } },
       data: { courseId: null, teeId: null },
+    });
+    // And a set at a course taken off, on a round that names no course: it follows the new choice, and so do its tees.
+    const home = (await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true } }))?.courseId;
+    await tx.stage.updateMany({
+      where: { eventId, courseId: null, teeId: { not: null }, teeRef: { courseId: { notIn: home ? [...keep, home] : [...keep] } } },
+      data: { teeId: null },
     });
     await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: [...keep] } } });
     for (const id of keep) {

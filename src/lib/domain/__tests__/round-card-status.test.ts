@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
+import { missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -116,5 +116,12 @@ describe("the words a launch is stopped with", () => {
     expect(card).toContain("Round 1 at zz-Ardmore needs its course card");
     expect(card).not.toContain("more than one");
     expect(missingCardsRefusal([bare, two])).toBe(`${card} ${missingCardsRefusal([two])}`);
+  });
+
+  it("the notice on Rounds & formats offers the course library only where a card is what is missing", () => {
+    expect(missingCardsNotice([])).toBeNull();
+    expect(missingCardsNotice([bare])).toEqual({ title: "A course card is missing", words: missingCardsRefusal([bare]), library: true });
+    expect(missingCardsNotice([two])).toEqual({ title: "A round has no course chosen", words: missingCardsRefusal([two]), library: false });
+    expect(missingCardsNotice([two, bare])).toEqual({ title: "A course card is missing, and a round has no course chosen", words: missingCardsRefusal([two, bare]), library: true });
   });
 });

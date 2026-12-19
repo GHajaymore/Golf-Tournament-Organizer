@@ -112,3 +112,16 @@ export function missingCardsRefusal(all: readonly RoundWithoutCard[]): string | 
   const cards = `${list} ${rounds.length === 1 ? "needs" : "need"} ${they} course card — par and stroke index — before publishing, because the format scores against them. Add the card in the course library on Event details, then publish.`;
   return choose === null ? cards : `${cards} ${choose}`;
 }
+
+/**
+ * The same refusal as a notice on Rounds & formats: its title, and whether the course library is where it is put right. A round
+ * with no course CHOSEN is put right on the screen the notice is on, and nothing is missing from the library.
+ */
+export function missingCardsNotice(all: readonly RoundWithoutCard[]): { title: string; words: string; library: boolean } | null {
+  const words = missingCardsRefusal(all);
+  if (words === null) return null;
+  const unchosen = all.some((r) => r.unchosen);
+  const library = all.some((r) => !r.unchosen);
+  if (!unchosen) return { title: "A course card is missing", words, library };
+  return { title: library ? "A course card is missing, and a round has no course chosen" : "A round has no course chosen", words, library };
+}
