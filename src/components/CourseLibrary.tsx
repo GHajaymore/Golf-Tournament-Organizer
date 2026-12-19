@@ -383,7 +383,7 @@ export function CourseLibrary({
     startTransition(async () => {
       const res = await setEventCourses([...next]);
       if (!res.ok) {
-        // Refused, so the tick goes back to what is stored: a course something was played on stays.
+        // Refused, so the tick goes back to what is stored: a course something was played on stays, and so does the tournament's own.
         setSelected(selected);
         setError(res.error ?? "Couldn't update the tournament's venues.");
       }

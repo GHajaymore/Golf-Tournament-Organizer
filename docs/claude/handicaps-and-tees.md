@@ -603,6 +603,11 @@ Player row in the app and allows exactly one to set tees.
   course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
   `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
   `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.
+- **The tournament's own course cannot be unticked** (2026-12-19). It was gone from the list of courses and, being what a round
+  that names none is read through first, was still scored on: 22 strokes for the 25 of the course left ticked. `keepsItsCourse`
+  (`services/course-played.ts`) refuses the press in words that say to choose another on Event details, and with a score in
+  says which round was played there. Held by `a-course-played-on-stays-on-the-event.test.ts` and, on rows,
+  `a-round-keeps-its-course-when-another-moves.audit.test.ts`.
 - **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
   `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
   (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,

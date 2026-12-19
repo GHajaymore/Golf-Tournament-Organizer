@@ -24,7 +24,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { deleteClubCourse, nameMatchVenue, setEventCourses, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
 const { saveRound } = await import("@/app/actions/rounds");
-const { addStage, cloneEvent, publishToPlayers } = await import("@/app/actions/tournament");
+const { addStage, cloneEvent, publishToPlayers, saveEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { roundCardLines, roundsMissingCards } = await import("../services/round-card-lines");
 const { missingCardsRefusal } = await import("../domain/round-card-status");
@@ -339,6 +339,65 @@ describe("CONTROLS: a round that has another answer is not written on", () => {
     expect(await setStageCourse(t.one, f.first)).toMatchObject({ ok: true });
     expect(await at(t.two)).toBeNull();
     expect(await strokes(t)).toBe(BY_THE_RULE);
+  });
+});
+
+/**
+ * THE TOURNAMENT'S OWN COURSE IS ALWAYS ONE OF ITS COURSES (19 Dec 2026). Unticked, it was gone from the list and every round that
+ * names none was still scored on it. By hand, off the second course's White, 72.9 / 131 on a par 72: 20.6 x 131 / 113 = 23.881, and
+ * 72.9 - 72 = 0.9, so 24.781 and 25 strokes. The field was given the first course's 22 with only the second one ticked.
+ */
+describe("the tournament's own course, taken off the list of courses", () => {
+  const OFF_THE_SECOND = Math.floor((2 * (206 * 131 + (729 - 720) * 113) + 1130) / (2 * 1130));
+  const STAYS = `${TAG} first links is the tournament’s own course, and every round that names no other is scored on it. Keep ${TAG} first links ticked, or choose another course on Event details first.`;
+  const own = async (t: Made) => (await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { courseId: true } })).courseId;
+  /** The course chosen on Event details, as that screen sends it: the details first, then the one course the tournament is on. */
+  const choose = async (t: Made, courseId: string) => {
+    const { name } = await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { name: true } });
+    const called = (await prisma.course.findUniqueOrThrow({ where: { id: courseId }, select: { name: true } })).name;
+    expect(await saveEvent({ name, format: "stroke", course: called, courseId, city: "", address: "", playerCountMode: "registration", courseMode: "fixed" })).toMatchObject({ ok: true });
+    expect(await setEventCourses([courseId])).toEqual({ ok: true });
+  };
+
+  it("the second ticked in its place: refused in words, and choosing it on Event details gives the second course's strokes", async () => {
+    expect(OFF_THE_SECOND).toBe(25);
+    const t = await tournament({ event: { courseId: f.first } });
+    expect(await setEventCourses([f.second])).toEqual({ ok: false, error: STAYS });
+    // Nothing is written: the course in the list is still the one the field is scored on.
+    expect([await own(t), await venues(t.event)]).toEqual([f.first, [f.first]]);
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+
+    await choose(t, f.second);
+    expect([await own(t), await venues(t.event)]).toEqual([f.second, [f.second]]);
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([OFF_THE_SECOND, OFF_THE_SECOND]);
+  });
+
+  it("one press at a time, either way round: it is the own course that stays, and any other comes off", async () => {
+    const t = await tournament({ event: { courseId: f.first } });
+    expect(await setEventCourses([])).toEqual({ ok: false, error: STAYS });
+    expect(await setEventCourses([f.first, f.second])).toEqual({ ok: true });
+    expect(await setEventCourses([f.second])).toEqual({ ok: false, error: STAYS });
+    expect(await venues(t.event)).toEqual(both());
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+    expect(await setEventCourses([f.first])).toEqual({ ok: true });
+    expect(await venues(t.event)).toEqual([f.first]);
+  });
+
+  it("with a score in, it says which round was played there, and sends nobody to change the course", async () => {
+    const t = await tournament({ event: { courseId: f.first } });
+    await fives(t, t.two);
+    const refused = await setEventCourses([f.second]);
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(/^Stroke Play Round was played at .* first links, and its scores are worked out from that card\./);
+    expect(refused.error).not.toContain("Event details");
+    expect(await venues(t.event)).toEqual([f.first]);
+  });
+
+  it("a tournament already in that state is told at its next tick, and choosing the course puts its strokes right", async () => {
+    const t = await tournament({ venues: [f.second], event: { courseId: f.first } });
+    expect(await setEventCourses([f.second])).toEqual({ ok: false, error: STAYS });
+    await choose(t, f.second);
+    expect(await strokes(t)).toBe(OFF_THE_SECOND);
   });
 });
 

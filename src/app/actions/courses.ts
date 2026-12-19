@@ -800,7 +800,8 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
  * them on: a per-round venue for a rotating event, a per-match one where
  * opponents choose their own.
  *
- * A course something was PLAYED on stays on the tournament (`keepsItsCourse`): its results are worked from that card.
+ * A course something was PLAYED on stays on the tournament, and so does the tournament's OWN course (`keepsItsCourse`): its rounds
+ * are scored on that card whatever is ticked here.
  */
 export async function setEventCourses(courseIds: string[]): Promise<CourseResult> {
   const { organizationId, eventId } = await requireOrganizerOrg();
@@ -814,8 +815,8 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     // LOCK ORDER (B140): Event first, like the redraws, before the Match rows below are locked.
     await lockEventFirst(tx, eventId);
-    const played = await keepsItsCourse(eventId, [...keep], tx);
-    if (played) return { ok: false as const, error: played };
+    const stays = await keepsItsCourse(eventId, [...keep], tx);
+    if (stays) return { ok: false as const, error: stays };
     // Asked of the venues as they ARE, before any comes off. Where the only course is itself being taken off, the rounds it
     // was written on are cleared with it just below, and follow the organizer's new choice.
     await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);
@@ -833,9 +834,8 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
       data: { courseId: null, teeId: null },
     });
     // And a set at a course taken off, on a round that names no course: it follows the new choice, and so do its tees.
-    const home = (await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true } }))?.courseId;
     await tx.stage.updateMany({
-      where: { eventId, courseId: null, teeId: { not: null }, teeRef: { courseId: { notIn: home ? [...keep, home] : [...keep] } } },
+      where: { eventId, courseId: null, teeId: { not: null }, teeRef: { courseId: { notIn: [...keep] } } },
       data: { teeId: null },
     });
     await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: [...keep] } } });
