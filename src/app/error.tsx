@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
+import { OTHER_EVENT_SCREEN_GONE_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
  * WHAT A MEMBER SEES WHEN A SCREEN FAILS.
@@ -210,7 +210,7 @@ function OtherEventOpenNow() {
   return (
     <>
       <p role="alert" style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 20px" }}>
-        {OTHER_EVENT_WORDS}
+        {OTHER_EVENT_SCREEN_GONE_WORDS}
       </p>
       <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} onClick={() => window.location.reload()}>
         Reload this screen

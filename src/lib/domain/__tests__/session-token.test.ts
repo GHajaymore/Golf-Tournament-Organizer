@@ -180,6 +180,18 @@ describe("where it is enforced", () => {
     expect(reset.indexOf("sessionsValidFrom: now")).toBeLessThan(reset.indexOf("startSessionFor("));
   });
 
+  it("and stops every device's alerts after the cutoff is written and before the sign-in", () => {
+    // After: until the cutoff is written an earlier sign-in could turn its alerts back on.
+    // Before: a sign-in that fails returns early. The rows themselves are proved gone in
+    // a-reset-stops-every-devices-alerts.audit.test.ts.
+    const actions = readSource("src", "app", "actions", "auth.ts");
+    const reset = actions.slice(actions.indexOf("export async function resetPassword"), actions.indexOf("export async function signUp"));
+    const forget = reset.indexOf("await forgetEveryDevicePush(user.email)");
+    expect(forget, "a reset no longer stops the person's alerts").toBeGreaterThan(-1);
+    expect(reset.indexOf("sessionsValidFrom: now")).toBeLessThan(forget);
+    expect(forget).toBeLessThan(reset.indexOf("startSessionFor("));
+  });
+
   it("and voids every other reset link still out for that account", () => {
     // Two requests a minute apart are two working links for fifteen minutes;
     // using one must not leave the other good.

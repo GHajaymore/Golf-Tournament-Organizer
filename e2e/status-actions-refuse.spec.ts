@@ -6,6 +6,7 @@ import { statusFixture, cardsIn, dayFromNow, prisma } from "./status-fixture";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl, statusCard } from "./end-early";
 import { openDisclosure } from "./console/index";
+import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 
 /**
  * THE ACTIONS ASK THE STATE MACHINE (proposal 3 Nov, PR 4) — each changed
@@ -139,7 +140,7 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       await expect(asked, "Reopen did not ask first").toBeVisible({ timeout: 15_000 });
       await asked.getByRole("button", { name: "Reopen tournament" }).click();
       await expect(asked, "the Reopen dialog stayed open").toHaveCount(0, { timeout: 20_000 });
-      await expect(page.locator("main"), "the stale Reopen was not refused in words").toContainText("This screen is out of date.", { timeout: 20_000 });
+      await expect(page.locator("main"), "the stale Reopen was not refused in words").toContainText(OTHER_EVENT_WORDS, { timeout: 20_000 });
       expect(await statusOf(other.id), "the stale tab reopened the tournament it was NOT showing").toBe("completed");
       expect(await f.status(), "the tournament on screen was reopened from a stale session").toBe("completed");
     } finally {
