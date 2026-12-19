@@ -1,8 +1,7 @@
 "use server";
-import { prisma } from "@/lib/db";
 import { getPlayerViewer, type PlayerViewer } from "@/lib/player-viewer";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { fileGuestPush, pushDeviceBudgetKey, pushEndpoint, turnOffHere } from "@/lib/services/push";
+import { fileAccountPush, fileGuestPush, pushDeviceBudgetKey, pushEndpoint, turnOffHere } from "@/lib/services/push";
 
 /**
  * Opting a device in and out of web-push.
@@ -25,8 +24,10 @@ import { fileGuestPush, pushDeviceBudgetKey, pushEndpoint, turnOffHere } from "@
  * the row with the caller's own identity, taken from the viewer and never from
  * an argument; asking is scoped to it, so nobody can probe somebody else's
  * phone; turning off removes the caller's own row only (the #1133 security
- * review F-3). Both presses are budgeted per identity (`push-device`, F-1), and
- * a guest's link holds at most `GUEST_PUSH_ROWS` phones.
+ * review F-3; what an account's save on another's endpoint allows is accepted
+ * and said at `turnOffHere`, B58 R-2). Both presses are budgeted per identity
+ * (`push-device`, F-1), a guest's link holds at most `GUEST_PUSH_ROWS` phones,
+ * and an account at most `ACCOUNT_PUSH_ROWS` (B58 R-1).
  */
 
 /* The boundary checks and the owner, above every action so no action's text carries them. */
@@ -80,12 +81,8 @@ export async function savePushSubscription(sub: {
     return { ok: true };
   }
 
-  const email = owner.email.trim().toLowerCase();
-  await prisma.pushSubscription.upsert({
-    where: { endpoint },
-    update: { p256dh, auth, email },
-    create: { endpoint, p256dh, auth, email },
-  });
+  // The address's newest ACCOUNT_PUSH_ROWS phones are kept (B58 R-1), as a guest's link keeps its newest five.
+  await fileAccountPush(owner.email, { endpoint, p256dh, auth });
   return { ok: true };
 }
 
@@ -96,7 +93,8 @@ export async function savePushSubscription(sub: {
  * by naming its endpoint.
  *
  * The phone still stops for everybody on it: the client then unsubscribes the
- * browser, as before J39/J40 PR 2, the push service answers 410 for that
+ * browser, as before J39/J40 PR 2 — and even when this press is refused (B58
+ * R-3, `turnOffThisBrowser`) — the push service answers 410 for that
  * endpoint, and the sender deletes any other row on it at the next notice (a
  * previous holder's on a handed-on phone included). A browser holding an
  * account AND a guest link is one phone: Turn off on either stops both, and

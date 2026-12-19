@@ -164,9 +164,12 @@ keep their own), the board, Help. Design: `TourneyHQ Documents/Design - Guest pl
   changes no version, so it deletes the held pass's row for this browser's endpoint itself (`forgetPassHere`;
   #1133 review SEC-1). The player's **Turn off** deletes the caller's OWN row on its endpoint and nobody
   else's (`turnOffHere`; the #1133 security review F-3 replaced SEC-2's every-row delete), then unsubscribes
-  the browser, so the push service's 410 clears any other row on that phone at the next send. Turn on and
+  the browser even when the server refused the press (`turnOffThisBrowser`, B58 R-3), so the push service's
+  410 clears any other row on that phone at the next send. An ACCOUNT's Turn on takes over the endpoint's row
+  (the handed-on phone), so save-then-Turn-off can remove another account's row: accepted (B58 R-2; the
+  endpoint is unguessable and no page is sent one; a guest cannot). Turn on and
   Turn off are budgeted per pass or address (`push-device`, 10 in 15 minutes), a link holds at most
-  `GUEST_PUSH_ROWS` (5) phones with the oldest dropped, and every send has `PUSH_SEND_TIMEOUT_MS` (3 s), so
+  `GUEST_PUSH_ROWS` (5) phones and an account `ACCOUNT_PUSH_ROWS` (10, B58 R-1), the oldest dropped, and every send has `PUSH_SEND_TIMEOUT_MS` (3 s), so
   one dead host cannot hold a "play suspended" press (F-1). A link-only browser asking about another event's
   thread is answered in its own event, exactly as for a missing id (F-2). The organizer can Mute a guest in
   messages from their link (the link stays live; a mute is on the pass, F-4). The installed app starts at
