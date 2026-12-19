@@ -841,7 +841,7 @@ describe("the console refuses impossible match margins", () => {
     const convert = body.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(body.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
-    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new Error\(refusal\)/);
+    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new ScoreRefused\(refusal\)/);
   });
 });
 

@@ -195,10 +195,6 @@ const WAITS_FOR_ROOM: Record<string, ScreenKey> = {
 };
 
 const KNOWN_DEAD: string[] = [
-  // WAITING (13 Dec 2026): S2's words for a score refused before publishing. `usePendingCard.ts` and `PlayCardStep.tsx` are held by another
-  // change, so nothing calls this yet; when that change lands, call it there (`setRefusal(networkish ? "" : scoreRefusalWords(e))`),
-  // remove this line (this test says when it is stale) and turn the `it.skip` in `domain/__tests__/score-refusal.test.ts` back on.
-  "lib/domain/score-refusal.ts:scoreRefusalWords",
   // SUPERSEDED 2026-10-31 by the Print kit's own normal-size card (components/print/PrintPages.tsx). Its
   // render tests (render.test.tsx, back-nine-hole-numbers.test.tsx) still pin the old full-page card;
   // moving them to the new card and deleting this is the Print kit's slice 2.

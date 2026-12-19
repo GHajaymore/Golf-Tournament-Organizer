@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, scoreRefusalWords } from "../score-refusal";
+import {
+  NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, reasonsNotSaved, refusedOnPurpose, ROUND_NOT_OPEN_WORDS, ScoreRefused, scoreRefusalWords,
+  SIGNED_OUT_DIGEST, SIGNED_OUT_WORDS,
+} from "../score-refusal";
 import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "../shown-event";
 import { playRefusal } from "../phase-gate";
 import { readSource } from "../../__tests__/source";
@@ -30,13 +33,46 @@ describe("why a score was not taken", () => {
   });
 
   it("the score door throws the digest", () => {
-    expect(readSource("src/app/actions/tournament.ts")).toMatch(/if \(notStarted\) throw new ScoreBeforePublish\(notStarted\);/);
+    expect(readSource("src/app/actions/tournament.ts")).toMatch(/if \(notStarted\) throw await because\(new ScoreBeforePublish\(notStarted\)\);/);
   });
 
-  // WAITING, not dropped: `usePendingCard.ts` is held by another change (13 Dec 2026, joining the screens group to main). Until that
-  // change lands, the card's queue still says `refusalWords(...)`. When it has, apply `setRefusal(networkish ? "" : scoreRefusalWords(e))`
-  // there (and in `PlayCardStep.tsx`'s catch) and turn this `it.skip` into `it`.
-  it.skip("the card's queue says the words", () => {
+  it("the card's queue says the words", () => {
     expect(readSource("src/components/usePendingCard.ts")).toMatch(/setRefusal\(networkish \? "" : scoreRefusalWords\(e\)\)/);
+  });
+
+  it("a sentence refused on purpose arrives whole through a blanked error, with and without a code of Next's own after it", () => {
+    // Every character a refusal here is written with: a curly quote, a colon, a score.
+    for (const words of [NOT_IN_OPEN_EVENT_WORDS.match, ROUND_NOT_OPEN_WORDS, "Hole 7: 25 isn\u2019t a score. 3&2 is."]) {
+      const { digest } = new ScoreRefused(words);
+      expect(refusedOnPurpose(blanked(digest))).toBe(words);
+      expect(refusedOnPurpose(blanked(`${digest}@E394`)), "Next's code read out as part of the sentence").toBe(words);
+      expect(scoreRefusalWords(blanked(digest))).toBe(words);
+    }
+  });
+
+  it("signed out: said as that, and how a guest without an account comes back", () => {
+    expect(refusedOnPurpose(blanked(SIGNED_OUT_DIGEST))).toBe(SIGNED_OUT_WORDS);
+    expect(SIGNED_OUT_WORDS).toMatch(/signed out.*nothing was saved.*player link/i);
+  });
+
+  it("CONTROL: a fault, a lost answer and a digest that is only a number are never a refusal, whatever they say", () => {
+    for (const e of [new Error("Invalid prisma invocation"), new TypeError("Failed to fetch"), blanked("2837465918"), blanked(), null, "no"]) {
+      expect(refusedOnPurpose(e)).toBe("");
+    }
+  });
+
+  it("a match not found says nothing of any other event, only that it is not in the one open", () => {
+    for (const words of Object.values(NOT_IN_OPEN_EVENT_WORDS)) {
+      expect(words).toMatch(/nothing was saved/);
+      expect(words).not.toMatch(/another (event|tournament)/i);
+    }
+  });
+
+  it("several cards refused for one reason say it once, and two reasons stay two", () => {
+    expect(reasonsNotSaved([{ who: "Zz Ann", why: "No." }, { who: "Zz Bea", why: "No." }, { who: "Zz Cal", why: "Other." }])).toEqual([
+      "Zz Ann, Zz Bea: No.",
+      "Zz Cal: Other.",
+    ]);
+    expect(reasonsNotSaved([])).toEqual([]);
   });
 });

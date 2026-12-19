@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
 import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
+import { refusedOnPurpose } from "@/lib/domain/score-refusal";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched, fitCard, matchCardSender, type QueuedMatchCard } from "@/lib/domain/match-card-base";
@@ -320,7 +321,7 @@ function TapCard(props: MatchKeeperProps) {
         }
       } catch (e) {
         unstable_rethrow(e);
-        setError(noSignal(e) ? NO_SIGNAL_PRESS_AGAIN : "Couldn't save the result. It is still on this screen. Press Save result again.");
+        setError(noSignal(e) ? NO_SIGNAL_PRESS_AGAIN : refusedOnPurpose(e) || "Couldn't save the result. It is still on this screen. Press Save result again.");
         return;
       } finally {
         setResultOut(false);

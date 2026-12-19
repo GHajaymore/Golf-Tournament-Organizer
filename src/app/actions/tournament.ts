@@ -32,7 +32,8 @@ import { prisma } from "@/lib/db";
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
-import { ScoreBeforePublish } from "@/lib/services/score-refusal";
+import { ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent } from "@/lib/services/score-refusal";
+import { ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
@@ -136,7 +137,7 @@ import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORREC
 import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
 import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isScoreKeeping, isEndCheck, entryRefusalFor } from "@/lib/domain/round-scoring";
-import { assertOwnMatch, playerRoundRefusal } from "@/lib/services/match-membership";
+import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
 import { keeperGate, playersWhoEntered } from "@/lib/services/group-keeping";
 import { QUICK_ROUND_MAX_PLAYERS } from "@/lib/domain/quick-match";
 import { syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-access";
@@ -390,15 +391,17 @@ async function requireScoreEntry(
   scoped?: ScoreActor,
 ): Promise<{ eventId: string; session: ScoreActor; settings: TournamentSettings }> {
   const session = scoped ?? (await getSession());
-  if (!session) throw new Error("Not authenticated");
+  if (!session) throw new SignedOutOfScoring();
   const event = await prisma.event.findUnique({ where: { id: session.eventId } });
-  if (!event) throw new Error("Event not found");
+  if (!event) throw new ScoreRefused(ROUND_NOT_OPEN_WORDS);
+  // The open event's own reason, unless the screen shows another: then that is the reason (`orOtherEvent`). A card's round names its event.
+  const because = async (refusal: Error) => (scoped ? refusal : orOtherEvent(session.eventId, refusal));
   const settings = settingsOf(event);
   // The one gate (`entryRefusalFor`), asked of the tournament here; a round
   // the organizer keeps from paper cards is refused where the round is known
   // (`assertOwnMatch`, `assertMayKeepCard`).
   const entryRefused = entryRefusalFor(settings, session.role, null);
-  if (entryRefused) throw new Error(entryRefused);
+  if (entryRefused) throw await because(new ScoreRefused(entryRefused));
   /**
    * AND THE TOURNAMENT HAS TO HAVE STARTED.
    *
@@ -417,14 +420,14 @@ async function requireScoreEntry(
    */
   const notStarted = await playRefusedBecause(session.eventId);
   // S2: thrown with a digest that survives a production build, so the scoring screen says why (`scoreRefusalWords`).
-  if (notStarted) throw new ScoreBeforePublish(notStarted);
+  if (notStarted) throw await because(new ScoreBeforePublish(notStarted));
   /**
    * AND NOT IN A LAPSED CLUB'S ARCHIVE: an unfinished tournament there is
    * paused where it stands (2026-10-21). Here, for the same reason as the
    * launch check above — every door into scoring passes through this.
    */
   const archived = await archiveRefusalFor(session.eventId, session.role === "player" ? "player" : "organizer");
-  if (archived) throw new Error(archived);
+  if (archived) throw await because(new ScoreRefused(archived));
   return { eventId: session.eventId, session, settings };
 }
 
@@ -629,7 +632,7 @@ async function assertEventPlayer(eventId: string, playerId: string): Promise<voi
 
 async function assertEventTeam(eventId: string, teamId: string): Promise<void> {
   const team = await prisma.team.findFirst({ where: { id: teamId, eventId }, select: { id: true } });
-  if (!team) throw new Error("That team isn't in this tournament.");
+  if (!team) throw await notInOpenEvent(eventId, "side");
 }
 
 /** Block structural changes once the tournament is live/completed, unless unlocked. */
@@ -3713,13 +3716,13 @@ export async function saveMatchHoles(
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
-  if (!owner) throw new Error("Match not found.");
+  if (!owner) throw await notInOpenEvent(eventId, "match");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
-  if (keptOnCards) throw new Error(keptOnCards);
+  if (keptOnCards) throw new ScoreRefused(keptOnCards);
   const roundHoles = holesPlayed(owner.stage?.holes);
   const clean = cleanHoleResults(holes, roundHoles);
-  if (!clean) throw new Error("Each hole is won by one side or halved. Check the card and save again.");
+  if (!clean) throw new ScoreRefused("Each hole is won by one side or halved. Check the card and save again.");
   const stood = await resultsUnderAwards(eventId, owner.stageId);
   if (read !== undefined) {
     const wrote = await writeTappedHoles({
@@ -3793,7 +3796,7 @@ export async function saveMatchHoles(
      * card's door turns a throw into its refusal in words.
      */
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
-    if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+    if (verdict === "refuse") throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
   }
   const { startHole } = (await matchStartsFor(eventId))(owner, clean);
@@ -3801,7 +3804,7 @@ export async function saveMatchHoles(
   // holes onto the leaderboard as they play. Staff are never restricted this
   // way — they enter scores as groups come in.
   if (!matchIsOver(clean, startHole) && !mayReportPartialCard(settings, session.role)) {
-    throw new Error("Enter the full round, then submit it.");
+    throw new ScoreRefused("Enter the full round, then submit it.");
   }
   // Any score edit resets confirmation to pending — including an organizer's,
   // so a correction always goes back through approval.
@@ -3832,8 +3835,8 @@ export async function saveMatchHoles(
   if (written.count === 0 && startedFrom !== undefined) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
   if (written.count === 0) {
     const now = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { scoreStatus: true } });
-    if (now?.scoreStatus !== "confirmed") throw new Error(MATCH_CHANGED_ELSEWHERE);
-    throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+    if (now?.scoreStatus !== "confirmed") throw new ScoreRefused(MATCH_CHANGED_ELSEWHERE);
+    throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
@@ -3878,19 +3881,19 @@ export async function applyMatchResult(
   const { eventId, session } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
-  if (scoresClosed) throw new Error(scoresClosed);
+  if (scoresClosed) throw new ScoreRefused(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
-  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  if (!match || match.eventId !== eventId) throw await notInOpenEvent(eventId, "match");
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
   if (session.role !== "admin" && session.role !== "assistant") {
     const keptOnCards = await keptByRefusal(match.stageId, "holes");
-    if (keptOnCards) throw new Error(keptOnCards);
+    if (keptOnCards) throw new ScoreRefused(keptOnCards);
   }
   // A "use server" export is called with whatever the caller likes: a winner
   // that is none of the three was read as B.
-  if (winner !== "A" && winner !== "B" && winner !== "H") throw new Error("Pick a winner, or halved.");
+  if (winner !== "A" && winner !== "B" && winner !== "H") throw new ScoreRefused("Pick a winner, or halved.");
   // A winner needs a margin, and one a match can finish on — the one rule every
   // door asks (`marginRefusal`). "2&3" typed as-is reconstructs a card the
   // standings read as still in progress, forever; a blank one was stored as a
@@ -3898,11 +3901,11 @@ export async function applyMatchResult(
   const total = matchHoleCount(match.holes);
   margin = String(margin ?? "");
   const refusal = marginRefusal(winner, margin, total);
-  if (refusal) throw new Error(refusal);
+  if (refusal) throw new ScoreRefused(refusal);
   // The card every margin reader reads, and the mark that it is a result and
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
-  if (!written.ok) throw new Error(written.error);
+  if (!written.ok) throw new ScoreRefused(written.error);
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
@@ -3926,7 +3929,7 @@ export async function applyMatchResult(
   if (savedResult.count === 0) {
     const meanwhile = await landedMeanwhile(matchId, total, written, startedFrom, clears);
     if (meanwhile) return meanwhile;
-    throw new Error(SIGNED_OFF_MATCH_REFUSAL);
+    throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
@@ -4020,7 +4023,7 @@ export async function keepMyMatchCard(
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't save." };
   }
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
-  if (!match) return { ok: false, error: "Match not found." };
+  if (!match) return { ok: false, error: (await notInOpenEvent(eventId, "match")).message };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
     where: { id: match.stageId },
@@ -4210,7 +4213,7 @@ export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, error: scoresClosed };
   const match = await prisma.match.findUnique({ where: { id: matchId } });
-  if (!match || match.eventId !== eventId) return { ok: false, error: "That match isn't in this tournament." };
+  if (!match || match.eventId !== eventId) return { ok: false, error: (await notInOpenEvent(eventId, "match")).message };
 
   const status = effectiveScoreStatus(match, allowsAutoConfirm(settings));
   const signedOff = "That result has been confirmed. An organizer has to reopen it before it can be cleared.";
@@ -4542,18 +4545,18 @@ export async function saveMatchScorecard(
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
-  if (scoresClosed) throw new Error(scoresClosed);
+  if (scoresClosed) throw new ScoreRefused(scoresClosed);
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
-  if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  if (!match || match.eventId !== eventId) throw await notInOpenEvent(eventId, "match");
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
-  if (keptByHoles) throw new Error(keptByHoles);
+  if (keptByHoles) throw new ScoreRefused(keptByHoles);
 
   // `slot` is half the unique key this upserts on, and its "A" | "B" type is
   // erased at runtime — an unrecognised value would not overwrite a card, it
   // would create a third one that nothing reads and nothing cleans up.
-  if (slot !== "A" && slot !== "B") throw new Error("Unknown side.");
+  if (slot !== "A" && slot !== "B") throw new ScoreRefused("Unknown side.");
 
   // The card, checked the same way the stroke path is: these numbers are
   // re-derived into the match result below, so a bad one does not sit in a
@@ -4565,11 +4568,11 @@ export async function saveMatchScorecard(
   const clean = cleanStrokes(strokes, holesPlayed(cardStage?.holes));
   // Names the hole and the number — see `strokeFault`. The old sentence told a
   // scorer to reload, which discards the card they have just typed.
-  if (!clean) throw new Error(strokeFault(strokes, holesPlayed(cardStage?.holes)));
+  if (!clean) throw new ScoreRefused(strokeFault(strokes, holesPlayed(cardStage?.holes)));
 
   if (!mayReportPartialCard(settings, session.role)) {
     const filled = clean.filter((s) => typeof s === "number" && s > 0).length;
-    if (filled < clean.length) throw new Error("Enter the full round, then submit it.");
+    if (filled < clean.length) throw new ScoreRefused("Enter the full round, then submit it.");
   }
 
   const stood = await resultsUnderAwards(eventId, match.stageId);
@@ -4642,13 +4645,13 @@ export async function saveTeamScorecard(
   }
   // A completed tournament takes no side's card either (WA-7); answered, as this action answers.
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
-  if (scoresClosed) return { ok: false, error: scoresClosed };
+  if (scoresClosed) return { ok: false, error: (await orOtherEvent(eventId, new ScoreRefused(scoresClosed))).message };
 
   const team = await prisma.team.findUnique({
     where: { id: teamId },
     include: { members: { select: { playerId: true } }, stage: { select: { id: true, format: true } } },
   });
-  if (!team || team.eventId !== eventId) return { ok: false, error: "Team not found." };
+  if (!team || team.eventId !== eventId) return { ok: false, error: (await notInOpenEvent(eventId, "side")).message };
 
   // A team may be event-wide (stageId null), in which case the round comes
   // from the match being scored.
@@ -4656,7 +4659,7 @@ export async function saveTeamScorecard(
   let match: { id: string; stageId: string; eventId: string; teamAId: string; teamBId: string } | null = null;
   if (matchId) {
     const m = await prisma.match.findUnique({ where: { id: matchId } });
-    if (!m || m.eventId !== eventId) return { ok: false, error: "Match not found." };
+    if (!m || m.eventId !== eventId) return { ok: false, error: (await notInOpenEvent(eventId, "match")).message };
     if (m.teamAId !== teamId && m.teamBId !== teamId) {
       return { ok: false, error: "That team is not in this match." };
     }
@@ -4879,8 +4882,11 @@ export type ConfirmResult =
 
 export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
   const session = await getSession();
-  if (!session) throw new Error("Not authenticated");
+  if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
+  // First: the open event's own reasons, below, are about another event where the match is not in it.
+  const gone = await matchNotHere(eventId, matchId);
+  if (gone) return { ok: false, error: gone.message };
   const archived = await archiveRefusalFor(eventId, session.role === "player" ? "player" : "organizer");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "confirm a result");
@@ -5073,8 +5079,11 @@ export async function confirmMatches(
  */
 export async function disputeMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
   const session = await getSession();
-  if (!session) throw new Error("Not authenticated");
+  if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
+  // First: the open event's own reasons, below, are about another event where the match is not in it.
+  const gone = await matchNotHere(eventId, matchId);
+  if (gone) return { ok: false, error: gone.message };
   const archived = await archiveRefusalFor(eventId, session.role === "player" ? "player" : "organizer");
   if (archived) return { ok: false, error: archived };
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "dispute a result");

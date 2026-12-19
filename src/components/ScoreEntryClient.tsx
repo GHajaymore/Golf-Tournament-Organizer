@@ -22,7 +22,8 @@ import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/dom
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
-import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { refusedOnPurpose } from "@/lib/domain/score-refusal";
 import { takeInStored } from "@/lib/domain/card-write";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
 import { useKeptTyping } from "./useKeptTyping";
@@ -727,9 +728,9 @@ export function ScoreEntryClient({
           setSaveNote("Saved. The result was worked again from the cards.");
         }
         setSaveState("saved");
-      } catch {
+      } catch (err) {
         undo();
-        setSaveState("failed");
+        failedBecause(err);
       }
     });
   };
@@ -747,6 +748,12 @@ export function ScoreEntryClient({
    */
   const outstanding = useRef(0);
   const failedInBatch = useRef(false);
+
+  /** A press whose answer was thrown: the server's reason, no signal, or that nobody can tell which. Never "check your connection" over a refusal. */
+  const failedBecause = (err: unknown) => {
+    setSaveState("failed");
+    setSaveNote(refusedOnPurpose(err) || (noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : ""));
+  };
 
   /**
    * Run a write and report how it went. `onOutcome` hears whether the server
@@ -777,7 +784,10 @@ export function ScoreEntryClient({
         // *not* stored, and clearing that warning on a timer would hide it.
         failedInBatch.current = true;
         if (noSignal(err)) setSaveNote(`That score is ${NO_SIGNAL_WORDS}`);
-        onOutcome?.("unknown");
+        // Refused on purpose, and said so: another event open in this browser, a match that is gone, a sign-off. Not stored, for certain.
+        const refusal = refusedOnPurpose(err);
+        if (refusal) setSaveNote(refusal);
+        onOutcome?.(refusal ? "refused" : "unknown");
       } finally {
         outstanding.current -= 1;
         if (outstanding.current === 0) setSaveState(failedInBatch.current ? "failed" : "saved");
@@ -980,8 +990,8 @@ export function ScoreEntryClient({
             ? ""
             : `Signed. ${res.outstanding} more ${res.outstanding === 1 ? "player" : "players"} to confirm.`,
         );
-      } catch {
-        setSaveState("failed");
+      } catch (err) {
+        failedBecause(err);
       }
     });
   };
@@ -1005,8 +1015,8 @@ export function ScoreEntryClient({
         }
         setStatus(id, "disputed");
         setSaveState("saved");
-      } catch {
-        setSaveState("failed");
+      } catch (err) {
+        failedBecause(err);
       }
     });
   };
@@ -1032,9 +1042,8 @@ export function ScoreEntryClient({
         }
         setStatus(id, "pending");
         setSaveState("saved");
-      } catch {
-        setSaveState("failed");
-        setSaveNote("That result could not be reopened.");
+      } catch (err) {
+        failedBecause(err);
       }
     });
   };
@@ -1070,8 +1079,8 @@ export function ScoreEntryClient({
         // Recording one settles the match; undoing restores whatever the card
         // already said, and a card still being played has nothing signed off.
         if (playerId || !resolution.complete) setStatus(active.id, "pending");
-      } catch {
-        setSaveState("failed");
+      } catch (err) {
+        failedBecause(err);
       }
     });
   };
@@ -1156,10 +1165,10 @@ export function ScoreEntryClient({
         sideRead.current[`${id}:A`] = sideRead.current[`${id}:B`] = noStrokes;
         setStatus(id, "pending");
         setSaveState("saved");
-      } catch {
-        // It may have cleared: the next save names the blank card too.
-        settle(id, seq, empty, "unknown");
-        setSaveState("failed");
+      } catch (err) {
+        // It may have cleared, unless it was refused: the next save names the blank card too.
+        settle(id, seq, empty, refusedOnPurpose(err) ? "refused" : "unknown");
+        failedBecause(err);
       }
     });
   };
@@ -1194,7 +1203,7 @@ export function ScoreEntryClient({
         {saveState === "failed" && (
           <>
             <Icon name="warning-circle" />{" "}
-            {saveNote || "Not saved. Check your connection."}
+            {saveNote || "Not saved, and the app cannot tell why. Press it again."}
           </>
         )}
       </div>
