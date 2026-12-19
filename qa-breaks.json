@@ -1,0 +1,83 @@
+[
+  {
+    "what": "A late save is taken over any settled result again (the guard is never asked)",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  const settled = row ? await settledRefusal(input.eventId, row) : null;",
+    "to": "  const settled = row ? null : await settledRefusal(input.eventId, { scoreStatus: \"\", scoredAt: null, forfeitedBy: \"\" });",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A late save takes a dispute off",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  if (status === \"disputed\") return DISPUTED_MATCH_REFUSAL;",
+    "to": "  if (status === \"disputed\") return DISPUTED_MATCH_REFUSAL && null;",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A late save opens again a result that confirmed itself after a day",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  return status === \"auto-confirmed\" && !row.forfeitedBy ? SIGNED_OFF_MATCH_REFUSAL : null;",
+    "to": "  return status === \"confirmed\" && !row.forfeitedBy ? SIGNED_OFF_MATCH_REFUSAL : null;",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A day locks the result even where the committee approves",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  const status = effectiveScoreStatus(row, allowsAutoConfirm(cleanSettings(event)));",
+    "to": "  const status = effectiveScoreStatus(row, allowsAutoConfirm(cleanSettings(event)) || true);",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Friends on a casual round can no longer correct a score after a day",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  if (!event || !reviewsScores(event.shape)) return null;",
+    "to": "  if (!event || (!reviewsScores(event.shape) && false)) return null;",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The guard stops reading the casual-round rule (read from source)",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  if (!event || !reviewsScores(event.shape)) return null;",
+    "to": "  if (!event || reviewsScores(event.shape) === false && event.shape === \"\") return null;",
+    "unit": [
+      "src/lib/__tests__/every-player-match-write-asks-the-sink.test.ts"
+    ]
+  },
+  {
+    "what": "A day-old concession is closed to a late hole where players approve",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  return status === \"auto-confirmed\" && !row.forfeitedBy ? SIGNED_OFF_MATCH_REFUSAL : null;",
+    "to": "  return status === \"auto-confirmed\" ? SIGNED_OFF_MATCH_REFUSAL : null;",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A late save takes the dispute off a conceded match",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  if (status === \"disputed\") return DISPUTED_MATCH_REFUSAL;",
+    "to": "  if (status === \"disputed\" && !row.forfeitedBy) return DISPUTED_MATCH_REFUSAL;",
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "In a browser: a late tap takes a dispute off",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "  if (status === \"disputed\") return DISPUTED_MATCH_REFUSAL;",
+    "to": "  if (status === \"disputed\") return DISPUTED_MATCH_REFUSAL && null;",
+    "spec": "e2e/closed-round-refuses-a-tap.spec.ts",
+    "project": "desktop",
+    "grep": "a tap on a result in dispute is refused in words and the dispute stands"
+  }
+]
