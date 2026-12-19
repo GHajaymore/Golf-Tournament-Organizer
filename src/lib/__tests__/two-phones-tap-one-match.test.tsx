@@ -375,6 +375,43 @@ describe("a match entered as a final result", () => {
     expect(club.saves, "a card the club had answered was sent again").toBe(0);
   });
 
+  it("a hole tapped over it and taken off while the result is going again, and the club has holes by then: every one of them stands", async () => {
+    club.holes = TWO_AND_ONE;
+    let asked = 0;
+    phone.show(<i />);
+    phone.show(
+      <MatchKeeper
+        match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: NO_NINES }}
+        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+        saveResult={async () => {
+          asked += 1;
+          await new Promise((r) => setTimeout(r, 3_000)); // a slow signal
+          return { ok: false, error: "Changed.", changed: { holes: club.holes, result: false } };
+        }}
+      />,
+    );
+    await wait(10);
+    hole();
+    club.signal = false;
+    await tap(2, "B");
+    await tap(2, "B", 0);
+    // The other phone, over the result: the 3rd halved, which is what the result had there.
+    const theirs = [n, n, "H", n, n, n] as HoleResult[];
+    expect(TWO_AND_ONE[2], "CONTROL: the result is written out with the 3rd halved").toBe("H");
+    club.holes = theirs;
+    club.signal = true;
+    phone.heard("online");
+    await wait(10);
+    expect([asked, shown()], "CONTROL: the result is on its way, and nothing is on the card").toEqual([1, [n, n, n, n, n, n]]);
+    await tap(5, "B", 100);
+    await tap(5, "B", 100);
+    expect([asked, shown()], "CONTROL: tapped, taken off, and the answer is not here yet").toEqual([1, [n, n, n, n, n, n]]);
+    await wait(5_000);
+    expect(shown(), "the other phone's 3rd is on this card").toEqual(theirs);
+    expect(club.holes, "a blank card was sent over the other phone's hole").toEqual(theirs);
+    expect([club.saves, phone.kept.size], "nothing of this phone's is left to send").toEqual([0, 0]);
+  });
+
   it("typed here over holes already tapped, the next tap starts a card of its own", async () => {
     vi.stubGlobal("confirm", () => true);
     try {
