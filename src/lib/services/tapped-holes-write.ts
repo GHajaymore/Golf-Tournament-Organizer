@@ -5,7 +5,7 @@ import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
-import { readResultOnly } from "@/lib/domain/result-only";
+import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
 import { isResultWrittenOut } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
@@ -129,7 +129,7 @@ export async function writeTappedHoles(input: {
  * the hole off: so nothing is written, and it is told to reload.
  */
 export function blanksOverAReplacedResult(row: { holes: string; resultOnly?: string | null }, sent: readonly HoleResult[]): boolean {
-  if (!row.resultOnly || readResultOnly(row)) return false;
+  if (!hasTypedResultMark(row) || readResultOnly(row)) return false;
   return storedHoles(row.holes, sent.length).some((h, n) => h !== null && sent[n] === null);
 }
 

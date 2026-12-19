@@ -441,6 +441,10 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     await put(m.id, "pending", new Date(), WON);
     await marked("");
     expect(await savePlayMatchHoles(m.id, tapped("B")), "CONTROL: no result was ever typed, so the older page is taken as before").toMatchObject({ ok: true });
+
+    await put(m.id, "pending", new Date(), WON);
+    await marked(JSON.stringify({ worked: marginToHoles("B", "3&2", 18) }));
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "a mark of another kind is not a typed result").toMatchObject({ ok: true });
   });
 
   it("a concession is let off: a day later, where players approve, a late hole and a typed result are taken; in dispute it is refused", async () => {

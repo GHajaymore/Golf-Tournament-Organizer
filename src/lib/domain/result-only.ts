@@ -88,6 +88,19 @@ export function readResultOnly(row: { holes: string | readonly HoleResult[]; res
 }
 
 /**
+ * Whether a Final result was ever TYPED on this match, though holes may have replaced it since. Asked by the mark's own
+ * name (`card`), never by the column being filled: a mark of another kind says nothing about a typed result.
+ */
+export function hasTypedResultMark(row: { resultOnly?: string | null }): boolean {
+  try {
+    const mark: unknown = JSON.parse(row.resultOnly || "null");
+    return typeof mark === "object" && mark !== null && Array.isArray((mark as { card?: unknown }).card);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The nines are asked only where they mean something: over eighteen holes (a
  * nine-hole match is one segment, and its result is the whole Nassau), and only
  * for a match a Nassau reads — a Nassau side game on the round, a league or
