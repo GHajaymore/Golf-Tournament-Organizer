@@ -21,7 +21,7 @@ import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
 import { saidAfterPress } from "@/lib/after-the-press";
-import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { formatDayAt } from "@/lib/domain/locale";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
@@ -64,13 +64,15 @@ function marginNotKept(tie: BracketMatch, row: string, margin: string): string {
 }
 
 /**
- * WHY A WINNER PRESSED WAS NOT RECORDED. With no signal nobody knows whether it was, and pressing a recorded winner again takes
- * the result BACK, so the general "press it again" would undo it.
+ * WHY A WINNER PRESSED WAS NOT RECORDED. Where its answer was lost nobody knows whether it was, and pressing a recorded winner again
+ * takes the result BACK, so the general "press it again" would undo it.
  */
-function winnerRefusal(error = "That result could not be recorded."): string {
-  if (error === NO_SIGNAL_PRESS_AGAIN)
-    return "There is no signal, so that result may not have been recorded. Reload the draw before you press the name again: pressing a recorded winner takes the result back.";
-  return /^Locked/.test(error) || error === OTHER_EVENT_WORDS ? error : `${error} Reload the draw and record it again.`;
+function winnerRefusal({ error = "That result could not be recorded.", failed }: { error?: string; failed?: PressFailure }): string {
+  if (failed === "no-signal" || mayHaveGoneThrough(failed)) {
+    const why = failed === "no-signal" ? "There is no signal, so that result may not have been recorded." : "No answer came back that we can read, so that result may or may not have been recorded.";
+    return `${why} Reload the draw before you press the name again: pressing a recorded winner takes the result back.`;
+  }
+  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS ? error : `${error} Reload the draw and record it again.`;
 }
 
 /**
@@ -83,7 +85,7 @@ function winnerRefusal(error = "That result could not be recorded."): string {
 interface Margins {
   box: (m: BracketMatch) => (el: HTMLInputElement | null) => void | (() => void);
   leave: (m: BracketMatch, el: HTMLInputElement) => void;
-  says: (m: BracketMatch) => "saved" | "not saved" | "not kept" | null;
+  says: (m: BracketMatch) => "saved" | "not saved" | "not sure" | "not kept" | null;
   /** Every tie with a margin that is not stored, on whichever draw, with the words that say so. */
   notSaved: { tie: BracketMatch; words: string }[];
   /**
@@ -129,7 +131,7 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
     },
     says: (m) => {
       const row = marginRow(m);
-      if (boxes.notSaved(row)) return "not saved";
+      if (boxes.notSaved(row)) return boxes.maybeSaved(row) ? "not sure" : "not saved";
       if (notKept(m).length > 0) return "not kept";
       return savedRow === row && !queue.saving.has(row) ? "saved" : null;
     },
@@ -445,8 +447,8 @@ export function BracketDrawing({
         onClick={() =>
           clickable &&
           margins?.press(m, async () => {
-            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!));
-            setRefused(result.ok ? "" : winnerRefusal(result.error));
+            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!), { not: "Not recorded", nothingTyped: true });
+            setRefused(result.ok ? "" : winnerRefusal(result));
           })
         }
         style={style}
@@ -657,6 +659,7 @@ export function BracketDrawing({
                     const m = t.match;
                     const onPath = path.has(m.key);
                     const says = margins?.says(m) ?? null;
+                    const unsaved = says === "not saved" || says === "not sure";
                     const recording = margins?.recording === m.key && m.winnerId !== null;
                     return (
                       <div
@@ -700,8 +703,8 @@ export function BracketDrawing({
                               aria-label={`Result of ${m.a?.name ?? "TBD"} v ${m.b?.name ?? "TBD"}, ${col.label}`}
                               onKeyDown={leaveOnEnter}
                               onBlur={(e) => margins.leave(m, e.target)}
-                              aria-invalid={says === "not saved" || undefined}
-                              aria-describedby={recording ? recordingId(m) : says === "not saved" || says === "not kept" ? notSavedId(m) : undefined}
+                              aria-invalid={unsaved || undefined}
+                              aria-describedby={recording ? recordingId(m) : unsaved || says === "not kept" ? notSavedId(m) : undefined}
                               style={{ marginTop: 4, fontSize: 13, minHeight: "var(--tap-min, 30px)", padding: "2px 8px", flex: 1, minWidth: 0 }}
                             />
                           )}
@@ -717,9 +720,9 @@ export function BracketDrawing({
                             </span>
                           )}
                           {/* Why, in full, is above the draw: a tie has one line of room before the next one. */}
-                          {!recording && (says === "not saved" || says === "not kept") && (
+                          {!recording && (unsaved || says === "not kept") && (
                             <span style={{ fontSize: 13, marginTop: 4, display: "flex", alignItems: "center", gap: 4, flex: "none", color: "var(--color-danger)" }}>
-                              <Icon name="warning-circle" /> {says === "not saved" ? "Not saved" : "Not kept"}
+                              <Icon name="warning-circle" /> {says === "not saved" ? "Not saved" : says === "not sure" ? "Not sure" : "Not kept"}
                             </span>
                           )}
                         </div>
