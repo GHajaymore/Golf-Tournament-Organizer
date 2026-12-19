@@ -295,7 +295,7 @@ describe("the setup flow and the launch gate, worked by hand", () => {
       stepsOpen: 1, // PR 9a: the rail's one open step (Flights); the old flow still counted its Rounds step open (J08).
     });
     const warned = (await setupRailFor(ids.league))!.launch.warnings.map((w) => w.says).join(" ");
-    expect(warned).toMatch(/Round 2 and Round 3 have no day or deadline yet\. Only the next week needs one now/);
+    expect(warned).toMatch(/Week 2 and Week 3 have no day or deadline yet\. Only the next week needs one now/);
   });
 
   it("the same rounds without a league's kind are a three-round medal: every round still needs its day (league by kind, PR 3)", async () => {
