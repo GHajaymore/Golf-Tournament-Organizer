@@ -129,9 +129,14 @@ export function standingInWords(
   return matchIsOver(holesIn(row.holes), startHole) ? resultInWords(row.holes, startHole, names) : null;
 }
 
-/** Short sentences: a player reads them on a phone. */
-export const strokesNotSavedWords = (standing: string): string =>
-  `This match already has a result: ${standing}. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears the match first.`;
+/**
+ * Short sentences: a player reads them on a phone. A match between two players has its own Clear; one between sides has none, so
+ * a team round names the button that does it.
+ */
+export const strokesNotSavedWords = (standing: string, between: CardsUnder["between"]): string => {
+  const clears = between === "sides" ? "clears this match's scores first, with Clear scores" : "clears the match first";
+  return `This match already has a result: ${standing}. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer ${clears}.`;
+};
 /** Each press on a result nobody there had seen, and what to do once it is seen. */
 const ONCE_SEEN = { cleared: "clear it if that is right", confirmed: "confirm it if it is right", disputed: "dispute it if it is wrong" } as const;
 const notSeenWords = (standing: string, done: keyof typeof ONCE_SEEN): string =>

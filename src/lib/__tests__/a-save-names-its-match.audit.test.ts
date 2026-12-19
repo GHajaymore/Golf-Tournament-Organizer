@@ -336,6 +336,34 @@ const partnerDoors: PartnerDoor[] = [
 ];
 const fours = (holes: number): Card => first(...new Array<number>(holes).fill(4));
 
+/** A team round has no Clear for one match. The refusal names the button that does it, and after that button the strokes are taken. */
+describe("a team match with a result somebody entered, cleared with Clear scores", () => {
+  beforeAll(() =>
+    prisma.event.update({
+      where: { id: eventId },
+      data: { correctionScope: "rounds", correctionReason: `${TAG} a result typed on the wrong match`, correctionBy: `${TAG} secretary`, correctionUntil: new Date(Date.now() + 60 * 60 * 1000) },
+    }),
+  );
+  afterAll(() => prisma.event.update({ where: { id: eventId }, data: { correctionScope: null, correctionReason: null, correctionBy: null, correctionUntil: null } }));
+
+  it.each(partnerDoors)("a stroke through $name is refused with that button; cleared for one of its players, it is taken", async ({ save }) => {
+    await clubHolds(four.match, FINAL);
+    const refused = await said(() => save(four, fours(1), EMPTY));
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toContain("an organizer clears this match's scores first, with Clear scores.");
+
+    desk();
+    await clubHolds(four.match, { ...FINAL, scoreStatus: "confirmed" });
+    const signedOff = await actions.clearRoundScores(four.stage, [p.eve]);
+    expect(signedOff.ok, "signed off: it is reopened first").toBe(false);
+    expect(signedOff.error).toContain("Reopen it first");
+    expect((await said(() => actions.reopenMatch(four.match))).ok).toBe(true);
+    expect(await actions.clearRoundScores(four.stage, [p.eve])).toMatchObject({ ok: true });
+    expect(await held(four.match)).toMatchObject({ ...tapped(NONE), scoreStatus: "pending" });
+    expect(await said(() => save(four, fours(1), EMPTY))).toEqual({ ok: true, error: "" });
+  });
+});
+
 /**
  * NOBODY TYPED THIS RESULT. Both partners of a side withdraw after five holes, so the side has nobody left to play (Rule 23.4) and
  * every hole still to come is the other side's: the next stroke ends the match, on holes nobody has a score on. Read as a result

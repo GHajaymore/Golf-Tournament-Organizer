@@ -88,7 +88,7 @@ export async function strokesOverTheMatch<C>(input: {
   const standing = halvedByAbsence(match) ? null : await unnamedResult(match, total, startedFrom, prisma);
   if (standing === null) return { may: "write", over: standsKey(match) };
   const already = await held();
-  return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing) };
+  return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing, match.teamAId && match.teamBId ? "sides" : "players") };
 }
 
 /** What stands for this match now, in words, or null where it has no result. */

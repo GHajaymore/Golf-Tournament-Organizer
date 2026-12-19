@@ -108,7 +108,7 @@ vi.mock("@/app/actions/tournament", async () => {
         const m = club.held[id];
         club.named.push(from);
         const standing = unnamed(id, from);
-        if (standing !== null) throw new ScoreRefused(strokesNotSavedWords(standing));
+        if (standing !== null) throw new ScoreRefused(strokesNotSavedWords(standing, "players"));
         const wrote = writeWhatChanged<number | null>({ read, sent, stored: m.sides[slot] });
         if (!wrote.ok) return { ok: false, error: cardConflictWords(wrote.conflicts), theirs: m.sides[slot] };
         m.sides[slot] = wrote.card;

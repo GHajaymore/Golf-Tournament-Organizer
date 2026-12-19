@@ -179,8 +179,11 @@ describe("the result in words", () => {
   });
 
   it("a refusal says the result, that nothing was changed, and what to do", () => {
-    expect(strokesNotSavedWords("Ann Zz won 2&1")).toBe(
+    expect(strokesNotSavedWords("Ann Zz won 2&1", "players")).toBe(
       "This match already has a result: Ann Zz won 2&1. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears the match first.",
+    );
+    expect(strokesNotSavedWords("Zz Blues won 2&1", "sides"), "a team round has no Clear for one match").toBe(
+      "This match already has a result: Zz Blues won 2&1. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears this match's scores first, with Clear scores.",
     );
     expect(notClearedWords("Ann Zz won 2&1")).toBe(
       "This match has a result you have not seen: Ann Zz won 2&1. Nothing was cleared. Reload to see it, then clear it if that is right.",
