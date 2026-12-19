@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { twoAnswers, type CardCell } from "../card-write";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readKeptTyping, typedKey } from "../kept-typing";
+import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
 import { pendingKey } from "../pending-card";
 
 const n = null;
@@ -64,6 +64,18 @@ describe("what is typed and not at the club", () => {
     expect(putBack<CardCell>({ cells: [5, n], read: [n, n] }, [5, 3], 2)).toBeNull();
   });
 
+  it("a hole put back to what the club last said is still waiting where a save with its answer lost carried something else", () => {
+    // The club said blank. A 5 on the 2nd was sent, its answer lost, and taken off again: the club may hold the 5.
+    expect(readInDoubt<CardCell>([4, n, n], [4, n, n], [[4, 5, n]])).toEqual([4, 5, n]);
+    // Two lost, the later one first: 5, then 6. Nothing lost, or lost with this very card in it: the club's own word.
+    expect(readInDoubt<CardCell>([n], [n], [[5], [6]])).toEqual([6]);
+    expect(readInDoubt<CardCell>([n], [n], [[5], [n]])).toEqual([5]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], [[4, 3]])).toEqual([4, 3]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], [])).toEqual([4, 3]);
+    // A hole already different from the club's word is waiting whatever was sent, read as the club said it.
+    expect(readInDoubt<CardCell>([6], [4], [[5]])).toEqual([4]);
+  });
+
   it("lives apart from the copy a phone sends by itself, and a damaged one is nothing kept", () => {
     expect(typedKey("r", "ann")).not.toBe(pendingKey("r", "ann"));
     expect(readKeptTyping(null)).toBeNull();
@@ -75,6 +87,9 @@ describe("what is typed and not at the club", () => {
   it("is said plainly: whose, how many, where, and what to press", () => {
     expect(notSavedWords([{ name: "Ann", holes: 1 }, { name: "Ben", holes: 2 }, { name: "Cy", holes: 0 }], true, "Press Save.")).toBe(
       "Not saved yet: Ann (1 hole), Ben (2 holes). Kept on this device only. Press Save.",
+    );
+    expect(notSavedWords([{ name: "Ann v Ben", holes: 3, what: "the final result" }], true, "Press Save."), "a result is not a number of holes").toBe(
+      "Not saved yet: Ann v Ben (the final result). Kept on this device only. Press Save.",
     );
     expect(notSavedWords([{ name: "Ann", holes: 1 }], false, "")).toMatch(/cannot keep them, so do not close this page first/);
     expect(notSavedWords([{ name: "Ann", holes: 0 }], true, "Press Save.")).toBe("");

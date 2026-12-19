@@ -29,10 +29,12 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(screen.shows === null ? {} : { "x-shown-event": screen.shows }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
   redirect: (to: string) => {
-    throw new Error(`redirect ${to}`);
+    // With Next's own digest, so an action's `unstable_rethrow` (the real one, below) lets it through as it does in the app.
+    throw Object.assign(new Error(`redirect ${to}`), { digest: `NEXT_REDIRECT;replace;${to};307;` });
   },
+  unstable_rethrow: (await original<typeof import("next/navigation")>()).unstable_rethrow,
 }));
 
 import { getSession, sign } from "@/lib/auth";

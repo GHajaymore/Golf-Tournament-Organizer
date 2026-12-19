@@ -2,6 +2,7 @@ import { test, expect, type BrowserContext, type Locator, type Page } from "./co
 import { prisma, makeClub, dropClub, makeEvent, memberSession, signIn, signInWith, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { clubZoneFor } from "./club-zone";
 import { live } from "./live";
+import { pressRadio } from "./press-radio";
 import { watchPageErrors } from "./page-errors";
 import { MATCH_CHANGED_ELSEWHERE } from "../src/lib/domain/pending-card";
 
@@ -18,6 +19,9 @@ import { MATCH_CHANGED_ELSEWHERE } from "../src/lib/domain/pending-card";
  *   the reason              the screen says another tournament is open, which is the only thing the scorer can put right
  *   what it says, DONE      on the desk and on a player's own phone: the event opened again, the button the sentence names pressed, and
  *                           the refused hole is in the club's record. A tapped hole is a switch, and "press it again" took it off
+ *   tapped off again        the refused hole pressed a second time, and one whose answer was lost: the sentence and the button agree, and the
+ *                           club ends with what is on the screen
+ *   a Final result, again   its answer lost, then "Save them now": the club holds a result, not a card of holes nobody played
  *   two staff tabs          the same match open twice: the tab that read the card before the other one saved does not write over it
  *   a player, a medal       the stored cards of BOTH tournaments after each tap: each holds only the strokes its own screen was given,
  *                           also for a hole tapped after tab 1 has caught up with the other tournament
@@ -190,6 +194,102 @@ test("Score entry: doing what the refusal says puts the refused hole in, and it 
     await expect(toAnn(page, 2), "the hole was switched off").toHaveAttribute("aria-pressed", "true");
     expect(await storedHoles(a.matchId), "and it stayed in").toBe("AA");
     expect(await storedHoles(b.matchId), "the other tournament's match was written to").toBe("");
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await dropClub(mark);
+  }
+});
+
+const saveThem = (page: Page) => page.getByRole("button", { name: "Save them now", exact: true });
+
+/** The next saves from Score entry, one by one: "lost" is stored and its answer never arrives; "nosignal" never reaches the club. Then all pass. */
+async function nextSaves(page: Page, ...how: ("lost" | "nosignal")[]) {
+  const done: string[] = [];
+  await page.route(/\/entry(?:\?.*)?$/, async (route) => {
+    const next = how[done.length];
+    if (route.request().method() !== "POST" || !next) return route.fallback();
+    done.push(next);
+    if (next === "lost") await route.fetch();
+    await route.abort("connectionreset");
+  });
+  return done;
+}
+
+test("Score entry: a hole tapped off after its save failed: the words never name a button that has gone, and the club ends with the screen", async ({ page, context, baseURL }, info) => {
+  const mark = markOf(info.project.name, 7);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "tab 1");
+  try {
+    const { a, b, tab } = await firstHoleInThenAnotherOpens(page, context, baseURL!, mark, errors);
+    await toAnn(page, 2).click();
+    await namesTheButton(page, "Save them now");
+
+    // Pressed again it comes off, and that is refused as well: the club never had it, so there is nothing to send and no button.
+    await toAnn(page, 2).click();
+    await expect(toAnn(page, 2)).toHaveAttribute("aria-pressed", "false");
+    await expect(said(page).filter({ hasText: "nothing on it is waiting to be sent" }).first(), "the screen does not say how the card stands").toBeVisible({ timeout: CONTROL_MS });
+    await expect(saveThem(page), "nothing is waiting, and the button is still there").toHaveCount(0);
+    await expect(page.getByText(/press Save them now/i).locator("visible=true"), "the words name a button that is not on the screen").toHaveCount(0);
+    expect(await storedHoles(a.matchId)).toBe("A");
+
+    // Its own tournament open again. Hole 2 reaches the club and the answer is lost; taken off with no signal, the club still has it.
+    await opensInTab(tab, a.name);
+    await page.bringToFront();
+    const failed = await nextSaves(page, "lost", "nosignal");
+    await toAnn(page, 2).click();
+    await expect(saveThem(page), "a hole whose answer was lost is not said to be waiting").toBeVisible({ timeout: CONTROL_MS });
+    expect(await storedHoles(a.matchId), "CONTROL: the hole did not reach the club, so no answer was lost").toBe("AA");
+    await toAnn(page, 2).click();
+    await expect.poll(() => failed, { timeout: CONTROL_MS, message: "CONTROL: the second press was not sent" }).toEqual(["lost", "nosignal"]);
+    await expect(toAnn(page, 2)).toHaveAttribute("aria-pressed", "false");
+    await expect(notKept(page)).toBeVisible({ timeout: CONTROL_MS });
+    expect(await storedHoles(a.matchId), "CONTROL: the club no longer has the hole").toBe("AA");
+    await expect(saveThem(page), "the club may hold a hole this screen does not show, and there is no way to send it").toBeVisible();
+    await saveThem(page).click();
+    await keeps(a.matchId, "A", "the club kept a hole the scorer had taken off");
+    await expect(saveThem(page)).toHaveCount(0, { timeout: CONTROL_MS });
+    expect(await storedHoles(b.matchId), "the other tournament's match was written to").toBe("");
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await dropClub(mark);
+  }
+});
+
+test("Score entry: a Final result whose answer was lost goes again as a result, not as holes nobody played", async ({ page, context, baseURL }, info) => {
+  const mark = markOf(info.project.name, 8);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "tab 1");
+  try {
+    const club = await makeClub(mark);
+    const a = await liveMatch(club, "Autumn Singles");
+    await prisma.stage.updateMany({ where: { eventId: a.id }, data: { scoreInput: "match-result" } });
+    // 3&2 over eighteen, by hand: sixteen played, the last three won. The mark beside it says nobody tapped them.
+    const THREE_AND_TWO = "HHHHHHHHHHHHHAAA";
+    const mark32 = async () => {
+      const m = await prisma.match.findUniqueOrThrow({ where: { id: a.matchId }, select: { holes: true, resultOnly: true } });
+      const card = m.resultOnly ? (JSON.parse(m.resultOnly) as { card: unknown }).card : null;
+      return card !== null && JSON.stringify(card) === JSON.stringify(JSON.parse(m.holes)) ? "a result" : "a card of holes";
+    };
+    await signIn(context, baseURL!, club, a.id);
+    await page.goto("/entry");
+    const apply = page.getByRole("button", { name: /Apply result/ });
+    await expect(apply, "Score entry does not draw the result form").toBeVisible({ timeout: 30_000 });
+    await live(apply, "the result form");
+    await pressRadio(page.getByRole("radio", { name: ANN, exact: true }));
+    await page.getByPlaceholder("3&2").fill("3&2");
+    const failed = await nextSaves(page, "lost");
+    await apply.click();
+    await expect(saveThem(page), "a result whose answer was lost is not said to be waiting").toBeVisible({ timeout: CONTROL_MS });
+    expect(failed, "CONTROL: no answer was lost").toEqual(["lost"]);
+    await expect(page.getByText("(the final result)").locator("visible=true").first(), "what is waiting is not said to be a result").toBeVisible();
+    await keeps(a.matchId, THREE_AND_TWO, "CONTROL: the result did not reach the club, so no answer was lost");
+    expect(await mark32(), "CONTROL: it was not stored as a result the first time").toBe("a result");
+
+    await saveThem(page).click();
+    await expect(savedLine(page).first(), "sent again, it is not said to be saved").toBeVisible({ timeout: CONTROL_MS });
+    await expect(saveThem(page)).toHaveCount(0);
+    expect(await storedHoles(a.matchId)).toBe(THREE_AND_TWO);
+    expect(await mark32(), "sent again, the result became holes nobody played").toBe("a result");
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await dropClub(mark);

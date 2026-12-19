@@ -207,7 +207,7 @@ describe("a match kept on a player's own phone", () => {
   };
   const mine = (
     <MatchKeeper
-      match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Yy", aPlayers: [], bPlayers: [], aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
+      match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Yy", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
       holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveHoles={keep} saveResult={async () => ({ ok: true })}
     />
   );

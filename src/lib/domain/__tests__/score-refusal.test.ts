@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  doing, NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, reasonsNotSaved, refusedOnPurpose, ROUND_NOT_OPEN_WORDS, ScoreRefused, scoreRefusalWords,
+  CANNOT_TELL_WHY, doing, failedSaveWords, NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, reasonsNotSaved, refusedOnPurpose, ROUND_NOT_OPEN_WORDS, ScoreRefused, scoreRefusalWords,
   SIGNED_OUT_DIGEST, SIGNED_OUT_WORDS,
 } from "../score-refusal";
 import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "../shown-event";
@@ -63,6 +63,19 @@ describe("why a score was not taken", () => {
     );
     expect(doing("Not saved. Press it again.", "press Try saving again")).toBe("Not saved. Press Try saving again.");
     for (const none of ["", NOT_PUBLISHED_WORDS, SIGNED_OUT_WORDS]) expect(doing(none, "press Save them now")).toBe(none);
+  });
+
+  it("a failed save on Score entry names a button only while there is one, and then says how the card stands", () => {
+    const settled = "Ann v Ben shows what the club holds.";
+    expect(failedSaveWords(OTHER_EVENT_WORDS, "press Save them now", settled)).toBe(doing(OTHER_EVENT_WORDS, "press Save them now"));
+    const none = failedSaveWords(OTHER_EVENT_WORDS, null, settled);
+    expect(none).toContain("then come back here and go on scoring.");
+    expect(none.endsWith(` ${settled}`)).toBe(true);
+    expect(none).not.toMatch(/press (it again|Save)/i);
+    // A reason that names no press stands as it was given, and a failure nobody can explain still says it is not saved.
+    expect(failedSaveWords(SIGNED_OUT_WORDS, null, settled)).toBe(SIGNED_OUT_WORDS);
+    expect(failedSaveWords("", "press Save them now", settled)).toBe(doing(CANNOT_TELL_WHY, "press Save them now"));
+    expect(failedSaveWords("", null, settled)).toMatch(/^Not saved.*Ann v Ben shows what the club holds\.$/);
   });
 
   it("CONTROL: a fault, a lost answer and a digest that is only a number are never a refusal, whatever they say", () => {

@@ -120,6 +120,26 @@ export const CANNOT_TELL_WHY = "Not saved, and the app cannot tell why. Press it
 export const doing = (words: string, what: string): string =>
   words.replace(/press it again/gi, (said) => (said[0] === "P" ? what[0].toUpperCase() + what.slice(1) : what));
 
+/**
+ * WHAT A FAILED SAVE ON SCORE ENTRY SAYS, IN EVERY STATE OF ITS SCREEN (19 Dec 2026).
+ *
+ * The words are worked out where they are drawn, not when the save failed: the scorer taps on, and a sentence that named
+ * "Save them now" stayed up after the button had gone, because the hole was taken off again or a later tap took the whole card.
+ * So the words and the button ask the same thing.
+ *
+ *   `raw`      what the save was told, with "press it again" where it says so
+ *   `press`    the button on the screen that sends it again, or null where nothing is waiting to be sent
+ *   `settled`  said after it where nothing is: what the card on the screen is, so nobody looks for the button
+ *
+ * A reason that names no press (a match changed elsewhere, a person signed out) stands as it was given.
+ */
+export function failedSaveWords(raw: string, press: string | null, settled: string): string {
+  const said = raw || CANNOT_TELL_WHY;
+  if (press !== null) return doing(said, press);
+  const without = doing(said, "go on scoring");
+  return without === said ? said : `${without} ${settled}`;
+}
+
 /** The cards a save did not take, each reason said ONCE for everybody it holds of ("Ann, Bea: …"), in the order they were met. */
 export function reasonsNotSaved(failed: readonly { who: string; why: string }[]): string[] {
   const whose = new Map<string, string[]>();

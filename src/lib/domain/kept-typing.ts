@@ -25,6 +25,25 @@ export function notAtTheClub<C extends KeptCell>(now: readonly C[], read: readon
   return Array.from({ length: size }, (_, i) => i).filter((i) => !sameHole(now[i], read[i]));
 }
 
+/**
+ * WHAT A CARD ON THE SCREEN IS COMPARED WITH, WHERE THE CLUB MAY HOLD SOMETHING ELSE (19 Dec 2026).
+ *
+ * A save whose answer was lost may have landed. So a hole put back to what the club last SAID it held is not a hole the club
+ * is known to hold: it was scored, the answer was lost, and it was taken off again. Read against the club's last word alone
+ * it looked saved, the button that sends it again went, and the club kept a hole the scorer had removed. Such a hole is read
+ * as the unanswered save left it (the latest one that differs): still waiting, and the next save says what it may be changing.
+ */
+export function readInDoubt<C extends KeptCell>(now: readonly (C | null)[], held: readonly (C | null)[], unanswered: readonly (readonly (C | null)[])[]): (C | null)[] {
+  const size = Math.max(now.length, held.length);
+  return Array.from({ length: size }, (_, i) => {
+    const here = now[i] ?? null;
+    const club = held[i] ?? null;
+    if (!sameHole(here, club)) return club;
+    const maybe = [...unanswered].reverse().find((card) => !sameHole(card[i] ?? null, here));
+    return maybe ? (maybe[i] ?? null) : club;
+  });
+}
+
 /** What the store holds, if it is two cards; anything else is nothing kept. */
 export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null): KeptTyping<C> | null {
   if (!raw) return null;
@@ -59,10 +78,10 @@ export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonl
  * the word "Saved". `kept` false: the device refused to keep it (private browsing, a full store), so closing the page
  * would lose it, and that is said.
  */
-export function notSavedWords(cards: readonly { name: string; holes: number }[], kept: boolean, press: string): string {
+export function notSavedWords(cards: readonly { name: string; holes: number; /** Said instead of how many holes: a final result is none. */ what?: string }[], kept: boolean, press: string): string {
   const waiting = cards.filter((c) => c.holes > 0);
   if (waiting.length === 0) return "";
-  const who = waiting.map((c) => `${c.name} (${c.holes} ${c.holes === 1 ? "hole" : "holes"})`).join(", ");
+  const who = waiting.map((c) => `${c.name} (${c.what ?? `${c.holes} ${c.holes === 1 ? "hole" : "holes"}`})`).join(", ");
   const where = kept
     ? "Kept on this device only."
     : "This browser cannot keep them, so do not close this page first.";

@@ -329,7 +329,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/RoundReadyCard.tsx": 1,
   "src/components/RoundTeamScoring.tsx": 6,
   "src/components/RoundVenue.tsx": 3,
-  "src/components/ScoreEntryClient.tsx": 2,
+  "src/components/ScoreEntryClient.tsx": 1,
   "src/components/ScoreImport.tsx": 2,
   "src/components/ScoringClient.tsx": 2,
   "src/components/SeasonPicker.tsx": 1,
@@ -371,7 +371,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 308;
+const STILL_BARE_IN_ALL = 307;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];
