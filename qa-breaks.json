@@ -1,0 +1,175 @@
+[
+  {
+    "what": "The sender goes back to /me: every alert opens whichever event the phone had open",
+    "file": "src/lib/services/push.ts",
+    "from": "scope.eventId ? openEventPath(scope.eventId) : \"/me\"",
+    "to": "scope.eventId === null ? openEventPath(\"\") : \"/me\"",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-names-its-event.audit.test.ts",
+      "src/lib/__tests__/round-moved-tells-the-field.audit.test.ts",
+      "src/lib/__tests__/publish-to-players.audit.test.ts",
+      "src/lib/__tests__/a-guest-push-dies-with-its-link.audit.test.ts"
+    ],
+    "spec": "e2e/alert-opens-its-event.spec.ts",
+    "project": "phone",
+    "grep": "play is suspended"
+  },
+  {
+    "what": "The access check is out: anybody signed in opens any event",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (account && (await effectiveAccess(account.email, eventId))) {",
+    "to": "if (account && ((await effectiveAccess(account.email, eventId)) || account.email !== \"\")) {",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The event is never made the open one",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "await setActiveEvent(eventId);",
+    "to": "void setActiveEvent;",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The event is made the open one before the check, so a refusal costs them the event they had",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "const [account, guest] = await Promise.all([getSession(), getGuestSession()]);",
+    "to": "const [account, guest] = await Promise.all([getSession(), getGuestSession()]); if (account) await setActiveEvent(eventId);",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The guest's step is out: a guest is refused their own event",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (guest && guest.eventId === eventId) {",
+    "to": "if (guest && guest.eventId === eventId && eventId === \"\") {",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "An account's alert does not choose the account's view, so a link to another event speaks over it",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (guest && guest.eventId !== eventId) await choosePlayerViewCookie(\"account\");",
+    "to": "if (guest && guest.eventId !== eventId && eventId === \"\") await choosePlayerViewCookie(\"account\");",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A guest's alert does not choose the link's view, so the account's event speaks over it",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (account) await choosePlayerViewCookie(\"guest\");",
+    "to": "if (account && eventId === \"\") await choosePlayerViewCookie(\"guest\");",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ],
+    "spec": "e2e/alert-opens-its-event.spec.ts",
+    "project": "phone",
+    "grep": "a guest's alert opens"
+  },
+  {
+    "what": "Something fetching ahead opens the event",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (!isAPageBeingOpened(request.headers)) return",
+    "to": "if (!isAPageBeingOpened(request.headers) && request.method === \"NEVER\") return",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The router's own fetch is taken for a person",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": " || headers.has(\"rsc\")",
+    "to": " || headers.has(\"rsc-never\")",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A fetch that is not a page being opened is taken for a person",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "return dest === null || dest === \"document\";",
+    "to": "return dest === null || dest !== \"\";",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Somebody signed out is sent to the plain front door, and the alert's event is forgotten",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "return to(signInUrlFor(openEventPath(eventId)));",
+    "to": "return to(signInUrlFor(openEventPath(eventId)) && \"/\");",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ],
+    "spec": "e2e/alert-opens-its-event.spec.ts",
+    "project": "phone",
+    "grep": "somebody signed out logs in"
+  },
+  {
+    "what": "A link that has ended is sent to sign in instead of being told so",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (await holdsGuestCookie())",
+    "to": "if ((await holdsGuestCookie()) && eventId === \"\")",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "What is not an event's id is carried on into the sign-in address",
+    "file": "src/app/open/[eventId]/route.ts",
+    "from": "if (!AN_EVENT_ID.test(eventId)) return to(\"/open\");",
+    "to": "if (!AN_EVENT_ID.test(eventId) && eventId === \"\") return to(\"/open\");",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/an-alert-opens-only-your-event.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A link on a screen opens an event by the alert's address",
+    "file": "src/app/open/page.tsx",
+    "from": "href=\"/me\"",
+    "to": "href=\"/open/x\"",
+    "unit": [
+      "src/lib/__tests__/the-event-address-has-one-writer.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "The address takes the id as it comes, so an id can make another path",
+    "file": "src/lib/domain/event-address.ts",
+    "from": "encodeURIComponent(eventId)",
+    "to": "eventId",
+    "unit": [
+      "src/lib/__tests__/the-event-address-has-one-writer.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "The refusal does not say that they are not in the event",
+    "file": "src/app/open/page.tsx",
+    "from": "\"You're not in that event any more. If that's wrong, ask the organizer.\"",
+    "to": "\"Something went wrong. Try again later.\"",
+    "unit": [],
+    "audit": [],
+    "spec": "e2e/alert-opens-its-event.spec.ts",
+    "project": "phone",
+    "grep": "somebody since taken out of the event"
+  }
+]
