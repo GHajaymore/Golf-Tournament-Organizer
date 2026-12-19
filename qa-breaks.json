@@ -1,0 +1,225 @@
+[
+  {
+    "what": "flights made again leave their prize lines behind",
+    "file": "src/lib/services/regroup.ts",
+    "from": "const prizes = await carryPrizeLines(tx, eventId, { staying: staying.map((m) => m.groupId) }, \"make the flights again\");",
+    "to": "const prizes: PrizeLinesMoved | LockRefusal = { lines: [], awarded: [], left: [] };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "a division of the draw undone or made again leaves its prize lines behind",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);",
+    "to": "const prizes: PrizeLinesMoved = { lines: [], awarded: [], left: [] };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "a line somebody has won is counted among the lines reworded",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "(won || to === null ? [] : [{ id, from, to }])",
+    "to": "(to === null ? [] : [{ id, from, to }])",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "the list does not know a line is won, so the sentence and the record say it was reworded; the write still asks, so the line itself is left",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "won: p.winnerId !== null }",
+    "to": "won: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "a flight kept for another round's match loses its prize line",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "(made.staying.includes(g.id) ? before[i] : flightLabel(flightName(i), i))",
+    "to": "flightLabel(flightName(i), i)",
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ]
+  },
+  {
+    "what": "prize lines are reworded on a tournament completed meanwhile",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const completed = await refuseIfCompleted(eventId, \"money\", what, tx);",
+    "to": "const completed = null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "a name two flights share is taken for one flight's",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "!names.some((n, j) => j !== i && same(name)(n)) && !theDraws",
+    "to": "!theDraws",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "a line of the field's takes a name the draw's own flight has",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": " && !theDraws.some(same(name));",
+    "to": ";",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "a draw divided by the tournament's flights goes back to First and Second flight",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "if (now.plan?.criterion !== \"flights\") return",
+    "to": "if (now.plan) return",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "Generate flights does not say what it did to the prizes",
+    "file": "src/components/GroupingControls.tsx",
+    "from": "setSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "to": "setSaid(\"\");",
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "Start again does not say what it did to the prizes",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "setSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "to": "setSaid(\"\");",
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "the record does not say the prize lines were reworded",
+    "file": "src/app/actions/tournament.ts",
+    "from": "await logAudit(eventId, \"regenerate-flights\", how + prizeLinesRecorded(prizes));",
+    "to": "await logAudit(eventId, \"regenerate-flights\", how);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "a line typed with no dash is left behind with nothing said or recorded",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const left = named.filter((l) => !l.won && l.to === null);",
+    "to": "const left = named.filter(() => false);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "a won line that could not be reworded is also said to be left as typed",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const left = named.filter((l) => !l.won && l.to === null);",
+    "to": "const left = named.filter((l) => l.to === null);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "a line left as typed is not on the record",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return moved + won + (left.length === 0 ?",
+    "to": "return moved + won + (left.length >= 0 ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "renaming a flight does not know its prize is already won",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "won: Boolean(p.winnerId) }",
+    "to": "won: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "renaming a flight rewords a prize already won and the action does not say so",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const said = wonPrizesRenamedSaid(lines);",
+    "to": "const said = wonPrizesRenamedSaid([]);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "renameGroup drops the sentence",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return done.said ? { ok: true, said: done.said } : { ok: true };",
+    "to": "\"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "renameFlight drops the sentence",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"knockout.flights\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return done.said ? { ok: true, said: done.said } : { ok: true };",
+    "to": "\"knockout.flights\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "the record does not give the old and new words of a prize already won",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return moved + (won.length === 0 ?",
+    "to": "return moved + (won.length >= 0 ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "the flight board does not show what the rename did to a prize already won",
+    "file": "src/components/FlightBoard.tsx",
+    "from": "else if (res.said) setSaid({ at: g.id, text: res.said });",
+    "to": "else if (res.said) setSaid(null);",
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "flights made again: a prize somebody has won is reworded in the database while the screen and the record say it kept its name",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from, winnerId: null }, data: { category: l.to } });",
+    "to": "for (const l of named) if (l.to !== null) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "renaming a flight takes the winner off a prize already won, while the screen says the winner has not changed",
+    "file": "src/app/actions/tournament.ts",
+    "from": "where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });",
+    "to": "where: { id: l.id, eventId, category: l.from }, data: { category: l.to, winnerId: null } });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "the knockout's own flights: a line left as typed is not said or recorded (the field's still is)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "left: left.map((l) => l.from) };",
+    "to": "left: inTheDraw ? [] : left.map((l) => l.from) };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  }
+]
