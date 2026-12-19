@@ -63,7 +63,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
       lock: "open",
       nextAction: "Publish to players",
       refused: {
-        because: "Round 1 has no day and no deadline, so nobody knows when to play it.",
+        because: "Week 1 has no day and no deadline, so nobody knows when to play it.",
         wayOut: { says: "Open Rounds & formats", href: "/stages" },
       },
       setup: { holds: "Rounds & formats", done: 3, of: 5 },
@@ -103,7 +103,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     await page.getByRole("button", { name: "Publish to players" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("region", { name: "Still open" })).toContainText(
-      "Round 2 and Round 3 have no day or deadline yet. Only the next week needs one now; give the others theirs as the season goes.",
+      "Week 2 and Week 3 have no day or deadline yet. Only the next week needs one now; give the others theirs as the season goes.",
       { timeout: 15_000 },
     );
     await dialog.getByRole("button", { name: "Publish to players" }).click();
@@ -153,7 +153,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     // Week 1 played and closed: the next week has no day, so setting it is the next thing to do.
     await cardsIn(f, f.stageIds[0]);
     await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { closedAt: new Date() } });
-    await expectTournamentSays(page, { chip: "Live", lock: "live", nextAction: "Set Round 2’s day", refused: null, setup: null });
+    await expectTournamentSays(page, { chip: "Live", lock: "live", nextAction: "Set Week 2’s day", refused: null, setup: null });
     // Live by nature: a first card is in and a week is closed, and a late entry is still open.
     await openEntries(page);
     await fillLateEntrant(page, f, "Orla Venn");
@@ -163,7 +163,7 @@ test("a league needs only its next week dated, and a medal of the same rounds is
     // tournament's one job (`tournamentJob`, B03), which opens the round concerned on Rounds & formats.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(
-      page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).getByRole("link", { name: "Set Round 2’s day" }),
+      page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) }).getByRole("link", { name: "Set Week 2’s day" }),
     ).toHaveAttribute("href", `/stages?round=${f.stageIds[1]}`);
 
     // THE REST OF THE SEASON (J13): weeks 2 and 3 given their days, played and closed — every
