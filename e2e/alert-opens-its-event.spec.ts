@@ -109,6 +109,8 @@ async function phoneInTwoEvents(browser: Browser, baseURL: string, testInfo: Tes
 /** The player app says which event every screen of it is showing. */
 const app = (page: Page) => page.locator("#player-theme");
 const shows = (page: Page, e: Ev, why: string) => expect(app(page), why).toHaveAttribute(SHOWN_EVENT_ATTRIBUTE, e.id, { timeout: 30_000 });
+/** Today's own content is drawn: its heading names the round ("Round 1", or "Stroke Play"). The event's id above is on the frame, which can be there first. */
+const todayDrawn = (page: Page) => page.getByRole("heading", { level: 1, name: /Round|Stroke Play/ }).first();
 const stopped = (page: Page) => page.getByRole("alert").filter({ hasText: "Play is suspended" });
 
 /** Tap the notice: what the service worker does with the address it was sent. */
@@ -140,6 +142,7 @@ for (const { kind, says } of ALERTS) {
       const address = await alertAboutA(kind);
       await page.goto("/me");
       await shows(page, b, "CONTROL: the phone should have B open before the alert is tapped");
+      await expect(todayDrawn(page), "CONTROL: B's Today did not draw its round").toBeVisible({ timeout: 30_000 });
       await expect(stopped(page), "CONTROL: play is not suspended in B").toHaveCount(0);
 
       await tap(page, address, baseURL!);
@@ -168,6 +171,7 @@ test("somebody since taken out of the event is told so in words, and keeps the e
 
     await page.goto("/me");
     await shows(page, b, "CONTROL: the phone should have B open before the alert is tapped");
+    await expect(todayDrawn(page), "CONTROL: B's Today did not draw its round").toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(NOT_IN_IT), "CONTROL: these words are on B's own screen, so finding them would prove nothing").toHaveCount(0);
 
     await tap(page, address, baseURL!);
@@ -307,6 +311,7 @@ for (const by of ["switcher", "alert"] as const) {
       await shows(page, b, "CONTROL: the card open should be B's");
       await expect(chip(5)).toHaveAccessibleName(/complete/, { timeout: 30_000 });
       const key = page.getByRole("group", { name: "Score for hole 6", exact: true }).getByRole("button", { name: new RegExp(`^${SIXTH}\\s*\\D`) });
+      await expect(key, "the pad for hole 6 is not drawn").toBeVisible({ timeout: 20_000 });
       await expect(key, "the pad for hole 6 is still holding taps").not.toHaveAttribute("aria-disabled", "true", { timeout: 20_000 });
       await key.click();
       await expect.poll(() => tried, { message: "hole 6 was never sent, so nothing was held back", timeout: 20_000 }).toBeGreaterThan(0);
