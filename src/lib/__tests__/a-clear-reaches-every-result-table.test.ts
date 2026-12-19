@@ -14,7 +14,7 @@ import { readSource } from "./source";
 
 /** Result tables a clear deliberately leaves, each with the fact that makes it so. */
 const KEPT_BY_A_CLEAR: Record<string, string> = {
-  bracketWinner: "a knockout's winner is recorded on the Bracket, and Score entry offers no Clear scores on a bracket round: its results are cleared on the Bracket",
+  bracketWinner: "a knockout's winner is recorded on the Bracket and cleared there: Score entry offers Clear scores on a knockout only in pairs, for the sides' cards",
   bracketReport: "a player's report of a knockout result, cleared with the tie on the Bracket, as its winner is",
 };
 

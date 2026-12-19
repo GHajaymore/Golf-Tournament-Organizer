@@ -13,6 +13,7 @@ import { RoundVenue } from "@/components/RoundVenue";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
 import type { ScoresShown } from "@/lib/domain/clear-scores";
+import { offersClearScores } from "@/lib/domain/clear-scores-offered";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import type { VenueCourse } from "./VenuePrompt";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
@@ -298,6 +299,8 @@ export function EntryModes({
    */
   const bracket = !!round?.bracket;
   const cupRound = !!round?.cup;
+  // The button and the open panel both: left open over a knockout chosen in the list, the panel would take cards this screen does not draw.
+  const clears = offersClearScores({ sides: false, knockout: bracket });
 
   /**
    * A TOURNAMENT WITH NO ROUNDS YET, WHICH IS EVERY TOURNAMENT FOR ITS FIRST
@@ -404,7 +407,7 @@ export function EntryModes({
             {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results.
                 Gated on staff, it was a button an assistant pressed to a
                 refusal. */}
-            {isAdmin && !casual && !clearing && !bracket && !completedBecause && (
+            {isAdmin && !casual && !clearing && clears && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -427,7 +430,7 @@ export function EntryModes({
         </div>
       )}
 
-      {clearing && isAdmin && (
+      {clearing && isAdmin && clears && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ClearScores
             key={round.stageId}

@@ -68,6 +68,7 @@ import { matchCardFor } from "@/lib/services/match-card";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
+import { offersClearScores } from "@/lib/domain/clear-scores-offered";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
@@ -104,11 +105,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A quick round, not a tournament. Read once: three things on this screen
   // turn on it and a second call would be a second answer waiting to differ.
   const casualRound = isMatch(state.event.shape);
-  // What Clear scores may take, for the rounds that offer it: the matches from the rows drawn below (the layout read them first), the
-  // rest before any card below is read, so a card saved between the two is drawn and not marked, and a clear of it is refused.
+  // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask): the matches from the rows drawn
+  // below (the layout read them first), the rest before any card below is read, so a card saved between the two is drawn and not marked,
+  // and a clear of it is refused.
   const scoresShown =
     session.viewRole === "admin" && !casualRound
-      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => !isKnockoutRound(s.type)).map((s) => s.id), matches: state.matches })
+      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), matches: state.matches })
       : {};
   // Which redesigned screens this request shows (`screensShownFor`, the one question): Score entry takes closing and the window.
   const shown = await screensShownFor(session);
@@ -851,7 +853,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         />
     );
     // ORGANIZER ONLY, as `clearRoundScores` is. Not once completed.
-    const clears = session.viewRole === "admin" && !completedWords && teams.length > 0;
+    const clears = offersClearScores({ sides: true, knockout: isKnockoutRound(activeStage.type) }) && session.viewRole === "admin" && !completedWords && teams.length > 0;
     // A casual round is one screen, with the card on it. See `CasualRoundScreen`.
     if (casualRound) {
       return (
