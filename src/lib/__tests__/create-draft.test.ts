@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   TEES_WORDS,
   closingDayFor,
+  closingDayWithFirstDay,
   createAnswersRefusal,
   createCourse,
   createDraft,
@@ -141,6 +142,18 @@ describe("the closing date for entries", () => {
     expect(closingDayFor("2026-12-03", TODAY), "an event tomorrow: entries close today").toBe("2026-12-02");
     expect(closingDayFor("2026-12-02", TODAY), "an event today").toBe("2026-12-02");
     expect(closingDayFor("2027-03-01", TODAY), "over a month end").toBe("2027-02-28");
+  });
+
+  it("is kept by the Save that gives an event its first day, when the create asked none (Q5), and by no other Save", () => {
+    const bare = { startOn: "", regDeadline: "", registrationOpen: false, launched: false };
+    expect(closingDayWithFirstDay(bare, "2026-12-05", TODAY)).toBe("2026-12-04");
+    expect(closingDayWithFirstDay(bare, TODAY, TODAY), "an event today").toBe(TODAY);
+    expect(closingDayWithFirstDay({ ...bare, startOn: "2026-12-12" }, "2026-12-05", TODAY), "a day moved: the closing day is the organizer's").toBe("");
+    expect(closingDayWithFirstDay({ ...bare, regDeadline: "2026-12-03" }, "2026-12-05", TODAY), "one is set already").toBe("");
+    expect(closingDayWithFirstDay({ ...bare, registrationOpen: true }, "2026-12-05", TODAY), "entries were opened by hand").toBe("");
+    expect(closingDayWithFirstDay({ ...bare, launched: true }, "2026-12-05", TODAY), "launched").toBe("");
+    expect(closingDayWithFirstDay(bare, "", TODAY), "no day given").toBe("");
+    expect(closingDayWithFirstDay(bare, "2026-12-01", TODAY), "a day already gone by would close entries at once").toBe("");
   });
 
   it("is counted in the club's day: at one instant, two clubs either side of the server close on different days", () => {

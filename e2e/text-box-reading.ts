@@ -10,6 +10,14 @@
  * readings.
  */
 
+/**
+ * A BOX FOR SOMEBODY'S HANDICAP IS A FIGURE, whatever keyboard it opens. It opens the text one, because
+ * a phone's decimal keypad has no "+" to type "+2.4" with, so its keypad no longer says what it holds:
+ * its words do. Asked, without regard to case, of an `<input>`'s label, name and placeholder. A handicap
+ * ID or number is the digits of a membership, not a figure.
+ */
+export const HANDICAP_BOX = /\b(?:handicap|hcp|index)\b(?! (?:id|number)\b)|^strokes in\b/i;
+
 /** Where something was on the screen, and how far the page had been scrolled when it was measured. */
 export interface Placed {
   top: number;
@@ -62,7 +70,9 @@ export function holdsTheSame(kind: string, now: string, was: string): boolean {
   if (kind !== "figure") return false;
   const read = (s: string) => (s.trim() === "" ? 0 : Number(s.trim().replace(",", ".")));
   const [a, b] = [read(now), read(was)];
-  return Number.isFinite(a) && Number.isFinite(b) && a === b;
+  // "+1.2" is 1.2 BETTER than scratch: a box that lost its plus does not hold what it held.
+  const plus = (s: string) => s.trim().startsWith("+");
+  return Number.isFinite(a) && Number.isFinite(b) && a === b && (a === 0 || plus(now) === plus(was));
 }
 
 /** What a screen shows: its words, and what its boxes hold (a box's value is not in `innerText`). */
