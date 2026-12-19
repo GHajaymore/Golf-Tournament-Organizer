@@ -25,6 +25,14 @@ import Link from "@/components/RoomLink";
 const BLANK = new Array(18).fill("");
 
 /**
+ * A LINE WITH A COURSE'S NAME IN IT WRAPS INSIDE ITS BOX (19 Dec). `.tag` and `.btn` keep their words on one line, and
+ * a long course name then made this page wider than the phone, so it slid sideways under the thumb.
+ */
+const WRAPS = { whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%", textAlign: "left" } as const;
+const NAME_LINE = { ...WRAPS, alignSelf: "flex-start", borderRadius: "var(--radius-md)" } as const;
+const NAME_BUTTON = { ...WRAPS, paddingTop: 6, paddingBottom: 6 } as const;
+
+/**
  * How many of the club's courses to offer before asking somebody to narrow it.
  *
  * Six is about a league's rotation, which is the case this screen exists for.
@@ -362,7 +370,7 @@ export function VenuePrompt({
                 key={c.id}
                 type="button"
                 className="btn btn-secondary touch-target"
-                style={{ fontSize: 13 }}
+                style={{ ...NAME_BUTTON, fontSize: 13 }}
                 // Sets BOTH: `chosen` is what `submit` reads for the id, and
                 // the text field follows so the screen does not go on saying
                 // "start typing" under a course that has been picked.
@@ -371,6 +379,7 @@ export function VenuePrompt({
                   setTyped(c.name);
                 }}
               >
+                <span style={{ minWidth: 0 }}>
                 {c.name}
                 {c.city ? <span className="text-muted"> · {c.city}</span> : null}
                 {/* Said plainly, because "one tap uses its saved card" is not
@@ -378,6 +387,7 @@ export function VenuePrompt({
                 {c.hasCard === false ? (
                   <span className="text-muted"> · needs its card</span>
                 ) : null}
+                </span>
               </button>
             ))}
           </div>
@@ -391,8 +401,9 @@ export function VenuePrompt({
 
       {/* The club already has it: one tap, real card, nothing to type. */}
       {claim === "has-card" && found?.kind === "exact" && (
-        <div className="tag tag-accent-2" style={{ alignSelf: "flex-start" }}>
-          <Icon name="check-circle" /> Using the {org.noun}&rsquo;s saved card for {found.course.name}
+        <div className="tag tag-accent-2" style={NAME_LINE}>
+          <Icon name="check-circle" />
+          <span style={{ minWidth: 0 }}>Using the {org.noun}&rsquo;s saved card for {found.course.name}</span>
         </div>
       )}
 
@@ -400,10 +411,12 @@ export function VenuePrompt({
           one thing this screen must not do — the round would score against no
           pars and no stroke index, and every total would look ordinary. */}
       {claim === "no-card" && found?.kind === "exact" && (
-        <div className="tag tag-neutral" style={{ alignSelf: "flex-start" }}>
-          <Icon name="warning-circle" /> {found.course.name} is in the library with no card yet — add
-          it on the course, under {" "}
-          <Link href="/organization">its settings</Link>, so every later round here has it.
+        <div className="tag tag-neutral" style={NAME_LINE}>
+          <Icon name="warning-circle" />
+          <span style={{ minWidth: 0 }}>
+            {found.course.name} is in the library with no card yet — add it on the course, under{" "}
+            <Link href="/organization">its settings</Link>, so every later round here has it.
+          </span>
         </div>
       )}
 
@@ -418,7 +431,7 @@ export function VenuePrompt({
               key={c.id}
               type="button"
               className={chosen?.id === c.id ? "btn btn-primary" : "btn btn-secondary"}
-              style={{ alignSelf: "flex-start" }}
+              style={{ ...NAME_BUTTON, alignSelf: "flex-start" }}
               onClick={() => setChosen(c)}
             >
               {c.name}{c.city ? ` — ${c.city}` : ""}
@@ -511,10 +524,10 @@ export function VenuePrompt({
               </select>
             </div>
           )}
-          <div
-            hidden={knownTees.length > 0 && teeId !== ""}
-            style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8 }}
-          >
+          {/* Not drawn while a set the club has is chosen. It carried `hidden` and an inline `display: grid`, and the
+              inline style won, so the boxes always showed. What is half typed is kept above, and is there again. */}
+          {!(knownTees.length > 0 && teeId !== "") && (
+          <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 8 }}>
             <div className="field">
               <label htmlFor={`${fid}-tee-name`}>Tees</label>
               <input id={`${fid}-tee-name`} className="input" value={teeName} onChange={(e) => setTeeName(e.target.value)} placeholder="Blue" />
@@ -528,6 +541,7 @@ export function VenuePrompt({
               <input id={`${fid}-tee-slope`} className="input" value={slope} onChange={(e) => setSlope(e.target.value)} placeholder="133" inputMode="numeric" />
             </div>
           </div>
+          )}
         </div>
       )}
 
