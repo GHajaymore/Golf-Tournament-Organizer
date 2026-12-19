@@ -1,0 +1,128 @@
+[
+  {
+    "what": "H10-2: several matches scored for the side in the session, and the first of the lineup is named as the one that clinched it",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "match: gave.length === 1 ? gave[0] : null",
+    "to": "match: gave[0] ?? null",
+    "unit": [
+      "src/lib/__tests__/a-cup-report-names-the-right-player.test.ts"
+    ]
+  },
+  {
+    "what": "H10-8: two players of one name on a team are added up as one",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "return id ? { key: `id:${id}`, id, name } :",
+    "to": "return id ? { key: `name:${side}:${name}`, id, name } :",
+    "unit": [
+      "src/lib/__tests__/a-cup-report-names-the-right-player.test.ts"
+    ]
+  },
+  {
+    "what": "H12-1: after a knockout the winner list opens on the round before it",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "const prizeRank = hasKnockoutStage(board.stages)",
+    "to": "const prizeRank = hasKnockoutStage([])",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: a flight's best gross or best net opens on the best of the whole field",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "  if (!flight) return !ofField",
+    "to": "  if (!flight || onScore) return !ofField",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: a prize spelt 'Best nett' opens on the finishing order",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "/\\bnett?\\b/i.test(category)",
+    "to": "/\\bnet\\b/i.test(category)",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: a round's own prize opens on the whole event",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "orders.rounds?.find((r) => r.label === line.round)",
+    "to": "orders.rounds?.find((r) => r.label === line.round && r.label === \"\")",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: in a knockout played in flights, a flight's Winner line opens on the whole tournament's order",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "const drawn = flightDrawPlaces(state);",
+    "to": "const drawn: ReturnType<typeof flightDrawPlaces> = [];",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: renaming a flight of the field leaves its prize lines behind",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "return to === null ? []",
+    "to": "return to === null || !inTheDraw ? []",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: renaming a flight of the knockout's draw leaves its prize lines behind",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "return to === null ? []",
+    "to": "return to === null || inTheDraw ? []",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "H12-2: renaming the Gold flight rewrites 'Gold medal'",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const at = flightToRenameAt(category, was);",
+    "to": "const at = flightNamedAt(category, was);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "renameGroup: the rename is not on the record",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await logAudit(eventId, \"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);",
+    "to": "  void done.moved;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "rename: money is not asked before the transaction",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const money = await refuseIfLocked(eventId, \"money\", what);",
+    "to": "const money = null;",
+    "unit": [
+      "src/lib/__tests__/every-lock-scope-is-asked.test.ts"
+    ]
+  },
+  {
+    "what": "rename: money is not asked again inside the transaction, so a tournament completed meanwhile has its prizes reworded",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const completed = await refuseIfCompleted(eventId, \"money\", what, tx);",
+    "to": "const completed = null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "rename: the flight's name is kept although its prize lines could not be written (no transaction)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  return prisma.$transaction(async (tx) => {\n    await lockEventForPrizes(tx, eventId);\n    const { was, now, lines }",
+    "to": "  return ((run: (tx: PrizeTx) => Promise<FlightRenamed>) => run(prisma as unknown as PrizeTx))(async (tx) => {\n    await lockEventForPrizes(tx, eventId);\n    const { was, now, lines }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  }
+]
