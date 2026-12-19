@@ -57,26 +57,9 @@ A fixture that signs itself in signs `signedInNow(user.id)` (from `scripts/sessi
 
 ## Sign-ins until launch: production is held
 
-Ajay, 2026-10-17 and 2026-10-21: block sign-up and sign-in until he says launch. `src/lib/sign-in-gate.ts`.
-**Production holds itself:** only the owners on `OWNER_EMAILS` (and anybody on `SIGNIN_ALLOW_EMAILS`) may
-sign in, set or reset a password, sign up, or keep a session; everybody else sees the "opens soon" front
-door (sign-in only, `/play` for a player, every button to `/interest`). Previews, dev, CI and e2e are not
-production and stay open. **To launch:** Go live on the Accounts card of `/owner` (`services/signins-switch.ts`),
-or `SIGNINS=open` in Vercel — ONE press takes every held place live, Hold again holds them all; the places are
-`LAUNCH_SURFACES` in `src/lib/go-live.ts` (= `docs/go-live-switch.md`), each screen takes `LaunchState` as a
-REQUIRED argument, and once live the card sends the early-list codes on the owner's press (`services/early-list.ts`).
-**Every door asks `maySignInNow` / `signInsHeld` / `launchState`** (`createSession`, `getSession`,
-the sign-in actions, the public pages), so a new door must too. The held page's words are
-`HELD_FRONT_DOOR` / `SIGNINS_CLOSED_NOTICE`: sign-ups "paused" (never "under development"), never the word
-"closed" on screen, and the free plan's "Free for fields of up to 10" and "No card" stay down until launch.
-It is held only while `OWNER_EMAILS` names somebody, so it can never lock everyone out.
+Ajay, 2026-10-17 and 2026-10-21: block sign-up and sign-in until he says launch (`src/lib/sign-in-gate.ts`). **Production holds itself:** only the owners on `OWNER_EMAILS` (and anybody on `SIGNIN_ALLOW_EMAILS`) may sign in, set or reset a password, sign up, or keep a session; everybody else sees the "opens soon" front door. **Every door asks `maySignInNow` / `signInsHeld` / `launchState`**, so a new door must too, and each screen takes `LaunchState` as a REQUIRED argument. The held words (`HELD_FRONT_DOOR` / `SIGNINS_CLOSED_NOTICE`): sign-ups "paused" (never "under development"), never the word "closed" on screen, and "Free for fields of up to 10" and "No card" stay down until launch. It is held only while `OWNER_EMAILS` names somebody, so it can never lock everyone out. To launch: Go live on the Accounts card of `/owner`, or `SIGNINS=open` in Vercel.
 
-**Signing in (2026-10-21):** no session for an address nobody has proved (`createSession` refuses a null
-`emailVerifiedAt`; a fixture that signs in through it sets `emailVerifiedAt: new Date()`, a spec that signs
-up or claims through the form calls `verifyByCode(page, email)` from `e2e/verify-by-code.ts`); every new
-password goes through `passwordRefusal` (`services/password-breach.ts`); club staff on a browser not seen
-before are sent a code (`KnownDevice`) — sign a STAFF fixture in with `signedInNow`, not the password form.
-Long form: `docs/claude/sign-ins.md`.
+**Signing in (2026-10-21):** no session for an address nobody has proved (`createSession` refuses a null `emailVerifiedAt`; a fixture sets `emailVerifiedAt: new Date()`, a spec that signs up through the form calls `verifyByCode(page, email)`); every new password goes through `passwordRefusal`; sign a STAFF fixture in with `signedInNow`, not the password form (new browsers are sent a code). The surfaces, the launch press and the rest: `docs/claude/sign-ins.md`.
 
 ## The club's clock: "today" is asked of the club, never of the server
 
@@ -115,13 +98,7 @@ The secretary's home (**What's next**) and **Copy last event** were approved by 
 
 ## End-to-end means across the board
 
-Ajay, 2026-10-10: the e2e "should cover EVERYTHING IN THE APP". **A browser-test result is never reported
-without its reach**: `node scripts/e2e-coverage.mjs` (`--reset` empties the ledger before a run) prints what
-was reached and, by name, what never was; the first measurement was 36 of 263 server actions. "A round" is
-the whole suite and is "clean" only with its reach stated beside it. A screen every walk opens and nobody
-uses is not a tested screen; a refusal is said where the press was; a step that did not run says so. A
-finding from reading code becomes a browser test, not only a fix. **Commit before any mutation check** so
-`git checkout -- <file>` is exactly right. Long form: `docs/claude/e2e-across-the-board.md`.
+Ajay, 2026-10-10: the e2e "should cover EVERYTHING IN THE APP". **A browser-test result is never reported without its reach**: `node scripts/e2e-coverage.mjs` (`--reset` empties the ledger first) prints what was reached and, by name, what never was. "A round" is the whole suite and is "clean" only with its reach stated beside it; a refusal is said where the press was; a finding from reading code becomes a browser test, not only a fix. **Commit before any mutation check.** Long form: `docs/claude/e2e-across-the-board.md`.
 
 ## Verification
 
@@ -143,94 +120,31 @@ npx vitest run --config vitest.audit.config.ts
 Use `NEXT_DIST_DIR=.next-ci` for builds while a dev server is running; sharing `.next` between
 them corrupts it.
 
-`npm run smoke` and `npm run smoke:all` are the CI smoke set; capture counts by grepping `Test Files|Tests `, never `| tail`; Playwright is the sixth part of the gate, and a branch is never called verified having skipped it. A red CI job your change cannot explain is one of five known faults. Detail: `docs/claude/smoke-and-gate-scripts.md`, `docs/claude/playwright-runs.md`, `docs/claude/ci-failure-signatures.md`.
+`npm run smoke` and `npm run smoke:all` are the CI smoke set; capture counts by grepping `Test Files|Tests `, never `| tail`; Playwright is the sixth part of the gate, and a branch is never called verified having skipped it. Detail: `docs/claude/smoke-and-gate-scripts.md`, `docs/claude/playwright-runs.md`, `docs/claude/ci-failure-signatures.md`.
 
-- **A red CI job your change cannot explain** is one of five known faults — Chromium `SEGV_MAPERR` (signal 11,
-  desktop), `Could not find the module … in the React Client Manifest`, `next/font`, the `offline.spec.ts`
-  card-chooser click, or React #418. Open the log, name which, and `gh run rerun <id> --failed`; do NOT add
-  `retries` and do not edit application code on the strength of one. After the hydration backport a
-  `[hydration #418]` line is a REAL mismatch — fix the element it names. See `docs/claude/ci-failure-signatures.md`,
-  `docs/claude/offline-chooser-flake.md`, `docs/claude/hydration-418.md`.
+- **A red CI job your change cannot explain** is one of five known faults (Chromium `SEGV_MAPERR`, `Could not find the module … in the React Client Manifest`, `next/font`, the `offline.spec.ts` card-chooser click, React #418): open the log, name which, and `gh run rerun <id> --failed`; do NOT add `retries` and do not edit application code on the strength of one. After the hydration backport a `[hydration #418]` line is a REAL mismatch — fix the element it names (`docs/claude/offline-chooser-flake.md`, `docs/claude/hydration-418.md`).
 
 ## The testing framework: `docs/testing.md`
 
-Ajay, 2026-10-13: "you should be building these permanent test script which covers all aspects
-of the app and use it whenever we make any change in the app. Keep it updated whenever we add
-any functionality." That is `scripts/qa/` and `docs/testing.md`, and three habits come with it:
+Ajay, 2026-10-13: permanent test scripts that cover the whole app, used on every change and kept updated: `scripts/qa/` and `docs/testing.md`. Since 2026-10-23 the pipeline is the testing panel's (rounds by tier, the nightly and weekly, zero retries, `e2e/quarantine.json`): `docs/claude/testing-pipeline.md`. Three habits come with it:
 
-- **`npm run qa:changed` first, on every finished change.** It reads the files touched and says which tier
-  of testing the change needs (tests, words and the front door need none; function in one area ONE round;
-  core ONE round that visits all six countries and then waits for the nightly; money or handicap arithmetic
-  keeps THREE) and prints the exact branches. Quote it in the pull request.
-- **A change is not done until the tests know about it.** A new action needs a spec that DOES it as the person
-  who would; a new format needs a scenario; a new language needs a line in the date table. `docs/testing.md`
-  has the table of what to add for what, and `qa-framework.test.ts` holds the framework's lists to the files on disk.
-- **"Is everything covered?" is answered with the measured figure** (`node scripts/e2e-coverage.mjs`), never
-  with the size of the suite.
+- **`npm run qa:changed` first, on every finished change.** It says which tier of testing the change needs and prints the exact branches; quote it in the pull request.
+- **A change is not done until the tests know about it.** A new action needs a spec that DOES it as the person who would; a new format needs a scenario; a new language needs a line in the date table (`docs/testing.md` has the table; `qa-framework.test.ts` holds the lists to the files on disk).
+- **"Is everything covered?" is answered with the measured figure** (`node scripts/e2e-coverage.mjs`), never with the size of the suite.
 
-Since 2026-10-23 the pipeline is the testing panel's (`docs/testing-panel-2026-10-23.md`; manual `docs/testing.md`): rounds by tier, the nightly and weekly, zero retries, `e2e/quarantine.json`. **Two sessions on one machine share one e2e fixture and a Playwright run in either wipes the other's:** send "fixture turn: starting" and wait for "go". A round stopped with TaskStop is not stopped; kill what is left. Read `docs/claude/testing-pipeline.md`.
+- **The machine is not the app**: a part the runner, the setup, the build download or the browser install stopped makes the verdict `INCOMPLETE — re-run`, never NOT CLEAN. A crashed browser or a timed-out test is still a finding.
 
-- **The machine is not the app**: a part the runner, the setup, the build download or the browser
-  install stopped makes the verdict `INCOMPLETE — re-run`, never NOT CLEAN, and `round-waiter.yml`
-  re-runs it. A crashed browser or a timed-out test is still a finding.
-
-**TWO SESSIONS ON ONE MACHINE SHARE ONE FIXTURE, AND A PLAYWRIGHT RUN IN EITHER WIPES THE
-OTHER'S.** Every run seeds the e2e fixture at its start and tears it down at its end, under one
-mark, in the one development database — whichever worktree it is started from. On 2026-10-13 a
-second session's runs (nine of them between 01:25 and 02:08) deleted the rows this session's
-specs were reading: two "caught" results in a break-the-app run were the fixture vanishing, not
-the test working, and both read exactly like success. A wiped fixture produces FAILURES, so a
-"caught" or a red result taken while another session was running is the suspect one. The rule
-the two sessions settled, by message: before any Playwright run, one line to the other session
-("fixture turn: starting, ~N min"), wait for "go", and say "done" when the teardown has finished.
-Unit tests, a build into your own dist directory and a server on your own port collide with
-nothing.
+**TWO SESSIONS ON ONE MACHINE SHARE ONE FIXTURE, AND A PLAYWRIGHT RUN IN EITHER WIPES THE OTHER'S.** Before any Playwright run send the other session one line ("fixture turn: starting, ~N min"), wait for "go", and say "done" when the teardown has finished. A "caught" or red result taken while another session was running is the suspect one, and a round stopped with TaskStop is not stopped: kill what is left. Unit tests, a build into your own dist directory and a server on your own port collide with nothing.
 
 ## What gates a merge, and what gates a deploy
 
-The `verify` check (ruleset "main must be green") gates a merge; `deploy.yml` gates a deploy (verify green, nightly cleared, no freeze) and never builds: Vercel does. Read WHICH JOB failed first: `verify` red is your change, `deploy` red on a green `verify` is the token, database or allowance. **A green PR is not a green commit:** tie the verdict to the head SHA (`--match-head-commit`). Only the main session merges. Long form, signatures and commands: `docs/claude/deploy-history.md`.
+The `verify` check (ruleset "main must be green") gates a merge; `deploy.yml` gates a deploy (verify green, every core commit since the last deploy inside a clean nightly round, no freeze) and never builds: Vercel does. Read WHICH JOB failed first: `verify` red is your change, `deploy` red on a green `verify` is the token, database or allowance. **A green PR is not a green commit:** tie the verdict to the head SHA (`--match-head-commit`). Only the main session merges.
 
-Since 2026-10-23 a green deploy job may also be a HOLD (a core change waiting for the nightly, or
-the freeze): its summary starts "Deploy gate: hold" and says why. "Merged" is "live" only when the
-gate said deploy, or when a GitHub deployment to `tourneyhq-production` names that commit or a
-later one.
-
-**SINCE 2026-10-23 THE STEPS ARE IN `deploy.yml`, BEHIND A GATE AND A FREEZE** (the testing
-panel's item C). `ci.yml`'s `deploy` job calls it; so do the nightly round (after a clean
-verdict), an hourly schedule and *Run workflow*. `scripts/qa/deploy-gate.mjs` deploys a commit
-only when `verify` is green on it, every core commit since the last deploy is inside a clean
-nightly round, and no club is in its FREEZE. **Ajay, 2026-11-06:** the freeze is OFF until 20 Nov 2026
-(`FREEZE_RESUMES`, 20 Nov 00:00 in UTC+14); then, while sign-ins are held, only a PILOT club (one
-where somebody on `SIGNIN_ALLOW_EMAILS` is staff) playing today freezes, never a weekend morning;
-once live, a tournament on today at any club in its own time, or a weekend morning 05:00–14:00 in
-any club's zone (`deployWindowFor`; old wording in `docs/claude/retired.md`). The freeze is asked of the APP
-(`/api/deploy-window`, bearer `DEPLOY_WINDOW_TOKEN`, answering only `{frozen, reason}`), because
-this runner must never hold production's database credentials (below); unreachable means not
-frozen, said in the summary. A HOLD IS GREEN — the gate working — and the hourly run ships it
-later. *Override freeze* is for emergencies and overrides only the freeze. What production holds
-is recorded as a GitHub deployment to `tourneyhq-production`. The job's check is now named
-`Deploy to production / Deploy to production`, so read it with `endswith`, as below.
-
-**The deploy job does not build.** It uploads the source and Vercel builds it; `vercel-build` runs
-`prisma migrate deploy` against PRODUCTION, so never build on the runner or ship `--prebuilt` (it would put
-production database credentials on GitHub). **A red `deploy` on a green `verify` is not the code:** the
-`VERCEL_TOKEN` (check `vercel whoami` FIRST), the production database unreachable, the 100-deployments-a-day
-allowance (every push counts, not every merge — batch work into fewer, larger PRs and push each branch once),
-or CANCELLED after a long `Completing…` (the deploy may be Ready — check the Vercel dashboard for that SHA
-before re-running). `android-release.yml` / `ios-testflight.yml` are scaffolding with no secrets. Long
-form and the signatures: `docs/claude/deploy-history.md`.
+A green deploy job may also be a HOLD (summary starts "Deploy gate: hold"): green, the gate working, and the hourly run ships it later. "Merged" is "live" only when the gate said deploy, or a GitHub deployment to `tourneyhq-production` names that commit or a later one. The freeze is asked of the APP (`/api/deploy-window`; unreachable means not frozen), because the runner must never hold production's database credentials; *Override freeze* overrides only the freeze. **The deploy job does not build**: Vercel does, and `vercel-build` runs `prisma migrate deploy` against PRODUCTION, so never build on the runner or ship `--prebuilt` (it would put production database credentials on GitHub). A red `deploy` on a green `verify` is not the code: check `vercel whoami` FIRST, then the production database and the 100-deployments-a-day allowance (every push counts: batch work into fewer, larger PRs and push each branch once). Windows, `FREEZE_RESUMES`, the gate's commands and the signatures: `docs/claude/deploy-history.md`.
 
 ## What the tests enforce
 
-Several test files exist to make a whole class of mistake impossible — extend them rather than working
-around them; the list is in `docs/claude/what-the-tests-enforce.md` (`audit-idor`, `club-actions-check-the-role`,
-`every-action-says-who-may-call-it`, `source-guard`, `round-number-source`, `themes`, `brand-consistency`, …).
-**A test that searches source reads it through `readSource`** (`src/lib/__tests__/source.ts`, which strips
-comments). **When a correct change makes a guard fail, read the guard before updating it** — pin the
-GUARANTEE, not the expression. **Prove a new test can fail:** revert the fix (commit first), watch it go red,
-put it back; when a mutation stays green suspect your theory of the defect before the harness. Enumerate a
-string column's real values (`groupBy`) before narrowing a test on one. `TypeScript types are erased at
-runtime` — a `"use server"` export is a public endpoint; validate payloads at the boundary (`score-payload.ts`).
+Several test files make a whole class of mistake impossible — extend them rather than working around them; the list is in `docs/claude/what-the-tests-enforce.md`. **A test that searches source reads it through `readSource`** (`src/lib/__tests__/source.ts`). **When a correct change makes a guard fail, read the guard before updating it** — pin the GUARANTEE, not the expression. **Prove a new test can fail:** revert the fix (commit first), watch it go red, put it back; enumerate a string column's real values (`groupBy`) before narrowing a test on one. `TypeScript types are erased at runtime` — a `"use server"` export is a public endpoint; validate payloads at the boundary (`score-payload.ts`).
 
 ## Money: what may be reported while a round is live
 
@@ -288,22 +202,9 @@ Windows. Both PowerShell and Git Bash are available and take different syntax �
 (a PowerShell here-string in bash silently becomes part of the string). Node needs
 `PATH="/c/Program Files/nodejs:$PATH"` under Git Bash.
 
-**Never rewrite a source file with PowerShell.** `Set-Content -Encoding utf8` adds a BOM and
-re-encodes every em-dash and curly quote as mojibake. It corrupted `stage-types.ts` once and
-seven page files later the same day, both times invisibly — the code still compiled and the
-tests still passed. Use the Edit tool, however many files it takes. The tell is
-`git diff --stat`: a one-line change showing seventy.
+**Never rewrite a source file with PowerShell.** `Set-Content -Encoding utf8` adds a BOM and re-encodes every em-dash and curly quote as mojibake, invisibly (the code still compiles). Use the Edit tool, however many files it takes. The tell is `git diff --stat`: a one-line change showing seventy.
 
-Also, each learned the hard way (`docs/claude/shell-traps.md`): **the READ corrupts, not the write**
-(`Get-Content -Raw` decodes ANSI) — PowerShell may READ a source file and never write one back; use `git` to
-restore (`git checkout -- <file>`, after committing). **A `node -e` string replace on a CRLF checkout does
-nothing and says so quietly** — print `before !== after` and `grep -c` before and after, or use Edit.
-**Anything containing a backslash goes through the Write or Edit tool**, never a heredoc or `node -e`
-(`\b` becomes a backspace; prefer `indexOf` / `includes` / `split`). A rebase that refuses over a file with no
-diff: `git add --renormalize prisma/migrations/migration_lock.toml` (never `git stash`). A sweep that finds
-nothing needs a CONTROL; a script that fetches an authenticated screen asserts status 200 before reading the
-body (a 307 is a success that looks like the app working); know which session the browser holds before
-believing a screen is wrong about you (`docs/claude/sweeps-and-screen-walks.md`).
+Also (`docs/claude/shell-traps.md`): **the READ corrupts, not the write** — PowerShell may READ a source file and never write one back; use `git` to restore (`git checkout -- <file>`, after committing). **A `node -e` string replace on a CRLF checkout does nothing and says so quietly** — print `before !== after`, or use Edit. **Anything containing a backslash goes through the Write or Edit tool**, never a heredoc or `node -e`. A rebase that refuses over a file with no diff: `git add --renormalize prisma/migrations/migration_lock.toml` (never `git stash`). A sweep that finds nothing needs a CONTROL; a script that fetches an authenticated screen asserts status 200 before reading the body; know which session the browser holds before believing a screen is wrong about you (`docs/claude/sweeps-and-screen-walks.md`).
 
 ## Index: if your task touches X, read this first
 
