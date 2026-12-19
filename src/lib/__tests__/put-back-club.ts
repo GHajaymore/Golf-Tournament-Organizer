@@ -17,7 +17,6 @@ type Actions = typeof import("@/app/actions/tournament");
 type Working = typeof import("@/lib/services/match-from-cards");
 export type History = Parameters<typeof account>[0];
 export type Press = History["presses"][number];
-type Start = History["start"];
 
 const NO_SIGNAL = "Failed to fetch";
 const FIRST = "Zz secretary";
@@ -154,6 +153,17 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
 
   const phone = await pressable(createElement("i"));
   let way: Way = presses.map((p) => (p.by === "mine" ? WAY_IN[p.did] : undefined)).find((w) => w !== undefined) ?? "gross-cards";
+  /** Nothing is on its way and the screen has stopped saying so, three looks running. Or the save has got as far as the gap. */
+  const settles = async (what: string, gap: Gap | null = null) => {
+    let quiet = 0;
+    for (let i = 0; i < 400; i += 1) {
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
+      if (gap?.reached && !gap.stops) return;
+      quiet = wires.out === 0 && !phone.text().includes("Saving…") ? quiet + 1 : 0;
+      if (quiet === 3) return;
+    }
+    throw new Error(`TIMEOUT: ${what} was not answered in 20 s. The screen says: ${phone.text()}`);
+  };
   /** The page loaded, with the match as the club holds it. */
   const opens = async () => {
     const row = await read();
@@ -165,17 +175,6 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
     phone.show(createElement("i"));
     phone.show(createElement(ScoreEntryClient, { pars: PARS, strokeIndex: INDEX, matches: [shown], format: "Match Play", isStaff: true, scoreInput: way }));
     await settles("opening the page");
-  };
-  /** Nothing is on its way and the screen has stopped saying so, three looks running. Or the save has got as far as the gap. */
-  const settles = async (what: string, gap: Gap | null = null) => {
-    let quiet = 0;
-    for (let i = 0; i < 400; i += 1) {
-      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
-      if (gap?.reached && !gap.stops) return;
-      quiet = wires.out === 0 && !phone.text().includes("Saving…") ? quiet + 1 : 0;
-      if (quiet === 3) return;
-    }
-    throw new Error(`TIMEOUT: ${what} was not answered in 20 s. The screen says: ${phone.text()}`);
   };
   const buttonSaying = (words: string) => phone.box.all().find((n) => n.nodeName === "BUTTON" && n.textContent.includes(words));
   const turnTo = (to: Way | undefined) => {

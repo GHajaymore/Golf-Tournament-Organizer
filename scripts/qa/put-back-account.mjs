@@ -209,6 +209,11 @@ export function account({ start, presses }) {
     return { was: again ? "an old score typed again" : "a score over an entry", refused: false };
   };
 
+  /** A Final result under the holes a screen tapped over it, and how it was signed. @type {Map<string, Entry>} */
+  const laid = new Map();
+  /** @type {Map<string, string>} */
+  const laidStatus = new Map();
+
   /** Whether everything on the match is something this phone was shown. */
   const allSeen = (/** @type {ReturnType<typeof standing>} */ is) =>
     is.entry && !is.over ? shown.has(is.entry.id) : CELLS.every((c) => is.now[c] === null || maybe[c].has(is.now[c]));
@@ -256,10 +261,6 @@ export function account({ start, presses }) {
     shown.add(entry.id);
     return { was: standsNow === under && under ? "a hole over an entry" : ends ? "a hole over a match already worked" : "a hole on a match with no entry", refused: false };
   };
-  /** A Final result under the holes a screen tapped over it, and how it was signed. @type {Map<string, Entry>} */
-  const laid = new Map();
-  /** @type {Map<string, string>} */
-  const laidStatus = new Map();
 
   presses.forEach((p, k) => {
     const at = k + 1;
@@ -962,6 +963,16 @@ function note(/** @type {Walked} */ into, /** @type {string} */ wrong, /** @type
   for (const row of rows) add(into.wrongRows, row);
 }
 
+/** Every kind of press the walk has to have met. */
+export const KINDS = [
+  "never arrived", "nothing new", "a score over an entry", "an old score off", "an old score typed again", "the entry came back", "a score on a match already worked",
+  "a score on a match with no entry", "a score over an entry it did not name", "a score over holes it did not name", "a score on a hole changed elsewhere",
+  "scores stored under the match shown", "a score under a concession", "a score entered elsewhere", "a result entered here", "a result entered elsewhere",
+  "a result over a match it had not seen", "a hole over an entry", "the entry came back off the holes", "a hole over a match it had not seen",
+  "a hole over a match already worked", "a hole on a match with no entry", "a hole tapped elsewhere", "a Clear here", "a Clear elsewhere", "a Clear of a match it had not seen",
+  "a Clear of a confirmed result", "the players changed", "a signature on the worked match", "a concession elsewhere", "a reload", "the working-out landed",
+];
+
 /**
  * What was met too seldom for the walk to mean anything, by name.
  * @param {Walked} walked
@@ -979,15 +990,6 @@ export function underTheFloors(walked, floor) {
     ...low("row of the table", walked.rows, ROW_NAMES, 3),
   ];
 }
-/** Every kind of press the walk has to have met. */
-export const KINDS = [
-  "never arrived", "nothing new", "a score over an entry", "an old score off", "an old score typed again", "the entry came back", "a score on a match already worked",
-  "a score on a match with no entry", "a score over an entry it did not name", "a score over holes it did not name", "a score on a hole changed elsewhere",
-  "scores stored under the match shown", "a score under a concession", "a score entered elsewhere", "a result entered here", "a result entered elsewhere",
-  "a result over a match it had not seen", "a hole over an entry", "the entry came back off the holes", "a hole over a match it had not seen",
-  "a hole over a match already worked", "a hole on a match with no entry", "a hole tapped elsewhere", "a Clear here", "a Clear elsewhere", "a Clear of a match it had not seen",
-  "a Clear of a confirmed result", "the players changed", "a signature on the worked match", "a concession elsewhere", "a reload", "the working-out landed",
-];
 
 /**
  * The walks together. `deep`: the script's. Without it, the unit test's, in a few seconds.
