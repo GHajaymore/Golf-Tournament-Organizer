@@ -1,0 +1,248 @@
+[
+  {
+    "what": "players choose and nothing is kept: the medal and the other pair lose their card, 22 becomes 21 (the defect)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "if (courseModeOf(event.courseMode) === \"open\") return;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "players choose and every unnamed round is written, so the pairs still to play are not asked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "void moving;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round of matches is given the course as a medal is",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (ofMatches.includes(round.id) || round.id === moving) continue;",
+    "to": "if (round.id === moving) continue;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a medal nobody has played is given the course",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if ((await enteredCardCount(eventId, round.id, tx)) > 0) await",
+    "to": "if ((await enteredCardCount(eventId, round.id, tx)) >= 0) await",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the medals are kept and the matches are not",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (played.length === 0) return;",
+    "to": "if (played.length < 99) return;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a match nobody has played is given the course with the rest",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const played = await playedOf(tx, matches);",
+    "to": "const played = matches;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a match with a hole decided and no card is not seen as played",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "(m) => hasAResult(m.holes) || m.matchScorecards",
+    "to": "(m) => m.matchScorecards",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a match with one card in and no hole decided is not seen as played",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "|| m.matchScorecards.some((c) => hasAStroke(c.strokes)) ||",
+    "to": "||",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a side's card, filed under its match, is not seen as play",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "|| sideCards.some((c) => c.matchId === m.id && hasAStroke(c.strokes)),",
+    "to": ",",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a tournament with a card of its own loses the tees it was played off where players choose",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (courseModeOf(event.courseMode) !== \"open\" && isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the tournament names its course and its rounds are written on all the same (takes the place of the same fault in qa-breaks-round-two-course.json, whose text has changed)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (!event || event.courseId) return;",
+    "to": "if (!event) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a kept match is worked again off the tees of today: Blue chosen after it was played makes 22 and 10 into 29 and 16",
+    "file": "src/lib/domain/round-handicap.ts",
+    "from": "if (match.courseKept && !match.teeId) return false;",
+    "to": "if (match.courseKept && match.teeId === \"kept\") return false;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "the course is written on the match and not marked as kept",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "data: { courseKept: true } });",
+    "to": "data: { courseKept: false } });",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a match moved to another course goes on reading the round's frozen strokes: 22 where the second course gives 25",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "courseKept: match.courseKept && asked.courseId === match.courseId && asked.teeId === match.teeId }",
+    "to": "courseKept: match.courseKept && asked.teeId === match.teeId }",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "which rounds are matches is asked of the type alone: a round robin of cards loses its course, a Nassau round is given it whole",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "filedOnMatches(r.type, r.format)",
+    "to": "filedOnMatches(r.type, r.type === \"Stroke Play Round\" ? \"Stroke Play\" : \"Match Play\")",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a side's card on a kept match is not counted as play on the course",
+    "file": "src/lib/services/course-played.ts",
+    "from": "for (const m of await playedOf(db, matches)) {",
+    "to": "for (const m of matches.filter((x) => x.holes.includes(\"A\") || x.matchScorecards.length > 0)) {",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "every match played is marked as keeping its strokes, frozen or not: tapped at White, 22 becomes 21 once the round freezes",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const kept = await everyFigureFrozen(tx, eventId, played);",
+    "to": "const kept = played.map((m) => m.id);",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "only a match with a card of its own is marked: one tapped after another pair's card froze the round follows today's tees, 22 and 10 become 29 and 16",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const kept = await everyFigureFrozen(tx, eventId, played);",
+    "to": "const kept = await everyFigureFrozen(tx, eventId, played.filter((m) => m.matchScorecards.length > 0));",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "one frozen player of a side is enough to mark the match, and the late one reads his bare index",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "side.every((id) =>",
+    "to": "side.some((id) =>",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "one frozen side is enough to mark the match, and the other side reads the bare index",
+    "file": "src/lib/services/round-venue.ts",
+    "from": ".every((side) =>",
+    "to": ".some((side) =>",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the round's last card goes out and its figures are released, and the match stays marked as reading them",
+    "file": "src/lib/services/round-handicap.ts",
+    "from": "  await prisma.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });",
+    "to": "  void stageId;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a kept match and one named by hand at the same course are priced together, so one of them reads the other's strokes",
+    "file": "src/lib/services/teams.ts",
+    "from": "|${v.courseKept ? \"kept\" : \"\"}`",
+    "to": "`",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the whole round is cleared and its matches stay marked as keeping strokes that are gone",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          await tx.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });",
+    "to": "          void stageId;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the tap card prices a side without being told its match kept the strokes the round froze",
+    "file": "src/lib/services/match-card.ts",
+    "from": "courseKept: match.courseKept,",
+    "to": "courseKept: false,",
+    "audit": [
+      "src/lib/__tests__/a-match-on-its-own-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a row whose figure was let go counts as frozen: a card taken out, and the tapped match is marked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "stageId: { in: matches.map((m) => m.stageId) }, frozen: { not: null } },",
+    "to": "stageId: { in: matches.map((m) => m.stageId) } },",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "frozen in another round counts for this one: a match tapped in the second round is marked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "frozen.has(`${m.stageId}|${id}`)",
+    "to": "rows.some((r) => r.playerId === id)",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a kept match is given the tees chosen for the tournament when another course's card is corrected, and loses its frozen strokes",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const elsewhere = { courseKept: false, stageId:",
+    "to": "const elsewhere = { stageId:",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  }
+]
