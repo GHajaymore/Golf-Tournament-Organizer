@@ -678,6 +678,21 @@ describe("rounds and formats", () => {
     expect(sentOf("setBracketMode").map(([mode]) => mode)).toEqual(["split", "single"]);
   });
 
+  it("a draw left after a lost answer can be saved again as it was, with nothing chosen first", async () => {
+    await open([round(1), round(2, { type: "Bracket Stage", format: "Match Play" })], { arrangement: { mode: "single", secondLabel: "", canChange: true } });
+    press("Change Draw");
+    pick("split");
+    club.answers.setBracketMode = [lost()];
+    await save("the draw");
+    expect(said(), "a lost answer is said").toContain(LOST);
+    press("Cancel");
+    expect(said()).toContain(LEFT_UNSURE);
+    press("Change Draw");
+    await save("the draw");
+    expect(sentOf("setBracketMode").map(([mode]) => mode)).toEqual(["split", "single"]);
+    expect(said()).not.toContain(LEFT_UNSURE);
+  });
+
   it("the holes of every round put back after a save are sent to each of them", async () => {
     await open([1, 2, 3, 4, 5].map((n) => round(n)));
     press("Change Every round");
