@@ -289,7 +289,7 @@ test("Round 1 is moved to a second course: Round 2 stays at the first, and its p
 
     await test.step("one course: Round 2 gives 22 strokes", async () => {
       const { row } = await strokesInRoundTwo();
-      await expect(row).toContainText(/plays off 22\b/);
+      await expect(row).toContainText(/plays off 22(?!\d)/);
     });
 
     await test.step("on Score entry, Round 1 is played at the second course", async () => {
@@ -315,7 +315,7 @@ test("Round 1 is moved to a second course: Round 2 stays at the first, and its p
     await test.step("Round 2 still says the first course, and still gives 22", async () => {
       const { card, row } = await strokesInRoundTwo();
       await expect(card.locator('input[role="combobox"][aria-label="Course"]'), "Round 2 does not say which course it is on").toHaveAttribute("placeholder", home.name);
-      await expect(row, "Round 2 lost its rated tees when Round 1 moved").toContainText(/plays off 22\b/);
+      await expect(row, "Round 2 lost its rated tees when Round 1 moved").toContainText(/plays off 22(?!\d)/);
     });
   } finally {
     await dropClub(mark);

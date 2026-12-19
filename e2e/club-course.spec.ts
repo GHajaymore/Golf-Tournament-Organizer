@@ -255,7 +255,7 @@ test.describe("the tournament's own course, unticked", () => {
         await expect(line).toContainText(strokes, { timeout: 20_000 });
       };
 
-      await test.step("on its own course the player has 22 strokes", () => playsOff(/plays off 22\b/));
+      await test.step("on its own course the player has 22 strokes", () => playsOff(/plays off 22(?!\d)/));
 
       await test.step("a second course is ticked, and the first unticked: refused in words on the screen, and nothing changes", async () => {
         const courses = await open(page);
@@ -295,7 +295,7 @@ test.describe("the tournament's own course, unticked", () => {
         await expect(refused).toHaveCount(0);
       });
 
-      await test.step("and the player has the second course's 25", () => playsOff(/plays off 25\b/));
+      await test.step("and the player has the second course's 25", () => playsOff(/plays off 25(?!\d)/));
     } finally {
       await dropClub(mark);
     }
