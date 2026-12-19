@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
+import { failureReason } from "@/lib/domain/failure-reason";
 import { advanceDemoReplay, demoMark } from "@/lib/services/demo-club";
 
 /**
@@ -44,7 +45,10 @@ export async function GET(request: Request) {
     // Counts and a day, never a name: this reaches the host's logs.
     const result = await advanceDemoReplay({ mark: demoMark() });
     return NextResponse.json(result, { headers: NO_STORE });
-  } catch {
-    return NextResponse.json({ ok: false }, { status: 503, headers: NO_STORE });
+  } catch (error) {
+    // Why, in a word safe for a public log (`failure-reason.ts`); never the error's own text.
+    const reason = failureReason(error);
+    console.error("[demo-replay] failed:", reason);
+    return NextResponse.json({ ok: false, reason }, { status: 503, headers: NO_STORE });
   }
 }
