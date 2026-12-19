@@ -125,6 +125,12 @@ export interface PlaySaveOptions {
   /** The same for a match kept by tapping who won each hole (`savePlayMatchHoles`), or saved as a result (`savePlayMatchResult`): the holes this phone last heard. */
   readHoles?: Array<"A" | "B" | "H" | null>;
   /**
+   * Every match this phone knows the club may hold, for a Final result (`savePlayMatchResult` only): what it read, and the
+   * holes it sent over that with no answer yet. One card was not enough: a hole tapped over a result and taken off was the
+   * phone's own, and the club asked about it. A page from before 19 Dec 2026 sends `readHoles`. Checked by `resultOver`.
+   */
+  startedFrom?: Array<Array<"A" | "B" | "H" | null>>;
+  /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
    * `writeScorecard`. A phone that sends neither says nothing, and its card is read as it always was.
@@ -529,7 +535,7 @@ export async function savePlayMatchResult(
   if (!written.ok) return { ok: false, error: written.error };
   const holes = written.holes;
   // Over holes (or a result) this phone has not seen, the person is asked first (`resultOver`).
-  const startedFrom = opts?.readHoles === undefined ? undefined : [opts.readHoles];
+  const startedFrom: unknown = opts?.startedFrom !== undefined ? opts.startedFrom : opts?.readHoles === undefined ? undefined : [opts.readHoles];
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });

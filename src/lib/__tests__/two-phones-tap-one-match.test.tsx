@@ -21,7 +21,8 @@ type Drawn = { holes: HoleResult[]; onPick: (hole: number, v: HoleResult) => voi
 vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.now = p), null) }));
 
 const n = null;
-let club: { holes: HoleResult[]; signal: boolean; answers: boolean; saves: number };
+/** `mark`: what the club keeps beside a match entered as a result (`Match.resultOnly`). */
+let club: { holes: HoleResult[]; mark: string; signal: boolean; answers: boolean; saves: number };
 let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const shown = () => (drawn.now as Drawn).holes;
@@ -54,7 +55,7 @@ const open = async () => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  club = { holes: [n, n, n, n, n, n], signal: true, answers: true, saves: 0 };
+  club = { holes: [n, n, n, n, n, n], mark: "", signal: true, answers: true, saves: 0 };
   phone = await pressable(<i />);
   await open();
 });
@@ -289,7 +290,15 @@ describe("a match entered as a final result", () => {
     act(() => (radio.props.onChange as () => void)());
   };
   type SaveResult = Parameters<typeof MatchKeeper>[0]["saveResult"];
-  const typedHere: SaveResult = async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true });
+  /** The club takes a result as every door of the server does: over a match the phone says it knew, and no other (`resultOver`). */
+  const typedHere: SaveResult = async (_id, winner, margin, given, startedFrom) => {
+    const card = marginToHoles(winner, margin, 6);
+    const writing = { holes: card, resultOnly: resultOnlyColumn(card, given ?? NO_NINES) };
+    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: 6, writing, startedFrom });
+    if (over !== "already" && over !== "write") return refusedOver(over);
+    Object.assign(club, { holes: card, mark: writing.resultOnly });
+    return { ok: true };
+  };
   const result = (resultOnly: ResultOnly | null, saveHoles: SaveHoles = save, saveResult = typedHere): ReactElement => (
     <MatchKeeper
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes, resultOnly }}
