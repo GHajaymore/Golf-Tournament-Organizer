@@ -6,7 +6,7 @@ import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { cardOfRow, savesAHole, type Card } from "@/lib/services/side-in-round";
 import { ruleOnTheCard, type MatchThen, type OverAMatch } from "@/lib/services/match-started-from";
-import { whileSidesStand } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, refusedIfBusy, whileSidesStand } from "@/lib/services/round-cards";
 import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
@@ -27,7 +27,7 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 export type SideCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. */
   | { ok: true; stored: (number | null)[]; then: MatchThen; over: string }
-  /** `theirs` where both changed a hole; none where the match is what refused it. */
+  /** `theirs` where both changed a hole; none where the match is what refused it, or the tournament was busy. */
   | { ok: false; theirs?: (number | null)[]; words: string };
 
 export async function writeMatchSideCard(input: {
@@ -51,7 +51,7 @@ export async function writeMatchSideCard(input: {
   const unmarked = !scoreDayMarked(stageId);
   let held: Card | null = null;
   // The card and what becomes of its match are one write: an entry kept, or put back, goes with the card or not at all.
-  const wrote = await whileSidesStand(eventId, async (tx): Promise<SideCardWrite> => {
+  const save = () => whileSidesStand(eventId, async (tx): Promise<SideCardWrite> => {
     const existing = await tx.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
     held = cardOfRow(existing);
     const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
@@ -88,6 +88,9 @@ export async function writeMatchSideCard(input: {
     await ruled.finish();
     return { ok: true, stored: card, then: ruled.then, over: ruled.over };
   });
+  // Somebody is changing the draw or the sides: nothing was stored, and she is told to send it again.
+  const wrote = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
+  if ("error" in wrote) return { ok: false, words: wrote.error };
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
   if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);

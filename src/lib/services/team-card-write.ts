@@ -6,6 +6,7 @@ import { sideCardKey } from "@/lib/domain/entry-under";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
+import { EVENT_BUSY_REFUSAL, refusedIfBusy } from "@/lib/services/round-cards";
 import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 
@@ -99,7 +100,7 @@ export async function writeTeamCard(input: {
     const before = async (db: ScoreDb) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } }));
     // Sent with no pick-ups shown, the stored ones stay as they are (below), so they are no change.
     const whole = (stored: readonly CardCell[]): CardCell[] => sent.map((s, i) => (!pickedUp && stored[i] === "P" ? "P" : s));
-    const now = await scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite }> => {
+    const save = () => scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite }> => {
       const ruled = await rule(db, whole);
       if (ruled.may === "no") return { landed: false, result: { ok: false, words: ruled.words } };
       const stored = await db.teamScorecard.upsert({
@@ -113,6 +114,9 @@ export async function writeTeamCard(input: {
       await ruled.finish();
       return { landed: true, result: { ok: true, stored: cellsOfRow(stored, holes), then: ruled.then, over: ruled.over } };
     });
+    const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
+    // Somebody is changing the draw or the sides: nothing was stored, and he is told to send it again.
+    if ("error" in now) return { ok: false, words: now.error };
     wrote = now;
   } else {
     const read = cleanRead(readCard, holes);
@@ -124,7 +128,7 @@ export async function writeTeamCard(input: {
     const card = strokesOfCells(verdict.card);
     // The strokes compared: the swap lands only while the row still holds them.
     const before = async () => (existing ? cardOfRow(existing) : null);
-    const swapped = await scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite | null }> => {
+    const save = () => scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite | null }> => {
       const ruled = await rule(db, () => verdict.card);
       if (ruled.may === "no") return { landed: false, result: { ok: false, words: ruled.words } };
       const saved: TeamCardWrite = { ok: true, stored: verdict.card, then: ruled.then, over: ruled.over };
@@ -145,6 +149,8 @@ export async function writeTeamCard(input: {
       if (made.count > 0) await ruled.finish();
       return { landed: made.count > 0, result: made.count > 0 ? saved : null };
     });
+    const swapped = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
+    if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error };
     if (swapped === null) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });
       return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes) };
