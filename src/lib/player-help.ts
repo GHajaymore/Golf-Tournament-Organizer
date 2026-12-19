@@ -87,6 +87,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "On an iPhone, alerts need TourneyHQ on your Home Screen.",
       "Tap Share, then Add to Home Screen. Turn alerts on there.",
       "Handing your phone to somebody? Sign out first. Your alerts leave with you.",
+      "Password reset? Alerts stop on every phone. Turn yours on again.",
       "Play resumed? The banner goes. Go back to where you stopped.",
     ],
   },
