@@ -32,7 +32,7 @@ vi.mock("@/lib/services/entitlements", async (orig) => ({ ...(await orig<object>
 const { loadEventState } = await import("@/lib/services/tournament");
 const { prizeFieldFor, prizeAwardWhenNow } = await import("@/lib/services/prize-field");
 const { bracketDraws } = await import("@/lib/domain/my-tie");
-const { prizeLineOf, prizeLineRenamed, prizeOrder } = await import("@/lib/domain/prize-line");
+const { prizeLineOf, prizeLineRenamed, prizeLinesRecorded, prizeLinesSaid, prizeOrder } = await import("@/lib/domain/prize-line");
 const { PrizesClient } = await import("@/components/PrizesClient");
 const T = await import("@/app/actions/tournament");
 
@@ -283,6 +283,158 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     expect(await T.renameFlight(2, "Seniors")).toEqual({ ok: true });
     expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner", "Seniors — Winner"]);
   });
+
+  /**
+   * THE FLIGHTS MADE AGAIN (19 Dec 2026). "Generate flights" gives every flight its plain name back, so a line that had followed a
+   * flight to "Seniors" named nobody. Drawn by handicap division here: the twelve handicaps above, cut in fours, are the same three
+   * flights every time, so c1 is still the one who leads Flight C.
+   */
+  describe("the flights made again take the prize lines with them", () => {
+    const THREE = ["Flight A — Winner", "Flight B — Winner", "Flight C — Winner"];
+    const IS_NOW = "The prize “Seniors — Winner” is now “Flight C — Winner”.";
+    const uncarded = async (called = "Seniors") => {
+      seed(FIELD.map(([id, f, h]): Entry => [id, f, h, 0, 0]), { event: { status: "draft", launchedAt: null }, stage: { closedAt: null } });
+      await T.applyPrizeStructure("flight-winners");
+      if (called) expect(await T.renameGroup("C", called)).toEqual({ ok: true });
+    };
+    const again = (flights: number) => T.regenGroups("divisions", "count", flights);
+    const scoresIn = () => {
+      for (const [id, , , out, back] of FIELD) card(id, "s0", out, back);
+      played();
+    };
+
+    it("Flight C is Flight C again, and its line opens on the player who leads it", async () => {
+      await uncarded();
+      expect(await again(3)).toEqual({ ok: true, said: IS_NOW });
+      expect(flightName("C")).toBe("C");
+      expect(names()).toEqual(THREE);
+      expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded"]);
+      // Pressed again, there is nothing left to say and nothing more on the record.
+      expect(await again(3)).toEqual({ ok: true });
+      expect(audit("regenerate-flights")).toHaveLength(1);
+      scoresIn();
+      expect((await list("Flight C — Winner"))[0]).toBe("1. zz c1 · Flight C");
+    });
+
+    it.each([4, 2])("made as %i flights, the third line goes back to Flight C, and is right when there are three again", async (flights) => {
+      await uncarded();
+      expect(await again(flights)).toEqual({ ok: true, said: IS_NOW });
+      expect(fake.db.Group, "CONTROL: that many flights").toHaveLength(flights);
+      expect(names()).toEqual(THREE);
+      expect(await again(3)).toEqual({ ok: true });
+      scoresIn();
+      expect((await list("Flight C — Winner"))[0]).toBe("1. zz c1 · Flight C");
+    });
+
+    it("two flights that had changed names change back, and neither takes the other's line", async () => {
+      await uncarded("");
+      await T.renameGroup("A", "B");
+      await T.renameGroup("B", "A");
+      // The first line is now the prize of the second flight, whose name it carries, and the second line of the first.
+      expect(await again(3)).toEqual({ ok: true, said: "2 prize lines now carry the new flight names. Check them on Prizes." });
+      expect(names()).toEqual(["Flight B — Winner", "Flight A — Winner", "Flight C — Winner"]);
+    });
+
+    it("a line somebody has won is left exactly as it was, and that is said and recorded", async () => {
+      await uncarded();
+      Object.assign(lines()[2], { winnerId: "c1", amount: 40 });
+      await T.addPrize("Seniors — Best net", 25);
+      expect(await again(3)).toEqual({
+        ok: true,
+        said: "The prize “Seniors — Best net” is now “Flight C — Best net”. The prize “Seniors — Winner” already has a winner, so it keeps its name.",
+      });
+      expect(lines()[2]).toMatchObject({ category: "Seniors — Winner", winnerId: "c1", amount: 40 });
+      expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded, and 1 prize line already won left as typed"]);
+    });
+
+    it("completed while it waited its turn: refused for the prizes, and the flights are as they were", async () => {
+      await uncarded();
+      fake.hooks.onLock = () => void Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-12T19:00:00Z") });
+      expect(await again(3)).toMatchObject({ ok: false, lock: { scope: "money" } });
+      expect(flightName("C")).toBe("Seniors");
+      expect(names()[2]).toBe("Seniors — Winner");
+      expect(audit("regenerate-flights")).toEqual([]);
+    });
+
+    it("a prize line that cannot be written leaves the flights as they were", async () => {
+      await uncarded();
+      fake.hooks.failing = "prize.updateMany";
+      await expect(again(3)).rejects.toThrow("prize.updateMany");
+      expect(flightName("C")).toBe("Seniors");
+    });
+
+    it("a name two flights share is nobody's own, and a line with it is left as typed", async () => {
+      await uncarded("");
+      for (const g of fake.db.Group.filter((r) => r.id !== "A")) g.name = "Gold";
+      await T.addPrize("Gold — Winner", 50);
+      expect(await again(3)).toEqual({ ok: true });
+      expect(names()).toEqual([...THREE, "Gold — Winner"]);
+    });
+
+    it("a name the knockout's own flights use is the draw's, and no line of the field's takes it", async () => {
+      seed(FIELD.map(([id, f, h]): Entry => [id, f, h, 0, 0]), {
+        event: { status: "draft", launchedAt: null, format: "match", bracketMode: "flights" }, stage: { type: "Bracket Stage", format: "Match Play", closedAt: null },
+      });
+      await T.applyPrizeStructure("flight-winners");
+      expect(await T.divideIntoFlights("flights", [])).toEqual({ ok: true });
+      expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true });
+      await T.addPrize("Seniors — Winner", 50);
+      expect(await again(3)).toEqual({ ok: true });
+      expect(names()).toEqual([...THREE, "Seniors — Winner"]);
+    });
+
+    it("a new field limit makes the flights again too, and says the same", async () => {
+      await uncarded();
+      Object.assign(fake.db.Event[0], { formationRule: "divisions", flightMode: "count", flightValue: 3 });
+      expect(await T.applyManualCount(12)).toEqual({ ok: true, said: IS_NOW });
+      expect(names()).toEqual(THREE);
+      expect(audit("resize-field")).toEqual(["Resized field to 12, with 1 prize line reworded"]);
+    });
+
+    /* The knockout's own flights: the division undone, made another way, or given up for one bracket. */
+    const seniorsOfTheDraw = async (at: number) => {
+      await knockout();
+      Object.assign(fake.db.Event[0], { status: "draft", launchedAt: null });
+      expect(await T.renameFlight(at, "Seniors")).toEqual({ ok: true });
+    };
+    const OF_THE_DRAW = ["Championship flight — Winner", "First flight — Winner", "Second flight — Winner"];
+    const recorded = () => [...audit("knockout.flights"), ...audit("knockout.arrangement")].at(-1);
+
+    it.each([
+      ["undone", () => T.clearFlights()],
+      ["drawn at random instead", () => T.divideIntoFlights("random", [4, 4, 4])],
+      ["given up for one bracket", () => T.setBracketMode("single")],
+    ])("a division %s: the line goes back to the First flight, and it is on the record", async (_, press) => {
+      await seniorsOfTheDraw(1);
+      expect(await press()).toEqual({ ok: true, said: "The prize “Seniors — Winner” is now “First flight — Winner”." });
+      expect(names()).toEqual(OF_THE_DRAW);
+      expect(recorded()).toMatch(/, with 1 prize line reworded$/);
+    });
+
+    it("divided again into two, the third flight's line takes its plain name back", async () => {
+      await seniorsOfTheDraw(2);
+      expect(await T.divideIntoFlights("handicap", [6, 6])).toEqual({ ok: true, said: "The prize “Seniors — Winner” is now “Second flight — Winner”." });
+      expect(names()).toEqual(OF_THE_DRAW);
+    });
+
+    it("a prize won in a flight of the draw keeps its name when the draw is divided again", async () => {
+      await seniorsOfTheDraw(1);
+      Object.assign(lines()[1], { winnerId: "b4" });
+      expect(await T.divideIntoFlights("random", [4, 4, 4])).toEqual({ ok: true, said: "The prize “Seniors — Winner” already has a winner, so it keeps its name." });
+      expect(lines()[1]).toMatchObject({ category: "Seniors — Winner", winnerId: "b4" });
+    });
+
+    it("a draw divided by the tournament's own flights goes back to the flight its players are in", async () => {
+      seed(FIELD.map(([id, f, h]): Entry => [id, f, h, 0, 0]), {
+        event: { status: "draft", launchedAt: null, format: "match", bracketMode: "flights" }, stage: { type: "Bracket Stage", format: "Match Play", closedAt: null },
+      });
+      await T.applyPrizeStructure("flight-winners");
+      expect(await T.divideIntoFlights("flights", [])).toEqual({ ok: true });
+      expect(await T.renameFlight(2, "Seniors")).toEqual({ ok: true });
+      expect(await T.clearFlights()).toEqual({ ok: true, said: IS_NOW });
+      expect(names()).toEqual(THREE);
+    });
+  });
 });
 
 describe("H12-2: a round's own prize is offered on that round", () => {
@@ -336,6 +488,16 @@ describe("what a line's name says", () => {
     expect(prizeLineRenamed("Flight C — Winner", ["Flight C"], "Flight C", "Seniors", 80)).toBe("Seniors — Winner");
     expect(prizeLineRenamed("Flight C — Winner", ["Flight C"], "Flight C", "Seniors", 10)).toBeNull();
     expect(prizeLineRenamed("Nearest the pin", ["Flight C"], "Flight C", "Seniors", 80)).toBeNull();
+  });
+
+  it("what happened to the prize lines is said with the number, and nothing is said of nothing", () => {
+    const line = (from: string, to: string) => ({ id: from, from, to });
+    const none = { lines: [], awarded: [] };
+    const both = { lines: [line("X — Winner", "Flight C — Winner"), line("X — Best net", "Flight C — Best net")], awarded: ["Y — Winner", "Y — Best net"] };
+    expect([prizeLinesSaid(none), prizeLinesRecorded(none)]).toEqual(["", ""]);
+    expect(prizeLinesSaid(both)).toBe("2 prize lines now carry the new flight names. Check them on Prizes. 2 prize lines named after a flight already have a winner, so they keep their names.");
+    expect(prizeLinesRecorded(both)).toBe(", with 2 prize lines reworded, and 2 prize lines already won left as typed");
+    expect(prizeLinesRecorded({ lines: [], awarded: ["Y — Winner"] })).toBe(", and 1 prize line already won left as typed");
   });
 
   it.each([

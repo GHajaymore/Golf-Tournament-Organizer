@@ -26,6 +26,9 @@ import { openScreen } from "./console";
  *   Start again → Undo the flights     → the division is gone, stored and on screen:
  *                                        the field is undivided and offered afresh,
  *                                        and nothing is drawn
+ *   the same, after a flight was called
+ *   "Seniors" with a prize of its own  → its prize line is the First flight's again, said on
+ *                                        the screen and stored
  *
  * Its own club, tournament, bracket round and six invented players, deleted
  * afterwards. WHAT IT CANNOT SEE: a field fed by a qualifying round (straight
@@ -115,6 +118,7 @@ const flightCard = (page: Page, name: string) => page.locator("details").filter(
 /** Every test starts from a field nobody has divided, and divides it the way the secretary would. */
 async function divided(page: Page) {
   await prisma.bracketWinner.deleteMany({ where: { eventId: ids.event } });
+  await prisma.prize.deleteMany({ where: { eventId: ids.event } });
   await prisma.event.update({ where: { id: ids.event }, data: { bracketDraw: "" } });
   await open(page);
   await expect(page.getByRole("heading", { name: "Divide the field of 6" })).toBeVisible({ timeout: 30_000 });
@@ -205,6 +209,30 @@ test("Start again undoes the division: the field is undivided, stored and on scr
   await expect(page.getByRole("heading", { name: "Divide the field of 6" }), "after a reload the field is divided again").toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("Nothing is drawn until the field is divided into flights.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Marsh/ }), "a tie is drawn on an undivided field").toHaveCount(0);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("Start again after a flight was renamed gives its prize line the plain name back, said and stored", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  await divided(page);
+  const prize = await prisma.prize.create({ data: { eventId: ids.event, category: "First flight — Winner", amount: 20 } });
+  const category = async () => (await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).category;
+
+  const first = flightCard(page, "First flight");
+  await first.locator("summary").click();
+  await first.getByRole("button", { name: "Rename" }).click();
+  await page.getByLabel("New name for First flight").fill("Seniors");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect.poll(category, { timeout: 20_000, message: "CONTROL: the line did not take the flight's new name" }).toBe("Seniors — Winner");
+  await expect(flightCard(page, "Seniors").locator("summary"), "the screen does not show the new name").toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Start again" }).click();
+  await page.getByRole("button", { name: "Undo the flights" }).click();
+  await expect(page.getByRole("heading", { name: "Divide the field of 6" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[data-prizes-said]"), "the press did not say what it did to the prize").toHaveText("The prize “Seniors — Winner” is now “First flight — Winner”.");
+  expect(await category()).toBe("First flight — Winner");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

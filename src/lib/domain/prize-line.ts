@@ -140,3 +140,30 @@ export function prizeLineRenamed(category: string, flights: readonly string[], w
   const renamed = category.slice(0, at) + now + category.slice(at + was.trim().length);
   return renamed.length > max ? null : renamed;
 }
+
+/** What happened to the prize lines when the flights were made again: the lines reworded, and the ones somebody has already won. */
+export interface PrizeLinesMoved {
+  lines: ReadonlyArray<{ id: string; from: string; to: string }>;
+  awarded: readonly string[];
+}
+
+const PRIZE_LINES = (n: number) => `${n} prize ${n === 1 ? "line" : "lines"}`;
+
+/** Said beside the press that made the flights again, or "" when no prize line was touched or left behind. */
+export function prizeLinesSaid({ lines, awarded }: PrizeLinesMoved): string {
+  const moved =
+    lines.length === 0 ? "" : lines.length === 1 ? `The prize “${lines[0].from}” is now “${lines[0].to}”.` : `${PRIZE_LINES(lines.length)} now carry the new flight names. Check them on Prizes.`;
+  const left =
+    awarded.length === 0
+      ? ""
+      : awarded.length === 1
+        ? `The prize “${awarded[0]}” already has a winner, so it keeps its name.`
+        : `${PRIZE_LINES(awarded.length)} named after a flight already have a winner, so they keep their names.`;
+  return [moved, left].filter(Boolean).join(" ");
+}
+
+/** The same for the tournament's record, to stand after what the press did, or "". */
+export function prizeLinesRecorded({ lines, awarded }: PrizeLinesMoved): string {
+  const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)} reworded`;
+  return moved + (awarded.length === 0 ? "" : `, and ${PRIZE_LINES(awarded.length)} already won left as typed`);
+}
