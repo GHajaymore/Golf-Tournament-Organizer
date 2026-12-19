@@ -16,7 +16,7 @@
  * The real actions are judged by the same `account` in `src/lib/__tests__/an-entry-comes-back.audit.test.ts`.
  *
  *   node scripts/qa/put-back-account.mjs            the whole walk, in under a minute
- *   node scripts/qa/put-back-account.mjs faults     and each planted fault
+ *   node scripts/qa/put-back-account.mjs faults     and each planted fault, in another twenty seconds
  *
  * @typedef {"A1" | "A2" | "B1"} Cell            hole 1 and 2 on side A's card, hole 1 on side B's
  * @typedef {number | "P" | null} Score          strokes, a pick-up, or blank
@@ -77,7 +77,7 @@ export const holesSaid = (/** @type {Record<number, string>} */ holes) =>
 /**
  * What took effect, one after another. `word`: somebody's word on the match, which ends whatever was under it. An entry, or
  * null for "there is none" (a Clear, new players, a signature on what the cards made).
- * @typedef {{ at: number, cards: Cards, word?: Entry | null, status?: string, since?: number, under?: boolean }} Act
+ * @typedef {{ at: number, cards: Cards, word?: Entry | null, status?: string, since?: number, stored?: boolean }} Act
  */
 
 /**
@@ -96,7 +96,7 @@ function standing(acts) {
   let status = acts[w].status ?? "pending";
   let over = false;
   for (const act of acts.slice(w + 1)) {
-    const scoreOver = word.kind !== "concession" && !act.under && CELLS.some((c) => act.cards[c] !== null && act.cards[c] !== asItStood[c]);
+    const scoreOver = word.kind !== "concession" && !act.stored && CELLS.some((c) => act.cards[c] !== null && act.cards[c] !== asItStood[c]);
     if (!scoreOver) {
       if (over) {
         // Back, and waiting for approval from now. A result in dispute is still in dispute.
@@ -128,7 +128,10 @@ function standing(acts) {
  * @property {string | null} kept    the entry that must come back when the scores over it are off
  */
 
-/** @param {History} history @returns {Account} */
+/**
+ * @param {History} history
+ * @returns {Account}
+ */
 export function account({ start, presses }) {
   /** @type {Act[]} */
   const acts = [{ at: 0, cards: { ...blank(), ...start.cards }, word: start.entry, status: start.status }];
@@ -198,7 +201,7 @@ export function account({ start, presses }) {
     }
     // Typed first, and the match shown since: the match shown stands over them.
     if (p.by === "mine" && start.page === "now" && on.every(([, s]) => s.at <= entryShownAt)) {
-      acts.push({ at, cards, under: true });
+      acts.push({ at, cards, stored: true });
       return { was: "scores stored under the match shown", refused: false };
     }
     acts.push({ at, cards });
@@ -333,7 +336,8 @@ export function account({ start, presses }) {
         heard(at);
         entryShownAt = Math.max(was, entryShownAt);
       } else {
-        heard(at, saved && p.did !== "reload" && p.did !== "lands");
+        // Only a card, or a Clear, says what became of the scores typed here. Under a result or a hole they still wait.
+        heard(at, saved && (isCard || p.did === "clear"));
         if (saved && (p.did === "result" || p.did === "clear" || p.did === "save now")) resultWaiting = null;
       }
     }
@@ -665,7 +669,7 @@ function step({ club, phone, at, fault }, p) {
   }
   const heard = hear || p.did === "reload" || p.did === "lands";
   if (heard && fault !== "quiet-answer") {
-    const keepsTyped = refused || p.did === "reload" || p.did === "lands";
+    const keepsTyped = refused || !["score", "save now", "clear"].includes(p.did);
     const { waits } = phone;
     phone.hears(club, keepsTyped);
     if (!refused && (p.did === "result" || p.did === "clear" || (p.did === "save now" && waits === null))) phone.waits = null;
@@ -704,7 +708,9 @@ export const STARTS = [
   start("a page from before, over two holes", { page: "old", entry: TWO_HOLES }),
   start("a player's own card", { page: "own card" }),
 ];
-/** @param {string} name */
+/**
+ * @param {string} name
+ */
 export const startCalled = (name) => {
   const found = STARTS.find((s) => s.name === name);
   if (!found) throw new Error(`no start called "${name}"`);
@@ -802,10 +808,8 @@ export function nextPresses(history, what, is = account(history)) {
 /** The rows of the design's table, by name, and the history each is. Read back from the last press. */
 const isOn = (/** @type {Press} */ p) => p.by === "mine" && p.did === "score" && p.value !== null && p.value !== undefined;
 const isOff = (/** @type {Press} */ p) => p.by === "mine" && p.did === "score" && p.value === null;
-/**
- * @typedef {{ start: Start, presses: Press[], v: Verdict[], last: Press, was: string, i: number, is: Account }} Seen
- * @type {[string, (s: Seen) => boolean][]}
- */
+/** @typedef {{ start: Start, presses: Press[], v: Verdict[], last: Press, was: string, i: number, is: Account }} Seen */
+/** @type {[string, (s: Seen) => boolean][]} */
 const ROWS = [
   ["1 a score on mine", ({ last, was }) => isOn(last) && last.way === "answered" && was === "a score over an entry"],
   ["2 on then off, both answered", ({ presses, last, was, i }) => i > 0 && isOff(last) && last.way === "answered" && was === "the entry came back" && isOn(presses[i - 1]) && presses[i - 1].way === "answered"],
@@ -838,7 +842,10 @@ const ROWS = [
   ["29 a player's own card on a finished entry", ({ last, v, i, start: s }) => isOn(last) && s.page === "own card" && v[i].refused],
 ];
 export const ROW_NAMES = ROWS.map(([name]) => name);
-/** Which rows of the table this history ends on. @param {History} history */
+/**
+ * Which rows of the table this history ends on.
+ * @param {History} history
+ */
 export function rowsOf(history, is = account(history)) {
   const i = history.presses.length - 1;
   if (i < 0) return [];
@@ -886,7 +893,10 @@ const nothingWalked = () => ({
 });
 const add = (/** @type {Record<string, number>} */ to, /** @type {string} */ key, n = 1) => void (to[key] = (to[key] ?? 0) + n);
 
-/** A history in words. @param {History} history */
+/**
+ * A history in words.
+ * @param {History} history
+ */
 export const inWords = ({ start: s, presses }) =>
   [`start: ${s.name}`, ...presses.map((p) => `${p.by === "mine" ? "this phone" : p.by === "other" ? "another phone" : "the desk"}: ${p.did}${p.cell ? ` ${p.cell}=${p.value ?? "off"}` : ""}${p.hole ? ` hole ${p.hole} ${p.won ?? "off"}` : ""}${p.entry ? ` ${p.entry.id}` : ""}${p.by === "mine" ? ` (${p.way})` : ""}`)].join("; ");
 
@@ -952,7 +962,11 @@ function note(/** @type {Walked} */ into, /** @type {string} */ wrong, /** @type
   for (const row of rows) add(into.wrongRows, row);
 }
 
-/** What was met too seldom for the walk to mean anything, by name. @param {Walked} walked @param {number} floor */
+/**
+ * What was met too seldom for the walk to mean anything, by name.
+ * @param {Walked} walked
+ * @param {number} floor
+ */
 export function underTheFloors(walked, floor) {
   const low = (/** @type {string} */ of, /** @type {Record<string, number>} */ counts, /** @type {readonly string[]} */ wanted, at = floor) =>
     wanted.filter((name) => (counts[name] ?? 0) < at).map((name) => `${of}: ${name} (${counts[name] ?? 0}, at least ${at})`);
@@ -975,16 +989,122 @@ export const KINDS = [
   "a Clear of a confirmed result", "the players changed", "a signature on the worked match", "a concession elsewhere", "a reload", "the working-out landed",
 ];
 
-/** The three walks together. `deep`: the script's. Without it, the unit test's, in a few seconds. @param {{ deep: boolean, fault?: string | null }} input */
-export function walkAll({ deep, fault = null }) {
-  const into = walk({ what: "strokes", depth: 3, fault });
-  walk({ what: "holes", depth: deep ? 4 : 3, starts: STARTS.filter((s) => s.page === "now" && s.entry?.kind !== "absence" && s.entry?.kind !== "concession"), fault, into });
-  walk({ what: "both", depth: 3, starts: STARTS.filter((s) => s.page === "now" && s.entry?.kind === "result"), fault, into });
+/**
+ * The walks together. `deep`: the script's. Without it, the unit test's, in a few seconds.
+ * @param {{ deep: boolean }} input
+ */
+export function walkAll({ deep }) {
+  const into = walk({ what: "strokes", depth: 3 });
+  walk({ what: "holes", depth: deep ? 4 : 3, starts: STARTS.filter((s) => s.page === "now" && s.entry?.kind !== "absence" && s.entry?.kind !== "concession"), into });
+  walk({ what: "both", depth: 3, starts: STARTS.filter((s) => s.page === "now" && s.entry?.kind === "result"), into });
   // One score on and off, and nothing but the presses that could cross it, as far as a third save.
-  walk({ what: "few", depth: deep ? 5 : 4, starts: STARTS.filter((s) => s.entry !== null), fault, into });
+  walk({ what: "few", depth: deep ? 5 : 4, starts: STARTS.filter((s) => s.entry !== null), into });
   // Two scores on and off with another phone over every save: the longest that matters, from the plainest start.
-  if (deep) walk({ what: "few", depth: 6, starts: [startCalled("a Final result")], fault, into });
+  if (deep) walk({ what: "few", depth: 6, starts: [startCalled("a Final result")], into });
   return into;
+}
+
+/**
+ * A short walk that meets every planted fault, in about a second.
+ * @param {string | null} fault   null: none, for a short walk of the true rule
+ */
+export function walkFor(fault) {
+  const starts = ["a Final result", "a Final result over an old score", "a disputed result", "two holes tapped", "a Final result, and a pick-up over it"].map(startCalled);
+  const into = walk({ what: "holes", depth: 3, starts: starts.slice(0, 1), fault });
+  walk({ what: "strokes", depth: 3, starts: starts.slice(0, 1), fault, into });
+  walk({ what: "strokes", depth: 2, starts: starts.slice(1), fault, into });
+  return walk({ what: "few", depth: 4, starts, fault, into });
+}
+
+/* ── 4. The sample played on real rows ─────────────────────────────────── */
+
+/** @type {(way?: Way, cell?: Cell, value?: Score) => Press} */
+const on = (way = "answered", cell = "A1", value = 5) => ({ by: "mine", did: "score", way, cell, value });
+/** @type {(way?: Way, cell?: Cell) => Press} */
+const off = (way = "answered", cell = "A1") => on(way, cell, null);
+/** @type {(hole: number, won: string | null, way?: Way) => Press} */
+const tap = (hole, won, way = "answered") => ({ by: "mine", did: "tap", way, hole, won });
+/** @type {(id: string, way?: Way) => Press} */
+const result = (id, way = "answered") => ({ by: "mine", did: "result", way, entry: resultCalled(id) });
+/** @type {(did: "save now" | "reload" | "lands" | "clear", way?: Way) => Press} */
+const press = (did, way = "answered") => ({ by: "mine", did, way });
+/** @type {(id: string) => Press} */
+const theirResult = (id) => ({ by: "other", did: "result", way: "answered", entry: resultCalled(id) });
+/** @type {(value: Score) => Press} */
+const theirScore = (value) => ({ by: "other", did: "score", way: "answered", cell: "B1", value });
+/** @type {(hole: number, won: string | null, id: string) => Press} */
+const theirTap = (hole, won, id) => ({ by: "other", did: "tap", way: "answered", hole, won, entry: { id, kind: "holes", finished: false } });
+/** @type {Press} */
+const deskClears = { by: "desk", did: "clear", way: "answered" };
+const theirTwoHoles = [deskClears, theirTap(5, "B", "theirs, one hole"), theirTap(6, "B", "theirs, two holes")];
+
+/**
+ * The histories played through the real screen and the real actions. `ends` is worked by hand from the rule in words, so the
+ * account is held to a person's reading before the app is held to the account.
+ * @type {{ name: string, start: string, presses: Press[], ends: string }[]}
+ */
+export const SAMPLE = [
+  { name: "row 2: a score on and off", start: "a Final result", presses: [on(), off()], ends: "2&1" },
+  { name: "row 2: two scores, the first off first", start: "a Final result", presses: [on(), on("answered", "A2"), off(), off("answered", "A2")], ends: "2&1" },
+  { name: "row 2: two scores, the last off first", start: "a Final result", presses: [on(), on("answered", "A2"), off("answered", "A2"), off()], ends: "2&1" },
+  { name: "row 2: on and off over two holes", start: "two holes tapped", presses: [on(), off()], ends: "5A 6A" },
+  { name: "row 2: a confirmed result comes back waiting for approval", start: "a confirmed result", presses: [on(), off()], ends: "2&1" },
+  { name: "row 2: a disputed result comes back disputed", start: "a disputed result", presses: [on(), off()], ends: "2&1, disputed" },
+  { name: "row 3: on never arrived, then off", start: "a Final result", presses: [on("none"), off()], ends: "2&1" },
+  { name: "row 3: the same over a confirmed result, which nobody touched", start: "a confirmed result", presses: [on("none"), off()], ends: "2&1, confirmed" },
+  { name: "row 4: on with its answer lost, then off", start: "a Final result", presses: [on("lost"), off()], ends: "2&1" },
+  { name: "row 5: off with its answer lost", start: "a Final result", presses: [on(), off("lost")], ends: "2&1" },
+  { name: "row 6: a score over another phone's result", start: "a Final result", presses: [theirResult("1 UP"), on()], ends: "1 UP" },
+  { name: "row 7: on never arrived, another phone's two holes, then off", start: "a Final result", presses: [on("none"), ...theirTwoHoles, off()], ends: "5B 6B" },
+  { name: "row 7: on never arrived, another phone's 1 UP, then off", start: "a Final result", presses: [on("none"), theirResult("1 UP"), off()], ends: "1 UP" },
+  { name: "row 7: a hole that never arrived, another phone's 1 UP, then the hole off", start: "a Final result", presses: [tap(1, "B", "none"), theirResult("1 UP"), tap(1, null)], ends: "1 UP" },
+  { name: "row 8: on, another phone's 1 UP, then off", start: "a Final result", presses: [on(), theirResult("1 UP"), off()], ends: "1 UP" },
+  { name: "row 8: on, another phone's hole, then off", start: "a Final result", presses: [on(), theirTap(4, "A", "theirs, the 4th"), off()], ends: "4A" },
+  { name: "row 9: on, a Clear at the desk, then off", start: "a Final result", presses: [on(), deskClears, off()], ends: "no result" },
+  { name: "row 9: on, a Clear here, then on and off again", start: "a Final result", presses: [on(), press("clear"), on(), off()], ends: "no result" },
+  { name: "row 10: off with another phone's score still on, then that one off", start: "a Final result", presses: [on(), theirScore(3), off(), theirScore(null)], ends: "2&1" },
+  { name: "row 11: an old score off under a result", start: "a Final result over an old score", presses: [off()], ends: "2&1" },
+  { name: "row 12: an old score off and typed again", start: "a Final result over an old score", presses: [off(), on("answered", "A1", 4)], ends: "no result" },
+  { name: "row 12: and off once more", start: "a Final result over an old score", presses: [off(), on("answered", "A1", 4), off()], ends: "2&1" },
+  { name: "row 13: a score on a match worked from its cards", start: "a match worked from its cards", presses: [on()], ends: "1B" },
+  { name: "row 15: a hole on and off over a result", start: "a Final result", presses: [tap(1, "B"), tap(1, null)], ends: "2&1" },
+  { name: "row 15: a hole that never arrived, then off", start: "a Final result", presses: [tap(1, "B", "none"), tap(1, null)], ends: "2&1" },
+  { name: "row 15: a hole over a result, taken off by another phone", start: "a Final result", presses: [tap(1, "B"), theirTap(1, null, "theirs, the 1st off")], ends: "no result" },
+  { name: "row 17: a score on, then a hole, then the score off", start: "a Final result", presses: [on(), tap(2, "B"), off()], ends: "2B" },
+  { name: "row 18: a score not saved, a result over it, saved now", start: "a Final result", presses: [on("none"), result("4&3"), press("save now")], ends: "4&3" },
+  { name: "row 19: a result not saved, then a score on and off", start: "a Final result", presses: [result("4&3", "none"), on(), off()], ends: "2&1" },
+  { name: "row 20: a Clear that never arrived, then a score on and off", start: "a Final result", presses: [press("clear", "none"), on(), off()], ends: "2&1" },
+  { name: "row 20: a Clear with its answer lost, then a score on and off", start: "a Final result", presses: [press("clear", "lost"), on(), off()], ends: "no result" },
+  { name: "row 22: on, a reload, then off", start: "a Final result", presses: [on(), press("reload"), off()], ends: "2&1" },
+  { name: "1a: another phone's 1 UP lands before the score is worked out", start: "a Final result", presses: [on("apart"), theirResult("1 UP"), press("lands")], ends: "1 UP" },
+  { name: "1b: another phone's score lands before the first is worked out, then both off", start: "a Final result", presses: [on("apart"), theirScore(3), press("lands"), off(), theirScore(null)], ends: "2&1" },
+  { name: "1c: stopped before the score is worked out, then saved again", start: "a Final result", presses: [on("apart"), press("save now")], ends: "no result" },
+  { name: "1c: and taken off after that", start: "a Final result", presses: [on("apart"), press("save now"), off()], ends: "2&1" },
+  { name: "1c: stopped before the entry is put back, then saved again", start: "a Final result", presses: [on(), off("apart"), press("save now")], ends: "2&1" },
+];
+
+/**
+ * What shows, in words: "2&1", "5A 6A", "no result"; its sign-off where it is not the usual one.
+ * @param {Held} held
+ */
+export const showsAs = ({ entry, holes, status }) =>
+  `${entry !== null && none(holes) ? entry.replace(/ \(\d+\)$/, "") : holesSaid(holes)}${status === null || status === "pending" ? "" : `, ${status}`}`;
+
+/**
+ * One history through the stand-in: what went wrong first, after which press; null where nothing did.
+ * @param {History} history
+ * @param {string | null} [fault]
+ */
+export function play({ start: from, presses }, fault = null) {
+  const club = new Club(from, fault);
+  const phone = new Phone(from, club);
+  for (const [i, p] of presses.entries()) {
+    const told = step({ club, phone, at: i + 1, fault }, p);
+    const into = nothingWalked();
+    const so = { start: from, presses: presses.slice(0, i + 1) };
+    if (!judge(into, so, account(so), club, told) || told.unasked > 0) return { after: i + 1, wrong: Object.keys(into.wrong) };
+  }
+  return null;
 }
 
 /* ── Run by hand ──────────────────────────────────────────────────────── */
@@ -1009,7 +1129,7 @@ if (asked) {
   let unseen = 0;
   if (process.argv[2] === "faults") {
     for (const [fault, { plants, seenAs }] of Object.entries(FAULTS)) {
-      const { wrong: seen, first } = walkAll({ deep: false, fault });
+      const { wrong: seen, first } = walkFor(fault);
       const missing = seenAs.filter((k) => !seen[k]);
       unseen += missing.length;
       console.log(`\n${missing.length ? "NOT SEEN" : "seen"}  ${fault}: ${plants}`);
