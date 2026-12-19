@@ -1,0 +1,662 @@
+[
+  {
+    "what": "1 the shared piece, the fault itself: what is typed is compared with the figure the screen was drawn with",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "owes: (fact, value) => boxOwes(drawn.get(fact) ?? NOTHING_SENT, text(value), text(stored[fact])),",
+    "to": "owes: (fact, value) => (drawn.get(fact) ?? NOTHING_SENT).onWay.length > 0 || text(value) !== text(stored[fact]),",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "1b the rule: what the club just said yes to is still called unsaved until the screen catches up",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "typed !== boxKnown(box, stored);",
+    "to": "typed !== stored || typed !== boxKnown(box, stored);",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "2 the shared piece: a form is started from the screen's figure, not from what the club last said yes to",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "if (box.held && fact in stored) now[key]",
+    "to": "if (box.held && fact in stored && text(stored[key]) === box.held.value) now[key]",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "3 the shared piece: a lost answer is taken for a no, so nothing is unsure after it",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "else each((box) => answerLost(box, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "else each((box) => answeredNo(box, FORM_MAY_NOT_HAVE_SAVED));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "4 the shared piece: a lost answer is taken for a yes",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "else each((box) => answerLost(box, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "else each((box, fact) => answeredYes(box, shown(fact)));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "5 the shared piece: a refusal is taken for a yes",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "else each((box) => answeredNo(box, answer.error ?? \"\"));",
+    "to": "else each((box, fact) => answeredYes(box, shown(fact)));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "6 the shared piece: what was said yes to is kept for ever, so another phone's change never shows",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "keep(fact, fact in stored ? screenIsUp(box, shown(fact)) : rowGone(box));",
+    "to": "keep(fact, fact in stored ? box : rowGone(box));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "7 the shared piece: a lost answer is swallowed, so the form cannot say it",
+    "file": "src/components/useStoredFacts.ts",
+    "from": "        throw e;",
+    "to": "        return { ok: true } as unknown as Awaited<ReturnType<typeof act>>;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "8 the rule: nothing is ever unsure after a lost answer",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "return box.onWay.length === 0 && (box.notSaved?.unsure ?? false);",
+    "to": "return box.onWay.length > 0 && (box.notSaved?.unsure ?? false);",
+    "unit": [
+      "src/lib/domain/__tests__/typed-box.test.ts",
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "9 the rule: what the club is known to hold is always the screen's figure",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "export function boxKnown<V>(box: TypedBox<V>, stored: V): V {",
+    "to": "export function boxKnown<V>(box: TypedBox<V>, stored: V): V { if (box.onWay.length === 0) return stored;",
+    "unit": [
+      "src/lib/domain/__tests__/typed-box.test.ts",
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "10 first place, the fault itself: the winner is compared with the one the screen was drawn with",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "return winner && facts.owes(p.groupId, answer) ?",
+    "to": "return winner && winner !== (drawn.find((d) => d.groupId === p.groupId)?.playoff?.winner.id ?? \"\") ?",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "11 the same, seen by the guard that reads the source",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "return winner && facts.owes(p.groupId, answer) ?",
+    "to": "return winner && winner !== p.playoff?.winner.id ?",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "12 first place: the countback is not offered for a winner just saved",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "const backOffered = (p: FirstPlace) => p.playoff !== null || unsure(p);",
+    "to": "const backOffered = (p: FirstPlace) => drawn.some((d) => d.groupId === p.groupId && d.playoff !== null) || unsure(p);",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "13 first place: the box forgets a lost answer when its dialog is shut and opened again",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "const facts = kept ?? own;",
+    "to": "const facts = own;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "14 first place: the line does not say that the last change may not have saved",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "{!asking && places.some(unsure) &&",
+    "to": "{asking && places.some(unsure) &&",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "15 first place: a lost answer gets the general words",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "setRefused(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "setRefused(pressFailure(e, \"That didn't save.\"));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "16 entry terms, the fault itself: compared with the figures the screen was drawn with",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "const dirty = facts.owes(\"terms\", { opens, closes, cap });",
+    "to": "const dirty = opens !== parseDeadlineIso(regOpens) || closes !== regDeadline || cap !== capacity;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "17 the same, seen by the guard",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "const dirty = facts.owes(\"terms\", { opens, closes, cap });",
+    "to": "const dirty = opens !== parseDeadlineIso(regOpens) || closes !== regDeadline || cap !== capacity;",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "18 entry terms: a lost answer is not said as one",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "setError(pressFailure(e, \"That didn't save.\"));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "19 Home, who can see the leaderboard: compared with the screen",
+    "file": "src/components/home/ShareCard.tsx",
+    "from": "const dirty = facts.owes(\"board\", form.leaderboardVisibility);",
+    "to": "const dirty = form.leaderboardVisibility !== settings.leaderboardVisibility;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "20 Home: the save goes round the shared piece",
+    "file": "src/components/home/ShareCard.tsx",
+    "from": "result = await facts.send({ board: form.leaderboardVisibility }, () => saveTournamentSettings(blockSave(form, \"share\")));",
+    "to": "result = await saveTournamentSettings(blockSave(form, \"share\"));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx",
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "21 how players get in: compared with the screen",
+    "file": "src/components/players/EntriesHowInCard.tsx",
+    "from": "const dirty = facts.owes(\"access\", form.playerAccess) || facts.owes(\"weekly\", form.attendanceMode);",
+    "to": "const dirty = form.playerAccess !== settings.playerAccess || form.attendanceMode !== settings.attendanceMode;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "22 how players get in: a lost answer is said without saying it may be saved",
+    "file": "src/components/players/EntriesHowInCard.tsx",
+    "from": "setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "setError(pressFailure(e, \"That didn't save.\"));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "23 the story: compared with the one the screen was drawn with",
+    "file": "src/components/ReportRecapEditor.tsx",
+    "from": "const changed = facts.owes(\"story\", text.trim());",
+    "to": "const changed = text.trim() !== recap.trim();",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "24 the story: spaces round it count as a change",
+    "file": "src/components/ReportRecapEditor.tsx",
+    "from": "const changed = facts.owes(\"story\", text.trim());",
+    "to": "const changed = facts.owes(\"story\", text);",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "25 the skins pot's name: compared with the screen",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "!facts.owes(\"name\", newName.trim())",
+    "to": "newName.trim() === groupKey",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "26 the same, seen by the guard",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "!facts.owes(\"name\", newName.trim())",
+    "to": "newName.trim() === groupKey",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "27 the rename's action says yes to the old name put back, though no game has it",
+    "file": "src/app/actions/bet-name.ts",
+    "from": "if (pots.length + games.length === 0) {",
+    "to": "if (from !== to && pots.length + games.length === 0) {",
+    "unit": [
+      "src/lib/__tests__/bet-rename.audit.test.ts"
+    ]
+  },
+  {
+    "what": "28 event details: another line's save puts the old name back",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "{ name: called, format, courseMode } = { ...now, ...change };",
+    "to": "{ name: called, format, courseMode } = { ...now, name: p.event.name, ...change };",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "29 event details: the courses to take off are read from the screen",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "now.venues.every((id) => only.includes(id))) return kept;",
+    "to": "p.venueIds.every((id) => only.includes(id))) return kept;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "30 event details: one course after several is not sent while the screen still shows one",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "return now.venues.length > 1 || facts.unsure(\"venues\") ? setCourses(own) : { ok: true };",
+    "to": "return p.venueIds.length > 1 ? setCourses(own) : { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "31 event details: one course after several whose answer was lost is called saved and not sent",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "return now.venues.length > 1 || facts.unsure(\"venues\") ? setCourses(own) : { ok: true };",
+    "to": "return now.venues.length > 1 ? setCourses(own) : { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "33 event details: opened again after a lost answer, the line does not say so",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "problem: says ?? (unsure ? FORM_MAY_NOT_HAVE_SAVED : null),",
+    "to": "problem: says,",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "34 event details: what was typed while it was saving is lost and called saved",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "if (chosenNow.current[row] !== sent) return room.say(",
+    "to": "if (chosenNow.current[row] === null) return room.say(",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "35 rounds, the fault itself: the scoring put back is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "basisAim.changes.filter((r) => facts.owes(`${r.id} basis`, basis));",
+    "to": "basisAim.changes.filter((r) => r.scoringBasis !== basis);",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "36 rounds: the allowance put back is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "shareAim.changes.filter((r) => facts.owes(`${r.id} share`, String(share)));",
+    "to": "shareAim.changes.filter((r) => shareOf(r) !== share);",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "37 rounds: the draw put back is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "isAdmin && facts.owes(\"mode\", mode) &&",
+    "to": "isAdmin && mode !== p.arrangement?.mode &&",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "38 rounds: the cut's ties put back are compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "facts.owes(tiesFact, tieRule) &&",
+    "to": "tieRule !== cutTieRuleOf(s.cutTies) &&",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "39 rounds: the holes of every round put back are compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "const answer = facts.owes(holesFact, String(holes)) ?",
+    "to": "const answer = holes !== r.holes ?",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "40 rounds: a round's day put back is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "roundChangeOf(s, draftOf(s), { was, owed: ROUND_FACTS.filter((fact) => facts.owes(`${s.id} ${fact}`, wasFacts[fact])) });",
+    "to": "roundChangeOf(s, draftOf(s), { was: roundDraftOf(s), owed: [] });",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "41 rounds: after a lost answer a round's day put back is not owed",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "owed: ROUND_FACTS.filter((fact) => facts.owes(`${s.id} ${fact}`, wasFacts[fact]))",
+    "to": "owed: ROUND_FACTS.filter((fact) => roundFactsOf(roundDraftOf(s))[fact] !== wasFacts[fact])",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "43 rounds: a round whose adding was lost is asked for again",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "ROUND_WORDS.addedOrNot),",
+    "to": "FORM_MAY_NOT_HAVE_SAVED),",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "44 a round's change: what is owed is not sent",
+    "file": "src/lib/domain/round-draft.ts",
+    "from": "...(owed.includes(\"playedOn\") || draft.playedOn !== was.playedOn ?",
+    "to": "...(draft.playedOn !== was.playedOn ?",
+    "unit": [
+      "src/lib/__tests__/round-draft.test.ts"
+    ]
+  },
+  {
+    "what": "45 a round's change: the course and tees owed are not sent",
+    "file": "src/lib/domain/round-draft.ts",
+    "from": "const all = owed.includes(\"place\");",
+    "to": "const all = owed.length > ROUND_FACTS.length;",
+    "unit": [
+      "src/lib/__tests__/round-draft.test.ts"
+    ]
+  },
+  {
+    "what": "46 a round moved to another course keeps the tees of the one it left",
+    "file": "src/lib/domain/round-draft.ts",
+    "from": "const keptTees = courseId === was.courseId ? was.teeId : \"\";",
+    "to": "const keptTees = was.teeId;",
+    "unit": [
+      "src/lib/__tests__/round-draft.test.ts"
+    ]
+  },
+  {
+    "what": "47 a set-up row that became fixed calls a lost answer not saved",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "saves[row].unsure ? CHANGE_UNSURE : CHANGE_LOST",
+    "to": "saves[row].unsure ? CHANGE_LOST : CHANGE_LOST",
+    "unit": [
+      "src/lib/__tests__/room-kit.test.tsx"
+    ]
+  },
+  {
+    "what": "48 a shut set-up line does not say its last change may not have saved",
+    "file": "src/components/room/SetupRow.tsx",
+    "from": "{unsure && editable && !open &&",
+    "to": "{unsure && editable && open &&",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "49 first place: the card that holds the box does not remember a lost answer while its dialog is shut",
+    "file": "src/components/LifecycleBar.tsx",
+    "from": " kept={firstPlaceFacts} />",
+    "to": " />",
+    "unit": [
+      "src/lib/__tests__/the-final-box-asks-who-won-the-play-off.test.tsx"
+    ]
+  },
+  {
+    "what": "50 a second copy of the rule in another form is let through: the guard reads it",
+    "file": "src/components/home/ShareCard.tsx",
+    "from": "const dirty = facts.owes(\"board\", form.leaderboardVisibility);",
+    "to": "const dirty = form.leaderboardVisibility !== settings.leaderboardVisibility;",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "QA entry terms: another phone's change no longer shows in an untouched form",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "useState<Partial<typeof facts.now.terms>>({})",
+    "to": "useState<Partial<typeof facts.now.terms>>(facts.now.terms)",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA story: a lost answer is called saved",
+    "file": "src/components/ReportRecapEditor.tsx",
+    "from": "setMessage({ ok: false, text: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) });",
+    "to": "setMessage({ ok: true, text: \"Story saved.\" });",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA skins name: a lost answer is taken for a yes",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "({ ok: false, error: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) })",
+    "to": "({ ok: true, error: \"\" })",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA share card: a lost answer is not said as one",
+    "file": "src/components/home/ShareCard.tsx",
+    "from": "setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));",
+    "to": "setError(pressFailure(e, \"Couldn't save.\"));",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA event details: a lost answer is not said as one",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "setRefused({ row, says: pressFailure(thrown, lost) });",
+    "to": "setRefused({ row, says: pressFailure(thrown, \"That didn't save.\") });",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA rounds: a lost answer is not said as one",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "setRefused({ row, says: pressFailure(thrown, lost) });",
+    "to": "setRefused({ row, says: pressFailure(thrown, \"That didn't save.\") });",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA rounds: the draw's line forgets which fact was unsure",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "draw: [\"mode\", \"who\", \"per-flight\"],",
+    "to": "draw: [\"who\", \"per-flight\"],",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA event details: the name's line forgets which fact was unsure",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "  name: [\"name\"],",
+    "to": "  name: [],",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "QA rounds: the cut's scope is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "facts.owes(scopeFact, scope) &&",
+    "to": "scope !== cutRuleOf(s).scope &&",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "QA rounds: every round's format is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "facts.owes(formatFact, format) ?",
+    "to": "format !== r.format ?",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "QA rounds: who qualifies is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "facts.owes(\"who\", whoFact(how, many)) &&",
+    "to": "many !== qual.overall &&",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "QA rounds: per flight is compared with the screen",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "facts.owes(\"per-flight\", each) &&",
+    "to": "perFlight !== qual.perFlight &&",
+    "unit": [
+      "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+    ]
+  },
+  {
+    "what": "QA round draft: the nine not known to be held is left out",
+    "file": "src/lib/domain/round-draft.ts",
+    "from": "const nineToo = all || nine !== was.nine;",
+    "to": "const nineToo = nine !== was.nine;",
+    "unit": [
+      "src/lib/__tests__/round-draft.test.ts"
+    ]
+  },
+  {
+    "what": "QA round draft: the event's own course is not the drawn one",
+    "file": "src/lib/domain/round-draft.ts",
+    "from": "return courseId === r.courseId || (r.tees != null && courseId === r.tees.courseId);",
+    "to": "return courseId === r.courseId;",
+    "unit": [
+      "src/lib/__tests__/round-draft.test.ts"
+    ]
+  },
+  {
+    "what": "ENG rounds: opened again, the line starts at every round and not at the one in doubt",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "options.find((o) => inDoubt.some((r) => r.id === o.value)) ?? options[0])",
+    "to": "options[0] ?? options.find((o) => inDoubt.some((r) => r.id === o.value)))",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: scoring or allowance with nothing sent is a yes again",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "return rounds.length > 0 ? FINE : NONE_SENT;",
+    "to": "return FINE;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: a line of steps with nothing sent is a yes again",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "if (!sent) return NONE_SENT;",
+    "to": "if (!sent) return FINE;",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: nothing sent is refused only where nothing is in doubt",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "given.nothing && rowUnsure(row) ?",
+    "to": "given.nothing && !rowUnsure(row) ?",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: with another round chosen it still says Save would send it again",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "(unsure ? (elsewhere[row] ?? FORM_MAY_NOT_HAVE_SAVED) : null)",
+    "to": "(unsure ? FORM_MAY_NOT_HAVE_SAVED : null)",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: a round that is fixed now is said to be one to choose",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "const open = unsure.find((r) => options.some((o) => o.value === r.id));",
+    "to": "const open = unsure[0];",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG rounds: the allowance does not know which round is in doubt",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "row === \"scoring\" ? \"basis\" : \"share\"}`",
+    "to": "row === \"scoring\" ? \"basis\" : \"carry\"}`",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG first place: after a lost answer the countback is chosen again",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "p.playoff?.winner.id ?? \"\";",
+    "to": "p.playoff?.winner.id ?? (unsure(p) ? COUNTBACK : \"\");",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG first place: Save is open before she has chosen again",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "disabled={busy || waits}",
+    "to": "disabled={busy || (waits && places.length > 1)}",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG first place: nothing says why Save is shut",
+    "file": "src/components/FirstPlaceSettle.tsx",
+    "from": "{mustChoose(p) && (",
+    "to": "{mustChoose(p) && p.label !== \"\" && (",
+    "unit": [
+      "src/lib/__tests__/a-save-form-put-back-is-sent.test.tsx"
+    ]
+  }
+]
