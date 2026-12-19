@@ -1,0 +1,74 @@
+[
+  {
+    "what": "The 503 goes back to saying nothing of why",
+    "file": "src/app/api/cron/demo-replay/route.ts",
+    "from": "{ ok: false, reason }",
+    "to": "{ ok: false }",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "The error's own text is published as the reason",
+    "file": "src/app/api/cron/demo-replay/route.ts",
+    "from": "const reason = failureReason(error);",
+    "to": "const reason = failureReason(error) && String((error as Error)?.message);",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "A Prisma code is let through without being held to its whole shape",
+    "file": "src/lib/domain/failure-reason.ts",
+    "from": "/^P\\d{4}$/",
+    "to": "/^P\\d{4}/",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "A failure to connect has no word of its own",
+    "file": "src/lib/domain/failure-reason.ts",
+    "from": "return \"database-connect\";",
+    "to": "return \"database\";",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "An unanswered call ends the step without a line again",
+    "file": ".github/workflows/demo-replay.yml",
+    "from": " || gave_up=$?",
+    "to": " # nothing catches it",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "The step prints whatever the route or host answered",
+    "file": ".github/workflows/demo-replay.yml",
+    "from": "reason: ${reason:-none-given}",
+    "to": "reason: ${reason:-$(cat answer.json)}",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "A failed replay leaves the run green",
+    "file": ".github/workflows/demo-replay.yml",
+    "from": "          exit 1\n",
+    "to": "          exit 0\n",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  },
+  {
+    "what": "The host's log is given the error itself",
+    "file": "src/app/api/cron/demo-replay/route.ts",
+    "from": "console.error(\"[demo-replay] failed:\", reason);",
+    "to": "console.error(\"[demo-replay] failed:\", reason, error);",
+    "unit": [
+      "src/lib/__tests__/demo-replay-says-why.test.ts"
+    ]
+  }
+]
