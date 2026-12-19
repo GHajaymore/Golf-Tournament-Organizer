@@ -479,11 +479,12 @@ export function usePendingCard<T>({
 
   // The card the queue holds, or — with nothing waiting — the server's, which is then what the phone shows.
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];
-  const serverCells = onServer !== null ? cells(onServer) : null;
+  // What the club holds, and where it may hold something else, that: such a hole is "On your phone", never "Sent".
+  const serverCells =
+    onServer !== null ? cardToSend<KeptCell>(holesOf(onPhone ?? onServer), { read: holesOf(onServer), unanswered: known.current.unanswered }).read : null;
   const holes = holeSyncs({
     onPhone: phoneCells,
-    // Where the club may hold something else, against that: "On your phone", never "Sent".
-    onServer: serverCells && cardToSend(phoneCells as readonly (KeptCell | null)[], { read: serverCells as readonly (KeptCell | null)[], unanswered: known.current.unanswered }).read,
+    onServer: serverCells,
     refused,
     holes: Math.max(phoneCells.length, serverCells?.length ?? 0),
   });
