@@ -271,7 +271,7 @@ describe("another round chosen in the list of rounds", () => {
   /** Round 1, a round of players' cards, and Round 2 of this kind, with Round 1 on the screen. */
   const open = async (second: Record<string, unknown>) => {
     club.held.one = [6, n, n, n];
-    const screen = entryModes("Stroke Play") as ReactElement<{ rounds: { stroke: object }[] }>;
+    const screen = entryModes("Stroke Play") as ReactElement<{ rounds: ({ stroke: object } & Record<string, unknown>)[] }>;
     const [first] = screen.props.rounds;
     phone.show(cloneElement(screen, { rounds: [first, { ...first, stageId: "r2", label: "Round 2", stroke: { ...first.stroke, stageId: "r2" }, ...second }] }));
     await settled();
