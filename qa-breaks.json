@@ -1,0 +1,502 @@
+[
+ {
+  "what": "7a. Score entry: the words name Save them now when nothing is waiting and the button has gone",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "words === \"save-now\" ? `press ${SAVE_THEM_NOW}` : null",
+  "to": "words !== \"saved\" ? `press ${SAVE_THEM_NOW}` : null",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "tapped off after its save failed"
+ },
+ {
+  "what": "7b. Score entry: a hole taken off after its answer was lost is read as saved: no button, and the club keeps it",
+  "file": "src/lib/domain/kept-typing.ts",
+  "from": "return maybe ? (maybe[i] ?? null) : club;",
+  "to": "return maybe ? club : club;",
+  "unit": [
+   "src/lib/domain/__tests__/kept-typing.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "tapped off after its save failed"
+ },
+ {
+  "what": "7c. Score entry: Clear with its answer lost is forgotten, so the card on the screen is not said to be waiting",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "sent: { card: none, result: null, tapped: true, seq }, answer });",
+  "to": "sent: { card: none, result: null, tapped: true, seq }, answer: \"refused\" });",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "7d. Save them now sends a Final result as the holes it is written out in",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "sent(now, again, \"again\") : quiet(now);",
+  "to": "sent(now, { card: again.card, result: null }, \"again\") : quiet(now);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "goes again as a result"
+ },
+ {
+  "what": "7e. A Final result sent again loses the nines a Nassau is paid on",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const sent = m.asksNines && by !== \"H\" ? result.nines ?? NO_NINES : null;",
+  "to": "const sent = m.asksNines && by !== \"H\" ? NO_NINES : null;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "7f. Score entry: a hole tapped over a Final result and taken off again sends a blank card over the result",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (covered && card.every((h) => h === null)) return",
+  "to": "if (covered && card.length === 0) return",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "7g. Score entry: a stroke typed over a Final result and taken off again leaves no match at all",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);",
+  "to": "if (matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8a. Score entry: a hole tapped over a Final result comes back when taking it off is refused, with a button that puts it over the result",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "answer === \"refused\" && press === \"result\" ? before : sent",
+  "to": "answer === \"refused\" && press !== \"tap\" ? before : sent",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8b. Score entry: a result refused over another one is answered as if nothing had been lost",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (answer === \"refused\" && press === \"result\" && !sameMatch(sent, shown)) return \"enter-again\";",
+  "to": "if (answer === \"refused\" && press === \"result\" && shown.result === null) return \"enter-again\";",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8c. Score entry: a Final result nobody has answered yet is lost by a hole or a stroke put over it and taken off",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "byHand(now.shown) ? { ...now, covered:",
+  "to": "byHand(now.shown) && (now.unanswered.length === 0 || !now.shown.result) ? { ...now, covered:",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8d. Save them now sends a stroke waiting under a Final result and not the result, so the club works the result away",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "strokesWaiting && (shown.result !== null || shown.tapped)",
+  "to": "strokesWaiting && shown.result === null && shown.tapped",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8e. Score entry: a refused stroke takes a Final result waiting after a reload off the screen",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "shown: byHand(now.shown) ? now.shown : fromSides,",
+  "to": "shown: now.shown.tapped && !now.shown.result ? now.shown : fromSides,",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8f. Score entry: a Final result the club has worked away is shown as held, after a refusal that brought the stroke that did it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (notAtTheClub(theirs, was.read).length === 0) return settled(",
+  "to": "if (theirs.length > 0) return settled(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8g. Score entry: a stroke the club took in a Final result's place, taken off, puts the result back by itself",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "covered: over ? null : now.covered }",
+  "to": "covered: over && event.sent.length === 0 ? null : now.covered }",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8h. Score entry: a hole the club took in a Final result's place, taken off, puts the result back by itself",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "taken && now.covered && seq > now.covered.since ? null",
+  "to": "taken && now.covered && seq < now.covered.since ? null",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "8i. Score entry: the match is said to be saved while a save with no answer may have left something else at the club",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (![held, ...unanswered].every((club) => sameMatch(shown, club))) {",
+  "to": "if (!sameMatch(shown, held)) {",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9a. Score entry: after a refused stroke, Save them now puts a waiting Final result over a match another phone entered",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unseen: now.unseen || !ours }, works);",
+  "to": "unseen: now.unseen }, works);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9b. Score entry: a save names the club's match as one it started from though nobody here was shown it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(unseen && !blank(held.card) ? [] : [held.card])",
+  "to": "(unseen && held.card.length === 0 ? [] : [held.card])",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "9c. Score entry: what is entered while Clear is out is taken, and wiped by its answer",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (happened(m, { is: \"shut\" }).refused) return;",
+  "to": "if (nowOf(m).shut) return;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9d. Score entry: what is entered while a change of course is out is taken, and wiped by its answer",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (happened(m, { is: \"shut\" }).refused) {",
+  "to": "if (nowOf(m).shut) {",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9e. The rule lets a score in while Clear or a change of course is out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (entry && now.shut) return",
+  "to": "if (event.is === \"shut\" && now.shut) return",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9f. Score entry: a score not entered because the match was being changed is not said",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (entered && refused) {",
+  "to": "if (entered && refused && late === \"\") {",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9g. Score entry: the answer to a change of course wipes a waiting Final result",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (!reworked) return settled(now, works);",
+  "to": "if (!reworked) return settled({ ...now, covered: null, shown: { ...now.held, tapped: false } }, works);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9h. Score entry: a match worked again at another course is taken as seen, so a waiting result goes over it unasked",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "unseen: now.unseen || (hand && !blank(reworked)) }",
+  "to": "unseen: now.unseen && hand }",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9i. Score entry: a Final result under a stroke is dropped by a change of course without a word",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const gone = now.covered ? { match: onScreen(now.covered), why: \"moved\" as const } : null;",
+  "to": "const gone = now.covered && now.seq < 0 ? { match: onScreen(now.covered), why: \"moved\" as const } : null;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9j. Score entry: only the last score not saved is said",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    setFailed(all);\n",
+  "to": "    setFailed(all.slice(-1));\n",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9k. Score entry: a hole tapped over a result still on its way goes when the result is refused",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const since = now.entered === seq ? null : now.shown;",
+  "to": "const since = now.entered < seq ? now.shown : null;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9l. Score entry: a stroke typed over a result still on its way is not counted as entered, so the refusal puts the match before back over it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "seq, entered: seq }, event.slot",
+  "to": "seq }, event.slot",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9m. Score entry: a result that was cleared comes back with a hole tapped on and off",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return quiet({ ...empty, seq: now.seq,",
+  "to": "return quiet({ ...empty, covered: now.covered, seq: now.seq,",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9n. Score entry: a stroke typed while another hole's was being refused goes without a word",
+  "file": "src/lib/domain/match-save.ts",
+  "from": ".filter((i) => typed.includes(i));",
+  "to": ".filter((i) => typed.includes(i) && i < 0);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9o. Score entry: a result's own answer is taken for the hole tapped over it, so the hole taken off leaves a blank card",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "taken && now.covered && seq > now.covered.since",
+  "to": "taken && now.covered && seq > 0",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9p. Score entry: after a change of course, a stroke the club has taken is not in the match on the screen",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return settled(redraw(workedAtTheClub(put, works), works), works);",
+  "to": "return settled(workedAtTheClub(put, works), works);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9q. Score entry: a waiting result under a refused stroke goes off the screen without a word",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const gone = !ours && now.covered &&",
+  "to": "const gone = !ours && now.seq < 0 && now.covered &&",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "9r. Score entry: of two results refused, the first comes back on the screen",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "sameMatch(before, mine.sent) ? mine.before : before);",
+  "to": "sameMatch(before, mine.sent) ? before : before);",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "9s. Score entry: scores read out start from the card as it was when the mic was pressed",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const strokes = nowOf(active).sides[slot].now;",
+  "to": "const strokes = (drawn[active.id] ?? opened(active)).sides[slot].now;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9t. Score entry: says Saved while something on the screen is not",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (notSaved.length === 0) return saveNote || \"Saved\";",
+  "to": "if (notSaved.length >= 0) return saveNote || \"Saved\";",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9u. Score entry: a match is written in a second place, past the rule",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "  const versusOf = (m: EntryMatch) =>",
+  "to": "  const wiped = (m: EntryMatch) => void (latest.current = { ...latest.current, [m.id]: opened(m) });\n  void wiped;\n  const versusOf = (m: EntryMatch) =>",
+  "unit": [
+   "src/lib/__tests__/score-entry-writes-a-match-in-one-place.test.ts"
+  ]
+ },
+ {
+  "what": "9v. Score entry: the one place keeps part of what it had, not the rule's whole answer",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "[m.id]: step.next };",
+  "to": "[m.id]: { ...step.next, held: nowOf(m).held } };",
+  "unit": [
+   "src/lib/__tests__/score-entry-writes-a-match-in-one-place.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9w. Score entry: opened again, a hole tapped over a result is dropped without a word where the result is written out the same",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (overResult ? holes.length === 0 : fate === \"drop\") continue;",
+  "to": "if (fate === \"drop\") continue;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "10a. A blank side card goes to the club over a match entered by hand",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "byHand(now.shown) && !sideToSend(now, slot).waits;",
+  "to": "byHand(now.shown) && sideToSend(now, slot).card.length === 0;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11a. Score entry: after a Clear with its answer lost, a stroke taken off before it and typed again reads as the club's own",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none] })",
+  "to": "withSide(n, slot, blank(n.sides[slot].now) ? {} : { unanswered: [...n.sides[slot].unanswered, none] })",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "11b. Score entry: both strokes taken off and a Clear lost: a blank match nobody entered is put there as if by hand",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "[now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card)",
+  "to": "[now.sides[slot].now].some((card)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11c. Score entry: a stroke refused only for this desk's own lost save is taken off the screen",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "[...typed, ...later].filter((i) => ownDoing(was, theirs, i));",
+  "to": "[...typed, ...later].filter((i) => i < 0 && ownDoing(was, theirs, i));",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "11d. Score entry: a stroke refused only for this desk's own lost save is not sent again at that press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "return first.ours ? (await sendSide(m, slot, matchToo)).res : first.res;",
+  "to": "return first.ours && slot.length > 1 ? (await sendSide(m, slot, matchToo)).res : first.res;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "11e. Score entry: a waiting Final result under a stroke is forgotten when that stroke is refused for this desk's own lost save",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "covered: stays ? now.covered : null",
+  "to": "covered: stays && now.seq < 0 ? now.covered : null",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11f. Score entry: a stroke refused for another phone's score as well as our own goes again without anybody being asked",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "notAtTheClub(sent, read).every((i) =>",
+  "to": "notAtTheClub(sent, read).some((i) =>",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11g. Score entry: a stroke taken off while its save was out comes back when that save is refused for this desk's own lost one",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const own = [...typed, ...later].filter(",
+  "to": "const own = [...typed, ...later.slice(0, 0)].filter(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11h. Score entry: the second send of a stroke is refused for another phone's number, and the screen says Saved",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "(await sendSide(m, slot, matchToo)).res : first.res",
+  "to": "(await sendSide(m, slot, matchToo), { ok: true as const }) : first.res",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "11i. Score entry: a hole both have the same stops the desk's own correction on another hole",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "sameHole(sent[i], theirs[i]) || ownDoing(",
+  "to": "ownDoing(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11j. Score entry: a stroke typed while the refused one was out is sent against the old card, and refused again",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "(since.includes(i) && !own.includes(i)",
+  "to": "(since.includes(i)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11k. Score entry: refused for this desk's own lost save, the waiting Final result under a stroke goes where it should stay, and stays where it should go",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "ours && now.covered && !strokeOver(",
+  "to": "ours && now.covered && strokeOver(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "11l. Score entry: what the club last said it holds does not count as this desk's own",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "[read, ...unanswered].some(",
+  "to": "[...unanswered].some(",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ }
+]
