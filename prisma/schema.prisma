@@ -2550,8 +2550,8 @@ model Match {
    */
   teeId    String?
   teeRef   Tee?    @relation("MatchTee", fields: [teeId], references: [id], onDelete: SetNull)
-  /// True where nobody named that course: the app wrote it on a match already played, when a second course was named
-  /// (`whatWasPlayedKeeps`). It was played where its round froze, so it keeps the round's frozen strokes (`rowForMatch`).
+  /// True where nobody named that course: the app wrote it on a match already played, when a second course was named, and its round
+  /// had already frozen every player's strokes there (`whatWasPlayedKeeps`). It keeps those frozen strokes (`rowForMatch`).
   /// False again when somebody gives the match a course or tees of its own.
   courseKept Boolean @default(false)
   /**

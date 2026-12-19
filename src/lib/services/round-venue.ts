@@ -97,8 +97,12 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
  * keeps it on itself, and a pair still to play is asked where they played, as before. Which of the two a round is, is asked of how
  * it is played and not of its type alone (`filedOnMatches`). No stored result is touched.
  *
- * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says. The round froze them where the match was played. A match that
+ * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says: the round froze them where the match was played. A match that
  * names a course is otherwise worked again off the tees of today, and those may be changed once a round of matches has cards in.
+ *
+ * SAID ONLY WHERE THERE ARE STROKES TO KEEP (`everyFigureFrozen`). Only a card freezes a round, so a match scored hole by hole or by
+ * its final result may have none. Marked all the same, it read what the round froze LATER, at no course with two named: 22 off White
+ * came out at 21. Left unmarked it is worked from the index at the course it was played on, before the round freezes and after.
  *
  * The match being given its course in this press is kept too: its result is then worked again FROM the card it was played on
  * (`moveMatchTo`). With no card to read, a result from cards looked like one somebody tapped, and stayed as it was.
@@ -112,10 +116,38 @@ async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, mov
   }
   const matches = await tx.match.findMany({
     where: { eventId, courseId: null, stageId: { in: ofMatches } },
-    select: { id: true, holes: true, matchScorecards: { select: { strokes: true } } },
+    select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, matchScorecards: { select: { strokes: true } } },
   });
-  const played = (await playedOf(tx, matches)).map((m) => m.id);
-  if (played.length > 0) await tx.match.updateMany({ where: { id: { in: played }, eventId }, data: { courseId: only, courseKept: true } });
+  const played = await playedOf(tx, matches);
+  if (played.length === 0) return;
+  await tx.match.updateMany({ where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only } });
+  const kept = await everyFigureFrozen(tx, eventId, played);
+  await tx.match.updateMany({ where: { id: { in: kept }, eventId }, data: { courseKept: true } });
+}
+
+/**
+ * THE MATCHES WHOSE PLAYERS ALL HAVE A FIGURE THEIR ROUND FROZE: both players, or every member of both sides. One without (put in the
+ * draw after the round froze, or a round no card has reached) is enough to leave a match out: his figure is still to be worked, and it
+ * must be worked at the course the match was played on. On the caller's transaction, so it answers for the rows being written.
+ */
+async function everyFigureFrozen(
+  tx: LockDb,
+  eventId: string,
+  matches: ReadonlyArray<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }>,
+): Promise<string[]> {
+  const members = await tx.teamMember.findMany({
+    where: { teamId: { in: matches.flatMap((m) => [m.teamAId, m.teamBId]).filter((id) => id !== "") } },
+    select: { teamId: true, playerId: true },
+  });
+  const rows = await tx.roundHandicap.findMany({
+    where: { eventId, stageId: { in: matches.map((m) => m.stageId) }, frozen: { not: null } },
+    select: { stageId: true, playerId: true },
+  });
+  const frozen = new Set(rows.map((r) => `${r.stageId}|${r.playerId}`));
+  const sideOf = (playerId: string, teamId: string) => (teamId ? members.filter((x) => x.teamId === teamId).map((x) => x.playerId) : playerId ? [playerId] : []);
+  return matches
+    .filter((m) => [sideOf(m.playerAId, m.teamAId), sideOf(m.playerBId, m.teamBId)].every((side) => side.length > 0 && side.every((id) => frozen.has(`${m.stageId}|${id}`))))
+    .map((m) => m.id);
 }
 
 /**

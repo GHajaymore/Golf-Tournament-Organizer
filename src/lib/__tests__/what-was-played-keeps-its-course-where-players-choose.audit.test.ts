@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
  * WHERE PLAYERS CHOOSE THEIR COURSE, NAMING A SECOND ONE LEAVES WHAT WAS PLAYED AT THE FIRST WHERE IT IS (19 Dec 2026), on real rows.
@@ -17,6 +18,8 @@ import { randomBytes } from "node:crypto";
  *   the index gone up to 24.0 afterwards, at the first   26.549 - 0.9 = 25.649, 26: what the match must NOT be worked from
  *   first links   Blue 74.9 / 137, par 71     20.6: 24.975 + 3.9 = 28.875, 29.   10.2: 12.366 + 3.9 = 16.266, 16.   Ann gets 13
  * The round froze 22 and 10 when the first card came in. Tees chosen, or a rating corrected, after that do not reach it.
+ * A match scored with no card froze nothing. Once a second course is named its round freezes 21 and 10, at no course: the match must
+ * be worked from the index at the first links all the same, 22 and 10.
  * The cards: Ann 5 at every hole, Ben 4 at the first eleven and 5 after. At the first links, stroke index 1 to 18 in order, her
  * twelve fall on holes 1 to 12: eleven halved, the 12th hers, the rest halved, 1 up. At the second the index runs the other way,
  * so they fall on 18 back to 7: Ben has the first six, 7 to 11 are halved, and Ann has the last seven.
@@ -31,8 +34,10 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiv
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { nameMatchVenue, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { clearRoundScores, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { clearMatch, clearRoundScores, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
 const { playedOnCourse } = await import("../services/course-played");
+const { freezeRoundHandicaps } = await import("../services/round-handicap");
+const { teamsByMatch } = await import("../services/teams");
 const { loadEventState } = await import("../services/tournament");
 
 const prisma = new PrismaClient();
@@ -156,6 +161,20 @@ const anotherMatch = async (t: Made, stageId: string, a: string, b: string, hole
   return (await prisma.match.create({ data: { eventId: t.event, stageId, groupId, round: 1, playerAId: a, playerBId: b, holes: JSON.stringify(holes) } })).id;
 };
 const both = () => [f.first, f.second].sort();
+/** A match scored hole by hole, with no card: side A has won the first. */
+const tapped = (id: string) => prisma.match.update({ where: { id }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+/** What the round froze for one player, or null. */
+const frozenFor = async (stageId: string, playerId: string) => (await prisma.roundHandicap.findFirst({ where: { stageId, playerId } }))?.frozen ?? null;
+/** The course a match names, and whether it reads the round's frozen strokes there. */
+const keptAt = async (id: string) => {
+  const { courseId, courseKept } = await prisma.match.findUniqueOrThrow({ where: { id } });
+  return { courseId, courseKept };
+};
+/** Somebody put in the field after the round froze: index 20.6, as Ann's. */
+const lateEntry = async (t: Made) =>
+  (await prisma.player.create({
+    data: { eventId: t.event, name: `${TAG} gil`, email: `${TAG}-gil-${made}-${RUN}@example.invalid`, seed: 7, status: "confirmed", handicap: 20.6 },
+  })).id;
 
 beforeAll(async () => {
   await cleanup();
@@ -289,10 +308,150 @@ describe("a match that kept its course keeps the strokes its round froze", () =>
     const t = await tournament();
     await matchCards(t.matches.annBen);
     expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    // The tournament is live, so a round is cleared under a correction of the rounds and not before: refused, nothing moves.
+    expect(await clearRoundScores(t.singles)).toMatchObject({ ok: false });
+    expect(await keptAt(t.matches.annBen), "fixture: kept, with its strokes").toEqual({ courseId: f.first, courseKept: true });
+    expect(await frozenFor(t.singles, t.players.ann), "fixture: frozen off White").toBe(22);
+    await openCorrectionOn(prisma, t.event, "rounds");
     expect(await clearRoundScores(t.singles)).toMatchObject({ ok: true });
+    await endCorrectionOn(prisma, t.event);
+    expect(await frozenFor(t.singles, t.players.ann), "the round let its figures go").toBeNull();
+    expect(await keptAt(t.matches.annBen), "and the match no longer reads them").toEqual({ courseId: f.first, courseKept: false });
     await prisma.player.update({ where: { id: t.players.ann }, data: { handicap: 24 } });
     await matchCards(t.matches.annBen);
     expect(await bothOf(t, t.matches.annBen)).toEqual([26, 10]);
+  });
+});
+
+describe("a match scored with no card has no frozen strokes to keep, so it is worked at the course it was played on", () => {
+  it("nobody frozen: 22 and 10 before the round freezes, after it, on a card typed later and on a card saved again", async () => {
+    const t = await tournament();
+    const { annBen, calDee } = t.matches;
+    await tapped(annBen);
+    expect(await bothOf(t, annBen), "fixture: played off White").toEqual([22, 10]);
+    expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(annBen)).toEqual({ courseId: f.first, courseKept: false });
+    expect(await bothOf(t, annBen), "before the round freezes").toEqual([22, 10]);
+    await matchCards(calDee);
+    expect([await frozenFor(t.singles, t.players.ann), await frozenFor(t.singles, t.players.ben)], "fixture: frozen at no course").toEqual([21, 10]);
+    expect(await bothOf(t, annBen), "after the round froze").toEqual([22, 10]);
+    await matchCards(annBen);
+    expect(await bothOf(t, annBen), "a card typed later").toEqual([22, 10]);
+    expect(await matchNow(t, annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+    expect(await saveMatchScorecard(annBen, "B", BENS)).toEqual({ ok: true });
+    expect(await matchNow(t, annBen), "a card saved again").toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+  });
+
+  it("another pair's card had frozen the round there: the tapped match keeps 22 and 10 when Blue is chosen afterwards", async () => {
+    const t = await tournament();
+    const { annBen, calDee, eveFay } = t.matches;
+    await matchCards(eveFay);
+    await tapped(annBen);
+    expect([await frozenFor(t.singles, t.players.ann), await frozenFor(t.singles, t.players.ben)], "fixture: frozen off White").toEqual([22, 10]);
+    expect(await setEventDefaultTee(f.blue)).toEqual({ ok: true });
+    expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(annBen)).toEqual({ courseId: f.first, courseKept: true });
+    expect(await bothOf(t, annBen)).toEqual([22, 10]);
+  });
+
+  it.each(["A", "B"] as const)("one player frozen and the one on side %s not: each has his strokes at the first, before he is frozen and after", async (slot) => {
+    const t = await tournament();
+    const { annBen, calDee, eveFay } = t.matches;
+    await matchCards(eveFay);
+    const gil = await lateEntry(t);
+    // Gil for Ann, or Gil for Ben: 20.6 either way, beside one the round has frozen.
+    await prisma.match.update({ where: { id: annBen }, data: slot === "A" ? { playerAId: gil } : { playerBId: gil } });
+    await tapped(annBen);
+    const want = slot === "A" ? [22, 10] : [22, 22];
+    expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(annBen)).toEqual({ courseId: f.first, courseKept: false });
+    expect(await frozenFor(t.singles, gil), "fixture: not frozen yet").toBeNull();
+    expect(await bothOf(t, annBen), "before he is frozen").toEqual(want);
+    await matchCards(calDee);
+    expect(await frozenFor(t.singles, gil), "fixture: frozen at no course").toBe(21);
+    expect(await bothOf(t, annBen), "after").toEqual(want);
+  });
+
+  it("the last card comes out and the match is played again: worked at its course, not read from what the round froze since", async () => {
+    const t = await tournament();
+    const { annBen, calDee } = t.matches;
+    await matchCards(annBen);
+    expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(annBen), "fixture: kept, with its strokes").toEqual({ courseId: f.first, courseKept: true });
+    expect(await clearMatch(annBen)).toEqual({ ok: true });
+    expect(await frozenFor(t.singles, t.players.ann), "fixture: the round let its figures go").toBeNull();
+    await matchCards(annBen);
+    expect(await frozenFor(t.singles, t.players.ann), "fixture: frozen at no course").toBe(21);
+    expect(await matchNow(t, annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+    expect(await bothOf(t, annBen)).toEqual([22, 10]);
+  });
+});
+
+describe("the same between sides of two, where all four are asked", () => {
+  /** A four-ball round: Ann and Ben against Eve and somebody, who is Fay unless told otherwise. */
+  const sides = async (t: Made, last = t.players.fay) => {
+    const round = await anotherRound(t, "Round Robin", "Four-Ball");
+    const side = async (name: string, players: string[]) =>
+      (await prisma.team.create({
+        data: { eventId: t.event, stageId: round, name: `${TAG} ${name}`, members: { create: players.map((playerId, position) => ({ playerId, position })) } },
+      })).id;
+    const [a, b] = [await side("pair one", [t.players.ann, t.players.ben]), await side("pair two", [t.players.eve, last])];
+    const { groupId } = await prisma.match.findUniqueOrThrow({ where: { id: t.matches.annBen } });
+    const meeting = async (n: number) =>
+      (await prisma.match.create({ data: { eventId: t.event, stageId: round, groupId, round: n, playerAId: "", playerBId: "", teamAId: a, teamBId: b, holes: "[]" } })).id;
+    /** What each of the four plays off in one match, as Score entry, a cup's board and the printed card read it. */
+    const fourOf = async (id: string) => {
+      const matches = await prisma.match.findMany({ where: { stageId: round } });
+      const of = (await teamsByMatch(t.event, round, "Four-Ball", 100, 18, [], matches))(id);
+      return [a, b].flatMap((team) => of.get(team)!.members.map((m) => m.playing));
+    };
+    return { round, a, meeting, fourOf };
+  };
+
+  it("nobody frozen: 22, 10, 22 and 10 before the round freezes and after it", async () => {
+    const t = await tournament();
+    const { round, meeting, fourOf } = await sides(t);
+    const match = await meeting(1);
+    await tapped(match);
+    expect(await fourOf(match), "fixture: played off White").toEqual([22, 10, 22, 10]);
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(match)).toEqual({ courseId: f.first, courseKept: false });
+    expect(await fourOf(match), "before").toEqual([22, 10, 22, 10]);
+    // The freeze every card door runs.
+    await freezeRoundHandicaps(t.event, round);
+    expect(await frozenFor(round, t.players.ann), "fixture: frozen at no course").toBe(21);
+    expect(await fourOf(match), "after").toEqual([22, 10, 22, 10]);
+  });
+
+  it("three frozen and the fourth not: 22 for him as well, after the round has frozen him", async () => {
+    const t = await tournament();
+    const gil = await lateEntry(t);
+    await prisma.player.update({ where: { id: gil }, data: { status: "waitlisted" } });
+    const { round, meeting, fourOf } = await sides(t, gil);
+    const match = await meeting(1);
+    await freezeRoundHandicaps(t.event, round);
+    await prisma.player.update({ where: { id: gil }, data: { status: "confirmed" } });
+    expect([await frozenFor(round, t.players.ann), await frozenFor(round, gil)], "fixture: frozen but for him").toEqual([22, null]);
+    await tapped(match);
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(match)).toEqual({ courseId: f.first, courseKept: false });
+    await freezeRoundHandicaps(t.event, round);
+    expect(await frozenFor(round, gil), "fixture: frozen at no course").toBe(21);
+    expect(await fourOf(match)).toEqual([22, 10, 22, 22]);
+  });
+
+  it("all four frozen: the match kept there holds 22 and 10, and one given that course by name is worked at today's Blue", async () => {
+    const t = await tournament();
+    const { round, a, meeting, fourOf } = await sides(t);
+    const [played, later] = [await meeting(1), await meeting(2)];
+    await prisma.teamScorecard.create({ data: { eventId: t.event, stageId: round, teamId: a, playerId: t.players.ann, matchId: played, strokes: JSON.stringify(FIVES) } });
+    await freezeRoundHandicaps(t.event, round);
+    await prisma.event.update({ where: { id: t.event }, data: { defaultTeeId: f.blue } });
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await setMatchCourse(later, f.first)).toMatchObject({ ok: true });
+    expect([await keptAt(played), await keptAt(later)]).toEqual([{ courseId: f.first, courseKept: true }, { courseId: f.first, courseKept: false }]);
+    expect(await fourOf(played), "kept").toEqual([22, 10, 22, 10]);
+    expect(await fourOf(later), "given by name").toEqual([29, 16, 29, 16]);
   });
 });
 

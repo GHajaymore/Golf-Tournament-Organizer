@@ -569,7 +569,7 @@ async function cardLinesFor(
     handicapAllowance: number;
     allowanceWeights: number[];
   }>,
-  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string }>,
+  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string; courseKept: boolean }>,
   sideById: Map<string, { id: string; members: Array<{ playerId: string; player: { name: string } }> }>,
   playerById: Map<string, { id: string; name: string }>,
 ): Promise<Map<string, { A: CardLine[]; B: CardLine[]; holes: number }>> {
