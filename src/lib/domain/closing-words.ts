@@ -33,8 +33,8 @@ export function closingKind(stage: {
   matchKeptBy: string | null;
 }): ClosingKind {
   // A knockout is match play too, but `matchKeptBy` answers null for it (its draw files a winner per tie, nobody keeps a
-  // match), so it is asked here. Its close words are never drawn (`closingTickShown` is false for a bracket); its scoring
-  // window is, and must not wait for a card (B132).
+  // match), so it is asked here. Its close words are drawn only once completing the tournament has closed it
+  // (`closingTickShown`); its scoring window is drawn open or closed, and must not wait for a card (B132).
   if (playedAsMatches(stage)) return "match";
   return isStablefordRound(stage.scoringBasis, stage.format) ? "points" : "stroke";
 }
@@ -66,14 +66,26 @@ export function windowWords(kind: ClosingKind): { extended: string; keptOpen: st
 }
 
 /**
- * Whether a round has the "This round is finished" tick at all: not a bracket, and not an OPEN round of match points, where
+ * Whether a round has the "This round is finished" tick at all. An OPEN knockout and an OPEN round of match points have none:
  * there is no place for closing to take (the question `RoundOnTheDay` has always asked, said once for both screens).
  *
- * A CLOSED one has it, to be opened with. Completing the tournament closes every round still open, and reopening the tournament
- * leaves them closed. The refusals that say "untick This round is finished" then asked for a tick a singles round did not draw.
+ * ANY CLOSED ROUND HAS IT, to be opened with. Completing the tournament closes every round still open, a knockout too, and
+ * reopening the tournament leaves them closed. A refusal that says "untick This round is finished" must never ask for a tick the
+ * round does not draw: it can name a singles round, and a knockout whose play-off for third has a score.
+ *
+ * Opening a knockout again moves nothing after it: its draw waits for the rounds BEFORE it (`drawIsPublished`), no cut is taken
+ * out of it, and open is how every knockout is played. Only Make results final closes one.
  */
 export function closingTickShown(stage: { type: string; format: string; scoringBasis: string; closed: boolean }): boolean {
-  return stage.type !== "Bracket Stage" && (stage.closed || standingsUnit(stage.format, stage.scoringBasis) !== "match points");
+  return stage.closed || (stage.type !== "Bracket Stage" && standingsUnit(stage.format, stage.scoringBasis) !== "match points");
+}
+
+/**
+ * Whether unticking a closed round takes the tick away with it: the round has none while it is open, so it cannot be ticked
+ * again by hand, and only Make results final closes it. The words beside the tick say so.
+ */
+export function tickGoesWhenOpened(stage: { type: string; format: string; scoringBasis: string }): boolean {
+  return !closingTickShown({ type: stage.type, format: stage.format, scoringBasis: stage.scoringBasis, closed: false });
 }
 
 /**
@@ -83,8 +95,13 @@ export function closingTickShown(stage: { type: string; format: string; scoringB
  * `whole` is the paragraph the tick has always carried (the old screen draws it as it is). `short` is the line the
  * redesigned Score entry keeps beside the tick, with `whole` one tap away behind its ⓘ: the ⓘ holds the explanation,
  * never the instruction (`FieldInfo`), and the line beside the tick still says what the tick is for.
+ *
+ * `tickGoes` (`tickGoesWhenOpened`) is REQUIRED: "nothing is lost either way" is true only of a round that can be ticked again.
  */
-export function closingWords(kind: ClosingKind): { short: string; whole: string; closedNote: string | null } {
+export function closingWords(kind: ClosingKind, tickGoes: boolean): { short: string; whole: string; closedNote: string | null } {
+  const onceOpened = tickGoes
+    ? ". The tick then goes and players can enter scores again, until Make results final closes the round."
+    : " — nothing is lost either way.";
   if (kind === "match") {
     // A match has no scorecard and no place (Rule 3.2a; Rule 23 for four-ball): it is decided on holes won, and an
     // unfinished one is the committee's to settle (Committee Procedures, terms of the competition). No word "card" or
@@ -93,7 +110,7 @@ export function closingWords(kind: ClosingKind): { short: string; whole: string;
       short: "Tell the board this round's matches are over.",
       whole:
         "Tell the board this round's matches are over, which makes its results official. A match that isn't finished keeps the holes it has, and the committee decides it. Leave it unticked while matches are still on the course.",
-      closedNote: "Closed. Untick it to correct a match — nothing is lost either way.",
+      closedNote: `Closed. Untick it to correct a match${onceOpened}`,
     };
   }
   const pointsBoard = kind === "points";
@@ -108,7 +125,7 @@ export function closingWords(kind: ClosingKind): { short: string; whole: string;
           "Marks the round as played. On a points round this changes nobody's position — a missed round already costs the points it was worth.",
       }
     : {
-        closedNote: "Closed. Untick it to take a late card or correct one — nothing is lost either way.",
+        closedNote: `Closed. Untick it to take a late card or correct one${onceOpened}`,
         short: "Tell the board the round is over.",
         whole:
           "Tell the board the round is over, which makes its result official — the public board reads Final rather than All in. Anybody without a complete card for it is then shown without a place, the same as a card that stopped short — they have not completed the competition. Leave it unticked while cards are still coming in.",

@@ -4,6 +4,7 @@ import { live } from "./live";
 import { statusCard } from "./end-early";
 import { clubZoneFor } from "./club-zone";
 import { keepCardOf } from "./keep-on-play";
+import { ScoreEntryPage } from "./console/scoreEntry";
 import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberSession, openRound, prisma, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
 
 /**
@@ -15,14 +16,17 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    changes, Yes. Nothing is written before Yes. A player who was given other strokes is then told on his card.
  *   on a phone       a player in by the Round Code types three holes before the course is chosen: refused in words, kept on the phone,
  *                    none on the club's card. She chooses the course, and the same three go in with nothing pressed on the phone.
+ *   a closed round   no course on the tournament at all, and Round 2 is closed gross singles with a birdie pot: the choice for Round 1
+ *                    is refused and names what to untick. She unticks it on Score entry, under its course prompt, and the choice goes in.
  *
  * BY HAND (Rules of Handicapping 6.1a), White 72.1 / 128 on a par of 71: index x 128 / 113 + 1.1, rounded once.
  *   6.0  7.896  8      9.4  11.748  12      12.8  15.599  16      16.2  19.450  19
  * Scored with no course they had their bare index: 6, 9, 13 and 16.
  *
  * Fixture: one club per test and screen size, marked `zz-nocourse-`, invented names, `@example.invalid`, dropped in a `finally`.
- * Service workers blocked. Memory: at most two contexts, about 250 MB. WHAT IT CANNOT SEE: the other doors a score comes through, the
- * matches, a phone closed and opened again in between, and every refusal (`a-round-with-no-course-is-not-scored.audit.test.ts`, `a-round-scored-with-no-course-is-put-right.audit.test.ts`).
+ * Service workers blocked. Memory: at most two contexts, about 250 MB. WHAT IT CANNOT SEE: the other doors a score comes through, a
+ * match worked again, a phone closed and opened again in between, the way from the refusal to Score entry (she goes there by address),
+ * and every refusal (`a-round-with-no-course-is-not-scored.audit.test.ts`, `a-round-scored-with-no-course-is-put-right.audit.test.ts`).
  */
 const ZONE = clubZoneFor(undefined);
 const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
@@ -58,6 +62,46 @@ async function medalOnTwoCourses(mark: string) {
   for (const c of [ardmore, brae]) await prisma.eventCourse.create({ data: { eventId: event.id, courseId: c.id } });
   await prisma.stage.update({ where: { id: stages[0].id }, data: { handicapAllowance: 100 } });
   return { club, ardmore, brae, eventId: event.id, stageId: stages[0].id, players };
+}
+
+/** Round 1 as it was scored before its course was asked for: every card in, and each player's strokes his bare index. */
+async function scoredOnBareIndexes(t: Awaited<ReturnType<typeof medalOnTwoCourses>>) {
+  for (const [i, p] of t.players.entries()) {
+    await returnCard(t.eventId, t.stageId, p.id);
+    await prisma.roundHandicap.create({
+      data: {
+        eventId: t.eventId, stageId: t.stageId, playerId: p.id, frozen: BARE[i], frozenExact: p.handicap, frozenParStrokes: 0, frozenPar: 0,
+        frozenIndex: p.handicap, frozenAt: new Date(),
+      },
+    });
+  }
+}
+const strokesNow = async (t: Awaited<ReturnType<typeof medalOnTwoCourses>>) => {
+  const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.stageId }, select: { playerId: true, frozen: true } });
+  return t.players.map((p) => rows.find((r) => r.playerId === p.id)?.frozen);
+};
+
+/** Round 2 of the same day: one gross singles match, played and closed, with $5 each in its birdie pot. */
+async function closedSinglesToo(t: Awaited<ReturnType<typeof medalOnTwoCourses>>): Promise<string> {
+  const eventId = t.eventId;
+  const [a, b] = t.players;
+  const { id: stageId } = await prisma.stage.create({
+    data: {
+      eventId, position: 1, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", handicapAllowance: 100,
+      playedOn: dayIn(ZONE), closedAt: new Date(),
+    },
+  });
+  const flight = await prisma.group.create({ data: { eventId, name: "Flight A", position: 0 } });
+  const match = await prisma.match.create({
+    data: { eventId, stageId, groupId: flight.id, round: 1, playerAId: a.id, playerBId: b.id, holes: JSON.stringify(new Array<string>(18).fill("A")) },
+  });
+  for (const [slot, strokes] of [["A", CARD_PARS], ["B", CARD_PARS.map((p) => p + 1)]] as const) {
+    await prisma.matchScorecard.create({ data: { eventId, matchId: match.id, slot, strokes: JSON.stringify(strokes) } });
+  }
+  await prisma.sideGame.create({
+    data: { eventId, stageId, kind: "birdies", buyInCents: 500, entrants: { create: [{ playerId: a.id }, { playerId: b.id }] } },
+  });
+  return stageId;
 }
 
 /** She opens the round on Rounds & formats and chooses its course there. */
@@ -150,20 +194,7 @@ test("a round scored with no course is put right from Home in four presses, and 
   const open: BrowserContext[] = [];
   try {
     const t = await medalOnTwoCourses(mark);
-    // The round as it was scored before its course was asked for: every card in, and each player's strokes his bare index.
-    for (const [i, p] of t.players.entries()) {
-      await returnCard(t.eventId, t.stageId, p.id);
-      await prisma.roundHandicap.create({
-        data: {
-          eventId: t.eventId, stageId: t.stageId, playerId: p.id, frozen: BARE[i], frozenExact: p.handicap, frozenParStrokes: 0, frozenPar: 0,
-          frozenIndex: p.handicap, frozenAt: new Date(),
-        },
-      });
-    }
-    const strokesNow = async () => {
-      const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.stageId }, select: { playerId: true, frozen: true } });
-      return t.players.map((p) => rows.find((r) => r.playerId === p.id)?.frozen);
-    };
+    await scoredOnBareIndexes(t);
     const ctx = await contextFor(browser, baseURL, testInfo);
     open.push(ctx);
     await signIn(ctx, baseURL!, t.club, t.eventId);
@@ -194,14 +225,14 @@ test("a round scored with no course is put right from Home in four presses, and 
       await expect(list, "the question does not say whose strokes change").toBeVisible();
       await list.click();
       await expect(ask.getByRole("listitem")).toHaveText(NAMES.slice(0, 4).map((name, i) => `${name} ${BARE[i]}, now ${AT_WHITE[i]}`));
-      expect(await strokesNow(), "strokes were changed before anybody said yes").toEqual(BARE);
+      expect(await strokesNow(t), "strokes were changed before anybody said yes").toEqual(BARE);
     });
 
     await test.step("press 4: yes, and the strokes are the ones she was shown", async () => {
       await ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` }).click();
       await expect(page.getByText(`Round 1 is now scored at ${t.ardmore.name}, White tees. 4 players' strokes changed.`), "nothing says it is done").toBeVisible({ timeout: 20_000 });
       await expect(ask, "the round is still asked for its course").toHaveCount(0, { timeout: 20_000 });
-      expect(await strokesNow()).toEqual(AT_WHITE);
+      expect(await strokesNow(t)).toEqual(AT_WHITE);
       const cards = await prisma.scorecard.findMany({ where: { stageId: t.stageId }, select: { strokes: true } });
       expect(new Set(cards.map((c) => c.strokes)), "a score was changed").toEqual(new Set([JSON.stringify(CARD_PARS.map((p) => p + 1))]));
     });
@@ -227,6 +258,73 @@ test("a round scored with no course is put right from Home in four presses, and 
     expect(errors).toEqual([]);
   } finally {
     for (const c of open) await c.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("a closed round of singles in the way is opened on Score entry, as the refusal says, and then the course goes in", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("closed", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    // No course on the tournament at all: only then does choosing Round 1's give Round 2 a card too.
+    await prisma.eventCourse.deleteMany({ where: { eventId: t.eventId } });
+    await scoredOnBareIndexes(t);
+    const two = await closedSinglesToo(t);
+    const closedAt = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: two }, select: { closedAt: true } })).closedAt;
+    ctx = await contextFor(browser, baseURL, testInfo);
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const ask = page.getByRole("region", { name: "The course Round 1 was played on" });
+    const which = ask.getByLabel("Course and tees Round 1 was played from");
+    const screen = new ScoreEntryPage(page);
+
+    await test.step("Rounds & formats says what is in the way, names the pot and what to untick, and offers no choice", async () => {
+      await page.goto(`/stages?bust=${Date.now()}`);
+      await expect(
+        ask.getByText(
+          "Round 2 is closed. Choosing Round 1's course would change Round 2's side-game money: Birdie pot. Untick “This round is finished” on Round 2 first.",
+        ),
+        "the refusal is not on the screen",
+      ).toBeVisible({ timeout: 30_000 });
+      await expect(which, "a choice is offered that would be refused").toHaveCount(0);
+    });
+
+    await test.step("Score entry asks for a course and still draws Round 2's tick, saying what unticking it does", async () => {
+      await screen.open(two);
+      await expect(page.getByText("Set up this course"), "fixture: Score entry has a course to score on").toBeVisible();
+      await expect(screen.closeLine(), "the tick she was sent to is not on the screen").toContainText("Round 2 is closed");
+      const section = await screen.openClose();
+      await expect(screen.finishedTick(section)).toBeChecked();
+      await expect(section).toContainText("The tick then goes and players can enter scores again, until Make results final closes the round.");
+      await screen.finishedTick(section).click();
+      await expect.poll(closedAt, { timeout: 20_000, message: "Round 2 was not opened" }).toBeNull();
+      await expect(screen.closeSection(), "the tick stayed after it was unticked").toHaveCount(0, { timeout: 20_000 });
+    });
+
+    await test.step("she chooses the course, and the strokes are worked out", async () => {
+      await page.goto(`/stages?bust=${Date.now()}`);
+      await expect(which, "the choice is still refused").toBeVisible({ timeout: 30_000 });
+      await live(which);
+      await which.selectOption({ label: `${t.ardmore.name}, White tees` });
+      await ask.getByRole("button", { name: "See what changes" }).click();
+      await ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` }).click({ timeout: 20_000 });
+      await expect(page.getByText(`Round 1 is now scored at ${t.ardmore.name}, White tees. 4 players' strokes changed.`), "nothing says it is done").toBeVisible({ timeout: 20_000 });
+      expect(await strokesNow(t)).toEqual(AT_WHITE);
+    });
+
+    await test.step("Round 2 is open on Score entry, and has no tick", async () => {
+      await screen.open(two);
+      await expect(screen.closeLine(), "an open round of singles is not headed for its window").toContainText("Scoring window for Round 2");
+      const section = await screen.openClose();
+      await expect(screen.finishedTick(section), "an open round of singles has the tick").toHaveCount(0);
+      expect(await closedAt(), "choosing Round 1's course closed Round 2").toBeNull();
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
     await dropClub(mark).catch(() => {});
   }
 });

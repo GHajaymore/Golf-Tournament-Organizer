@@ -28,7 +28,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { chooseCoursePlayed, deleteClubCourse, setEventCourses, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundHandicapOverride } =
+const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
   await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
@@ -37,6 +37,7 @@ const { courseChosenNotes, sideGamesWorkedAgain } = await import("../services/co
 const { skinsPotFor } = await import("../services/skins-pot");
 const { sidePotOutcomes } = await import("../services/expenses");
 const { resolveMatch } = await import("../domain/match");
+const { closingTickShown } = await import("../domain/closing-words");
 const { ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT } = await import("../domain/course-put-right");
 const { openCorrectionOn } = await import("./correction-fixture");
 
@@ -847,6 +848,95 @@ describe("a round that reads a course nobody chose for it", () => {
     await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 0, stakeNote: "a pint", entrants: entrants(t) } });
     await closeRoundTwo(t);
     expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Birdie pot"));
+  });
+
+  it("a priced game whose only names have ASKED, with nobody's money in yet, is kept too", async () => {
+    const t = await grossMatchToo();
+    const asked = { create: [{ playerId: t.ann, confirmed: false }, { playerId: t.ben, confirmed: false }] };
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 500, entrants: asked } });
+    await closeRoundTwo(t);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Birdie pot"));
+  });
+
+  it("a priced low net whose players paid and have since withdrawn is kept too: a stake is paid or it is not", async () => {
+    const t = await grossMatchToo();
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "low-net", buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    const { count } = await prisma.player.updateMany({ where: { eventId: t.event }, data: { status: "withdrawn" } });
+    expect(count, "fixture: both of them").toBe(2);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Low net"));
+  });
+
+  it("a group's birdie pot on its own is kept too, and named with its group", async () => {
+    const t = await grossMatchToo();
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", groupKey: "Group 1", buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Group 1 — Birdie pot"));
+  });
+
+  /**
+   * THE WAY OUT IS ON THE SCREEN. Make results final closes a knockout, and reopening the tournament leaves it closed. Its play-off for
+   * third is a stored match, so with a score in it the press is refused until the knockout is opened. Opening it is how it stood while
+   * it was played: the draw, the ties, the play-off and the round drawn after it are as they were.
+   */
+  it.each(["gross", "net"] as const)("a closed %s knockout with its play-off for third scored is refused with a tick it has, and opening it moves nothing", async (scoringBasis) => {
+    const t = await played({ event: { bracketMode: "single" }, two: { type: "Bracket Stage", format: "Match Play", scoringBasis, thirdPlace: true } });
+    const eventId = t.event;
+    const four = [t.ann, t.ben, await golfer(eventId, `${TAG} Cat`, 3, 15), await golfer(eventId, `${TAG} Dan`, 4, 12)];
+    await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: JSON.stringify(four) } });
+    const [semis, final] = (await loadEventState(eventId))!.brackets.winners.rounds.map((r) => r.matches);
+    expect(semis, "fixture: two semi-finals").toHaveLength(2);
+    const through = semis.map((m) => ({ key: m.key, winnerId: m.a.playerId ?? "" }));
+    const champion = { key: final[0].key, winnerId: through[0].winnerId };
+    await prisma.bracketWinner.createMany({ data: [...through, champion].map((w) => ({ eventId, ...w, result: "3&2" })) });
+
+    const carrier = await prisma.group.create({ data: { eventId, stageId: t.two, isCarrier: true, name: `${TAG} play-off`, position: 1 } });
+    const [third, fourth] = semis.map((m) => m.b.playerId ?? "");
+    await prisma.match.create({
+      data: { eventId, stageId: t.two, groupId: carrier.id, round: 0, playerAId: third, playerBId: fourth, holes: JSON.stringify(new Array<string>(18).fill("A")) },
+    });
+    // The round after it, drawn and not played.
+    const three = await prisma.stage.create({
+      data: { eventId, position: 2, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", handicapAllowance: 100, playedOn: "2031-05-05", nine: "full" },
+    });
+    const flight = await prisma.group.create({ data: { eventId, name: `${TAG} flight`, position: 0 } });
+    await prisma.match.create({ data: { eventId, stageId: three.id, groupId: flight.id, round: 1, playerAId: t.ann, playerBId: t.ben, holes: "[]" } });
+    if (scoringBasis === "gross") await prisma.sideGame.create({ data: { eventId, stageId: t.two, kind: "birdies", buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+
+    const ways = scoringBasis === "gross" ? roundTwoPays("Birdie pot") : ROUND_2_IS_CLOSED;
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ways);
+    const knockout = () => prisma.stage.findUniqueOrThrow({ where: { id: t.two }, select: { type: true, format: true, scoringBasis: true, closedAt: true } });
+    const tickOf = ({ closedAt, ...stage }: Awaited<ReturnType<typeof knockout>>) => closingTickShown({ ...stage, closed: closedAt !== null });
+    expect(tickOf(await knockout()), "the words ask for a tick the round does not draw").toBe(true);
+
+    const where = { eventId };
+    const orderBy = { id: "asc" } as const;
+    const stands = async () => {
+      const { brackets, qualifiers } = (await loadEventState(eventId))!;
+      return {
+        stored: (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { bracketDraw: true } })).bracketDraw,
+        ties: await prisma.bracketWinner.findMany({ where, orderBy }),
+        matches: await prisma.match.findMany({ where, orderBy }),
+        after: await prisma.stage.findUniqueOrThrow({ where: { id: three.id } }),
+        draw: brackets.winners,
+        drawn: qualifiers.map((p) => p.id),
+      };
+    };
+    const before = await stands();
+    expect({ drawn: before.drawn, champion: before.draw.champion?.playerId, matches: before.matches.length }, "fixture: drawn, won and the next round drawn").toEqual({
+      drawn: four,
+      champion: champion.winnerId,
+      matches: 2,
+    });
+
+    expect(await press(() => setRoundClosed(t.two, false))).toEqual(DONE);
+    const opened = await knockout();
+    expect(opened.closedAt).toBeNull();
+    expect(tickOf(opened), "control: open, it has none").toBe(false);
+    expect(await stands()).toEqual(before);
+    await choose(t, f.first);
+    expect(await strokes(t)).toEqual([22, 10]);
   });
 
   it("games switched off, or with nobody in them, do not stop the press", async () => {

@@ -81,7 +81,7 @@ import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
 import { cardsReturned } from "@/lib/domain/cards-returned";
-import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
+import { closingKind, closingTickShown, tickGoesWhenOpened } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
@@ -164,51 +164,6 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // An open-course tournament is never blocked on a missing event course —
   // the venue is named per match, at scoring time, by whoever was there.
   const courseKnown = hasCourseData(state.event) || cardedVenues.length > 0 || courseMode === "open";
-  if (scoringNeedsCourse && !courseKnown) {
-    /**
-     * The club's own courses, so an organizer picks one instead of pasting a
-     * card the app is already holding.
-     *
-     * Scoped the same way as the venue picker below, and for the same reason:
-     * a casual round is in the person's own organization, which has no courses
-     * in it, so asking the EVENT's organization offers an empty library to the
-     * one screen whose entire job is to offer a course. This is the third
-     * place that scope was wrong after a quick round stopped belonging to a
-     * club, which is why it is `organizationIdsFor` everywhere rather than a
-     * third judgement call.
-     */
-    const saved = await clubCourses(
-      casualRound ? await organizationIdsForPlayer(session.email) : state.event.organizationId,
-      session.eventId,
-    );
-    /**
-     * The screen's own heading, over the prompt. This branch returned the
-     * prompt alone — no <h1> — which is the state every new club's first
-     * stroke round is in before its course is set, and a casual round with
-     * no course (walked 2026-09-30). The lifecycle sweep never reached it:
-     * its rounds are gross match play, which needs no card.
-     */
-    return (
-      <>
-      <p className="kicker">Manage</p>
-      <h1 className="page-title">Score entry</h1>
-      <CourseSetupPrompt
-        eventCourse={state.event.course}
-        eventCity={state.event.city}
-        isStaff={isStaff}
-        isAdmin={session.viewRole === "admin"}
-        saved={saved.map((c) => ({
-          id: c.id,
-          name: c.name,
-          city: c.city,
-          pars: c.pars,
-          yards: c.yards,
-          strokeIndex: c.strokeIndex,
-        }))}
-      />
-      </>
-    );
-  }
 
   /**
    * WHICH ROUND THIS SCREEN SCORES — the one asked for, then, on a team cup,
@@ -242,7 +197,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   ) : null;
   /**
    * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
-   * prompt. A tournament with no course at all was answered above, so before a first score only "not chosen" is said here.
+   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here.
    */
   const toPutRight = casualRound ? [] : await roundsToPutRight(state);
   const courseOwed = async (stageId: string) => {
@@ -316,6 +271,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
         closed={closed}
         tick={tick}
+        tickGoes={tickGoesWhenOpened(activeStage)}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
         // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
@@ -337,6 +293,58 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       />
     );
   };
+
+  /**
+   * NO COURSE ON THE TOURNAMENT AT ALL, so nothing here can score. A CLOSED round still has its tick under the prompt: with no
+   * course anywhere, choosing an earlier round's is refused over a closed round it would change, "untick This round is finished"
+   * (`otherRoundsGivenACard`), and this is the only screen that draws it.
+   */
+  if (scoringNeedsCourse && !courseKnown) {
+    /**
+     * The club's own courses, so an organizer picks one instead of pasting a
+     * card the app is already holding.
+     *
+     * Scoped the same way as the venue picker below, and for the same reason:
+     * a casual round is in the person's own organization, which has no courses
+     * in it, so asking the EVENT's organization offers an empty library to the
+     * one screen whose entire job is to offer a course. This is the third
+     * place that scope was wrong after a quick round stopped belonging to a
+     * club, which is why it is `organizationIdsFor` everywhere rather than a
+     * third judgement call.
+     */
+    const saved = await clubCourses(
+      casualRound ? await organizationIdsForPlayer(session.email) : state.event.organizationId,
+      session.eventId,
+    );
+    /**
+     * The screen's own heading, over the prompt. This branch returned the
+     * prompt alone — no <h1> — which is the state every new club's first
+     * stroke round is in before its course is set, and a casual round with
+     * no course (walked 2026-09-30). The lifecycle sweep never reached it:
+     * its rounds are gross match play, which needs no card.
+     */
+    return (
+      <>
+      <p className="kicker">Manage</p>
+      <h1 className="page-title">Score entry</h1>
+      <CourseSetupPrompt
+        eventCourse={state.event.course}
+        eventCity={state.event.city}
+        isStaff={isStaff}
+        isAdmin={session.viewRole === "admin"}
+        saved={saved.map((c) => ({
+          id: c.id,
+          name: c.name,
+          city: c.city,
+          pars: c.pars,
+          yards: c.yards,
+          strokeIndex: c.strokeIndex,
+        }))}
+      />
+      {activeStage?.closedAt && (await closingFor([]))}
+      </>
+    );
+  }
 
   /**
    * WHO HAS RETURNED A CARD AND WHO HAS NOT (B08), for staff, on an individual stroke round under way. Where the closing panel

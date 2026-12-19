@@ -38,7 +38,7 @@ const PLAY_BY = "2026-12-04";
 
 const draw = (today: string) =>
   renderToStaticMarkup(
-    <CloseThisRound stageId="r1" label="Round 1" closed={false} tick cardsCounted kind="stroke" matches={null} deadline={PLAY_BY} deadlineOverride={null} today={today} missing={[]} withdrawDoor={null} />,
+    <CloseThisRound stageId="r1" label="Round 1" closed={false} tick tickGoes={false} cardsCounted kind="stroke" matches={null} deadline={PLAY_BY} deadlineOverride={null} today={today} missing={[]} withdrawDoor={null} />,
   );
 
 describe("the scoring window on Score entry, at an hour the club and the server are on different days", () => {

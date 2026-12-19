@@ -64,7 +64,7 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 const scoreEntryDraws = () =>
   renderToStaticMarkup(
-    <CloseThisRound stageId="r1" label="Round 1" closed={false} tick cardsCounted kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
+    <CloseThisRound stageId="r1" label="Round 1" closed={false} tick tickGoes={false} cardsCounted kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
   );
 
 describe("the tick is drawn in exactly one room", () => {
@@ -107,6 +107,7 @@ describe("the cards still to come, with the two answers", () => {
         label="Round 2"
         closed={over.closed ?? false}
         tick
+        tickGoes={false}
         cardsCounted
         kind="stroke" matches={null}
         deadline=""
@@ -177,15 +178,24 @@ describe("every staff branch of Score entry carries the close section", () => {
     const src = readSource("src/app/(app)/entry/page.tsx");
     const from = src.indexOf("const closingFor");
     expect(from).toBeGreaterThan(0);
-    // The three staff branches: a match kept by tapping, a team round, and the individual card.
-    expect((src.slice(from).match(/closingFor\(/g) ?? []).length).toBe(3);
+    // The three staff branches: a match kept by tapping, a team round, and the individual card. And the course prompt, below.
+    expect((src.slice(from).match(/closingFor\(/g) ?? []).length).toBe(4);
     expect(src).toContain("{await closingFor([])}");
     expect(src).toContain("closingFor(absentByStage[");
   });
 
+  it("a tournament with no course at all draws it under the course prompt for a closed round, which a refusal can ask to be opened", () => {
+    const src = readSource("src/app/(app)/entry/page.tsx");
+    const from = src.indexOf("if (scoringNeedsCourse && !courseKnown)");
+    expect(from, "the branch has moved above closingFor, or gone").toBeGreaterThan(src.indexOf("const closingFor"));
+    const branch = src.slice(from, src.indexOf("const cardsReturnedFor"));
+    expect(branch).toContain("<CourseSetupPrompt");
+    expect(branch).toContain("{activeStage?.closedAt && (await closingFor([]))}");
+  });
+
   it("a team round draws the tick and the window, and no cards to come", () => {
     const html = renderToStaticMarkup(
-      <CloseThisRound stageId="r1" label="Round 1" closed={false} tick cardsCounted={false} kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
+      <CloseThisRound stageId="r1" label="Round 1" closed={false} tick tickGoes={false} cardsCounted={false} kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
     );
     expect(html).toContain(TICK);
     expect(html).toContain("Scoring window");
@@ -194,7 +204,7 @@ describe("every staff branch of Score entry carries the close section", () => {
 
   it("a round with no tick is titled for what it holds", () => {
     const html = renderToStaticMarkup(
-      <CloseThisRound stageId="r1" label="Round 1" closed={false} tick={false} cardsCounted={false} kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
+      <CloseThisRound stageId="r1" label="Round 1" closed={false} tick={false} tickGoes={false} cardsCounted={false} kind="stroke" matches={null} deadline="" deadlineOverride={null} today="2026-10-11" missing={[]} withdrawDoor={null} />,
     );
     expect(html).toContain("Scoring window for Round 1");
     expect(html).not.toContain(TICK);
@@ -226,6 +236,32 @@ describe("the pages ask the one boolean", () => {
     ] as const;
     for (const [file, prop] of sites) expect(readSource(file), file).toContain(prop);
     expect(readSource("src/components/RoundClosedControl.tsx")).toMatch(/infoBehind: boolean;/);
+  });
+
+  /**
+   * THE ROUNDS SCREENS DRAW THE TICK ON ANY CLOSED ROUND, and on an open one only where there is a place for closing to take. Drawn
+   * here as both Rounds screens draw it (`RoundOnTheDay`), because the rule alone cannot see whether the screen told it the
+   * round's own closed mark.
+   */
+  it("the Rounds screens draw the tick on a CLOSED round of singles and a closed knockout, ticked, with what unticking does; not on an open one", () => {
+    const GOES = "The tick then goes and players can enter scores again, until Make results final closes the round.";
+    for (const type of ["Round Robin", "Bracket Stage"]) {
+      const matches = (closed: boolean) =>
+        renderToStaticMarkup(<StagesClient {...oldProps} stages={[stage({ type, format: "Match Play", scoringBasis: "gross", closed })]} onTheDayHere />);
+      const shut = matches(true);
+      expect(count(shut, TICK), `a closed ${type} drew no tick to open it with`).toBe(1);
+      expect(shut, type).toContain(GOES);
+      // Both draw the window, so the open one has its part of the screen and only the tick is missing.
+      const open = matches(false);
+      expect(count(open, "Scoring window"), `the open ${type} drew nothing at all, so the next line would pass on nothing`).toBeGreaterThan(0);
+      expect(count(open, TICK), `an open ${type} offered the tick`).toBe(0);
+      expect(open, type).not.toContain(GOES);
+    }
+    // CONTROL: a round of cards has the tick open or closed, and can be ticked again.
+    const medal = renderToStaticMarkup(<StagesClient {...oldProps} stages={[stage({ closed: true })]} onTheDayHere />);
+    expect(count(medal, TICK)).toBe(1);
+    expect(medal).toContain("nothing is lost either way.");
+    expect(medal).not.toContain(GOES);
   });
 
   it("Results draws its one verb only while its key is shown", () => {
