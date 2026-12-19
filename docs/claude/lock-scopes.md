@@ -136,6 +136,7 @@ day where players approve (the signed-off sentence), read through `effectiveScor
 to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
 players approve. Let off: a casual round (`reviewsScores`), and a concession more than a day old, which a late hole leaves
 standing until the card is won or a result is entered. A concession in dispute is refused, for the committee to settle.
+In a browser it is the spec's second test, on an OPEN round: on a closed one the close answers first and this is never asked.
 
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)
 
