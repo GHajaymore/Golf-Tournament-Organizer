@@ -97,6 +97,37 @@ describe("two phones on one tapped match", () => {
     }
   });
 
+  /*
+   * THE OTHER PHONE CHANGES THIS PHONE'S HOLE, THEN PUTS IT BACK (19 Dec 2026). By hand: the 1st is A again because the other phone
+   * said so, after this one had shown its B. Nobody here has tapped it since, so nothing sent from here may change it.
+   */
+  it.each([["Keep mine", "H"], ["Use theirs", "B"]] as const)("a hole the other phone changed and put back is not touched when another hole is asked about: %s", async (answer, third) => {
+    await tap(1, "A");
+    club.holes = ["B", n, n, n, n, n]; // the other phone
+    await tap(2, "A");
+    expect([club.holes, shown()], "CONTROL: its B is on this screen").toEqual([["B", "A", n, n, n, n], ["B", "A", n, n, n, n]]);
+    club.holes = ["A", "A", "B", n, n, n]; // put back, and the 3rd
+    await tap(3, "H");
+    expect(phone.text(), "CONTROL: asked about the 3rd").toContain("Somebody else has a different result");
+    phone.press(phone.button(answer));
+    await wait(1_000);
+    expect(club.holes).toEqual(["A", "A", third, n, n, n]);
+    expect(shown()).toEqual(["A", "A", third, n, n, n]);
+  });
+
+  it("and tapped here over the B just as the other phone puts it back: the person is asked, and it is not written over", async () => {
+    await tap(1, "A");
+    club.holes = ["B", n, n, n, n, n]; // the other phone
+    await tap(2, "A");
+    club.holes = ["A", "A", n, n, n, n]; // put back, and not on this screen yet
+    await tap(1, "H");
+    expect(club.holes, "their hole was written over with nobody asked").toEqual(["A", "A", n, n, n, n]);
+    expect(phone.text()).toContain("Somebody else has a different result");
+    phone.press(phone.button("Keep mine"));
+    await wait(1_000);
+    expect(club.holes).toEqual(["H", "A", n, n, n, n]);
+  });
+
   it("this phone's own correction, tapped while its last save was out, is not a conflict with itself", async () => {
     await tap(1, "A", 0);
     await wait(600);
