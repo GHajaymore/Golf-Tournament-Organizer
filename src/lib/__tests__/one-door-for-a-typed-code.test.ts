@@ -151,7 +151,8 @@ describe("one failure sentence and one throttle sentence (item 4)", () => {
  */
 describe("one builder of a sign's address (C1)", () => {
   // The shape, not the spelling: any template that puts something after `/play#`.
-  const BUILDS_A_SIGN_ADDRESS = /`[^`]*\/play#\$\{/;
+  // Two spellings: a template literal (`${origin}/play#${code}`) and JSX text (`{host}/play#{code}`, PrintPages once).
+  const BUILDS_A_SIGN_ADDRESS = /`[^`]*\/play#\$\{|\/play#\{/;
   it("only code-format.ts builds one", () => {
     expect(where(BUILDS_A_SIGN_ADDRESS)).toEqual(["src/lib/code-format.ts"]);
   });
@@ -159,6 +160,7 @@ describe("one builder of a sign's address (C1)", () => {
     expect(BUILDS_A_SIGN_ADDRESS.test("window.location.assign(`/play#${r.code}`)")).toBe(true);
     expect(BUILDS_A_SIGN_ADDRESS.test("to(code ? `/play#${formatAccessCode(code)}` : \"/demo\")")).toBe(true);
     expect(BUILDS_A_SIGN_ADDRESS.test("`${origin}/play#${encodeURIComponent(code)}`")).toBe(true);
+    expect(BUILDS_A_SIGN_ADDRESS.test("<div className=\"pk-url\">{s.host}/play#{c.code}</div>")).toBe(true);
     expect(BUILDS_A_SIGN_ADDRESS.test("href: \"/play\"")).toBe(false);
     expect(BUILDS_A_SIGN_ADDRESS.test("`/play?sw=1`")).toBe(false);
   });
