@@ -3801,6 +3801,8 @@ export async function saveMatchHoles(
   if (startedFrom !== undefined) {
     // Validated at the boundary: one to MAX_STARTING_CARDS cards, each of the round's length.
     const from = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
+    // A card with no hole on it, over a Final result, takes nothing off it: there is nothing to refuse, whoever entered the result.
+    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === "leave") return { ok: true, match: heldAs(owner) };
     if (!from || overwritesUnseenFromAll(from.map(cardRevision), stored, sent)) {
       return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(owner) };
     }
@@ -3829,7 +3831,7 @@ export async function saveMatchHoles(
     if (readResultOnly(owner)) throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);
   }
   // Over a result, what this tap does to it: kept under the holes, put back by a card with none on it, or nothing to do
-  // (`domain/entry-under.ts`). A page that does not say what it started from has been refused over one above.
+  // (`domain/entry-under.ts`; answered above where the save says what it started from). A page that does not say what it started from has been refused over one above.
   const ruling = rulingOnTappedHoles(owner, JSON.stringify(clean), startedFrom, roundHoles);
   if (ruling.then === "leave") return { ok: true, match: heldAs(owner) };
   const { startHole } = (await matchStartsFor(eventId))(owner, clean);
