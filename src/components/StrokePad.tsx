@@ -1,6 +1,7 @@
 "use client";
-import { useId } from "react";
-import { parseStroke, scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { useEffect, useId, useRef, type SyntheticEvent } from "react";
+import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { useTypedScore } from "./useTypedScore";
 
 /**
  * ONE PRESS, ONE SCORE (C2a, 11 Dec 2026): seven figures round par, named the
@@ -22,6 +23,7 @@ export function StrokePad({
   strokes,
   onPick,
   onDone,
+  onType,
   live,
   holding,
 }: {
@@ -36,6 +38,8 @@ export function StrokePad({
   onPick: (v: number | null, moveOn?: boolean) => void;
   /** The typed score is finished (Enter): move on as a press would. */
   onDone: () => void;
+  /** Other was opened to type in: the card must not move on under it. */
+  onType: () => void;
   /** False until the page's script is running: a tap before then is lost, so nothing can be tapped. */
   live: boolean;
   /** B117: the card has just moved on and drops taps for a moment. `aria-disabled`, never `disabled`: the click still runs, and is answered with a note. */
@@ -43,6 +47,17 @@ export function StrokePad({
 }) {
   // One id per pad (2026-11-05): a match keeper's page holds two.
   const boxId = `hbh-other-${useId()}`;
+  const box = useRef<HTMLInputElement>(null);
+  // Enter moves the card on and leaves the caret here, now over the next player's or hole's score: selected too.
+  useEffect(() => {
+    if (box.current && box.current === document.activeElement) box.current.select();
+  }, [boxLabel]);
+  // What was typed since the box was opened, and for which hole: a 0 after a 1 is a 10, anything over a score held replaces it.
+  const entry = useTypedScore(boxLabel, String(strokes ?? ""));
+  const open = (e: SyntheticEvent<HTMLInputElement>) => {
+    entry.open(e);
+    onType();
+  };
   return (
     <div role="group" aria-label={label} className="sc-pad">
       {[-2, -1, 0, 1, 2, 3, 4].map((rel) => {
@@ -62,15 +77,23 @@ export function StrokePad({
         <span aria-hidden="true" className={`sc-score${scoreMark(strokes, par)}`} />
         <small>{strokes == null ? "Other" : "Score"}</small>
         <input
+          ref={box}
           id={boxId}
           inputMode="numeric"
           autoComplete="off"
           value={strokes ?? ""}
           // A figure typed REPLACES the one held: "9" after a 5 read as 59, which is no score, and blanked the hole.
-          // On the press as well as on focus: lifting the finger may put the caret back.
-          onFocus={(e) => e.currentTarget.select()}
-          onClick={(e) => e.currentTarget.select()}
-          onChange={(e) => onPick(parseStroke(e.target.value), false)}
+          // The selection only SHOWS that: a browser may put the caret back, so `useTypedScore` is what decides.
+          onFocus={open}
+          onClick={open}
+          // The figure already held, typed again, is no change to React: noted here, so "1" then "0" over a 1 is a 10.
+          onInput={entry.again}
+          onChange={(e) => {
+            // No score is no reason to lose the one held: the box goes back to it. Only emptying it clears.
+            const said = entry.read(e);
+            if (said.kind === "score") onPick(said.strokes, false);
+            if (said.kind === "cleared") onPick(null, false);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && strokes != null) onDone();
           }}

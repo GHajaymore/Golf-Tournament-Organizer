@@ -123,6 +123,15 @@ describe("a public card is worth looking at", () => {
     expect(done.kind === "standings" && done.live).toBe(false);
   });
 
+  it("a round nobody closed is not live the day after, with a card still part filled (N-NOTCLOSED)", () => {
+    const on = (phase: BoardForCard["phase"]) => {
+      const c = resultsCard(board({ phase }), "public", "Demo Golf Club");
+      return c.kind === "standings" && c.live;
+    };
+    expect(on("live")).toBe(true);
+    for (const phase of ["upcoming", "between-rounds", "play-over"] as const) expect(on(phase), phase).toBe(false);
+  });
+
   it("leaves unranked players off", () => {
     // Withdrawn, no-return, not started: they are not in the standings on the
     // page, so they are not in the picture of it.
@@ -345,6 +354,16 @@ describe("the card prints the board's own statistic", () => {
     );
     expect(c.kind === "standings" && c.rows.map((r) => r.place)).toEqual(["T1", "T1", "3"]);
   });
+
+  it("a player of a match round who has met nobody is listed with no place, and leads nothing", () => {
+    const one = (name: string, rank: number, record: string) => ({ rank, name, ranked: true, started: rank > 0, record, thru: 0 });
+    const said = (rows: ReturnType<typeof one>[]) => {
+      const c = resultsCard({ ...board(), rows }, "public", "zz-club");
+      return c.kind === "standings" ? [c.rows.map((r) => [r.place, r.lead]), c.levelAtFirst] : null;
+    };
+    expect(said([one("zz-Ann", 1, "1-0-0"), one("zz-Bea", 2, "0-1-0"), one("zz-Cat", 0, "0-0-0")])).toEqual([[["1", true], ["2", false], ["", false]], 0]);
+    expect(said([one("zz-Ann", 0, "0-0-0"), one("zz-Bea", 0, "0-0-0")]), "nobody has met anybody").toEqual([[["", false], ["", false]], 0]);
+  });
 });
 
 /**
@@ -398,6 +417,31 @@ describe("a team round's card", () => {
     expect(places("gross")).toEqual(["1", "2"]);
   });
 
+  it("a side with no score for the closed round is not on the card, and the side behind it leads (Rule 3.3c)", () => {
+    const rows = sideRowsForCard(
+      [
+        { name: "zz-Q", gross: 71, net: 71, points: 0, played: 18, toPar: -1, cardIn: true, parKnown: true, place: 1 },
+        { name: "zz-P", gross: 65, net: 65, points: 0, played: 17, toPar: -3, cardIn: false, parKnown: false, place: null },
+      ],
+      "gross",
+      18,
+    );
+    const c = resultsCard({ ...board(), rows, isStroke: true, unit: "gross strokes" }, "public", "zz-club");
+    expect(c.kind === "standings" && c.rows.map((r) => [r.place, r.name])).toEqual([["1", "zz-Q"]]);
+  });
+
+  it("a side a ball short at the last is thru 18 and still out, never F", () => {
+    const side = (cardIn: boolean) => [
+      { name: "zz-X", gross: 139, net: 139, points: 0, played: 18, toPar: -1, cardIn, place: 1 },
+    ];
+    const drawn = (cardIn: boolean) => {
+      const c = resultsCard({ ...board(), rows: sideRowsForCard(side(cardIn), "gross", 18), isStroke: true, unit: "gross strokes" }, "public", "zz-club");
+      return c.kind === "standings" ? [c.rows[0].thru, c.live] : [];
+    };
+    expect(drawn(false)).toEqual(["18", true]);
+    expect(drawn(true), "CONTROL: with the ball in, the card is in").toEqual(["F", false]);
+  });
+
   it("leaves a side with no card unplaced", () => {
     const c = card("gross");
     expect(c.kind === "standings" && c.rows.some((r) => r.name === "zz-Gus & Hal")).toBe(false);
@@ -407,7 +451,7 @@ describe("a team round's card", () => {
 describe("the share image", () => {
   it("builds its card from the board's own kind, cup included", () => {
     const src = readSource("src/app/live/[token]/opengraph-image.tsx");
-    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, !!cup\?\.ok\) : \{\}/);
+    expect(src).toMatch(/const kind = board \? rowsForBoardKind\(board, opensOnTheCup\) : \{\}/);
     expect(src).toMatch(/\.\.\.\(kind\.rows \? \{ rows: kind\.rows \} : \{\}\)/);
     expect(src).toMatch(/\{card\.note \|\| /);
   });
@@ -423,6 +467,7 @@ describe("rowsForBoardKind", () => {
     teamRound: false,
     teamRows: [],
     teamBasis: "gross",
+    pairTotals: null,
     holeCount: 18,
     skins: null,
     modStableford: null,
@@ -463,6 +508,27 @@ describe("rowsForBoardKind", () => {
     expect(c.kind === "standings" && c.rows.map((r) => [r.place, r.score, r.thru])).toEqual([
       ["1", "12 pts", "F"],
       ["2", "7 pts", "9"],
+    ]);
+  });
+
+  it("a pairs event over two rounds: the share image leads with the TOTAL, as the page and the report do, not the last round", () => {
+    // Net to par. Ash & Bo -6 then +1 = -5, the winners; Cy & Di +2 then -3 = -1, best on the day.
+    const side = (name: string, ids: string[], toPar: number, place: number) =>
+      ({ name, memberIds: ids, gross: 80, net: 72 + toPar, points: 0, played: 18, toPar, place });
+    const round2 = [side("zz-Cy & Di", ["c", "d"], -3, 1), side("zz-Bo & Ash", ["b", "a"], 1, 2)];
+    const totals = [
+      { ...side("zz-Ash & Bo", ["a", "b"], -5, 1), played: 36 },
+      { ...side("zz-Cy & Di", ["c", "d"], -1, 2), played: 36 },
+    ];
+    const shown = (over: Partial<BoardKindView>) => {
+      const k = rowsForBoardKind(view({ teamRound: true, teamBasis: "net", teamRows: round2, ...over }), false);
+      const c = resultsCard({ ...board(), rows: k.rows!, ...k.ranksOnStrokes }, "public", "zz-club");
+      return c.kind === "standings" && c.rows.map((r) => [r.place, r.name, r.thru]);
+    };
+    expect(shown({}), "CONTROL: one round, its own order").toEqual([["1", "zz-Cy & Di", "F"], ["2", "zz-Bo & Ash", "F"]]);
+    expect(shown({ pairTotals: { basis: "net", labels: ["R1", "R2"], none: null, rows: totals } })).toEqual([
+      ["1", "zz-Ash & Bo", "F"],
+      ["2", "zz-Cy & Di", "F"],
     ]);
   });
 

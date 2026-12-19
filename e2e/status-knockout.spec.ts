@@ -15,7 +15,7 @@ import { expectLateEntryRefused } from "./status-late-entrant";
 const KNOCKOUT_LAUNCHED =
   "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. An Organizer can open the field with a committee correction.";
 const KNOCKOUT_DRAWN =
-  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To draw it again, clear its results on the Bracket.";
+  "The draw is made, so nobody can join the knockout. Add them as a reserve: they wait on the waiting list. To let them in, clear its results on the Bracket first.";
 const LATE = "Idris Calloway";
 
 /**
@@ -70,7 +70,7 @@ test("a knockout says the same thing on every panel from the draw to the Final (
     await expectTournamentSays(page, {
       chip: "Setting up",
       lock: "open",
-      nextAction: "Launch tournament",
+      nextAction: "Publish to players",
       refused: { because: "This tournament has no dates", wayOut: { says: "Open Event details", href: "/event" } },
     });
     expect(await f.status(), "refusing changed the tournament").toBe("draft");
@@ -78,7 +78,7 @@ test("a knockout says the same thing on every panel from the draw to the Final (
     // Dated: nothing else holds a knockout.
     const day = dayFromNow(10);
     await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Club knockout", startOn: day, endOn: day } });
-    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Launch tournament", refused: null });
+    await expectTournamentSays(page, { chip: "Setting up", lock: "open", nextAction: "Publish to players", refused: null });
 
     // Launched (what the Launch press leaves behind): the draw is made, no tie played.
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live" } });

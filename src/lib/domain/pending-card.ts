@@ -21,6 +21,9 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
+import { takeInStored } from "@/lib/domain/card-write";
+import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
 
@@ -193,6 +196,22 @@ export function refusalWords(message: string): string {
   if (/Server Components render|omitted in production|Failed to fetch|NetworkError|Load failed/i.test(m)) return "";
   return m;
 }
+
+/** A send that never reached the server, or never answered: the phone is offline, or the request itself failed. */
+export function noSignal(error: unknown): boolean {
+  return error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false);
+}
+
+/** Said of a Save that met no signal, where the browser's own words were "Failed to fetch". */
+export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
+
+/** Said of a press that met no signal and is not sent later: a result, a hand-over, a confirmation. */
+export const NO_SIGNAL_PRESS_AGAIN =
+  "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
+
+/** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
+export const NOT_SIGNED_NO_SIGNAL =
+  "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
 
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
@@ -502,7 +521,7 @@ export const NO_CARD_REVISION = cardRevision([]);
  * "changed". Opening the Group view sent a blank card for every partner who
  * had not started (2026-10-11; found by the control crawl as a member).
  */
-export function keptCardChanged(strokes: Array<number | null> | undefined, lastKnown: string): boolean {
+export function keptCardChanged(strokes: readonly KeptHole[] | undefined, lastKnown: string): boolean {
   return !!strokes && cardRevision(strokes) !== lastKnown;
 }
 
@@ -595,12 +614,22 @@ export const SIGNED_OFF_MATCH_REFUSAL = "This result has been signed off. An org
  * save of a match kept by tapping, left on the phone because the page was left
  * before its answer came back, was sent again by the reloaded page AFTER the
  * committee confirmed a corrected 5&4 — and wrote it back to one hole played
- * and "pending". The tap card's door (`keepMyMatchHoles`) names no starting card.
+ * and "pending". The tap card says what it read since 12 Dec (`writeTappedHoles`); an older page still comes here.
  */
 export function unanchoredMatchSave(storedStatus: string, stored: string, sent: string): "write" | "same" | "refuse" {
   if (sent === stored) return storedStatus === "confirmed" ? "same" : "write";
   return storedStatus === "confirmed" ? "refuse" : "write";
 }
+
+/**
+ * A HOLE THE COMMITTEE CLEARED IS A HOLE IT CHANGED (N-CLEARBACK, 12 Dec 2026).
+ *
+ * A copy kept on a phone said nothing of what the club held when it was made, so a blank hole at the club always read as
+ * one it had never been sent, and a score the Committee had taken out went back in with nobody asked. The phone now keeps
+ * the club's card beside its own (`clubHeldKey`), so the two kinds of blank are told apart. A copy from an older page does
+ * not say, and is read as before: never drop a score on a guess.
+ */
+export const clearedSince = (had: unknown, now: unknown): boolean => (had ?? null) !== null && (now ?? null) === null;
 
 /**
  * WHAT A RECOVERED TAP CARD MAY DO (2026-11-09).
@@ -633,7 +662,11 @@ export function recoveredMatchCard(
   recovered: ReadonlyArray<string | null>,
   drawn: ReadonlyArray<string | null>,
   holes: number,
+  /** What the club held when the copy was made, where the copy says; [] where it does not. */
+  had: ReadonlyArray<string | null>,
 ): "drop" | "send" | "conflict" {
+  // A hole the club had and has cleared since is a hole it has changed (`clearedSince`).
+  if (Array.from({ length: holes }, (_, i) => (recovered[i] ?? null) !== null && clearedSince(had[i], drawn[i])).some(Boolean)) return "conflict";
   let phoneHasMore = false;
   let wouldChangeServer = false;
   for (let i = 0; i < holes; i += 1) {
@@ -651,6 +684,73 @@ export function recoveredMatchCard(
 export const RECOVERED_MATCH_SUPERSEDED =
   "This match was changed elsewhere since this phone last saved it. The card shows the club’s copy — tap again anything that is missing.";
 
+/**
+ * HOLES KEPT FOR SOMEBODY ELSE ARE PUT BACK WHERE THE CARD IS BLANK (11 Dec 2026).
+ *
+ * The copy a marker's phone kept of a partner's card and never heard was saved,
+ * against the card the club holds. A blank hole takes the kept score. A hole the
+ * club already has keeps the club's: the copy may be hours old, and the partner or
+ * the committee may have put it right since. Those holes come back in `differs`,
+ * because a score dropped with nothing said is a score lost.
+ */
+export function keptHolesOver(
+  kept: readonly KeptHole[],
+  club: readonly KeptHole[],
+  holes: number,
+  /** The club's card when the copy was made (`clubHeldKey`); [] where the copy does not say. */
+  had: readonly KeptHole[],
+): { card: KeptHole[]; differs: number[] } {
+  const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
+  // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
+  const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
+  const cleared = (i: number) => (kept[i] ?? null) !== null && clearedSince(had[i], club[i]);
+  return {
+    card: taken.card.map((v, i) => (cleared(i) ? null : v)),
+    differs: taken.card.flatMap((_, i) => (taken.both.includes(i) || cleared(i) ? [i] : [])),
+  };
+}
+
+/**
+ * THE PLAYER'S OWN CARD, FOUND ON THE PHONE WITH HOLES THE CLUB MAY NOT HAVE (12 Dec 2026).
+ *
+ * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
+ * goes. Where the club holds ANOTHER score, or has cleared the one it held (`clearedSince`), the player is asked, and until then the card shows their own: every press goes
+ * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
+ * without asking, so there every hole the two disagree on is asked about.
+ */
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean }): {
+  card: KeptHole[];
+  asked: number[];
+} {
+  const { kept, club, had, holes, signed } = input;
+  const put = keptHolesOver(kept, club, holes, had);
+  const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
+  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
+}
+
+/** Is that question still open on this card? Typed to agree with the club, it is answered. */
+export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly number[] }, card: readonly KeptHole[]): boolean =>
+  open.asked.some((i) => !sameAnswer(card[i], open.club[i]));
+
+/**
+ * Where the cards sent from this phone and not yet answered are remembered, by
+ * revision, for a card kept for somebody else (`GroupScoring`). Not under
+ * `pendingKey`'s name: that one means "holes are still on this phone".
+ */
+export function unansweredKey(stageId: string, playerId: string): string {
+  return `tourneyhq:unanswered-card:${stageId}:${playerId}`;
+}
+
+/**
+ * The last card this phone sent and was told is stored, for as long as the tab lives (`sessionStorage`).
+ *
+ * A page loaded again while a save is on its way is drawn without that hole, and the save is answered to the page being
+ * left, so nothing is waiting to be sent and nothing says whose score the club then turns out to hold (F-CARD-1).
+ */
+export function landedKey(stageId: string, playerId: string): string {
+  return `tourneyhq:landed-card:${stageId}:${playerId}`;
+}
+
 /** Where one card's pending copy lives. One key per card, never per player. */
 export function pendingKey(stageId: string, playerId: string): string {
   // Both ids, because a player has a card per ROUND and a phone may hold
@@ -658,3 +758,28 @@ export function pendingKey(stageId: string, playerId: string): string {
   // Sunday's the moment both were unsent.
   return `tourneyhq:pending-card:${stageId}:${playerId}`;
 }
+
+/** Where the club's card, as it stood when a copy was made, is kept beside that copy. Written and removed with it. */
+export function clubHeldKey(stageId: string, playerId: string): string {
+  return `tourneyhq:club-held:${stageId}:${playerId}`;
+}
+
+/**
+ * HOLES THIS PHONE HOLDS FOR THE GROUP'S PARTNERS, NOT SENT (c2b-3). A partner's card is kept on the phone from the
+ * first press until the club has it (`pendingKey`), and is sent only while the group's screen is open, so a scorer who
+ * looks at Me after a reload may think the group is saved. `read` is the phone's store (passed in, so this is told what
+ * is there and never reaches for it: the server has no store, and a read at render time would draw two screens).
+ */
+export function partnersHoldUnsent(
+  stageId: string,
+  partnerIds: readonly string[],
+  read: (key: string) => string | null,
+): boolean {
+  return partnerIds.some((id) => {
+    const raw = read(pendingKey(stageId, id));
+    return raw !== null && raw !== "";
+  });
+}
+
+/** What Me says while `partnersHoldUnsent`. */
+export const GROUP_KEPT_ON_PHONE = "Scores for your group are kept on this phone and not sent. Open Group to send them.";

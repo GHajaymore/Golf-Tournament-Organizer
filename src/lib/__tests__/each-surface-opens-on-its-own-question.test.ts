@@ -176,6 +176,7 @@ describe("a player's own tie", () => {
     expect(card).toEqual({
       heading: "Your tie",
       line: "Quarter-final v Seed 8",
+      intoThePlate: "",
       strokes: "You give Seed 8 6 strokes (4 v 10).",
       playBy: { iso: "2026-11-01", words: "Sun 1 Nov", overdue: true },
       next: "Win, and you play the winner of Seed 4 v Seed 5.",

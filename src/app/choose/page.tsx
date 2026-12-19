@@ -20,6 +20,7 @@ import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateGround } from "@/components/create/CreateGround";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { orgProfile } from "@/lib/domain/org-profile";
@@ -31,7 +32,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { Icon } from "@/components/Icon";
 import { sinceWords } from "@/lib/domain/since";
 import { tellApart } from "@/lib/domain/tournament-name";
-import { DELETED_COOKIE } from "@/lib/domain/deleted-words";
+import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { DeletedNotice } from "@/components/DeletedNotice";
 
 export default async function ChooseTournamentPage({
@@ -168,6 +169,12 @@ export default async function ChooseTournamentPage({
         </p>
         {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
         <DeletedNotice line={(await cookies()).get(DELETED_COOKIE)?.value ?? ""} />
+        {/* The event they had open was deleted somewhere else, and the Events list is not theirs to open (`requireEventSession`). */}
+        {session.openEventDeleted && (
+          <p role="status" data-open-event-deleted="" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5 }}>
+            {OPEN_EVENT_DELETED_LINE}
+          </p>
+        )}
         {club && (
           <p style={{ margin: "-12px 0 28px" }}>
             <Link href="/me/events" className="btn btn-secondary">
@@ -341,6 +348,7 @@ export default async function ChooseTournamentPage({
             "no tournaments yet" state. */}
         {/* THE ONE CREATE, while the Events screen is shown (R5): three questions in place of today's form. Switched off, the picker's own form below is drawn unchanged. */}
         {(await screensShownFor(session)).has("events") ? (
+          <CreateGround>
           <CreateEvent
             key={accounts.length}
             door="gate"
@@ -353,6 +361,7 @@ export default async function ChooseTournamentPage({
             orgNoun={facts?.communityNoun ?? ""}
             asks={(await myAsks(session.email)).map((a) => ({ status: a.status, outfit: a.outfit, asked: sinceWords(a.askedAt) }))}
           />
+          </CreateGround>
         ) : (
         <CreateFirstTournament
           key={accounts.length}

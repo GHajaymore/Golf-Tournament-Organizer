@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
+vi.mock("@/app/actions/first-place", () => ({ settleFirstPlace: vi.fn() }));
 vi.mock("@/app/actions/tournament", () => ({
   setEventStatus: async () => ({ ok: true }),
-  launchTournament: async () => ({ ok: true }),
+  publishToPlayers: async () => ({ ok: true }),
 }));
 
 const { LifecycleBar } = await import("@/components/LifecycleBar");

@@ -52,8 +52,8 @@ function byTheRule(indexes: number[], shares: number[]): number {
   );
 }
 
-const partner = (index: number, withdrawn = false) => ({ exact: courseHandicapExact(index, WHITES), withdrawn });
-const SCRAMBLE = { format: "Scramble", handicapAllowance: 0, allowanceWeights: null };
+const partner = (index: number, withdrawn = false) => ({ exact: courseHandicapExact(index, WHITES), withdrawn, parStrokes: 0 });
+const SCRAMBLE = { format: "Scramble", handicapAllowance: 0, allowanceWeights: null, scoringBasis: "net" };
 
 describe("a withdrawn partner is not in the side's handicap", () => {
   it("side A, 4.3 and 11.8 playing and 26.7 withdrawn, plays off 4 — a scramble of two, not of three", () => {
@@ -134,7 +134,10 @@ describe("one function prices a side, and a sweep refuses a second", () => {
 
   it("the Teams screen, the league table and the stored match each ask it", () => {
     expect(readSource("src/lib/services/teams.ts")).toMatch(/playingHandicap: sideHandicapFromPartners\(/);
-    expect(readSource("src/lib/services/league.ts")).toMatch(/playingHandicap: sideHandicapFromPartners\(partners, round\)/);
-    expect(readSource("src/lib/services/match-from-cards.ts")).toMatch(/const hcp = sideHandicapFromPartners\(/);
+    // The league table and the stored match build a side's balls through ONE
+    // builder since FA1b (2026-12-08), and that builder prices a shared ball.
+    expect(readSource("src/lib/services/match-side-balls.ts")).toMatch(/sideHandicapFromPartners\(partners, round\)/);
+    expect(readSource("src/lib/services/league.ts")).toMatch(/\bmatchSideBalls\(/);
+    expect(readSource("src/lib/services/match-from-cards.ts")).toMatch(/\bmatchSideBalls\(/);
   });
 });

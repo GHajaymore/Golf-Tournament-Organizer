@@ -162,7 +162,7 @@ describe("no tournament keeps an old word", () => {
     expect(
       offenders,
       `a tournament in a word A045 retired (state machine PR 8). Write "draft" — and registrationOpen: true where ` +
-        `members must see it before launch — or ask the machine:\n${offenders.join("\n")}`,
+        `members must see it before publishing — or ask the machine:\n${offenders.join("\n")}`,
     ).toEqual([]);
   });
 });

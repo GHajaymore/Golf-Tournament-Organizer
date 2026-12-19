@@ -1,16 +1,18 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
-import { loadEventState, computeHighlights } from "@/lib/services/tournament";
+import { loadEventState, computeHighlights, resultView } from "@/lib/services/tournament";
+import { standingsToWriteFrom } from "@/lib/services/draft-facts";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { entitlementForEvent } from "@/lib/services/entitlements";
 import { askClaude } from "@/lib/services/claude";
 import { aiJobOn } from "@/lib/ai-config";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 async function requireStaff() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") throw new Error("Organizer access required");
   await assertEventWritable(session.eventId);
@@ -58,18 +60,18 @@ export async function suggestCommentary(): Promise<{ text: string; configured: b
   if (!limit.allowed) return { text: "", configured: true };
 
   const key = aiJobOn("commentary");
-  const state = await loadEventState(session.eventId);
-  if (!state) return { text: "", configured: !!key };
+  const loaded = await loadEventState(session.eventId);
+  if (!loaded) return { text: "", configured: !!key };
+  // The table that decides the event, as the report has it.
+  const state = resultView(loaded);
 
   const highlights = computeHighlights(state)
     .map((h) => `- ${h.title}: ${h.text}`)
     .join("\n");
-  // The table's own PLACE, as `draft-facts.ts` prints it — never the row's
-  // position, which numbers a shared 2nd as 2, 3, 4 (2026-11-07).
-  const top = state.overall
-    .slice(0, 5)
-    .map((r) => `${r.rank}. ${r.player.name} ${r.stats.wins}-${r.stats.ties}-${r.stats.losses}, ${Math.round(r.stats.totalPoints * 10) / 10} pts`)
-    .join("\n");
+  // The list the drafted message is written from, so the two give one man first, and what decided it or that nobody is first.
+  const table = standingsToWriteFrom(state, 5);
+  const listed = table.lines.length > 0 ? [table.heading, ...table.lines] : [];
+  const top = [...listed, await totalNoteOf(state)].filter(Boolean).join("\n");
 
   if (!key) {
     return {

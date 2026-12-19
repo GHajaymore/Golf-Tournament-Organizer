@@ -446,14 +446,28 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
       return Array.isArray(flights) ? flights.flatMap((f) => players(strings(obj(f).playerIds))) : [];
     },
   },
+  "Event.firstPlacePlayoffs": {
+    kind: "points",
+    empty: ["", "[]"],
+    // Its rounds and its flight are compared with what is there now, never looked up: one that has gone makes the fact drop out.
+    why: "domain/first-place.ts: the PLAYER who won a play-off for first place, and the players who were level; a side is its players' ids joined (`sideIdOf`)",
+    refs: (v) => {
+      const raw = asJson(v);
+      return Array.isArray(raw) ? raw.flatMap((f) => players([...strings(obj(f).level), ...strings([obj(f).winner])].flatMap((id) => id.split("|")))) : [];
+    },
+  },
+
+  "Event.leagueAbsentPair": { kind: "outlives", why: "domain/absent-pair.ts: the answer each week already over was played under, by STAGE id; a week removed, or last season's in a copy, is asked for by nobody" },
 
   // ── JSON columns that hold no row id ─────────────────────────────────────
   "Stage.printLog": { kind: "no-ids", why: "domain/print-kit.ts: sheet keys (kind:name) with a fingerprint and a time; goneSheets() already ignores a key whose sheet is gone" },
   "Stage.knockoutPlayBy": { kind: "no-ids", why: "domain/knockout-play-by.ts: rounds-from-the-final to an ISO day" },
+  "Scorecard.pickUpMarks": { kind: "no-ids", why: "domain/pick-up-mark.ts: each hole's mark (true, false or not said), no row id" },
   "EmailCode.pending": { kind: "no-ids", why: "services/email-code.ts PendingProof: the sign-up or claim waiting on a code (an email, a hashed password), not a row id" },
   "Subscription.featureOverrides": { kind: "no-ids", why: "plans.ts: feature keys and booleans" },
   "Integration.settings": { kind: "no-ids", why: "an association's club number or region code (opaque to this app)" },
   "Match.holes": NO_NUMBERS("one 'A' | 'B' | 'H' | null per hole"),
+  "Match.resultOnly": { kind: "no-ids", why: "domain/result-only.ts: the card a Final result wrote ('A' | 'B' | 'H' | null per hole) and who won each nine" },
   "Stage.pinSheet": NO_NUMBERS("where the hole is cut on each green"),
   "Event.customPars": NO_NUMBERS("par per hole"),
   "Event.matchTiebreakers": { kind: "no-ids", why: "domain/match-tiebreak.ts: tiebreak KEYS in order" },
@@ -581,6 +595,8 @@ describe("PART TWO: the list of JSON id columns is the schema's", () => {
     expect(sample("Stage.singleMatchRule", '{"kind":"seeds","a":1,"b":2}')).toEqual([]);
     expect(sample("Event.bracketDraw", '["p1","p2"]')).toEqual(players(["p1", "p2"]));
     expect(sample("Event.bracketDraw", '{"v":2,"flights":[{"name":"A","playerIds":["p1","p2"]}]}')).toEqual(players(["p1", "p2"]));
+    expect(sample("Event.firstPlacePlayoffs", '[{"group":"g1","winner":"p2","level":["p1","p2"],"rounds":["s1"],"ended":"2nd extra hole"}]')).toEqual(players(["p1", "p2", "p2"]));
+    expect(sample("Event.firstPlacePlayoffs", '[{"group":"","winner":"p3|p4","level":["p1|p2","p3|p4"],"rounds":["s1"],"ended":""}]')).toEqual(players(["p1", "p2", "p3", "p4", "p3", "p4"]));
     for (const [k] of jsonSwept) expect(sample(k, "not json {"), `${k} on garbage`).toEqual([]);
   });
 });

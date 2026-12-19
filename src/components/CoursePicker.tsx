@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { rankCourses, tierOf, Tier } from "@/lib/domain/course-ranking";
 import { Icon } from "./Icon";
+import { ImportedTeeFlags, type ImportedTeeFlag } from "./ImportedTeeFlags";
 import { DIRECTORY_ATTRIBUTION } from "@/lib/domain/course-directory";
 import { NO_CARD_YET, IMPORTED_UNCHECKED, type PickedCardNote } from "@/lib/domain/picked-card";
 import {
@@ -255,7 +256,7 @@ export function CoursePicker({
    * decides whether they try again.
    */
   const [takenFromDirectory, setTakenFromDirectory] = useState<
-    { id: string; name: string; cardNote?: PickedCardNote | null } | null
+    { id: string; name: string; cardNote?: PickedCardNote | null; teeFlags?: ImportedTeeFlag[] } | null
   >(null);
 
   const chosen: CourseOption | null =
@@ -448,6 +449,7 @@ export function CoursePicker({
             : res.cardImported
               ? { warn: true, text: IMPORTED_UNCHECKED }
               : { warn: true, text: res.cardProblem ? `${NO_CARD_YET} (${res.cardProblem})` : NO_CARD_YET },
+          teeFlags: res.ok ? (res.teeFlags ?? []) : [],
         });
         pick(res.courseId, { name: hit.name, city: hit.city ?? "" });
       }
@@ -624,7 +626,9 @@ export function CoursePicker({
                        loads a route and measures what is on it — cannot see
                        them, and did not. */
                     padding: "var(--picker-row-pad, 7px) 10px",
-                    fontSize: 13,
+                    /* The site's own face, not the browser's button face; the new look raises the size to 15. */
+                    fontFamily: "inherit",
+                    fontSize: "var(--picker-row-size, 13px)",
                     border: "none",
                     borderLeft: on ? "2px solid var(--color-accent)" : "2px solid transparent",
                     background: on ? "var(--color-bg)" : "transparent",
@@ -704,6 +708,10 @@ export function CoursePicker({
           <Icon name={cardNote.warn ? "warning-circle" : "check"} aria-hidden style={{ flex: "none", marginTop: 2 }} />
           <span>{cardNote.text}</span>
         </p>
+      )}
+
+      {!open && takenFromDirectory && takenFromDirectory.id === value && (
+        <ImportedTeeFlags flags={takenFromDirectory.teeFlags ?? []} />
       )}
 
       {hint && (

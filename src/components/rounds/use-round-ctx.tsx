@@ -8,7 +8,7 @@ import { GOLF_FORMATS, declaredInput, entryModeFor, isManualFormat } from "@/lib
 import { MATCH_ENTRY_MODES } from "@/lib/domain/match-entry";
 import { MATCH_KEPT_BY, keptByScoreInput, matchKeptBy, type MatchKeptBy } from "@/lib/domain/match-kept-by";
 import { roundScoring, type EndCheck, type ScoreKeeping } from "@/lib/domain/round-scoring";
-import { type RoundDoors } from "@/lib/domain/round-change";
+import { COMPLETED_ROUNDS, type RoundDoors } from "@/lib/domain/round-change";
 import { useSaveStatus } from "@/components/SaveState";
 import { useCaughtUp } from "@/components/useAction";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
@@ -21,7 +21,7 @@ import type { MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
 import { isStablefordFormat } from "@/lib/domain/week-basis";
 import type { SingleMatchView } from "@/lib/services/single-match";
 import { BRACKET_MODES } from "@/lib/domain/bracket";
-import type { TiebreakerKey } from "@/lib/domain";
+import type { TiebreakerKey } from "@/lib/domain/types";
 import { type RoundFacts } from "@/lib/rounds-timeline";
 import type { RoundStepView } from "@/lib/domain/timeline-step";
 import { useFormatting } from "@/components/CurrencyProvider";
@@ -76,6 +76,8 @@ export interface RoundCardProps {
    * organizer resolves by trusting the wrong one.
    */
   standing: "played" | "active" | "upcoming";
+  /** The round's chip once play has begun, as the state machine says it (`roundPlayStep`): "In play" only on a day of play. Null where it was not asked. */
+  playChip: string | null;
   nextStage: StageView | undefined;
   /**
    * Every stage in the tournament, so a round can be numbered the way the rest
@@ -98,12 +100,14 @@ export interface RoundCardProps {
   venues: Array<{ id: string; name: string; cardNote?: PickedCardNote | null }>;
   /** The tournament's own course, named only when there is more than one. */
   homeVenue: string;
+  /** Why this round's card cannot say which its toughest holes are (`toughestHolesUnknown`), or "" when it can. */
+  toughestUnknown: string;
   /** Ways this round doesn't fit the one before it. */
   chainWarnings: string[];
   /** False for a single-round tournament, which has no next round. */
   chainsRounds: boolean;
   /**
-   * True from the redesigned Rounds & formats (`RoundsScreen`), false from today's (`StagesClient`): the sentences that
+   * True from the redesigned Rounds & formats (`RoundsCard`), false from today's (`StagesClient`): the sentences that
    * explain a setting are drawn behind an ⓘ on the new screen only (`InfoOrFace`).
    */
   redesign: boolean;
@@ -119,6 +123,7 @@ export function useRoundCtx(props: RoundCardProps) {
   stage,
   isFirst,
   standing,
+  playChip,
   nextStage,
   allStages,
   rrMatchesPerPlayer,
@@ -130,6 +135,7 @@ export function useRoundCtx(props: RoundCardProps) {
   flightCount,
   venues,
   homeVenue,
+  toughestUnknown,
   chainWarnings,
   chainsRounds,
   expanded,
@@ -216,6 +222,8 @@ export function useRoundCtx(props: RoundCardProps) {
    * gone: after scores a format change is refused both ways (Golf Pro, Q5).
    */
   const [formatSaid, setFormatSaid] = useState<{ refused: boolean; words: string } | null>(null);
+  /** What a skins pot on the round is played over once its holes have changed (ruling 10); beside the holes' own line. */
+  const [holesSaid, setHolesSaid] = useState("");
   /** A played round's new day: who sees it (section 3, "Players' schedules show the new day"). */
   const [dateSaid, setDateSaid] = useState("");
   /**
@@ -226,6 +234,11 @@ export function useRoundCtx(props: RoundCardProps) {
    */
   const doors = stage.doors ?? null;
   const shut = (k: keyof RoundDoors) => (doors ? doors[k] !== null : locked);
+  /**
+   * Delete is shut only by the lock: no doors came, or the tournament is completed, which the screen's banner says with
+   * its way out. A round with SCORES keeps its bin and answers the press in words, which a greyed bin cannot (J12, PR 7b).
+   */
+  const deleteShut = doors ? doors.delete === COMPLETED_ROUNDS : locked;
   /**
    * The other two settings that RE-SCORE a round rather than edit it.
    *
@@ -239,6 +252,8 @@ export function useRoundCtx(props: RoundCardProps) {
     | { kind: "holes"; holes: number; cards: number; says?: string }
     | { kind: "basis"; basis: string; cards: number; says?: string }
     | { kind: "venue"; course: string | null; nine: string; cards: number; says?: string }
+    // A cup session with a lineup, made a format with another number a side (H10 F6): the server's own question.
+    | { kind: "format"; format: string; cards: number; matches: number; says?: string; headline?: string; confirmLabel?: string; keepLabel?: string }
     | null
   >(null);
   // A holes, basis or venue change refused (the rounds rule, or an archived tournament) is said
@@ -311,18 +326,43 @@ export function useRoundCtx(props: RoundCardProps) {
 
   // Put a control back to what is actually stored, or it keeps showing a
   // value the round does not have — the same trap the format warning names.
-  const putBack = (kind: "holes" | "basis" | "venue") => {
-    if (kind === "holes") setHoles(stage.holes);
+  const putBack = (kind: "holes" | "basis" | "venue" | "format") => {
+    if (kind === "format") setFormat(stage.format);
+    else if (kind === "holes") setHoles(stage.holes);
     else if (kind === "basis") setBasis(stage.scoringBasis);
     else {
       setCourseId(stage.courseId);
       setNine(stage.nine);
     }
   };
+  const commitFormat = (v: string, agreed?: number) => {
+    setFormat(v);
+    setFormatSaid(null);
+    // The rounds rule (J12, PR 7b): refused once the round has scores — the
+    // strokes would stay and what they MEAN would change — and otherwise taken,
+    // with the re-draw said where the new format draws differently.
+    startTransition(async () => {
+      const res = caughtUp(await setStageFormat(stage.id, v, agreed !== undefined, agreed ?? 0));
+      if (res?.needsConfirm) {
+        setRescore({ kind: "format", format: v, cards: 0, matches: res.matches ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel });
+        return;
+      }
+      // Refused outright (the rounds rule, or an archived tournament's words): the picker goes
+      // back to what the round is, and the reason is said under it — `formatSaid`, the one line
+      // under the Format box, which also carries what a taken change left to draw.
+      if (res && !res.ok) {
+        setFormat(stage.format);
+        if ("error" in res && res.error) setFormatSaid({ refused: true, words: res.error });
+      } else if (res && "said" in res && res.said) setFormatSaid({ refused: false, words: res.said });
+    });
+  };
+
   const confirmRescore = () => {
     const p = rescore;
     if (!p) return;
     setRescore(null);
+    // The yes, with the number of matches it was given for: more than that by now, and it is asked again.
+    if (p.kind === "format") return commitFormat(p.format, p.matches);
     startTransition(async () => {
       const res =
         p.kind === "holes"
@@ -337,24 +377,6 @@ export function useRoundCtx(props: RoundCardProps) {
     const p = rescore;
     setRescore(null);
     if (p) putBack(p.kind);
-  };
-
-  const commitFormat = (v: string) => {
-    setFormat(v);
-    setFormatSaid(null);
-    // The rounds rule (J12, PR 7b): refused once the round has scores — the
-    // strokes would stay and what they MEAN would change — and otherwise taken,
-    // with the re-draw said where the new format draws differently.
-    startTransition(async () => {
-      const res = caughtUp(await setStageFormat(stage.id, v));
-      // Refused outright (the rounds rule, or an archived tournament's words): the picker goes
-      // back to what the round is, and the reason is said under it — `formatSaid`, the one line
-      // under the Format box, which also carries what a taken change left to draw.
-      if (res && !res.ok) {
-        setFormat(stage.format);
-        if ("error" in res && res.error) setFormatSaid({ refused: true, words: res.error });
-      } else if (res && "said" in res && res.said) setFormatSaid({ refused: false, words: res.said });
-    });
   };
 
   const commitPlayedOn = (v: string) => {
@@ -376,6 +398,7 @@ export function useRoundCtx(props: RoundCardProps) {
 
   const commitHoles = (v: number) => {
     setHoles(v);
+    setHolesSaid("");
     // Refuses on a round that already holds cards, exactly as the format does
     // — eighteen to nine re-ranks the stroke index onto the nine played and
     // measures every card against a different denominator.
@@ -385,13 +408,29 @@ export function useRoundCtx(props: RoundCardProps) {
       // Refused (the rounds rule, or an archived tournament): the radio goes back and the
       // reason is said under it, where the press was.
       else if (sayRefused("holes", res)) putBack("holes");
+      else setHolesSaid(res?.said ?? "");
+      // The round took the nine its Skins game is on: "Which nine" shows it.
+      if (res?.ok && res.nine) setNine(res.nine);
     });
   };
   // Venue and nine travel together: the action takes both, and a round that
   // changes course usually needs its nine restated for the new card.
+  /** The set just picked, until the server's answer is on the page; null shows what is stored. */
+  const [teePick, setTeePick] = useState<string | null>(null);
+  /** The round's own tees (RD-39), kept by the same action as its course: refused by the rounds rule once its cards are in. */
+  const commitTees = (next: string) => {
+    if (!stage.tees) return;
+    const at = stage.tees.courseId;
+    setTeePick(next);
+    startTransition(async () => {
+      const res = await setStageCourse(stage.id, at, undefined, true, next || null);
+      if (sayRefused("venue", res)) setTeePick(null);
+    });
+  };
   const commitVenue = (nextCourse: string | null, nextNine: string) => {
     setCourseId(nextCourse);
     setNine(nextNine);
+    setTeePick(null);
     /**
      * THE VENUE RE-SCORES THE ROUND LIKE THE THREE CONTROLS AROUND IT, and
      * `setStageCourse` has always refused a round holding cards and said how
@@ -690,6 +729,7 @@ export function useRoundCtx(props: RoundCardProps) {
     stage,
     isFirst,
     standing,
+    playChip,
     nextStage,
     allStages,
     rrMatchesPerPlayer,
@@ -701,6 +741,7 @@ export function useRoundCtx(props: RoundCardProps) {
     flightCount,
     venues,
     homeVenue,
+    toughestUnknown,
     chainWarnings,
     chainsRounds,
     expanded,
@@ -754,10 +795,12 @@ export function useRoundCtx(props: RoundCardProps) {
     setFormatInfoOpen,
     formatSaid,
     setFormatSaid,
+    holesSaid,
     dateSaid,
     setDateSaid,
     doors,
     shut,
+    deleteShut,
     rescore,
     setRescore,
     removeCost,
@@ -778,6 +821,8 @@ export function useRoundCtx(props: RoundCardProps) {
     commitPlayedOn,
     commitHoles,
     commitVenue,
+    teePick,
+    commitTees,
     commitBasis,
     commitScoreInput,
     keptBy,

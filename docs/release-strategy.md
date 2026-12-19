@@ -111,33 +111,57 @@ database that is not empty.
    and `main`'s verify-and-deploy sat queued for an hour behind them. Each
    round then ran eight parts at a time. The account is on GitHub Pro (its
    profile shows the PRO badge, 31 Oct; about forty jobs at once), so on
-   2026-10-31 a round went to twelve (`max-parallel: 12`), and **no more than
-   two rounds run at once** — the nightly counts as one; push the third when
-   one has finished.
+   2026-10-31 a round went to twelve (`max-parallel: 12`); until 12 Dec 2026
+   **no more than two rounds ran at once**, and since then three share the
+   machines (below).
 
-   **Since 2026-11-01 the cap adjusts itself** (Ajay approved 31 Oct). The
-   round's plan job counts the jobs already running and sets
-   `max-parallel` to **clamp(40 − running − 11 reserved, at least 6, at most
-   16)** (floor was 4 until 12 Nov) — the eleven reserved are one PR CI run (ten jobs at once: unit, build, eight e2e shards) and the deploy job (one), which
-   must never wait behind a round. "Running" is the `in_progress` jobs of this
-   repository's in-progress runs, asked of GitHub with the workflow's own
-   token (it cannot see another repository of the account, and it does not
-   count queued jobs); the plan job itself is one of them. On any error it
-   falls back to **12**. The number and the reason are the first lines of the
-   round's run summary (`scripts/qa/round-cap.mjs`, `round.yml`). A lone round
-   on a quiet account gets sixteen; a round beside the nightly gets what is
-   left after the reserve, and never fewer than six.
+   **Since 2026-11-01 the cap adjusts itself; since 12 Dec 2026 it follows the
+   ROUNDS in flight, not the jobs** (Ajay, 12 Dec: "keep the 3 rounds but you can
+   increase the GitHub testing machines", "optimize it", and that other checks
+   must never wait behind three rounds). Every round in flight together shares
+   **29 machines** (40, less 11 kept free: one PR CI run of ten jobs and the
+   deploy job). The round's plan job counts the rounds in flight (Round,
+   Nightly round and Weekly round runs, in progress, queued, pending or waiting,
+   itself included) and sets `max-parallel` to **clamp(floor(29 / rounds), at
+   least 7, at most 20)**: one round 20, two 14, three 9, a fourth 7. Why rounds
+   and not jobs: the cap is decided once and holds for the round's whole life;
+   round 48888709230 (11 Dec) planned beside 33 CI jobs, got 6 and ran at 6 for
+   two hours while 20 or more of the 40 stood idle. Three branches pushed in
+   the same second on one commit (round/<name>-1, -2, -3) are one set: the plan
+   job lists the `round/*` refs on its commit and waits up to 30 seconds for
+   their runs to appear, so each sees three. On any error the cap is **9** (a
+   third of 29, so three that all fell back still fit). The number and the
+   reason are the first lines of the round's run summary
+   (`scripts/qa/round-cap.mjs`, `round.yml`). The parts are listed longest first
+   (GitHub starts a matrix in list order).
+
+   **What a later round does.** One that starts beside a round which took more
+   gets the share for the rounds there are now, and the account is a little
+   over until the first one's parts end (the first at 20 and the second at 14 is
+   34 of 29: a CI run's last jobs wait for a part to finish, about a minute at
+   that load). Parts above the free machines only queue; none is lost.
+
+   **The parts are cut finer** (12 Dec 2026, `SHARDS` in `layers.mjs`): the longest
+   part, not the machine count, sets a round's end. Suite phone 2 to 4, iPhone
+   2 to 4, suite small phone 2 to 3, suite laptop 3 to 4 (now cut by measured
+   time like the phones), Firefox phone 2 to 4, small phone 2 to 3, laptop 3 to
+   4: each about 27 minutes where they were 35 to 57. The same tests, sizes,
+   engines and countries; no spec file is split. Figures from the simulation
+   on measured part minutes (the PR that made this change has the table):
+   a lone full PR round 125 min at the old floor of 6 and 58 at 16, now about
+   46 at 20; three together about 86 each with 11 machines always free (they
+   were 58, 66 and 75 with the account over by 4, 50 minutes of it with fewer
+   than 11 free). Re-measure on the first rounds under it.
 
    The panel's rule (31 Oct) still decides whether this stays, measured over
-   the first three rounds under it (one beside the nightly): wall-clock,
-   INCOMPLETE parts, install-timeout lines, the deploy job's queue time and
-   the peak of jobs at once. **Keep the upper bound of sixteen** only if a
-   round beside the nightly kept every deploy queued under 5 minutes,
-   INCOMPLETE parts did not rise, and the rounds that got more than twelve
-   saved about 20 minutes; **lower the bounds** (to 6/12, or back to a fixed
-   eight) if a deploy or `verify` waits over 10 minutes behind rounds, more
-   than 2 parts a round are INCOMPLETE, or GitHub answers a 403 secondary rate
-   limit. Changing the bounds is three numbers in `round-cap.mjs`.
+   the first three rounds under it: wall-clock, INCOMPLETE parts,
+   install-timeout lines, the deploy job's queue time and the peak of jobs at
+   once. **Lower the bounds** if a deploy or `verify` waits over 10 minutes
+   behind rounds, more than 2 parts a round are INCOMPLETE, or GitHub answers a
+   403 secondary rate limit; raise the top (20 up to 29 finishes a lone round in
+   about 32 minutes) only if a second round starting beside a lone one never
+   made a CI run wait. Changing the bounds is `CAP_MIN`, `CAP_MAX` and
+   `RESERVED` in `round-cap.mjs`.
 
 ## How we know it is working
 

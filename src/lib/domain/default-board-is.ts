@@ -1,4 +1,4 @@
-import { KNOCKOUT_STAGE_TYPES, WEEKLY_ROUND_TYPES, isKnockoutRound, isStraightKnockout, type StageTypeKey } from "../stage-types";
+import { KNOCKOUT_STAGE_TYPES, WEEKLY_ROUND_TYPES, isKnockoutRound, isPlayingRound, isStraightKnockout, isStructuralStage, type StageTypeKey } from "../stage-types";
 
 /** `TEAM_SESSION` of `services/cup.ts`, which reads the database and so cannot be imported here; typed, so a rename of the type breaks this line. */
 const TEAM_SESSION_TYPE: StageTypeKey = "Team Session";
@@ -32,6 +32,8 @@ export interface BoardViewFacts {
   /** The round the board is showing (`?round=` or its own) is a knockout round: a picked stroke round of a straight knockout shows its table. */
   viewedRoundIsKnockout: boolean;
   hasCup: boolean;
+  /** The board is ON a round beside the cup: the one being played, which it opens on, or one picked by name. */
+  onARoundBesideTheCup: boolean;
   hasWeeks: boolean;
   /** `weekViewFor` answered: there is a week to show. */
   weekReady: boolean;
@@ -40,12 +42,24 @@ export interface BoardViewFacts {
 }
 
 /**
+ * WHETHER THIS ROUND STANDS BESIDE A TEAM CUP (ruling 5 of RD-08, 14 Dec 2026): a medal, a scramble or a round robin in an event
+ * that also holds cup sessions. It has a table and a winner of its own, and the cup's score never changes for it. A knockout or a
+ * single match has no table, and leaves the board on the cup.
+ */
+export function isBesideACup(stages: readonly { type: string }[], roundType: string | undefined): boolean {
+  if (roundType === undefined || roundType === TEAM_SESSION_TYPE || !isPlayingRound(roundType) || isStructuralStage(roundType)) return false;
+  return stages.some((s) => s.type === TEAM_SESSION_TYPE);
+}
+
+/**
  * THE FACTS, ASSEMBLED IN ONE PLACE: the default board and the tabs both build them here, so neither carries its own reading of
- * "is this a straight knockout". `stages` are the event's rounds in order; `viewedStageType` is the type of the round the board shows.
+ * "is this a straight knockout". `stages` are the event's rounds in order; `viewedStageType` is the type of the round the board shows,
+ * and `roundPicked` whether it is there by that round (`EventState.roundPicked`: `withBoardRound` opened on it, or was asked for it).
  */
 export function boardFactsOf(input: {
   stages: readonly { type: string }[];
   viewedStageType: string | undefined;
+  roundPicked: boolean;
   weekReady: boolean;
   cupReady: boolean;
 }): BoardViewFacts {
@@ -53,14 +67,19 @@ export function boardFactsOf(input: {
     ...navFlagsOf(input.stages.map((s) => s.type)),
     straightKnockout: isStraightKnockout(input.stages),
     viewedRoundIsKnockout: input.viewedStageType !== undefined && isKnockoutRound(input.viewedStageType),
+    onARoundBesideTheCup: input.roundPicked && isBesideACup(input.stages, input.viewedStageType),
     weekReady: input.weekReady,
     cupReady: input.cupReady,
   };
 }
 
-/** What the default board IS for these facts, and the ONLY place that decides it: the cup, then the draw, then the table. */
+/**
+ * What the default board IS for these facts, and the ONLY place that decides it: the cup, then the draw, then the table. The organizer's
+ * board, the public link, the clubhouse TV and the phone's Board tab all ask it. A round beside the cup has its own table while it is
+ * being played, and when it is picked; every other time a cup opens on the cup.
+ */
 export function defaultBoardIs(f: BoardViewFacts): "cup" | "bracket" | "board" {
-  if (f.hasCup && f.cupReady) return "cup";
+  if (f.hasCup && f.cupReady && !f.onARoundBesideTheCup) return "cup";
   if (f.hasKnockout && f.straightKnockout && f.viewedRoundIsKnockout) return "bracket";
   return "board";
 }

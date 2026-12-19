@@ -102,9 +102,9 @@ describe("dates passed and never launched", () => {
     expect(d.step.datesPassed).toBe(true);
     const line = d.items.find((i) => i.rest === DATES_PASSED_UNLAUNCHED);
     expect(line, words(d).join("\n")).toBeDefined();
-    expect(line!.action).toEqual({ kind: "link", href: "/event", says: "Launch it or change its dates on Event details" });
+    expect(line!.action).toEqual({ kind: "link", href: "/event", says: "Publish it or change its dates on Event details" });
     // Launch itself is still the lead: passed dates warn, they do not refuse.
-    expect(d.lead).toMatchObject({ label: "Launch tournament", enabled: true });
+    expect(d.lead).toMatchObject({ label: "Publish to players", enabled: true });
   });
 
   it("CONTROL: a tournament whose dates are ahead says nothing of the kind", () => {
@@ -124,7 +124,7 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     const d = day(facts({ rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1, scheduled: false })] }));
     const line = d.items.find((i) => i.said === "Round 2 has no date");
     expect(line).toMatchObject({ rest: "players cannot see when they play.", holds: false, action: { kind: "round", roundId: "r2", says: "Open Round 2" } });
-    expect(d.lead).toMatchObject({ label: "Launch tournament", enabled: true });
+    expect(d.lead).toMatchObject({ label: "Publish to players", enabled: true });
     expect(d.rounds.r2.chip).toBe("No date");
   });
 
@@ -147,7 +147,7 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     const f = { ...base, rounds: base.rounds.map((r) => ({ ...r, scheduled: false })) };
     const d = day(f);
     // Launch is refused for the next week, with the machine's sentence; the way out opens that week here.
-    expect(d.lead).toMatchObject({ label: "Launch tournament", enabled: false, wayOut: { kind: "round", roundId: "w1", says: "Open Round 1" } });
+    expect(d.lead).toMatchObject({ label: "Publish to players", enabled: false, wayOut: { kind: "round", roundId: "w1", says: "Open Round 1" } });
     expect(d.lead!.disabledBecause).toMatch(/Round 1 has no day and no deadline/);
     expect(tournamentStatus(f).rounds[0].needs).toEqual([
       { key: "date", missing: "has no day and no deadline", consequence: "nobody knows when to play it", holds: true, fix: "round" },
@@ -160,7 +160,7 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     // The next week dated: nothing holds, and the later weeks are the dialog's ONE warning, by name.
     const next = { ...f, rounds: f.rounds.map((r, i) => ({ ...r, scheduled: i === 0 })) };
     const d2 = day(next);
-    expect(d2.lead).toMatchObject({ label: "Launch tournament", enabled: true });
+    expect(d2.lead).toMatchObject({ label: "Publish to players", enabled: true });
     expect(d2.items.filter((i) => /has no day|has no date/.test(i.said))).toEqual([]);
     const later = d2.items.filter((i) => /Round 2 and Round 3 have no day or deadline yet/.test(i.rest));
     expect(later, words(d2).join("\n")).toHaveLength(1);
@@ -200,6 +200,12 @@ describe("the strip is the machine's list — what launch refuses and its dialog
     expect(d.items.some((i) => i.said === "Event details")).toBe(false);
   });
 
+  it("no tees chosen: the way out lands on the tees box, and Event details is not listed again (RD-39)", () => {
+    const d = day({ ...FAMILY_FIXTURES.stroke(), teesOwed: { rounds: [{ id: "r1", label: "Round 1" }], on: "event" } });
+    expect(d.lead).toMatchObject({ enabled: false, wayOut: { kind: "link", href: "/event#default-tee", says: "Choose tees on Event details" } });
+    expect(d.items.some((i) => i.said === "Event details")).toBe(false);
+  });
+
   it("in setup order: a step that holds on another screen, then each round, then the dialog's warnings", () => {
     const f = facts({
       dated: false,
@@ -227,9 +233,18 @@ describe("a round's chip is the round's own step (D8), never its date against to
   });
 
   it("a round with a result is In play, and the spine rings it", () => {
-    const d = day(launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true }), round({ id: "r2", position: 1 })] })));
+    const today = facts().today;
+    const d = day(launched(facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, playedOn: today }), round({ id: "r2", position: 1 })] })));
     expect(d.rounds.r1).toEqual({ chip: "In play", tone: "accent", standing: "active" });
     expect(d.rounds.r2.chip).toBe("Upcoming");
+  });
+
+  it("a round nobody closed is In play on its day and Not closed yet the day after (N-NOTCLOSED)", () => {
+    const at = (today: string) => day(launched(facts({ today, startOn: "2026-11-02", endOn: "2026-11-02", rounds: [round({ id: "r1", position: 0, hasResult: true })] }))).rounds.r1.chip;
+    expect(at("2026-11-02")).toBe("In play");
+    expect(at("2026-11-03")).toBe("Not closed yet");
+    const empty = day(launched(facts({ startOn: "2026-11-02", endOn: "2026-11-02" }))).rounds.r1.chip;
+    expect(empty, "its day went by with nothing in").toBe("No scores yet");
   });
 
   it("play over with a round never played: that round is Not played — never No date or Upcoming (PM, PR 5c review)", () => {
@@ -253,11 +268,11 @@ describe("a round's chip is the round's own step (D8), never its date against to
   });
 
   it("results in before launch: the chip says so, the round is in play, and Launch is still the lead", () => {
-    const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true })] });
+    const f = facts({ rounds: [round({ id: "r1", position: 0, hasResult: true, scoredOn: facts().today })] });
     const d = day(f);
     expect(d.step.chip).toBe("Setting up · results in");
     expect(d.rounds.r1.chip).toBe("In play");
-    expect(d.lead).toMatchObject({ label: "Launch tournament" });
+    expect(d.lead).toMatchObject({ label: "Publish to players" });
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { holesUnplayedIn } from "../skins-pot";
+import { holesUnplayedIn, skinsPot } from "../skins-pot";
+import { playSkins } from "../skins";
 
 /**
  * A SKINS POT IS NOT SETTLED WHILE ANYBODY IN IT IS STILL PLAYING.
@@ -55,5 +56,21 @@ describe("holes still out in a skins pot", () => {
     // A nine-hole pot on an eighteen-hole card: the service slices the range
     // first, and a short row must read as unplayed rather than as finished.
     expect(holesUnplayedIn([[4, 4, 4]], 9)).toBe(6);
+  });
+});
+
+describe("a card in dispute, with every hole in", () => {
+  // Two in at $5. One hole, a 3 against a 4: one skin, so $10 to the 3.
+  const outcome = playSkins([{ playerId: "ann", strokes: [3], courseHandicap: 0 }, { playerId: "bea", strokes: [4], courseHandicap: 0 }], 1);
+
+  it("holds the pot, and leaves the working where it was", () => {
+    const held = skinsPot(outcome, 500, ["ann", "bea"], 0, true);
+    expect(held.provisional).toBe(true);
+    expect(held.shares.map((s) => s.netCents)).toEqual([500, -500]);
+  });
+
+  it("CONTROL: the same pot with nobody's card in dispute is final", () => {
+    expect(skinsPot(outcome, 500, ["ann", "bea"], 0, false).provisional).toBe(false);
+    expect(skinsPot(outcome, 500, ["ann", "bea"], 1, false).provisional).toBe(true);
   });
 });

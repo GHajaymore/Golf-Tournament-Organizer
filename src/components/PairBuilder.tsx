@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { useCaughtUp } from "@/components/useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { WAITS_FOR_AN_OPPONENT } from "@/lib/domain/league-draw";
 import type { ClubNominations } from "@/lib/services/league-nomination";
 
 /**
@@ -29,7 +30,18 @@ import type { ClubNominations } from "@/lib/services/league-nomination";
  * public HTTP endpoint. The two-at-a-time limit here is to stop a captain
  * clicking a third name, not to keep anything safe.
  */
-export function PairBuilder({ club, stageId, locked }: { club: ClubNominations; stageId: string; locked: boolean }) {
+export function PairBuilder({
+  club,
+  stageId,
+  waiting,
+  locked,
+}: {
+  club: ClubNominations;
+  stageId: string;
+  /** The week's pairs waiting for an opponent (`leaguePairsWaiting`), any club's: each says so under its name (ruling 12). */
+  waiting: readonly string[];
+  locked: boolean;
+}) {
   // Once the tournament is completed (`locked`, the sides' lock read completion-only) both presses are shut and marked; a
   // press made on a screen drawn before it is refused in words beside the press and the screen catches up (B115b).
   const caughtUp = useCaughtUp();
@@ -128,7 +140,14 @@ export function PairBuilder({ club, stageId, locked }: { club: ClubNominations; 
                   borderTop: "1px solid var(--color-divider)",
                 }}
               >
-                <span>{p.name}</span>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  {p.name}
+                  {waiting.includes(p.id) && (
+                    <span className="text-muted" style={{ display: "block", fontSize: 13 }}>
+                      {WAITS_FOR_AN_OPPONENT}
+                    </span>
+                  )}
+                </span>
                 {locked && <ScopeLockMark />}
                 <button
                   className="btn btn-ghost"

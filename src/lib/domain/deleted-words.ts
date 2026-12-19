@@ -19,6 +19,13 @@ export const AFTER_DELETE = "/tournaments";
 /** How long the line waits for a screen to say it, in seconds. */
 export const DELETED_LINE_LIFETIME = 120;
 
+/**
+ * THE EVENT THIS BROWSER HAD OPEN WAS DELETED SOMEWHERE ELSE (12 Dec 2026, the break hunt): another device, another organizer, the free
+ * plan's sweep. A bookmark to its details opened another event's details with no word. Every screen of one event now lands on the list
+ * with this line instead, and the person picks; the name went with the event, so it is not said.
+ */
+export const OPEN_EVENT_DELETED_LINE = "The event you had open has been deleted. Pick the one you want below.";
+
 const quoted = (name: string) => `“${name.trim() || "Untitled"}”`;
 
 export function deletedLine(input: {

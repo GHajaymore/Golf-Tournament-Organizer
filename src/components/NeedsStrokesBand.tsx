@@ -28,7 +28,7 @@ import {
 } from "@/lib/domain/committee-figure";
 import { laterRoundsSaid } from "@/lib/domain/later-rounds-said";
 import { isStablefordRound } from "@/lib/domain/week-basis";
-import { effectiveAllowance, playingHandicapPartsInRound, type RoundPricing } from "@/lib/round-allowance";
+import { playingHandicapPartsInRound, type RoundPricing } from "@/lib/round-allowance";
 
 /**
  * GIVE A PLAYER WITH NO HANDICAP INDEX THEIR STROKES (lane N, PR A; design `design-no-index-net.md`, §5 and
@@ -57,13 +57,6 @@ import { effectiveAllowance, playingHandicapPartsInRound, type RoundPricing } fr
  * given by mistake has Change on its line, until the round's first card.
  */
 
-/**
- * The band previews a no-index player's strokes before the side figure is carried to it: a Best Ball
- * preview reads the round's figure (F-1515-2 carries `RoundHandicapView`'s side figure into `BandPlayer`;
- * `stages/page.tsx` is held by other PRs). Named, so the gap is found by its name, not by a missing field.
- */
-const BAND_NO_SIDE_FIGURE = null;
-
 export interface BandPlayer {
   id: string;
   name: string;
@@ -75,6 +68,11 @@ export interface BandPlayer {
   memberExact: number;
   /** Strokes for tees of a higher par, as the round's own list has them (Rule 6.2b). */
   parStrokes: number;
+  /**
+   * The allowance this player's ball is priced at, as the round's own list has it (`RoundHandicapView.allowance`): in
+   * Best Ball his side's, not the round's. Null where the round has no figure for him yet.
+   */
+  allowance: number | null;
 }
 
 export interface BandRound {
@@ -88,9 +86,16 @@ export interface BandRound {
   players: BandPlayer[];
 }
 
-/** The round's own words for how it is scored, lower case, as its tile says them. */
-function scoredSaid(p: RoundPricing, allowance: number): string {
-  const at = allowance !== 100 ? ` at ${allowance}%` : "";
+/** What this player would play off with these strokes: his own allowance, taken by the one rule. */
+const pricedAt = (r: BandRound, p: BandPlayer, strokes: number) =>
+  playingHandicapPartsInRound(r.pricing, { override: strokes, sideAllowance: p.allowance }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes });
+
+/**
+ * The round's own words for how it is scored, lower case, as its tile says them. `allowances` are the figures of the
+ * players being asked about: one figure is stated only where it is every one's (Best Ball prices each side by itself).
+ */
+function scoredSaid(p: RoundPricing, allowances: number[]): string {
+  const at = new Set(allowances).size > 1 ? " at each side's own allowance" : allowances[0] !== 100 ? ` at ${allowances[0]}%` : "";
   if (isStablefordRound(p.scoringBasis ?? "", p.format)) return `off handicap${at}`;
   if ((p.scoringBasis ?? "").trim().toLowerCase() === "both") return "gross and net";
   return `net${at}`;
@@ -167,7 +172,7 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
     const read = bandStrokes(typed[key] ?? "");
     if (!read || !read.ok) return;
     // The committee's figure is what the round resolves first, so the member figures only fill the shape.
-    const { allowance, playing } = playingHandicapPartsInRound(r.pricing, { override: read.value, sideAllowance: BAND_NO_SIDE_FIGURE }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes });
+    const { allowance, playing } = pricedAt(r, p, read.value);
     setSaving(key);
     setFailed((f) => ({ ...f, [key]: "" }));
     try {
@@ -213,8 +218,6 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
       style={{ display: "flex", flexDirection: "column", gap: 12, borderLeft: "4px solid var(--color-warning)", minWidth: 0 }}
     >
       {asking.map((r, i) => {
-        // The round's allowance, from the one reader of it (the committee's, or the Rules' figure).
-        const allowance = effectiveAllowance(r.pricing.format, r.pricing.handicapAllowance, r.pricing.type);
         const giving = r.players.filter((p) => p.mode === "give");
         return (
           <div key={r.stageId} style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
@@ -223,7 +226,7 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
             </h2>
             {giving.length > 0 && (
               <p className="text-muted" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
-                {r.sideGame ? bandSideGameLeadSaid(SINK_LIVE) : bandLeadSaid(scoredSaid(r.pricing, allowance), SINK_LIVE)}
+                {r.sideGame ? bandSideGameLeadSaid(SINK_LIVE) : bandLeadSaid(scoredSaid(r.pricing, giving.map((p) => pricedAt(r, p, 0).allowance)), SINK_LIVE)}
               </p>
             )}
             {r.players.map((p) => {
@@ -232,12 +235,7 @@ export function NeedsStrokesBand({ rounds }: { rounds: BandRound[] }) {
               const read = bandStrokes(raw);
               const preview =
                 read && read.ok
-                  ? figurePreviewSaid({
-                      strokes: read.value,
-                      playing: playingHandicapPartsInRound(r.pricing, { override: read.value, sideAllowance: BAND_NO_SIDE_FIGURE }, { whole: p.member, exact: p.memberExact, parStrokes: p.parStrokes }).playing,
-                      allowance,
-                      round: r.label,
-                    })
+                  ? figurePreviewSaid({ strokes: read.value, ...pricedAt(r, p, read.value), round: r.label })
                   : "";
               const boxId = `strokes-${r.stageId}-${p.id}`;
               const correcting = p.mode === "correct";

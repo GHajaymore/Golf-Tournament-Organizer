@@ -1,7 +1,9 @@
-import { findFormat, isManualFormat, needsTeams, sideSizeRange } from "./formats";
+import { findFormat, isManualFormat, isStrokeScored, needsTeams, sideSizeRange } from "./formats";
 import { isHeadToHead, isIndividualStrokeRound } from "./stage-types";
 import { NO_PAR_STROKES, roundPlayingHandicap } from "./domain/handicap";
 import { committeeWeights } from "./domain/team";
+import { basisFor } from "./domain/week-basis";
+import { completedBefore, MATCH_PRICING_FROM, type CompletedOn } from "./domain/rule-dates";
 import {
   resolveRoundHandicap,
   roundFrozenBeforeSideAllowance,
@@ -197,7 +199,8 @@ export function shapeFigureWhereKept(figure: number, size: number, countBest: nu
  * player joined a Best Ball side whose figure — what the loader prices its balls at, `figure` — is not the
  * figure for its shape now. The side keeps it (a side's figure is fixed by the shape it began in, and only a
  * committee re-prices it); the committee is told, with no press added, naming the side and both figures,
- * so a desk that typed a four in one at a time can see the side has kept the figure of the side it began as.
+ * so a desk that typed a four in one at a time can see the side has kept the figure of the side it began as. The line
+ * says the figure the side KEEPS, never the one it began at (GPL, 11 Dec 2026): after a re-work they differ.
  *
  * Null where there is nothing to say: any format but Best Ball, a committee's flat figure (which every side
  * plays), a round kept at the figure it began at (`pinned`: every side plays it, and the rules sheet says
@@ -215,10 +218,19 @@ export function keptFigureLine(
   const headToHead = isHeadToHead(round.type);
   const shape = shapeFigureWhereKept(figure, side.size, round.countBest, headToHead);
   if (shape === null) return null;
+  return `${side.name} keeps ${figure}% in this round. A ${sideShapeSaid(side.size, round.countBest, headToHead)} plays ${shape}%.`;
+}
+
+/**
+ * A BEST BALL SIDE'S SHAPE IN WORDS, after "a": "side of 4 counting 1 ball", "side of 2 counting both balls". The one
+ * wording of a shape, so the join's line (`keptFigureLine`) and the re-work's confirm (`domain/best-ball-side-rework.ts`)
+ * name the same shape the same way. `countBest` is the effective count; a count above the side is the whole side.
+ */
+export function sideShapeSaid(size: number, countBest: number, headToHead: boolean): string {
   // How many of the side's balls count: the one statement of "a count above the side is the whole side".
-  const { counting } = bestBallFiguresBySize([side.size], round.countBest, headToHead)[0];
-  const balls = counting === side.size ? (side.size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
-  return `${side.name} keeps ${figure}%, the figure it began the round at. A side of ${side.size} counting ${balls} plays ${shape}%.`;
+  const counting = bestBallFiguresBySize([size], countBest, headToHead)[0]?.counting ?? 0;
+  const balls = counting === size ? (size === 2 ? "both balls" : "every ball") : counting === 1 ? "1 ball" : `${counting} balls`;
+  return `side of ${size} counting ${balls}`;
 }
 
 /**
@@ -251,6 +263,38 @@ export function teamAllowanceShort(
   return `${recommendedAllowance(s.format, s.type)}%`;
 }
 
+/** What a screen that states a round's one allowance says instead for a Best Ball round (`bestBallAllowanceSaid`). */
+export interface BestBallAllowanceSaid {
+  /** Drawn bold, after "Handicap allowance". */
+  figure: string;
+  /** The rest of the sentence, its own punctuation included. */
+  rest: string;
+  /** What the round plays with no committee figure set: "Back to …", and "Keep …" where none is set. */
+  ownFigures: string;
+}
+
+/**
+ * "HANDICAP ALLOWANCE …" ON THE ROUND'S CARD AND ON TEAMS & PAIRS, for a Best Ball round (N-BB2, 12 Dec 2026). No one
+ * figure is true of every side, so neither screen may state the round's own 85% (Teams & pairs did, over fours playing
+ * 75%). Said in the order the ball is priced in: a committee's figure, on every side; the figure a round under way
+ * keeps, on every side; else each side's own, in `teamAllowanceShort`'s words, so a four keeping 85% is named as
+ * keeping it and never as 75%. Null for any other format, whose one figure is true. `bestBall` is
+ * `bestBallSheetFacts` (REQUIRED; null before sides are drawn).
+ */
+export function bestBallAllowanceSaid(
+  s: { format: string; type: string; handicapAllowance: number },
+  bestBall: BestBallSheetPriced | null,
+): BestBallAllowanceSaid | null {
+  if (findFormat(s.format).name !== "Best Ball") return null;
+  const drawn = bestBall !== null && bestBall.sizes.length > 0;
+  const own = teamAllowanceShort({ ...s, handicapAllowance: 0 }, bestBall);
+  const ownFigures = drawn && bestBall.pinned ? own : "each side's own figure";
+  if (s.handicapAllowance > 0) return { figure: `${s.handicapAllowance}%`, rest: " on every side, set by your committee in place of each side's own figure.", ownFigures };
+  if (!drawn) return { figure: "set for each side", rest: ", by its size and how many scores count.", ownFigures };
+  if (bestBall.pinned) return { figure: own, rest: " on every side, the figure the round began at.", ownFigures };
+  return { figure: "set for each side", rest: own.includes(" ") ? `: ${own}.` : `: every side plays ${own}.`, ownFigures };
+}
+
 /**
  * WHAT A BEST BALL ROUND'S SHEET IS TOLD (`bestBallSheetFacts`, S7): the size of each side as drawn, the round's
  * effective count, whether it plays the figure it began at, and each side's figure AS ITS ROWS CARRY IT.
@@ -276,7 +320,7 @@ export type BestBallSheetPriced = Omit<BestBallSheet, "sides"> & { sides: Readon
 /**
  * EACH DIFFERENT (size, figure) A BEST BALL ROUND'S SIDES PLAY, with how many sides play it: the figure the rows
  * carry where the sheet was told it, else the figure for the side's shape; `asShape` says whether the two agree
- * (`shapeFigureWhereKept`), so the words can say "the figure the side began at" where they do not.
+ * (`shapeFigureWhereKept`), so the words can say "the figure this side keeps" where they do not.
  */
 function sideFiguresOf(b: BestBallSheet, headToHead: boolean): { size: number; pct: number; asShape: boolean; count: number }[] {
   const sides = b.sides ?? b.sizes.map((size) => ({ size, pct: bestBallAllowance(size, b.countBest, headToHead).pct }));
@@ -448,24 +492,30 @@ export function joinerFrozenAllowance(
 }
 
 /**
- * WHETHER A BEST BALL SIDE HAS BEGUN, so that it has a figure of its own to keep (Fable second read,
- * observation 3; confirmed by `best-ball-late-side-from-off-side.audit.test.ts`, 10 Dec 2026).
- *
- * The figure is fixed by the shape the side STARTED in (golfpro-f1515-1), and a side starts in one of two
- * ways: it was there when the round froze at its first card, so the freeze wrote its shape on every member
- * (its rows ARE its figure, played or not); or it has returned a card of its own since. A side made up after
- * the freeze, and not yet played, has neither: every member's stored figure was written for something else
- * — the round's recommendation for a player on no side, the side he was moved from, or (before this) the
- * side of ONE he was while the committee added his partners one by one. Inheriting any of those is how a
- * late four at best 1 played 85, not Appendix C's 75.
- *
- * Two recorded facts, not a guess: `Team.createdAt` against the instant the round froze (the earliest
- * `RoundHandicap.frozenAt` of the round), and whether the side has a returned card in it. `roundFrozeAt`
- * null (a round with no frozen instant written) answers "begun", which keeps every figure where it is.
+ * Golf Pro check, 10 Dec 2026: a side that had members when the round froze, and has not yet scored, IS re-priced by a
+ * change to the draw. The first group's card says nothing about a side still to tee off. Were it ever ruled the other
+ * way, this one line keeps such a side at the figure the freeze wrote.
  */
-export function bestBallSideHasBegun(sideCreatedAt: Date, roundFrozeAt: Date | null, played: boolean): boolean {
-  if (played || roundFrozeAt === null) return true;
-  return sideCreatedAt.getTime() <= roundFrozeAt.getTime();
+export const A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN: boolean = false;
+
+/**
+ * WHETHER A BEST BALL SIDE HAS BEGUN A ROUND, so that it has a figure of its own to keep (GPL ruling 10 Dec 2026, N-BBSTART).
+ *
+ * A side begins at its OWN first score: a hole score saved for a member while he is on it, which `SideInRound.beganAt`
+ * records (`services/side-in-round.ts`). Until then every member's stored figure was written for something else (the
+ * round's recommendation for a player on no side, the side he was moved from, the side of ONE he was while his partners
+ * were added), and each change to the side works it out again from its shape.
+ *
+ * This asked when the `Team` row was MADE. A side created empty before the round's first card and filled after it
+ * read as begun, so each partner took the figure of the side of one before him: a four counting 1 played 85 for
+ * Appendix C's 75. A side whose players had each returned a card BEFORE they were put on it read as begun too.
+ *
+ * Every fact is required. `holdsCard`: a side whose only score was a slip, since cleared, has not begun.
+ */
+export function bestBallSideHasBegun(side: { beganAt: Date | null; thereAtFreeze: boolean; members: number; holdsCard: boolean }): boolean {
+  if (side.members < 1) return false;
+  if (A_SIDE_THERE_AT_THE_FREEZE_HAS_BEGUN && side.thereAtFreeze) return true;
+  return side.beganAt !== null && side.holdsCard;
 }
 
 /**
@@ -546,14 +596,37 @@ export function effectiveAllowance(format: string, override: number, stageType: 
  *         every player plays their own ball and one or more count
  *         (four-ball, best ball, a shamble)
  *   no    Stableford and Modified Stableford, by the Rule
- *   no    a side that shares one ball (foursomes, greensomes, a scramble).
- *         Its handicap is a share of its players' and Appendix C says how the
- *         shares are taken; what a difference in pars adds to a side is a
- *         committee's procedure this app does not have. Written down in
- *         `docs/deferred-register.md`, and nought until it is decided.
+ *   no    a player whose side shares one ball (foursomes, greensomes, a
+ *         scramble). He has no ball of his own to give them to: the SIDE takes
+ *         them, in `sideParStrokes` below
  *   no    a round scored by hand, which this app does not price.
  */
 export function parStrokesApply(format: string, scoringBasis: string | null | undefined): boolean {
+  return findFormat(format).ball !== "single" && countedInStrokes(format, scoringBasis);
+}
+
+/**
+ * THE STROKES FOR THE PARS OF A SIDE THAT SHARES ONE BALL (Golf Product Lead, ruling 5, 13 Dec 2026): the AVERAGE of its
+ * players' own, each against the lowest par the field is playing. `sideHandicapFromPartners` adds it whole to the side's share,
+ * before the one rounding, so a half from partners on different pars is kept until then. Nobody else adds it.
+ *
+ * Rule 6.2b(i) gives the difference in pars and adds it AFTER the allowance; it speaks of a player and not of a side. The side's
+ * figure is CONGU's (Guidance on the Rules of Handicapping, v1.7, 2024): "half the combined adjustments for each side" in
+ * foursomes and greensomes, a quarter for a scramble of four. That is the average. A scramble of two or three is by the same reasoning.
+ *
+ * `partners` are the players who PLAY. None where the round is counted against par, and nought over nine holes, whose pars no
+ * tee says (`CourseHandicaps.parStrokes`).
+ */
+export function sideParStrokes(
+  round: { format: string; scoringBasis: string | null | undefined },
+  partners: readonly number[],
+): number {
+  if (partners.length === 0 || findFormat(round.format).ball !== "single" || !countedInStrokes(round.format, round.scoringBasis)) return NO_PAR_STROKES;
+  return partners.reduce((sum, n) => sum + n, 0) / partners.length;
+}
+
+/** Rule 6.2b's own question: is the result counted in strokes, and not against the par of each player's tees? */
+function countedInStrokes(format: string, scoringBasis: string | null | undefined): boolean {
   if (isManualFormat(format)) return false;
   const f = findFormat(format);
   if (f.engine === "stableford" || f.engine === "modified-stableford") return false;
@@ -563,9 +636,7 @@ export function parStrokesApply(format: string, scoringBasis: string | null | un
   // not optional: a caller with only the format in hand would give a points
   // round a stroke the Rule withholds.
   const basis = (scoringBasis ?? "").trim().toLowerCase();
-  if (basis === "stableford" || basis === "modified-stableford") return false;
-  if (f.ball === "single") return false;
-  return true;
+  return basis !== "stableford" && basis !== "modified-stableford";
 }
 
 /**
@@ -605,6 +676,43 @@ export interface RoundPricing {
   type: string | null | undefined;
   scoringBasis: string | null | undefined;
   handicapAllowance: number;
+}
+
+/**
+ * A MATCH IS PRICED AS A MATCH, WHATEVER ITS ROUND WAS LEFT ON (13 Dec 2026): how the HOLE is won decides, not what is stored.
+ *
+ * ONE PLAYER AGAINST ANOTHER. Appendix C: individual match play, 100%. A round robin from before the format list was narrowed can still hold Stroke Play
+ * or Stableford; its BOARD is a medal (`roundIsStroke`) and keeps the medal's 95%, but a match drawn in it is won hole by
+ * hole, and was priced at that 95% too: 24.8 v 3.7 gave 22 strokes where the Rules give 24. So is the basis: a round left on
+ * points counts against par and gives no strokes for tees of a higher par, and its matches, won in net strokes, do (6.2b).
+ *
+ * SIDE AGAINST SIDE (Golf Product Lead, ruling 3, 13 Dec 2026): a four-ball, a best ball and a side sharing one ball are their
+ * own format already, so only the basis moves. In a head-to-head round left on points every hole is still won on the lower net
+ * score (`matchHolesOffTheLow` has no points route), which is Rule 6.2b(i)'s case: they get the strokes for tees of a higher par.
+ * 6.2b(ii) and (iii) withhold them where the RESULT is points, so a Stableford medal played in sides, which is not head to
+ * head, comes back as it went in: `teamsForStage` prices both and asks this of each.
+ *
+ * Asked by every reader of a match: the stored result, the league table, `matchHandicapFor` (the phone, Score entry, the cup),
+ * the sides on a screen and the printed card. A committee's own figure still wins. `event` is REQUIRED: a tournament
+ * completed before the correction keeps the strokes it published; null is only for a tournament that cannot be found.
+ */
+export function matchPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined;
+export function matchPricing<R extends RoundPricing>(round: R | null | undefined, event: CompletedOn | null): R | null | undefined {
+  if (!round || isManualFormat(round.format)) return round;
+  if (event && completedBefore(event, MATCH_PRICING_FROM)) return round;
+  const points = /stableford/i.test(round.scoringBasis ?? "");
+  if (needsTeams(round.format)) return points && isHeadToHead(round.type ?? "") ? { ...round, scoringBasis: "net" } : round;
+  if (!isStrokeScored(round.format) && !points) return round;
+  return { ...round, format: "Match Play", scoringBasis: points ? "net" : round.scoringBasis };
+}
+
+/**
+ * WHAT "HANDICAPS FOR THIS ROUND" IS PRICED AS, and the strokes band above it: sides that play each other as their match is;
+ * an individual round as its own board is, which for an old round robin left on Stroke Play is the medal's figure.
+ */
+export function roundListPricing<R extends RoundPricing>(round: R, event: CompletedOn | null): R {
+  return needsTeams(round.format) ? matchPricing(round, event) : round;
 }
 
 /**
@@ -693,6 +801,24 @@ export function overridesAfterFormatChange(
 }
 
 /**
+ * WHAT A ROUND STORES WHEN ITS FORMAT IS SAVED, for both presses that save one (`setStageFormat`, `saveRound`): the format;
+ * the basis that goes with it (`basisFor`: a round becoming Stableford becomes net, every other keeps its own); and the
+ * committee's figures, where they still mean the same thing (above). ONLY A CHANGE of format moves the basis: the rounds
+ * rule lets the same format be saved again with cards in, and that must not turn a legacy round on points into a net medal
+ * (PE review of #1756, M2).
+ */
+export function roundAsFormat(
+  before: { format: string; type: string; scoringBasis: string; handicapAllowance: number; allowanceWeights: number[] },
+  to: string,
+): { format: string; scoringBasis?: string; handicapAllowance: number; allowanceWeights: number[] } {
+  return {
+    format: to,
+    ...(before.format === to ? {} : { scoringBasis: basisFor(to, before.scoringBasis) }),
+    ...overridesAfterFormatChange(before, to),
+  };
+}
+
+/**
  * A COMMITTEE'S OWN SPLIT, WHERE THE FORMAT USES ONE: only a side that shares a
  * ball is priced as a side. A four-ball prices each player's own ball
  * (`aggregateTeamCard`) and ignores a stored split, so neither the side figure
@@ -756,7 +882,7 @@ export function teamAllowanceWords(
     const parts = sideFiguresOf(perSide, headToHead)
       .sort((a, b) => a.size - b.size || a.pct - b.pct)
       .map(({ size, pct, asShape }) => {
-        const whose = asShape ? bestBallFigureWhose(size, perSide.countBest, headToHead, stableford) : "the figure the side began at";
+        const whose = asShape ? bestBallFigureWhose(size, perSide.countBest, headToHead, stableford) : "the figure this side keeps";
         return `Sides of ${size}: ${pct}%, ${whose}.`;
       });
     return `Of each player's handicap. ${parts.join(" ")}`;
@@ -836,6 +962,35 @@ export function individualAllowanceFor(s: {
   return {
     allowance: effectiveAllowance(s.format, s.handicapAllowance, s.type),
     recommended: recommendedAllowance(s.format, s.type),
+    overridden: s.handicapAllowance > 0,
+  };
+}
+
+/**
+ * ONE PLAYER AGAINST ANOTHER, HOLE BY HOLE: a round whose matches `matchPricing` prices as Match Play. A round robin left on
+ * strokes or points is not one: its board is a medal (`roundIsStroke`), and it says the medal's allowance.
+ */
+export function isSinglesMatchRound(s: { format: string; type: string; scoringBasis: string; handicapAllowance: number }): boolean {
+  if (needsTeams(s.format) || isManualFormat(s.format) || !isHeadToHead(s.type)) return false;
+  if (s.type === "Round Robin" && isStrokeScored(s.format)) return false;
+  return matchPricing(s, null).format === "Match Play";
+}
+
+/**
+ * THE ALLOWANCE LINE OF A ROUND OF SINGLES MATCHES (ruling 2 of RD-08, 14 Dec 2026): the Rules' 100%, or the committee's
+ * figure, the same one its matches are priced at. Null for any other round, and for a gross one, which gives no strokes.
+ * The rules pages and the printed cards both ask it.
+ */
+export function singlesMatchAllowance(s: {
+  format: string;
+  type: string;
+  scoringBasis: string;
+  handicapAllowance: number;
+}): RoundAllowanceInfo | null {
+  if (!isSinglesMatchRound(s) || s.scoringBasis.trim().toLowerCase() === "gross") return null;
+  return {
+    allowance: effectiveAllowance("Match Play", s.handicapAllowance, s.type),
+    recommended: recommendedAllowance("Match Play", s.type),
     overridden: s.handicapAllowance > 0,
   };
 }

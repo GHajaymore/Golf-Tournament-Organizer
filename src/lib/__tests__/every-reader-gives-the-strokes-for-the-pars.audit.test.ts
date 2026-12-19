@@ -258,7 +258,7 @@ describe("a net medal off two pars", () => {
   it("a pot of the two ladies alone is won on the board's strokes, not on its own", async () => {
     const view = await skinsPotFor(eventId, round.medal, true, "full", "");
     expect(view, "no pot view came back").not.toBeNull();
-    expect(view!.entrantIds.sort()).toEqual([player.ann, player.bea].sort());
+    expect([...view!.entrantIds].sort()).toEqual([player.ann, player.bea].sort());
     /**
      * Identical gross cards, stroke index 1 to 18 in order, so a hole is won by
      * whoever receives more strokes on it. By the Rules Ann plays off
@@ -281,7 +281,7 @@ describe("a net medal off two pars", () => {
   it("and the public skins board names the same holes as the money", async () => {
     const view = await skinsPotFor(eventId, round.medal, true, "full", "");
     const board = await skinsBoard(eventId, round.medal, 18, true, SI);
-    const anns = (holes: Array<{ hole: number; playerId: string | null }>) =>
+    const anns = (holes: ReadonlyArray<{ hole: number; playerId: string | null }>) =>
       holes.filter((h) => h.playerId === player.ann).map((h) => h.hole).sort((a, b) => a - b);
     expect(anns(board.outcome.holes).length, "the board names no winner, so this asserts nothing").toBeGreaterThan(0);
     expect(anns(board.outcome.holes)).toEqual(anns(view!.holes));
@@ -327,7 +327,7 @@ describe("the rounds the Rule leaves out", () => {
 
 describe("a four-ball, where each player plays their own ball", () => {
   it("each player's own ball plays off the allowance and then their stroke for the pars", async () => {
-    const sides = await teamsForStage(eventId, round.fourball, "Four-Ball", 0, 18);
+    const sides = await teamsForStage(eventId, round.fourball, "Four-Ball", 0, 18, undefined, null);
     expect(sides, "the sides are missing, so this asserts nothing").toHaveLength(2);
     const members = sides.flatMap((s) => s.members);
     for (const who of Object.keys(FIELD)) {
@@ -339,7 +339,7 @@ describe("a four-ball, where each player plays their own ball", () => {
   });
 
   it("a round whose only side is the two ladies still measures from the field's lowest par", async () => {
-    const sides = await teamsForStage(eventId, round.ladies, "Four-Ball", 0, 18);
+    const sides = await teamsForStage(eventId, round.ladies, "Four-Ball", 0, 18, undefined, null);
     expect(sides).toHaveLength(1);
     for (const who of ["ann", "bea"]) {
       const m = sides[0].members.find((x) => x.playerId === player[who])!;

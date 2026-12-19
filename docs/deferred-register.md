@@ -1483,12 +1483,27 @@ schema change, and its own decision. The tees the ROUND is played from are now
 kept when the nine changes (`a-rounds-tees-survive-its-nine.audit.test.ts`, and a
 `matrix.test.ts` cell); which nine-hole figures those tees carry is this entry.
 
-**A side that shares one ball gives none either** (foursomes, greensomes, a
-scramble). Appendix C says how the side's handicap is taken from its players';
-what a difference in pars adds to a SIDE is a committee procedure the app does
-not have, and the cases are thin: two partners sharing a ball play the same
-tees except in mixed foursomes, where the tees differ by player and the par
-usually does not.
+**A side that shares one ball is given its strokes for the pars** (foursomes,
+greensomes, a scramble): decided and built 13 Dec 2026, the average of its
+partners' (`sideParStrokes`, `docs/claude/handicaps-and-tees.md`).
+
+**A match at another course is worked from the index the round froze** (found and
+built 13 Dec 2026, `RoundHandicap.frozenIndex`, migration A065; the rule is in
+`docs/claude/handicaps-and-tees.md`). Two things are left as they are. A round whose
+first card came in before the column existed kept no index, so a match of it played
+elsewhere still gets the number of strokes the round's own course gives; clearing
+the round's scores and entering them again works it afresh. And the freeze does not
+hold which TEES a player was on (`frozenTeeId`, `docs/one-rule-one-place.md`): a
+player moved to other tees on the roster after the round's first card is priced off
+the new ones in a match played elsewhere that is worked again after the move.
+
+**A match takes the difference of two WHOLE playing handicaps**: singles, a
+four-ball and every side sharing one ball. Decided 13 Dec 2026 (Golf Product
+Lead), and it is what the app does. The text both bodies share decides it: Rule
+6.2a rounds each Playing Handicap to a whole number, and Appendix C has the lowest
+play off nought and the others receive their own less his. The USGA's committee
+guidance (US pages only) takes the allowance of the unrounded difference, which can
+be one stroke different. After launch, if a US club asks: a club setting for it.
 
 **The field whose lowest par counts is everybody confirmed in the tournament**,
 not the survivors of a cut and not the players with a card in. So after a cut
@@ -1681,41 +1696,21 @@ rule by hand in every entry order and sweeps for a second copy. Long form:
 and the cut's countback is the board's: hole-by-hole net at the time. `a-tie-at-the-cut.audit.test.ts` builds its net fixtures so the
 fractional method agrees, and says so.
 
-## A stale tab's Launch still launches the tournament the session names — OPEN, owner S4; must close before the sign-in hold lifts (2026-12-08)
+## A stale tab's Launch still launches the tournament the session names — CLOSED 2026-12-12 (was: OPEN, owner S4, 2026-12-08)
 
-F2 (#1553) made Complete and Reopen carry the id of the tournament on screen.
-`setEventStatus(shownEventId, …)` now goes through `adminForPress`, which refuses
-"This screen is out of date" unless that id is still the session's tournament.
-It also stopped `setEventStatus("live")` from launching. `launchNow` has ONE
-caller, `launchTournament()`, pinned by `launch-facts-built-once.test.ts`.
+**Closed by the one rule for every press** (`docs/one-rule-one-place.md`, "which event a press is for"): the browser says which
+event its screen shows on every server action, and `launchTournament`, like every other organizer action that writes, takes its
+session through `sessionOnScreen`, which refuses when another is open. No shown id is passed by a caller, so neither Launch
+mount had to change. Proved by `a-press-lands-on-the-event-it-shows.audit.test.ts` and `e2e/right-event-right-dates.spec.ts`.
+What follows is the entry as it was.
 
-**`launchTournament()` still takes no shown id.** Say tab A shows draft X and tab B
-switches the session to draft Y. Launch in A then launches Y.
+Opened 2026-12-08 (F2, #1553; `sec-review-1553-8dec.md` §6): Complete and Reopen carried the id of the tournament on screen,
+`launchTournament()` did not, so with tab A on draft X and the session moved to draft Y by tab B, Launch in A launched Y.
 
-What limits it today:
-
-- It is not a security boundary. Only an Organizer of Y can do it, and only
-  through the full launch gate (`refusals.launch`).
-- It is an integrity defect: the wrong one of the presser's own drafts goes live.
-
-Why it cannot wait past the sign-in hold:
-
-- **Launching tells the field**, and a message sent cannot be taken back.
-- So the gap MUST close before the sign-in hold lifts (`signInsHeld`, the Go live
-  switch).
-
-The fix:
-
-- S4 renames the door to `publishToPlayers(shownEventId)`, gated through
-  `adminForPress`.
-- **BOTH Launch mounts must pass the shown id**: the dashboard's status card
-  (`LifecycleBar`) and the shell's press (`NowPress` / `LaunchOffer` in
-  `next/NowPress.tsx`). Both open `LaunchConfirm.tsx`, which makes the call.
-- The fix is not in #1553 because `LaunchConfirm.tsx` was held by #1543.
-- Security review: `sec-review-1553-8dec.md` §6.
-- Test it the way `a-status-press-moves-the-shown-tournament.audit.test.ts` does:
-  a Launch carrying X's id while the cookie names Y is refused, and neither
-  tournament changes.
+Closed: `launchTournament` is gone. The one door is `publishToPlayers(shownEventId)` (`actions/tournament.ts`), gated through
+`adminForPress`, and both mounts pass the shown id from the dialog's own summary (`LaunchConfirm.tsx`, opened by the status card
+and by the Now press). A press carrying X's id while the session names Y is refused and neither tournament changes:
+`the-publish-door.audit.test.ts`, and in two real tabs `e2e/publish-to-players.spec.ts`.
 
 ## The Best Ball "under way" notice and its press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
 
@@ -1731,6 +1726,12 @@ the WHERE, Keep's "nothing played" re-checked in the same write, silent on a
 completed event, a spec plus its `known-actions.json` line). It must also prove the
 press audit can fail (the WHERE without the mark, a played round moved, round 1's
 frozen rows touched) and swap the guide sentence for the press words.
+
+## On a 36-hole day, the Round 1 card still out is not named on the home once the desk is on Round 2 — OPEN (2026-12-14)
+
+#1785: Home, Score entry and the boards move to Round 2 when more than half its field has started, so a no-show holds nobody.
+His missing Round 1 card is then listed only on Round 1's own Score entry. A line on the home that names it (Needs you now)
+was left out: it is a new item in that list, with its own words and its own press.
 
 ## The copied Best Ball round's notice and its "Use 85%" press are built but not on a screen — OPEN, launch item 10 (2026-12-09)
 

@@ -50,7 +50,7 @@ import { openDisclosure } from "./console/index";
  * `zz-` marked, deleted in a `finally`.
  */
 
-const NOT_LAUNCHED = "This tournament hasn’t been launched yet, so play hasn’t started.";
+const NOT_LAUNCHED = "This tournament hasn’t been published to players yet, so play hasn’t started.";
 
 test("the organizer's presses are refused or asked in the machine's words", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(300_000);
@@ -68,15 +68,15 @@ test("the organizer's presses are refused or asked in the machine's words", asyn
       const page = await f.ctx.newPage();
       watchPageErrors(page, errors);
       await page.goto(`/dashboard?bust=${Date.now()}`);
-      const launch = page.getByRole("button", { name: "Launch tournament" }).first();
+      const launch = page.getByRole("button", { name: "Publish to players" }).first();
       await expect(launch).toBeVisible({ timeout: 20_000 });
       await expect(page.locator("main"), "the button was refused before the field changed").not.toContainText("A knockout needs at least two players");
       // A co-organizer takes one of the two out in another tab.
       await prisma.player.delete({ where: { id: f.playerIds[1] } });
       await launch.click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("button", { name: "Launch tournament" }).click();
-      await expect(dialog).toContainText("Not launched. A knockout needs at least two players, and only one is entered.", { timeout: 20_000 });
+      await dialog.getByRole("button", { name: "Publish to players" }).click();
+      await expect(dialog).toContainText("Not published. A knockout needs at least two players, and only one is entered.", { timeout: 20_000 });
       expect(await f.status(), "a knockout of one went live").toBe("draft");
     } finally {
       await f.done();

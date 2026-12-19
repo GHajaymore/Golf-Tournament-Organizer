@@ -9,15 +9,17 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { loadEventState, standingRows, cutLineNote, settingsOf, withBoardRound } from "./tournament";
-import { leaderboardRounds } from "../domain/leaderboard-rounds";
+import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
+import { OVERALL_VIEW } from "../domain/overall-rounds";
+import { cupRounds, leaderboardRounds } from "../domain/leaderboard-rounds";
+import { boardFactsOf, type BoardViewFacts } from "../domain/default-board-is";
 import { teamMatchBoard } from "./teams";
-import { boardKindForRound, isKnockoutRound } from "../stage-types";
+import { isKnockoutRound } from "../stage-types";
 import { drawnDraws } from "../domain/my-tie";
 import { seededDraws } from "../domain/draw-seeding";
 import { parsePlayBy, roundPlayBy, toPlay, latestResults, resultLine, type PlayBy } from "../domain/knockout-play-by";
 import { marginWords } from "../domain/my-tie";
-import { stillInTheDraw } from "../domain/bracket";
+import { stillInTheDraw, TITLE_VACANT_WORDS } from "../domain/bracket";
 import { formattingForEvent } from "./organization";
 import { bracketResults } from "./bracket-results";
 import type { BracketView } from "../domain/bracket";
@@ -25,12 +27,13 @@ import { isLeaguePointsSystem, type LeaguePointsSystem } from "../domain/league-
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { teamStandings } from "./teams";
-import { weekBasis, isStablefordRound, type WeekBasis } from "../domain/week-basis";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "./points-standings";
+import { weekBasis, type WeekBasis } from "../domain/week-basis";
+import { skinsBoard, nassauBoard, modifiedStablefordOn, type ModStablefordRow } from "./points-standings";
 import { brandForEvent, themeForEvent } from "./organization";
 import { themeCss, playerColorScheme } from "../themes";
 import { holesPlayed } from "../domain/handicap";
 import { storedMatchIsOver } from "../domain/match";
+import { totalNoteOf } from "./side-finish";
 import { eventPairTotals, type EventPairTotals } from "./pair-totals";
 
 /**
@@ -80,7 +83,7 @@ export interface LiveBoardView {
   pointsSystem: LeaguePointsSystem;
   skins: Awaited<ReturnType<typeof skinsBoard>> | null;
   nassau: Awaited<ReturnType<typeof nassauBoard>> | null;
-  modStableford: Awaited<ReturnType<typeof modifiedStablefordBoard>> | null;
+  modStableford: ModStablefordRow[] | null;
   skinsNet: boolean;
   kind: string;
   teamRound: boolean;
@@ -93,6 +96,12 @@ export interface LiveBoardView {
   holeCount: number;
   /** One sentence explaining where the cut line falls, or "" for none. */
   cutNote: string;
+  /** Which rounds the total is over and which have a result of their own, or "" where every round is scored one way. */
+  totalNote: string;
+  /** Nobody has a place in the tournament (`decidedBy`): its rounds make no total and each has its own result, or `awaitsFinal`. */
+  noResult: boolean;
+  /** …because its final has not been won yet (`titleMatch`). The table is the one the final is played from, and nobody is first on it. */
+  awaitsFinal: boolean;
   /**
    * What the score column MEASURES: "strokes", "Stableford points", "match
    * points".
@@ -162,6 +171,12 @@ export interface LiveBoardView {
    */
   rounds: { stageId: string; label: string }[];
   shownStageId: string;
+  /** "Round 4, Medal (net). Own result, not in the total." over a round that stands alone; "" over every other board. */
+  ownResult: string;
+  /** What `defaultBoardIs` asks of this board, for the page to ask it with: `cupReady` is the page's to say, as it reads the cup. */
+  boardFacts: BoardViewFacts;
+  /** The picker's choices where the cup answers: the cup and each round beside it (`cupRounds`). */
+  cupRounds: { stageId: string; label: string }[];
   brand: Awaited<ReturnType<typeof brandForEvent>>;
   themeStyleSheet: string;
   colorScheme: string;
@@ -189,7 +204,7 @@ export interface LiveBoardView {
  * the tournament on" wants the loose reading, and this is a claim about a
  * result.
  */
-const roundMatchIsOver = storedMatchIsOver;
+const roundMatchIsOver = (m: { holes: string; forfeitedBy?: string | null; startHole: number }) => storedMatchIsOver(m, m.startHole);
 
 /**
  * Mark the rows a weekly league says are not playing this round.
@@ -271,7 +286,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    * nothing here, with ten scored rounds behind it (Ajay, 2026-09-27).
    */
   const state = withBoardRound(loaded, roundId || undefined);
-  const rounds = leaderboardRounds(loaded.stages);
+  const rounds = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
 
   const activeStage = state.boardStage;
   /**
@@ -303,10 +318,11 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    * THE ROUND, not only the format — the same reading the console board makes.
    * A team format on a Round Robin was landing on the team STROKE board here
    * too, so the share link a club sends its members threw away every match
-   * result in the round. Both boards ask `boardKindForRound` now, so they
-   * cannot answer this differently again.
+   * result in the round. Every board asks `boardKindOf` now, so they cannot
+   * answer this differently again, and the unit is the TABLE's: a points season
+   * on its medal night is still a table of points.
    */
-  const kind = boardKindForRound(activeStage?.format, activeStage?.type);
+  const kind = boardKindOf(state);
   const teamRound = kind === "team" && !!activeStage;
   const holeCount = holesPlayed(activeStage?.holes);
   /**
@@ -363,15 +379,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
       ? await skinsBoard(eventId, activeStage.id, holeCount, skinsNet, liveCourse.holeDifficulty)
       : null;
   const nassau = kind === "nassau" && activeStage ? await nassauBoard(eventId, activeStage.id) : null;
-  const modStableford =
-    kind === "modified-stableford" && activeStage
-      ? await modifiedStablefordBoard(
-          eventId,
-          activeStage.id,
-          liveCourse.pars,
-          liveCourse.holeDifficulty,
-        )
-      : null;
+  const modStableford = kind === "modified-stableford" ? await modifiedStablefordOn(state) : null;
 
   /**
    * The board's rows, marked with who a weekly league says is not coming.
@@ -524,7 +532,9 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
             ties: g.ties.map((m) => ({ key: m.key, pair: `${m.a.name} v ${m.b.name}` })),
           })),
           waiting: ready.waiting,
-          champions: draws.filter((d) => d.view.champion?.playerId).map((d) => ({ draw: d.label, name: d.view.champion!.name })),
+          champions: draws
+            .filter((d) => d.view.champion?.playerId || d.view.titleVacant)
+            .map((d) => ({ draw: d.label, name: d.view.champion?.name ?? TITLE_VACANT_WORDS })),
         }
       : null;
 
@@ -552,13 +562,16 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     kind,
     teamRound,
     isStroke: state.boardIsStroke,
-    isStableford: isStablefordRound(activeStage?.scoringBasis, activeStage?.format),
+    isStableford: boardIsStableford(state),
     teamBasis: weekBasis(activeStage?.scoringBasis, activeStage?.format),
     holeCount,
     // Cached WITH the rows, deliberately: it describes this exact standing,
     // and a note cached apart from the board it explains would eventually be
     // describing a different one.
     cutNote: cutLineNote(state) ?? "",
+    totalNote: await totalNoteOf(state),
+    noResult: decidedBy(loaded) === "nothing",
+    awaitsFinal: decidedBy(loaded) === "nothing" && titleMatch(loaded) !== null,
     // The same expression `(player)/me/board` uses, so the two boards built
     // from one component cannot label the same column differently.
     unit: state.boardIsStroke ? state.strokeUnitLabel : "match points",
@@ -570,10 +583,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     allIn,
     official: declaredFinal || activeStage?.closedAt != null,
     // Told the club's day (`state.today`, `clubToday(zone)`), never the server's.
-    phase: boardPhaseOf(
-      (await eventNextFor(eventId, state.today))?.phase ?? null,
-      state.playRounds.map((r) => ({ hasResult: state.roundsWithResults.has(r.id), closed: r.closedAt != null })),
-    ),
+    phase: boardPhaseOf(await eventNextFor(eventId, state.today), state.playRounds.some((r) => state.roundsWithResults.has(r.id))),
     knockoutRound: !!activeStage && isKnockoutRound(activeStage.type),
     /* The organizer's own name for the round where they gave one, then the
        console heading's words (`roundNameFor`). This fell back to the TYPE
@@ -581,12 +591,22 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
        Round · 18 Oct 2026". */
     // …and only where that name IS a name (`roundKicker`): every round is added
     // carrying its type's blurb, which went to members as the round's label.
-    roundLabel: roundKicker(
-      activeStage?.description,
-      activeStage ? roundNameFor(state.playRounds, activeStage) : "",
-    ),
+    // The total, where a round has a table of its own beside it, is headed as the total and not as its last round.
+    roundLabel:
+      shownRoundOf(state) === OVERALL_VIEW
+        ? "Overall"
+        : roundKicker(activeStage?.description, activeStage ? roundNameFor(state.playRounds, activeStage) : ""),
     rounds,
-    shownStageId: activeStage?.id ?? "",
+    shownStageId: shownRoundOf(state),
+    ownResult: ownResultHeading(state),
+    boardFacts: boardFactsOf({
+      stages: loaded.stages,
+      viewedStageType: activeStage?.type,
+      roundPicked: state.roundPicked === true,
+      weekReady: false,
+      cupReady: false,
+    }),
+    cupRounds: cupRounds(loaded.stages),
     brand,
     themeStyleSheet: themeCss(theme, "#player-theme"),
     colorScheme: playerColorScheme(theme),
@@ -624,7 +644,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 10; // 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 17; // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

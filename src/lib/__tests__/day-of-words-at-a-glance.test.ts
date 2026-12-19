@@ -41,7 +41,7 @@ const live = (minutes: number): FieldFacts => ({
   flightsConfirmed: false,
   flights: 0,
   knockoutDrawn: false,
-  rounds: [{ label: "Round 1", closed: false, hasResult: true, cutFed: false }],
+  rounds: [{ label: "Round 1", closed: false, hasResult: true, cutMadeFrom: null }],
   lastTee: { round: "Round 1", day: "2026-11-29", time: "10:40 AM" },
   now: { day: "2026-11-29", minutes },
 });
@@ -54,7 +54,7 @@ const said = (f: FieldFacts, change: FieldChange) => {
 const withRounds = (rounds: Array<Partial<FieldFacts["rounds"][number]> & { label: string }>, family: FieldFacts["family"] = "stroke"): FieldFacts => ({
   ...live(9 * 60),
   family,
-  rounds: rounds.map((r) => ({ closed: false, hasResult: false, cutFed: false, ...r })),
+  rounds: rounds.map((r) => ({ closed: false, hasResult: false, cutMadeFrom: null, ...r })),
   lastTee: null,
 });
 const THREE_ROUNDS = (a: Partial<FieldFacts["rounds"][number]>, b: Partial<FieldFacts["rounds"][number]> = {}) =>
@@ -71,7 +71,7 @@ const LINES: Record<string, string> = {
   "the ordinary press while a round is finished": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), "place-in-flight"),
   "an entry with a flight while a round is finished (corrected)": said({ ...withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), correction: { scope: "field" } }, "add-to-flight"),
   "a late entry once a round is finished": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true })), "add"),
-  "a placement after the cut": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true }, { cutFed: true })), "place-in-flight"),
+  "a placement after the cut": said(withRounds(THREE_ROUNDS({ closed: true, hasResult: true }, { cutMadeFrom: "Round 1" })), "place-in-flight"),
   "a placement with every round finished": said(withRounds([{ label: "Round 1", closed: true, hasResult: true }]), "place-in-flight"),
   "the confirm, he missed one of two finished rounds": remainingRoundsConfirm("Sam", ["Round 1", "Round 2"], ["Round 2"], false),
   "the confirm, he played every finished round": remainingRoundsConfirm("Sam", ["Round 1"], [], false),

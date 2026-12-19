@@ -1,4 +1,4 @@
-import { tieNotReady, winnerOfWords, type BracketMatch, type BracketView } from "./bracket";
+import { tieNotReady, type BracketSlot, type BracketMatch, type BracketView } from "./bracket";
 
 /**
  * WHERE I AM IN THE DRAW — the knockout player's version of "who am I playing".
@@ -32,6 +32,20 @@ export interface MyTie {
   key: string;
   /** Who it is against, by Player id; "" when that seat is not decided. */
   opponentId: string;
+  /**
+   * Set when this is a plate tie: the main-draw tie that put them in it, in a
+   * sentence. Knocked into the plate is told both, the tie to play first.
+   */
+  intoThePlate?: string;
+}
+
+/**
+ * "the winner of A v B" for a place nobody stands in yet, from the words the draw
+ * prints in it ("the loser of A v B" in a plate); "" for a bye or a plain TBD.
+ */
+export function waitingWho(slot: BracketSlot | undefined): string {
+  if (!slot || slot.playerId || slot.bye || !slot.name || slot.name === "TBD") return "";
+  return `the ${slot.name.charAt(0).toLowerCase()}${slot.name.slice(1)}`;
 }
 
 /**
@@ -77,6 +91,11 @@ function hasPlayer(m: BracketMatch, playerId: string): boolean {
  * Their LATEST tie decides it: a bracket advances a winner into the next round
  * the moment a result is recorded, so the furthest round they appear in is the
  * one they are playing — or the one they went out in.
+ *
+ * OUT OF THE MAIN DRAW AND INTO THE PLATE (12 Dec 2026): a player who loses in the
+ * first round is in both, and the plate is where they are playing. This stopped at
+ * the first draw that held them, so they read "Out in round 1" and never whom they
+ * play next. A plate of one has no tie to play, and leaves them where they were.
  */
 export function myTie(
   draws: { label: string; view: BracketView }[],
@@ -84,44 +103,65 @@ export function myTie(
   results: Record<string, string> = {},
 ): MyTie | null {
   if (!playerId) return null;
-  for (const { label, view } of draws) {
-    let latest: BracketMatch | null = null;
-    for (const rd of view.rounds) {
-      for (const m of rd.matches) {
-        if (hasPlayer(m, playerId) && (!latest || m.roundIndex > latest.roundIndex)) latest = m;
-      }
+  let main: MyTie | null = null;
+  for (const draw of draws) {
+    const t = tieIn(draw, playerId, results);
+    if (!t) continue;
+    if (!main) {
+      if (t.state !== "out") return t;
+      main = t;
+      continue;
     }
-    if (!latest) continue;
-    const round = view.rounds[latest.roundIndex];
-    const mine = latest.a.playerId === playerId ? "a" : "b";
-    const other = mine === "a" ? latest.b : latest.a;
-    const base = {
-      draw: label,
-      round: round?.label ?? "",
-      result: results[latest.key] ?? "",
-      key: latest.key,
-      opponentId: other.playerId ?? "",
+    if (t.state === "to-play" && !t.opponentId && !t.waitingOn && !laterRound(draw.view, t.key)) return main;
+    return {
+      ...t,
+      intoThePlate: `You lost to ${main.opponent}${marginWords(main.result)} in the ${oneTie(main.round).toLowerCase()} of the ${main.draw.toLowerCase() || "main draw"}, so you play in the ${t.draw.toLowerCase() || "plate"}.`,
     };
-
-    if (view.champion?.playerId === playerId) {
-      return { ...base, state: "champion", opponent: other.playerId ? other.name : "", waitingOn: "" };
-    }
-    // A winner always appears in the next round, so `latest` is only ever a
-    // tie they won when it is the final — and that is the champion, above.
-    // The second clause is a guard against a draw built some other way.
-    if (latest.winnerId && latest.winnerId !== playerId) {
-      return { ...base, state: "out", opponent: other.name, waitingOn: "" };
-    }
-    // Still to play. The other seat is either a name or the tie that fills it.
-    let waitingOn = "";
-    if (!other.playerId && latest.roundIndex > 0) {
-      const prev = view.rounds[latest.roundIndex - 1]?.matches ?? [];
-      const words = winnerOfWords(prev[latest.matchIndex * 2 + (mine === "a" ? 1 : 0)]);
-      if (words) waitingOn = `the ${words.charAt(0).toLowerCase()}${words.slice(1)}`;
-    }
-    return { ...base, state: "to-play", opponent: other.playerId ? other.name : "", waitingOn };
   }
-  return null;
+  return main;
+}
+
+/** Whether a tie is past its draw's first round: a lone entrant's is not, and nobody plays it. */
+function laterRound(view: BracketView, key: string): boolean {
+  return !(view.rounds[0]?.matches ?? []).some((m) => m.key === key);
+}
+
+/** The tie a player is in, in one draw. */
+function tieIn(
+  { label, view }: { label: string; view: BracketView },
+  playerId: string,
+  results: Record<string, string>,
+): MyTie | null {
+  let latest: BracketMatch | null = null;
+  for (const rd of view.rounds) {
+    for (const m of rd.matches) {
+      if (hasPlayer(m, playerId) && (!latest || m.roundIndex > latest.roundIndex)) latest = m;
+    }
+  }
+  if (!latest) return null;
+  // He won the Final and was disqualified since: he has no place in this knockout.
+  if (view.titleVacant && latest.winnerId === playerId && latest.roundIndex === view.rounds.length - 1) return null;
+  const round = view.rounds[latest.roundIndex];
+  const other = latest.a.playerId === playerId ? latest.b : latest.a;
+  const base = {
+    draw: label,
+    round: round?.label ?? "",
+    result: results[latest.key] ?? "",
+    key: latest.key,
+    opponentId: other.playerId ?? "",
+  };
+
+  if (view.champion?.playerId === playerId) {
+    return { ...base, state: "champion", opponent: other.playerId ? other.name : "", waitingOn: "" };
+  }
+  // A winner always appears in the next round, so `latest` is only ever a
+  // tie they won when it is the final — and that is the champion, above.
+  // The second clause is a guard against a draw built some other way.
+  if (latest.winnerId && latest.winnerId !== playerId) {
+    return { ...base, state: "out", opponent: other.name, waitingOn: "" };
+  }
+  // Still to play. The other seat is either a name or the tie that fills it.
+  return { ...base, state: "to-play", opponent: other.playerId ? other.name : "", waitingOn: waitingWho(other) };
 }
 
 /** The tie with this key, in whichever draw holds it, or null. */

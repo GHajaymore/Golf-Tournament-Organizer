@@ -155,6 +155,30 @@ describe("per flight, each flight settles its own line", () => {
   });
 });
 
+describe("three played off for one place, and one of them has since left", () => {
+  // 70, then b, c and d level on 72 for the second of two places; b won it.
+  const won = [{ tied: ["b", "c", "d"], through: ["b"] }];
+  const field = (...level: string[]) => [row("a", 1, 70), ...level.map((id) => row(id, 2, 72))];
+  const through = (rows: ReturnType<typeof field>) => {
+    const o = strokeCutOutcome(rows, top(2), "playoff", won);
+    return [ids(o.through), o.undecided.map((t) => t.playerIds)];
+  };
+
+  it("a loser left, with no row or with one and no place: the play-off stands", () => {
+    expect(through(field("b", "c"))).toEqual([["a", "b"], []]);
+    expect(through([...field("b", "c"), row("d", 0, 0)])).toEqual([["a", "b"], []]);
+  });
+  it("a loser's card was corrected to another score: the tie has changed, and waits", () => {
+    expect(through([...field("b", "c"), row("d", 4, 73)])).toEqual([["a"], [["b", "c"]]]);
+  });
+  it("the winner left: the other two have the place to play for", () => {
+    expect(through(field("c", "d"))).toEqual([["a"], [["c", "d"]]]);
+  });
+  it("a third player came level after it was played: not the tie that was settled", () => {
+    expect(through(field("b", "c", "d", "e"))).toEqual([["a"], [["b", "c", "d", "e"]]]);
+  });
+});
+
 describe("the stored decisions", () => {
   it("reads only what is a decision", () => {
     expect(cutTieDecisionsOf("")).toEqual([]);

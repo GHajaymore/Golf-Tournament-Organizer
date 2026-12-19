@@ -1,4 +1,5 @@
-import { STANDARD_COUNTBACK, STANDARD_COUNTBACK_9, type MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
+import { STANDARD_COUNTBACK, STANDARD_COUNTBACK_9, levelMatchIs, type MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
+import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { toughestN } from "@/lib/domain/types";
 
 /**
@@ -36,13 +37,48 @@ export function matchTieInWords(seq: readonly MatchTiebreakKey[], holes: number)
   return `${steps.map((k) => MATCH_WORDS[k]).join(", then ")}; still level, it stays halved`;
 }
 
+/**
+ * WHAT THE RULES PAGES SAY OF A LEVEL MATCH (ruling 1 of RD-08, 14 Dec 2026), drawn from the function that settles it.
+ *
+ * A knockout, a single match and a cup session have no table to be level in, so this IS their tie rule ("Ties"). A round
+ * robin has both: its table's steps, and this under them ("A level match"). Two sides who finish level in a round robin
+ * are never counted back (`teamMatchStandings` halves them), whatever the club chose for its singles.
+ */
+export function levelMatchLine(
+  round: { type: string; holes: number; nine: string; gross: boolean; sides: boolean },
+  clubs: readonly MatchTiebreakKey[],
+): { label: "Ties" | "A level match"; value: string } {
+  const is = levelMatchIs(round.type);
+  if (is === "extra-holes") {
+    const from = firstHoleForRound(round) === 10 ? "10th" : "1st";
+    return {
+      label: "Ties",
+      value: `Extra holes from the ${from}, hole by hole.${round.gross ? "" : " Strokes are given as in the round."}`,
+    };
+  }
+  if (is === "halved") return { label: "Ties", value: "A level match is halved: half a point each." };
+  // "You record the winner" is said to whoever sets the round up; this page is the player's too.
+  const words = matchTieInWords(round.sides ? [] : clubs, round.holes).replace(" — you record the winner", "");
+  return { label: "A level match", value: words.charAt(0).toUpperCase() + words.slice(1) };
+}
+
+/**
+ * THE WARNING AT SET-UP that a step on the toughest holes will not be counted (Golf Pro, 9 Dec 2026: told when the
+ * tie-break is chosen, not at the tie), or "" where no step asks for them or the round's card can order its holes.
+ * `why` is `toughestHolesUnknown`'s answer for the card this round is played on.
+ */
+export function toughestStepNote(steps: readonly string[], why: string): string {
+  if (!why || !steps.some((k) => toughestN(k) !== null)) return "";
+  return `The toughest holes will not be counted in this round: ${why}. The next step decides. Put the club's stroke index on the course's card to use them.`;
+}
+
 const TABLE_WORDS: Record<string, string> = {
   "head-to-head": "head-to-head",
   "most-wins": "most wins",
   "win-percentage": "winning percentage",
   "holes-won-ratio": "hole difference",
   "fewest-holes-lost": "fewest holes lost",
-  "lower-handicap": "lower handicap",
+  "lower-handicap": "lower handicap index",
 };
 
 function tableStep(key: string): string {

@@ -15,6 +15,7 @@ import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registr
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
+import { pressFailure } from "@/lib/domain/shown-event";
 import {
   addMember,
   updateMember,
@@ -296,8 +297,8 @@ export function RosterClient({
     startTransition(async () => {
       try {
         setImportResult(await importCsvMembers(text));
-      } catch {
-        setError("That import didn't go through. Check your connection and try again — nothing was added.");
+      } catch (e) {
+        setError(pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."));
       }
     });
     // Cleared so re-picking the same file after a correction still fires
@@ -1009,6 +1010,7 @@ export function RosterClient({
                         memberId={m.id}
                         memberName={m.name}
                         currentHandicap={m.handicap}
+                        currentHandicapType={m.handicapType}
                         onClose={() => setRecordFor(null)}
                       />
                     </td>
@@ -1093,6 +1095,11 @@ export function ImportSummary({
         ) : (
           <>
             <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
+            {result.nineReplaced > 0 && (
+              <div style={{ fontSize: 13, marginTop: 4 }}>
+                {`${result.nineReplaced} had a nine-hole index and now ${result.nineReplaced === 1 ? "has" : "have"} an 18-hole one, because the file does not say 9 or 18.`}
+              </div>
+            )}
             {result.unknownColumns.length > 0 && (
               <div className="text-muted" style={{ fontSize: 13, marginTop: 4 }}>
                 Ignored {result.unknownColumns.length === 1 ? "column" : "columns"}:{" "}

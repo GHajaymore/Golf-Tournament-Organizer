@@ -25,6 +25,8 @@ export interface TournamentStep {
   tag: string;
   /** Under "Play over": what ended play, and that results are not released. "" otherwise. */
   chipDetail: string;
+  /** Whether golf is being played today, as the machine says it (`playDayOf`): "live" only on a day of play. */
+  play: TournamentStatus["play"];
   /** Setup, launch, play or results — the journey the public event page leads with. */
   journey: TournamentStatus["journey"];
   /** Results are in on a tournament never launched. */
@@ -39,6 +41,7 @@ export function stepOf(st: TournamentStatus): TournamentStep {
     chip: st.chip,
     tag: STEP_TAG[st.step],
     chipDetail: st.chipDetail,
+    play: st.play,
     journey: st.journey,
     underWayUnlaunched: st.underWayUnlaunched,
     datesPassed: st.warnings.some((w) => w.says === DATES_PASSED_UNLAUNCHED),
@@ -51,7 +54,7 @@ export function stepOf(st: TournamentStatus): TournamentStep {
  * "Setting up" a month after its last day is what nobody is doing (Ajay's
  * matchplay, 30 Jul to 26 Sep, read "Draft" in October).
  */
-export const DATES_PASSED_WORD = { label: "Dates passed, not launched", tag: "tag-outline" } as const;
+export const DATES_PASSED_WORD = { label: "Dates passed, not published", tag: "tag-outline" } as const;
 
 /**
  * `next` is the event's one phase (`eventNext`), REQUIRED: a launched event says `cardTagOf`'s word, the status card's own, so the list

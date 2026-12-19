@@ -1,3 +1,4 @@
+import { listed } from "./event-days";
 import { formatDay } from "./locale";
 
 /**
@@ -37,6 +38,11 @@ export interface RoundMove {
   organizer: string;
 }
 
+/** The rounds one press moved, each with its own days; the rest is the event's. */
+export interface RoundsMove extends Omit<RoundMove, "before" | "after" | "roundLabel"> {
+  moves: ReadonlyArray<Pick<RoundMove, "before" | "after" | "roundLabel">>;
+}
+
 export interface RoundMovedWords {
   title: string;
   body: string;
@@ -58,6 +64,20 @@ export function roundMovedNotice(m: RoundMove): RoundMovedWords | null {
     title: `${round} has moved to ${formatDay(after, m.locale)}`,
     body: `It was on ${formatDay(before, m.locale)}. · ${event}`,
   };
+}
+
+/**
+ * ONE NOTICE FOR ONE PRESS. An event of two rounds moved a week on sent every player two notices in the same second (12 Dec 2026). One
+ * round says what it always said; several say each round's new day in one notice. Null when none of them is news.
+ */
+export function roundsMovedNotice({ moves, ...of }: RoundsMove): RoundMovedWords | null {
+  const news = moves.filter((m) => roundMovedNotice({ ...of, ...m }) !== null);
+  if (news.length < 2) return news.length === 1 ? roundMovedNotice({ ...of, ...news[0] }) : null;
+  const now = news.map((m) => {
+    const day = (m.after ?? "").trim();
+    return day ? `${m.roundLabel} is now on ${formatDay(day, of.locale)}` : `${m.roundLabel} has no day yet`;
+  });
+  return { title: "Your rounds have moved", body: `${listed(now)}. · ${of.eventName || "your event"}` };
 }
 
 /**

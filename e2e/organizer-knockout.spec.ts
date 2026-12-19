@@ -138,8 +138,8 @@ test("a new organizer runs a four-player knockout to a champion", async ({ page 
 
   await test.step("launch", async () => {
     await open(page, "/dashboard");
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 

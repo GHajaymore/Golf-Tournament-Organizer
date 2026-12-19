@@ -126,6 +126,11 @@ export function roundWordFor(stages: readonly NumberedStage[], league: boolean):
   return played.length > 0 && played.every((s) => s.type === CUP_STAGE_TYPE) ? "Session" : "Round";
 }
 
+/** Whether the word an event's rounds go by (`roundWordFor`, handed down as text) is a cup's "Session". */
+export function isSessionWord(word: string): boolean {
+  return word === "Session";
+}
+
 /**
  * "Round 3 — Match Play", with whatever the screen wants after the number.
  *

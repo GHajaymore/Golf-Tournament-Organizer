@@ -16,13 +16,16 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * so Next sends them with that route alone. This holds them there: the global sheets carry none of
  * the timeline's selectors, and the timeline's sheet is imported by the Rounds screen and by nothing
  * a player's page loads (no layout, nothing outside the route).
+ *
+ * The spine, the stops, the links between them and the round's panel (`.round-*`) were left behind that day and moved on
+ * 11 Dec, when the group score pad's tiles put the same card over the same line.
  */
 
 const GLOBAL_SHEETS = ["src/app/globals.css", "src/app/design-system.css"];
 const TIMELINE_SHEET = "src/app/(app)/stages/rounds-timeline.css";
 
 /** The selectors that belong to the timeline and the docked panel only it uses. */
-const TIMELINE_SELECTOR = /(^|[\s,>+~(])(\.rt-[a-z]|\.rounds-timeline\b|\.side-panel-backdrop\[data-dock\])/;
+const TIMELINE_SELECTOR = /(^|[\s,>+~(])(\.rt-[a-z]|\.rounds-timeline\b|\.round-(?:spine|node|link|panel)\b|\.side-panel-backdrop\[data-dock\])/;
 
 /** Every rule's selector in a sheet (at-rule preludes skipped, nested rules included). */
 function selectors(css: string): string[] {

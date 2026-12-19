@@ -1,6 +1,6 @@
 # Navigation: one "next", from set-up to Complete
 
-> Added 2026-12-06 (navigation slice S1). Read this when your task touches: the lifecycle track, What's next, the status card, the Now press, Suspend play, the "Launch" / "Publish" words, or any screen that says what an event's next job is. Index: `CLAUDE.md`.
+> Added 2026-12-06 (navigation slice S1). Read this when your task touches: the lifecycle track, What's next, the status card, the Now press, Suspend play, the "Publish" words, or any screen that says what an event's next job is. Index: `CLAUDE.md`.
 
 Ajay, 6 Dec 2026: "why do I have to find these issues when I have an expert team?" The track, What's next, the
 status card and the buttons disagreed on one event. The team decided ONE function owns "next", and a sweep that
@@ -27,24 +27,24 @@ played". What the secretary sees is derived, from the rounds and the club's day.
 | Phase | When | Word |
 | --- | --- | --- |
 | `setting-up` | stored `draft`, a required stop before Publish is open | Setting up |
-| `ready` | stored `draft`, every required stop before Publish is done | Ready to launch |
+| `ready` | stored `draft`, every required stop before Publish is done | Ready to publish |
 | `upcoming` | published, nothing played, the next round's day is after the club's today | Upcoming |
-| `live` | published, a round is under way or its day has come | Live (· Suspended) |
-| `between-rounds` | a round is closed and the next one's day is ahead | Between rounds |
-| `play-over` | the machine's play over | Play over |
+| `live` | published, and today is a day of play: an open round's set day, or a club day a score went in (`playDayOf`) | Live (· Suspended) |
+| `between-rounds` | a round is played and golf is to come, and none of it is today; a round nobody closed offers Close Round N | Between rounds |
+| `play-over` | the machine's play over, or every round's day has gone by and one is not closed ("Round 2 is still open", Close Round 2) | Play over |
 | `results-final` | stored `completed`, a placing prize is not yet awarded | Results final |
 | `complete` | stored `completed`, nothing left to award | Complete |
 
 **Complete is a state, never a stop and never a button.** **Upcoming lasts until the club's own day:** it never says
-"Live", never offers Suspend play, and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
+"Live", never offers Suspend play (nor does any day that is not a day of play), and its job is a quiet wait ("Round 1 tees off Sat 12 Dec · nothing to do until
 then"), the round's tee sheet if the second write of Publish failed, or, when a later round has no date, "Set Round N’s day"
-(a link to that round on Rounds & formats; a round's day stays open after launch until completion).
+(a link to that round on Rounds & formats; a round's day stays open after publishing until completion).
 
 ## The stops (`STOP_ORDER`, one table)
 
 Set up: Event details, Rounds & formats, Entries (the closing date is the hinge: the draw waits for it), Flights
-(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Launch tournament**
-(the last set-up stop, ONE press: the launch plus Round 1's saved sheet). A cup has its teams in place of the draw
+(optional; required for a flighted knockout), Prizes & side games (optional), Tee times & draw, **Publish to players**
+(the last set-up stop, ONE press: the tournament goes live and every saved tee sheet goes out with it, S4). A cup has its teams in place of the draw
 (lineups are the day's work); a league has teams only when the machine asks them. Play: one stop per round the
 machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
 
@@ -100,7 +100,11 @@ a phone and every stop is at least 24px wide at 320 (B189, `stepper-stops-reach-
 `nowPressDrawn` (`domain/now-press.ts`) says when: never for a quiet wait, never a link to the room it is in, never Make results final or
 Reopen results (their dialogs are the status card's until S3 lifts them), and on the event home only for publishing while the new Home is
 shown (the card holds every other button). It is disabled, with the archive's sentence, on a read-only archive. Its words for publishing
-are the machine's (`nextAction.label`, "Launch tournament") until S4 renames the act.
+are the machine's (`nextAction.label`, "Publish to players", S4).
+**An assistant reads an Organizer's job without its button** (14 Dec 2026): `shutTo` (`domain/shut-doors.ts`) asks the role, by the rule the
+screen's own door asks (`SCREEN_ACCESS`), which of the track's addresses refuse this person. The press, the way out of a refused job and a
+stop on the track are then words and not links. So are the rows of Home's two set-up lists, the event's ("Still to set up") and the club's
+("Setting up your club"), by the same question (`doorsShutTo`). `nobody-is-sent-to-a-door-that-refuses-them.test.tsx`.
 
 **Suspend play** is told the phase, not the machine's step: the layout passes `playStepFor(next)`, so Upcoming never offers it and
 `play-status.ts` is untouched. The stepper words are `STATE_WORD`: Done, Now, To do, Optional, Not used, Locked, and "Needs you" for a refused Now.
@@ -109,22 +113,72 @@ Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws in
 buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
 for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).
 
+## The desktop frame (RD-15, 14 Dec 2026)
+
+Once any room is shown (`mergesShown`) and in a window over 820px, on EVERY organizer screen, the sidebar, the event bar and the strip
+are replaced by ONE top bar (the club: its rooms, the guide, More) and ONE rail (the event: its name and phase, the Now, and every room in
+the track's order). `shellNav` (`lib/nav-shell.ts`, server only) lays the track over the menu: a stop and the room it is done in are one
+row, so the rail is the menu and the progress track at once and decides nothing. Every entry of `lifecycleNav` is in it exactly once
+(`nav-shell.test.ts`). A locked or Not used row is still a link, because the rail is also the menu: its word says it is fixed, and the room says why. A Locked, Not used or Optional row is the word alone; To do, Needs you and Done keep their line.
+
+- **Where it is drawn: everywhere, by exclusion** (the review of 14 Dec). The frame is the console's, not a room's, so a half-switched
+  app never swaps whole frames from page to page. The top bar is on every organizer screen (`/print`, `/series`, `/guide` too) and the
+  rail wherever an event is open; with no event the bar stands alone. Only a casual round (one screen) and a player keep the old sidebar,
+  and any address named in `KEEPS_SIDEBAR` (`lib/shell-here.ts`, empty, address to reason: it only shrinks, and RD-36 deletes it with the
+  sidebar). The browser asks the address (`shell/ConsoleFrame`, the layout is not drawn again between screens).
+  `the-frame-says-it-once.test.tsx` draws the frame at EVERY page under `src/app/(app)`. While every room is "building" nobody has a
+  frame, and no page is sent its script or sheet (`ConsoleFrameLazy`). `/account` is outside the console layout and is not part of it.
+- **Said once.** `shell.css` takes away what the frame says: the event bar, the strip and, on Home, the stepper's head, track and "Every
+  step". The Home box keeps the Now and its press. The rail's own Now block stands aside on Home and in a room with a foot of its own
+  (`DOCKED_ROOMS`, `lib/shell-here.ts`: **a room that gains a Dock adds its address there**; `the-frame-says-it-once.test.tsx` refuses a
+  room that does not), and on the club's own screens (Members, Courses, Seasons & honours, Club settings, the guide, More), where the rail keeps its rows and marks and asks for nothing. The Now offers Publish to players only when it can be pressed; a refused one is said on its row and on Home. The rail's head (the event, what is next) stays while the rooms scroll (a window 640px tall or more). `nowOn` (`domain/now-press.ts`) decides what the Now offers, for the strip, the Home box and the rail alike.
+- **One place for notices**: the top of the page, under the bar. The suspended band sticks under it (`--sh-bar-height`).
+- **Its colours** are the club's theme and the card's roles, given under `#club-theme .sh-frame`; `data-look="card"` stays the rooms' own.
+- The club's own rooms with no event open (RD-17) are not changed by it. The phone has a frame of its own, below.
+
+## The phone's frame (RD-16, 14 Dec 2026)
+
+Where the desktop's frame is drawn, a window of 820px and under has one top bar and one foot in place of the lockup bar, the event bar, the
+strip, the tab bar and the drawer. `phoneNav` (`lib/nav-phone.ts`, server only) is handed `shellNav`'s answer and only says which of its rows
+stand at the thumb, so there is ONE list of rooms and doors: tabs and sheet together hold every room of the frame exactly once, and no
+row is a room the person may not open (`nav-phone.test.ts`, every role, shape, family and stage).
+
+- **The top bar**: one level up (a room's is Home; Home's and a club screen's is Events), the event with its phase and dates, which an
+  Organizer presses to open another event. On the club's screens it names the club and no event.
+- **The tabs**: Home, two rooms for where the event is, and More. The part is the track's own (`count.group`), except that a day of play is
+  Play whatever the Now asks for (`tabGroupOf`). Set up: Entries, Tee times (a knockout's "The draw", a cup's Team cup, a league's Teams).
+  Play: Score entry, Leaderboard (a knockout's Bracket, a cup's Team cup; a league's are This week and Score entry). Finish: Results,
+  Winners. A room the person has not got is passed over for the next. With no event open, or the open one deleted elsewhere (`clubOnly`), they are the club's first rooms.
+  This week and the Bracket are views of the new board and keep a row of their own (`nav-lifecycle.ts`, `stays`); which of two doors on one
+  address is marked is `doorHere`'s answer, and which screens are the club's is `clubScreens`' (`lib/shell-here.ts`), for both frames.
+- **The Now line**: one row over the tabs, and the row is the press. It is `RailNow` with `line`, so it offers what the rail and the strip
+  offer (`nowOn`), and it is drawn only where there is something to press: not on Home, not in a room with a dock, not on the club's screens,
+  not on a wait, and never a door that refuses the person reading it.
+- **More** is a native dialog from the bottom of the window. Opening it adds one entry to the history, so the phone's Back shuts it; Escape,
+  the cross and a press outside take the entry off again; a room opened from it takes its place. The stops that are no room of their own (a
+  round, Publish, Make results final) are not in it: Home's track lists them, and the Now line presses a round's job or Publish when it is
+  next. Make results final is pressed on Home. The second press of a double one on More does nothing: it would land on Sign out.
+- **The dock** of a room stands on the tabs (`--r-tabs`, set by `phone.css`), and the old strip is hidden wherever the foot is drawn, so a
+  room that has a dock has one thing that says what is next.
+- **Off, nothing changes**: while every room is "building" the old bar, strip, tabs and drawer are drawn as they were, and no page is sent
+  this frame's script or sheet (`PhoneFrameLazy`).
+
 ## Wired in S3 (6 Dec 2026): What's next, the status card press and the home head
 
 - **What's next** is one line per EVENT, `whatsNext({ events })` in `domain/needs-you-now.ts`, each line `nextLineOf` of that event's
   `eventNext(...).job` (never worked out there). A wait is a quiet line with no button. The OPEN event is not drawn (its job is its
   home's head and status card, so no line links to the page it is on). A complete event has no line, bar `share` (B32, absorbed):
   `resultsReadyShare(completedOn, today)` hands `eventNext` its `share` fact for seven club days.
-- **A press door** (Launch tournament, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
+- **A press door** (Publish to players, Make results final) on another event's line enters that event at `/dashboard?job=publish|final`
   and the status card opens that dialog on arrival (`LifecycleBar` `openJob`). `isJobScreen` is the one guard for every place a line may
   enter an event at (a room, `?round=`, `?job=publish|final`, a `#place`); it is what `enterTournament` asks.
 - **The status card's press** is `pressOf(eventNext.job, status.nextAction)` (`domain/next-press.ts`): a press door is the machine's own
-  move in the machine's own words (Launch tournament until S4 renames it), a room is a link in the job's words, a wait is its line.
+  move in the machine's own words (Publish to players), a room is a link in the job's words, a wait is its line.
   **A draft with an interrupt pending** (entries awaiting approval, strokes owed): the interrupt's door is the ONE press ("Approve entries",
-  "Give strokes"); Launch stays one press away as the SECONDARY offer (`eventNext.launchOffered`, the stepper's `LaunchOffer`), never
-  the primary. `eventNext` owns "offer Launch": `job.door = press publish` means Launch IS the one press, `launchOffered` means it is
-  offered beside an earlier job, and `pressOf` never draws Launch over an interrupt (Golf Product Lead ruling, 6 Dec 2026). The guests'
-  morning ("Guests arriving today?") belongs to a launched event: a draft raises none. The launch refusal with nobody confirmed also
+  "Give strokes"); Publish stays one press away as the SECONDARY offer (`eventNext.launchOffered`, the stepper's `LaunchOffer`), never
+  the primary. `eventNext` owns "offer Publish": `job.door = press publish` means Publish IS the one press, `launchOffered` means it is
+  offered beside an earlier job, and `pressOf` never draws Publish over an interrupt (Golf Product Lead ruling, 6 Dec 2026). The guests'
+  morning ("Guests arriving today?") belongs to a published event: a draft raises none. The refusal to publish with nobody confirmed also
   names approving the entries waiting, so it never sends a secretary with entries waiting to add players.
   Between rounds the board's round is the one just closed, so its cards are not "play under way" (the next round's tee sheet is the job).
   A completed event keeps its quiet Reopen. The lock line is `eventNext.lockLine`, not "Setup locked".

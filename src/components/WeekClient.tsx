@@ -12,6 +12,8 @@ import { useMoney } from "@/components/CurrencyProvider";
 import { nightPurse, stakesGoBack } from "@/lib/domain/skins-pot";
 import { Icon } from "./Icon";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import { OWN_RESULT } from "@/lib/domain/overall-rounds";
+import { TotalNote } from "./TotalNote";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -214,6 +216,10 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
    * does this: one rule, three screens.
    */
   const sideBasis = view.basis;
+  // Sides that met in matches: placed on them, so the table prints them.
+  const sidesMeet = view.sides.some((s) => s.matches !== null);
+  // Of the sides the night waits for: one with nobody to play has nothing to hand in.
+  const sidesOwed = view.sides.filter((s) => !s.matches || s.matches.in !== null);
   /** The holes the table's longest total is over — the season so far. */
   const mostHoles = Math.max(0, ...view.standings.map((r) => r.holes ?? 0));
 
@@ -240,6 +246,88 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
    */
   const num: React.CSSProperties = { ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", paddingLeft: 14 };
   const thNum: React.CSSProperties = { ...th, textAlign: "right", paddingLeft: 14 };
+
+  /* THE HEADING FOLLOWS THE TABLE, rather than claiming for it.
+
+     A medal night in a match-play league earns no match points, so
+     what is shown is the season as it stood WALKING INTO the night —
+     `standingsWithMovement` says exactly that of itself. The heading
+     claimed otherwise, and the movement column full of dashes
+     underneath then read as a week the app had lost.
+
+     The aside goes with it: "movement since last week" over a column
+     that cannot move is the same claim in smaller type. */
+  const table = (
+    <Section
+      kicker="The table"
+      title={
+        view.standingsIncludeThisWeek && !view.empty
+          ? "Standings after this week"
+          : "Season standings going into this week"
+      }
+      aside={
+        <span className="text-muted" style={{ fontSize: 13 }}>
+          {view.empty
+            ? ""
+            : view.standingsIncludeThisWeek
+              ? "movement since last week"
+              : view.ownResult
+                ? "this week is not in the total"
+                : "this night earns no league points"}
+        </span>
+      }
+    >
+      {/* A HEADED TABLE WITH NO ROWS IS A CLAIM THAT NOBODY IS IN THE
+          LEAGUE. Seen on the seeded club's foursomes night: "Season
+          standings going into this week" over four column headings and
+          nothing underneath, which reads as a table the app has lost.
+          It is a season table of PLAYERS, and a night played in sides
+          files no player's card — so it says that instead. */}
+      {view.standings.length === 0 ? (
+        <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.7 }}>
+          Nothing in the season table yet. It adds up the rounds scored
+          player by player, and a night played in sides doesn&rsquo;t reach it.
+        </p>
+      ) : (
+      <div style={{ overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr>
+              <th style={{ ...th, width: 44 }}>Pos</th>
+              <th style={{ ...th, width: 52 }}>+/−</th>
+              <th style={th}>Player</th>
+              <th style={thNum}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.standings.map((r) => (
+              <tr key={r.playerId}>
+                <td style={{ ...td, fontVariantNumeric: "tabular-nums" }}>{r.position}</td>
+                <td style={td}>
+                  <Movement change={r.change} isNew={r.isNew} />
+                </td>
+                <td style={td}>{r.name}</td>
+                <td style={{ ...num, fontWeight: 600 }}>
+                  {r.value}
+                  {/* A stroke table is ranked against par for the holes
+                      played, so while a round is out a total over fewer
+                      holes can lead one over more. Said beside it, or the
+                      column reads as out of order. */}
+                  {r.holes !== undefined && r.holes < mostHoles && (
+                    <span className="text-muted" style={{ fontSize: 13, fontWeight: 400 }}>
+                      {" "}thru {r.holes}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      )}
+      <TotalNote note={view.totalNote} style={{ margin: 0 }} />
+    </Section>
+  );
 
   return (
     <>
@@ -305,6 +393,8 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
         <p className="text-muted" style={{ margin: "6px 0 0", fontSize: 13 }}>
           {view.format} · {view.holes} holes · {WEEK_BASIS_LABEL[view.basis]}
         </p>
+        {/* Said here where no results table below is headed so: before a ball is struck, and on a skins night. */}
+        {view.ownResult && !view.hasScoreTable && view.sides.length === 0 && <p style={{ margin: "6px 0 0", fontSize: 13, fontWeight: 600 }}>{OWN_RESULT}</p>}
       </div>
 
       {view.manual ? (
@@ -324,10 +414,11 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
           </p>
         </div>
       ) : view.empty ? (
-        <div className="card elev-sm" style={{ gap: 10 }}>
+        <>
+        <div className="card elev-sm" style={{ gap: 10, marginBottom: 16 }}>
           <span className="text-muted" style={{ fontSize: 13 }}>
             No scores are in for {view.label.toLowerCase()} yet. Once cards are entered, the night&rsquo;s
-            results, the table and the skins all appear here.
+            results and the skins appear here.
           </span>
           {/* WHO IS PLAYING, before the night (2026-09-28). The tee sheet knew
               and this screen — the one members open — did not. Names of those
@@ -347,6 +438,10 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
             </div>
           )}
         </div>
+        {/* THE SEASON IS STILL THE SEASON on a week nobody has played: three weeks of points were hidden behind "No
+            scores are in" on the morning of the fourth. */}
+        {view.standings.length > 0 && table}
+        </>
       ) : (
         <>
           {/* The night's SCORES, when the night has any.
@@ -358,7 +453,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
           {view.hasScoreTable && (
           <Section
             kicker="The night"
-            title="Results"
+            title={view.ownResult ? OWN_RESULT : "Results"}
             aside={
               /* "16 played" is the same sentence whether sixteen were expected
                  or eighteen were, and those are different nights — one is
@@ -405,7 +500,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                           </span>
                         )}
                       </td>
-                      {view.basis !== "gross" && <td style={num}>{r.gross}</td>}
+                      {view.basis !== "gross" && <td style={num}>{r.noStrokeTotal ? "—" : r.gross}</td>}
                       <td style={{ ...num, fontWeight: 600 }}>
                         {valueOnBasis(view.basis, r)}
                       </td>
@@ -459,12 +554,12 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
           {view.sides.length > 0 && (
           <Section
             kicker="The night"
-            title="Sides"
+            title={view.ownResult ? `${OWN_RESULT} · Sides` : "Sides"}
             aside={
               <span className="text-muted" style={{ fontSize: 13 }}>
                 {/* Counted in sides, because that is what returned a card.
                     "8 played" beside a foursomes reads as eight players. */}
-                {view.sides.filter((s) => s.played > 0).length} of {view.sides.length} sides in
+                {sidesOwed.filter((s) => (s.matches ? s.matches.in : s.played > 0)).length} of {sidesOwed.length} sides in
               </span>
             }
           >
@@ -477,12 +572,19 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                     {/* Not Gross twice on a gross round — the same rule the
                         player table above states: "no handicap is involved, so
                         a net column would be a column of the same numbers". */}
-                    {view.basis !== "gross" && (
-                      <th style={thNum}>Gross</th>
+                    {/* A night of matches is placed on the matches, so it prints them: the card decides nothing there. */}
+                    {sidesMeet ? (
+                      ["Won", "Lost", "Halved", "Points"].map((h) => (
+                        <th key={h} style={thNum}>
+                          {h}
+                        </th>
+                      ))
+                    ) : (
+                      <>
+                        {view.basis !== "gross" && <th style={thNum}>Gross</th>}
+                        <th style={thNum}>{WEEK_BASIS_COLUMN[sideBasis]}</th>
+                      </>
                     )}
-                    <th style={thNum}>
-                      {WEEK_BASIS_COLUMN[sideBasis]}
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -494,7 +596,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                       <td style={{ ...td, fontWeight: s.position === 1 ? 600 : 400 }}>
                         <div>
                           {s.name}
-                          {s.played > 0 && s.played < view.holes && (
+                          {!s.matches && s.played > 0 && s.played < view.holes && (
                             <span className="text-muted" style={{ fontSize: 13, marginLeft: 6 }}>
                               thru {s.played}
                             </span>
@@ -511,12 +613,21 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                           </div>
                         )}
                       </td>
-                      {view.basis !== "gross" && (
-                        <td style={num}>{s.played > 0 ? sideGrossCell(s) : "—"}</td>
+                      {s.matches ? (
+                        <>
+                          <td style={num}>{s.matches.wins}</td>
+                          <td style={num}>{s.matches.losses}</td>
+                          <td style={num}>{s.matches.halved}</td>
+                          <td style={{ ...num, fontWeight: 600 }}>{s.matches.played > 0 ? s.matches.points : "—"}</td>
+                        </>
+                      ) : (
+                        <>
+                          {view.basis !== "gross" && <td style={num}>{s.played > 0 ? sideGrossCell(s) : "—"}</td>}
+                          <td style={{ ...num, fontWeight: 600 }}>
+                            {s.played > 0 && rankedFigureKnown(sideBasis, s) ? valueOnBasis(sideBasis, s) : "—"}
+                          </td>
+                        </>
                       )}
-                      <td style={{ ...num, fontWeight: 600 }}>
-                        {s.played > 0 && rankedFigureKnown(sideBasis, s) ? valueOnBasis(sideBasis, s) : "—"}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -525,80 +636,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
           </Section>
           )}
 
-          {/* THE HEADING FOLLOWS THE TABLE, rather than claiming for it.
-
-              A medal night in a match-play league earns no match points, so
-              what is shown is the season as it stood WALKING INTO the night —
-              `standingsWithMovement` says exactly that of itself. The heading
-              claimed otherwise, and the movement column full of dashes
-              underneath then read as a week the app had lost.
-
-              The aside goes with it: "movement since last week" over a column
-              that cannot move is the same claim in smaller type. */}
-          <Section
-            kicker="The table"
-            title={
-              view.standingsIncludeThisWeek
-                ? "Standings after this week"
-                : "Season standings going into this week"
-            }
-            aside={
-              <span className="text-muted" style={{ fontSize: 13 }}>
-                {view.standingsIncludeThisWeek
-                  ? "movement since last week"
-                  : "this night earns no league points"}
-              </span>
-            }
-          >
-            {/* A HEADED TABLE WITH NO ROWS IS A CLAIM THAT NOBODY IS IN THE
-                LEAGUE. Seen on the seeded club's foursomes night: "Season
-                standings going into this week" over four column headings and
-                nothing underneath, which reads as a table the app has lost.
-                It is a season table of PLAYERS, and a night played in sides
-                files no player's card — so it says that instead. */}
-            {view.standings.length === 0 ? (
-              <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.7 }}>
-                Nothing in the season table yet. It adds up the rounds scored
-                player by player, and a night played in sides doesn&rsquo;t reach it.
-              </p>
-            ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead>
-                  <tr>
-                    <th style={{ ...th, width: 44 }}>Pos</th>
-                    <th style={{ ...th, width: 52 }}>+/−</th>
-                    <th style={th}>Player</th>
-                    <th style={thNum}>Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.standings.map((r) => (
-                    <tr key={r.playerId}>
-                      <td style={{ ...td, fontVariantNumeric: "tabular-nums" }}>{r.position}</td>
-                      <td style={td}>
-                        <Movement change={r.change} isNew={r.isNew} />
-                      </td>
-                      <td style={td}>{r.name}</td>
-                      <td style={{ ...num, fontWeight: 600 }}>
-                        {r.value}
-                        {/* A stroke table is ranked against par for the holes
-                            played, so while a round is out a total over fewer
-                            holes can lead one over more. Said beside it, or the
-                            column reads as out of order. */}
-                        {r.holes !== undefined && r.holes < mostHoles && (
-                          <span className="text-muted" style={{ fontSize: 13, fontWeight: 400 }}>
-                            {" "}thru {r.holes}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            )}
-          </Section>
+          {table}
 
           {view.skins.some((g) => g.view.result) && (
             <Section
@@ -625,7 +663,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                         {pot.result.claimedSkins} skin{pot.result.claimedSkins === 1 ? "" : "s"} won
                       </span>
                       {pot.result.provisional && (
-                        <span className="tag" style={{ fontSize: 13 }}>provisional</span>
+                        <span className="tag" style={{ fontSize: 13 }}>{pot.inDispute ? "provisional: a card is in dispute" : "provisional"}</span>
                       )}
                     </div>
                     {/* See `stakesGoBack`: a refund is a payout, so asking

@@ -92,7 +92,7 @@ async function expectedHandicaps(eventName: string) {
         unrounded: Math.round((raw * 95) / 100 + 1e-9),
       });
     }
-    return { policy: ev!.teePolicy, groups: ev!.groups.map((g) => `${g.name}:${tees.find((t) => t.id === g.teeId)?.name ?? "round's"}`), out };
+    return { chosen: ev!.defaultTeeId, policy: ev!.teePolicy, groups: ev!.groups.map((g) => `${g.name}:${tees.find((t) => t.id === g.teeId)?.name ?? "round's"}`), out };
   } finally {
     await prisma.$disconnect();
   }
@@ -178,6 +178,23 @@ test("five J", async ({ page, context, baseURL }, testInfo) => {
       if ((await save.count()) && (await becomesEnabled(save.first()))) await save.first().click();
       await page.waitForTimeout(2500);
     });
+    await test.step("the flights with no set of their own play the Whites", async () => {
+      // RD-39: publishing is refused while anybody would be priced off a set nobody chose, and the course now has two.
+      await open(page, "/event");
+      const played = page.locator("#default-tee");
+      await expect(played, "Event details offered no tees to choose").toBeEnabled({ timeout: 30_000 });
+      const white = await played.locator("option", { hasText: /^White/ }).first().getAttribute("value");
+      expect(white, "the course has no White set").toBeTruthy();
+      await live(played);
+      await played.selectOption(white!);
+      const save = page.getByRole("button", { name: "Save settings" });
+      await expect(save, "nothing offers to keep the tees").toBeEnabled({ timeout: 20_000 });
+      await save.click();
+      await expect
+        .poll(async () => (await expectedHandicaps(J_NAME)).chosen, { message: "the tournament's tees were not stored", timeout: 20_000 })
+        .toBe(white);
+      note("tournament's tees: White");
+    });
     await test.step("three handicap divisions; the third off the Reds", async () => {
       await open(page, "/grouping");
       if ((await page.getByLabel(/^Tees for /).count()) === 0) {
@@ -198,8 +215,8 @@ test("five J", async ({ page, context, baseURL }, testInfo) => {
     });
     await test.step("launch", async () => {
       await open(page, "/dashboard");
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
     });
   }

@@ -70,7 +70,7 @@ describe("a tournament nobody has played yet", () => {
     await stage(e.id);
     const refusal = await playRefusedBecause(e.id);
     expect(refusal, "a draft tournament with nothing played let a score through").toBeTruthy();
-    expect(refusal!).toMatch(/launch/i);
+    expect(refusal!).toMatch(/publish/i);
   });
 
   it("lets it through the moment it is launched", async () => {

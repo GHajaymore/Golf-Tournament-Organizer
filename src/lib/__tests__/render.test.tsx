@@ -81,6 +81,7 @@ vi.mock("@/app/actions/courses", actionModule);
 vi.mock("@/app/actions/teams", actionModule);
 vi.mock("@/app/actions/organization", actionModule);
 vi.mock("@/app/actions/tournament", actionModule);
+vi.mock("@/app/actions/first-place", actionModule);
 vi.mock("@/app/actions/event", actionModule);
 vi.mock("@/app/actions/stages", actionModule);
 vi.mock("@/app/actions/roster", actionModule);
@@ -105,6 +106,7 @@ import { DEFAULT_CLUB_THEME, type ClubTheme } from "@/lib/themes";
 import { BracketModePicker } from "@/components/BracketModePicker";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { readSource } from "./source";
+import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { StagesClient, type StageView } from "@/components/StagesClient";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { EventSwitcher } from "@/components/EventSwitcher";
@@ -127,6 +129,7 @@ import { SideBetStart } from "@/components/SideBetStart";
 import { RoundMoney } from "@/components/RoundMoney";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import type { HoleResult } from "@/lib/domain/types";
+import { bestBallAllowanceSaid, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import { OPEN_DOORS } from "./field-doors";
 
 /**
@@ -394,7 +397,7 @@ describe("team screens", () => {
   const format = {
     name: "Four-Ball", desc: "Two against two.", min: 2, max: 2,
     sharesOneCard: false, allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
     // Four-Ball takes a flat percentage of the combined handicaps, so it has
     // no per-player split and the split control must not appear.
     shares: null, recommendedShares: null, sharesOverridden: false,
@@ -404,7 +407,7 @@ describe("team screens", () => {
 
   it("renders the teams screen with no sides drawn", () => {
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "Round 1 — Four-Ball", format: "Four-Ball" }]}
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "Round 1 — Four-Ball", format: "Four-Ball" }]}
         activeRoundId="r1" format={format} teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
     );
     expect(html).toContain("Four-Ball");
@@ -417,7 +420,7 @@ describe("team screens", () => {
     // record and left for whoever was next in this file. The refusal names the
     // other button by the exact words on it, not by where it sits.
     const one = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
         format={format}
         teams={[{ id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14, members: [] }]}
         problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
@@ -427,7 +430,7 @@ describe("team screens", () => {
 
     // Two sides, and the explanation goes away because the button works.
     const two = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
         format={format}
         teams={[
           { id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14, members: [] },
@@ -442,7 +445,7 @@ describe("team screens", () => {
     // 2026-10-20: "Generate matches" was on every team round, and made matches
     // nobody plays for a medal four-ball. Only a round robin draws them.
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
         format={format}
         teams={[{ id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14, members: [] }]}
         problems={[]} unassigned={[]} matchCount={0} drawsMatches={false} />,
@@ -455,7 +458,7 @@ describe("team screens", () => {
 
   it("renders sides, their problems, and the unassigned list", () => {
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "Round 1", format: "Four-Ball" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "Round 1", format: "Four-Ball" }]} activeRoundId="r1"
         format={format}
         teams={[{ id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14,
           members: [{ playerId: "p1", name: "Ann", handicap: 8, position: 0 }] }]}
@@ -479,7 +482,7 @@ describe("team screens", () => {
     });
     const board = (members: number, spare: number) =>
       render(
-        <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
+        <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
           format={{ ...format, min: 2, max: 2 }} teams={[side(members)]} problems={[]}
           unassigned={Array.from({ length: spare }, (_, i) => ({
             id: `u${i}`, name: `zz-U${i}`, handicap: 12,
@@ -501,7 +504,7 @@ describe("team screens", () => {
     // off the side's figure, so that round says each partner's own instead —
     // pinned in four-ball-plays-off.test.tsx.
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Foursomes" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Foursomes" }]} activeRoundId="r1"
         format={{ ...format, name: "Foursomes", sharesOneCard: true }}
         teams={[{ id: "t1", name: "Side A", seed: 1, stageId: "r1", playingHandicap: 14, members: [] }]}
         problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
@@ -516,7 +519,7 @@ describe("team screens", () => {
     // same round was being configured in two places. What stays is a summary
     // so nobody has to guess what the sides are playing off, and a link.
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Scramble" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Scramble" }]} activeRoundId="r1"
         format={{ ...format, name: "Scramble", min: 4, max: 4, sharesOneCard: true,
           allowance: 25, recommendedAllowance: 25, allowanceIsConvention: true }}
         teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
@@ -532,7 +535,7 @@ describe("team screens", () => {
     // The note comes from the rule rather than a literal, so a test cannot
     // pass while the screen says something the rule does not.
     const own = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -542,7 +545,7 @@ describe("team screens", () => {
     expect(own).toContain("Ann");
 
     const shared = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18}
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "", playingHandicap: 7,
           grossTotal: 0, netTotal: 0, played: 0,
@@ -557,7 +560,7 @@ describe("team screens", () => {
     // on the match and no strokes, so the side's row had nothing to total.
     const side = (matchLine?: string) =>
       render(
-        <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
+        <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={9}
           pars={Array(9).fill(4)} strokeIndex={Array.from({ length: 9 }, (_, i) => i + 1)}
           teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
             playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0, matchLine,
@@ -596,7 +599,7 @@ describe("team screens", () => {
     expect(shots[0], "the fixture has to have a double for this to prove anything").toBe(2);
 
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={si}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 18, grossTotal: 0, netTotal: 0, played: 0,
@@ -616,7 +619,7 @@ describe("team screens", () => {
     // A level round has no shots to show, and an empty row headed "Shots"
     // would be the card implying somebody was getting one.
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
@@ -638,7 +641,7 @@ describe("team screens", () => {
      * that validates perfectly and is wrong by the side's handicap.
      */
     const html = render(
-      <TeamEntryClient round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
+      <TeamEntryClient stageId="r1" round="Four-Ball" note={teamEntryNote("Four-Ball", "side-only")} holes={18}
         pars={Array(18).fill(4)} strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)}
         teams={[{ teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B",
           playingHandicap: 14, grossTotal: 0, netTotal: 0, played: 0,
@@ -653,7 +656,7 @@ describe("team screens", () => {
 
   it("renders team entry with no sides drawn", () => {
     const html = render(
-      <TeamEntryClient round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
+      <TeamEntryClient stageId="r1" round="Scramble" note={teamEntryNote("Scramble")} holes={18} pars={[]} strokeIndex={[]} teams={[]} />,
     );
     expect(html).toContain("No sides drawn yet");
   });
@@ -801,7 +804,7 @@ describe("leaderboards for every format", () => {
   it("renders a Nassau's three segments", () => {
     const holes = ([] as HoleResult[]).concat(Array(9).fill("A"), Array(9).fill("B"));
     const html = render(
-      <NassauLeaderboard rows={[{ matchId: "m1", aName: "Ann", bName: "Bob", outcome: playNassau(holes) }]} />,
+      <NassauLeaderboard rows={[{ matchId: "m1", aName: "Ann", bName: "Bob", completed: false, outcome: playNassau(holes) }]} />,
     );
     expect(html).toContain("Front nine");
     expect(html).toContain("Back nine");
@@ -1345,6 +1348,17 @@ describe("rounds and format", () => {
     expect(nine).toContain("on the card — the better last six, then the last three and the last hole; anybody");
   });
 
+  it("words a later round of a chain the way the board breaks it: the better last round first, then its last nine", () => {
+    // 9 Dec 2026 (#1653): a board summing several rounds compares the last round's score before its last 9, 6, 3, 1.
+    const sr = { format: "Stroke Play", type: "Stroke Play Round", holes: 18 } as const;
+    const html = render(<StagesClient {...base} chainsRounds stages={[stage({ ...sr }), stage({ ...sr, id: "r2", position: 2, carryAsked: true })]} />);
+    expect(html).toContain(
+      "countback on the last round&#x27;s card — the better round, then its last nine, the last six, the last three and the last hole; anybody still level shares the place",
+    );
+    // Round 1 is still its own round's ladder.
+    expect(html).toContain("countback on the card — the better last nine, then the last six, the last three and the last hole");
+  });
+
   it("shows the venue picker only when the tournament has several courses", () => {
     const one = render(<StagesClient {...base} stages={[stage()]} venues={[{ id: "c1", name: "Bushwood" }]} />);
     const two = render(
@@ -1423,7 +1437,7 @@ describe("rounds and format", () => {
             sm1: {
               stageId: "sm1", rule: null, ruleLabel: "No pairing set",
               resolution: { pairing: null, problem: "This round has no pairing rule set — choose who plays it." },
-              aName: "", bName: "", matchId: null, canCreate: false, stale: false,
+              aName: "", bName: "", matchId: null, canCreate: false, drawn: null,
               rounds: [], players: [],
             },
           }} />,
@@ -1548,6 +1562,23 @@ describe("rounds and format", () => {
     ]) {
       expect(html, `missing control: ${control}`).toContain(control);
     }
+  });
+
+  // T1 (11 Dec 2026): a completed tournament shuts the bin, as it shuts every other control of the round; a round with
+  // scores keeps it, since the press is answered in words there (J12, PR 7b).
+  it("Delete is shut once the tournament is completed, and open on a round with scores", () => {
+    const says = "Round 1 has scores. Clear them on Score entry first.";
+    const open = { allowance: null, "round-tees": null, format: null, holes: null, delete: null, day: null };
+    const bin = (doors: StageView["doors"], locked: boolean) => {
+      const html = render(<StagesClient {...base} chainsRounds={false} locked={locked} launched stages={[stage({ position: 0, doors })]} />);
+      const at = html.indexOf('aria-label="Delete Round 1"');
+      expect(at, "no bin drawn").toBeGreaterThan(-1);
+      return html.slice(html.lastIndexOf("<button", at), html.indexOf(">", at));
+    };
+    expect(bin({ ...open, delete: COMPLETED_ROUNDS }, true), "completed").toContain("disabled");
+    expect(bin({ ...open, delete: says }, true), "live, with scores").not.toContain("disabled");
+    expect(bin(open, true), "live, not drawn").not.toContain("disabled");
+    expect(bin(null, true), "locked, with no doors handed over").toContain("disabled");
   });
 
   // THE TIMELINE (behind `?view=timeline`, 2026-10-30) KEEPS EVERY ONE OF THEM, EACH ONCE. The
@@ -1686,6 +1717,11 @@ describe("rounds and format", () => {
         ["countback on the card — the better last six, then the last three and the last hole"], ["last nine", "All square after"]],
       ["a nine-hole knockout", { type: "Bracket Stage", format: "Match Play", holes: 9 },
         ["All square after 9"], ["All square after 18"]],
+      // Play goes on from the hole the match began on: the 10th on the back nine, never a 1st hole nobody has played.
+      ["a knockout on the back nine", { type: "Bracket Stage", format: "Match Play", holes: 9, nine: "back" },
+        ["All square after 9", "extra holes from the 10th, hole by hole"], ["extra holes from the 1st"]],
+      ["a knockout on the front nine", { type: "Bracket Stage", format: "Match Play", holes: 9, nine: "front" },
+        ["extra holes from the 1st, hole by hole"], ["extra holes from the 10th"]],
       ["a nine-hole match-play round robin", { type: "Round Robin", format: "Match Play", holes: 9 },
         ["A match all square after 9"], ["after 18"]],
     ];
@@ -2170,7 +2206,14 @@ describe("roster CSV import", () => {
     entered: false, ...over,
   });
   const result = (over: Partial<MemberImportResult> = {}): MemberImportResult => ({
-    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], ...over,
+    imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, ...over,
+  });
+
+  it("says how many nine-hole indexes a file replaced without saying 9 or 18, and nothing when there are none", () => {
+    const said = (nineReplaced: number) => render(<ImportSummary result={result({ updated: 5, nineReplaced })} onDismiss={() => {}} />);
+    expect(said(1)).toContain("1 had a nine-hole index and now has an 18-hole one, because the file does not say 9 or 18.");
+    expect(said(3)).toContain("3 had a nine-hole index and now have an 18-hole one");
+    expect(said(0)).not.toContain("nine-hole");
   });
 
   it("offers both ways of adding someone", () => {
@@ -2585,6 +2628,17 @@ describe("tee sheet", () => {
     expect(html).not.toContain("Order off the tee");
   });
 
+  it("S4: does not offer to re-draw the whole sheet once a group has started", () => {
+    // `saveTeeSheet` refuses a draw that moves a started group, so the button would lead to a refusal with no way out.
+    const started = render(
+      <FoursomeMaker players={field} stageId="s1" savedAt="2026-05-14T08:00:00.000Z" locks={{ 0: "Group 1 has teed off." }} />,
+    );
+    expect(started).not.toContain("Re-draw this sheet");
+    // CONTROL: the same sheet with nobody started still offers it.
+    const notYet = render(<FoursomeMaker players={field} stageId="s1" savedAt="2026-05-14T08:00:00.000Z" locks={{}} />);
+    expect(notYet).toContain("Re-draw this sheet");
+  });
+
   it("says the same for a published sheet as for a saved draft", () => {
     // Publishing is about who can SEE the sheet, not about whether one exists.
     // Both states are "this round has been drawn".
@@ -2907,9 +2961,20 @@ describe("course card verification", () => {
     // name and its tees and nothing else. It used to print "72" — the sum of
     // the placeholder the service falls back to — presented as this course's
     // par, which is the exact mistake deleting the bundled courses was for.
-    const html = render(<CourseLibrary eventPick courses={[{ ...course, verified: false, hasCard: false }]} canEdit />);
+    const html = render(<CourseLibrary eventPick courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]} canEdit />);
     expect(html).toContain("No card yet");
     expect(html).not.toContain(">72<");
+  });
+
+  it("shows the par of a course whose stroke index alone is missing, and says what is missing (S2b)", () => {
+    const html = render(
+      <CourseLibrary eventPick courses={[{ ...course, strokeIndex: [], verified: false, hasCard: false }]} canEdit openCourseId="c1" />,
+    );
+    expect(html).toContain("No stroke index yet");
+    expect(html).toContain(">72<");
+    // Its pars are in the boxes, and the index row is empty: a 1 to 18 nobody typed is never offered.
+    expect(html.match(/value="4"/g)).toHaveLength(18);
+    expect(html).not.toContain('value="18"');
   });
 
   it("opens the editor on the course score entry sent someone to correct", () => {
@@ -2923,17 +2988,17 @@ describe("course card verification", () => {
   });
 
   it("opens a cardless course on empty boxes, not on the placeholder", () => {
-    // clubCourses falls back to eighteen 4s and a 1-18 index so a cardless row
-    // stays editable. Loading that INTO the editor would present invented
-    // numbers as this course's card and invite somebody to save them.
+    // clubCourses fell back to eighteen 4s and a 1-18 index here until S2b. It
+    // hands over empty lists now, and an empty list is eighteen empty boxes.
     const html = render(
       <CourseLibrary eventPick
-        courses={[{ ...course, verified: false, hasCard: false }]}
+        courses={[{ ...course, pars: [], yards: [], strokeIndex: [], verified: false, hasCard: false }]}
         canEdit
         openCourseId="c1"
       />,
     );
     expect(html).not.toContain('value="4"');
+    expect(html).toContain('aria-label="Par, hole 18"');
   });
 
   it("offers paste inside the editor, not only as a way to create a course", () => {
@@ -3782,6 +3847,11 @@ describe("printed foursome cards", () => {
     // And a format already called Match Play is not called "Match Play match
     // play" — the tidying that reads as carelessness on a printed card.
     expect(singles).not.toContain("Match Play match play");
+    // A gross match gives no shots, so its card names no allowance and nowhere the shots came from (ruling 2 of RD-08).
+    const gross = render(<TeeSheetPrint {...base} teamRound={{ ...matchTerms, format: "Match Play", allowance: 100, allowanceSaid: "", teams: false }} sides={[]} />);
+    expect(gross).not.toContain("shots off the lower handicap");
+    expect(gross).not.toMatch(/% handicap/);
+    expect(singles, "CONTROL: the net card names it").toContain("100% handicap");
   });
 });
 
@@ -4117,7 +4187,7 @@ describe("round handicap controls", () => {
   const info = (over: Record<string, unknown> = {}) => ({
     name: "Four-Ball",
     allowance: 90, recommendedAllowance: 90,
-    allowanceOverridden: false, allowanceIsConvention: false,
+    allowanceOverridden: false, allowanceIsConvention: false, bestBall: null as BestBallAllowanceSaid | null,
     shares: null as number[] | null, recommendedShares: null as number[] | null,
     sharesOverridden: false,
     countBest: 1 as number | null, countBestOverridden: false, maxSide: 2,
@@ -4162,7 +4232,8 @@ describe("round handicap controls", () => {
     const html = render(
       <RoundTeamScoring stageId="s1"
         info={info({ name: "Best Ball", maxSide: 4, countBest: 2, countBestOverridden: true,
-          allowance: 80, allowanceOverridden: true })} />,
+          allowance: 80, allowanceOverridden: true,
+          bestBall: bestBallAllowanceSaid({ format: "Best Ball", type: "Stroke Play Round", handicapAllowance: 80 }, null) })} />,
     );
     expect(html).toContain("best 2 of 4");
     expect(html).toContain("set by your committee");
@@ -4220,7 +4291,7 @@ describe("the Teams screen's summary of what the sides play off", () => {
   it("names the split a scramble plays off, not a flat 25% beside it", async () => {
     const { TeamsClient } = await import("@/components/TeamsClient");
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Texas Scramble" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Texas Scramble" }]} activeRoundId="r1"
         format={base as never} teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
     );
     expect(html).toContain("Handicap split");
@@ -4231,7 +4302,7 @@ describe("the Teams screen's summary of what the sides play off", () => {
   it("names a committee's flat figure, of the combined handicaps, when it is in force", async () => {
     const { TeamsClient } = await import("@/components/TeamsClient");
     const html = render(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Texas Scramble" }]} activeRoundId="r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1" rounds={[{ id: "r1", label: "R1", format: "Texas Scramble" }]} activeRoundId="r1"
         format={{ ...base, allowance: 40, allowanceOverridden: true } as never} teams={[]} problems={[]} unassigned={[]} matchCount={0} drawsMatches />,
     );
     expect(html).toContain("Handicap allowance");
@@ -4407,7 +4478,7 @@ describe("club convention vs published allowance", () => {
     const html = render(
       <RoundTeamScoring stageId="s1" info={{
         name: "Scramble", allowance: 25, recommendedAllowance: 25,
-        allowanceOverridden: false, allowanceIsConvention: true,
+        allowanceOverridden: false, allowanceIsConvention: true, bestBall: null,
         shares: null, recommendedShares: null, sharesOverridden: false,
         countBest: null, countBestOverridden: false, maxSide: 4,
         // A scramble is one ball, so there is no choice of card to offer.
@@ -4458,10 +4529,10 @@ describe("the organizer's Voice entry setting reaches the player's card", () => 
 
 describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () => {
   /**
-   * In Stableford a player who cannot score a point may pick up; a medal must
-   * be holed out. So the control is on a STANDARD Stableford card and on no
-   * other — not a medal, and not modified Stableford, where a double bogey
-   * costs points and there is no "cannot score" to pick up from.
+   * In Stableford a player who can do no better on a hole may pick up; a medal
+   * must be holed out. So the control is on both Stableford tables (the
+   * Modified one since the Golf Pro's ruling of 8 Dec 2026: -3 is its floor)
+   * and on no medal card.
    */
   const card = async (pointsTable: "standard" | "modified" | null) => {
     const { PlayerCard } = await import("@/components/PlayerCard");
@@ -4480,9 +4551,12 @@ describe("a Stableford card lets a player pick up (Rule 21.1b, 2026-10-08)", () 
     expect(await card("standard")).toContain("N. Calloway picked up on hole 1");
   });
 
-  it("offers it on no medal card, and no modified Stableford card (controls)", async () => {
+  it("and on a Modified Stableford card", async () => {
+    expect(await card("modified")).toContain("N. Calloway picked up on hole 1");
+  });
+
+  it("offers it on no medal card (the control)", async () => {
     expect(await card(null)).not.toContain("picked up on hole");
-    expect(await card("modified")).not.toContain("picked up on hole");
   });
 });
 
@@ -5156,31 +5230,32 @@ describe("the board answers 'where am I' first", () => {
       expect(html, "points were suppressed by a rule about par").toContain("38");
     });
 
-    it("the scoring screen says how far round, without a to-par it cannot compute", async () => {
+    it("the scoring screen says how far round by its hole chips, and never a to-par it cannot compute", async () => {
       const { HoleByHoleCard } = await import("@/components/HoleByHoleCard");
-      // TWO, because one player takes the `solo` branch — a different pad with
-      // no running total on it at all, so a single-player fixture would assert
-      // the absence of a line that was never going to be there.
+      // TWO, because one player's card has no tile: a single-player fixture would assert the absence of a line that was
+      // never going to be there. Since 12 Dec 2026 a tile is a name and a score only (the running to-par and "thru N"
+      // left it: a partner's running score is on the Board), so how far round is said by the hole chips of the strip.
+      const four = [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[];
       const players = [{ id: "p1", name: "N. Calloway" }, { id: "p2", name: "B. Ellis" }];
-      const cards = {
-        p1: [5, 5, 5, 5, ...new Array(14).fill(null)] as (number | null)[],
-        p2: new Array(18).fill(null) as (number | null)[],
-      };
+      const cards = { p1: four, p2: [...four] };
 
       const noCard = render(
         <HoleByHoleCard holes={18} pars={[]} yards={[]} strokeIndex={[]} players={players}
           cards={cards} onSet={() => {}} />,
       );
       expect(noCard, "four fives read as sixteen over nothing").not.toContain("+20");
-      expect(noCard, "how far round is still a fact").toContain("thru 4");
+      expect(noCard, "no to-par is drawn on a tile with no card").not.toMatch(/thru |to par/i);
+      for (const hole of [1, 2, 3, 4]) expect(noCard, `hole ${hole} is four holes round`).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(noCard, "how far round stops at the fourth").toContain('aria-label="Hole 5, not scored');
 
-      // The control: given a card, the to-par comes back.
+      // The control: given a card, the chips say the same and the tile still carries no running to-par.
       const withCard = render(
         <HoleByHoleCard holes={18} pars={new Array(18).fill(4)} yards={new Array(18).fill(400)}
           strokeIndex={Array.from({ length: 18 }, (_, i) => i + 1)} players={players}
           cards={cards} onSet={() => {}} />,
       );
-      expect(withCard, "four fives on par fours is four over").toContain("+4");
+      for (const hole of [1, 2, 3, 4]) expect(withCard).toContain(`aria-label="Hole ${hole}, complete`);
+      expect(withCard, "a tile is a name and a score").not.toMatch(/thru /);
     });
 
   });
@@ -5683,7 +5758,7 @@ describe("the two controls built after the audit", () => {
         aName=""
         bName=""
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
@@ -5712,7 +5787,7 @@ describe("the two controls built after the audit", () => {
         aName="Rita Ahuja"
         bName="Tom Brooks"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
@@ -5732,13 +5807,45 @@ describe("the two controls built after the audit", () => {
         aName="Rita Ahuja"
         bName="Tom Brooks"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={rounds}
         players={players}
       />,
     );
     expect(html).toContain("Rita Ahuja");
     expect(html).toContain("Tom Brooks");
+  });
+
+  it("offers to draw a made match again only when the rule gives two others and nothing is played", async () => {
+    const { SingleMatchRulePicker } = await import("@/components/SingleMatchRulePicker");
+    const drawn = (state: "redraw" | "unsettled" | "begun" | null) =>
+      render(
+        <SingleMatchRulePicker
+          stageId="s1"
+          rule={{ kind: "seeds", a: 1, b: 2 }}
+          ruleLabel="1st against 2nd"
+          problem=""
+          aName="Rita Ahuja"
+          bName="Tom Brooks"
+          matchId="m1"
+          drawn={state && { state, notice: "What the round says.", made: "Rita Ahuja v Ivo Lund" }}
+          rounds={rounds}
+          players={players}
+        />,
+      );
+    const AGAIN = "Draw this match again";
+    const MADE = "The match is made. Enter its result on Score entry.";
+    expect(drawn(null)).toContain(MADE);
+    expect(drawn(null)).not.toContain(AGAIN);
+    expect(drawn("redraw")).toContain(AGAIN);
+    expect(drawn("redraw")).toContain("What the round says.");
+    expect(drawn("redraw"), "sent to score a match that is about to change").not.toContain(MADE);
+    expect(drawn("unsettled")).toContain("What the round says.");
+    expect(drawn("unsettled")).not.toContain(AGAIN);
+    expect(drawn("unsettled")).not.toContain(MADE);
+    expect(drawn("begun")).toContain(MADE);
+    expect(drawn("begun")).not.toContain(AGAIN);
+    for (const state of ["redraw", "unsettled", "begun", null] as const) expect(drawn(state)).not.toContain("Create this match");
   });
 
   it("renders the single match picker with no rounds and no players to point at", async () => {
@@ -5755,7 +5862,7 @@ describe("the two controls built after the audit", () => {
           aName=""
           bName=""
           matchId={null}
-          stale={false}
+          drawn={null}
           rounds={[]}
           players={[]}
         />,
@@ -5977,7 +6084,7 @@ describe("side bets", () => {
      * at all.
      */
     describe("the skins pot played for a pint", () => {
-      const skins = async (over: Record<string, unknown> = {}) => {
+      const skins = async (over: Record<string, unknown> = {}, overAllEighteen = false) => {
         const { SkinsPotClient } = await import("@/components/SkinsPotClient");
         const view = {
           buyInCents: 0,
@@ -6001,13 +6108,14 @@ describe("side bets", () => {
               { playerId: "p2", skins: 0, wonCents: 0, stakeCents: 0, netCents: 0 },
             ],
           },
+          inDispute: false,
           transfers: [],
           nameById: { p1: "zz-Alex", p2: "zz-Sam" },
           holes: [],
           ...over,
         };
         return render(
-          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} />,
+          <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={view} overAllEighteen={overAllEighteen} />,
         );
       };
 
@@ -6020,6 +6128,28 @@ describe("side bets", () => {
         expect(await skins({ scope: "front" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Front 9</);
         expect(await skins({ scope: "back" })).toMatch(/card-title[^>]*>[^<]*Skins — net · Back 9</);
         expect(await skins()).toMatch(/card-title[^>]*>[^<]*Skins — net</);
+      });
+
+      it("says a pot is played over all 18 once its round was made 18, and no more once it has settled (ruling 10)", async () => {
+        const line = /Skins is now played over all 18 holes\./;
+        const open = { potCents: 0, claimedSkins: 0, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        expect(await skins({ result: null }, true)).toMatch(line);
+        expect(await skins({ result: open }, true)).toMatch(line);
+        expect(await skins({ result: open }), "a pot it did not happen to").not.toMatch(line);
+        expect(await skins({}, true), "settled").not.toMatch(line);
+      });
+
+      it("says what a held pot is waiting for: a score, or a card in dispute", async () => {
+        const held = { potCents: 0, claimedSkins: 3, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        const dispute = /Provisional: a card in this pot is in dispute\./;
+        const missing = /some holes have no score yet/;
+        const disputed = await skins({ result: held, inDispute: true });
+        expect(disputed).toMatch(dispute);
+        expect(disputed, "every hole can be in").not.toMatch(missing);
+        const short = await skins({ result: held });
+        expect(short).toMatch(missing);
+        expect(short).not.toMatch(dispute);
+        expect(await skins(), "and nothing once it is final").not.toMatch(/Provisional/);
       });
 
       it("still shows who won the skins", async () => {
@@ -6184,7 +6314,7 @@ describe("side bets", () => {
     const html = await bets({
       contests: [{
         id: "c1", kind: "closest-pin", name: "zz-Closest to the pin", hole: 7, buyInCents: 500,
-        entrantIds: [], winnerIds: [], potCents: 0, pending: [], entryMode: "opt-in", excluded: [],
+        entrantIds: [], winnerIds: [], potCents: 0, state: "open", eventWide: false, pending: [], entryMode: "opt-in", excluded: [],
       }],
     });
     // The mode IN FORCE is stated visibly, as it was before.
@@ -6332,7 +6462,7 @@ describe("the honours board", () => {
 
   it("offers a team cup's winning TEAM with the score, and says a halved cup names nobody", async () => {
     // A cup's champion is a team (`suggestCupChampion`, read off `cupResult`).
-    // Until 2026-10-30 a completed cup read "No ranked results yet" here.
+    // Until 2026-10-30 a completed cup read that it had no ranked results.
     const html = await board([], [
       { eventId: "c1", eventName: "zz Club Cup", dates: "2026", year: 2026,
         suggestion: { ok: true, playerId: "", name: "zz Oakmere", runnersUp: [], team: { score: "zz Oakmere 6½–3½" } } },
@@ -6342,7 +6472,7 @@ describe("the honours board", () => {
     expect(html).toContain("Won by <b>zz Oakmere 6½–3½</b>");
     expect(html).not.toContain("Standings say");
     expect(html).toContain("The cup was halved");
-    expect(html).not.toContain("No ranked results yet");
+    expect(html).not.toContain("Nobody has a place on Results");
   });
 
   it("asks the committee to decide a tie instead of naming somebody", async () => {
@@ -6364,7 +6494,7 @@ describe("the honours board", () => {
       eventId: "e4", eventName: "zz Empty Cup", dates: "", year: 0,
       suggestion: { ok: false, reason: "no-results", tied: [] },
     }]);
-    expect(html).toContain("nobody can be named");
+    expect(html).toContain("Nobody has a place on Results, so nobody can be named.");
   });
 
   it("offers no confirming and no removing to somebody who cannot edit", async () => {
@@ -6886,6 +7016,8 @@ describe("tournament details", () => {
     return render(
       <EventSetupClient
         playersCount={24}
+        today="2099-01-01"
+        hasKnockout={false}
         courses={[{ id: "c1", name: "Bushwood", city: "Chicago", address: "" }]}
         // A tournament with a round: the Overall result is only asked then.
         roundFormats={["Stroke Play"]}
@@ -7427,7 +7559,7 @@ describe("the single match picker does not invent a rule", () => {
         aName="Tom Halloran"
         bName="Diego Alvarez"
         matchId={null}
-        stale={false}
+        drawn={null}
         rounds={[{ id: "s1", label: "Round 1" }, { id: "s2", label: "Round 2" }, { id: "s3", label: "Round 3" }]}
         players={[{ id: "p1", name: "Tom Halloran" }, { id: "p2", name: "Diego Alvarez" }]}
       />,
@@ -7539,6 +7671,20 @@ describe("play settings name one thing per heading", () => {
     const open = draw(null);
     expect(box(open), "Played from is shut with nothing refusing it").not.toMatch(/\sdisabled=""/);
     expect(open).not.toContain("frozen off its tees");
+  });
+
+  it("says Required before publishing beside Played from while the machine's mark is on it, and nothing otherwise (RD-39)", async () => {
+    const { PlaySettings } = await import("@/components/PlaySettings");
+    const tees = [tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")];
+    const label = (teesMark: "required-before-launch" | null) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const html = render(<PlaySettings mode="tournament" settings={settings as any} canEdit howInHere shareHere teesHere tees={tees as any} teesMark={teesMark} />);
+      const at = html.indexOf('for="default-tee"');
+      return html.slice(at, html.indexOf("</label>", at));
+    };
+    expect(label("required-before-launch")).toContain("Required before publishing");
+    expect(label(null)).toContain("Played from");
+    expect(label(null)).not.toContain("data-mark");
   });
 
   it("does not group a single-venue tournament", async () => {
@@ -7780,7 +7926,7 @@ describe("the lifecycle button names the phase, not the link", () => {
     // (state machine PR 8) one stored value is left before launch.
     for (const status of PRE_LAUNCH_STATUSES) {
       const html = await bar(status);
-      expect(html, status).toContain("Launch tournament");
+      expect(html, status).toContain("Publish to players");
       expect(html, status).toContain("Setting up");
       expect(html, status).not.toContain("Start taking entries");
       expect(html, status).not.toContain("Mark ready");
@@ -7917,9 +8063,9 @@ describe("a draft that is already being played", () => {
     // The button keeps its name in every state (PM/UX ruling, PR 3): "Launch
     // tournament". That it is being played is the card's text, not the button's.
     const html = await bar("draft", 2);
-    expect(html).toContain("Launch tournament");
+    expect(html).toContain("Publish to players");
     expect(html, "the button was renamed by the state").not.toContain("Launch it —");
-    expect(html, "the card no longer says it is being played").toContain("results in, but this tournament hasn’t been launched");
+    expect(html, "the card no longer says it is being played").toContain("results in, but this tournament hasn’t been published to players");
     expect(html, "still offering to take entries mid-play").not.toContain("Start taking entries");
   });
 
@@ -7927,7 +8073,7 @@ describe("a draft that is already being played", () => {
     // The regression half: since G1 the ordinary case is Launch too, and the
     // "results in" chip stays for a draft with results only.
     const html = await bar("draft", 0);
-    expect(html).toContain("Launch tournament");
+    expect(html).toContain("Publish to players");
     expect(html).not.toContain("Start taking entries");
     expect(html).not.toContain("results in");
   });
@@ -7935,14 +8081,14 @@ describe("a draft that is already being played", () => {
   it("offers launching exactly once", async () => {
     /**
      * Two cards each carried a primary Launch button. Counted rather than
-     * merely found, because "contains Launch tournament" was true of the
+     * merely found, because "contains the act" was true of the
      * broken screen too — it was true twice.
      *
      * The dialog is not rendered until the button is pressed, so every
      * occurrence in this markup is a control on the card.
      */
     const html = await bar("draft", 2);
-    expect(html.match(/Launch tournament/g) ?? []).toHaveLength(1);
+    expect(html.match(/Publish to players/g) ?? []).toHaveLength(1);
     expect(html.match(/Launch it/g) ?? []).toHaveLength(0);
   });
 
@@ -7958,7 +8104,7 @@ describe("a draft that is already being played", () => {
      */
     const html = await bar("draft", 2);
     // Which rounds, from each round's `hasResult` (PR 3) — not a count of rows.
-    expect(html).toContain("Round 1 and Round 2 have results in, but this tournament hasn’t been launched");
+    expect(html).toContain("Round 1 and Round 2 have results in, but this tournament hasn’t been published to players");
     expect(html).toContain("already open the board and their card");
     expect(html, "the card is explaining config locking again").not.toContain(
       "locks the configuration",
@@ -7974,7 +8120,7 @@ describe("a draft that is already being played", () => {
     const html = await bar("draft", 2, false);
     expect(html).toContain("results in");
     expect(html).not.toContain("Launch it");
-    expect(html).not.toContain("Launch tournament");
+    expect(html).not.toContain("Publish to players");
   });
 });
 
@@ -7993,6 +8139,17 @@ describe("the draw's refusal", () => {
     );
   };
   const player = (id: string) => ({ id, name: `Player ${id}`, handicap: 10, seed: 1, email: "" });
+
+  it("averages a flight on the 18-hole index: 10.1, 12.2, a nine-hole 6.8 (13.6) and 20.4 are 14.1, not 12.4", async () => {
+    // By hand: 10.1 + 12.2 + 13.6 + 20.4 = 56.3, over four is 14.075. On the raw 6.8 it was 49.5, 12.375.
+    const { GroupingControls } = await import("@/components/GroupingControls");
+    const field = [[10.1, "18"], [12.2, "18"], [6.8, "9"], [20.4, "18"]].map(([handicap, handicapType], i) => ({ ...player(`f${i}`), handicap, handicapType, seed: i + 1 }));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const html = render(<GroupingControls players={field as any} currentRule="balanced" currentMode="count" currentValue={1} locked={false} />);
+    expect(html).toMatch(/avg (<!-- -->)?14\.1</);
+    // And the row still says what is held.
+    expect(html).toContain("6.8 (9)");
+  });
 
   it("says why the draw is dead on an empty field, and links to the fix", async () => {
     // The whole point. This button was `disabled={... players.length === 0}`
@@ -8120,6 +8277,8 @@ describe("what a player has riding on the round", () => {
               yourCents: 0,
               standing: [],
               settledSoFarCents: 1000,
+              settledSoFarFrom: ["nassau"],
+              inDispute: false,
             },
           ],
         }}
@@ -8127,6 +8286,22 @@ describe("what a player has riding on the round", () => {
     );
     expect(html).toMatch(/settled so far/i);
     expect(html).toMatch(/Nassau/);
+  });
+
+  it("names the bet that is decided, and says a score in dispute is what the round waits for", () => {
+    const round = {
+      stageId: "s1", label: "Round 1", final: false, holesReturned: 18, holeCount: 18, matchesTotal: 1, matchesOver: 1,
+      sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
+      settledSoFarFrom: ["match" as const], inDispute: false,
+    };
+    const shown = (over: Partial<typeof round>) =>
+      render(<RoundMoney view={{ ...base, anyGame: true, stake: { games: 1, cents: 1000 }, rounds: [{ ...round, ...over }] }} />);
+    expect(shown({})).toMatch(/Round 1 match\s+—\s+settled so far/);
+    expect(shown({})).not.toMatch(/Nassau/);
+    expect(shown({})).not.toMatch(/dispute/);
+    const held = shown({ settledSoFarCents: 0, settledSoFarFrom: [], inDispute: true });
+    expect(held).toMatch(/Nothing settled yet: a score in Round 1 is in dispute\./);
+    expect(held, "the score is in").not.toMatch(/once every hole is in/i);
   });
 
   it("shows no settled-so-far line when there is none", () => {
@@ -8159,6 +8334,8 @@ describe("what a player has riding on the round", () => {
         // The fixture's whole point: finished, and nobody won anything.
         standing: [],
         settledSoFarCents: 0,
+        settledSoFarFrom: [],
+        inDispute: false,
       }));
 
     it("says the pots are still to come while a round is out", () => {
@@ -8244,6 +8421,8 @@ describe("what a player has riding on the round", () => {
         yourCents: 0,
         standing: [],
         settledSoFarCents: 0,
+        settledSoFarFrom: [],
+        inDispute: false,
       };
       const html = render(
         <RoundMoney
@@ -8286,6 +8465,8 @@ describe("what a player has riding on the round", () => {
                 yourCents: 0,
                 standing: [],
                 settledSoFarCents: 0,
+                settledSoFarFrom: [],
+                inDispute: false,
               },
             ],
             stake: { games: 0, cents: 0 },
@@ -8341,6 +8522,8 @@ describe("what a player has riding on the round", () => {
               yourCents: 1500,
               standing: [{ playerId: "ann", name: "Ann", netCents: 1500 }],
               settledSoFarCents: 0,
+              settledSoFarFrom: [],
+              inDispute: false,
             },
           ],
           stake: { games: 2, cents: 2500 },
@@ -9063,7 +9246,7 @@ describe("a checklist row for the page you are already on", () => {
 
   const checklist = async (currentPath?: string) => {
     const { SetupChecklist } = await import("@/components/SetupChecklist");
-    return render(<SetupChecklist items={items} currentPath={currentPath} />);
+    return render(<SetupChecklist items={items} shut={[]} currentPath={currentPath} />);
   };
 
   it("links every row when it is not on any of them", async () => {
@@ -10138,10 +10321,9 @@ describe("a card that states one fact", () => {
 describe("the group's cards offer a pick-up for every row on a Stableford round (2026-10-08)", () => {
   /**
    * The marker keeping the foursome's cards is who records a partner's
-   * pick-up (Rule 21.1b). In the group view the toggles sit behind one
-   * "Somebody picked up?" control, so that control is the marker here.
+   * pick-up (Rule 21.1b). One button above the pad, for whoever is lit.
    */
-  const group = async (offerPickUp: boolean) => {
+  const group = async (pointsTable: "standard" | "modified" | null) => {
     const { GroupScoring } = await import("@/components/GroupScoring");
     return render(
       <GroupScoring
@@ -10156,17 +10338,21 @@ describe("the group's cards offer a pick-up for every row on a Stableford round 
         mySync={new Array(18).fill("none")}
         partners={[{ id: "p2", name: "zz-Bea Partner", strokes: new Array(18).fill(null), revision: "" }]}
         holding={() => false}
-        offerPickUp={offerPickUp}
+        pointsTable={pointsTable}
       />,
     );
   };
 
   it("on a standard Stableford card", async () => {
-    expect(await group(true)).toContain("Somebody picked up?");
+    expect(await group("standard")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
+  });
+
+  it("and on a Modified Stableford one (Golf Pro, 8 Dec 2026)", async () => {
+    expect(await group("modified")).toMatch(/aria-label="zz-Ann Marker picked up on hole 1"/);
   });
 
   it("and not on a medal card — the control", async () => {
-    expect(await group(false)).not.toContain("picked up");
+    expect(await group(null)).not.toContain("picked up");
   });
 });
 
@@ -10176,24 +10362,49 @@ describe("the Disqualification panel in a league (2026-10-08)", () => {
    * panel takes a player out of the WHOLE season. It says so before anybody
    * presses it, with the per-week remedy. A one-off tournament does not.
    */
-  const panel = async (league: boolean) => {
+  const panel = async (season: string | null) => {
     const { DisqualifyPanel } = await import("@/components/DisqualifyPanel");
-    return render(<DisqualifyPanel field={[{ id: "p1", name: "zz-Ann" }]} disqualified={[]} league={league} />);
+    return render(<DisqualifyPanel field={[{ id: "p1", name: "zz-Ann" }]} disqualified={[]} season={season} />);
   };
 
   it("warns that it removes them from the whole season", async () => {
-    expect(await panel(true)).toMatch(/takes them out of the whole season/);
+    const out = await panel("zz-Tuesday league");
+    expect(out).toContain("This takes a player out of every week of zz-Tuesday league. They will hold no place in the table.");
+    expect(out).toContain("For one week only, do not disqualify: clear their card for that week");
   });
 
   it("and says nothing of seasons on an ordinary tournament — the control", async () => {
-    expect(await panel(false)).not.toMatch(/season/);
+    expect(await panel(null)).not.toMatch(/season|every week/);
+  });
+});
+
+describe("a contest whose winner was disqualified (G3, 13 Dec 2026)", () => {
+  const contest = (over: object) => ({
+    id: "k1", kind: "closest-pin", name: "Nearest the pin", hole: 0, buyInCents: 1000, entrantIds: ["p1", "p2"], winnerIds: [] as string[], potCents: 2000,
+    state: "confirm-again" as const, eventWide: false, pending: [], entryMode: "opt-out", excluded: [], disqualified: [{ id: "p1", name: "zz-Ann" }],
+    confirmAgain: "Was zz-Ann until a player was disqualified. Confirm the winner again.", ...over,
+  });
+  const html = async (over: object) => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    return render(<ContestsClient roundLabel="Round 1" stageId="s1" field={[{ id: "p2", name: "zz-Bea", playing: true }]} contests={[contest(over)]} sideGames={[]} />);
+  };
+  it("says who it was, offers the disqualified player and 'Nobody won it'", async () => {
+    const shown = await html({});
+    expect(shown).toContain("Was zz-Ann until a player was disqualified. Confirm the winner again.");
+    expect(shown).toContain("zz-Ann · DQ");
+    expect(shown).toContain("Nobody won it");
+  });
+  it("named all the same: the Committee is told its terms decide", async () => {
+    const shown = await html({ winnerIds: ["p1"], state: "won", confirmAgain: undefined });
+    expect(shown).toContain("zz-Ann is disqualified. Your terms decide whether this stands.");
+    expect(shown).not.toContain("Confirm the winner again");
   });
 });
 
 /**
  * WHAT A CARD-SETTLED POT PAID, on the organizer's Prizes screen (2026-10-09,
  * grid cell T59). It showed the stake and who was in, never the outcome — the
- * thing the committee pays out. The figures come from `sidePotResults`.
+ * thing the committee pays out. The figures come from `sidePotStates`.
  */
 describe("a settled side bet on the Prizes screen", () => {
   const field = [
@@ -10223,6 +10434,56 @@ describe("a settled side bet on the Prizes screen", () => {
 
   it("says nothing of a result while it can still change — the control", async () => {
     expect(await html(undefined)).not.toMatch(/Nobody won it|\+\$5\.00/);
+  });
+
+  it("says what a held pot is waiting for, and only where that is true", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const WAITS = "Worked out once every card is in, or you close the round.";
+    // A stroke round of the club's, as the Prizes screen draws it.
+    const draw = (game: Record<string, unknown> = {}, screen: Record<string, unknown> = {}) =>
+      render(
+        <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} headToHead={false}
+          sideGames={[{ ...twos(undefined), ...game }]} {...screen} />,
+      );
+    expect(draw()).toContain(WAITS);
+    expect(draw({ result: [{ playerId: "p1", name: "zz-Ann Reyes", netCents: 500 }] }), "it has paid").not.toContain(WAITS);
+    expect(draw({ result: [] }), "every stake went back").not.toContain(WAITS);
+    expect(draw({ buyInCents: 0, stakeNote: "a pint" }), "there is no money on it").not.toContain(WAITS);
+    expect(draw({ entrantIds: [] }), "nobody is in it").not.toContain(WAITS);
+    expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
+    expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
+    expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
+  });
+
+  it("says a card is in dispute, on a round of matches too, and not that a card is missing", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const DISPUTE = "Not worked out yet: a card in this round is in dispute.";
+    for (const headToHead of [true, false]) {
+      const draw = (game: Record<string, unknown>) =>
+        render(
+          <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} headToHead={headToHead}
+            sideGames={[{ ...twos(undefined), ...game }]} />,
+        );
+      expect(draw({ inDispute: true })).toContain(DISPUTE);
+      expect(draw({ inDispute: true })).not.toContain("Worked out once every card is in");
+      expect(draw({ inDispute: false })).not.toContain(DISPUTE);
+      expect(draw({ inDispute: true, result: [] }), "it has paid").not.toContain(DISPUTE);
+    }
+  });
+
+  it("offers no card pot on a round with no individual scores, and keeps one already staked", async () => {
+    const { ContestsClient } = await import("@/components/ContestsClient");
+    const draw = (sideGames: ReturnType<typeof twos>[], noCardPots: boolean, headToHead = true) =>
+      render(
+        <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={[]} sideGames={sideGames}
+          headToHead={headToHead} noCardPots={noCardPots} />,
+      );
+    expect(draw([], false), "CONTROL: on any other round it is offered").toMatch(/Low net/);
+    const none = draw([], true);
+    expect(none).not.toMatch(/Low net|Low gross|Birdies|Eagles/);
+    expect(none, "the bets between the sides read no player's score").toMatch(/Nassau/);
+    expect(draw([twos(undefined)], true), "hidden, it could not be taken off").toMatch(/Twos/i);
+    expect(draw([], true, false), "a heading over nothing").not.toContain("Settled by the scores");
   });
 });
 

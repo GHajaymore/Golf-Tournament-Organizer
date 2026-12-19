@@ -19,6 +19,7 @@ vi.mock("@/app/actions/league", actionModule);
 import { TeamsClient } from "@/components/TeamsClient";
 import { PairBuilder } from "@/components/PairBuilder";
 import { LeagueSettings } from "@/components/LeagueSettings";
+import { AbsentPair } from "@/components/AbsentPair";
 import { PlayoffDecision } from "@/components/PlayoffDecision";
 
 /**
@@ -32,13 +33,13 @@ import { PlayoffDecision } from "@/components/PlayoffDecision";
 
 const FORMAT = {
   name: "Four-Ball", desc: "", min: 2, max: 2, sharesOneCard: false, allowance: 85, recommendedAllowance: 85,
-  allowanceOverridden: false, allowanceIsConvention: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
   shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: null, countBestOverridden: false, maxCountBest: 2,
 };
 const teamsScreen = (league: boolean) =>
   renderToStaticMarkup(
-    <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1"
+    <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1"
       rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
       format={FORMAT}
       teams={[{
@@ -80,22 +81,44 @@ describe("the League section's controls shut when the tournament is completed", 
   const mark = 'aria-label="Locked';
 
   it("PairBuilder: Withdraw and Nominate are disabled and marked when locked, live otherwise", () => {
-    const shut = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" locked />);
-    const open = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" locked={false} />);
+    const shut = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" waiting={[]} locked />);
+    const open = renderToStaticMarkup(<PairBuilder club={CLUB as never} stageId="s1" waiting={[]} locked={false} />);
     expect(shut).toContain(mark);
     expect(shut).toMatch(/<button[^>]*disabled=""[^>]*>Withdraw<\/button>/);
     expect(open).not.toContain(mark);
     expect(open).not.toMatch(/<button[^>]*disabled=""[^>]*>Withdraw<\/button>/);
   });
 
+  it("PairBuilder: a pair waiting for an opponent says so under its own name, and nobody else does (ruling 12)", () => {
+    const two = { ...CLUB, pairs: [...CLUB.pairs, { id: "pair2", name: "zz-Dee / zz-Eve" }] };
+    const html = renderToStaticMarkup(<PairBuilder club={two as never} stageId="s1" waiting={["pair2"]} locked={false} />);
+    const said = html.split("<li").filter((li) => li.includes("Waiting for an opponent. It scores nothing until one is named."));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("zz-Dee / zz-Eve");
+  });
+
   it("LeagueSettings: Save is disabled and marked when locked, live otherwise", () => {
-    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, canEdit: true };
+    const props = { points: "match" as const, matchBonus: 2, pairs: 2, playoffs: 0, absentPair: "loses" as const, canEdit: true };
     const shut = renderToStaticMarkup(<LeagueSettings {...props} locked />);
     const open = renderToStaticMarkup(<LeagueSettings {...props} locked={false} />);
     expect(shut).toContain(mark);
     expect(shut).toMatch(/<button[^>]*disabled=""[^>]*>Save league settings<\/button>/);
     expect(open).not.toContain(mark);
     expect(open).not.toMatch(/<button[^>]*disabled=""[^>]*>Save league settings<\/button>/);
+  });
+
+  it("AbsentPair: both its presses are disabled and marked when locked, live otherwise", () => {
+    const pairs = [{ id: "t1", name: "zz-One" }, { id: "t2", name: "zz-Two" }] as const;
+    for (const [recorded, word] of [[false, "Didn&#x27;t turn up"], [true, "Put it back"]] as const) {
+      const shut = renderToStaticMarkup(<AbsentPair matchId="m1" pairs={pairs} recorded={recorded} locked />);
+      const open = renderToStaticMarkup(<AbsentPair matchId="m1" pairs={pairs} recorded={recorded} locked={false} />);
+      const pressShut = new RegExp(`<button[^>]*disabled=""[^>]*>${word}</button>`);
+      expect(shut, word).toContain(mark);
+      expect(shut, word).toMatch(pressShut);
+      expect(open, word).toContain(`>${word}</button>`);
+      expect(open, word).not.toContain(mark);
+      expect(open, word).not.toMatch(pressShut);
+    }
   });
 
   it("PlayoffDecision: the decision is disabled and marked when locked, live otherwise", () => {

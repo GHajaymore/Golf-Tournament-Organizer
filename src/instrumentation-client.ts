@@ -1,5 +1,6 @@
 import { initBotId } from "botid/client/core";
 import { isLandingPost, makeGuardedFetch } from "@/lib/bot-check-fetch";
+import { SHOWN_EVENT_ATTRIBUTE, sayingShownEvent } from "@/lib/domain/shown-event";
 
 /**
  * The browser half of the sign-up bot check (2026-10-03; the server half and
@@ -31,3 +32,9 @@ initBotId({
 });
 const checked = window.fetch;
 window.fetch = guard(() => checked);
+
+// Every server action says which event its screen was showing (`lib/domain/shown-event.ts`): outermost, so nothing sends without it.
+window.fetch = sayingShownEvent(
+  window.fetch,
+  () => document.querySelector(`[${SHOWN_EVENT_ATTRIBUTE}]`)?.getAttribute(SHOWN_EVENT_ATTRIBUTE) ?? null,
+);

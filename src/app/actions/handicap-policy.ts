@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { organizationAccess } from "@/lib/services/org-access";
 import { isHandicapPolicy, mayChooseHandicapPolicy } from "@/lib/domain/handicap-policy";
 import { handicapAuthority, scoreReporter } from "@/lib/integrations/registry";
@@ -27,7 +27,7 @@ export interface PolicyResult {
 async function requireClub(): Promise<
   { ok: true; organizationId: string } | { ok: false; error: string }
 > {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
   const access = await organizationAccess(session);
   if (!access) return { ok: false, error: "No organization found." };

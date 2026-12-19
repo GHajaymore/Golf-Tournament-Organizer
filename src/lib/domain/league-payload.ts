@@ -40,6 +40,12 @@ export function cleanPairId(pairId: unknown): CleanResult<string> {
   return isId(pairId) ? { ok: true, value: pairId } : { ok: false, error: NOT_UNDERSTOOD };
 }
 
+/** A pair that did not turn up: the match, and the absent pair's id, "both", or "" to put the match back. */
+export function cleanAbsentPair(matchId: unknown, absent: unknown): CleanResult<{ matchId: string; absent: string }> {
+  if (!isId(matchId) || (absent !== "" && !isId(absent))) return { ok: false, error: NOT_UNDERSTOOD };
+  return { ok: true, value: { matchId, absent } };
+}
+
 /** A play-off hole recorded: four ids and, to overturn a played result, a reason of 3 to 200 characters. */
 export function cleanPlayoffDecision(
   stageId: unknown,

@@ -9,6 +9,7 @@ import { matchStrokesGiven } from "../domain/match";
 import { holesPlayed } from "../domain/handicap";
 import { needsTeams, sharesOneCard } from "../formats";
 import { isHeadToHead } from "../stage-types";
+import { freezeRoundHandicaps } from "../services/round-handicap";
 import { printKit, savePrintLog, stampWords, START_ROWS_PER_PAGE, type KitPage, type ScorecardPage } from "../services/print-kit";
 import { parsePrintLog, strokesByNine, withPrinted } from "../domain/print-kit";
 
@@ -45,7 +46,13 @@ const ORIGIN = "https://tourneyhq.example";
 const PARS = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
 const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
 const PAR = PARS.reduce((a, b) => a + b, 0);
+/** Another club: the same holes walked the other way round, so its hardest are Home's read backwards. */
+const AWAY_PARS = [...PARS].reverse();
+const AWAY_SI = [...SI].reverse();
+const AWAY = { courseRating: 73.6, slopeRating: 138, par: PAR };
 const WHITE = { courseRating: 71.3, slopeRating: 128, par: PAR };
+/** A third club, rated as Home is, whose two nines are ranked differently: the front as Home's, the back hardest first. */
+const LOOP_SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 2, 4, 6, 8, 10, 12, 14, 16, 18];
 const RED = { courseRating: 73.4, slopeRating: 126, par: PAR + 1 };
 
 /** Eight players: a lady who plays the red tees by default, a plus, a 54, and every figure with a decimal. */
@@ -62,6 +69,8 @@ const FIELD: Array<{ key: string; index: number; gender?: string }> = [
 
 let eventId = "";
 let orgId = "";
+let awayId = "";
+let loopId = "";
 const player: Record<string, string> = {};
 const round: Record<string, string> = {};
 
@@ -97,6 +106,20 @@ beforeAll(async () => {
   });
   eventId = event.id;
   await prisma.eventCourse.create({ data: { eventId, courseId: course.id } });
+  awayId = (
+    await prisma.course.create({
+      data: { organizationId: org.id, name: `${TAG} away`, city: "", pars: JSON.stringify(AWAY_PARS), yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: JSON.stringify(AWAY_SI) },
+    })
+  ).id;
+  await prisma.tee.create({ data: { courseId: awayId, name: "Yellow", ...AWAY, position: 0 } });
+  await prisma.eventCourse.create({ data: { eventId, courseId: awayId } });
+  loopId = (
+    await prisma.course.create({
+      data: { organizationId: org.id, name: `${TAG} loop`, city: "", pars: JSON.stringify(PARS), yards: JSON.stringify(new Array(18).fill(390)), strokeIndex: JSON.stringify(LOOP_SI) },
+    })
+  ).id;
+  const loopTee = await prisma.tee.create({ data: { courseId: loopId, name: "White", ...WHITE, position: 0 } });
+  await prisma.eventCourse.create({ data: { eventId, courseId: loopId } });
   for (const [i, p] of FIELD.entries()) {
     const row = await prisma.player.create({
       data: { eventId, name: `${TAG} ${p.key}`, email: `${TAG}.${p.key}@example.invalid`, seed: i + 1, status: "confirmed", handicap: p.index, gender: p.gender ?? "" },
@@ -139,7 +162,15 @@ beforeAll(async () => {
   await make("scramble", { format: "Scramble" }, twoFours);
   await make("backNine", { format: "Stroke Play", holes: 9, nine: "back" });
   await make("nineHoles", { format: "Stroke Play", holes: 9, nine: "front" });
+  await make("cup", { format: "Match Play", type: "Team Session", lineupPublished: true }, [], [[1, 6], [2, 7]]);
   await make("singles", { format: "Match Play", type: "Single Match Stage" }, [], [[0, 1], [2, 3], [4, 5], [6, 7]]);
+  // Bea and Col against Dev and Gus, nine holes of foursomes off the front of the third club.
+  await make(
+    "foursomesMatch",
+    { format: "Foursomes", type: "Single Match Stage", holes: 9, nine: "front", courseId: loopId, teeId: loopTee.id, teeSheet: sheetOf([[all[1], all[2], all[3], all[6]]]) },
+    [[all[1], all[2]], [all[3], all[6]]],
+    [[0, 1]],
+  );
 });
 
 afterAll(async () => {
@@ -179,7 +210,7 @@ async function screenShots(stageId: string): Promise<{ byName: Map<string, numbe
   const matches = state.matches.filter((m) => m.stageId === stageId);
 
   if (needsTeams(stage.format)) {
-    const teams = await teamsForStage(eventId, stageId, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights);
+    const teams = await teamsForStage(eventId, stageId, stage.format, stage.handicapAllowance, holes, stage.allowanceWeights, null);
     const byId = new Map(teams.map((t) => [t.id, t]));
     const shared = sharesOneCard(stage.format);
     // entry/page.tsx `lowInMatch`: zero on a medal; in a match the lowest of its sides or players.
@@ -258,11 +289,83 @@ describe("and against the Rules, by a route neither reader takes", () => {
     const paper = await paperShots(round.backNine);
     const bea = paper.byName.get(`${TAG} bea`)!;
     expect(bea).toHaveLength(9);
-    // The back nine's indexes are 8,4,12,2,16,6,18,10,14 — ranked 1..9 as 3,2,6,1,8,4,9,5,7.
+    // The back nine's indexes are 8,4,12,2,16,6,18,10,14 — ranked 1..9 as 4,2,6,1,8,3,9,5,7.
     const strokes = bea.reduce((a, b) => a + b, 0);
-    const ranked = [3, 2, 6, 1, 8, 4, 9, 5, 7];
+    const ranked = [4, 2, 6, 1, 8, 3, 9, 5, 7];
     expect(bea).toEqual(ranked.map((r) => Math.floor(strokes / 9) + (r <= strokes % 9 ? 1 : 0)));
     expect(strokes, "CONTROL: a nine gives roughly half the strokes").toBeGreaterThan(0);
+  });
+});
+
+describe("a match at its own course is printed on that course's card, at the strokes it gives there", () => {
+  const rules = (index: number, t: typeof WHITE) => Math.floor((2 * (Math.round(index * 10) * t.slopeRating + (Math.round(t.courseRating * 10) - t.par * 10) * 113) + 1130) / 2260);
+  const dealt = (strokes: number, si: number[]) => si.map((s) => Math.floor(strokes / 18) + (s <= strokes % 18 ? 1 : 0));
+
+  it("the cup card and the sign, before the round's first card and after it", async () => {
+    const [own, home] = await prisma.match.findMany({ where: { stageId: round.cup }, orderBy: { round: "asc" } });
+    await prisma.match.update({ where: { id: own.id }, data: { courseId: awayId } });
+    // Bea 9.4 and Gus 26.3 at Away: 14.08 is 14 and 34.72 is 35, so Gus receives 21. At the round's course it would be 19.
+    expect([rules(9.4, AWAY), rules(26.3, AWAY)]).toEqual([14, 35]);
+    expect(rules(26.3, WHITE) - rules(9.4, WHITE), "CONTROL: the round's card gives another answer").toBe(19);
+    for (const when of ["before any card", "once the round is frozen"]) {
+      if (when === "once the round is frozen") expect(await freezeRoundHandicaps(eventId, round.cup)).toBe(FIELD.length);
+      const kit = await printKit(eventId, { stageId: round.cup, origin: ORIGIN, signsBy: "group" });
+      const cards = kit.docs.find((d) => d.kind === "cup")!.pages.flatMap((p) => (p.doc === "cup" ? [p] : []));
+      const signs = kit.docs.find((d) => d.kind === "signs")!.pages.flatMap((p) => (p.doc === "signs" ? p.sign.players : []));
+      const read = (matchId: string, who: string) => {
+        const section = cards.find((p) => p.key === `cup:${matchId}`)!.cup.sections[0];
+        const player = section.matches[0].rows.find((r) => r.name === `${TAG} ${who}`)!;
+        const across = (by: Record<number, number>) => section.holes.map((h) => by[h]);
+        return { title: section.title, pars: across(section.pars), si: across(section.strokeIndex), note: player.note, shots: across(player.shots) };
+      };
+      const gus = read(own.id, "gus");
+      expect(gus, when).toMatchObject({ pars: AWAY_PARS, si: AWAY_SI, note: "receives 21", shots: dealt(21, AWAY_SI) });
+      expect(gus.title, when).toContain(`at ${TAG} away`);
+      expect(signs.find((x) => x.name === `${TAG} gus`), when).toMatchObject({ playing: "35", tee: "Yellow", strokes: strokesByNine(dealt(21, AWAY_SI), 1) });
+      // CONTROL: the match beside it, at the round's course, is the round's card. Col 15, Hal 9.
+      const col = read(home.id, "col");
+      expect(col, when).toMatchObject({ pars: PARS, si: SI, note: "receives 6", shots: dealt(6, SI) });
+      expect(col.title, when).not.toContain(" at ");
+    }
+  });
+});
+
+/**
+ * A SIGN'S STROKES ARE ON THE HOLES OF THE MATCH'S OWN CARD (C3 of the results train's review, 14 Dec 2026).
+ *
+ * BY HAND (Rules of Handicapping 6.1b, 6.2a, Appendix C). Half the index, to a tenth, .05 up; times 128/113; plus half the
+ * rating less half the par, 35.65 - 35.5. Foursomes is half the side's sum, rounded once.
+ *
+ *   Bea 4.7: 5.47389.  Col 6.4: 7.39956.   Half of 12.87345 is 6.43673, so 6.
+ *   Dev 1.6: 1.96239.  Gus 13.2: 15.10221. Half of 17.06460 is 8.53230, so 9.    Dev and Gus receive 3.
+ *
+ * Front nine indexes 7 3 11 1 15 5 17 9 13: the three hardest are the 4th, the 2nd and the 6th. Back nine 2 4 6 8 ...:
+ * the 10th, the 11th and the 12th. The nines are ranked differently on purpose: the front's answer counted from the
+ * 10th would be 11, 13, 15, and the back's counted from the 1st would be 1, 2, 3.
+ */
+describe("a foursomes match moved to the back nine", () => {
+  const signs = async () => {
+    const kit = await printKit(eventId, { stageId: round.foursomesMatch, origin: ORIGIN, signsBy: "group" });
+    const players = kit.docs.find((d) => d.kind === "signs")!.pages.flatMap((p) => (p.doc === "signs" ? p.sign.players : []));
+    return Object.fromEntries(["bea", "col", "dev", "gus"].map((k) => {
+      const p = players.find((x) => x.name === `${TAG} ${k}`)!;
+      return [k, [p.playing, p.strokes, p.count]];
+    }));
+  };
+  const answer = (label: string, holes: string) => {
+    const low = ["6", [{ label, holes: "none" }], 0];
+    const high = ["9", [{ label, holes }], 3];
+    return { bea: low, col: low, dev: high, gus: high };
+  };
+
+  it("prints three strokes on the 10th, the 11th and the 12th", async () => {
+    expect(await signs(), "CONTROL: where the round has it, on the front nine").toEqual(answer("Holes 1–9", "2, 4, 6"));
+    await prisma.match.updateMany({ where: { stageId: round.foursomesMatch }, data: { nine: "back" } });
+    try {
+      expect(await signs()).toEqual(answer("Holes 10–18", "10, 11, 12"));
+    } finally {
+      await prisma.match.updateMany({ where: { stageId: round.foursomesMatch }, data: { nine: "full" } });
+    }
   });
 });
 

@@ -9,6 +9,7 @@ import { saidAfterPress } from "@/lib/after-the-press";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { decimalPoint } from "@/lib/domain/decimal-text";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
+import { pressFailure } from "@/lib/domain/shown-event";
 
 export interface CasualPlayer {
   id: string;
@@ -76,6 +77,8 @@ export function CasualRoundPanel({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  /** What a taken change did to the round's skins game (ruling 10). */
+  const [said, setSaid] = useState("");
   // A handicap that was refused, said BESIDE the boxes. The line above is drawn
   // at the top of the panel, above the switches and every player's row: with a
   // full field of eight, far from the last boxes, and off a small phone's
@@ -101,8 +104,8 @@ export function CasualRoundPanel({
         const refused = refusalOf(await fn());
         if (refused) setError(refused);
         router.refresh();
-      } catch {
-        setError("Couldn't save that.");
+      } catch (e) {
+        setError(pressFailure(e, "Couldn't save that."));
       }
     });
 
@@ -122,18 +125,20 @@ export function CasualRoundPanel({
   const change = (what: string, attempt: (force: boolean) => Promise<unknown>) =>
     startTransition(async () => {
       setError("");
+      setSaid("");
       setAsk(null);
       try {
-        const res = (await attempt(false)) as { needsConfirm?: boolean; cards?: number } | undefined;
+        const res = (await attempt(false)) as { needsConfirm?: boolean; cards?: number; said?: string } | undefined;
         if (res?.needsConfirm) {
           setAsk({ what, cards: res.cards ?? 0, apply: () => attempt(true) });
           return;
         }
         const refused = refusalOf(res);
         if (refused) setError(refused);
+        else setSaid(res?.said ?? "");
         router.refresh();
-      } catch {
-        setError("Couldn't save that.");
+      } catch (e) {
+        setError(pressFailure(e, "Couldn't save that."));
       }
     });
 
@@ -195,6 +200,11 @@ export function CasualRoundPanel({
               </button>
             ))}
           </div>
+          {said && (
+            <p role="status" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.45 }}>
+              {said}
+            </p>
+          )}
         </div>
 
         <div>

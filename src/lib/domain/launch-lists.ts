@@ -11,45 +11,29 @@
  *      scopes that go from open to locked (`SCOPE_WORDS`). A scope the machine does not lock at launch (money; a casual
  *      round's) is not listed, and one it does is, so the list cannot drift. Rounds carries the Rounds banner's own lines
  *      (`ROUNDS_UNDER_WAY`): a round's format, tees and day stay open until it has scores.
- *   2. WHAT PLAYERS SEE is the board's visibility (`LEADERBOARD_VISIBILITY_LABEL`, which Launch does not change), the tee
- *      times (published, or "not published yet" where a tee sheet is the question at all), and the message line:
- *      `launchNow` sends none, and says so.
+ *   2. WHAT PLAYERS SEE is the board's visibility (`LEADERBOARD_VISIBILITY_LABEL`, which publishing does not change), then
+ *      the lines of the ONE publish rule (`publishToPlayers(...).tells`): which tee times go out, which rounds wait, and who
+ *      is sent what. Handed in, never worked out here, so the dialog cannot promise a sheet the press does not publish.
  *   3. NOT DONE YET is `launchRows(check.warnings)`, the one reader of the warnings, never a second filter of them.
  */
 import { launchRows, type LaunchCheck } from "./launch-check";
-import { LOCK_SCOPES, SCOPE_WORDS, locksFor, tournamentFamily, type Family, type LockFacts, type LockScope, type RoundFacts } from "./tournament-status";
+import { LOCK_SCOPES, SCOPE_WORDS, locksFor, tournamentFamily, type Family, type LockFacts, type LockScope } from "./tournament-status";
 import { ROUNDS_UNDER_WAY } from "./round-change";
 import { LEADERBOARD_VISIBILITY_LABEL, type LeaderboardVisibility } from "../tournament-settings";
 
 /** The three headings, once: the dialog draws them and the specs find each list by them. */
 export const LAUNCH_LIST_HEADINGS = {
   fixed: "What becomes fixed",
-  players: "What players see the moment you launch",
+  players: "What players see the moment you publish",
   open: "Not done yet, and not stopping you",
 } as const;
 
-/** What the launch dialog says about messages, because `launchNow` sends none (`launch-lists.test.ts` reads its body). */
-export const LAUNCH_SENDS_NOTHING = "No message goes out when you launch.";
-
-/** What the second list says when a tee sheet is the question and none has been shown to players (the TD's list 2, #1339). */
-export const TEE_TIMES_NOT_PUBLISHED = "Tee times are not published yet.";
-
 /** The facts, beyond the locks and the warnings, that the second list reads. */
 export interface LaunchListSettings {
-  /** `settings.leaderboardVisibility`: who can see the board. Launching does not change it. */
+  /** `settings.leaderboardVisibility`: who can see the board. Publishing does not change it. */
   leaderboardVisibility: LeaderboardVisibility;
-  /** Some round's saved tee sheet has been shown to players (`RoundFacts.teeSheetPublished`). */
-  teeSheetPublished: boolean;
-  /**
-   * Some round is one the field turns up for together, so a tee sheet is its question (`RoundFacts.teeSheetSaved` is not
-   * null). A league whose players arrange their own matches has none, and is told nothing about tee times.
-   */
-  teeSheetAsked: boolean;
-}
-
-/** The two tee-time facts of the second list, read from the machine's rounds: the one way every caller asks them. */
-export function teeTimesFactsOf(rounds: readonly Pick<RoundFacts, "teeSheetSaved" | "teeSheetPublished">[]): Pick<LaunchListSettings, "teeSheetPublished" | "teeSheetAsked"> {
-  return { teeSheetPublished: rounds.some((r) => r.teeSheetPublished), teeSheetAsked: rounds.some((r) => r.teeSheetSaved !== null) };
+  /** The publish rule's own lines (`publishToPlayers(...).tells`); [] where the press is refused, so nothing is promised. */
+  tells: readonly PlayersSee[];
 }
 
 /** One scope that becomes fixed at launch, as its banner will name it. */
@@ -61,7 +45,7 @@ export interface FixedAtLaunch {
   says: string;
 }
 
-/** One line of what players see the moment Launch is pressed. */
+/** One line of what players see the moment Publish to players is pressed. */
 export interface PlayersSee {
   key: "board" | "teeTimes" | "message";
   text: string;
@@ -96,11 +80,9 @@ export function launchListsOf(check: Pick<LaunchCheck, "warnings">, before: Lock
   const players: PlayersSee[] = [
     {
       key: "board",
-      text: `The leaderboard is seen by: ${LEADERBOARD_VISIBILITY_LABEL[settings.leaderboardVisibility]}. Launching does not change this.`,
+      text: `The leaderboard is seen by: ${LEADERBOARD_VISIBILITY_LABEL[settings.leaderboardVisibility]}. Publishing does not change this.`,
     },
   ];
-  if (settings.teeSheetPublished) players.push({ key: "teeTimes", text: "Tee times are published." });
-  else if (settings.teeSheetAsked) players.push({ key: "teeTimes", text: TEE_TIMES_NOT_PUBLISHED });
-  players.push({ key: "message", text: LAUNCH_SENDS_NOTHING });
+  players.push(...settings.tells);
   return { fixed, players, open: check.warnings.length > 0 ? launchRows(check.warnings) : null };
 }

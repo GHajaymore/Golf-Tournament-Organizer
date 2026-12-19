@@ -2,35 +2,40 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import Link from "@/components/RoomLink";
-import { redirect } from "next/navigation";
 import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
 import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
-import { requireState } from "@/lib/page-helpers";
+import { casualHome, requireEventSession, requireState } from "@/lib/page-helpers";
+import { clubOfEvent } from "@/lib/services/event-club";
 import { prisma } from "@/lib/db";
 import { StatCard, FactCard } from "@/components/PageHeader";
 import { LifecycleBar } from "@/components/LifecycleBar";
 import { LeaderboardTable } from "@/components/LeaderboardTable";
-import { settingsOf } from "@/lib/services/tournament";
-import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm } from "@/lib/tournament-settings";
+import { boardIsStableford, litAsAdvancing, settingsOf } from "@/lib/services/tournament";
+import { missedTheCut } from "@/lib/domain/ranked-score";
+import { publishSayingsFor } from "@/lib/services/launch-shell";
+import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
-import { standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
+import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
 import { toParText, isBracketMode, drawBrackets } from "@/lib/domain";
 import { RoundAvailability } from "@/components/RoundAvailability";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { TotalNote } from "@/components/TotalNote";
 import { availabilityFor } from "@/lib/services/availability";
-import { parseTeeSheet, groupForPlayer, type TeeSheet } from "@/lib/domain/tee-sheet";
+import { parseTeeSheet, groupForPlayer, teeSheetAsPlayed, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { currentRoundCut, qualifyingCutoffText, cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { cutRuleOf, cutRuleWords } from "@/lib/domain/cut-ready";
-import { strokeCutOutcomeOf } from "@/lib/services/stroke-cut";
-import { CutReadyCard } from "@/components/CutReadyCard";
+import { cutIfTheyStarted, staysOverThisCut, strokeCutJudged } from "@/lib/services/stroke-cut";
+import { cutNowOf } from "@/lib/services/cut-now";
+import { CutHeldCard, CutReadyCard } from "@/components/CutReadyCard";
+import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { RoundReadyCard } from "@/components/RoundReadyCard";
 import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domain/round-ready";
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
-import { screensShownFor, previewModeNow, keepingPreview } from "@/lib/services/screens-shown";
+import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { eventNextFor } from "@/lib/services/event-next";
@@ -47,13 +52,13 @@ import { overallResultLabel } from "@/lib/domain/overall-result";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import { statusChecklist, clubBrandingState } from "@/lib/services/checklist";
+import { doorsShutTo } from "@/lib/domain/shut-doors";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
-import { launchDialogOf, statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
+import { statusCardOf, lockFactsOf, locksFor, scopeLockOf, LOCK_SCOPES } from "@/lib/domain/tournament-status";
 import { nothingDrawnWords } from "@/lib/domain/nothing-drawn";
-import { isMatch, reviewsScores } from "@/lib/tournament-shape";
+import { reviewsScores } from "@/lib/tournament-shape";
 import { OrgSetupChecklist } from "@/components/OrgSetupChecklist";
 import { orgSetupFactsFor } from "@/lib/services/organization";
-import { placesWithin } from "@/lib/domain/flight-places";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
 import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
@@ -112,6 +117,8 @@ const QUICK_ACTIONS = [
 export const generateMetadata = () => screenMetadataForEvent("/dashboard");
 
 export default async function DashboardPage({ searchParams }: { searchParams?: Promise<{ job?: string | string[] }> }) {
+  // A casual round is one screen, and it is not this one (`casualHome`). Asked before anything of the tournament is worked out.
+  await casualHome("/dashboard", (await clubOfEvent((await requireEventSession()).eventId))?.shape);
   const { session, state } = await requireState();
   /** A press door's dialog to open on arrival: What's next enters this event with `?job=publish` or `?job=final` (S3). Anything else is ignored. */
   const askedJob = (await searchParams)?.job;
@@ -121,13 +128,6 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // so they count the knockout's line — not the board's lit rows, which show a
   // pending cut first (J31 review, 2026-11-07).
   const advancingCount = state.qualifierIds.size;
-  /**
-   * A CASUAL ROUND IS ONE SCREEN, AND IT IS NOT THIS ONE (Ajay, 2026-10-06).
-   * Its card, where it stands, the money and the round's settings are all on
-   * `/entry` — `CasualRoundScreen` — so a dashboard of the same facts beside it
-   * would be a second answer to every question on it.
-   */
-  if (isMatch(event.shape)) redirect(await keepingPreview("/entry"));
 
   /**
    * The venues attached to this tournament, for the line under the title.
@@ -203,12 +203,20 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    *
    * `placesWithin` is the same rule the board's by-flight view and the flight
    * results CSV use. Unranked rows still report 0 — a player with no card has
-   * no place, and that is a different statement from being last.
+   * no place, and that is a different statement from being last. `flightPlacesOf`
+   * asks it, for this card, the prize list and the report alike.
    */
-  // The board's answer, like the table beneath it. `placesWithin` is fed from
-  // `strokeStandings`, which now holds the cards of the round on the board —
-  // so a flight card headed by match points under a leaderboard ranked on
-  // strokes was the same screen contradicting itself.
+  // Once a final is over, the table it decided, its winner first, as the leaderboard opens (`afterItsFinal`).
+  const leaders = afterItsFinal(state);
+  // The flights are the rounds' before it, or their own finals', in the order and the places the prize list has them.
+  const flightsOn = flightTable(leaders);
+  const inFlightOrder = <R extends { player: { id: string } }>(groupId: string, rows: readonly R[]): { row: R; rank: number }[] => {
+    const byId = new Map(rows.map((row) => [row.player.id, row] as const));
+    return flightPlacesOf(leaders, groupId).flatMap(({ id, rank }) => {
+      const row = byId.get(id);
+      return row ? [{ row, rank }] : [];
+    });
+  };
   /**
    * A STABLEFORD BOARD PRINTS POINTS, on this card as on the board above it.
    *
@@ -218,24 +226,25 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * +18" — the level-par round third, behind two players eighteen over, in
    * points order that nothing on the card printed. The rule every board
    * follows: the figure printed is the figure the rows are ordered by. Same
-   * test (`isStablefordRound`) the leaderboard card above uses.
+   * test (`boardIsStableford`) the leaderboard card above uses.
    */
-  const stablefordBoard = isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format);
-  const flightColumns = state.boardIsStroke
+  const stablefordBoard = boardIsStableford(flightsOn);
+  const flightColumns = flightsOn.boardIsStroke
     ? state.groups.map((group) => ({
         group,
-        ranked: placesWithin(state.strokeStandings.filter((s) => s.player.groupId === group.id))
-          .map((s) => ({
+        ranked: inFlightOrder(group.id, flightsOn.strokeStandings)
+          .map(({ row: s, rank }) => ({
             player: s.player,
-            rank: s.ranked ? s.rank : 0,
+            rank,
             ranked: s.ranked,
-            started: s.thru > 0,
+            started: s.thru > 0 || !!s.cutScore,
             // To-par where there is a par, net where there is not — never the
             // gross wearing a plus sign. `toParShown` follows the board's basis
             // (net to-par on a net board); reading `toPar` here printed the
             // gross, so this card disagreed with the leaderboard above it.
-            figure:
-              s.thru > 0
+            figure: s.cutScore
+              ? missedTheCut(s.cutScore)
+              : s.thru > 0
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -246,11 +255,12 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       }))
     : groupStandings.map((gs) => ({
         group: gs.group,
-        ranked: gs.ranked.map((r) => ({
+        // Nobody who met nobody holds a place (`matchPlaces`).
+        ranked: inFlightOrder(gs.group.id, gs.ranked).map(({ row: r, rank }) => ({
           player: r.player,
-          rank: r.rank,
+          rank,
           ranked: true,
-          started: r.stats.played > 0,
+          started: rank > 0,
           figure: pts(r.stats.totalPoints),
         })),
       }));
@@ -320,13 +330,17 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    */
   const cutPreview = await (async () => {
     if (!isStaff || !state.cutReady) return null;
-    // `strokeCutOutcomeOf` — the very answer the button makes the cut with,
+    // `strokeCutJudged` — the very answer the button makes the cut with,
     // ties and the committee's recorded play-offs included (2026-10-23).
-    const made = await strokeCutOutcomeOf(event.id, state.cutReady.feederId);
+    const { made, refusal, tied, finishFirst, ask } = await strokeCutJudged(event.id, state.cutReady.feederId);
+    // Held by a card, or by an earlier round still open (H7 F2, F6): what holds it, and no figures, which it would change.
+    if (refusal && !tied) return { ...state.cutReady, held: { says: refusal, at: finishFirst ?? { id: state.cutReady.feederId, name: state.cutReady.feederName } } };
     if (!made) return null;
     const rule = cutRuleOf(made.next);
     const tieRule = cutTieRuleOf(made.next.cutTies);
     const through = made.outcome.through.size;
+    // Who a percentage cut leaves out of its count, and what it would be if they had teed off (`cutIfTheyStarted`).
+    const notStarted = cutIfTheyStarted(made, state.cutReady.noCardIds);
     const waiting = made.outcome.undecided.reduce((n, t) => n + t.playerIds.length, 0);
     const name = (id: string) => made.names.get(id) ?? "A player";
     const asTie = (t: (typeof made.outcome.undecided)[number], chosen: string[]) => ({
@@ -336,11 +350,17 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       by: t.by,
       chosen,
     });
+    // Made before and about to be made again: who stays in though the cut does not send them on (H7 F7).
+    const stays = await staysOverThisCut(event.id, made);
     return {
       ...state.cutReady,
+      held: null,
+      stays,
+      ask,
       rule: cutRuleWords(rule, tieRule === "ties"),
       tieRule: cutTieRuleWords(tieRule, "card"),
       through,
+      notStarted,
       missed: Math.max(0, made.state.strokeStandings.length - through - waiting),
       ties: [
         ...made.outcome.undecided.map((t) => asTie(t, [])),
@@ -348,6 +368,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
       ],
     };
   })();
+  // A score corrected since a cut was made (`cutNowOf`): asked only while a cut round is still being played.
+  const cutNow =
+    isStaff && !cutPreview && state.event.status !== "completed" && state.playRounds.some((r) => !r.closedAt && state.cutMade(r.id))
+      ? await cutNowOf(event.id)
+      : null;
 
   /**
    * THE ROUND ON THE BOARD, READY FOR THE COMMITTEE TO CLOSE (2026-10-08).
@@ -418,7 +443,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * the filesystem in `board-follows-the-round.audit.test.ts` instead of kept
    * as a list. It went red on this file the first time it ran.
    */
-  const isStroke = state.boardIsStroke;
+  const isStroke = leaders.boardIsStroke;
 
   /**
    * What decides the bracket differs by tournament: a round robin decides it
@@ -539,6 +564,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   const previewMode = await previewModeNow();
   const step = status?.step ?? "setting-up";
   const nextAction = status?.nextAction ?? null;
+  // The publish dialog's words, for the card that draws the press; an Organizer alone may press it.
+  const sayings = told && nextAction?.kind === "launch" && isAdmin ? await publishSayingsFor({ eventId: event.id, told, settings }) : null;
   /**
    * J06: a round robin on the board with nothing drawn — why, and the way
    * forward (`nothingDrawnWords`), for the Matches tile and the Current round
@@ -636,6 +663,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         orgNoun: brandingOrg?.communityNoun,
       })
     : [];
+  // An assistant is shown both set-up lists and may not open every row's screen: those rows are words (`SCREEN_ACCESS`, as everywhere).
+  const shut = doorsShutTo([...checklist, ...(orgSetup?.steps ?? [])].map((row) => row.href), session.viewRole);
 
   // Empty for a round the ordinary board does not cover (D8) — a team round
   // would list the field at gross 0, a manual round a ranking the app has no
@@ -648,8 +677,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // No rows for a straight knockout: its standings are its draw, and the table
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
-    usesStandardBoard(state.boardStage?.format) && !straightKnockout ? standingRows(state).slice(0, 8) : [];
-  const advancingIds = state.advancingIds;
+    usesStandardBoard(leaders.boardStage?.format) && !straightKnockout ? standingRows(leaders).slice(0, 8) : [];
+  const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
   // instead — the cut out of the current round is the next round's, if it has
@@ -688,8 +717,11 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     for (let i = rounds.length - 1; i >= 0; i -= 1) {
       const r = rounds[i];
       if (!r.teeSheetPublished) continue;
-      const sheet = parseTeeSheet(r.teeSheet);
-      if (!sheet) continue;
+      const stored = parseTeeSheet(r.teeSheet);
+      if (!stored) continue;
+      // Nobody who missed the cut is listed with a tee time, on a sheet published before it was made.
+      const made = state.cutField(r.id, "recorded");
+      const sheet = made ? { ...stored, groups: teeSheetAsPlayed(stored, made).groups.filter((g) => g.playerIds.length > 0) } : stored;
       let mine: string | null = null;
       for (const id of myIds) {
         const g = groupForPlayer(sheet, id);
@@ -733,7 +765,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               Passed anyway: it is a fact about where the component is mounted,
               and it means a future step pointing here cannot become the same
               link-to-the-page-you-are-on that /choose carried for weeks. */}
-          <OrgSetupChecklist state={orgSetup} currentPath="/dashboard" />
+          <OrgSetupChecklist state={orgSetup} shut={shut} currentPath="/dashboard" />
         </div>
       )}
 
@@ -878,8 +910,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         >
           {/* ONE expression, so nothing to show is `null` and not `[null, null]`
               — NeedsYouNow hides itself only when its children are empty. */}
-          {cutPreview ? (
+          {cutPreview?.held ? (
+            <CutHeldCard feederName={cutPreview.feederName} nextName={cutPreview.nextName} owed={cutPreview.owed} says={cutPreview.held.says} at={cutPreview.held.at} />
+          ) : cutPreview ? (
             <CutReadyCard
+              owed={cutPreview.owed}
+              stays={cutPreview.stays}
+              ask={cutPreview.ask}
               feederId={cutPreview.feederId}
               feederName={cutPreview.feederName}
               nextName={cutPreview.nextName}
@@ -889,7 +926,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
               noCard={cutPreview.noCard}
               tieRule={cutPreview.tieRule}
               ties={cutPreview.ties}
+              notStarted={cutPreview.notStarted}
             />
+          ) : cutNow ? (
+            <CutOutOfStepCard cut={cutNow} />
           ) : readyToClose ? (
             <RoundReadyCard
               stageId={readyToClose.stageId}
@@ -980,6 +1020,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           previewMode={previewMode}
           // Launch is pressed in the shell on every set-up screen while Home is shown, so the card draws none then (R10b).
           launchHere={!shown.has("home")}
+          // Said in the Make results final box, from play over: who won a play-off for a first place somebody was level for.
+          firstPlaces={step === "play-over" ? await firstPlacesOf(state) : []}
           // Ending early, behind the card's "More" — never a Complete beside the job (the PM, 10 Nov).
           endEarly={endEarlyOf(status, jobForEndEarly)}
           isAdmin={isAdmin}
@@ -988,7 +1030,9 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           correction={told.facts.correction}
           archived={!!event.archivedAt}
           // What the launch dialog says is still open — the machine's warnings.
-          launchOpen={nextAction?.kind === "launch" ? launchDialogOf(status, false) : undefined}
+          launchOpen={sayings?.launchOpen}
+          // …and what players see the moment it is pressed: which tee sheets go out (the one publish rule).
+          players={sayings?.lists.players}
           {...(isAdmin && (await wipesOnCloseFor(event.id))
             ? {
                 deletesOnComplete: true,
@@ -1048,10 +1092,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
               {unstarted
                 ? "This tournament doesn’t have a field yet, so there’s nothing to score or rank. Work down the list and the dashboard fills in as you go."
-                : "The field is in. Finish the steps still open before you launch."}
+                : "The field is in. Finish the steps still open before you publish."}
             </p>
           </div>
-          <SetupChecklist items={checklist} />
+          <SetupChecklist items={checklist} shut={shut} />
         </div>
       )}
 
@@ -1124,7 +1168,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
 
           A cup has one number everybody is watching, and it is not any of
           these — the board below replaces them. */}
-      {!unstarted && cupDash ? (
+      {!unstarted && cupDash && showStandings ? (
         <CupScoreboard board={cupDash} />
       ) : !unstarted && (
         <>
@@ -1266,17 +1310,16 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 </div>
                 <LeaderboardTable
                   isStroke={isStroke}
-                  /* `boardStage`, like the two props either side of it. All
-                     three describe the round these ROWS came from, and asking
-                     `activeStage` headed one round's scores with another
+                  /* The TABLE's own unit and basis, like the rows: asking a
+                     round for them headed one round's scores with another
                      round's basis. */
-                  isStableford={isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format)}
+                  isStableford={boardIsStableford(leaders)}
                   rows={rows}
                   compact
                   /* Compact has room for ONE of the two stroke scores, and it
                      must be the one the round is decided on. Same round these
                      rows came from, like the props either side. */
-                  rankedOn={state.boardStage?.scoringBasis === "gross" ? "gross" : "net"}
+                  rankedOn={leaders.strokeRankingBasis === "gross" ? "gross" : "net"}
                   /* `standingRows` is per PLAYER, and a team round's result
                      belongs to the SIDE — so this card had five column names
                      and no rows under them on a four-ball that had finished.
@@ -1304,13 +1347,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                         : "Nothing to rank here yet — the board fills in as scores come back."
                   }
                 />
+                <TotalNote note={await totalNoteOf(state)} />
               </>
             ) : (
               <>
                 <span className="card-title">Standings</span>
                 <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                  <Icon name="eye-slash" /> The organizer is running this as a blind event — standings are
-                  published when the tournament finishes.
+                  <Icon name="eye-slash" /> {STANDINGS_HELD}
                 </p>
               </>
             )}

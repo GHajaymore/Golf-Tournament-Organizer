@@ -10,6 +10,7 @@ import {
   holesPlayed,
   indexForHoles,
   isRated,
+  isRatedSet,
   isWoman,
   ladiesTeeFor,
   ladiesTeeOn,
@@ -370,13 +371,13 @@ describe("who is a woman, and which set is the ladies'", () => {
   });
 
   it("the ladies' set is the one with the lowest rating at THIS course; a tie goes to the later", () => {
-    const tees = new Map<string, { courseId?: string; gender?: string | null; courseRating: number }>([
-      ["red", { courseId: "c1", gender: "F", courseRating: 68.5 }],
-      ["gold", { courseId: "c1", gender: "women", courseRating: 70.1 }],
-      ["blue", { courseId: "c1", gender: "M", courseRating: 66 }],
-      ["elsewhere", { courseId: "c2", gender: "F", courseRating: 60 }],
-      ["no-gender", { courseId: "c1", gender: null, courseRating: 50 }],
-      ["no-course", { gender: "F", courseRating: 40 }],
+    const tees = new Map<string, { courseId?: string; gender?: string | null; courseRating: number; slopeRating: number }>([
+      ["red", { courseId: "c1", gender: "F", courseRating: 68.5, slopeRating: 120 }],
+      ["gold", { courseId: "c1", gender: "women", courseRating: 70.1, slopeRating: 120 }],
+      ["blue", { courseId: "c1", gender: "M", courseRating: 66, slopeRating: 120 }],
+      ["elsewhere", { courseId: "c2", gender: "F", courseRating: 60, slopeRating: 120 }],
+      ["no-gender", { courseId: "c1", gender: null, courseRating: 50, slopeRating: 120 }],
+      ["no-course", { gender: "F", courseRating: 40, slopeRating: 120 }],
     ]);
     expect(ladiesTeeOn(tees, "c1")).toBe("red");
     expect(ladiesTeeOn(tees, "c2")).toBe("elsewhere");
@@ -387,16 +388,45 @@ describe("who is a woman, and which set is the ladies'", () => {
     expect(ladiesTeeOn(new Map(), "c1")).toBeNull();
 
     const tied = new Map([
-      ["first", { courseId: "c1", gender: "F", courseRating: 68.5 }],
-      ["second", { courseId: "c1", gender: "F", courseRating: 68.5 }],
+      ["first", { courseId: "c1", gender: "F", courseRating: 68.5, slopeRating: 120 }],
+      ["second", { courseId: "c1", gender: "F", courseRating: 68.5, slopeRating: 120 }],
     ]);
     expect(ladiesTeeOn(tied, "c1")).toBe("second");
     // A higher rating met after a lower one does not take over.
     const lowFirst = new Map([
-      ["low", { courseId: "c1", gender: "F", courseRating: 67 }],
-      ["high", { courseId: "c1", gender: "F", courseRating: 69 }],
+      ["low", { courseId: "c1", gender: "F", courseRating: 67, slopeRating: 120 }],
+      ["high", { courseId: "c1", gender: "F", courseRating: 69, slopeRating: 120 }],
     ]);
     expect(ladiesTeeOn(lowFirst, "c1")).toBe("low");
+  });
+
+  /**
+   * A RATED SET BEATS AN UNRATED ONE, whatever the lower number says (14 Dec 2026): "not rated yet" is stored as 0,
+   * which is the lowest rating there is. Three shapes of it, each met before and after the rated sets.
+   */
+  it.each([
+    ["no figures at all", 0, 0],
+    ["a slope and no rating", 0, 113],
+    ["a rating and no slope", 69.0, 0],
+  ])("a women's set with %s never beats a rated one, wherever it sits on the card", (_what, courseRating, slopeRating) => {
+    const red = ["red", { courseId: "c1", gender: "F", courseRating: 70.4, slopeRating: 119 }] as const;
+    const gold = ["gold", { courseId: "c1", gender: "F", courseRating: 72.0, slopeRating: 125 }] as const;
+    const unrated = ["unrated", { courseId: "c1", gender: "F", courseRating, slopeRating }] as const;
+    for (const card of [[unrated, red, gold], [red, unrated, gold], [gold, red, unrated], [gold, unrated, red]]) {
+      expect(ladiesTeeOn(card, "c1"), card.map(([id]) => id).join(", ")).toBe("red");
+    }
+    // Alone, or the only women's set beside a rated MEN's one, she stays on it: never moved to the men's rating.
+    const white = ["white", { courseId: "c1", gender: "M", courseRating: 71.4, slopeRating: 128 }] as const;
+    expect(ladiesTeeOn([white, unrated], "c1")).toBe("unrated");
+    expect(isRatedSet(unrated[1])).toBe(false);
+    expect(isRatedSet(red[1])).toBe(true);
+  });
+
+  it("among women's sets nobody has rated, today's rule: the lowest rating, and a tie to the later", () => {
+    const unrated = (id: string, courseRating: number) => [id, { courseId: "c1", gender: "F", courseRating, slopeRating: 0 }] as const;
+    expect(ladiesTeeOn([unrated("first", 0), unrated("second", 0)], "c1")).toBe("second");
+    expect(ladiesTeeOn([unrated("low", 68), unrated("high", 70)], "c1")).toBe("low");
+    expect(ladiesTeeOn([unrated("high", 70), unrated("low", 68)], "c1")).toBe("low");
   });
 
   it("the ladies' set is for a woman only", () => {

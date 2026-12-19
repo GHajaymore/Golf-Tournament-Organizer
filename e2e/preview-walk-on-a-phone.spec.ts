@@ -4,8 +4,10 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays } from "./rounds-fixture";
 import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
+import { pressSaveAndWaitForIt } from "./save-lands";
 import { CARD_PARS, CARD_SI, COMPETITION_TEE, saturdayAfter } from "./standard-setup-proof";
 import { clubToday } from "../src/lib/domain/club-clock";
+import { GROUNDS } from "./the-bar";
 
 /**
  * THE PREVIEW WALK, ON A PHONE (12 Dec 2026): an organizer makes one tournament, sets it up, launches it a week early, publishes its
@@ -14,7 +16,7 @@ import { clubToday } from "../src/lib/domain/club-clock";
  *
  * WHERE THE APP SAYS SOMETHING THE PAGE DOES NOT, THE APP'S TRUE WORDS ARE ASSERTED HERE, marked "THE APP:", never bent to the page.
  *
- * THE PICTURES: `testInfo.attach` (walk-02 to walk-10), from files under `test-results/standard-setup-under-ten-preview-walk/`. CI keeps
+ * THE PICTURES: `testInfo.attach` (walk-02 to walk-10, and eight of the Rounds timeline and the public board a week before play, `fourPictures`), from files under `test-results/standard-setup-under-ten-preview-walk/`. CI keeps
  * a failed shard's test-results only; the one folder it keeps green or red is `test-results/standard-setup-under-ten-*`, so they are
  * written there and come out in the artifact `standard-setup-proof-phone-<n>of3`.
  *
@@ -26,6 +28,8 @@ import { clubToday } from "../src/lib/domain/club-clock";
 const MARK = "zz-previewwalk";
 const EVENT = "zz Preview 12 Dec";
 const PLAYERS = ["Zz Test One", "Zz Test Two"];
+/** A "Stroke Play" event starts net, so a guest with no handicap would leave the organizer strokes to give before publishing. */
+const HANDICAPS = ["9.4", "17.2"];
 
 test.use({ viewport: { width: 393, height: 852 }, serviceWorkers: "block", actionTimeout: 20_000, navigationTimeout: 60_000 });
 test.afterAll(async () => {
@@ -47,6 +51,24 @@ async function picture(page: Page, testInfo: TestInfo, name: string) {
   const path = join(testInfo.project.outputDir, "standard-setup-under-ten-preview-walk", `${name}.png`);
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
   await testInfo.attach(name, { path, contentType: "image/png" });
+}
+
+/**
+ * One screen at 393 and at 320 wide, on both grounds: four pictures, `<name>-393-light` to `<name>-320-dark`. `ready` is asked again
+ * before each, so no picture is of a half-drawn screen. The phone is put back as the walk holds it.
+ */
+async function fourPictures(page: Page, testInfo: TestInfo, name: string, ready: () => Promise<void>) {
+  for (const width of [393, 320]) {
+    await page.setViewportSize({ width, height: 852 });
+    for (const ground of GROUNDS) {
+      await page.emulateMedia({ colorScheme: ground });
+      await ready();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await picture(page, testInfo, `${name}-${width}-${ground}`);
+    }
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.emulateMedia({ colorScheme: testInfo.project.use.colorScheme ?? null });
 }
 
 /** "Menu" on the bottom bar: the drawer, once it has finished sliding in. */
@@ -75,7 +97,7 @@ async function home(page: Page, title: string) {
   await live(page);
 }
 
-test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publish the tee sheet, read the menu, delete it", async ({ page, context, baseURL }, testInfo) => {
+test("the preview walk, steps 2 to 10: make it, set it up, publish it early, read the menu, delete it", async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "phone", "the walk page is written for a phone's bottom bar");
   test.setTimeout(300_000);
   const mark = `${MARK}-${testInfo.project.name}`;
@@ -130,8 +152,8 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(line.locator(".ls-chip").first(), "the line does not say Setting up").toHaveText("Setting up", { timeout: 30_000 });
       await expect(line, "the line does not say what is missing").toContainText("It needs its dates");
       await expect(line.getByRole("link", { name: "Open Event details" }).first()).toBeVisible();
-      // THE APP: the line holds a second button, a grey "Launch tournament" with its reason, beside "Open Event details".
-      const launch = line.getByRole("button", { name: "Launch tournament" });
+      // THE APP: the line holds a second button, a grey "Publish to players" with its reason, beside "Open Event details".
+      const launch = line.getByRole("button", { name: "Publish to players" });
       await expect(launch).toBeVisible();
       await expect(launch, "Launch is not refused with nothing set up").toHaveAttribute("aria-disabled", "true");
       await picture(page, testInfo, "walk-02");
@@ -143,6 +165,7 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       const name = page.getByLabel("Player name", { exact: true });
       for (const [i, who] of PLAYERS.entries()) {
         await name.fill(who);
+        await page.getByLabel("Handicap", { exact: true }).fill(HANDICAPS[i]);
         await pressRadio(page.getByRole("radio", { name: "Guest (not a club member)" }));
         await page.getByRole("button", { name: "Add to field" }).click();
         const id = await eventId();
@@ -163,35 +186,34 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await first.fill(day);
       await page.getByRole("button", { name: "Save event" }).click();
       await expect(page.getByRole("button", { name: "Saved", exact: true }).first()).toBeVisible({ timeout: 20_000 });
-      // THE APP: the top line moves on as soon as the DAY is saved. It does not wait for the tees, nor ask for them: unchosen tees hold
-      // nothing, so the step reads Done and what it owes is said on Home, under "Every step, with its reason".
-      await expect(line.locator(".ls-chip").first(), "the line did not move on when the day was saved").toHaveText("Ready to launch", { timeout: 20_000 });
+      // THE APP: the top line moves on as soon as the DAY is saved. It does not wait for the tees, nor ask for them: this course has ONE
+      // set, which is the answer. Where there is a choice publishing waits for it (RD-39, `publish-needs-tees.spec.ts`).
+      await expect(line.locator(".ls-chip").first(), "the line did not move on when the day was saved").toHaveText("Ready to publish", { timeout: 20_000 });
       await page.locator("#default-tee").selectOption(tee.id);
       const unsaved = page.getByText("Unsaved changes to players & scoring", { exact: true });
       await expect(unsaved, "choosing the tees left nothing to save").toBeVisible();
-      await page.getByRole("button", { name: "Save settings" }).click();
-      // The button reads "Saving…" while it saves, so its old name going is not the save being done, and the tees go in a SECOND call after
-      // the settings. So: the stored row, then the screen's own answer (its "unsaved" note goes when the redraw brings the stored tees back).
+      // The helper waits for the save's answer and for "Saving…" to go (the tees go in a SECOND call after the settings).
+      // Then the stored row, then the screen's own answer (its "unsaved" note goes when the redraw brings the stored tees back).
+      await pressSaveAndWaitForIt(page, page.getByRole("button", { name: "Save settings" }));
       await expect.poll(made, { timeout: 20_000, message: "the day or the tees were not stored" }).toMatchObject({ startOn: day, defaultTeeId: tee.id });
-      await expect(page.getByRole("button", { name: "Saving…" }), "the save never settled").toHaveCount(0, { timeout: 20_000 });
       await expect(unsaved, "the screen still calls the stored tees unsaved").toHaveCount(0, { timeout: 20_000 });
-      await expect(line.locator(".ls-chip").first(), "the line went back once the tees were saved").toHaveText("Ready to launch", { timeout: 20_000 });
+      await expect(line.locator(".ls-chip").first(), "the line went back once the tees were saved").toHaveText("Ready to publish", { timeout: 20_000 });
       await expect(line).not.toContainText("Event details");
       await picture(page, testInfo, "walk-04");
     });
 
     await test.step("step 5: Home, the whole event in three parts", async () => {
-      await home(page, `${EVENT} · Ready to launch`);
+      await home(page, `${EVENT} · Ready to publish`);
       await expect(track.locator(".ls-phase-title")).toHaveText(["Set up", "Play", "Finish"]);
       await expect(track.locator(".ls-title")).toHaveText("Set up · 4 of 5 done · 2 optional");
-      await expect(track.locator(".ls-now-kick")).toContainText("Now · Launch tournament");
+      await expect(track.locator(".ls-now-kick")).toContainText("Now · Publish to players");
       await track.locator(".ls-every summary").click();
       const row = (label: string) => track.locator(".ls-row").filter({ has: page.locator(".ls-row-label", { hasText: new RegExp(`^\\s*${label}\\s*$`) }) });
       await expect(row("Flights").locator(".ls-row-word")).toHaveText("Optional");
       await expect(row("Flights").locator(".ls-row-word")).toBeVisible();
       await expect(row("Prizes & side games").locator(".ls-row-word")).toHaveText("Optional");
-      await expect(row("Launch tournament").locator(".ls-row-word")).toHaveText("Now");
-      // THE APP: the status card's tag says "Setting up" here, under a title that says "Ready to launch" (nothing is launched, so it is true).
+      await expect(row("Publish to players").locator(".ls-row-word")).toHaveText("Now");
+      // THE APP: the status card's tag says "Setting up" here, under a title that says "Ready to publish" (nothing is launched, so it is true).
       await expect(card.locator("[data-card-tag]")).toHaveText("Setting up");
       await picture(page, testInfo, "walk-05");
     });
@@ -202,23 +224,27 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(save).toBeEnabled({ timeout: 30_000 });
       await save.click();
       await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible({ timeout: 20_000 });
+      // Again once the page has been read afresh ("Saving…" is over): the right words stood for a moment before another draw took their place.
+      await expect(save).toBeEnabled({ timeout: 30_000 });
+      await expect(page.getByText(/is new and not saved/), "the screen shows a draw that is not the one saved").toHaveCount(0);
+      await expect(page.getByText("Saved as a draft — this is the sheet you saved.")).toBeVisible();
       const kept = await sheet();
       expect(kept.teeSheetPublished, "saving told the players").toBe(false);
       expect(JSON.parse(kept.teeSheet ?? "{}").groups?.length ?? 0, "no draw was kept").toBeGreaterThan(0);
       await picture(page, testInfo, "walk-06");
     });
 
-    await test.step("step 7: Launch tournament, a week early: Upcoming everywhere, never Live", async () => {
-      await home(page, `${EVENT} · Ready to launch`);
-      await card.getByRole("button", { name: "Launch tournament" }).click();
+    await test.step("step 7: Publish to players, a week early: Upcoming everywhere, never Live, and the sheet saved in step 6 is out", async () => {
+      await home(page, `${EVENT} · Ready to publish`);
+      await card.getByRole("button", { name: "Publish to players" }).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Launch “${EVENT}”?`, { timeout: 20_000 });
+      await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${EVENT}” to players?`, { timeout: 20_000 });
       // THE APP: Home's own box lists what is being launched. The three lists (what becomes fixed, what players see, what is not done)
       // are the box opened from the line in the other rooms, until the new Home is on (`LaunchConfirm`, `lists`).
       const facts = dialog.locator(".dialog-body");
       for (const fact of [new RegExp(`Dates\\s*.*\\b${dayNumber}\\b`), /Course\s*.*Larchmere Links/, /Registered players\s*2/, /Rounds\s*1/]) await expect(facts, "the box does not say what is being launched").toContainText(fact);
-      await dialog.getByRole("button", { name: "Launch tournament" }).click();
-      await expect(dialog, "the box stayed open: the launch was refused").toHaveCount(0, { timeout: 30_000 });
+      await dialog.getByRole("button", { name: "Publish to players" }).click();
+      await expect(dialog, "the box stayed open: publishing was refused").toHaveCount(0, { timeout: 30_000 });
       await expect(page.locator("main h1").first()).toHaveText(`${EVENT} · Upcoming`, { timeout: 30_000 });
       expect((await made())?.status).toBe("live");
       // The card's tag is the title's word, with no dot: it said "Live" until 12 Dec 2026.
@@ -228,23 +254,17 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       await expect(page.getByRole("button", { name: /Suspend play/ }), "Suspend play is offered before the day").toHaveCount(0);
       await expect(card, "the card does not say what is fixed and what is open").toContainText(/Fixed: details, .* · Open: /);
       await expect(track.locator(".ls-now-kick")).toContainText("Now · Round 1");
-      await expect(card.getByRole("link", { name: "Publish the tee sheet" })).toBeVisible();
+      // S4: the one press sends the saved sheet too, says so where the press was, and leaves no second job to publish it.
+      await expect(page.locator("[data-published-line]")).toContainText("Tee times are out", { timeout: 20_000 });
+      expect((await sheet()).teeSheetPublished, "the press left the saved sheet a draft").toBe(true);
+      await expect(page.getByRole("link", { name: /^Publish .*tee times$/ })).toHaveCount(0);
       await picture(page, testInfo, "walk-07");
     });
 
-    await test.step("step 8: publish the tee sheet; Home has nothing to do until the day", async () => {
-      await card.getByRole("link", { name: "Publish the tee sheet" }).click();
-      await page.waitForURL(/\/foursomes/, { timeout: 30_000 });
-      // THE APP: a sheet saved in step 6 is published by "Publish this sheet", then "Publish the tee sheet". "Save & publish" is folded
-      // away behind "Re-draw this sheet" once a sheet is saved, and would draw a new one.
-      const publish = page.getByRole("button", { name: "Publish this sheet", exact: true });
-      await expect(publish, "a saved draft offers no Publish this sheet").toBeVisible({ timeout: 30_000 });
-      await expect(page.getByRole("button", { name: /Save & publish/ })).toHaveCount(0);
-      await live(page);
-      await publish.click();
-      await page.getByRole("button", { name: "Publish the tee sheet", exact: true }).click();
-      await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
-      expect((await sheet()).teeSheetPublished).toBe(true);
+    await test.step("step 8: the tee sheet says players have it; Home has nothing to do until the day", async () => {
+      await fromTheMenu(page, "Tee times & draw", "/foursomes");
+      await expect(page.getByText(/Published to players — this is the sheet they have/).first()).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Publish this sheet", exact: true })).toHaveCount(0);
       await picture(page, testInfo, "walk-08-sheet");
       await home(page, `${EVENT} · Upcoming`);
       const wait = new RegExp(`Round 1 tees off .*\\b${dayNumber}\\b.* · nothing to do until then`);
@@ -256,6 +276,43 @@ test("the preview walk, steps 2 to 10: make it, set it up, launch it early, publ
       // THE APP: one quiet button stays on the card, "More" (it holds "End this event early…").
       await expect(card.getByRole("button", { name: "More actions", exact: true })).toBeVisible();
       await picture(page, testInfo, "walk-08");
+
+      // Two screens the walk does not press its way to, as they stand a week before play: UI/UX signs them from these eight pictures.
+      await page.goto("/stages?view=timeline");
+      await live(page);
+      // THE APP: an event of one round opens that round's panel as the screen loads, over the chip these pictures are of.
+      const panel = page.getByRole("dialog", { name: /Round 1/ });
+      await expect(panel).toBeVisible({ timeout: 20_000 });
+      await page.keyboard.press("Escape");
+      await fourPictures(page, testInfo, "walk-08-rounds", async () => {
+        await expect(panel, "the round's panel still covers the screen").toBeHidden();
+        const chip = page.locator(".rt-hero-step .tag");
+        await expect(chip, "the timeline's chip is not the title's word").toHaveText(/^\s*Upcoming\s*$/, { timeout: 30_000 });
+        await expect(chip.locator("svg"), "the chip keeps the live dot before the day").toHaveCount(0);
+        const onTop = () => chip.evaluate((el) => {
+          el.scrollIntoView({ block: "center" });
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        await expect.poll(onTop, { message: "something is drawn over the chip, so the picture would not show it" }).toBe(true);
+        await page.evaluate(() => window.scrollTo(0, 0));
+      });
+      // A new event's board is for its players until the club opens it to everybody: opened on the row for these four, and put back.
+      const was = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { id: true, shareToken: true, leaderboardVisibility: true } });
+      await prisma.event.update({ where: { id: was.id }, data: { leaderboardVisibility: "public" } });
+      await page.goto(`/live/${was.shareToken}`);
+      await fourPictures(page, testInfo, "walk-08-board", async () => {
+        const head = page.locator("main header").filter({ has: page.locator("h1") });
+        await expect(head.locator("h1"), "the public board is not open").toHaveText(EVENT, { timeout: 30_000 });
+        await expect(head.locator("div").first(), "the board's word a week before play").toHaveText(/^\s*Upcoming\s*$/);
+        // The board's last line a week before play says it is waiting (S7); "Live · updated …" is for a day of play.
+        await expect(page.locator("main").getByText("Waiting for play to start"), "the board's last line is not drawn").toBeVisible({ timeout: 20_000 });
+        await expect(page.locator("main").getByText(/Live · updated/)).toHaveCount(0);
+      });
+      await prisma.event.update({ where: { id: was.id }, data: { leaderboardVisibility: was.leaderboardVisibility } });
+      await page.goto("/dashboard");
+      await expect(page.locator("main h1").first()).toHaveText(`${EVENT} · Upcoming`, { timeout: 30_000 });
+      await live(page);
     });
 
     await test.step("step 9: the menu, top to bottom, in the order an event runs", async () => {

@@ -1,7 +1,16 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
-import { loadEventState, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, settingsOf, standingAfterRound } from "./tournament";
+import type { LockDb } from "./tournament-facts";
 import { allowsAutoConfirm } from "../tournament-settings";
-import { cutBlockers, cutBlockedSentence, cutRuleOf, cutHasBeenMade, cutFeederOf } from "../domain/cut-ready";
+import {
+  cardsTakenOutAsk, cardsThatStay, cutAgainst, cutBlockers, cutBlockedSentence, cutIsMadeByTheDraw, cutNotMadeWords, cutRuleOf, cutFeederOf, cutsToMakeAgain, finishFirstWords,
+  hasAnyStroke, nobodyToCutWords, nothingToCutOn, roundsToFinishFirst, shortCardsAsk, shortForTheCut, type CountedRound,
+} from "../domain/cut-ready";
+import { holesToComplete } from "../domain/completed-round";
+import { holeReturned, returnedRound } from "../domain/stroke-agg";
+import { cutFieldOf, type CutMoment } from "../domain/cut-field";
+import { everyRoundCounts } from "../domain/league-of";
 import {
   strokeCutOutcome,
   cutLineRows,
@@ -15,6 +24,7 @@ import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
+import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
 
 /**
  * THE STROKE-PLAY CUT, APPLIED — Ajay's decisions of 2026-09-26.
@@ -31,13 +41,13 @@ import { roundLabel, roundKicker } from "../domain/round-label";
  * through ("top 16 and ties") — since 2026-10-23 the default of three, the
  * organizer choosing per cut between that, a play-off and a countback
  * (`strokeCutOutcome`). A tie the chosen rule leaves to the committee holds the
- * cut until it is recorded (`strokeCutRefusal`).
+ * cut until it is recorded (`strokeCutJudged`).
  *
  * NOT by completing the tournament, which this comment used to claim and the
  * code never did. Ajay confirmed on 2026-10-05 that it should not: a cut is
  * made between rounds, by the committee, after every card is approved — and
  * since that day closing the round is refused until they are
- * (`strokeCutRefusal`), with the dashboard asking for it once they are
+ * (`strokeCutJudged`), with the dashboard asking for it once they are
  * (`roundReadyForCut`).
  *
  * Applied the way the round-robin path already does it: every survivor gets an
@@ -46,7 +56,8 @@ import { roundLabel, roundKicker } from "../domain/round-label";
  * correction re-applies it: new survivors get a card, and an EMPTY card left
  * with a player who no longer survives is removed. A card with strokes on it
  * is not — that player was told they had made it and played on it, and taking
- * their round away is the committee's to deal with.
+ * their round away is the committee's to deal with. A player who made it and has
+ * since withdrawn keeps their place, card and all (`madeTheCutAndLeft`, 12 Dec 2026).
  *
  * The FIRST cut into a round is different (2026-10-14): nobody has been told
  * they made anything, so a card somebody started before the round before was
@@ -109,12 +120,24 @@ const individualStroke = (s: StageRow): boolean => isIndividualStrokeRound(s);
 /** Shared with the dashboard's preview of the cut — see `cutRuleOf`. */
 const ruleOf = (next: StageRow): CutRule => cutRuleOf(next);
 
+/** A stroke cut, worked out: who goes through, between which rounds, on what state. */
+interface StrokeCutOutcome {
+  outcome: CutOutcome;
+  feeder: StageRow;
+  next: StageRow;
+  all: StageRow[];
+  state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
+  /** Everybody's name, by id, for the sentences. */
+  names: Map<string, string>;
+}
+
 /** The playing round after `feeder`, if its field is decided by a stroke cut out of it. */
 async function cutRoundAfter(
   eventId: string,
   feederId: string,
+  db: LockDb,
 ): Promise<{ feeder: StageRow; next: StageRow; all: StageRow[] } | null> {
-  const all = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
+  const all = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
   const rounds = all.filter((s) => isPlayingRound(s.type));
   const i = rounds.findIndex((s) => s.id === feederId);
   const feeder = rounds[i];
@@ -138,12 +161,32 @@ async function cutRoundAfter(
  *
  * Here, beside `applyStrokeCut`, so the rule lives where the cut is made and a
  * second door into closing a round cannot forget it.
+ *
+ * Asked on `db`, the transaction that closes the round under the event's lock, so
+ * the cards it judges are the cards the round is closed on.
+ *
+ * With the refusal: whether a tie is all that holds it, an earlier round to finish first, what has to be asked, and the cut.
  */
-export async function strokeCutRefusal(eventId: string, feederId: string): Promise<string | null> {
-  const pair = await cutRoundAfter(eventId, feederId);
-  if (!pair) return null;
-  const event = await prisma.event.findUnique({ where: { id: eventId } });
-  if (!event) return null;
+export interface StrokeCutJudged {
+  refusal: string | null;
+  tied: boolean;
+  /** The first of the earlier rounds the refusal names, for the link beside it. */
+  finishFirst: { id: string; name: string } | null;
+  made: StrokeCutOutcome | null;
+  /**
+   * What making this cut for the first time would do that nobody has been told, in words, or "": the press that makes it asks
+   * this first. A cut made again was answered the first time.
+   */
+  ask: string;
+}
+
+/** The refusal, and the cut it was judged on where the judging got that far: one read of the tournament for both. */
+export async function strokeCutJudged(eventId: string, feederId: string, db: LockDb = prisma): Promise<StrokeCutJudged> {
+  const none = { refusal: null, tied: false, finishFirst: null, made: null, ask: "" };
+  const pair = await cutRoundAfter(eventId, feederId, db);
+  if (!pair) return none;
+  const event = await db.event.findUnique({ where: { id: eventId } });
+  if (!event) return none;
   const staffApproves = !allowsAutoConfirm(settingsOf(event));
   /**
    * ONLY THE FIELD'S CARDS (2026-10-09). A disqualified or withdrawn player's
@@ -154,37 +197,84 @@ export async function strokeCutRefusal(eventId: string, feederId: string): Promi
    * were in. Same field as the dashboard now, so the two cannot disagree.
    */
   const field = new Set(
-    (await prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } })).map((p) => p.id),
+    (await db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } })).map((p) => p.id),
   );
   const cards = (
-    await prisma.scorecard.findMany({
+    await db.scorecard.findMany({
       where: { eventId, stageId: feederId },
       select: { status: true, strokes: true, playerId: true },
     })
   ).filter((c) => field.has(c.playerId));
   const blockers = cutBlockers(cards, staffApproves);
-  if (blockers.total > 0) return cutBlockedSentence(blockers, nameOf(pair.all, pair.feeder));
+  const finished = !!pair.feeder.closedAt;
+  const feederName = nameOf(pair.all, pair.feeder);
+  if (blockers.total > 0) return { ...none, refusal: cutBlockedSentence(blockers, feederName, finished) };
   /**
    * AND A TIE FOR THE LAST PLACE THE COMMITTEE HAS NOT SETTLED (2026-10-23).
    * Under a play-off, or a countback that could not separate them, the cut
    * waits for the committee to record who went through — refused rather than
    * made with a pick, so nobody in the tie is ever told they are out.
    */
-  const made = await strokeCutOutcomeOf(eventId, feederId);
-  if (made && made.outcome.undecided.length > 0) {
-    return cutTieRefusal(made.outcome.undecided, made.names, nameOf(pair.all, pair.feeder));
+  const read = await strokeCutRead(eventId, pair, db);
+  if (!read) return none;
+  const { made, state } = read;
+  const name = (s: { id: string }) => nameOf(pair.all, pair.all.find((r) => r.id === s.id)!);
+  const counted = state.strokeRounds.slice(0, state.strokeRounds.findIndex((r) => r.id === feederId) + 1);
+  const scored = await db.scorecard.findMany({
+    where: { eventId, stageId: { in: counted.map((r) => r.id) }, playerId: { in: [...field] } },
+    select: { stageId: true, playerId: true, strokes: true },
+  });
+  const played = (id: string) => scored.some((c) => c.stageId === id && hasAnyStroke(c.strokes));
+  // Before the tie, which is worked out on the same rounds (H7 F2, F5): a round of the total still open is finished first.
+  const toMakeAgain = cutsToMakeAgain(pair.all);
+  const earlier = roundsToFinishFirst(counted, feederId, {
+    played,
+    missingOneCosts: state.strokeRankingBasis !== "stableford" || everyRoundCounts(event),
+    cutToMakeAgain: toMakeAgain,
+  });
+  if (earlier.length > 0) {
+    const says = finishFirstWords(earlier.map(name), feederName, !earlier.some((r) => toMakeAgain.has(r.id)));
+    return { ...none, refusal: says, finishFirst: { id: earlier[0].id, name: name(earlier[0]) }, made };
   }
-  return null;
+  if (made && made.outcome.undecided.length > 0) {
+    return { ...none, refusal: cutTieRefusal(made.outcome.undecided, made.names, feederName, finished), tied: true, made };
+  }
+  // A round that was stopped, and is counted all the same (`shortForTheCut`): the app cannot tell, so it names who it costs.
+  // Closed as it is stored: the state reads the round being finished as closed already.
+  const shut = (id: string) => pair.all.some((r) => r.id === id && r.closedAt);
+  const rounds: CountedRound[] = counted.map((r) => ({ id: r.id, name: name(r), closed: shut(r.id), played: played(r.id) }));
+  const on = rounds[rounds.length - 1];
+  const holesIn = (roundId: string, playerId: string) => {
+    const card = scored.find((c) => c.stageId === roundId && c.playerId === playerId);
+    return card ? (JSON.parse(card.strokes) as unknown[]).filter(holeReturned).length : 0;
+  };
+  const owed = new Map(counted.map((r) => [r.id, holesToComplete(r)]));
+  const short = shortForTheCut(rounds, state.strokeStandings.filter((s) => !s.ranked && !s.missedCut).map((s) => s.player.id), {
+    started: (r, p) => holesIn(r, p) > 0,
+    returned: (r, p) => returnedRound(holesIn(r, p), owed.get(r) ?? 1, { stableford: state.strokeRankingBasis === "stableford" }),
+  });
+  if (!made) {
+    // Nobody to place. With no score anywhere there is nothing to say but that the cut waits (`strokeCutNotMade`).
+    const round = [...rounds].sort((a, b) => short.filter((s) => s.round.id === b.id).length - short.filter((s) => s.round.id === a.id).length)[0];
+    if (short.length === 0) return none;
+    return { ...none, refusal: nobodyToCutWords(round, on, nameOf(pair.all, pair.next)), finishFirst: { id: round.id, name: round.name } };
+  }
+  if (pair.next.cutMadeAt) return { ...none, made };
+  const named = (id: string) => made.names.get(id) ?? "A player";
+  // A first cut takes out every card of a player it leaves out, scored or not (`applyStrokeCut`): the scored ones are asked about.
+  const held = await db.scorecard.findMany({ where: { eventId, stageId: pair.next.id }, select: { playerId: true, strokes: true } });
+  const takenOut = cardsTakenOutAsk(cutAgainst(made.outcome, held).stay.map(named), nameOf(pair.all, pair.next));
+  return { ...none, made, ask: [shortCardsAsk(short.map((s) => ({ name: named(s.playerId), round: s.round })), on), takenOut].filter(Boolean).join(" ") };
 }
 
 /** "Ann", "Ann and Bob", "Ann, Bob and Cy". */
-function listOf(names: string[]): string {
+export function listOf(names: string[]): string {
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 /** What the organizer is told when a cut waits on a tie — said where they pressed. */
-export function cutTieRefusal(undecided: readonly CutTie[], names: ReadonlyMap<string, string>, feederName: string): string {
+export function cutTieRefusal(undecided: readonly CutTie[], names: ReadonlyMap<string, string>, feederName: string, alreadyClosed: boolean): string {
   const t = undecided[0];
   const who = listOf(t.playerIds.map((id) => names.get(id) ?? "A player"));
   const places = t.places === 1 ? "the last place" : `the last ${t.places} places`;
@@ -193,7 +283,7 @@ export function cutTieRefusal(undecided: readonly CutTie[], names: ReadonlyMap<s
       ? "This cut settles a tie by play-off: record who won it on the dashboard's cut card"
       : "This cut settles a tie by countback, and theirs cannot be separated: record the draw by lot on the dashboard's cut card";
   const more = undecided.length > 1 ? ` (and ${undecided.length - 1} more flight${undecided.length === 2 ? " is" : "s are"} tied)` : "";
-  return `${who} are level for ${places}${more}. ${how}, then mark ${feederName} finished.`;
+  return `${who} are level for ${places}${more}. ${how}, then ${alreadyClosed ? "approve the cut there" : `mark ${feederName} finished`}.`;
 }
 
 /**
@@ -201,60 +291,108 @@ export function cutTieRefusal(undecided: readonly CutTie[], names: ReadonlyMap<s
  * ranked as of that round, under the next round's tie rule and the decisions the
  * committee has recorded. The one door the cut, its refusal, the dashboard's
  * preview and the tie card all go through. Null when there is no stroke cut, or
- * nothing has been returned to cut on.
+ * nothing has been returned to cut on. Read on `db`, uncached, where the cut is
+ * being made: the second look must see the round that transaction just closed.
  */
-export async function strokeCutOutcomeOf(
+export async function strokeCutOutcomeOf(eventId: string, feederId: string, db: LockDb = prisma): Promise<StrokeCutOutcome | null> {
+  const pair = await cutRoundAfter(eventId, feederId, db);
+  return pair ? ((await strokeCutRead(eventId, pair, db))?.made ?? null) : null;
+}
+
+/** The same with the standings it was read on, which are there when nobody has a place in them (`made` is then null). */
+async function strokeCutRead(
   eventId: string,
-  feederId: string,
-): Promise<{
-  outcome: CutOutcome;
-  feeder: StageRow;
-  next: StageRow;
-  all: StageRow[];
-  state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
-  /** Everybody's name, by id, for the sentences. */
-  names: Map<string, string>;
-} | null> {
-  const pair = await cutRoundAfter(eventId, feederId);
-  if (!pair) return null;
+  pair: { feeder: StageRow; next: StageRow; all: StageRow[] },
+  db: LockDb,
+): Promise<{ made: StrokeCutOutcome | null; state: StrokeCutOutcome["state"] } | null> {
   // Ranked on the rounds up to and including the feeder only — a round 2 card
   // somebody started early must not move who made a cut out of round 1.
-  const state = await loadEventState(eventId, pair.feeder.id);
+  // A cut made AGAIN still counts whoever made it and has since left the field: their place is theirs (`madeTheCutAndLeft`).
+  const left = await madeTheCutAndLeft(db, eventId, pair.next);
+  // AS IF THE ROUND WERE FINISHED (12 Dec 2026): marking it finished makes the cut, and an unfinished card then holds no
+  // place. Read while it was open, the preview sent through a player twelve holes in, and the press then left them out.
+  const state =
+    db === prisma && left.size === 0 && pair.feeder.closedAt
+      ? await standingAfterRound(eventId, pair.feeder.id)
+      : await loadEventStateUncached(eventId, pair.feeder.id, db, { unitOfThatRound: true, stillIn: left, asFinished: true });
   if (!state) return null;
   // Everybody who started (FV5): a percentage cut is sized on them, and the
   // places are filled from the ranked cards.
   const rows = cutLineRows(state.strokeStandings, state.strokeRankingBasis, state.cutStarters);
   // Nothing returned to cut on is no ranked card — a starter's row at rank 0
   // is not a result.
-  if (!rows.some((r) => r.rank > 0)) return null;
+  if (!rows.some((r) => r.rank > 0)) return { made: null, state };
   const outcome = strokeCutOutcome(rows, ruleOf(pair.next), cutTieRuleOf(pair.next.cutTies), cutTieDecisionsOf(pair.next.cutTieDecisions));
   const names = new Map(state.players.map((p) => [p.id, p.name]));
-  return { outcome, ...pair, state, names };
+  return { made: { outcome, ...pair, state, names }, state };
+}
+
+/**
+ * A PERCENTAGE CUT IS TAKEN OF THE PLAYERS WHO STARTED, AND A PLAYER WITH NO CARD MAY HAVE TEED OFF (N-NRMARK, the Golf
+ * Pro's ruling started-mark, 8 Dec 2026). Nothing written down is read as not having started, so before the cut is made
+ * the committee is shown who that is, the number the cut is taken of, and what both figures would be had they started:
+ * the same cut worked out again with them in the count, never a second percentage. Null for a cut to a number of
+ * players, which nobody's starting changes, and where everybody with no card is in the count already (they played the
+ * first round of this stretch, and it is a later card that is missing).
+ */
+export function cutIfTheyStarted(made: StrokeCutOutcome, noCardIds: readonly string[]): CutNotStarted | null {
+  const rule = ruleOf(made.next);
+  if (rule.mode !== "percent") return null;
+  const starters = made.state.cutStarters;
+  const counted = new Set(starters.map((s) => s.id));
+  const absent = made.state.players.filter((p) => noCardIds.includes(p.id) && !counted.has(p.id));
+  if (absent.length === 0) return null;
+  const rows = cutLineRows(made.state.strokeStandings, made.state.strokeRankingBasis, [
+    ...starters,
+    ...absent.map((p) => ({ id: p.id, groupId: p.groupId ?? null })),
+  ]);
+  const had = strokeCutOutcome(rows, rule, cutTieRuleOf(made.next.cutTies), cutTieDecisionsOf(made.next.cutTieDecisions));
+  return { names: absent.map((p) => p.name), starters: starters.length, ifStarted: { starters: starters.length + absent.length, through: had.through.size } };
+}
+
+/** Who is counted as not having started, and the cut's figures without them and with them. */
+export interface CutNotStarted {
+  names: string[];
+  starters: number;
+  ifStarted: { starters: number; through: number };
+}
+
+/** A cut that was made: how many go through, and the lines for the record, written once the transaction has committed. */
+export interface StrokeCutMade {
+  through: number;
+  said: string[];
+  /** Who is in the round with scores and was not sent there by the cut, in words for the person who pressed; "" for nobody. */
+  stays: string;
+}
+
+/** The record of a cut (Recent changes), written AFTER its transaction: `logAudit` is on the shared connection. */
+export async function recordStrokeCut(eventId: string, made: StrokeCutMade | null): Promise<void> {
+  for (const line of made?.said ?? []) await logAudit(eventId, "cut-applied", line);
 }
 
 /**
  * Apply the cut out of `feederId` into the round after it, if there is one.
  * Returns how many go through, or null when there is no stroke cut to apply.
+ *
+ * ON THE CALLER'S TRANSACTION, WHOSE FIRST STATEMENT WAS `lockEventFirst` (T1, 11 Dec 2026). A clear of the round takes
+ * the same lock, so it happens before this reads the cards or waits and is refused by the cut it then sees. Read and
+ * written outside it, a cut could be made on cards a colleague was clearing. The lines for the record come back to be
+ * written by `recordStrokeCut`.
  */
-export async function applyStrokeCut(eventId: string, feederId: string): Promise<{ through: number } | null> {
-  const pair = await cutRoundAfter(eventId, feederId);
-  if (!pair) return null;
-  const { feeder, next, all } = pair;
+export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: string, feederId: string): Promise<StrokeCutMade | null> {
   // The same refusal `setRoundClosed` asks first. Never reached through that
   // door; here so a cut can never be made on cards that are not results, nor
   // through a tie nobody has settled.
-  if (await strokeCutRefusal(eventId, feederId)) return null;
-
+  const { refusal, made } = await strokeCutJudged(eventId, feederId, tx);
   // Nothing returned yet: a cut taken on nothing would advance nobody, which
   // is worse than leaving the round open to all. Refuse quietly — the board
   // still shows the cut line, and closing again once cards are in applies it.
-  const made = await strokeCutOutcomeOf(eventId, feederId);
-  if (!made || made.outcome.undecided.length > 0) return null;
-  const { state, outcome } = made;
+  if (refusal || !made) return null;
+  const { state, outcome, feeder, next, all } = made;
   const through = outcome.through;
   const emptyStrokes = JSON.stringify(new Array(holesPlayed(next.holes)).fill(null));
 
-  const existing = await prisma.scorecard.findMany({
+  const existing = await tx.scorecard.findMany({
     where: { eventId, stageId: next.id },
     select: { id: true, playerId: true, strokes: true },
   });
@@ -294,26 +432,24 @@ export async function applyStrokeCut(eventId: string, feederId: string): Promise
   const first = next.cutMadeAt == null;
   const setAside = first ? existing.filter((c) => !through.has(c.playerId) && hasStrokes(c.strokes)) : [];
 
-  await prisma.$transaction(async (tx) => {
-    for (const id of through) {
-      if (!holding.has(id)) {
-        await tx.scorecard.create({ data: { eventId, stageId: next.id, playerId: id, strokes: emptyStrokes } });
-      }
-    }
-    const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes))).map((c) => c.id);
-    if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale } } });
-    if (first) await tx.stage.update({ where: { id: next.id }, data: { cutMadeAt: new Date() } });
-  });
+  // One statement for them all: the event's lock is held while this runs, and a field can send sixty through.
+  const toGive = [...through].filter((id) => !holding.has(id));
+  if (toGive.length > 0) {
+    await tx.scorecard.createMany({ data: toGive.map((playerId) => ({ eventId, stageId: next.id, playerId, strokes: emptyStrokes })) });
+  }
+  const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes))).map((c) => c.id);
+  if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale } } });
+  if (first) await tx.stage.update({ where: { id: next.id }, data: { cutMadeAt: new Date() } });
+
+  const said: string[] = [];
   // Each card taken out with holes on it, by name, with the holes: the record
   // the committee reads in Recent changes, and all it needs to put them back.
   for (const c of setAside) {
     const name = state.players.find((p) => p.id === c.playerId)?.name ?? "A player";
     const holes = holesOf(c.strokes);
     const played = holes.filter((h) => h !== "–").length;
-    await logAudit(
-      eventId,
-      "cut-applied",
-      `${name}'s ${nameOf(all, next)} card was taken out: they did not make the cut. It held ${played} ${played === 1 ? "hole" : "holes"} (${holes.join(" ")}), started before ${nameOf(all, feeder)} was closed. To put them back in, enter it again in Score entry.`,
+    said.push(
+      `${name}'s ${nameOf(all, next)} card was taken out: they did not make the cut. It held ${played} ${played === 1 ? "hole" : "holes"} (${holes.join(" ")}), entered before this cut was made. To put them back in, enter it again in Score entry.`,
     );
   }
 
@@ -328,13 +464,17 @@ export async function applyStrokeCut(eventId: string, feederId: string): Promise
         ` ${listOf(d.through.map((id) => made.names.get(id) ?? "A player"))} went through on the ${d.by === "playoff" ? "play-off" : "draw"} for ${d.places === 1 ? "the last place" : `the last ${d.places} places`}, of ${listOf(d.playerIds.map((id) => made.names.get(id) ?? "A player"))}.`,
     )
     .join("");
-  await logAudit(
-    eventId,
-    "cut-applied",
+  said.push(
     `${nameOf(all, feeder)} closed: ${wording}${tieRule === "ties" ? " and ties" : ""} go through — ${through.size} into ${nameOf(all, next)}.${settled}`,
   );
-  return { through: through.size };
+  // A cut made again leaves a card with scores on it, and says whose (H7 F7).
+  const stays = first ? "" : cardsThatStay(cutAgainst(outcome, existing).stay.map((id) => made.names.get(id) ?? "A player"), nameOf(all, next));
+  if (stays) said.push(stays);
+  return { through: through.size, said, stays };
 }
+
+/** A cut owed and made, or owed and held, with what holds it in words, and whether Home asks for it (`roundReadyForCut`). */
+export type CutOwed = { cut: StrokeCutMade } | { cut: null; why: string; onHome: boolean };
 
 /**
  * THE CUT A REMOVED ROUND LEFT OWING (15 Nov 2026, G3). A cut is found by
@@ -357,52 +497,123 @@ export async function applyStrokeCut(eventId: string, feederId: string): Promise
  * refusal: a cut it would not make at a close (a card not approved, a tie the
  * committee must settle) it does not make here either. A cut already made is
  * left as it was told to the field.
+ *
+ * AND WHAT HOLDS IT IS HANDED BACK (H7 F6): it answered nothing for a refusal, so the press said done while the whole
+ * field stayed in. Null now means only that no cut is owed.
+ *
+ * Both doors hand it the transaction their own change is written in, the event
+ * locked first, so "the round before is closed" is asked of the round as it stands:
+ * a colleague re-opening it at that moment is waited for, and no cut is made.
  */
-export async function applyCutOwedInto(eventId: string, stageId: string): Promise<{ through: number } | null> {
-  const all = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
+export async function applyCutOwedInto(tx: Prisma.TransactionClient, eventId: string, stageId: string): Promise<CutOwed | null> {
+  const all = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
   const next = all.find((s) => s.id === stageId);
   if (!next || !next.cutEnabled || next.cutMadeAt) return null;
   const from = cutFeederOf(all, next.id);
   if (!from || from.kind !== "card" || !from.feeder.closedAt) return null;
-  return applyStrokeCut(eventId, from.feeder.id);
+  const { refusal, ask } = await strokeCutJudged(eventId, from.feeder.id, tx);
+  // What the cut would do that nobody has been told is asked on the cut card, whose press makes it; neither door here can ask.
+  const cut = refusal || ask ? null : await applyStrokeCut(tx, eventId, from.feeder.id);
+  if (cut) return { cut };
+  const into = nameOf(all, next);
+  const why = refusal ?? (ask || nothingToCutOn(nameOf(all, from.feeder)));
+  // A round finished already is not asked about on Home, so the way to its cut is said here.
+  const reopen = next.closedAt ? ` ${into} is finished: to make the cut, untick “This round is finished” on ${into}, and Home asks for it.` : "";
+  return { cut: null, why: cutNotMadeWords(into, why) + reopen, onHome: !next.closedAt };
+}
+
+/**
+ * THE ROUND IS FINISHED AND THE CUT OUT OF IT WAS NOT MADE, because nobody has a score in it: what the press says, or "" where
+ * there is no such cut (review of #1780, item 2: it answered a plain "done", and the whole field stayed in the next round).
+ *
+ * A cut made BEFORE and left standing on nothing is let go: Round 1 was finished with nine holes in it, the cut sent two
+ * players on, and the committee then cleared the round because it would not count. Its cut would have gone on deciding who
+ * plays. Kept where somebody has a score in the next round: they were told they were in it, and played (`forgetTableCutsFrom`
+ * does the same for a round robin).
+ */
+export async function strokeCutNotMade(tx: Prisma.TransactionClient, eventId: string, feederId: string): Promise<string> {
+  const pair = await cutRoundAfter(eventId, feederId, tx);
+  if (!pair) return "";
+  const into = nameOf(pair.all, pair.next);
+  if (pair.next.cutMadeAt) {
+    const cards = await tx.scorecard.findMany({ where: { eventId, stageId: pair.next.id }, select: { strokes: true } });
+    if (cards.some((c) => hasAnyStroke(c.strokes))) {
+      return `Nobody has a score in ${nameOf(pair.all, pair.feeder)} any more. ${into} has scores, so the cut into it stands as it was made.`;
+    }
+    await tx.stage.update({ where: { id: pair.next.id }, data: { cutMadeAt: null } });
+  }
+  const says = cutNotMadeWords(into, nothingToCutOn(nameOf(pair.all, pair.feeder)));
+  return says;
+}
+
+/**
+ * A CUT TURNED OFF AND ON AGAIN STANDS AS IT WAS MADE: who has a card with scores and was not sent through by it, in words,
+ * or "" (H7 F7). While it was off the round was everybody's, so a player it had left out could start a card.
+ */
+export async function staysInTheCutAsMade(tx: Prisma.TransactionClient, eventId: string, stageId: string): Promise<string> {
+  const all = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
+  const next = all.find((s) => s.id === stageId);
+  const from = next?.cutEnabled && next.cutMadeAt ? cutFeederOf(all, next.id) : null;
+  if (!next || from?.kind !== "card" || !from.feeder.closedAt) return "";
+  const made = await strokeCutOutcomeOf(eventId, from.feeder.id, tx);
+  return made ? staysOverThisCut(eventId, made, tx) : "";
+}
+
+/** Who holds a card with scores in the round and would not be sent there by this cut, made before and worked out again (`cardsThatStay`). */
+export async function staysOverThisCut(eventId: string, made: StrokeCutOutcome, db: LockDb = prisma): Promise<string> {
+  if (!made.next.cutMadeAt) return "";
+  const cards = await db.scorecard.findMany({ where: { eventId, stageId: made.next.id }, select: { playerId: true, strokes: true } });
+  return cardsThatStay(cutAgainst(made.outcome, cards).stay.map((id) => made.names.get(id) ?? "A player"), nameOf(made.all, made.next));
 }
 
 /**
  * The first door: `removeStage`, once the round is gone, with the position it
  * held. The round that followed it is the one whose cut may now be owing.
  */
-export async function applyCutLeftOwing(eventId: string, removedPosition: number): Promise<{ through: number } | null> {
-  const next = await prisma.stage.findMany({
+export async function applyCutLeftOwing(tx: Prisma.TransactionClient, eventId: string, removedPosition: number): Promise<CutOwed | null> {
+  const next = await tx.stage.findMany({
     where: { eventId, position: { gt: removedPosition } },
     orderBy: { position: "asc" },
     select: { id: true, type: true },
   });
   const after = next.find((s) => isPlayingRound(s.type));
-  return after ? applyCutOwedInto(eventId, after.id) : null;
+  return after ? applyCutOwedInto(tx, eventId, after.id) : null;
 }
 
 /**
- * Who may play `stageId`, when its field was decided by an applied stroke cut
- * — the players holding a card for it — or null when the round is open to the
- * whole field (no cut, or the round it is cut from is not closed yet).
+ * Who may play `stageId`, when its field was decided by a cut that has been made, whether on the cards of the round before
+ * or on a round robin's table, or null when the round is open to the whole field: `cutFieldOf` on this event's rows. A round
+ * of matches with a cut is played by who was drawn into it.
  */
 export async function strokeCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
-  const rounds = (
-    await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT })
-  ).filter((s) => isPlayingRound(s.type));
-  const i = rounds.findIndex((s) => s.id === stageId);
-  const round = rounds[i];
-  // The one answer to whether the cut has been made — the board asks it too.
-  if (!round || !cutHasBeenMade(round, i > 0 ? rounds[i - 1] : undefined)) return null;
-  const cards = await prisma.scorecard.findMany({ where: { eventId, stageId }, select: { playerId: true } });
-  return new Set(cards.map((c) => c.playerId));
+  return cutFieldIn(eventId, stageId, "made");
 }
+
+/**
+ * The same as the players were TOLD it, also while the round before is open for a correction: what every door asks that
+ * lets a player start a card, tells them a tee time or names them as a partner (H7 F4, F7; `CutMoment`).
+ */
+export async function toldCutField(eventId: string, stageId: string): Promise<Set<string> | null> {
+  return cutFieldIn(eventId, stageId, "recorded");
+}
+
+
+async function cutFieldIn(eventId: string, stageId: string, moment: CutMoment): Promise<Set<string> | null> {
+  const [stages, cards] = await Promise.all([
+    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT }),
+    prisma.scorecard.findMany({ where: { eventId, stageId }, select: { stageId: true, playerId: true } }),
+  ]);
+  // The matches are read only where a draw is what makes the cut.
+  const drawn = await roundsDrawn(prisma, cutIsMadeByTheDraw(stages, stageId) ? [eventId] : []);
+  return cutFieldOf(stages, cards, drawn, stageId, moment);
+}
+
+/** What a player the cut left out is told at every door that writes a card. */
+export const MISSED_THE_CUT_REFUSAL = "Only the players who made the cut have a card for this round.";
 
 /** The name a player reads for the round the cut was taken out of. */
 export async function cutFeederName(eventId: string, stageId: string): Promise<string> {
   const all = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: STAGE_SELECT });
-  const rounds = all.filter((s) => isPlayingRound(s.type));
-  const i = rounds.findIndex((s) => s.id === stageId);
-  const feeder = rounds[i - 1];
-  return feeder ? nameOf(all, feeder) : "the round before";
+  const line = cutFeederOf(all, stageId);
+  return line ? nameOf(all, line.feeder) : "the round before";
 }

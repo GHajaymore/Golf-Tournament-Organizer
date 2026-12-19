@@ -3,7 +3,7 @@ import { hasKnockoutStage } from "@/lib/stage-types";
 import Link from "@/components/RoomLink";
 import { requireScreen } from "@/lib/page-helpers";
 import { contestBoard } from "@/lib/services/contest-board";
-import { loadEventState, resultsSheetRows, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, loadEventState, overallIsMatchPoints, resultsSheetRows, shownRoundOf, withBoardRound } from "@/lib/services/tournament";
 import { leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { RoundPicker } from "@/components/RoundPicker";
 import { isMatch } from "@/lib/tournament-shape";
@@ -29,18 +29,19 @@ import {
 } from "@/components/PointsLeaderboard";
 // The snapshot card has its own title — see EmbeddedBoard.
 import { EmbeddedBoard } from "@/components/EmbeddedBoard";
-import { skinsBoard, nassauBoard, modifiedStablefordBoard } from "@/lib/services/points-standings";
+import { skinsBoard, nassauBoard, modifiedStablefordOn } from "@/lib/services/points-standings";
 import { teamStandings, teamMatchBoard } from "@/lib/services/teams";
+import { totalNoteOf } from "@/lib/services/side-finish";
 import { TeamMatchLeaderboard } from "@/components/TeamMatchLeaderboard";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { boardKindForRound } from "@/lib/stage-types";
 import { toParText } from "@/lib/domain";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { snapshotStanding, cardsIn } from "@/lib/domain/lifecycle-state";
 import { attendanceReport, attendanceCsvRows } from "@/lib/services/attendance-report";
 import { AttendanceReport } from "@/components/AttendanceReport";
 import { cupResult, TEAM_SESSION } from "@/lib/services/cup";
-import { cupPoints, cupResultNote } from "@/lib/domain/cup";
+import { cupPoints, cupResultNote, cupResultCell } from "@/lib/domain/cup";
+import { legWords, legIsOpen, balanceWords } from "@/lib/domain/nassau";
 import { Icon } from "@/components/Icon";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
@@ -79,7 +80,7 @@ export default async function ReportsPage({
    */
   const { round } = await searchParams;
   const state = withBoardRound(loaded, round);
-  const choices = leaderboardRounds(loaded.stages);
+  const choices = leaderboardRounds(loaded.stages, loaded.overallRounds, overallIsMatchPoints(loaded));
   const brand = await brandForEvent(session.eventId);
   // The club's golf words, for the Print kit row: a {cart} is a buggy in Britain.
   const clubOf = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organization: { select: { country: true, golfTerms: true } } } });
@@ -111,7 +112,7 @@ export default async function ReportsPage({
   // The ROUND, not only the format — the same branch the two boards make, so
   // a sheet a committee files cannot rank a round of matches on stroke totals
   // while the leaderboard ranks it on the matches.
-  const kind = boardKindForRound(activeStage?.format, activeStage?.type);
+  const kind = boardKindOf(state);
   const holes = holesPlayed(activeStage?.holes);
   // The card THIS ROUND is played on, narrowed to the nine actually played and
   // re-ranked — Reports has to agree with the leaderboard about which holes a
@@ -176,7 +177,7 @@ export default async function ReportsPage({
 
   if (cup) {
     const final = event.status === "completed" && cup.outcome !== "open";
-    snapshotTitle = final ? "Final result" : "The cup so far";
+    snapshotTitle = cup.outcome === "not-played" ? "Not played" : final ? "Final result" : "The cup so far";
     board = (
       <EmbeddedBoard note={cupResultNote(cup)}>
         <div style={{ overflowX: "auto" }}>
@@ -209,7 +210,7 @@ export default async function ReportsPage({
         filename: `${event.name}-cup-result.csv`,
         rows: [
           ["Team", "Points", "Result"],
-          ...cup.teams.map((t) => [t.name, cupPoints(t.points), cup.scoreLine]),
+          ...cup.teams.map((t) => [t.name, cupPoints(t.points), cupResultCell(cup)]),
         ],
       },
     ];
@@ -237,15 +238,15 @@ export default async function ReportsPage({
         desc: "Every side, ranked on its matches.",
         filename: `${event.name}-team-match-standings.csv`,
         rows: [
-          ["Rank", "Team", "Players", "Played", "Won", "Halved", "Lost", "Holes +/-", "Points"],
+          ["Rank", "Team", "Players", "Played", "Won", "Lost", "Halved", "Holes +/-", "Points"],
           ...sides.map((s) => [
             s.played > 0 ? String(s.rank) : "—",
             s.name,
             s.members.join(" / "),
             String(s.played),
             String(s.wins),
-            String(s.halved),
             String(s.losses),
+            String(s.halved),
             String(s.holesDiff),
             String(s.points),
           ]),
@@ -299,7 +300,7 @@ export default async function ReportsPage({
               // A Best Ball side has no combined handicap (GPL 8(e)): the cell is empty.
               sideFigureCell(activeStage.format, t.playingHandicap),
               String(t.played),
-              t.played > 0 ? String(t.gross) : "",
+              t.played > 0 && t.grossKnown !== false ? String(t.gross) : "",
               t.played > 0 && (stableford ? t.pointsKnown : t.netKnown) !== false ? String(stableford ? t.points : t.net) : "",
               t.played > 0 && t.parKnown !== false ? toParText(t.toPar) : "",
             ]))(teams.map((t) => t.place)),
@@ -346,33 +347,31 @@ export default async function ReportsPage({
         desc: "Front, back and overall for every match.",
         filename: `${event.name}-nassau.csv`,
         rows: [
-          ["Match", "Front", "Back", "Overall", "Balance"],
+          ["Match", "Front", "Back", "Overall", "Balance (legs up)"],
           ...nassau.map((r) => {
             const seg = (key: "front" | "back" | "overall") => {
               const s = r.outcome.segments.find((x) => x.key === key);
               // A nine-hole round has one segment, so the other two are absent
               // rather than empty — an en dash, not a blank that reads as "0".
               if (!s) return "—";
-              return s.result?.resultText || "in play";
+              // The board's own words (`legWords`): who won it and by what.
+              // "in play" is said only of a leg still being played.
+              const words = legWords(s, r.aName, r.bName, r.completed);
+              return legIsOpen(s) && !r.completed ? `in play: ${words}` : words;
             };
             return [
               `${r.aName} v ${r.bName}`,
               seg("front"),
               seg("back"),
               seg("overall"),
-              String(r.outcome.balance),
+              balanceWords(r.outcome.balance, r.aName, r.bName) || "Level",
             ];
           }),
         ],
       },
     ];
   } else if (kind === "modified-stableford" && activeStage) {
-    const mod = await modifiedStablefordBoard(
-      session.eventId,
-      activeStage.id,
-      course.pars,
-      course.holeDifficulty,
-    );
+    const mod = await modifiedStablefordOn(state);
     snapshotTitle = "Modified Stableford standings";
     board = (
       <EmbeddedBoard note={MOD_STABLEFORD_NOTE}>
@@ -382,7 +381,7 @@ export default async function ReportsPage({
     extraCsv = [
       {
         label: "Modified Stableford",
-        desc: "Every player, ranked on this round's points table.",
+        desc: state.tableIs === "overall" && state.strokeRounds.length > 1 ? "Every player, ranked on the total of the rounds." : "Every player, ranked on this round's points table.",
         filename: `${event.name}-modified-stableford.csv`,
         rows: [
           ["Rank", "Player", "Handicap", "Thru", "Gross", "Points"],
@@ -450,7 +449,7 @@ export default async function ReportsPage({
             </span>
             <RoundPicker
               rounds={choices}
-              activeStageId={state.boardStage?.id ?? ""}
+              activeStageId={shownRoundOf(state)}
               label="Which round the report and its exports are for"
               style={{ minWidth: 0, maxWidth: "100%" }}
             />
@@ -508,7 +507,7 @@ export default async function ReportsPage({
       <ReportsClient
         rows={rows}
         isStroke={isStroke}
-        isStableford={isStablefordRound(activeStage?.scoringBasis, activeStage?.format)}
+        isStableford={boardIsStableford(state)}
         eventName={event.name}
         brand={brand}
         scored={kind !== "manual"}
@@ -542,8 +541,9 @@ export default async function ReportsPage({
         })}
         snapshotTitle={snapshotTitle}
         snapshotNote={standing.note}
+        totalNote={await totalNoteOf(state)}
         casual={casual}
-        rankedOn={activeStage?.scoringBasis === "gross" ? "gross" : "net"}
+        rankedOn={state.strokeRankingBasis === "gross" ? "gross" : "net"}
         // The round's closest to the pin and long drive, from the reader the public board uses.
         contests={await contestBoard(event.id, activeStage?.id ?? null)}
         board={board}

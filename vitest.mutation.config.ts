@@ -33,6 +33,15 @@ import type { TestSequencer, Vitest, TestSpecification } from "vitest/node";
 import base from "./vitest.config";
 
 export const CANNOT_RUN_IN_THE_SANDBOX = [
+  // Added 2026-12-14. It reads the TEXT of `domain/skins-pot.ts` for a wait or the database. A source guard: what the
+  // function answers is run by the pots' own tests, so leaving it out can kill no mutant falsely.
+  "src/lib/__tests__/the-pots-nine-holes-question-waits-for-nothing.test.ts",
+  // Added 2026-12-14. It reads the TEXT of `round-allowance.ts` (the `roundAsFormat` export and its spread), a module under
+  // mutation. The half that RUNS the allowance rules stays in `a-format-change-keeps-only-what-still-means-the-same.test.ts`.
+  "src/lib/__tests__/a-format-change-is-written-through-the-door.test.ts",
+  // Added 2026-12-12. It counts the sorts in the TEXT of `domain/match-tiebreak.ts` and `domain/standings.ts`, both
+  // under mutation. A source guard: which holes are the toughest is run by `matrix-toughest-holes-on-the-card-played.test.ts`.
+  "src/lib/__tests__/one-ranking-of-a-cards-holes-for-a-tie.test.ts",
   "src/lib/__tests__/allowance-is-taken-of-the-exact-figure.test.ts",
   "src/lib/__tests__/no-secret-is-committed.test.ts",
   "src/lib/__tests__/dates-hydrate-at-midnight.test.ts",
@@ -61,6 +70,10 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // Added 2026-12-08. It writes a scratch file under `node_modules` (absent in a worktree sandbox, as above) to
   // test the source reader, a test helper, not a module under mutation: excluding it can kill no mutant falsely.
   "src/lib/__tests__/source-reader.test.ts",
+  // Added 2026-12-11 (weight slice S2). It scans all of `src` for a module that runs a statement as it loads, and the
+  // sandbox's preamble is exactly that (`stryNS_9fa48();` at the top of every module under mutation), so the scan names
+  // them all and the dry run aborts. A source guard that runs no module under mutation: it can kill no mutant falsely.
+  "src/lib/__tests__/side-effects-are-listed.test.ts",
   // Added 2026-12-09 (measuring cut-ready.ts and match-tiebreak.ts for TRAIN-32). It searches the TEXT of
   // `domain/cut-ready.ts` for where `cutLineKindOf` is asked (offsets), and the instrumented copy shifts every
   // offset, so Stryker's dry run aborted whenever cut-ready.ts is mutated. It tests no behaviour of a module
@@ -75,6 +88,10 @@ export const CANNOT_RUN_IN_THE_SANDBOX = [
   // It matches three exact STATEMENTS of `round-allowance.ts`, which is under mutation, so the instrumented copy no longer
   // matches. Split out of `handicap-wiring.test.ts` (whose behaviour tests stay in); a source guard, so it can kill no mutant falsely.
   "src/lib/__tests__/round-allowance-wiring.test.ts",
+  // Added 2026-12-11 (TRAIN-39, found by `a-test-that-reads-a-mutated-module-is-held-out-of-the-sandbox.test.ts`). It matches
+  // the text of `round-allowance.ts`, which is under mutation, and the order of statements in the side re-work's door. A
+  // source guard: the re-work's behaviour is run by `matrix.test.ts` and the audit file, so it can kill no mutant falsely.
+  "src/lib/__tests__/rework-side-asks-the-allowance-door.test.ts",
 ];
 
 /** A test file whose every call is held to a deadline (`src/lib/__tests__/ends-within.ts`). */

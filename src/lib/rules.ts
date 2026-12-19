@@ -1,11 +1,13 @@
 import { isStablefordFormat, isStablefordRound, weekBasis } from "./domain/week-basis";
-import { needsTeams } from "./formats";
-import type { NetCountbackMethod } from "./domain/stroke-countback";
+import { findFormat, needsTeams } from "./formats";
+import type { CountbackRounds, NetCountbackMethod } from "./domain/stroke-countback";
 import { tiebreakerLabel, type TiebreakerKey } from "@/lib/domain/types";
-import { roundIsStroke, lookupStageType } from "@/lib/stage-types";
+import { levelMatchIs, type MatchTiebreakKey } from "@/lib/domain/match-tiebreak";
+import { levelMatchLine } from "@/lib/domain/tie-words";
+import { isHeadToHead, roundIsStroke, lookupStageType } from "@/lib/stage-types";
 import { cutRuleWords, type CutTieRule } from "@/lib/domain/cut-ready";
 import { cutTieRuleWords, type CutRule, type CutLineKind } from "@/lib/domain/cut";
-import { individualAllowanceFor, teamAllowanceWords } from "@/lib/round-allowance";
+import { individualAllowanceFor, isSinglesMatchRound, singlesMatchAllowance, teamAllowanceWords } from "@/lib/round-allowance";
 
 /**
  * The rules a competition actually runs under, in the three tiers a golfer
@@ -193,6 +195,8 @@ export interface TermsInput {
   format: string;
   type: string;
   holes: number;
+  /** `Stage.nine`: which nine a nine-hole round is played on, so extra holes are said to start where they do. */
+  nine: string;
   scoringBasis: string;
   handicapAllowance: number;
   /** The committee's own split for a team round (`Stage.allowanceWeights`), none when empty. */
@@ -203,16 +207,30 @@ export interface TermsInput {
    * before the sides are drawn, and for any other round: the sheet then says the figure for a pair.
    */
   bestBall?: { sizes: readonly number[]; countBest: number; pinned: boolean } | null;
+  /** The club's steps for players level in a TABLE (`Event.tiebreakers`): a round robin's only. */
   tiebreakers: TiebreakerKey[];
+  /**
+   * The club's answer for a round-robin MATCH all square (`parseMatchTiebreakers(event.matchTiebreakers)`), none for "stays
+   * halved". Required, so the sheet cannot leave out how a level match is settled.
+   */
+  matchTie: readonly MatchTiebreakKey[];
+  /** The team that holds the cup and keeps it level (`Event.cupHolderGroupId`), "" where none is named. */
+  cupHolder: string;
   /** The cut made after this round (`cutAfterRound`), or null for none. */
   cutAfter: { rule: CutRule; ties: boolean; tieRule?: CutTieRule | null; decidedOn?: CutLineKind | null; into?: string | null } | null;
-  carryForwardEnabled: boolean;
-  carryForwardPct: number;
+  /** The points this round hands the next (`carryAfterRound`), or null for none: never the round's own setting, which is what came IN. */
+  carryAfter: { pct: number; into: string | null } | null;
   /**
-   * How a net stroke round is counted back in THIS event — `netCountbackMethodFor(event.createdAt)`.
+   * How a net stroke round is counted back in THIS event and format: `netCountbackMethodOn(event, format)`.
    * Required, so the sheet cannot state the fractions for an event the board counts back hole by hole.
    */
   netCountback: NetCountbackMethod;
+  /**
+   * Whether the board sums several stroke rounds, and so counts back on the better LAST ROUND first —
+   * `EventState.countbackRounds`, the board's own answer (9 Dec 2026, #1653).
+   * Required, so the sheet cannot state the one-round ladder for a 36-hole event the board decides on round 2.
+   */
+  countbackRounds: CountbackRounds;
 }
 
 /** Which tier-1 rule a format is played under, where one names it directly. */
@@ -295,10 +313,21 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
    * so a medal at the usual 95% told its players how it was scored and how ties
    * were settled and never that their playing handicap was 95% of their course
    * handicap — the one figure a player works out for themselves on the tee.
+   *
+   * AND SO DOES A NET ROUND OF SINGLES MATCHES (ruling 2 of RD-08, 14 Dec 2026), in a sentence of its own: the share is
+   * taken of both, and only the higher handicap is given strokes. Asked first: a knockout still stored on Stroke Play is
+   * played in matches. A gross match gives none and has no line.
    */
-  const individual = individualAllowanceFor(input);
+  const match = singlesMatchAllowance(input);
+  const individual = isSinglesMatchRound(input) ? null : individualAllowanceFor(input);
   const teamSaid = teamAllowanceWords({ ...input, allowanceWeights: input.allowanceWeights ?? [] }, input.bestBall ?? null);
-  if (individual) {
+  if (match) {
+    out.push({
+      label: "Handicap allowance",
+      value: `${match.allowance}% of course handicap${match.overridden ? ", set by the committee" : ""}. The higher handicap gets the difference.`,
+      rule: "handicapAllowance",
+    });
+  } else if (individual) {
     out.push({
       label: "Handicap allowance",
       value: `${individual.allowance}% of course handicap${individual.overridden ? ", set by the committee" : ""}`,
@@ -307,7 +336,7 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
   } else if (teamSaid) {
     // A TEAM round always says what it plays off, and whose figure it is (J21).
     out.push({ label: "Handicap allowance", value: teamSaid, rule: "handicapAllowance" });
-  } else if (input.handicapAllowance > 0) {
+  } else if (input.handicapAllowance > 0 && !isSinglesMatchRound(input)) {
     out.push({
       label: "Handicap allowance",
       value: `${input.handicapAllowance}% of course handicap`,
@@ -348,13 +377,29 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
    * invented: last nine, last six, last three, final hole — starting at the
    * last six for a nine-hole round, because a "last nine" of a nine is the
    * number that was already equal.
+   *
+   * AND A MATCH THAT IS NOT IN A TABLE HAS NO CHAIN EITHER (ruling 1 of RD-08,
+   * 14 Dec 2026). A knockout, a single match and a cup session printed the
+   * round robin's steps, "head-to-head result" between two players who meet
+   * once. Asked by the round's TYPE and first of all: what becomes of a level
+   * match is `levelMatchIs`, the function that settles it, and its words are
+   * `levelMatchLine`'s.
    */
-  if (roundIsStroke(input.type, input.format)) {
+  const gross = input.scoringBasis.trim().toLowerCase() === "gross";
+  const sides = needsTeams(input.format);
+  const level = levelMatchLine({ type: input.type, holes: input.holes, nine: input.nine, gross, sides }, input.matchTie);
+  if (isHeadToHead(input.type) && levelMatchIs(input.type) !== "countback") {
+    out.push({ ...level, rule: "matchPlay" });
+    if (input.type === "Team Session" && input.cupHolder) {
+      out.push({ label: "If the cup is level", value: `${input.cupHolder} hold the cup and keep it.`, rule: "decidingTies" });
+    }
+  } else if (roundIsStroke(input.type, input.format)) {
     /**
      * And on NET scores, what comes off each step (2026-11-09): an individual
      * net medal counts back by fractions of the playing handicap (Committee
      * Procedures 5A(6)) — ½, ⅓, ⅙ and 1/18 over eighteen; ⅔, ⅓ and 1/9 over
-     * nine. A team round keeps its hole-by-hole net (the strokes as the stroke
+     * nine. So does a side playing one ball (12 Dec 2026). Where each partner
+     * plays a ball the net is read hole by hole (the strokes as the stroke
      * index applied them, which the guidance keeps for four-ball stroke play),
      * Stableford counts back on points, and an event created before the change
      * keeps hole by hole (`netCountbackMethodFor`).
@@ -362,15 +407,18 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     const byFractions =
       input.netCountback === "fractions" &&
       weekBasis(input.scoringBasis, input.format) === "net" &&
-      !needsTeams(input.format);
+      (!needsTeams(input.format) || findFormat(input.format).ball === "single");
     out.push({
       label: "Ties",
       value:
-        // Short enough to read on a phone (2026-10-06); the ladder itself is
-        // unchanged, and still the one `stroke-countback.ts` applies.
-        (input.holes === 9
-          ? "Countback: last 6 and 3 holes, then the final hole."
-          : "Countback: last 9, 6 and 3 holes, then the final hole.") +
+        // Short enough to read on a phone (2026-10-06); the ladder is the one
+        // `stroke-countback.ts` applies. Over several rounds the better last
+        // round comes first (9 Dec 2026), its own sentence so none reaches 12 words.
+        (input.countbackRounds === "several rounds"
+          ? `Countback: the better last round first. Then its last ${input.holes === 9 ? "6" : "9, 6"}, 3 and final hole.`
+          : input.holes === 9
+            ? "Countback: last 6 and 3 holes, then the final hole."
+            : "Countback: last 9, 6 and 3 holes, then the final hole.") +
         " A tie after that is shared.",
       rule: "decidingTies",
     });
@@ -383,10 +431,13 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     if (byFractions) {
       out.push({
         label: "Net countback",
+        // Over several rounds the last round's step comes first, with all of the handicap off (9 Dec 2026).
         value:
-          input.holes === 9
-            ? "With ⅔, ⅓ and 1/9 of the playing handicap off."
-            : "With ½, ⅓, ⅙ and 1/18 of the playing handicap off.",
+          input.countbackRounds === "several rounds"
+            ? `Handicap off: all of it on the round. Then ${input.holes === 9 ? "⅔, ⅓ and 1/9" : "½, ⅓, ⅙ and 1/18"}.`
+            : input.holes === 9
+              ? "With ⅔, ⅓ and 1/9 of the playing handicap off."
+              : "With ½, ⅓, ⅙ and 1/18 of the playing handicap off.",
         rule: "decidingTies",
       });
     }
@@ -405,6 +456,9 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
       rule: "decidingTies",
     });
   }
+
+  // A round robin of matches has two ties to settle: level in its table (above), and one match all square.
+  if (input.type === "Round Robin" && (sides || isSinglesMatchRound(input))) out.push({ ...level, rule: "matchPlay" });
 
   /**
    * The cut made after THIS round, as the engine will make it, and no other.
@@ -436,10 +490,10 @@ export function tournamentTerms(input: TermsInput): TermItem[] {
     });
   }
 
-  if (input.carryForwardEnabled && input.carryForwardPct > 0) {
+  if (input.carryAfter) {
     out.push({
       label: "Carry forward",
-      value: `${input.carryForwardPct}% of this round's points carry into the next`,
+      value: `${input.carryAfter.pct}% of this round's points carry into ${input.carryAfter.into ?? "the next round"}`,
     });
   }
 

@@ -17,8 +17,9 @@
  *
  * And across all six: a round already frozen keeps the strokes it was played off (`frozen`, below).
  *
- * PURE, and with no callers yet: row 9b wires it into `roundCard` and `matchPlayCard` (course-resolution.ts), which
- * are then its only callers. The course's own index is NOT judged here: today a stored course index that is not a
+ * PURE. Asked for the handicap cap (ruling 3) by `handicapCardFor` (services/handicap-card.ts, 11 Dec 2026). What a
+ * COMPETITION gives does not ask it yet: row 9b wires it into `roundCard` and `matchPlayCard` (course-resolution.ts),
+ * which are then its only other callers. The course's own index is NOT judged here: today a stored course index that is not a
  * permutation is dealt from, and refusing it would stop rounds in play (design section 5, a finding to place).
  *
  * Tests: `domain/__tests__/tee-index.test.ts` (the module) and `__tests__/matrix-tee-index.test.ts` (the ruling's
@@ -52,8 +53,12 @@ export interface DealtIndex {
   used: IndexUsed;
 }
 
-/** Every figure a whole number from 1 to 18, none twice (on eighteen figures: each of 1 to 18 exactly once). */
-function onceEach(values: readonly number[]): boolean {
+/**
+ * Every figure a whole number from 1 to 18, none twice (on eighteen figures: each of 1 to 18 exactly once).
+ * THE ONE TEST of whether a list orders its holes: also asked of the holes a match was played over before its
+ * toughest are named (`toughestHoles`, match-tiebreak.ts) and of a stored nine before it is ranked (hole-number.ts).
+ */
+export function onceEach(values: readonly number[]): boolean {
   const seen = new Set<number>();
   for (const v of values) {
     if (!Number.isInteger(v) || v < 1 || v > 18 || seen.has(v)) return false;

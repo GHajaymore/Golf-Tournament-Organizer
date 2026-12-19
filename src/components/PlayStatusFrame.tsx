@@ -87,14 +87,17 @@ export function PlayStatusFrame({ since, children }: { since: string; children: 
     const el = frame.current;
     if (!el || !suspended) return;
     const root = document.documentElement;
-    const topBar = document.querySelector<HTMLElement>(".m-topbar");
-    const tabBar = document.querySelector<HTMLElement>(".m-tabbar");
+    // The phone's bars: today's, or the new frame's (RD-16). One pair or the other is in the page, never both.
+    const topBar = document.querySelector<HTMLElement>(".m-topbar") ?? document.querySelector<HTMLElement>(".sp-top");
+    const tabBar = document.querySelector<HTMLElement>(".m-tabbar") ?? document.querySelector<HTMLElement>(".sp-foot");
     // A bar hidden on a desktop (`display: none`) measures 0.
     const place = () => {
       const top = topBar?.getBoundingClientRect().height ?? 0;
-      el.style.setProperty("--play-status-top", `${top}px`);
+      // The desktop frame's bar is added by the sheet that draws it (`shell.css`), so the row stands under it on a room that has
+      // one and at the top of a screen that has not, with nothing to measure again on a move between the two.
+      el.style.setProperty("--play-status-top", `calc(${top}px + var(--sh-bar-height, 0px))`);
       el.style.setProperty("--play-status-bottom", `${tabBar?.getBoundingClientRect().height ?? 0}px`);
-      root.style.setProperty("--console-sticky-top", `${top + el.getBoundingClientRect().height}px`);
+      root.style.setProperty("--console-sticky-top", `calc(${top + el.getBoundingClientRect().height}px + var(--sh-bar-height, 0px))`);
     };
     place();
     const watch = new ResizeObserver(place);

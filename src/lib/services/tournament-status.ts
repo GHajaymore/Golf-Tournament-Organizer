@@ -43,7 +43,7 @@ export const tournamentStatusFor = cache(
 
 /**
  * WHAT AN ACTION ASKS OF A TOURNAMENT (PR 4) — the same answer the screen
- * drew, on the club's own day. `launchTournament` and `setEventStatus` refuse
+ * drew, on the club's own day. `publishToPlayers` and `setEventStatus` refuse
  * exactly what the dashboard's button refuses, in the same words, because they
  * read the same `refusals`.
  */
@@ -196,8 +196,8 @@ export async function refuseIfCompleted(
  * the press in words ("record a tie's result") and defaults to the card. `every-score-writer-asks-the-completed-lock`
  * enumerates the writers from source. The money LEDGER never asks it (`docs/claude/lock-scopes.md`).
  */
-export async function refuseScoreWriteIfCompleted(eventId: string, what: string = "correct a card"): Promise<string | null> {
-  return (await refuseIfCompleted(eventId, "rounds", what))?.error ?? null;
+export async function refuseScoreWriteIfCompleted(eventId: string, what: string = "correct a card", /** Asked again under the Event lock, on that transaction. */ db?: LockDb): Promise<string | null> {
+  return (await refuseIfCompleted(eventId, "rounds", what, db))?.error ?? null;
 }
 
 /**

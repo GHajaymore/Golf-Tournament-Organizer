@@ -98,7 +98,7 @@ describe("a spec waits on the save before it reloads", () => {
       "organizer-tees.spec.ts": /the White tees were not stored before the reload/,
       "named-side-bet.spec.ts": /savedBeforeReload\(card\(\)\)/,
       "skins-pot.spec.ts": /the pot's Save is still busy/,
-      "rounds-and-formats.spec.ts": /the holes are still saving/,
+      "rounds-and-formats.spec.ts": /nine holes was not stored before the reload/,
     };
     for (const [f, re] of Object.entries(SITES)) expect(readVerbatim("e2e", f), `${f} lost its wait before the reload`).toMatch(re);
   });

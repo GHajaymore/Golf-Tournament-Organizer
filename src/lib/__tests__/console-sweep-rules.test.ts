@@ -85,7 +85,7 @@ describe("the console sweep's rules", () => {
       expect(isSaveState({ tag: "button", label }), label).toBe(true);
       expect(rules(facts({ disabled: [control({ label })] })), label).toEqual([]);
     }
-    for (const label of ["Delete round", "Saver", "Unsaved changes", "Launch tournament"]) {
+    for (const label of ["Delete round", "Saver", "Unsaved changes", "Publish to players"]) {
       expect(isSaveState({ tag: "button", label }), label).toBe(false);
       expect(rules(facts({ disabled: [control({ label })] })), label).toEqual(["disabled-without-reason"]);
     }
@@ -130,10 +130,10 @@ describe("the console sweep's rules", () => {
 
   it("rule 3: two primaries in one row or card is a finding; one to each is not", () => {
     const p = (label: string, container: number, containerSig = "div.card") => ({ label, container, containerSig });
-    const two = judge(facts({ primaries: [p("Save event", 0), p("Launch tournament", 0)] }), { width: SWEEP_WIDTH });
+    const two = judge(facts({ primaries: [p("Save event", 0), p("Publish to players", 0)] }), { width: SWEEP_WIDTH });
     expect(two.map((v) => v.rule)).toEqual(["two-primaries"]);
-    expect(two[0].sig).toBe("div.card [Launch tournament | Save event]");
-    expect(rules(facts({ primaries: [p("Save event", 0), p("Launch tournament", 1)] }))).toEqual([]);
+    expect(two[0].sig).toBe("div.card [Publish to players | Save event]");
+    expect(rules(facts({ primaries: [p("Save event", 0), p("Publish to players", 1)] }))).toEqual([]);
     expect(rules(facts({ primaries: [p("Approve", 0, "tr"), p("Approve", 1, "tr"), p("Approve", 2, "tr")] }))).toEqual([]);
     expect(rules(facts({ primaries: [p("One", 0), p("Two", 0), p("Three", 0), p("Four", 1)] }))).toEqual(["two-primaries"]);
   });

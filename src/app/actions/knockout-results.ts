@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { assertEventWritable, archiveRefusalOf } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
@@ -8,13 +8,15 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
 import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
+import { takeBackAwardsWith } from "@/lib/services/confirm-again";
+import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
 import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
 
 /** Organizer or Assistant Organizer, of a tournament that may still be written. */
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");
@@ -71,7 +73,11 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   const stored = (await prisma.bracketWinner.findFirst({ where: { eventId, key }, select: { result: true } }))?.result ?? "";
   const round = drawRoundWords(tie.draw, tie.round);
   const was = `${resultLine(round, m)}${marginWords(stored)}`;
-  if (!(await clearTieResult(eventId, key))) return { ok: false, error: "That tie has no result to take back." };
+  // A prize won on that result is confirmed again (U1).
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    if (!(await clearTieResult(eventId, key, tx))) return { ok: false, error: "That tie has no result to take back." };
+  });
+  if (!back.ok) return back;
   await logAudit(eventId, "knockout.undo", `${was}: taken back on Score entry`);
   // A play-off for third not yet played follows the semi-finals it is made from.
   await syncThirdPlace(eventId);

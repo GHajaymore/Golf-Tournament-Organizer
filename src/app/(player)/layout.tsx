@@ -12,6 +12,7 @@ import { playerViewSwitch } from "@/lib/player-viewer";
 import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { GuestForget, PlayerViewSwitchLine } from "@/components/GuestLinkControls";
 import { prisma } from "@/lib/db";
+import { SHOWN_EVENT_ATTRIBUTE } from "@/lib/domain/shown-event";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { playerAppShut } from "@/lib/domain/lifecycle-state";
 import { brandForEvent, themeForEvent } from "@/lib/services/organization";
@@ -185,6 +186,9 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
     <GolfTermsProvider register={register}>
     <div
       id="player-theme"
+      // Which event these screens are drawn for, said by every press, as on the console (`domain/shown-event.ts`): an organizer enters
+      // money and answers from here too.
+      {...{ [SHOWN_EVENT_ATTRIBUTE]: session.eventId }}
       style={{
         colorScheme: playerColorScheme(theme),
         minHeight: "100vh",
@@ -306,6 +310,8 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
       <TournamentSwitcher switcher={switcher} />
 
       <main
+        // Started afresh when another event is open: see the console's layout.
+        key={session.eventId}
         style={{
           flex: 1,
           width: "100%",

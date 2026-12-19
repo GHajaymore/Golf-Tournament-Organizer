@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
 import type { CutLineKind } from "@/lib/domain/cut";
+import type { CutNotStarted } from "@/lib/services/stroke-cut";
 
 /**
  * THE CUT, WAITING ON THE ORGANIZER — Ajay, 2026-10-05.
@@ -38,7 +39,41 @@ export interface CutTieOnCard {
   chosen: string[];
 }
 
+/**
+ * THE CUT, HELD (H7 F2, F6, 13 Dec 2026). Two ways here. The cut was set after its round was finished and a card is not
+ * final, which used to answer "done" and then never be asked for by any screen; or an earlier round of the same total was
+ * never marked finished, so nobody can tell who missed it. It says which, and goes there. No figures: what holds the cut
+ * would change them.
+ */
+export function CutHeldCard({ feederName, nextName, owed, says, at }: {
+  feederName: string;
+  nextName: string;
+  /** The round is finished already, so everybody is in the next one until this is done. */
+  owed: boolean;
+  says: string;
+  /** The round on Score entry where it is put right. */
+  at: { id: string; name: string };
+}) {
+  return (
+    <section aria-label="The cut is waiting" className="card elev-sm" style={{ marginBottom: 16, gap: 10, borderColor: "var(--color-accent-700)" }}>
+      <span className="card-kicker">The cut</span>
+      <p style={{ margin: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>
+        {owed ? `${feederName} is finished and the cut into ${nextName} is not made yet, so everybody is still in ${nextName}.` : `The cut after ${feederName} is waiting.`}
+      </p>
+      <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{says}</p>
+      <div>
+        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className="btn btn-primary" style={{ minHeight: 44 }}>
+          Open {at.name} on Score entry <Icon name="arrow-right" />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 export function CutReadyCard({
+  owed,
+  stays,
+  ask,
   feederId,
   feederName,
   nextName,
@@ -48,7 +83,14 @@ export function CutReadyCard({
   noCard = [],
   tieRule,
   ties = [],
+  notStarted = null,
 }: {
+  /** The round is finished already, and the cut set after it is still to be made (H7 F6). */
+  owed: boolean;
+  /** Who stays in the next round though this cut does not send them on (`cardsThatStay`), or "". */
+  stays: string;
+  /** What making this cut would do that nobody has been told (`StrokeCutJudged.ask`), or "": shown here, and asked at the press. */
+  ask: string;
   feederId: string;
   feederName: string;
   nextName: string;
@@ -62,6 +104,8 @@ export function CutReadyCard({
   tieRule?: string;
   /** Ties at the line the committee settles here — decided or not. */
   ties?: CutTieOnCard[];
+  /** A percentage cut's players counted as not having started, and the cut with them in the count (`cutIfTheyStarted`). */
+  notStarted?: CutNotStarted | null;
 }) {
   const { pending, error, setError, startTransition } = useAction();
   const waiting = ties.filter((t) => t.chosen.length === 0);
@@ -94,10 +138,25 @@ export function CutReadyCard({
         {noCard.length > 0 ? `Every ${feederName} card returned is approved` : `All ${feederName} cards are approved`} —
         {waiting.length > 0 ? " settle the tie for the last place, then approve the cut." : " approve the cut."}
       </p>
+      {owed && (
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+          {feederName} was finished before this cut was set, so it is not made yet and everybody is still in {nextName}.
+        </p>
+      )}
+      {stays && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{stays}</p>}
+      {ask && !asking && <p data-cut-asks="" style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{ask}</p>}
       {noCard.length > 0 && (
         <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
           No card from {listOf(noCard)}. {noCard.length === 1 ? "That player misses" : "They miss"} the cut unless you
           enter {noCard.length === 1 ? "the card" : "their cards"} on <Link href="/entry">Score entry</Link> first.
+        </p>
+      )}
+      {notStarted && (
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
+          {listOf(notStarted.names)} {notStarted.names.length === 1 ? "is" : "are"} counted as not having started, so the cut is taken of{" "}
+          {notStarted.starters} starters. If {notStarted.names.length === 1 ? "that player" : "they"} teed off, enter the holes played first: the
+          cut is then taken of {notStarted.ifStarted.starters}, and {notStarted.ifStarted.through}{" "}
+          {notStarted.ifStarted.through === 1 ? "goes" : "go"} through.
         </p>
       )}
       {ties.map((t) => (
@@ -106,8 +165,8 @@ export function CutReadyCard({
       <p className="text-muted" style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>
         {rule}: {through} {through === 1 ? "player goes" : "players go"} through to {nextName}
         {waiting.length > 0 ? `, and ${waiting.reduce((n, t) => n + t.places, 0)} more out of the tie` : ""}
-        {missed > 0 ? `, ${missed} ${missed === 1 ? "misses" : "miss"} the cut` : ""}. Approving marks{" "}
-        {feederName} finished and gives {nextName} cards to those going through.
+        {missed > 0 ? `, ${missed} ${missed === 1 ? "misses" : "miss"} the cut` : ""}. Approving{" "}
+        {owed ? "gives" : `marks ${feederName} finished and gives`} {nextName} cards to those going through.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <ConfirmButton
@@ -197,7 +256,7 @@ export function CutTiePanel({
           ? `${tieRule ?? "This cut settles a tie by play-off"}. Tick who won it.`
           : decidedOn === "table"
             ? `They are level on the table's tie-breaks too, so lots are drawn. Tick who the draw sent through.`
-            : `They are level on countback too (last 9, 6, 3 and the last hole), so lots are drawn. Tick who the draw sent through.`}{" "}
+            : `They are level on countback too, down to the last hole, so lots are drawn. Tick who the draw sent through.`}{" "}
         Nobody in the tie has missed the cut until you do.
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

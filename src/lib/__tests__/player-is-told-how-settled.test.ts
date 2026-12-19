@@ -45,8 +45,12 @@ describe("the player's position says whether it can move", () => {
     // counts a casual round's full card as in — on this screen and the sheet.
     const me = readSource("src", "lib", "services", "me.ts");
     const call = me.slice(me.indexOf("snapshotStanding("), me.indexOf("snapshotStanding(") + 320);
-    expect(call).toContain("cardsIn(state.boardProgress,");
-    expect(call).toContain("state.boardProgress.total");
+    // Of the rounds the phone's figure is made of: the overall's progress or the board's own, and no third count.
+    // `placedOn` is the state itself, until a final is over: then the table it decided, whose rounds are the ones before it.
+    expect(me).toMatch(/const placedOn = afterItsFinal\(state\);/);
+    expect(me).toMatch(/const figureOf = [^;]*\? overallView\(placedOn\) : placedOn;/);
+    expect(call).toContain("cardsIn(figureOf.boardProgress,");
+    expect(call).toContain("figureOf.boardProgress.total");
     expect(call).toContain("state.event.status");
     const sheet = readSource("src", "app", "(app)", "reports", "page.tsx");
     expect(sheet, "the printed sheet counts its cards another way").toContain("cardsIn(state.boardProgress,");
@@ -126,9 +130,9 @@ describe("the player's position says whether it can move", () => {
     const rowStart = page.lastIndexOf('href="/me/board"', rowAnchor);
     const rowEnd = page.indexOf("</Link>", rowAnchor);
     const row = page.slice(rowStart, rowEnd);
-    expect(row).toContain("standing.position");
-    expect(row).toContain("standing.note");
-    expect(row.indexOf("standing.note")).toBeGreaterThan(row.indexOf("standing.position"));
+    expect(row).toContain("onTheLine.position");
+    expect(row).toContain("onTheLine.note");
+    expect(row.indexOf("onTheLine.note")).toBeGreaterThan(row.indexOf("onTheLine.position"));
 
     // And the card a match player still sees keeps the old order: place,
     // then its qualifier, then the score label. Anchored on the card's LABEL,
@@ -151,7 +155,7 @@ describe("the player's position says whether it can move", () => {
   describe("on a knockout, where the table below is the qualifying", () => {
     /**
      * A BRACKET RESULT CANNOT MOVE THE TABLE IT SITS UNDER. The standings a
-     * knockout event shows are the GROUP phase's — played, won, halved, match
+     * knockout event shows are the GROUP phase's — played, won, lost, halved, match
      * points — and a tie is a `BracketWinner` row rather than a `Match`, so
      * deciding one changes no figure in it. The qualifying is over; what is
      * being decided is who wins.
@@ -257,7 +261,12 @@ describe("what the money header is over", () => {
     // Neither reader may go back to asking the rounds directly.
     expect(src, "a second copy of the question is back").not.toContain("view.rounds.some((r) => !r.final)");
     expect(src, "the header stopped reading the shared list").toContain("const outstanding = stillPlaying.length > 0");
-    expect(src, "the footer stopped reading the shared list").toContain("{stillPlaying");
+    // The footer splits the SAME list in two (9 Dec 2026, #1659): a round waiting only on a Final result's Nassau
+    // nines is named for them, and the rest are "Still being played". Both halves are cut from `stillPlaying`, so
+    // together they are exactly what the header counts as outstanding.
+    expect(src, "the nines line stopped reading the shared list").toContain("const waitingOnNines = stillPlaying.filter(");
+    expect(src, "the footer stopped reading the shared list").toContain("const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r))");
+    expect(src, "the footer lists something other than its half of the list").toContain("{onTheCourse");
   });
 
   it("changes no arithmetic", () => {

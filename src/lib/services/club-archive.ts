@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "../db";
+import { clubOfEvent, planOfClub } from "./event-club";
 import { purgeEvents } from "./purge";
 import {
   archiveEndsAt,
@@ -10,6 +11,7 @@ import {
   type ArchiveState,
 } from "../domain/club-archive";
 import { clubDayInWords } from "../domain/club-clock";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "../domain/shown-event";
 
 /**
  * THE ARCHIVE OF A LAPSED PAID CLUB — the I/O half. The rule, and what it
@@ -31,14 +33,7 @@ export interface EventArchive {
 /** The archive this tournament is in, or null when it is not in one. */
 export async function archiveOf(eventId: string, now: Date = new Date()): Promise<EventArchive | null> {
   if (!eventId) return null;
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: {
-      archivedAt: true,
-      status: true,
-      organization: { select: { timeZone: true, locale: true } },
-    },
-  });
+  const event = await clubOfEvent(eventId);
   if (!event) return null;
   const state = archiveState({ archivedAt: event.archivedAt, status: event.status }, now);
   if (!state.archived) return null;
@@ -91,8 +86,12 @@ export async function assertEventWritable(eventId: string): Promise<void> {
   if (refusal) throw new ArchivedTournament(refusal);
 }
 
-/** The archive's sentence when `e` is its refusal, or null for anything else. */
+/**
+ * The sentence to say where the press was, when `e` is what a staff gate refuses with: the archive's, or the one for a screen showing
+ * another event than the open one (`services/shown-event.ts`, 12 Dec 2026: the same gates throw both). Null for anything else.
+ */
 export function archiveRefusalOf(e: unknown): string | null {
+  if (isOtherEventError(e)) return OTHER_EVENT_WORDS;
   return e instanceof ArchivedTournament ? e.message : null;
 }
 
@@ -108,7 +107,7 @@ export const PAYMENT_DUE =
 export async function paymentDueNoticeFor(organizationId: string, userId: string): Promise<string | null> {
   if (!organizationId || !userId) return null;
   const [sub, member] = await Promise.all([
-    prisma.subscription.findUnique({ where: { organizationId }, select: { status: true, plan: true } }),
+    planOfClub(organizationId),
     prisma.organizationMember.findFirst({
       where: { organizationId, userId, role: { in: ["owner", "admin"] } },
       select: { id: true },

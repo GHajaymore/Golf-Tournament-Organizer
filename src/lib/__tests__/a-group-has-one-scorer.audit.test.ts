@@ -165,6 +165,36 @@ describe("one scorer per group, from the round-code phones", () => {
     expect(cat.error).toMatch(/your own group/);
   });
 
+  it("a hole the committee puts right on a partner's card is not written over by the scorer's next one", async () => {
+    await phoneOf("ann");
+    const row = async () => JSON.parse((await prisma.scorecard.findFirstOrThrow({ where: { eventId, stageId, playerId: p.bea } })).strokes) as (number | null)[];
+    const desk = (strokes: (number | null)[]) =>
+      prisma.scorecard.updateMany({ where: { eventId, stageId, playerId: p.bea }, data: { strokes: JSON.stringify(strokes) } });
+    const holes = (...first: (number | null)[]) => Array.from({ length: 18 }, (_, i) => first[i] ?? null);
+    try {
+      // Ann's phone has Bea's card as 4, 4; at the desk the 2nd is put right to 6.
+      const read = holes(4, 4);
+      await desk(holes(4, 6));
+      const third = await savePlayCard(holes(4, 4, 5), { playerId: p.bea, epoch: 1, read });
+      expect(third.ok, third.error).toBe(true);
+      expect(third.card, "the phone is told what the club holds").toEqual(holes(4, 6, 5));
+      expect(await row()).toEqual(holes(4, 6, 5));
+      // Both changed one hole: refused in words, with the club's card, and nothing is written.
+      await desk(holes(4, 6, 7));
+      const both = await savePlayCard(holes(4, 6, 3, 4), { playerId: p.bea, epoch: 1, read: holes(4, 6, 5) });
+      expect(both.ok).toBe(false);
+      expect(both.error).toContain("hole 3 is now 7, you have 3");
+      expect(both.card).toEqual(holes(4, 6, 7));
+      expect(await row()).toEqual(holes(4, 6, 7));
+      // CONTROL: what the phone did before 11 Dec 2026, naming no card it read, writes over the desk.
+      const blind = await savePlayCard(holes(4, 4, 5), { playerId: p.bea, epoch: 1 });
+      expect(blind.ok, blind.error).toBe(true);
+      expect(await row()).toEqual(holes(4, 4, 5));
+    } finally {
+      await desk(CARD);
+    }
+  });
+
   it("a take-over moves the card, is logged by both names, and the old phone's epoch is stale", async () => {
     await phoneOf("bea");
     const refusedClaim = await keepGroup({});

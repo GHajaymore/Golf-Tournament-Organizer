@@ -1,9 +1,11 @@
 import { cutAfterRound } from "@/lib/domain/cut-ready";
+import { carryAfterRound } from "@/lib/format-chain";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { loadEventState, scoringFrom } from "@/lib/services/tournament";
+import { loadEventState, parseMatchTiebreakers, scoringFrom } from "@/lib/services/tournament";
+import { myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { prisma } from "@/lib/db";
 import {
@@ -15,7 +17,7 @@ import {
   rulesInPlay,
   type RuleRef,
 } from "@/lib/rules";
-import { netCountbackMethodFor } from "@/lib/domain/stroke-countback";
+import { netCountbackMethodOn } from "@/lib/domain/side-card";
 import type { TiebreakerKey } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { MoreInfo } from "@/components/MoreInfo";
@@ -91,8 +93,11 @@ export default async function PlayRulesPage() {
    * between two people who are not playing each other. This app's own testing
    * note says to assert against the Rules of Golf rather than against current
    * behaviour, and this was the screen stating them.
+   *
+   * And on a day with several rounds, the one HE is on (`ownRoundToday`): the board waits for the field.
    */
-  const stage = state.boardStage ?? state.stages[0] ?? null;
+  const own = ownRoundToday(state, [...(await myPlayerIdsFor(session, session.eventId))][0] ?? null);
+  const stage = own ?? state.boardStage ?? state.stages[0] ?? null;
   const tiebreakers: TiebreakerKey[] = scoringFrom(state.event).tiebreakers;
   // A Best Ball round's sides as drawn, so the allowance line names the figure for each size (S7).
   const bestBall = stage ? await bestBallSheetFacts(state.event.id, stage) : null;
@@ -101,16 +106,19 @@ export default async function PlayRulesPage() {
         format: stage.format,
         type: stage.type,
         holes: holesPlayed(stage.holes),
+        nine: stage.nine,
         scoringBasis: stage.scoringBasis,
         handicapAllowance: stage.handicapAllowance,
         allowanceWeights: stage.allowanceWeights,
         countBest: stage.countBest,
         bestBall,
         tiebreakers,
+        matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),
+        cupHolder: state.groups.find((g) => g.id === state.event.cupHolderGroupId)?.name ?? "",
         cutAfter: cutAfterRound(state.playRounds, stage.id),
-        carryForwardEnabled: stage.carryForwardEnabled,
-        carryForwardPct: stage.carryForwardPct,
-        netCountback: netCountbackMethodFor(state.event.createdAt),
+        carryAfter: carryAfterRound(state.playRounds, stage.id),
+        netCountback: netCountbackMethodOn(state.event, stage.format),
+        countbackRounds: state.countbackRounds,
       })
     : [];
 

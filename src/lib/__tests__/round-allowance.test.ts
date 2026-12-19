@@ -248,7 +248,8 @@ describe("Best Ball's table lives in one place", () => {
   });
 
   it("the printed card and the event report say the round's figure by the one rule", () => {
-    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/allowanceSaid: teamAllowanceShort\(/);
+    // Singles say the rules pages' own figure first (`singlesMatchAllowance`, 14 Dec 2026); every other round this one.
+    expect(readSource("src/lib/services/print-kit.ts")).toMatch(/allowanceSaid: singles\b[\s\S]{0,200}: teamAllowanceShort\(stage, await bestBallSheetFacts\(/);
     expect(readSource("src/lib/services/event-report.ts")).toMatch(/teamAllowanceShort\(/);
     expect(readSource("src/components/TeeSheetPrint.tsx")).not.toMatch(/teamRound\.allowance\}%/);
   });

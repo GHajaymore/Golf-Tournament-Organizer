@@ -1,14 +1,15 @@
 import { cutAfterRound } from "@/lib/domain/cut-ready";
+import { carryAfterRound } from "@/lib/format-chain";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { loadEventState, scoringFrom } from "@/lib/services/tournament";
+import { loadEventState, parseMatchTiebreakers, scoringFrom } from "@/lib/services/tournament";
 import { bestBallSheetFacts } from "@/lib/services/round-handicap";
 import { RULES, RULE_SOURCE_LABEL, TIER_LABEL, tournamentTerms, ruleFor } from "@/lib/rules";
-import { netCountbackMethodFor } from "@/lib/domain/stroke-countback";
+import { netCountbackMethodOn } from "@/lib/domain/side-card";
 import type { TiebreakerKey } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -53,16 +54,19 @@ export default async function RulesPage() {
           format: stage.format,
           type: stage.type,
           holes: holesPlayed(stage.holes),
+          nine: stage.nine,
           scoringBasis: stage.scoringBasis,
           handicapAllowance: stage.handicapAllowance,
           allowanceWeights: stage.allowanceWeights,
           countBest: stage.countBest,
           bestBall,
           tiebreakers,
+          matchTie: parseMatchTiebreakers(state.event.matchTiebreakers),
+          cupHolder: state.groups.find((g) => g.id === state.event.cupHolderGroupId)?.name ?? "",
           cutAfter: cutAfterRound(state.playRounds, stage.id),
-          carryForwardEnabled: stage.carryForwardEnabled,
-          carryForwardPct: stage.carryForwardPct,
-          netCountback: netCountbackMethodFor(state.event.createdAt),
+          carryAfter: carryAfterRound(state.playRounds, stage.id),
+          netCountback: netCountbackMethodOn(state.event, stage.format),
+          countbackRounds: state.countbackRounds,
         })
       : [];
 

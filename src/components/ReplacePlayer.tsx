@@ -163,6 +163,11 @@ export function ReplacePlayer({
           ))}
         </select>
       </label>
+      {world.newPair[player.id] && (
+        <p role="note" data-new-pair="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+          {world.newPair[player.id]}
+        </p>
+      )}
       {ready && (
         <p role="note" className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
           {replaceWillSay({ absentee: player.name, sub: subName, group: group.name, time: group.time, handicap: subIndex, figure: subFigure, inSides, weekly })}

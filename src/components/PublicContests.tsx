@@ -1,4 +1,5 @@
 import { contestBoard } from "@/lib/services/contest-board";
+import { publicCopy } from "@/lib/services/public-names";
 
 /**
  * THE CONTESTS ON THE PUBLIC BOARD, AND THEIR SPONSORS (2026-10-17).
@@ -13,7 +14,8 @@ import { contestBoard } from "@/lib/services/contest-board";
  * board's cache: a winner named is a winner the next refresh shows.
  */
 export async function PublicContests({ eventId, stageId }: { eventId: string; stageId: string | null }) {
-  const { lines, thanks } = await contestBoard(eventId, stageId);
+  // Out the other side of `publicCopy`, as every public surface is: a winner who asked not to be named is not named here.
+  const { lines, thanks } = await publicCopy(eventId, await contestBoard(eventId, stageId));
   if (lines.length === 0) return null;
 
   return (

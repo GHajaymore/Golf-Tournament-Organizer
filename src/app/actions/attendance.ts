@@ -1,6 +1,7 @@
 "use server";
 import { byAddress } from "@/lib/domain/my-entry";
 import { getSession, type Session } from "@/lib/auth";
+import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -48,7 +49,7 @@ export interface AttendanceResult {
 }
 
 async function requireStaffSession(): Promise<Session> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");
@@ -89,7 +90,9 @@ export async function setAttendance(
   playerId: string,
   status: string,
 ): Promise<AttendanceResult> {
-  const session = await getSession();
+  const press = await sessionOrRefusal();
+  if ("refused" in press) return { ok: false, error: press.refused };
+  const { session } = press;
   if (!session) return { ok: false, error: "Not signed in." };
   const isStaff = session.role === "admin" || session.role === "assistant";
   const archived = await archiveRefusalFor(session.eventId, isStaff ? "organizer" : "player");

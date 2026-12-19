@@ -138,7 +138,7 @@ export function PlayClient(props: PlayProps) {
           it is signed), so a different screen must be a fresh one. */}
       {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
       <main>
-        <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}`} {...props} />
+        <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}:${props.match?.id ?? ""}`} {...props} />
       </main>
     </>
   );
@@ -918,6 +918,14 @@ function NoCard(props: PlayProps) {
             <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
               {props.playerName}, {props.sideRound} is scored side by side on one card, so whoever set the
               round up keeps it for everyone. There&rsquo;s nothing to enter here — the scores are on their phone.
+            </p>
+          </>
+        ) : props.missedCutAfter ? (
+          <>
+            <span className="card-title">Missed the cut</span>
+            <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+              {props.playerName}, you didn&rsquo;t make the cut after {props.missedCutAfter}, so there&rsquo;s no {props.roundLabel} card for
+              you. If that&rsquo;s wrong, speak to your organizer.
             </p>
           </>
         ) : (

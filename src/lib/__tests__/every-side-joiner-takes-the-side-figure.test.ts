@@ -17,6 +17,11 @@ import { readSource } from "./source";
  * without. So every top-level function that creates, swaps or upserts a `TeamMember` is found, in every folder under
  * `src/app/actions` and `src/lib/services`, and each either asks `joinerTakesSideFigure` ITSELF, or is placed below
  * with its reason. A new writer fails the first test until it is placed.
+ *
+ * AND THE TWO ARE ONE WRITE (11 Dec 2026). A writer used to ask the rule after its membership was committed, so a
+ * failure between the two left a player on a side at the figure of no side, and nothing put it right. So each writer
+ * writes the member AND asks on one transaction (`tx`), with the Event locked first, as two joins at once must price
+ * the side with both on it. `a-join-and-its-figure-are-one-write.audit.test.ts` shows it on real rows.
  */
 
 const ROOTS = ["src/app/actions", "src/lib/services"];
@@ -27,21 +32,26 @@ const ROOTS = ["src/app/actions", "src/lib/services"];
  */
 const WRITES_A_MEMBER = /\bteamMember\.(?:create|createMany|createManyAndReturn|update|updateMany|upsert)\(|\bmembers:\s*\{\s*create:[^}]*\bplayerId\b/;
 
-const ASKS = /\bjoinerTakesSideFigure\(/;
+/** The rule's two doors: one player joining a side, and sides drawn whole (`autoDrawTeams`). */
+const ASKS = /\b(?:joinerTakesSideFigure|drawnSidesTakeTheirFigure)\(/;
+
+/** What is wrong with how a function writes a side's members and their figure together; empty when nothing is. */
+export function notOneWrite(text: string): string[] {
+  const wrong: string[] = [];
+  const begins = text.search(/\$transaction\(\s*async\s*\(tx\)/);
+  const locks = text.search(/\b(?:lockEventFirst|redrawRefusalUnderLock)\(tx,/);
+  const writes = [...text.matchAll(/\b(\w+)\.(?:team|teamMember)\.(?:create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany)\(/g)];
+  const asks = [...text.matchAll(/\b(?:joinerTakesSideFigure|drawnSidesTakeTheirFigure|sideLostAMember)\((\w+),/g)];
+  if (begins === -1) wrong.push("opens no transaction");
+  if (writes.length === 0 || writes.some((w) => w[1] !== "tx" || w.index! < begins)) wrong.push("writes a side or a member outside it");
+  if (asks.length === 0 || asks.some((a) => a[1] !== "tx" || a.index! < begins)) wrong.push("asks the rule outside it");
+  if (locks === -1 || writes.some((w) => w.index! < locks)) wrong.push("does not lock the Event first");
+  return wrong;
+}
 
 /** Writers that cannot meet a frozen round, and why. Keyed `path#function`. Anything else must ask the rule. */
 const NOTHING_FROZEN: Record<string, string> = {
   "src/app/actions/match-setup.ts#createMatch": "writes the sides of a tournament it is creating in the same press: nothing is played, so nothing is frozen",
-};
-
-/**
- * KNOWN GAPS: writers that SHOULD ask the rule and do not yet. Keyed `path#function`; the value is the reason.
- * Each entry is a debt with a date, and the fix REMOVES its entry: the last test below goes red when a listed
- * writer starts asking, so the list cannot go stale.
- */
-const KNOWN_GAPS: Record<string, string> = {
-  "src/app/actions/teams.ts#autoDrawTeams":
-    "placed by QA 10 Dec, fix by 18 Dec: fills sides (and the sides of every empty round) with no call to the rule; on a Best Ball round holding frozen rows but no sides, it writes members at the figure they froze at on no side",
 };
 
 type Writer = { path: string; fn: string; asks: boolean };
@@ -84,9 +94,16 @@ function writers(): Writer[] {
     .sort((a, b) => `${a.path}#${a.fn}`.localeCompare(`${b.path}#${b.fn}`));
 }
 
+/** One top-level function's text. */
+function textOf(path: string, fn: string): string {
+  const found = topLevelFunctions(readSource(path)).find((f) => f.fn === fn);
+  expect(found, `${path}#${fn}`).toBeDefined();
+  return found!.text;
+}
+
 const key = (w: Writer) => `${w.path}#${w.fn}`;
 
-describe("every door that puts a player on a side asks joinerTakesSideFigure", () => {
+describe("every door that puts a player on a side asks the one rule", () => {
   it("the writers of a TeamMember are the ones placed here (a new one is placed before it ships)", () => {
     expect(writers().map(key)).toEqual(
       [
@@ -100,19 +117,37 @@ describe("every door that puts a player on a side asks joinerTakesSideFigure", (
     );
   });
 
-  it("each writer asks the one rule itself, or is a door no frozen round can meet, or is a known gap with its date", () => {
-    const silent = writers().filter((w) => !w.asks && !NOTHING_FROZEN[key(w)] && !KNOWN_GAPS[key(w)]);
+  it("each writer asks the one rule itself, or is a door no frozen round can meet", () => {
+    const silent = writers().filter((w) => !w.asks && !NOTHING_FROZEN[key(w)]);
     expect(silent.map(key)).toEqual([]);
   });
 
   it("the placed entries are all real writers (a renamed function does not leave a stale excuse behind)", () => {
     const real = new Set(writers().map(key));
-    expect([...Object.keys(NOTHING_FROZEN), ...Object.keys(KNOWN_GAPS)].filter((k) => !real.has(k))).toEqual([]);
+    expect(Object.keys(NOTHING_FROZEN).filter((k) => !real.has(k))).toEqual([]);
   });
 
-  it("a known gap is still a gap: the fix that makes the writer ask the rule must remove its entry here", () => {
-    const fixed = writers().filter((w) => w.asks && KNOWN_GAPS[key(w)]);
-    expect(fixed.map(key)).toEqual([]);
+  it("each writer that asks writes the member and his figure on ONE transaction, the Event locked first", () => {
+    const apart = writers()
+      .filter((w) => w.asks)
+      .flatMap((w) => notOneWrite(textOf(w.path, w.fn)).map((why) => `${key(w)} ${why}`));
+    expect(apart).toEqual([]);
+    expect(notOneWrite(textOf("src/app/actions/teams.ts", "removeTeamMember")), "a removal and the figure of those left").toEqual([]);
+  });
+
+  it("control: a rule asked after the commit, a write on the shared client and a missing lock are each seen", () => {
+    const whole = [
+      "await prisma.$transaction(async (tx) => {",
+      "  await lockEventFirst(tx, eventId);",
+      "  await tx.teamMember.create({ data });",
+      "  await joinerTakesSideFigure(tx, eventId, teamId, playerId);",
+      "});",
+    ].join("\n");
+    expect(notOneWrite(whole)).toEqual([]);
+    expect(notOneWrite(whole.replace("Figure(tx,", "Figure(prisma,"))).toEqual(["asks the rule outside it"]);
+    expect(notOneWrite(whole.replace("tx.teamMember", "prisma.teamMember"))).toEqual(["writes a side or a member outside it"]);
+    expect(notOneWrite(whole.replace("  await lockEventFirst(tx, eventId);\n", ""))).toEqual(["does not lock the Event first"]);
+    expect(notOneWrite("await prisma.teamMember.create({ data });\nawait joinerTakesSideFigure(prisma, eventId, teamId, playerId);")).toHaveLength(4);
   });
 
   it("control: the pattern sees each shape of write, and not a read", () => {

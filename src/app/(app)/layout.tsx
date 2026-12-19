@@ -16,23 +16,31 @@ import { EventContextBar } from "@/components/EventContextBar";
 import { BackToTheRound } from "@/components/BackToTheRound";
 import { ConsolePlayStatus } from "@/components/ConsolePlayStatus";
 import { LifecycleStepperLazy } from "@/components/LifecycleStepperLazy";
+import { ConsoleFrameLazy } from "@/components/shell/ConsoleFrameLazy";
+import { PhoneBarLazy, PhoneFootLazy } from "@/components/shell/PhoneFrameLazy";
+import { PublishedLine } from "@/components/next/PublishedLine";
 import { launchShellFor } from "@/lib/services/launch-shell";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
 import { previewModeOf } from "@/lib/console-url";
 import { playStepFor, trackFrom } from "@/lib/domain/lifecycle-track";
+import { shutTo } from "@/lib/domain/shut-doors";
 import { mergesShown } from "@/lib/domain/console-merges";
 import { isOwner } from "@/lib/owner";
 import { headers } from "next/headers";
 import { eventNextFor } from "@/lib/services/event-next";
 import { navForRole, deniedScreenNames } from "@/lib/nav";
 import { lifecycleNav } from "@/lib/nav-lifecycle";
+import { shellNav } from "@/lib/nav-shell";
+import { clubOnly, phoneNav } from "@/lib/nav-phone";
+import { KEEPS_SIDEBAR } from "@/lib/shell-here";
 import { loadEventState } from "@/lib/services/tournament";
 import { tournamentStatusFor } from "@/lib/services/tournament-status";
 import { STEP_TAG } from "@/lib/domain/tournament-status";
 import { barStatusOf } from "@/lib/domain/next-press";
 import { roundNameFor } from "@/lib/domain/round-label";
-import { requireSession, initialsOf } from "@/lib/page-helpers";
+import { casualHome, requireSession, initialsOf } from "@/lib/page-helpers";
 import { prisma } from "@/lib/db";
+import { SHOWN_EVENT_ATTRIBUTE } from "@/lib/domain/shown-event";
 import { brandForEvent, themeForEvent, formattingForEvent } from "@/lib/services/organization";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 
@@ -52,7 +60,7 @@ import { ClubClockAdopter } from "@/components/ClubClockAdopter";
 import { OrgProfileProvider } from "@/components/OrgProfileProvider";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { clubDistanceUnit } from "@/lib/domain/distance-unit";
-import { themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
+import { cardCss, themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
 import { settingsOf } from "@/lib/services/tournament";
 import { TEAM_FORMAT_NAMES } from "@/lib/formats";
 import { myPlayerIds } from "@/lib/services/me";
@@ -80,19 +88,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // `ClubClockAdopter`.
     include: { organization: { select: { kind: true, country: true, communityNoun: true, timeZone: true } } },
   });
-  // Teams only appear once a round is actually set to a team format, so the
-  // many tournaments that never play one are not shown a link to an empty
-  // screen.
-  const teamRounds = event
-    ? await prisma.stage.count({ where: { eventId: event.id, format: { in: TEAM_FORMAT_NAMES } } })
-    : 0;
-  // THE MENU'S THREE QUESTIONS, ASKED ONCE (R10b; `navFlagsOf`, which the dashboard asks too): is there a knockout (Qualification
-  // previews who advances, so without one it reports "0 players qualify"), is there a cup (a team cup's screen, only where there
-  // is a cup session), is it a league ("This week" earns a slot once there is more than one round to be a week OF; one round is a
-  // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
-  // then bounced. One read of the rounds' types where there were three counts.
-  const stageTypes = event ? (await prisma.stage.findMany({ where: { eventId: event.id }, select: { type: true } })).map((s) => s.type) : [];
-  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
+  // The request as the middleware saw it: a layout cannot read its own address.
+  const asked = await headers();
+  // A casual round's dashboard only sends it to its one screen, so that is settled before any of the console is worked out. Not
+  // where the event they had open has been deleted: the page says that first (`requireEventSession`).
+  if (!session.openEventDeleted) await casualHome(asked.get("x-pathname"), event?.shape);
   // Whether this person is also in the field, which decides whether the play
   // shell is offered. Most club tournaments are run by someone playing in them.
   const ownEntries = event ? (await myPlayerIds(event.id, session.email)).size : 0;
@@ -151,6 +151,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * which trades a small honest imprecision for a large useless one.
    */
   const roundState = event ? await loadEventState(event.id) : null;
+  // THE MENU'S THREE QUESTIONS, ASKED ONCE (R10b; `navFlagsOf`, which the dashboard asks too): is there a knockout (Qualification
+  // previews who advances, so without one it reports "0 players qualify"), is there a cup (a team cup's screen, only where there
+  // is a cup session), is it a league ("This week" earns a slot once there is more than one round to be a week OF; one round is a
+  // medal). Screens the tournament governs (leaderboard, score entry) are filtered out of the sidebar here rather than shown and
+  // then bounced. Off the rounds already loaded above, so the menu and the boards read the same ones.
+  const stageTypes = (roundState?.stages ?? []).map((s) => s.type);
+  const { hasKnockout, hasCup, hasWeeks } = navFlagsOf(stageTypes);
+  // Teams only appear once a round is actually set to a team format, so the
+  // many tournaments that never play one are not shown a link to an empty
+  // screen.
+  const teamRounds = (roundState?.stages ?? []).filter((s) => TEAM_FORMAT_NAMES.includes(s.format)).length;
   /**
    * THE CHIP ON EVERY CONSOLE SCREEN — the state machine's step (PR 3), on the
    * club's day (`state.today`). Request-cached: the dashboard, Tournament
@@ -163,7 +174,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * read it, for the engineer's building rooms only (`mergesShown`). Which screen it sits on is the stepper's own question
    * (`usePathname`): this layout is not drawn again as an organizer moves between its screens.
    */
-  const asked = await headers();
   /**
    * WHAT IS NEXT, ASKED ONCE (navigation slice S2): `eventNext` (`domain/event-next.ts`) is the one answer, and the track, the
    * menu and Suspend play all read it. A casual round has none (`eventNext` is null), so it keeps its one screen and no track.
@@ -173,7 +183,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // THE TRACK IS DRAWN FOR THE ORGANIZER'S VIEW ONLY (F5): a player, or an organizer Viewing as Player, sees no stepper, so none of
   // its stops (Rounds & formats, Tee times & draw) is offered on a screen they may not open. The menu still follows the track for
   // every role (`lifecycleNav` relocates a player's doors, e.g. the Team cup beside the board).
-  const trackDrawn = track && session.viewRole !== "player" ? track : null;
+  // Nor while the event they had open has been deleted elsewhere: the list says so, and no other event's bar or Launch stands over it.
+  const trackDrawn = track && session.viewRole !== "player" && !session.openEventDeleted ? track : null;
   // SUSPEND PLAY IS OFFERED ON THE DAY, NEVER WHILE UPCOMING (A6): the shell tells it the phase, so `play-status.ts` keeps its one rule.
   const playStep = playStepFor(next);
   const boardRound = roundState?.boardStage ?? null;
@@ -245,11 +256,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // needs a media query, and an inline custom property outranks any rule, so
   // inlining would pin such a club to whichever mode happened to render.
   // themeCss emits only values it generated itself — see SAFE_CSS_VALUE.
-  const themeStyleSheet = themeCss(theme, "#club-theme");
-  // Beside the theme, for the same reason: one club decision, a dozen readers.
-  const fmt = session.eventId
-    ? await formattingForEvent(session.eventId)
-    : { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY };
+  // The card's roles beside it, once for the console, and only under a room that wears the card (RoomCard): no other screen reads them.
+  // The desktop frame (RD-15) reads the same roles, and is the only other thing that does: sent only while it may be drawn.
   /**
    * A CASUAL ROUND HAS NO CONSOLE (Ajay, 2026-10-06: "casual round should be
    * just one screen"). Its screen is `/entry`, which keeps the card, says where
@@ -259,6 +267,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
    * out to the rest of the app — and the round's other pages lead back.
    */
   const casualShell = isMatch(event?.shape);
+  // THE FRAME IS THE CONSOLE'S, NOT A ROOM'S (the review of 14 Dec): once any room is shown, every organizer screen has the bar, and the rail
+  // wherever an event is open, so no page swaps one whole frame for another. Not a casual round (one screen) and not a player.
+  const frame = merges.size > 0 && !casualShell && session.viewRole !== "player" ? shellNav(sections, trackDrawn, flatSections, session.viewRole === "admin") : null;
+  // The phone's half of the same frame (RD-16): the same rooms and doors, with the tabs picked by where the event is.
+  // With the open event deleted elsewhere no room of it is offered: each would only send her back to the list.
+  const phone = frame ? phoneNav(session.openEventDeleted ? clubOnly(frame) : frame, trackDrawn) : null;
+  const themeStyleSheet = themeCss(theme, "#club-theme") + cardCss(theme, '#club-theme [data-look="card"]') + (frame ? cardCss(theme, "#club-theme .sh-frame") : "");
+  // Beside the theme, for the same reason: one club decision, a dozen readers.
+  const fmt = session.eventId
+    ? await formattingForEvent(session.eventId)
+    : { locale: DEFAULT_LOCALE, currency: DEFAULT_CURRENCY };
   const archived = session.eventId
     ? await archiveRefusalFor(session.eventId, session.viewRole === "player" ? "player" : "organizer")
     : null;
@@ -267,7 +286,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   /**
    * THE ONE NOW PRESS (S2; replaces the shell's Launch): `NowPress`, drawn inside the stepper, presses `job.door`. When the job is
    * publishing, the Organizer's press opens the launch dialog in place, read from the machine as before (`launchShellFor`: the
-   * same action, refusal and gate as the card's `launchTournament`, the three lists from `launchListsOf`). Only an Organizer is
+   * same action, refusal and gate as the card's press, the three lists from `launchListsOf`). Only an Organizer is
    * handed the dialog; staff may follow a link; nobody may press on a read-only archive.
    */
   // Offered whenever the machine's next action is Launch, the job or not (`LaunchOffer`): the shell has always offered it on every set-up screen.
@@ -281,9 +300,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     mayPress: session.viewRole !== "player",
     archived: archivedWords,
     homeShown: merges.has("home"),
-    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
+    publish: publishDialog ? { label: publishDialog.action.label, summary: publishDialog.summary, launchOpen: publishDialog.launchOpen, lists: publishDialog.lists, drawn: publishDialog.drawn, enabled: publishDialog.action.enabled, refusal: publishDialog.action.disabledBecause, wayOut: publishDialog.action.wayOut } : null,
     previewMode,
+    // The track's doors that refuse this person (an assistant, Event details): what is next is still said, without its button.
+    shut: track ? shutTo(track, session.viewRole) : [],
   };
+
+  const sidebar = (
+    <Sidebar
+      sections={sections}
+      name={session.name}
+      role={session.role}
+      viewRole={session.viewRole}
+      initials={initials}
+      brand={brand}
+      organizer={organizer}
+    />
+  );
 
   return (
     <CurrencyProvider currency={fmt.currency} locale={fmt.locale}>
@@ -304,6 +337,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <DistanceUnitProvider unit={clubDistanceUnit(orgCountryNow)} club={clubDistanceUnit(orgCountryNow)}>
     <div
       id="club-theme"
+      // The event these screens are drawn for: every press says it, and the server refuses one made from a screen showing another
+      // event than the open one (`domain/shown-event.ts`).
+      {...{ [SHOWN_EVENT_ATTRIBUTE]: session.eventId }}
       // Drives `color-scheme` in globals.css. Native form chrome — the date
       // picker especially — is the one thing custom properties can't reach,
       // and a black calendar popup on a white page is the tell that a light
@@ -322,21 +358,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <style dangerouslySetInnerHTML={{ __html: themeStyleSheet }} />
       {/* The club’s currency, beside its theme — one club decision read by
           every screen that writes an amount. */}
-      {!casualShell && (
-        <Sidebar
-          sections={sections}
-          name={session.name}
-          role={session.role}
-          viewRole={session.viewRole}
-          initials={initials}
-          brand={brand}
-          organizer={organizer}
-        />
-      )}
+      {/* THE DESKTOP FRAME (RD-15) on every console screen once any room is shown: the bar always, the rail where an event is open.
+          The sidebar stays only for the addresses in `KEEPS_SIDEBAR`. With every room still building `frame` is null and this is the
+          sidebar alone, as it was. */}
+      {!casualShell &&
+        (frame ? (
+          <ConsoleFrameLazy
+            old={Object.keys(KEEPS_SIDEBAR).length > 0 ? sidebar : null}
+            bar={{ brand, club: frame.club, help: frame.help, account: { rows: frame.menu, name: session.name, initials, role: session.role, viewRole: session.viewRole, organizer } }}
+            rail={trackDrawn && event ? { event: { name: event.name, dates: event.dates }, canSwitch: session.viewRole === "admin", nav: { home: frame.home, groups: frame.groups, more: frame.more }, track: trackDrawn, press } : null}
+          />
+        ) : (
+          sidebar
+        ))}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-        {/* The mark at every width on a casual round, where no sidebar carries it. */}
-        <MobileTopBar always={casualShell} />
-        {event && (
+        {/* The mark at every width on a casual round, where no sidebar carries it. With the new frame the phone's top bar is its own. */}
+        {phone ? (
+          <PhoneBarLazy brand={brand} event={trackDrawn && event ? { name: event.name, dates: event.dates } : null} track={trackDrawn} canSwitch={session.viewRole === "admin"} nav={phone} />
+        ) : (
+          <MobileTopBar always={casualShell} />
+        )}
+        {event && !session.openEventDeleted && (
           <EventContextBar
             name={event.name}
             dates={event.dates}
@@ -374,7 +416,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           )}
           <ConsolePlayStatus eventId={session.eventId} viewRole={session.viewRole} step={playStep} event={event} />
           {casualShell && <BackToTheRound />}
-          {trackDrawn && <LifecycleStepperLazy track={trackDrawn} press={press} />}
+          {trackDrawn && <LifecycleStepperLazy key={`track-${session.eventId}`} track={trackDrawn} press={press} />}
+          {session.viewRole === "admin" && <PublishedLine />}
           {/* A club with no time zone takes this organizer's, once. Only for
               somebody who may change it; the action re-checks that. */}
           {event && event.organization.timeZone === "" && session.role === "admin" && <ClubClockAdopter />}
@@ -383,20 +426,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               of the archived tournament, so no press reaches an action that
               would refuse it. Links, prints, exports and Club settings — where
               the way out is — stay open (`domain/archive-read-only.ts`). */}
-          <ArchiveReadOnly archived={archived !== null}>{children}</ArchiveReadOnly>
+          {/* KEYED BY THE EVENT (its own key: the track beside it has another, and two siblings of one key are drawn over again): a refresh that finds another event open (a second tab) starts the screen afresh, so nothing typed
+              for one event is left in a box on another's screen, where the press would be a right one for the wrong words. */}
+          <ArchiveReadOnly key={session.eventId} archived={archived !== null}>{children}</ArchiveReadOnly>
         </main>
       </div>
-      {!casualShell && (
-        <MobileTabBar
-          sections={sections}
-          name={session.name}
-          role={session.role}
-          viewRole={session.viewRole}
-          initials={initials}
-          brand={brand}
-          organizer={organizer}
-        />
-      )}
+      {/* THE PHONE'S FOOT (RD-16): the Now line, the tabs and More, the last thing in the page. Without the new frame, the tab bar as it was. */}
+      {!casualShell &&
+        (phone ? (
+          <PhoneFootLazy nav={phone} track={trackDrawn} press={press} who={{ name: session.name, role: session.role, viewRole: session.viewRole, organizer }} />
+        ) : (
+          <MobileTabBar
+            sections={sections}
+            name={session.name}
+            role={session.role}
+            viewRole={session.viewRole}
+            initials={initials}
+            brand={brand}
+            organizer={organizer}
+          />
+        ))}
     </div>
     </DistanceUnitProvider>
     </GolfTermsProvider>

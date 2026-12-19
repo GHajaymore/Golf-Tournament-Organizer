@@ -44,6 +44,18 @@ wrong, printed 14 where the Rule gives 13.
 - **Rounded ONCE; the only earlier rounding is the Rule's own, the nine-hole half index to a tenth (6.1b)**:
   `indexForHoles` halves an eighteen-hole index for nine holes and rounds it to the nearest tenth, .05 to the
   larger number (10.5 is 5.3, plus 2.1 is plus 1.0), before the slope; until 6 Dec 2026 it did not, "on purpose".
+- **An index is stored with its KIND, by one function** (`storedIndex(figure, kind, source)` in `domain/stored-index.ts`,
+  H13 5 to 7 and H17 F5, 13 Dec 2026). `handicapType` "9" is the older nine-hole index, worth twice itself over
+  eighteen; a Handicap Index is an eighteen-hole figure. Four doors wrote a new figure beside the old kind, or dropped
+  the kind, so 14.2 over a nine-hole 6.8 played off 28.4. `heldIndex(row)` copies all three columns; `kindOfFigure`
+  settles a figure nobody said the kind of (the same figure is still what it was, a new one is an eighteen's); a screen
+  that asks for an eighteen-hole index offers `eighteenHoleFigure(row)`. `an-index-is-stored-with-its-kind.test.ts`
+  refuses any other write; `matrix-nine-hole-index-every-door.test.ts` presses each door.
+- **The same figure with the OTHER kind is a change of index**: 6.8 switched from eighteen holes to nine is 13.6. So a
+  comparison asks both as eighteen-hole figures (`askedInEighteens` beside `eighteenHoleFigure`: `upsertMember`,
+  `updateMember`, the club's rule against typed indexes), and `setPlayerIndex` is told the kind the screen showed
+  (`expectedKind`) as well as the figure. Whatever puts players in ORDER by index does it on `eighteenHoleFigure`, or
+  hands the field to the draw through `inEighteens` (side draw, flights, groups, the captain's list; H13 15).
 
 **Why eleven thousand green tests could not see it, three ways:**
 
@@ -83,6 +95,22 @@ print. The control was missing while the guide said it was there: **a sentence i
 names a control is a claim about a screen, and `guide-steps.test.ts` checks the buttons it names,
 not the place it says they are.**
 
+**A match is priced as a match, whatever its round was left on** (13 Dec 2026). An old round robin
+can still hold Stroke Play or Stableford. Its BOARD is a medal (`roundIsStroke`) and keeps 95%; a match drawn in it is won hole
+by hole, so it is priced at 100% and gives the strokes for tees of a higher par. The same for sides (Golf Product Lead, ruling
+3): a four-ball, best ball or shared-ball match in a round left on points is won on the lower net score, Rule 6.2b(i)'s case,
+so it gets those strokes too. 15.2 off par 73 v 9.6 off par 71, four-ball 90%: 13.03 + 2 = 15 v 9, six strokes; it gave four.
+`matchPricing(round, event)` in `round-allowance.ts` is the one answer, asked by the stored result, the league table,
+`matchHandicapFor`, the sides on a screen and the printed card; a tournament completed before the date in `rule-dates.ts` keeps
+what it published. Never put this in `recommendedAllowance`: the medal asks that too. A round whose RESULT is points gives
+none, as before: a Stableford medal played in sides, and `teamStandings` counted over any round.
+
+**A match gives the difference of the two WHOLE playing handicaps** (Golf Product Lead, ruling 1, 13 Dec 2026): singles,
+four-ball and every side sharing one ball. Each figure is rounded once (Rule 6.2a), the lowest plays off nought and the others
+receive their own less his (Appendix C). The USGA's committee guidance, for US committees only, takes the allowance of the
+UNROUNDED difference and can be a stroke different; where the bodies differ the shared text decides, and "13 v 12, one
+stroke" is a sum a desk can check. `matrix.test.ts` holds four pairings where the two ways differ and one where they agree.
+
 **AND THE FIGURE ITSELF DEPENDS ON THE ROUND, NOT ONLY ON THE FORMAT.** Appendix C gives a
 four-ball 85% at stroke play and 90% in a match. The format table holds one number per format and
 for Four-Ball held the match-play one, so a four-ball medal was offered 90% as "the recommended
@@ -114,38 +142,71 @@ shape (`sideAllowancesFor`, the one rule the one loader asks). A withdrawal or a
 player moved or substituted onto a side is written the RECEIVING side's figure (`joinerTakesSideFigure`, from
 `addTeamMember`, the tee sheet's Replace, the league's pair and the cup's pair; until 10 Dec 2026 Replace did not ask
 it, so a substitute on a side of four played 85 for 75: `substitute-takes-side-figure.audit.test.ts`).
-`every-side-joiner-takes-the-side-figure.test.ts` pins every file that writes a `TeamMember` to it. Only an explicit committee re-price may change a side's figure (not built yet: F-1515-2's
-"Re-work this side's allowance", by 10 Dec).
-**That is a side that has BEGUN** (`bestBallSideHasBegun`, 10 Dec): there when the round froze (`Team.createdAt`
-no later than the round's earliest `frozenAt`), or with a returned card of its own since. A side made up after
-the freeze and not yet played never froze as a side, so every member's stored figure was written for something
-else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
+`every-side-joiner-takes-the-side-figure.test.ts` pins every function that writes a `TeamMember` to it. **The membership
+and the figure are ONE write** (11 Dec 2026): `joinerTakesSideFigure`, `sideLostAMember` and `drawnSidesTakeTheirFigure`
+take the transaction that changed the side as their first argument and read and write on it, the freeze of a joiner not
+yet frozen included (`freezeRoundHandicaps(eventId, stageId, db)`), with the Event locked first (`lockEventFirst`) so two
+joins at once each see the other, and completion asked again under that lock (`refuseIfCompleted`, given `tx`). Asked after the commit, as it was, a failure in between left a substitute at 85 for 75,
+a pair that could not be put up again, or two cup sides with no match. The automatic draw asks for every side of every
+round it fills that is already frozen (a first card from a player on no side; never a finished round nobody named, which it leaves without sides; the round drawn by name is filled and priced, finished or not): the sides are made in that press, so they
+have not begun and take their shape's figure on every member, a card a member entered before the draw included (GPL
+ruling, G2); until then it never asked, and a pair counting both kept 85 for 100. `a-join-and-its-figure-are-one-write.audit.test.ts`
+fails the figure's write at each door. **A round's FIRST card waits for a join being written** (N-JOIN, 12 Dec 2026): in Best
+Ball `freezeRoundHandicaps` reads the sides and writes the figures inside `whileSidesStand` (`round-cards.ts`: one
+transaction holding the Event row FOR KEY SHARE), so it waits for every press that took `lockEventFirst`, counts what it
+wrote, and the next one waits for it; two cards at once do not wait for each other. Before, a pair counting both that
+became a three in that instant froze at 100 for the two and 85 for the third. Every door that saves a card has it, because
+the freeze does. Never call the freeze without `tx` inside a transaction that holds the Event. The same overlap is closed
+in `setBestBallCount` (under `lockEventFirst`) and in a committee's correction that freezes one player
+(`correctRoundStrokes`). `a-first-card-waits-for-a-join.audit.test.ts`. Only an explicit committee re-price may change a side's figure: F-1515-2's
+"Re-work this side's allowance" (11 Dec 2026), on the side's row of Teams & pairs, shown only where a side's frozen
+members hold a figure that is not its shape's (`sideRework` in `domain/best-ball-side-rework.ts`, which asks
+`keptFigureLine` for each figure they hold). One press, `reworkSideAllowance` (staff incl. assistant; the `rounds`
+scope completion-only, a finished round refused, then the rounds rule, kind `allowance`: a round of matches with a
+result and a round a cut was made out of refuse, and the team row then states the two figures without the press),
+writes the shape's figure on that side's frozen rows in that round only (`reworkSide`, under `lockEventFirst`). No
+`frozen`/`frozenExact`/par stroke, card, `SideInRound` or other side is written; the side stays begun and keeps the
+new figure from then on. Completion and the finished round are asked again under that lock; the round's freeze stays
+before the transaction (its insert waits on the locked Event row). The line shows after a join and a removal, so its words
+are true for both and tell the secretary to leave a withdrawal alone; a press that RAISES the figure says so in the
+confirm (GPL, 11 Dec). `rework-side-allowance.audit.test.ts` (the Golf Pro's table), a cell in `matrix.test.ts`.
+**That is a side that has BEGUN** (`bestBallSideHasBegun`; N-BBSTART, 12 Dec 2026): it has scored, a hole saved for a
+member while he is on it (`SideInRound.beganAt`), and still holds a card. Being there when another group's card froze
+the round does not begin it, nor does a card a player returned before he was put on it. Until it begins, every
+member's stored figure was written for something else (the round's 85 for a player on no side, the side he left, or the side of ONE he was while partners were
 added one by one, which each partner then inherited: a late four at best 1 played 85, not 75). At each join or
-removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`) such a side is written the figure for
-its shape on EVERY member (`figureAfterSideChange`); once it returns a card it is fixed like any other.
-`best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. Not
-caught: a side created EMPTY before the freeze and filled after it reads as begun (membership has no timestamp).
-**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; record only until a reader asks it): `SideInRound.beganAt`,
+removal (`joinerTakesSideFigure`, `sideLostAMember` from `removeTeamMember`, each in the press's transaction) such a side is written the figure for
+its shape on EVERY member (`figureAfterSideChange`); once it scores it is fixed like any other.
+`best-ball-late-side-from-off-side.audit.test.ts`, and a cell in `matrix-best-ball-allowance.test.ts`. It was asked of
+`Team.createdAt` until 12 Dec, so a side made EMPTY before the first card and filled after it played 85 for a four's 75.
+An audit that needs a side under way saves its score through `scoreForASide`: a row made straight on the table begins nobody.
+**WHEN a side began is RECORDED** (A062, GPL ruling 10 Dec; read since N-BBSTART): `SideInRound.beganAt`,
 written by ONE wrap of every card write, `scoreWrite` (`services/side-in-round.ts`), in the card's own transaction
 (`SCORE_WRITE_TRANSACTION`: 10 s to finish, 5 s for a connection, never Prisma's 5 s/2 s defaults; measured 10 Dec at
 a 3.5 ms median, 5.9 ms max on the dev database). It stamps only when a hole score is SAVED (`savesAHole`): the same
 card sent again (a replay, save-and-certify, a file imported twice) starts nothing, so every caller says what the row
 held (`ScoredBy.before`, required): a compare-and-swap the strokes it compared, the round code's and the console's
-side cards and both imports a read of their own row in the transaction (a sweep holds the key to the upsert's), and
-`writeScorecard`'s plain save the card it read for `changed`, before the transaction. A card emptied that leaves its
+side cards, `writeScorecard`'s plain save and both imports a read of their own row in the transaction (a sweep holds
+the key to the upsert's). A card emptied that leaves its
 side holding no returned card (`sidesHoldingACard`, also the answer `sidePlayedIn` asks) takes the start away
 (`sidesLeftWithoutACardStartAgain`, also after the committee clears chosen players); so does a side emptied of
-members, the only member of a side of one substituted, and the whole round cleared. Not caught, and to be settled
-before a reader asks the stamp:
+members, the only member of a side of one substituted, and the whole round cleared. **One side's saves go one at a
+time** (`oneSaveASide`, before any read): the Event row FOR KEY SHARE, so a save waits for a join, a removal or a clear in
+hand (`lockEventFirst`) and not for another card, then the rows of the card's sides in id order. That closed the three
+windows that LOST a start while nothing read it: an empty save landing between `writeScorecard`'s read and its write, an
+empty save beside a partner's first save, and the committee's clear of chosen players beside either. Not caught:
 - a side still holding a card a member entered BEFORE he joined keeps its start (errs toward begun; the committee's
-  re-work, F-1515-2, whose test plan carries it by name);
-- three windows LOSE a start (nothing locks the card's row or the round; one fix for N2 and N3 is to lock the round's
-  `Stage` row at the start of both paths): **N1** `writeScorecard`'s plain save reads the stored card before its
-  transaction, so an empty save committing in between leaves it comparing against a stale card, and the old strokes
-  re-sent save "no hole"; **N2** an empty save racing a partner's first save, where the clearer cannot see the
-  partner's uncommitted card and the partner's transaction saw the start as there; **N3** the committee's per-player
-  clear deletes, then clears, with no transaction, so a save between the two ends as N2. Each heals at the side's
-  next saved hole, not if that was its last hole or a file.
+  re-work, F-1515-2, whose test plan carries it by name).
+
+**Clearing a whole round un-plays it for everybody** (N4, GPL ruling 11 Dec 2026; `clearRoundScores`): players'
+cards, SIDE CARDS (`TeamScorecard`, which it never touched before, so the freeze and the starts went while the side
+cards stayed, to be re-priced off today's indexes), team and singles matches blanked, match cards, the frozen
+handicaps (the committee's override stays), every side's start and a league play-off settled on the round, in ONE
+transaction with the Event locked first. A selection keeps the freeze and the starts; a side keeping one card, or a
+team match, is cleared as a unit. Money is never touched. Refused: an approved card, a signed-off match, a round
+marked finished, a round a cut was made from (`cutsMadeAfter`). `a-clear-reaches-every-result-table.test.ts` holds
+the clear to every result table the completed-lock sweep lists; the invariant "no round holds a released freeze and
+a returned side card" is asserted after every clear in `clearing-a-round-clears-its-side-cards.audit.test.ts`.
 
 Tests: `a-side-is-stamped-at-its-first-score.audit.test.ts`, `a-side-begins-in-one-place.test.ts`.
 
@@ -153,11 +214,18 @@ Tests: `a-side-is-stamped-at-its-first-score.audit.test.ts`, `a-side-begins-in-o
 one comparison of a side's priced figure with its shape's. `teamAllowanceShort` takes `bestBallSheetFacts(...).sides` as a
 REQUIRED field (`BestBallSheetPriced`) and says a kept side as kept ("75% for sides of 4, 85% kept by a side of 4"); a join
 on Teams (`addTeamMember` → `keptFigureNotice`, `services/side-kept-figure.ts`) returns ONE line, `keptFigure`, shown under
-the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85%, the
-figure it began the round at. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
-figure. `best-ball-kept-figure-said.audit.test.ts`, a cell in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
-NAME in the printed sentence (`bestBallSheetFacts` carries no name), the line staying on the side's row until the figures
-agree, and the same line from the tee sheet's Replace, the league's and the cup's pair.
+the side, worded by `keptFigureLine` from the joiner's `sideAllowance` as the one loader prices it ("Team 7 keeps 85% in
+this round. A side of 4 counting 1 ball plays 75%."); nothing in a pinned round or under a committee's
+figure. The tee sheet's Replace says the same line after its own (12 Dec 2026), and the side's row keeps it until the
+figures agree (`sideReworkLinesFor`). The league's pair, the cup's pair and the draw make NEW sides, which have no figure
+to keep. **The round's card and Teams & pairs say it in the same words** (N-BB2, 12 Dec 2026): `bestBallAllowanceSaid`, from
+`bestBallSheetFacts`: "set for each side: 75% for sides of 4, 85% kept by a side of 4", one figure only where every side
+plays it (a committee's, or the figure a round under way began at). Teams & pairs said the format's 85% over fours at 75.
+The band that gives strokes to a player with no index works them at HIS figure (`BandPlayer.allowance`), and Recent
+changes records what each side played (`setStageAllowance`). A four at 85 is never described as 75, nor a three at 75 as
+85. `best-ball-kept-figure-said.audit.test.ts`, `a-side-of-three-keeps-its-figure.audit.test.ts`,
+`best-ball-allowance-said-on-both-screens.test.tsx`, cells in `matrix-best-ball-allowance.test.ts`. Not yet: the side's
+NAME in the printed sentence (`bestBallSheetFacts` carries no name).
 **A change of COUNT after the first card re-prices the whole round** (Golf Product Lead ruling, point 5, 9 Dec):
 on a Best Ball round the count is what sets the allowance, so `setStageCountBest` takes the allowance's row of
 the rounds rule (`beforeTermChange`, kind "allowance": refused where the allowance is, asked once after scores
@@ -172,7 +240,7 @@ shape (`bestBallSheetFacts(...).sides`, second read point 6). `domain/best-ball-
 reader cannot forget it; `loadEventState` builds its rows with `eventRoundHandicapRows` (one teams read per
 event), so the cards, the money and the board price a side the same way
 (`best-ball-one-figure-on-every-screen.test.ts`). The printed card and the event report say the figure with
-`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the team screen says "set for each side" and
+`teamAllowanceShort` ("75% for sides of 4, 85% for sides of 3"); the round's card says "set for each side" and
 its Change box starts empty rather than offering one figure for every side. A sweep in
 `round-allowance.test.ts` refuses a second copy of the table. Migration A060 pins the figure every played,
 unfrozen Best Ball round had before the change (85, 90 in a match) as the committee's figure, so no played
@@ -241,6 +309,123 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   commit, which turns every sentence to "their cards wait". Until it lands, an organizer who ignores every
   notice can still score a player as a scratch golfer; the band and What's next keep naming them.
 
+## Which approved cards feed a club handicap (GPL row 16, 8 Dec 2026)
+
+Until #1657 measured it, `memberHandicapRecord` never read the round's format or the entry's standing:
+all sixteen formats fed a member's club handicap record, a scramble included. A side's 62 off 71.0 / 125
+put -8.1 on each of four members; the record takes the LOWEST differentials, and one press of accept
+would have made a 20-handicapper a plus figure.
+
+The rule (the Golf Pro's re-rule, Rules of Handicapping 2.1a, 2.1b(i), 3.1b, 3.2b, 3.3) is ONE function,
+`feedsClubHandicap({ format, scoringBasis, entryStatus, country })` in `src/lib/domain/handicap-feed.ts`, every
+argument required, asked once in `memberHandicapRecord`:
+
+- **Format**: only Stroke Play, Stableford and Modified Stableford feed (individual, own ball,
+  stroke-scored, scored by the app). Match play, Nassau, skins, four-ball, best ball, every shared-ball
+  format and a round scored by hand are counted out as `format`.
+- **Standing**: a disqualified entry's card is counted out as `standing` (the committee's call, and the
+  app holds no reason). A withdrawn entry's approved card feeds.
+- **A blank hole**: on a Stableford or Modified Stableford card it is a hole picked up and counts net
+  double bogey; on a Stroke Play card the card is refused (`incomplete`). Never net par: that needs the
+  association's approval (3.2b/2). `adjustedGrossScore` takes the answer as a required `blankHole`.
+- **The basis is asked too, of the boards' own reader** (QA's gate, 9 Dec 2026). A Stroke Play round
+  stored the legacy way, `scoringBasis: "stableford"`, is a points round to every board
+  (`isStablefordRound`), so it is one here: a blank is a pick-up, net double bogey, never a refused card.
+  Fail-safe as well as consistent: net double bogey is the most a hole counts, so it cannot lower a
+  handicap. `basisFor` no longer writes a points unit into the basis of a round that is not Stableford
+  (asked for one, it stores net), so the contradiction lives only on rows already stored. Held by
+  case 13 of the audit file and the "one reader" cells of `matrix-handicap-feed.test.ts`. A COPY of
+  such a round (Copy last event, or the next round repeating the last) is carried by `carriedForm`
+  (`domain/round-choices.ts`) as the format the boards scored it on, Stableford off handicap (a Stroke
+  Play format is the standard table to `boardKind`, whichever legacy spelling), never as a net medal;
+  a SIDE's round on points (a four-ball Stableford) has no such format and keeps its stored unit;
+  held by the legacy cells of `copy-last-event.audit.test.ts`.
+- **The cap for a plus player** (S9, 8 Dec 2026): Rule 3.1b is par + 2 + the strokes received, "or minus
+  any handicap stroke(s) that a plus handicap player gives back", so a plus 2 is held to 5 on a par 4
+  they give a stroke back on, never floored at 6. `netDoubleBogey(par, strokesReceived)` in
+  `domain/handicap-record.ts` is the one figure: the cap on a played hole, a blank on a Stableford card,
+  and the pick-up a card records (`stablefordPickUp` returns it). `net-double-bogey-is-one-rule.test.ts`
+  refuses a second copy of the `par + 2 + strokes` arithmetic anywhere else, with a control.
+- **A pick-up the card RECORDS is a hole picked up, not a score** (9 Dec 2026, the second reader of
+  #1665). The card writes it off the PLAYING handicap (`stablefordPickUp`, the zero-point figure in the
+  competition); for handicap it counts net double bogey off the COURSE handicap (3.1b, 3.3). Read at face
+  value, index 18.0 off 71.0 / 125 at 95% (course 19, playing 18) posted 7 for a pick-up on stroke index 1
+  where the Rule gives 8: 0.9 low, always downward, one hole per stroke the allowance removes. 
+  `memberHandicapRecord` asks `pickedUpHoles` with the card's marks (below), off the round's own
+  playing handicap (`playingHandicapInRound`), on a round that offers a pick-up (`offersPickUp`), and
+  `adjustedGrossScore` counts those holes (its `pickedUp`) at net double bogey off the course handicap.
+  **A recorded pick-up is a hole PLAYED, not a missing one**: Rule 3.3 sets no limit on holes started and
+  not holed out; the six a card may hold is the app's own allowance for holes NOT PLAYED (Rule 3.2 asks for a
+  minimum of holes played and leaves the number to the association), so only an EMPTY box counts towards it, and a card with seven or more recorded pick-ups and no empty box posts. A figure on a
+  Stroke Play card is a holed score and stands.
+  **The card says which it was (A063, 11 Dec 2026).** `Scorecard.pickUpMarks` holds per hole what the scorer
+  said: `true` picked up, `false` holed out, `null` not said; the column is NULL while nothing has been said.
+  `holePickedUp` (`domain/pick-up-mark.ts`) is the one answer, whatever the figure, so a handicap corrected
+  after play cannot un-pick a hole. A typed or an imported number is a holed score. Every screen holds a hole's
+  figure and what was said of it as ONE value (`KeptHole`, `domain/phone-card.ts`: "P6" picked up, "H6" holed, 6
+  nothing said), so the two cannot come apart in the queue, the copy on the device or the chooser, and a copy
+  kept by an older page (plain numbers) is sent with nothing said (12 Dec 2026). The mark is written in the
+  card's own conditional write (`writeScorecard`), and two keepers' cards are compared with it ("P" against 7
+  is a conflict). Never backfill it: a guess stored as a fact cannot be told from one.
+  **The accepted limit, for a hole nothing was said about** (a card from before the mark, or a client that
+  sends none; every screen here sends it): a hole HOLED in exactly the pick-up figure is read as a
+  pick-up and counts the course handicap's figure. That differs from what was holed only where the course handicap gives a
+  stroke the playing handicap does not, so on at most CH - PH holes, and always upward. Worked: index 17.1
+  off 71.0 / 125, par 72: CH = 17.1 x 125 / 113 + (71.0 - 72) = 17.916, so 18; PH at 95% = 17.02, so 17.
+  On a par 4 at stroke index 18 (no stroke off 17, one off 18) a holed 6 counts 7 where the Rules give 6:
+  adjusted 75 against 74, differential 3.6 against 2.7, 0.9 high. Held by
+  `pick-up-mark.test.ts`, `a-pick-up-is-read-from-its-mark.test.ts` (nobody else compares a hole with the
+  figure), `a-pick-up-is-marked.audit.test.ts` (real rows),
+  `matrix-handicap-pickup.test.ts` (the 18.0 case, the marked and the accepted-limit cells, seven and eight recorded
+  pick-ups posting, and every tenth 0.0 to 36.0 at five allowances with a pick-up on each hole, in whole
+  numbers) and the pick-up cells of `which-rounds-feed-a-handicap.audit.test.ts` (95%, a 100% round, a
+  plus index through the record, and a card whose strokes are not a list).
+- **A Modified Stableford pick-up is -3, and so is a blank once the round is over** (Golf Pro, 8 Dec 2026). Not
+  holing out earns the worst result the form can give (Rules 21.1b, 21.1c), and on the Modified table that is -3.
+  `pickedUpPoints` and `blankHolePoints` (`domain/stroke.ts`) are the one answer for the card, the board, the
+  standings and the week sheet; `pointsTableOf` (`domain/card-points.ts`) is the one answer to which table. While
+  the round is live a blank is a hole still to come. A Modified card offered no pick-up before the mark, so there
+  an unmarked figure is always a score. Tests: `matrix-modified-stableford-pickup.test.ts`,
+  `a-modified-stableford-blank-is-minus-three.audit.test.ts`.
+- **A partner may pick up on a four-ball STROKE card** (12 Dec 2026). One ball of the side holed is enough
+  (Rule 23.2a), so `sideTakesPickUps` (`domain/team-entry.ts`) takes a pick-up wherever each partner plays their
+  own ball and refuses it on a side's one ball. It is `TeamScorecard.pickedUp` with no score beside it, and scores
+  plus pick-ups make a full card. A hole with too few balls holed is named on the side's card
+  (`holesWithNoSideScore`), never skipped in silence; the board's total still leaves it out.
+- **The cap is taken on the card of the TEES PLAYED** (the Golf Pro's ruling, 11 Dec 2026). Rule 3.1b's par and
+  stroke index are the played set's (Appendices E and F), as its Course Rating and Slope already were. The record
+  capped every hole on the ROUND's card, so on a set with its own card (`Tee.pars`, `Tee.strokeIndex`) a hole
+  blown up on or picked up was a stroke low where its par is higher, a stroke high where it is lower, and either
+  where its index differs: 113 / slope, about 0.9, and all of it on the figure offered to a member with three to
+  five cards (the single lowest counts). Worked: index 14.7 off 72.3 / 127, par 72 on a par-71 round: course
+  handicap 16.821, 17; a 9 on her par 5 (the round's par 4) at stroke index 1 counts 5 + 2 + 1 = 8, adjusted 75,
+  2.4, where the round's card gave 7, 74, 1.5. `handicapCardFor` (`services/handicap-card.ts`, every argument
+  required) is the one answer, asked once in `memberHandicapRecord`: the set's own pars by `teeCard`, its own index
+  by `dealtIndex`, each falling back to the round's by itself, then narrowed by `applyNine`. **A competition is
+  still scored on the round's one card**, and a pick-up nothing was said about is still READ BACK off that card (it was written
+  there) and then COUNTED on the tees' own; so the accepted limit above also covers a hole HOLED in that figure
+  where the tees' own cap is higher (always upward, never over the Rule's maximum). **And only a set at the course
+  played rates the round**: `teeForPlay` ends at "the first set there is", so a round away at a course with no tees
+  was rated off the home set, and an event left with no course (its card corrected and the old one kept, or its
+  course deleted) off ANOTHER tournament's, because the record loads the venues of every event the member entered.
+  The course is now asked first (the round's, the tournament's, its only venue, the course of a set the committee
+  named) and only its sets are offered; none, or nobody can say which course, and the round is counted out as
+  `unrated-tee` (Rule 5.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
+  worked on each open, so old rounds are right at the next one, and a figure already accepted stays until accepted
+  again. Held by `matrix-handicap-tees-card.test.ts` (by hand, then every tenth plus 5.0 to 36.0 on four sets) and
+  `a-handicap-cap-is-the-played-tees-card.audit.test.ts`.
+- **Country**: one default everywhere at launch. The argument is required so that widening is one entry
+  in `ASSOCIATION_ALSO_ACCEPTS`, not a second rule.
+- **Formats an association may also accept (match play, four-ball individual scores) are left out on
+  purpose; Golf Pro to verify after launch.** They are scored for handicap by most likely score (3.3),
+  which the app does not record.
+
+Not at the save or approve doors: a four-ball card is still saved and approved as a result. Held by
+`which-rounds-feed-a-handicap.audit.test.ts` (through the real doors), `matrix-handicap-feed.test.ts`
+(format x standing x country x basis, and two decimal-index cells worked in whole numbers: 12.4 with a
+pick-up on the last stroke hole is 3.6; 7.3 with six pick-ups is 17.2 and a seventh is refused) and
+`one-handicap-feed.test.ts` (no second reader, no second copy).
+
 ## The par is the card's (GP-1a, 6 Dec 2026)
 
 **A COURSE HANDICAP IS WORKED FROM THE PAR OF THE CARD THE HOLES ARE SCORED ON**, never from the par
@@ -275,8 +460,22 @@ saw it.
   a fact, not a date: `RoundHandicap.frozenPar` (migration A055) is the card par a freeze worked from,
   written once with `frozen`, null on a round frozen before the column existed. Rounds not yet
   frozen take the card's par by themselves.
-- The tee editor starts a new set at the card's par and says, under the Par box, when a typed par
-  disagrees (`teeParDisagrees`). It never refuses.
+- **Nobody is asked for a par the card already says (N-F3, 11 Dec 2026).** `teeParToStore(card, typed)`
+  (`domain/tee-par.ts`) is what `saveTee` and `nameMatchVenue` store: the card's sum, the typed par only
+  where there is no card (a nine's par is then stored for the eighteen). The editor has a Par box only on a
+  course with no card, with nothing waiting in it. A set already stored with another par is left alone by a
+  rename and takes the card's when its figures change; no round moves, because strokes never read it. The
+  directory import keeps each set's published par (the Golf Pro, 9 Dec).
+- **A Course Rating is judged against that par (N-S5; the Golf Pro's ruling, 8 Dec 2026).** `teeCheck`
+  (`domain/venue.ts`), d = Course Rating - par: a WARNING past par / 9 over (8.0 at 72) or par / 7.2 under
+  (10.0); refused past par / 4.5 (16.0), at 90 or more, with a slope outside 55 to 155, or one of the pair
+  without the other; 0 and 0 is "not rated yet". Asked by `saveTee`, `nameMatchVenue` and the directory
+  import (`importedTee`: a refused set is kept and saved unrated, never dropped). `teeNote` says it of sets
+  already stored, on the tee list; nothing stored is rewritten. Measured over 7,491 rated sets of the
+  directory's cards: 98.2% fit, 1.4% are questioned, 0.3% refused.
+- **Every rating held here is an EIGHTEEN's.** A nine-hole card counts twice, so a nine's own 35.8 would
+  price a field off 72 and take 36 strokes from everybody: it is refused at the typed doors with what to
+  type (twice the nine's, same slope) and comes in unrated from the directory.
 - Tested: the `matrix.test.ts` cell "a Course Handicap is worked from the par of the card being scored"
   (typed par above, equal to and below the card; cards of 72 and 71; 100% and 95%, with 12.5 one
   stroke out at 95% where 4.2 and 18.3 are two; a nine; Stableford), worked in whole numbers.
@@ -316,6 +515,28 @@ golf professional what the tests left out, not by any test.
 - A round that has frozen keeps what it froze (`RoundHandicap.frozenParStrokes`).
   A round frozen before that column existed reads nought and keeps its nets.
 
+**The freeze holds the INDEX too, for a match played somewhere else** (A065, 13 Dec 2026). A round's first card freezes every
+player's Course Handicap at the ROUND's course. A match that names its own course or tees was then given the round's number of
+strokes, dealt on the match's card: 15.2 v 9.6 gave 7 before the first card in the round and 6 after it. `RoundHandicap.frozenIndex`
+is the eighteen-hole index the freeze worked from, written and cleared in the same statements as `frozen`. `playersInMatch(players,
+rowOf, match)` in `domain/round-handicap.ts` is the ONE rule: where the match names its own course or tees, the player is priced
+from the frozen index at that course; otherwise from the round's frozen figure. So an index changed after the first card moves no
+match, at home or away. Two exceptions, both the round's own figure: a figure the committee gave (theirs, wherever the match is
+played), and a row frozen before the column existed (no index is kept, so there is nothing to work from). Every pricer of a match
+asks it, and `a-match-elsewhere-is-priced-one-way.test.ts` refuses one that does not.
+
+**A side that shares one ball** (foursomes, greensomes, a scramble) is given the
+AVERAGE of its playing partners' strokes for the pars, added whole after the
+shares and before the one rounding (`sideParStrokes`, added in
+`sideHandicapFromPartners` and nowhere else). 9.6 and 15.2 both off par 73
+against par 71: 11.55 + 2 = 14; with only the 15.2 on par 73, 12.15 + 1 = 13.
+Rule 6.2b(i) speaks of a player; a side's share is CONGU's guidance (v1.7,
+2024): "half the combined adjustments for each side" in foursomes and
+greensomes, 25% for a scramble of four. None where the round's RESULT is points
+(a match in a round left on points still gets them) or over nine holes. A
+tournament completed before 12 Dec 2026 keeps its figures
+(`SIDE_PAR_STROKES_FROM`).
+
 **THE ORGANIZER DECIDES THE TEES, AT THREE LEVELS** (Ajay, 2026-10-13): the
 tournament's; a flight may override; the organizer may move one player. Where the
 course has a ladies' set, a woman nobody has put elsewhere plays it — a DEFAULT
@@ -340,6 +561,11 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
+  the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
+- **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as
+  the lowest rating and won. Where no women's set is rated she stays on that set; she is never moved to the men's rating.
+
 - **The default set is the first by `position`, and every list of tees carries it** (WA-3, 2026-12-06).
   With no tournament tee chosen `defaultTeeFor` takes the first rated set by `position`, then by name.
   `TeeLike.position` is REQUIRED, and `ClubTee` (`clubCourses`, `eventCourses`) and `TeeView`
@@ -348,6 +574,17 @@ Player row in the app and allows exactly one to set tees.
   (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
   the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
   (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+- **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
+  `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
+  (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,
+  with the round's set counted only where somebody chose it (the round's, else the event's, on that round's course).
+  Anybody left with no set owes one, and `launchRefusal` refuses: "Choose the tees first. Handicaps are worked from the
+  tees played." Every publishing door asks that one gate, and the way out is Event details, or the round on Rounds &
+  formats when the event's tees cannot answer for its course. It never holds (ruling H16.6): a gross round with no net side game, a
+  committee's own format, no course, players choosing their own course, a card with no rated set, a card with one set
+  that is also the set an unnamed round is priced off, and a round already played. An event already published is not
+  asked, so `defaultTeeFor` stays for those. Held by `tees-owed.test.ts`, `publish-needs-tees.audit.test.ts` and a
+  cell in `matrix.test.ts`.
 
 ## Moved from CLAUDE.md (20 Nov 2026): Golf rules that have bitten
 
@@ -368,3 +605,7 @@ Player row in the app and allows exactly one to set tees.
 - **Course cards** (`docs/claude/course-cards.md`): `--revalidate` DESTROYS every card it refuses — judge the
   catalogue with a read-only script that calls `cardRefusal`; yardage is never a reason to discard a card.
 
+
+## Level players go by the Handicap Index, never by what they play off (ruling 9, 14 Dec 2026)
+
+"Lower handicap index" in the order of ties is the index to one decimal, over eighteen holes, from `lowerIndexAfter` (`domain/lower-index.ts`). The index measures the player (Rules of Handicapping, Rule 5.2); a Course Handicap belongs to the tees and is rounded, so it parts two players of one ability by their tees and makes ties that are not there. The figure is the one the round kept at its first card (`RoundHandicap.frozenIndex`), then the entry; a player with no index goes by the strokes typed for him (`override`, doubled over nine holes) and is last with none. `Player.handicap` on a table of match points IS this figure, and nothing is priced off it. An index is kept beside strokes the committee gave, and a tournament completed before `LOWER_INDEX_FROM` keeps the order it published. Dividing a field into flights stays on `divisionFigure`.

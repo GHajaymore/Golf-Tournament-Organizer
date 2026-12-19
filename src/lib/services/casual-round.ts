@@ -1,13 +1,13 @@
-import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
+import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import type { HoleResult } from "@/lib/domain/types";
-import { standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
-import { modifiedStablefordBoard, type ModStablefordRow } from "@/lib/services/points-standings";
-import { isStablefordRound } from "@/lib/domain/week-basis";
+import { modifiedStablefordOn, type ModStablefordRow } from "@/lib/services/points-standings";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
+import { moneyBookOf } from "@/lib/services/money-book";
 import { money } from "@/lib/domain/money-format";
 import { formattingForEvent } from "@/lib/services/organization";
 
@@ -93,9 +93,11 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: nameOf(oneMatch.playerAId),
           bName: nameOf(oneMatch.playerBId),
           holes,
+          startHole: oneMatch.startHole,
           forfeitedBy: oneMatch.forfeitedBy ?? "",
           tiebreak: {
-            sequence: parseMatchTiebreakers(state.event.matchTiebreakers),
+            // Counted back in a round robin alone: a level single match goes on to extra holes (`levelMatchIs`).
+            sequence: levelMatchSteps(state.boardStage?.type ?? "", parseMatchTiebreakers(state.event.matchTiebreakers)),
             strokeIndex: () => state.countbackCardFor(oneMatch),
           },
         })
@@ -107,6 +109,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
           aName: sideNames!.get(oneMatch.teamAId) ?? "",
           bName: sideNames!.get(oneMatch.teamBId) ?? "",
           holes,
+          startHole: oneMatch.startHole,
         });
   })();
 
@@ -118,12 +121,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
    */
   const points =
     stage && boardKind(stage.format) === "modified-stableford"
-      ? await modifiedStablefordBoard(
-          state.event.id,
-          stage.id,
-          state.strokeCourseFor(stage.id).pars,
-          state.strokeCourseFor(stage.id).holeDifficulty,
-        )
+      ? await modifiedStablefordOn(state)
       : null;
 
   return {
@@ -135,8 +133,8 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
     points,
     rows: usesStandardBoard(state.boardStage?.format) ? standingRows(state).slice(0, 8) : [],
     isStroke: state.boardIsStroke,
-    isStableford: isStablefordRound(state.boardStage?.scoringBasis, state.boardStage?.format),
-    rankedOn: state.boardStage?.scoringBasis === "gross" ? "gross" : "net",
+    isStableford: boardIsStableford(state),
+    rankedOn: state.strokeRankingBasis === "gross" ? "gross" : "net",
   };
 }
 
@@ -145,7 +143,13 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
  * round's screen and the money page alike. A gross match is written down as
  * who won each hole, with no card to wait for, so it waits for the match.
  */
-export function moneyWaitsFor(state: EventState, nassau = false): string {
+export function moneyWaitsFor(state: EventState, cash: Pick<CasualMoney, "nassau" | "cardsOwed" | "inDispute">): string {
+  const { nassau, cardsOwed, inDispute } = cash;
+  // Asked before everything: under "won 3&2" in dispute, or eighteen full holes, no other line here is true.
+  if (inDispute) return "Who pays whom shows here when the disputed score is settled.";
+  // The match (or every Nassau bet) is over and a pot still waits for a partner's card: say what it waits for.
+  // Asked first: with a Nassau, "over" already means every one of its bets is decided.
+  if (cardsOwed) return "Who pays whom shows here when every card is in.";
   // A Nassau is three bets, and the overall can be won 8&6 with the back
   // nine still being played for — "when the match is over" under "won 8&6"
   // contradicts itself. See `nassauIsDecided`.
@@ -170,6 +174,10 @@ export interface CasualMoney {
   stake: string;
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
+  /** Every match is over and the round is still not final: a pot waits for a card (`stillToStart`). */
+  cardsOwed: boolean;
+  /** Not final, and a card or the match is in dispute (`RoundMoneyRow.inDispute`). */
+  inDispute: boolean;
 }
 
 /**
@@ -185,14 +193,11 @@ export interface CasualMoney {
  * on the first tee wants anyway.
  */
 export async function casualMoney(eventId: string, email: string): Promise<CasualMoney> {
-  const [round, book, fmt, nassauGames] = await Promise.all([
+  const [round, book, fmt, { sideGames }] = await Promise.all([
     roundMoneyFor(eventId, email),
     moneyFor(eventId, email),
     formattingForEvent(eventId),
-    prisma.sideGame.findMany({
-      where: { eventId, kind: "nassau" },
-      select: { kind: true, stageId: true, buyInCents: true, stakeNote: true },
-    }),
+    moneyBookOf(eventId),
   ]);
   const write = (cents: number) => money(cents, fmt.currency, fmt.locale);
   /**
@@ -217,7 +222,9 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))
       : [],
-    nassau: nassauStagesIn(nassauGames).size > 0,
+    nassau: nassauStagesIn(sideGames).size > 0,
+    cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
+    inDispute: round.rounds.some((r) => r.inDispute),
     stake:
       round.stake.games > 0
         ? `You have ${write(round.stake.cents)} on ${round.stake.games === 1 ? "1 game" : `${round.stake.games} games`}.`

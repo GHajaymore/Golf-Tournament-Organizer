@@ -7,6 +7,7 @@ import { makeCommitteeCorrection } from "./committee-correction";
 import { heldFromBoard } from "../src/lib/domain/board-hold";
 import { prisma as raPrisma, makeClub as raMakeClub, dropClub as raDropClub, makeEvent as raMakeEvent, signIn as raSignIn } from "./rounds-fixture";
 import { RoundsScreen } from "./console/rounds";
+import { pressRadio } from "./press-radio";
 
 /**
  * A COMMITTEE CHANGES A MEDAL'S ALLOWANCE, AND EVERY NET ON THE BOARD IS THE
@@ -385,7 +386,7 @@ test("a committee plays a live medal at 100% and back at 95%, is asked first eac
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-// R4: the allowance's citation on the redesigned screen, deleted at R17 with the old screen.
+// RD-08: the allowance on the redesigned card, with where it comes from.
 test.describe("@redesign", () => {
   test("a net medal's allowance is shown with where it comes from", async ({ page, context, baseURL }, testInfo) => {
     const errors: string[] = [];
@@ -397,31 +398,27 @@ test.describe("@redesign", () => {
       await raSignIn(context, baseURL!, club, event.id);
       const screen = new RoundsScreen(page);
       await screen.open();
-      await expect(screen.column("Round 1")).toContainText("Allowance 95%, from the Rules' recommendation");
+      const line = screen.row("allowance");
+      await expect(line).toContainText("95% of course handicap");
+      await expect(line).toContainText("The recommended allowance for individual stroke play");
       expect(await raPrisma.stage.count({ where: { eventId: event.id, handicapAllowance: { gt: 0 } } }), "the default was stored as if it were a choice").toBe(0);
 
-      // PRESSED, as the organizer would: change it on the column (under More), see it stored, then put the default back.
+      // PRESSED, as the organizer would: change it on its line, see it stored, then put the standard back.
       const stageId = (await raPrisma.stage.findFirstOrThrow({ where: { eventId: event.id, position: 0 } })).id;
       const storedNow = async () => (await raPrisma.stage.findUniqueOrThrow({ where: { id: stageId } })).handicapAllowance;
-      await screen.openMore("Round 1");
-      const column = screen.column("Round 1");
-      const line = column.locator("p", { hasText: /^Handicap allowance/ });
-      await expect(line, "the column does not say its allowance under More").toBeVisible();
-      const changeButton = () => column.locator("div").filter({ has: page.locator("p", { hasText: /^Handicap allowance/ }) }).last().getByRole("button", { name: "Change", exact: true });
-      await changeButton().click();
-      await column.getByLabel("Handicap allowance percent").fill("90");
-      await column.getByRole("button", { name: "Save", exact: true }).click();
+      const editor = await screen.change("allowance");
+      await pressRadio(editor.getByRole("radio", { name: "Another figure" }));
+      await editor.getByLabel("Percent of the course handicap").fill("90");
+      await screen.saveAndWait("Save allowance", "Allowance saved.");
       await expect.poll(storedNow, { message: "90% was not stored" }).toBe(90);
       await expect(line).toContainText("90%");
-      // Looked at again: the committee's 90% is what the column says after a reload.
-      await page.reload();
-      await expect(page.locator("[data-rounds-screen]")).toBeVisible();
-      await screen.openMore("Round 1");
+      // Looked at again: the committee's 90% is what the line says after a reload, with the standard beside it.
+      await screen.reload();
       await expect(line, "the committee's 90% did not survive a reload").toContainText("90%");
-      await changeButton().click();
-      await column.getByRole("button", { name: "Back to 95%", exact: true }).click();
-      await expect.poll(storedNow, { message: "Back to 95% did not clear the committee's figure" }).toBe(0);
-      await expect(line).toContainText("the recommended allowance for this format");
+      await expect(line).toContainText("Changed for this event");
+      await line.getByRole("button", { name: "Use the standard for Allowance" }).click();
+      await expect.poll(storedNow, { message: "Use the standard did not clear the committee's figure" }).toBe(0);
+      await expect(line).toContainText("The recommended allowance for individual stroke play");
     } finally {
       await raDropClub(mark);
     }

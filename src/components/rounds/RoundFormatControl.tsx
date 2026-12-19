@@ -9,7 +9,7 @@ import { RemoveWarning } from "./RemoveWarning";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: RoundCtx; /** False where the screen says the refusal beside Delete itself (the redesigned Rounds screen): once, not twice. */ removeWarningHere?: boolean }) {
-  const { stage, allStages, venues, asPanel, format, setFormatInfoOpen, formatSaid, doors, shut, rescore, pending, confirmRescore, cancelRescore, commitFormat, activeFormat, shapeProblem, activePending } = ctx;
+  const { stage, allStages, venues, asPanel, format, setFormatInfoOpen, formatSaid, holesSaid, doors, shut, rescore, pending, confirmRescore, cancelRescore, commitFormat, activeFormat, shapeProblem, activePending } = ctx;
   return (
     <>
 <div className="field" style={{ width: 200 }}>
@@ -86,6 +86,12 @@ export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: Rou
               {doors.holes}
             </p>
           )}
+          {/* And what the change did to a skins game on the round, here for the same room. */}
+          {holesSaid && (
+            <p role="status" data-testid="holes-said" style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.45 }}>
+              {holesSaid}
+            </p>
+          )}
           {formatSaid && (
             <p role={formatSaid.refused ? "alert" : "status"} style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.45, ...(formatSaid.refused ? { color: "var(--color-danger)" } : {}) }}>
               {formatSaid.words}
@@ -104,8 +110,12 @@ export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: Rou
               cards={rescore.cards}
               // The rounds rule's words where it asked (the Golf Pro's: a term changed after play).
               consequence={rescore.says ?? RESCORE_CONSEQUENCE[rescore.kind]}
+              headline={rescore.kind === "format" ? rescore.headline : undefined}
+              confirmLabel={rescore.kind === "format" ? rescore.confirmLabel : undefined}
               keepLabel={
-                rescore.kind === "holes"
+                rescore.kind === "format"
+                  ? rescore.keepLabel ?? stage.format
+                  : rescore.kind === "holes"
                   ? `${stage.holes} holes`
                   : rescore.kind === "venue"
                     ? venues.find((v) => v.id === stage.courseId)?.name ?? "the tournament's course"

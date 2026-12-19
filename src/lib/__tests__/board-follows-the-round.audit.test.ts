@@ -410,9 +410,11 @@ describe("every board reads the round's answer", () => {
      * a round a link names (`?round=`), and on a team cup the session this
      * scorer has a match in. Still which round is being typed into — a cup's
      * foursomes player was opening the four-balls — and still not the board's.
+     *
+     * Since 2026-12-14 a third: on a day with several rounds, the one a PLAYER is on (`ownRoundToday`).
      */
     const ALLOWED = new Set([
-      `const activeStage = picked ?? cup.defaultStage ?? state.activeStage ?? state.stages[0] ?? null;`,
+      `const activeStage = picked ?? cup.defaultStage ?? ownToday ?? state.activeStage ?? state.stages[0] ?? null;`,
     ]);
     const offenders: string[] = [];
     for (const f of sourceFiles()) {

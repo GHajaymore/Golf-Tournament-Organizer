@@ -38,7 +38,7 @@ import { readSource } from "./source";
 const STAFF_GATES = [
   // `requireAdminEvent` with an archived tournament's refusal returned in words (tournament.ts).
   "adminEventOrRefusal(",
-  // A press on the tournament on screen — the three on "On this event" (B179) and Complete/Reopen (F2): a stale screen
+  // A press on the tournament on screen — the three on "On this event" (B179) Complete/Reopen (F2) and Publish to players (S4): a stale screen
   // or a stale Admin refused in words (tournament.ts).
   "adminForPress(",
   // The staff gates likewise (tournament.ts, play-status.ts; attendance.ts for its session form).
@@ -125,7 +125,7 @@ const WHO: Record<string, string> = {
   confirmSideGameEntry: "the pot", removeSideGame: "the pot", saveSkinsPot: "the pot", setSkinsEntrants: "the pot",
   removeSkinsPot: "the pot", confirmSkinsEntry: "the pot",
   // club role
-  startCheckout: "club role", openBillingPortal: "club role", checkDiscountCode: "club role", deleteClub: "club role", approveJoinRequest: "club role",
+  setStandingTees: "club role", startCheckout: "club role", openBillingPortal: "club role", checkDiscountCode: "club role", deleteClub: "club role", approveJoinRequest: "club role",
   declineJoinRequest: "club role", dismissNamesakeNotice: "club role", setOrgMoneyMode: "club role", addOrganizationMember: "club role",
   setOrganizationMemberRole: "club role", removeOrganizationMember: "club role", saveOrganizationBranding: "club role",
   saveOrganizationTheme: "club role", saveOrganizationCurrency: "club role", saveOrganizationSeason: "club role",
@@ -142,12 +142,14 @@ const WHO: Record<string, string> = {
 };
 
 /** What must appear in the body of an action of each kind. Not proof the check is right — proof it is there. */
+/** `getSession` for a press that also says which event its screen shows (`services/shown-event.ts`). */
+const ON_SCREEN = ["sessionOnScreen(", "sessionOrRefusal("];
 const NEEDS: Record<string, string[]> = {
   anyone: [],
   "round code": ["getPlaySession("],
-  themselves: ["getSession(", "requireEventSession(", "requireMembership(", "requireSession("],
-  "their match": ["getSession(", "requireScoreEntry", "requireEventSession("],
-  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerPlayer(", "getSession("],
+  themselves: ["getSession(", ...ON_SCREEN, "requireEventSession(", "requireMembership(", "requireSession("],
+  "their match": ["getSession(", ...ON_SCREEN, "requireScoreEntry", "requireEventSession("],
+  "the pot": ["requirePotAccess(", "requireGameAccess(", "canChangeExpense(", "canAddExpense(", "canUndoSettlement(", "callerEntries(", "getSession(", ...ON_SCREEN],
   "club role": [".canEdit", "isOwner", "clubDeletionRefusal(", ".role"],
   organizer: ['role !== "admin"', 'role === "admin"', "isStaff", "requireMembership("],
   "the business": ["isOwner("],

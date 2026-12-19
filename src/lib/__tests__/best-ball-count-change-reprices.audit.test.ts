@@ -166,7 +166,7 @@ const OFF_SIDE = { d1: 85, d2: 85, d3: 85, d4: 85, e1: 85, e2: 85, e3: 85, e4: 8
 
 const playing = async (stageKey: string, teamKey: string) => {
   const own = await prisma.stage.findUniqueOrThrow({ where: { id: stage[stageKey] }, select: { handicapAllowance: true } });
-  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, []);
+  const teams = await teamsForStage(eventId, stage[stageKey], "Best Ball", own.handicapAllowance, 18, [], null);
   return teams.find((t) => t.id === team[teamKey])!.members.map((m) => m.playing);
 };
 
@@ -259,7 +259,7 @@ describe("point 6: a four that loses a partner after its first card", () => {
   it("keeps 75% and the sheet says so, not the three's 85%", async () => {
     await prisma.teamMember.deleteMany({ where: { teamId: team.E, playerId: player.e4 } });
     expect(await playing("short", "E")).toEqual([7, 11, 16]);
-    expect(await sheet("short")).toBe("Of each player's handicap. Sides of 3: 75%, the figure the side began at.");
+    expect(await sheet("short")).toBe("Of each player's handicap. Sides of 3: 75%, the figure this side keeps.");
   });
 
   it("a change of count re-prices it as the three it now is: best 2, 85% (8 13 18)", async () => {
@@ -317,7 +317,7 @@ describe("launched, no correction open: a Best Ball count asks first, like its a
       data: members.map((m) => ({ eventId, stageId: stage.live, teamId: t.id, playerId: player[m], strokes: JSON.stringify(new Array(18).fill(5)) })),
     });
     await freezeRoundHandicaps(eventId, stage.live);
-    // Launched, as `launchTournament` leaves it; no committee correction open on any scope.
+    // Launched, as `publishToPlayers` leaves it; no committee correction open on any scope.
     await prisma.event.update({ where: { id: eventId }, data: { status: "live", correctionScope: null, correctionReason: null, correctionBy: null, correctionUntil: null } });
     await asStaff("admin", "Live Org");
   });

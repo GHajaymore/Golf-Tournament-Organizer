@@ -50,6 +50,7 @@ type Row = {
   frozen: number | null;
   frozenExact: number | null;
   frozenParStrokes: number | null;
+  frozenIndex: number | null;
   frozenAllowance: number | null;
 };
 
@@ -95,6 +96,7 @@ vi.mock("../db", () => {
   };
 });
 
+import { prisma } from "../db";
 import { allowanceToFreezeFor, bestBallSheetFacts, eventRoundHandicapRows, roundHandicapRows } from "../services/round-handicap";
 import { strokeHandicapResolver } from "../services/tournament";
 import { bestBallChangeNoticeFor, keepBestBallFigure, moveBestBallToTheRules } from "../services/best-ball-at-change";
@@ -118,7 +120,7 @@ const round = (id: string, position: number, bestBallAtChange: string, type = "S
 });
 /** Round 1 played before the change: every player frozen with no figure written (the code's own pin). */
 const playedBefore = (stageId: string): Row[] =>
-  IDS.map((playerId) => ({ stageId, playerId, override: null, frozen: Math.round(exactOf(playerId)), frozenExact: exactOf(playerId), frozenParStrokes: 0, frozenAllowance: null }));
+  IDS.map((playerId) => ({ stageId, playerId, override: null, frozen: Math.round(exactOf(playerId)), frozenExact: exactOf(playerId), frozenParStrokes: 0, frozenIndex: null, frozenAllowance: null }));
 
 /** Each player's playing handicap in a round, read the board's way AND the player's card's way; they must agree. */
 async function playsOff(stageId: string): Promise<number[]> {
@@ -161,7 +163,7 @@ describe("a Best Ball event under way when the figure went per side keeps 85% fo
   it("the rules sheet, the print and the report say 85% for round 2 (pinned), and its first card freezes the old way", async () => {
     expect((await bestBallSheetFacts("zz-e1", db.stages[1]))?.pinned).toBe(true);
     // Null is the pin a frozen row carries, so once played round 2 stays at 85 whatever the event's mark becomes.
-    expect(await allowanceToFreezeFor("zz-e1", "zz-r2", "zz-p1")).toBeNull();
+    expect(await allowanceToFreezeFor(prisma, "zz-e1", "zz-r2", "zz-p1")).toBeNull();
   });
 
   it("the committee's press moves round 2 to the Rules' figure (75) and never touches round 1", async () => {
@@ -175,7 +177,7 @@ describe("a Best Ball event under way when the figure went per side keeps 85% fo
     expect(db.stages.map((s) => s.bestBallAtChange)).toEqual(["", ""]);
     expect(await playsOff("zz-r2")).toEqual(AT_75);
     expect(await playsOff("zz-r1")).toEqual(AT_85);
-    expect(await allowanceToFreezeFor("zz-e1", "zz-r2", "zz-p1")).toBe(75);
+    expect(await allowanceToFreezeFor(prisma, "zz-e1", "zz-r2", "zz-p1")).toBe(75);
     expect(db.audit).toEqual([
       { eventId: "zz-e1", matchId: null, actor: "zz-organizer", action: "round.recomputed", detail: "Best Ball: Round 2 moved from 85% to the Rules' figure for each side" },
     ]);

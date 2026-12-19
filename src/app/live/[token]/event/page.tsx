@@ -18,7 +18,8 @@ import { playStatusOf } from "@/lib/domain/play-status";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
 import { formatDeadline } from "@/lib/deadline";
-import { eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
+import { reportOpenToPublic } from "@/lib/domain/report-settings";
+import { eventKicker, eventLinks, eventPhase, eventSections, finalReportReady, type EventSection } from "@/lib/domain/event-page";
 import { boardWordOf } from "@/lib/domain/board-word";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { todayForEvent } from "@/lib/services/club-clock";
@@ -98,15 +99,18 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
     tournamentStepsFor(new Map([[event.id, today]])),
   ]);
 
-  const phase = eventPhase(steps.get(event.id)?.journey ?? "setup");
+  const step = steps.get(event.id);
+  const phase = eventPhase(step?.journey ?? "setup");
   const boardWord = boardWordOf({ official: board.official, allIn: board.allIn, phase: board.phase });
   const reportReady = finalReportReady({
     status: event.status,
     casual: isMatch(event.shape),
     cupVerdict: cup.ok ? cup.board.verdict.kind : null,
   });
-  // The PUBLIC copy, always: this page is for anybody holding the link.
-  const report = reportReady ? await reportFor(event.id, { kind: "public" }) : null;
+  // The PUBLIC copy, always: this page is for anybody holding the link. A report the club keeps for its players is neither
+  // summed up nor linked here (`reportOpenToPublic`, the rule the report's own page asks).
+  const reportPublic = reportOpenToPublic(isLeaderboardPublic(settingsOf(event)), event.reportVisibility);
+  const report = reportReady && reportPublic ? await reportFor(event.id, { kind: "public" }) : null;
   const sections = eventSections({ phase, entriesOpen: !!entries, reportReady: !!report });
   const links = eventLinks(token);
   const format = roundsLabelOf(event.stages);
@@ -119,6 +123,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
         <section key={s} aria-label="Final report" style={card}>
           <p style={kicker}>The result</p>
           {r.ribbon && <p style={{ margin: 0, fontSize: 20, fontWeight: 700, fontFamily: "var(--font-heading)", textWrap: "balance" }}>{r.ribbon}</p>}
+          {report.kind === "cup" && report.report.decidedOn && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{report.report.decidedOn}</p>}
           {r.story[0] && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.55 }}>{r.story[0]}</p>}
           <p style={{ margin: 0 }}>
             <Link href={links.report} className="btn btn-primary" style={button}>
@@ -205,7 +210,7 @@ export default async function PublicEventPage({ params }: { params: Promise<{ to
         <PlaySuspendedBanner status={playStatusOf(event)} organizer={organizer} />
 
         <header style={{ marginBottom: 20 }}>
-          <p style={kicker}>{phase === "after" ? "Finished" : phase === "during" ? "Under way" : "Coming up"}</p>
+          <p style={kicker}>{eventKicker(phase, step?.play ?? "upcoming")}</p>
           <h1
             style={{
               fontSize: 30,

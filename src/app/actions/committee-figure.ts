@@ -1,14 +1,16 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { allowanceToFreezeFor, roundHandicapsFor, roundHasReturnedCard } from "@/lib/services/round-handicap";
 import { netSideGamesFor } from "@/lib/services/committee-figure";
+import { whileSidesStand } from "@/lib/services/round-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { isFinished } from "@/lib/domain/lifecycle-state";
+import { indexToFreeze } from "@/lib/domain/round-handicap";
 import { roundLabel } from "@/lib/domain/round-label";
 import {
   BAND_MAX,
@@ -57,7 +59,7 @@ export interface CorrectStrokesResult {
 }
 
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");
@@ -85,7 +87,7 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true, scoringBasis: true, closedAt: true } }),
     prisma.player.findFirst({
       where: { id: playerId, eventId, status: "confirmed" },
-      select: { name: true, handicapSource: true, teamMemberships: { select: { teamId: true } } },
+      select: { name: true, handicap: true, handicapType: true, handicapSource: true, teamMemberships: { select: { teamId: true } } },
     }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
@@ -147,11 +149,18 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
   const frozenAt = new Date();
   // The allowance the ball is recommended, written with the frozen figure (S7), only where this row
   // freezes now: a row frozen before keeps what it froze with.
-  const frozenAllowance = before?.frozen == null ? await allowanceToFreezeFor(eventId, stageId, playerId) : undefined;
-  await prisma.roundHandicap.upsert({
-    where: { stageId_playerId: { stageId, playerId } },
-    update: { override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
-    create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+  // Read and written while no side can change (`whileSidesStand`), and the row asked again there: a join landing in
+  // between has frozen him at his side's figure, which this must not write over with the figure of the side he was on.
+  await whileSidesStand(eventId, async (tx) => {
+    const now = await tx.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId } }, select: { frozen: true } });
+    const frozenAllowance = now?.frozen == null ? await allowanceToFreezeFor(tx, eventId, stageId, playerId) : undefined;
+    // An index the round has already kept stays kept (ruling 9): these strokes price him, and his index parts him from a level player.
+    const frozenIndex = now?.frozen == null ? indexToFreeze(player) : undefined;
+    await tx.roundHandicap.upsert({
+      where: { stageId_playerId: { stageId, playerId } },
+      update: { override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+      create: { eventId, stageId, playerId, override: strokes, frozen: strokes, frozenExact: null, frozenIndex, frozenParStrokes: parStrokes, frozenAllowance, frozenAt },
+    });
   });
   await logAudit(
     eventId,

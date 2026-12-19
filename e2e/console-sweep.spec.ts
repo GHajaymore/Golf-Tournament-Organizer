@@ -101,7 +101,7 @@ test.describe("the console sweep", () => {
     expect(rulesOf(await look(`<button disabled>Delete round</button><div style="height: 600px"></div><p>Round 1 has scores, so it cannot be deleted.</p>`))).toEqual(["disabled-without-reason"]);
     expect(rulesOf(await look(`<button disabled aria-describedby="why">Delete round</button><div style="height: 600px"></div><p id="why" hidden>Round 1 has scores, so it cannot be deleted.</p>`))).toEqual(["disabled-without-reason"]);
     // The same faults on the app's other shapes: a refused button that stays focusable, and a box in a disabled fieldset.
-    expect(rulesOf(await look(`<button aria-disabled="true">Launch tournament</button>`))).toEqual(["disabled-without-reason"]);
+    expect(rulesOf(await look(`<button aria-disabled="true">Publish to players</button>`))).toEqual(["disabled-without-reason"]);
     expect(rulesOf(await look(`<fieldset disabled style="border: 0"><input type="text" aria-label="Course name"></fieldset>`))).toEqual(["disabled-without-reason"]);
     // And the three ways of saying why: on the control, in a sentence beside it, or being a save button with nothing to save.
     expect(await look(`<button disabled aria-describedby="why">Delete round</button><div style="height: 600px"></div><p id="why">Round 1 has scores, so it cannot be deleted.</p>`)).toEqual([]);
@@ -122,14 +122,14 @@ test.describe("the console sweep", () => {
     expect(rulesOf(await look(`<div role="group" aria-label="Steps"><button>Back</button><button disabled>Continue</button></div>`))).toEqual(["disabled-without-reason"]);
 
     // Rule 3: two filled buttons in one card; one to a card, and one to a row, are fine.
-    const two = await look(`<div class="card"><button class="btn btn-primary">Save event</button><button class="btn btn-primary">Launch tournament</button></div>`);
+    const two = await look(`<div class="card"><button class="btn btn-primary">Save event</button><button class="btn btn-primary">Publish to players</button></div>`);
     expect(rulesOf(two)).toEqual(["two-primaries"]);
-    expect(two[0].sig).toBe("div.card [Launch tournament | Save event]");
-    expect(rulesOf(await look(`<div><button class="btn btn-primary">Save event</button> <button class="btn btn-primary">Launch tournament</button></div>`))).toEqual(["two-primaries"]);
-    expect(await look(`<div class="card"><button class="btn btn-primary">Save event</button></div><div class="card"><button class="btn btn-primary">Launch tournament</button></div>`)).toEqual([]);
+    expect(two[0].sig).toBe("div.card [Publish to players | Save event]");
+    expect(rulesOf(await look(`<div><button class="btn btn-primary">Save event</button> <button class="btn btn-primary">Publish to players</button></div>`))).toEqual(["two-primaries"]);
+    expect(await look(`<div class="card"><button class="btn btn-primary">Save event</button></div><div class="card"><button class="btn btn-primary">Publish to players</button></div>`)).toEqual([]);
     expect(await look(`<div class="card"><table><tbody><tr><td><button class="btn btn-primary">Approve</button></td></tr><tr><td><button class="btn btn-primary">Approve</button></td></tr></tbody></table></div>`)).toEqual([]);
     // A filled button that is not drawn is not counted.
-    expect(await look(`<div class="card"><button class="btn btn-primary">Save event</button><button class="btn btn-primary" hidden>Launch tournament</button></div>`)).toEqual([]);
+    expect(await look(`<div class="card"><button class="btn btn-primary">Save event</button><button class="btn btn-primary" hidden>Publish to players</button></div>`)).toEqual([]);
 
     // All three at once are three findings, each under its own rule.
     expect(rulesOf(await look(`<div style="width: 400px; height: 20px"></div><button disabled>Delete round</button>
@@ -219,10 +219,10 @@ test.describe("the console sweep", () => {
       const day = dayFromNow(10);
       await prisma.event.update({ where: { id: f.eventId }, data: { dates: "Saturday medal", startOn: day, endOn: day } });
       await page.goto(`/dashboard?bust=${Date.now()}`);
-      await page.getByRole("button", { name: "Launch tournament" }).first().click();
+      await page.getByRole("button", { name: "Publish to players" }).first().click();
       const dialog = page.getByRole("dialog");
       await expect(dialog.getByRole("region", { name: "Still open" })).toBeVisible({ timeout: 15_000 });
-      await dialog.getByRole("button", { name: "Launch tournament" }).click();
+      await dialog.getByRole("button", { name: "Publish to players" }).click();
       await expect.poll(f.status, { timeout: 20_000, message: "the press did not launch it" }).toBe("live");
       await cardsIn(f, f.stageIds[0], f.playerIds.slice(0, 1));
       const beforeLive = { ...seen };

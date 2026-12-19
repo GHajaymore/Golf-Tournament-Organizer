@@ -139,23 +139,26 @@ export function reopenRefusal(input: CloseTermsInput, closesOnInWords: string | 
   return `This tournament is completed and kept read-only${when}, then deleted. Move to a paid plan to reopen it or keep it.`;
 }
 
+/** A calendar day as a count of days, or null for an empty or unreadable one. */
+const dayNumber = (d: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T00:00:00Z`).getTime() / DAY : null);
+
+/**
+ * How many days lie between the first and the last of these (`yyyy-mm-dd`): a Saturday and the next one are 7. Empty and
+ * unreadable ones are left out, and fewer than two days span nothing.
+ */
+export function spanInDays(dates: readonly string[]): number {
+  const days = dates.map(dayNumber).filter((n): n is number => n !== null);
+  return days.length < 2 ? 0 : Math.max(...days) - Math.min(...days);
+}
+
 /**
  * Refuses a round date outside the window the other rounds set. Null when it
  * fits. Dates are `yyyy-mm-dd`; an empty or unreadable one is not refused
  * here, because an undated round is not a date outside anything.
  */
 export function roundWindowRefusal(date: string, otherDates: readonly string[]): string | null {
-  const ms = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T00:00:00Z`).getTime() : NaN);
-  const t = ms(date);
-  if (Number.isNaN(t)) return null;
-  const others = otherDates.map(ms).filter((n) => !Number.isNaN(n));
-  if (others.length === 0) return null;
-  const all = [...others, t];
-  if (Math.max(...all) - Math.min(...all) <= ROUND_WINDOW_DAYS * DAY) return null;
-  return (
-    `On the free ${PLANS.free.name} plan a tournament's rounds fall within ${ROUND_WINDOW_DAYS} days — ` +
-    `a one-off event. A season of weekly rounds is ${PLANS.society.name}: upgrade to add this date.`
-  );
+  if (dayNumber(date) === null || spanInDays([date, ...otherDates]) <= ROUND_WINDOW_DAYS) return null;
+  return `On the ${PLANS.free.name} plan a tournament's rounds fall within ${ROUND_WINDOW_DAYS} days. A season needs a paid plan.`;
 }
 
 /**

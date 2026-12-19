@@ -37,6 +37,8 @@ describe("plan limits", () => {
     expect(one).toContain("one tournament at a time");
     expect(one).toContain("Complete or delete the one you have");
     expect(one).not.toMatch(/\b1 active tournaments\b/);
+    // It offered a Par club a knockout or a league: the one is deleted after 14 days, the other refused by the Par week.
+    expect(one).not.toMatch(/knockout|league/i);
     // Every limit, at a cap of one, says its noun in the singular.
     for (const [k, singular] of [["staffSeats", "1 staff seat."], ["playersPerEvent", "1 player in"]] as const) {
       expect(limitCheck("free", k, 5, { enforce: true, plans: { free: { [k]: 1 } } }).reason, k).toContain(singular);
@@ -64,12 +66,40 @@ describe("limits are wired into every path that consumes one", () => {
   const tournament = read("src/app/actions/tournament.ts");
   const organization = read("src/app/actions/organization.ts");
 
+  /**
+   * ASKED IN THE TRANSACTION THAT MAKES IT (ruling 6, 14 Dec 2026): what is being made is named, so a knockout or a league is
+   * never refused, and the event is written on the client that holds the club's turn. Real rows: plan-limit-long-events.audit.test.ts.
+   */
   it("checks before creating a tournament", () => {
-    expect(tournament).toMatch(/refusalFor\(organizationId, "activeEvents"\)/);
+    expect(tournament).toMatch(/createWithinLimit\(organizationId, \{ shape, leaguePoints: "", attendanceMode: settings\.attendanceMode, published: false, rounds: plannedRounds\.map\(\(r, i\) => \(\{ type: r\.type, playedOn: plannedDays\[i\] \}\)\) \}, async \(db\) => \{\s*const row = await db\.event\.create\(/);
   });
 
   it("checks before copying one, because a copy is a new tournament", () => {
-    expect(tournament).toMatch(/refusalFor\(source\.organizationId, "activeEvents"\)/);
+    expect(tournament).toMatch(/const making = \{ shape: source\.shape, leaguePoints: source\.leaguePoints, attendanceMode: source\.attendanceMode, published: false, rounds: source\.stages\.map\(\(s\) => \(\{ type: s\.type, playedOn: calendar\.playedOn\[s\.id\] \?\? "" \}\)\) \};/);
+    expect(tournament).toMatch(/createWithinLimit\(source\.organizationId, making, async \(db\) => \{\s*const copy = await db\.event\.create\(/);
+  });
+
+  it("no tournament is created on the shared client beside the one that was counted", () => {
+    expect(tournament).not.toMatch(/prisma\.event\.create\(/);
+  });
+
+  /** Every writer that can end a long event asks it, and the question is one function. */
+  it.each([
+    ["src/app/actions/tournament.ts", "setStagePlayedOn", /changeWithinLimit\(\s*eventId,\s*\{ rounds:/],
+    ["src/app/actions/rounds.ts", "saveRound", /lockEventFirst\(tx, eventId\);\s*if \(day !== null\) \{\s*const over = await longEventRefusal\(tx, allowance, eventId, \{ rounds:/],
+    ["src/app/actions/tournament.ts", "removeStage", /longEventRefusal\(tx, allowance, eventId, \{ rounds:/],
+    ["src/lib/services/publish-to-players.ts", "publishToPlayersNow", /longEventRefusal\(tx, allowance, eventId, \{ published: true \}\)/],
+    ["src/app/actions/settings.ts", "saveTournamentSettings", /changeWithinLimit\(eventId, \{ attendanceMode:/],
+    ["src/app/actions/league.ts", "setLeagueSettings", /longEventRefusal\(tx, allowance, eventId, change\)/],
+  ])("%s %s asks before a long event stops being one", (file, fn, asks) => {
+    const src = read(file);
+    const start = src.indexOf(`export async function ${fn}(`);
+    expect(start, `${fn} not found`).toBeGreaterThan(-1);
+    const next = src.indexOf("export async function", start + 1);
+    const b = src.slice(start, next === -1 ? undefined : next);
+    expect(b).toMatch(asks);
+    // The columns that make an event a long one are never written past the question.
+    expect(b).not.toMatch(/prisma\.event\.update\(\{ where: \{ id: eventId \}, data(: next)? \}\)|prisma\.event\.update\(settings\)|prisma\.stage\.updateMany\(\{[^}]*\}, data: \{ playedOn/);
   });
 
   /**

@@ -38,16 +38,36 @@ export interface ClubRecord {
   won: number;
   holesWon: number;
   holesLost: number;
+  /**
+   * One of its matches came in as a Final result: its margin is known, its holes won and lost are not. A group holding one is not
+   * asked for its holes lost, as the players' table is not (`holeStep`, standings.ts). The pairs' table says it; the clubs' does not yet.
+   */
+  finalOnly?: boolean;
 }
 
 /**
  * The meetings, as "who beat whom" — for head-to-head.
  *
  * Keyed club id to club id, worth 1 for a win, -1 for a loss and 0 for a
- * halved meeting. Two clubs who never met is an absence, and absence is what
- * makes head-to-head decide nothing.
+ * halved meeting, ADDED UP over every meeting the two have had: a season that
+ * goes round twice gives two clubs two meetings, and one each is level (H8,
+ * F4). Two clubs who never met is an absence, and absence is what makes
+ * head-to-head decide nothing.
  */
 export type HeadToHead = Map<string, Map<string, number>>;
+
+/**
+ * One meeting into the record, as club `a` sees it. `everyMeeting` is REQUIRED: false only for a season completed
+ * before the rule was corrected, whose table was published on the LAST meeting between two clubs.
+ */
+export function recordMeeting(h2h: HeadToHead, a: string, b: string, result: 1 | 0 | -1, everyMeeting: boolean): void {
+  const put = (x: string, y: string, n: number) => {
+    const own = h2h.get(x);
+    own?.set(y, (everyMeeting ? (own.get(y) ?? 0) : 0) + n);
+  };
+  put(a, b, result);
+  put(b, a, result === 0 ? 0 : -result);
+}
 
 /** Whether this tiebreaker says anything about a club at all. */
 export function meansSomethingForAClub(key: TiebreakerKey): boolean {
@@ -88,7 +108,7 @@ function stepOn(key: TiebreakerKey, h2h: HeadToHead): LevelStep<ClubRecord> {
     case "holes-won-ratio":
       return own((c) => c.holesWon - c.holesLost);
     case "fewest-holes-lost":
-      return own((c) => -c.holesLost);
+      return { score: (c, group) => (group.some((o) => o.finalOnly) ? 0 : -c.holesLost), regroup: false };
     default:
       // A countback or a handicap: nothing about a club to compare.
       return own(() => 0);
@@ -112,9 +132,21 @@ export function orderClubs(
   chain: readonly TiebreakerKey[],
   h2h: HeadToHead,
 ): ClubRecord[] {
+  return placeClubs(rows, chain, h2h).map(({ row }) => row);
+}
+
+/**
+ * The same order WITH ITS PLACES: two clubs share one only when the whole chain leaves them level, so the name that
+ * lists them never decides who won. The report of a finished league names its winner off this.
+ */
+export function placeClubs(
+  rows: readonly ClubRecord[],
+  chain: readonly TiebreakerKey[],
+  h2h: HeadToHead,
+): Array<{ row: ClubRecord; place: number }> {
   const steps = chain.filter(meansSomethingForAClub).map((key) => stepOn(key, h2h));
   const byName = (a: ClubRecord, b: ClubRecord) => a.name.localeCompare(b.name);
-  return placeByPointsThenSteps([...rows].sort(byName), (c) => c.points, steps, byName).map(({ row }) => row);
+  return placeByPointsThenSteps([...rows].sort(byName), (c) => c.points, steps, byName);
 }
 
 /**

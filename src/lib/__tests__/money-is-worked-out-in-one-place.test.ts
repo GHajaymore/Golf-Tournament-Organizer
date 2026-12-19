@@ -101,6 +101,49 @@ describe("the arithmetic of a pot is in the money module", () => {
   });
 });
 
+/**
+ * 3. A NAMED CONTEST'S MONEY IS COUNTED ONLY ONCE IT IS WON (Golf Pro R13; 11 Dec 2026).
+ *
+ *    `contestNets` / `contestLedger` ask only "is a winner named", and a name on a round still open is only who is
+ *    leading. So every function outside the domain that works a contest's money out must first ask where it stands
+ *    (`contestStatesFor`, which asks `contestState`, the one rule). A sink written later that forgets is named here.
+ */
+describe("a contest's money is counted only after asking where it stands", () => {
+  const CONTEST_MONEY = /\bcontest(?:Nets|Ledger)\s*\(/g;
+  const ASKS = /\bcontestState(?:sFor)?\s*\(/;
+  const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b/gm;
+
+  /** Each call that works out a contest's money with the question not asked earlier in the same function: "file:line". */
+  function unasked(file: string, src: string): string[] {
+    const out: string[] = [];
+    for (const m of src.matchAll(CONTEST_MONEY)) {
+      const at = m.index ?? 0;
+      let from = 0;
+      for (const d of src.matchAll(DECLARATION)) if ((d.index ?? 0) < at) from = d.index ?? 0;
+      if (!ASKS.test(src.slice(from, at))) out.push(`${file}:${src.slice(0, at).split("\n").length}`);
+    }
+    return out;
+  }
+
+  it("CONTROL: a function that counts without asking is named, and one that asks first is not", () => {
+    const bare = "export async function sink(id) {\n  const rows = await load(id);\n  return contestLedger(rows);\n}\n";
+    const asks = "export async function sink(id) {\n  const stateOf = await contestStatesFor(id);\n  return contestLedger(rows.filter(stateOf));\n}\n";
+    const askedElsewhere = "async function a(id) {\n  return contestStatesFor(id);\n}\nfunction b(c) {\n  return contestNets(c);\n}\n";
+    expect(unasked("x.ts", bare)).toEqual(["x.ts:3"]);
+    expect(unasked("x.ts", asks)).toEqual([]);
+    expect(unasked("x.ts", askedElsewhere)).toEqual(["x.ts:5"]);
+  });
+
+  it("CONTROL: finds the two places that count one, the ledger and the player's own line", () => {
+    expect([...readSource("src/lib/services/expenses.ts").matchAll(CONTEST_MONEY)].length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("everything outside the domain that counts a contest's money asks first", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const strays = FILES.filter((f) => !f.startsWith("src/lib/domain/")).flatMap((f) => unasked(f, readSource(f)));
+    expect(strays, "ask contestStatesFor(eventId) and count only the contests that are won").toEqual([]);
+  });
+});
+
 describe("TourneyHQ records money and never moves it", () => {
   const PROVIDER = /from\s+["'](?:stripe|@stripe\/[\w-]+|paypal[\w/-]*|@paypal\/[\w-]+|braintree|square|@square\/[\w-]+|plaid|@adyen\/[\w-]+)["']/;
   const MOVES_MONEY = /\.(?:transfers|payouts|paymentIntents|charges|refunds)\.create\s*\(|api\.(?:stripe|paypal)\.com|venmo:\/\/|paypal\.me\//i;

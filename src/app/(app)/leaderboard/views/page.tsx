@@ -12,6 +12,7 @@ import { screensShownFor, keepingPreview, previewModeNow } from "@/lib/services/
 import { previewQuery } from "@/lib/console-url";
 import { weekViewFor } from "@/lib/services/week-view";
 import { bracketViewFor } from "@/lib/services/bracket-view";
+import { OVERALL_VIEW } from "@/lib/domain/overall-rounds";
 import { BracketView } from "@/components/boards/BracketView";
 import { CupView } from "@/components/boards/CupView";
 import { WeekView } from "@/components/boards/WeekView";
@@ -85,11 +86,13 @@ export default async function LeaderboardViewsPage({
   const flags = navFlagsOf(loaded.stages.map((s) => s.type));
   const week = flags.hasWeeks ? await weekViewFor(loaded.event.id, params.round) : null;
   const cup = flags.hasCup ? await cupBoard(loaded.event.id) : null;
+  // The round the board shows: the picked one, or the board's own (the same `withBoardRound` the default board reads).
+  const onShow = withBoardRound(loaded, params.round);
   const views = boardViews(
     boardFactsOf({
       stages: loaded.stages,
-      // The round the board shows: the picked one, or the board's own (the same `withBoardRound` the default board reads).
-      viewedStageType: withBoardRound(loaded, params.round).boardStage?.type,
+      viewedStageType: onShow.boardStage?.type,
+      roundPicked: onShow.roundPicked === true,
       weekReady: week !== null,
       cupReady: cup?.ok === true,
     }),
@@ -102,7 +105,8 @@ export default async function LeaderboardViewsPage({
   } else if (asked === "week" && week) {
     body = <WeekView eventId={loaded.event.id} view={week} canManageMoney={isStaff} carry={["view=week", mode ? previewQuery(mode) : ""].filter(Boolean).join("&")} />;
   } else {
-    body = await defaultBoard(session, loaded, params, {
+    // The Team cup tab, there while the board is on a round beside the cup, is the cup whatever round that is.
+    body = await defaultBoard(session, loaded, asked === "cup" ? { round: OVERALL_VIEW } : params, {
       carry: mode ? previewQuery(mode) : undefined,
       // The redesigned board draws the cup as the Team cup screen does: the score, the report, and the staff's Print… link.
       cup: (result) => <CupView result={result} staff={isStaff} />,

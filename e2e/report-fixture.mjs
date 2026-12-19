@@ -65,6 +65,7 @@ export async function seedReport(mark) {
         organizationId: org.id,
         name: `${mark} Two-Day Medal`,
         status: "completed",
+        completedAt: new Date(),
         shape: "single",
         format: "stroke",
         dates: "",

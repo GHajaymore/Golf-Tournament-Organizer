@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
  *
  * What this proves that `league-draw.test.ts` cannot: the week number comes
  * from the round's place in the tournament, the matches land on a carrier and
- * not on a club, a scored week is not thrown away, the generic draw refuses a
+ * not on a club, a scored meeting is not thrown away, the generic draw refuses a
  * league, and the league screen's own reader finds the meetings the draw made.
  *
  *   npx vitest run --config vitest.audit.config.ts
@@ -192,21 +192,27 @@ describe("drawing a league week", () => {
     expect(await matchesIn(week[0])).toHaveLength(3);
   });
 
-  it("refuses to throw away a week somebody has scored", async () => {
-    const card = await prisma.teamScorecard.create({
-      data: {
-        eventId: session.eventId,
-        stageId: week[0],
-        teamId: pairs[0][1][0],
-        strokes: JSON.stringify([4, ...new Array(17).fill(null)]),
-      },
-    });
+  it("refuses to throw away a meeting somebody has scored: the other is drawn again (ruling 8), and with both scored nothing is", async () => {
+    const idsOf = async (c: number) =>
+      (await prisma.match.findMany({ where: { eventId: session.eventId, stageId: week[0], OR: [{ teamAId: { in: pairs[0][c] } }, { teamBId: { in: pairs[0][c] } }] }, select: { id: true }, orderBy: { id: "asc" } })).map((m) => m.id);
+    const score = (c: number) =>
+      prisma.teamScorecard.create({ data: { eventId: session.eventId, stageId: week[0], teamId: pairs[0][c][0], strokes: JSON.stringify([4, ...new Array(17).fill(null)]) } });
     try {
+      // Week one is c0 v c3 and c1 v c2: a stroke for c1 keeps its two matches.
+      await score(1);
+      const [scored, open] = [await idsOf(1), await idsOf(0)];
+      expect(await drawLeagueWeek(week[0], true)).toMatchObject({ ok: true, matches: 1, kept: 2 });
+      expect(await idsOf(1)).toEqual(scored);
+      expect(await idsOf(0)).toHaveLength(1);
+      expect(await idsOf(0)).not.toEqual(open);
+
+      await score(3);
+      const before = [...scored, ...(await idsOf(0))].sort();
       const res = await drawLeagueWeek(week[0], true);
       expect(res).toEqual({ ok: false, error: expect.stringMatching(/^Week [0-9]+ has scores — clear them on Score entry first[.]$/) });
-      expect(await matchesIn(week[0])).toHaveLength(3);
+      expect([...(await idsOf(1)), ...(await idsOf(0))].sort()).toEqual(before);
     } finally {
-      await prisma.teamScorecard.delete({ where: { id: card.id } });
+      await prisma.teamScorecard.deleteMany({ where: { eventId: session.eventId } });
     }
   });
 

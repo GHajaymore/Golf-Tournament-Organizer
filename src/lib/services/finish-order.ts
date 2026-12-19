@@ -1,7 +1,10 @@
 import "server-only";
-import { bracketFinishOrderAll, bracketFinishOrderCombined } from "../domain/bracket";
-import { resolveMatch } from "../domain";
-import type { loadEventState } from "./tournament";
+import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFor, knockoutProgress } from "../domain/bracket";
+import { bracketDraws } from "../domain/my-tie";
+import { hasKnockoutStage } from "../stage-types";
+import { thirdPlaceCard } from "../domain/knockout-ties";
+import { boardRulesFor } from "../domain/board-rules";
+import { decidedBy, matchPlaces, publishedOnCards, resultView, type loadEventState } from "./tournament";
 import type { FinishingPosition } from "../domain/honours";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
@@ -19,32 +22,23 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
  * settled — the same rule the bracket applies to an unfinished final.
  */
 function thirdPlaceWinner(state: EventState): string | null {
-  const playoff = state.matches.find((m) => m.round === 0);
-  if (!playoff) return null;
-
-  // A concession settles it as surely as a card does, and leaves no holes.
-  if (playoff.forfeitedBy) {
-    if (playoff.forfeitedBy === playoff.playerAId) return playoff.playerBId;
-    if (playoff.forfeitedBy === playoff.playerBId) return playoff.playerAId;
-    return null;
-  }
-
-  let holes;
-  try {
-    holes = JSON.parse(playoff.holes);
-  } catch {
-    return null;
-  }
-  const result = resolveMatch(holes);
-  if (!result.complete) return null;
-  // "H" is a HALVED play-off, and it separates nobody — the two stay sharing
-  // third, which is where they started. Only A or B is a winner; treating
-  // anything-not-A as B would have handed third to the wrong player on a
-  // match that ended all square.
-  if (result.winner === "A") return playoff.playerAId;
-  if (result.winner === "B") return playoff.playerBId;
-  return null;
+  // ONE reader of the play-off: `thirdPlaceCard` is what the console reads too,
+  // so the honours board and the season table cannot disagree with the screen.
+  // It names a winner only for a DECIDED play-off (`storedMatchIsOver`: a
+  // concession counts, an empty or unreadable card does not); a halved one, a
+  // forfeit by nobody in the match and one not finished all have no winner, and
+  // the two semi-finalists keep sharing third.
+  const card = thirdPlaceCard(state.matches, () => "", !!state.brackets.draws);
+  if (!card || card.state !== "decided") return null;
+  return card.winnerId || null;
 }
+
+/**
+ * Whether the places are read off CARDS or off the match points: the table the event's result is on (`resultView`), and never
+ * `Event.format`, which says what the event was set up as and not what its last rounds were. One completed before the line
+ * keeps the answer its champion was published on (`publishedOnCards`).
+ */
+export const decidedOnCards = (state: EventState): boolean => publishedOnCards(state) ?? resultView(state).boardIsStroke;
 
 /**
  * The order a finished tournament ended in. One answer, for everybody who asks.
@@ -65,13 +59,25 @@ function thirdPlaceWinner(state: EventState): string | null {
  * Three sources, in the order they answer:
  *
  *   1. A KNOCKOUT is decided by its draw — the one place the result was already
- *      written down and the one place nobody looked.
+ *      written down and the one place nobody looked. While its Final is still to
+ *      play NOBODY has a place (12 Dec 2026): it fell through to the round before
+ *      it, so a medal's winner, beaten in the quarter-finals, was champion until
+ *      the Final was in. Only a tournament COMPLETED with no tie ever played (the
+ *      knockout abandoned) is decided on the rounds before it, as Complete says.
+ *      A disqualified player holds no place (Rule 1.3c), and nobody moves up into
+ *      the one he had: that, and the title, are the Committee's to give.
+ *      `knockoutPlacesRuleFor` keeps a result published before that day.
  *   2. STROKE play ranks on the stroke standings, where `ranked` already means
- *      "holds a position" and a card that stopped short does not.
- *   3. Everything else ranks on the chained round-robin standings, filtered to
- *      players who actually played, and re-indexed so the survivors run 1..N
- *      without a gap where an absentee was — while KEEPING any tie that
- *      `rankPlayers` found, for the reason below.
+ *      "holds a position" and a card that stopped short does not. On the event's own
+ *      result (`resultView`), never the board round's: a scramble or a medal that stands
+ *      alone decides its own day and not the event (ruling 1, 13 Dec 2026).
+ *   3. Everything else ranks on the chained round-robin standings, for the
+ *      players who hold a place in them, numbered 1..N without a gap where an
+ *      absentee was — while KEEPING any tie that `rankPlayers` found, for the
+ *      reason below. Who holds one, and which, is `matchPlaces`, the board's.
+ *
+ * A single match for first place after 2 or 3 is read into that table (`titleMatch`): its winner first, the player he beat
+ * second, and the two of them level where it was halved.
  */
 export function finishingPositions(state: EventState): FinishingPosition[] {
   // BOTH draws: in split mode (the default) the bottom flight is drawn into the
@@ -86,10 +92,22 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   const fromBracket = state.brackets.draws
     ? bracketFinishOrderAll(state.brackets.draws.map((d) => d.view))
     : bracketFinishOrderCombined(state.brackets.winners, state.brackets.consolation, thirdPlaceWinner(state));
+  if (hasKnockoutStage(state.stages) && knockoutPlacesRuleFor(state.event) === "from-the-draw") {
+    const abandoned = state.event.status === "completed" && knockoutProgress(...bracketDraws(state.brackets).map((d) => d.view)).decided === 0;
+    if (!abandoned) {
+      const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
+      return fromBracket.filter((p) => !ruledOut.has(p.playerId));
+    }
+  }
   if (fromBracket.length > 0) return fromBracket;
 
-  if (state.isStroke) {
-    return state.strokeStandings
+  // The rounds make no total, or the final has still to be won, so nobody has a place in the event (`decidedBy`).
+  if (decidedBy(state) === "nothing") return [];
+  if (decidedOnCards(state)) {
+    const result = resultView(state);
+    // No round of the total has a card yet: the table is the played rounds' own, and holds no place in the event.
+    if (result.tableIs === "so-far") return [];
+    return result.strokeStandings
       .filter((s) => s.ranked)
       .map((s) => ({ playerId: s.player.id, name: s.player.name, rank: s.rank }));
   }
@@ -114,12 +132,9 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
    * level with the one above keeps their rank, anyone else takes their position.
    * Absentees are filtered first, so the numbering still closes over them.
    */
-  const played = state.overall.filter((rp) => rp.stats.played > 0);
-  const ranks: number[] = [];
-  played.forEach((rp, i) => {
-    const prev = i > 0 ? played[i - 1] : null;
-    ranks.push(prev && prev.rank === rp.rank ? ranks[i - 1] : i + 1);
-  });
-
-  return played.map((rp, i) => ({ playerId: rp.player.id, name: rp.player.name, rank: ranks[i] }));
+  // One completed before the line keeps the season it was published in: only those with a match in the last round.
+  const published = boardRulesFor(state.event) === "as-published";
+  const { overall } = resultView(state);
+  const places = matchPlaces(state, published ? overall.filter((rp) => rp.stats.played > 0) : overall);
+  return overall.flatMap((rp) => (places.has(rp.player.id) ? [{ playerId: rp.player.id, name: rp.player.name, rank: places.get(rp.player.id)! }] : []));
 }

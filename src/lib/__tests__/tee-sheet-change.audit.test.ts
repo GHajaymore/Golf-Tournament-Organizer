@@ -16,7 +16,8 @@ import { PrismaClient } from "@prisma/client";
  *   a round WITH SCORES      → a re-draw that changes the group with a card in is refused; one that
  *                              keeps it and moves the rest is made; a move in a group not yet started
  *                              is made; a LATER round's sheet is its own, open;
- *   taking the sheet back    → says it hid the sheet; no alert goes out.
+ *   taking the sheet back    → says it hid the sheet; everybody it gave a time gets ONE notice, and a second press sends none;
+ *                              once the round has a score it is refused, and nothing is written or sent.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/tee-sheet-change.audit.test.ts
  */
@@ -173,9 +174,50 @@ describe("a published sheet is changed and the change is said", () => {
     expect(pushed.emails).toEqual([]);
   });
 
-  it("taking the sheet back says it hid the sheet, and tells nobody", async () => {
+  const HIDDEN = "Players were already sent their times. The sheet is now hidden from them, and those with notifications on get an alert that a new time will follow.";
+  const everybody = () => KEYS.map(at).sort();
+
+  it("taking the sheet back says it hid the sheet, and tells everybody on it once", async () => {
     const res = await setTeeSheetPublished(stageId, false);
-    expect(res).toEqual({ ok: true, warning: "Players were already sent their times. The sheet is now hidden from them." });
+    expect(res).toEqual({ ok: true, warning: HIDDEN });
+    expect((await row()).teeSheetPublished).toBe(false);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    // Again, and by two presses at once: it is already hidden, so nobody hears a second time.
+    pushed.emails.length = 0;
+    expect(await setTeeSheetPublished(stageId, false)).toEqual({ ok: true });
+    expect(pushed.emails).toEqual([]);
+  });
+
+  it("saving a draft over a published sheet takes it back too, and tells them the same once", async () => {
+    const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false);
+    expect(res).toEqual({ ok: true, warning: HIDDEN });
+    expect((await row()).teeSheetPublished).toBe(false);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+  });
+
+  it("two presses at once send one notice each way: only the press that moved the sheet tells anybody", async () => {
+    await Promise.all([setTeeSheetPublished(stageId, false), setTeeSheetPublished(stageId, false)]);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    pushed.emails.length = 0;
+    await Promise.all([setTeeSheetPublished(stageId, true), setTeeSheetPublished(stageId, true)]);
+    expect([...pushed.emails].sort()).toEqual(everybody());
+    expect((await row()).teeSheetPublished).toBe(true);
+  });
+
+  it("is refused once the round has a score, in words, and nothing is written or sent", async () => {
+    await prisma.scorecard.create({ data: { eventId, stageId, playerId: ids.ann, strokes: JSON.stringify(Array(18).fill(5)), status: "entered" } });
+    const before = await row();
+    const stays = "Round 1 has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.";
+    expect(await setTeeSheetPublished(stageId, false)).toEqual({ ok: false, error: stays });
+    expect(await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), false)).toEqual({ ok: false, error: stays });
+    expect(await row()).toEqual(before);
+    expect(pushed.emails).toEqual([]);
+  });
+
+  it("a payload that is not true hides, and never shows, a sheet", async () => {
+    await reset(false);
+    await setTeeSheetPublished(stageId, "yes" as unknown as boolean);
+    await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]]), 1 as unknown as boolean);
     expect((await row()).teeSheetPublished).toBe(false);
     expect(pushed.emails).toEqual([]);
   });

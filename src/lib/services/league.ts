@@ -1,34 +1,53 @@
 import "server-only";
 import { prisma } from "../db";
-import { COURSE_REF, roundCard } from "./course-resolution";
+import { COURSE_REF, cleanNine, matchPlayCard, roundCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { matchHolesOffTheLow, type MatchBall } from "../domain/team";
-import { NO_PAR_STROKES } from "../domain/handicap";
-import { effectiveCountBest, sideHandicapFromPartners } from "./teams";
-import { playingHandicapInRound } from "../round-allowance";
+import { holesPlayed, NO_PAR_STROKES, type CourseHandicaps } from "../domain/handicap";
+import { effectiveCountBest, type MatchVenue } from "./teams";
+import { matchSideBalls, STROKES_AS_PUBLISHED } from "./match-side-balls";
+import { isNetBasis } from "../domain/match-entry";
+import { matchPricing, playingHandicapInRound } from "../round-allowance";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
-import { roundHandicapExactOf } from "../domain/round-handicap";
-import { sharedBallRound } from "../domain/shared-ball";
+import { playersInMatch, roundHandicapExactOf, roundParStrokesOf, type RoundHandicapRow } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
+import { completedBefore, LEAGUE_EVERY_MEETING_FROM, LEAGUE_GROSS_LEVEL_FROM, LEAGUE_OWN_TEES_FROM, LEAGUE_POINTS_TO_CLOSEOUT_FROM, SIDE_PAR_STROKES_FROM, type CompletedOn } from "../domain/rule-dates";
 import {
+  leagueHolesRuleFor,
+  finishedPairingHoles,
+  finishedPairingPoints,
+  forfeitThatCounts,
+  forfeitingSide,
+  isLeaguePointsSystem,
   meetingPoints,
   meetingsIn,
+  pairingFinished,
   type LeaguePointsSystem,
   type PairingResult,
+  type PointsCorrection,
 } from "../domain/league-meeting";
-import type { HoleResult } from "../domain/types";
-import { matchIsOver } from "../domain/match";
-import { heldFromBoard } from "../domain/board-hold";
+import { absenceOf, type Absence } from "../domain/absent-pair";
+import { restingClub } from "../domain/league-draw";
+import { unopposedThisWeek, type UnopposedPair } from "./league-unopposed";
+import { countedHoles } from "../domain/match";
+import { pairsWaiting } from "./league-seat";
+import { matchStartsIn } from "../domain/match-start";
+import { leaguePairingHoles } from "../domain/league-pairing-holes";
+import { matchKeptBy } from "../domain/match-kept-by";
+import { heldFromBoard, onBoard } from "../domain/board-hold";
+import { readResultOnly } from "../domain/result-only";
 import { needsTeams } from "../formats";
 import { scoringFrom } from "./tournament";
 import { tiebreakerLabel } from "../domain/types";
-import { clubOrderNote, orderClubs, type HeadToHead } from "../domain/league-order";
+import { clubOrderNote, orderClubs, placeClubs, recordMeeting, type HeadToHead } from "../domain/league-order";
 import {
+  keptDecisionAwaitingReplay,
   needsPlayoffHole,
   playoffBracket,
   playoffChampion,
   splitSeason,
+  standingDecision,
   type MeetingOutcome,
 } from "../domain/league-playoff";
 
@@ -59,13 +78,20 @@ function outcomeFor(round: readonly MeetingOutcome[], a: string, b: string) {
  * of their own and why a club can nominate different pairs every week without
  * anything being rebuilt.
  *
- * SCORED THROUGH THE SAME FUNCTIONS AS EVERY OTHER FOUR-BALL —
- * `aggregateTeamCard` for each side's better ball, `teamMatchHoles` for who
- * won the hole. A second opinion here is how a league table comes to disagree
- * with the scorecard a player is looking at.
+ * SCORED THROUGH THE SAME FUNCTIONS AS EVERY OTHER FOUR-BALL:
+ * `matchSideBalls` for each side and `matchHolesOffTheLow` for who won the
+ * hole, or the holes as they were tapped on a week kept that way
+ * (`leaguePairingHoles`). A second opinion here is how a league table comes to
+ * disagree with the scorecard a player is looking at.
  */
 
-export interface LeaguePairing {
+export interface LeaguePairing extends PairingResult {
+  /** The match, and the two sides of it, for the desk that says who did not turn up (`markAbsentPair`). */
+  matchId: string;
+  aId: string;
+  bId: string;
+  /** Who did not turn up, while that is still the match's result (`absenceOf`), or null. */
+  absence: Absence | null;
   /** The two sides, as they are named on the sheet. */
   aName: string;
   bName: string;
@@ -74,8 +100,15 @@ export interface LeaguePairing {
   clubB: string;
   clubAName: string;
   clubBName: string;
-  /** Per-hole winner, for the running match line. */
-  holes: HoleResult[];
+  /** Whether it is finished (`pairingFinished`): its points and holes count from then on, all at once. */
+  finished: boolean;
+  /**
+   * What it puts into the meeting (`finishedPairingPoints`), side A first. The screen prints these, so its rows add
+   * up to the meeting's total and the table moves with them.
+   */
+  points: [number, number];
+  /** The corrected rules its points differ by, had they been worked out as they were before. */
+  corrected: PointsCorrection[];
 }
 
 export interface LeagueMeeting {
@@ -102,14 +135,25 @@ export interface LeagueMeeting {
   expectedPairings: number;
   short: boolean;
   /**
-   * Every pairing has a decided result, read with `matchIsOver` so an
-   * unplayed card is not a finished one. A play-off meeting only sends a club
-   * through once this is true.
+   * The pairs that win here because the other club put up too few (ruling 10(a)), each with what its win pays.
+   * `unopposedCounts` once it is in the totals above: from this meeting's first score, until when the missing pair may
+   * still be named and the meeting drawn again.
+   */
+  unopposed: UnopposedPair[];
+  unopposedCounts: boolean;
+  /** Every four-ball had neither pair turn up: no result, and none still owed. It is played by neither club. */
+  notPlayed: boolean;
+  /**
+   * Every pairing is finished (`pairingFinished`): a Nassau still playing its
+   * back nine is not, nor is an unplayed card. One neither pair came to is not
+   * waited for, as long as another was. The meeting is Played, has a
+   * winner, asks for a play-off hole or sends a club through only once this is
+   * true.
    */
   complete: boolean;
 }
 
-/**
+/*
  * ONE SIDE OF A LEAGUE PAIRING AS THE BALLS OF A MATCH, for `matchHolesOffTheLow`.
  *
  * This replaces a `cardFor` that built each side with `aggregateTeamCard` and
@@ -136,30 +180,37 @@ export interface LeagueMeeting {
  * league table, its holes-won countback and the play-off seeding were decided
  * off nought while the side's own card, and the stored match, gave strokes.
  *
- * `partners` are the side's players with their figures BEFORE any allowance
- * (`roundHandicapExactOf`). `playsOff` prices a card that belongs to one
- * player. Pure, so `matrix.test.ts` can sweep it.
+ * WHO HAS LEFT is said on every ball (`MatchBall.leftTheField`, FA1d), the
+ * same as the stored match says it: a card whose player withdrew or was
+ * disqualified is not waited on where it is blank, and a shared card has left
+ * when every partner has. So a league week counting two, with a partner gone
+ * after the turn, ends — it waited on that partner's blanks for ever.
+ *
+ * ONE BUILDER, SINCE FA1b (2026-12-08). This was `leagueSideBalls`, a second
+ * copy of the balls `recomputeTeamMatch` builds for the stored match, and it
+ * differed: it dropped `pickedUp`, so a pick-up read as a blank, and it made a
+ * ball only of a card that existed, so a partner not yet entered left the side
+ * a ball short (counting two, it LOST the hole) and a withdrawn low handicap
+ * with no card dropped out of the low the strokes come off. Both now build a
+ * side with `matchSideBalls` (match-side-balls.ts), so the same cards are the
+ * same match in the league table and in the stored match.
  */
-export function leagueSideBalls(
-  round: { format: string; handicapAllowance: number; allowanceWeights: number[] | null },
-  cards: readonly { playerId: string; strokes: string }[],
-  partners: readonly { exact: number; withdrawn: boolean }[],
-  playsOff: (playerId: string) => number,
-): MatchBall[] {
-  const parse = (s: string): (number | null)[] => {
-    try {
-      const v = JSON.parse(s) as unknown;
-      return Array.isArray(v) ? (v as (number | null)[]) : [];
-    } catch {
-      return [];
-    }
-  };
-  if (sharedBallRound(round.format)) {
-    const one = cards.find((c) => c.playerId === "");
-    return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: sideHandicapFromPartners(partners, round) }];
-  }
-  return cards.map((c) => ({ strokes: parse(c.strokes), playingHandicap: playsOff(c.playerId) }));
+
+/**
+ * The venue ONE league fixture is played at: its own tees, course and nine where it names any of them, else null, the week's.
+ * Also null throughout a season COMPLETED before `LEAGUE_OWN_TEES_FROM` (rule-dates.ts): its table was published on the
+ * week's strokes, is never stored, and a finished season does not change because the app did. One still in play, or
+ * reopened, is priced right for every week of it, and its table says its points were corrected. `event` is REQUIRED.
+ */
+export function leagueFixtureVenue(match: MatchVenue & { nine: string }, event: CompletedOn): (MatchVenue & { nine: string }) | null {
+  // "full" is the absence of a nine, not a choice of one (`nineForMatch`).
+  if (!match.teeId && !match.courseId && cleanNine(match.nine) === "full") return null;
+  if (completedBefore(event, LEAGUE_OWN_TEES_FROM)) return null;
+  return { teeId: match.teeId, courseId: match.courseId, nine: match.nine };
 }
+
+/** One venue's prices: its course handicaps, and the round's rows as a match there reads them (`playersInMatch`). */
+type PricedAt = { hcp: CourseHandicaps; rowOf: (playerId: string) => RoundHandicapRow | undefined };
 
 export async function leagueMeetings(
   eventId: string,
@@ -189,7 +240,8 @@ export async function leagueMeetings(
         members: { select: { playerId: true, player: { select: { status: true } } } },
       },
     }),
-    prisma.match.findMany({ where: { eventId, stageId } }),
+    // In the order they were drawn. Unordered, a four-ball moved down the card whenever something was saved on it.
+    prisma.match.findMany({ where: { eventId, stageId }, orderBy: [{ round: "asc" }, { id: "asc" }] }),
   ]);
   if (!event || !stage || sides.length === 0) return [];
 
@@ -211,6 +263,16 @@ export async function leagueMeetings(
     ? await prisma.course.findFirst({ where: { id: stage.courseId, ...playedOnBy(eventId) } })
     : null;
   const card = roundCard(stage, event, weekVenue);
+  /**
+   * AND THE CARD ONE FIXTURE IS PLAYED ON, where it names its own course or nine (13 Dec 2026): its strokes fall on that
+   * card's holes, as the stored result places them. The points read the fixture's tees and the week's card until then.
+   */
+  const ownVenueIds = [...new Set(matches.flatMap((m) => (m.courseId ? [m.courseId] : [])))];
+  const ownVenues = new Map(
+    (ownVenueIds.length ? await prisma.course.findMany({ where: { id: { in: ownVenueIds }, ...playedOnBy(eventId) } }) : []).map((c) => [c.id, c]),
+  );
+  const cardAt = (venue: ReturnType<typeof leagueFixtureVenue>) =>
+    venue ? matchPlayCard({ match: ownVenues.get(venue.courseId ?? "") ?? null, round: weekVenue }, venue, stage, event) : card;
   const countBest = effectiveCountBest(stage.format, stage.countBest);
 
   const cards = await prisma.teamScorecard.findMany({ where: { eventId, stageId } });
@@ -243,24 +305,32 @@ export async function leagueMeetings(
   });
   const teamFlightTee = await flightTeeByPlayer(eventId);
   const teamRound = await roundHandicapRows(eventId, stageId);
-  const courseHcp = roundCourseHandicaps({
-    tees: teeRows,
-    players,
-    field: await confirmedField(eventId),
-    flightTeeOf: teamFlightTee,
-    stage,
-    event,
-    holes: card.pars.length,
-  });
+  const field = await confirmedField(eventId);
+  /** One venue's course handicaps: the week's own (null), or the tees ONE fixture says it was played from. */
+  const courseHcpAt = (match: MatchVenue | null): PricedAt => {
+    // Each player as this fixture reads them: a week whose first card is in has frozen everybody at the WEEK's course.
+    const priced = playersInMatch(players, (id) => teamRound.get(id), match);
+    const hcp = roundCourseHandicaps({
+      tees: teeRows,
+      players: priced.players,
+      field,
+      flightTeeOf: teamFlightTee,
+      match,
+      stage,
+      event,
+      holes: card.pars.length,
+    });
+    return { hcp, rowOf: priced.rowOf };
+  };
   const handicapOf = new Map(players.map((p) => [p.id, p.handicap]));
   /** What a player plays off this week: the frozen round handicap if one was
    *  taken, else the Course Handicap, and only the raw index as a last resort;
    *  then the round's allowance and the strokes for the pars, as the board.
    *  Asked only of a card that belongs to ONE player — a side's shared ball is
-   *  priced from its partners in `leagueSideBalls`. A two-ball round's one card
+   *  priced from its partners in `matchSideBalls`. A two-ball round's one card
    *  for the side (gross only) has no player either, and plays off nothing. */
-  const playsOff = (id: string): number =>
-    playingHandicapInRound(stage, teamRound.get(id), {
+  const playsOffAt = ({ hcp: courseHcp, rowOf }: PricedAt, round: typeof stage) => (id: string): number =>
+    playingHandicapInRound(round, rowOf(id), {
       whole: courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       exact: courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
       parStrokes: id ? courseHcp.parStrokes(id) : NO_PAR_STROKES,
@@ -268,60 +338,141 @@ export async function leagueMeetings(
   /** The same player's figure BEFORE any allowance, for a side's share of it
    *  (Rules of Handicapping, Appendix C): frozen, then the committee's, then
    *  the Course Handicap — the chain `recomputeTeamMatch` walks. */
-  const exactOf = (id: string): number =>
+  const exactAt = ({ hcp: courseHcp, rowOf }: PricedAt) => (id: string): number =>
     roundHandicapExactOf(
-      teamRound.get(id),
+      rowOf(id),
       courseHcp.get(id) ?? handicapOf.get(id) ?? 0,
       courseHcp.exact(id) ?? handicapOf.get(id) ?? 0,
     );
 
   const sideById = new Map(sides.map((s) => [s.id, s]));
 
-  const ballsFor = (teamId: string): MatchBall[] => {
+  // How the week is kept decides where a four-ball's holes are read from: tapped, or worked from the cards.
+  const keptBy = matchKeptBy(stage);
+  const anyCardEntered = (balls: MatchBall[]): boolean =>
+    balls.some((b) => b.strokes.some((s) => s != null) || (b.pickedUp ?? []).some(Boolean));
+
+  /**
+   * EACH FIXTURE OFF THE TEES IT WAS PLAYED FROM (12 Dec 2026). A pair names its
+   * own course and set (`nameMatchVenue`) and the stored result is priced off
+   * them; this read gave the week's strokes instead, so the points could go to
+   * the side that lost on its own card. Points are worked out on every read, so
+   * a season completed before that day keeps the week's (`leagueFixtureVenue`).
+   */
+  const weekHcp = courseHcpAt(null);
+
+  /** A gross week gives no strokes (`matchSideBalls`), except in a season completed before 12 Dec 2026, whose table gave them. */
+  const strokesGiven = completedBefore(event, LEAGUE_GROSS_LEVEL_FROM) ? STROKES_AS_PUBLISHED : undefined;
+
+  /**
+   * A side sharing one ball takes the strokes for the pars, and so does every side in a week left on points, whose holes are
+   * won in net strokes all the same (`matchPricing`); but for the same kind of season.
+   */
+  const sidesTakePars = !completedBefore(event, SIDE_PAR_STROKES_FROM);
+  const asAMatch = matchPricing(stage, event);
+
+  const ballsFor = (teamId: string, at: PricedAt, given = strokesGiven, pars = sidesTakePars): MatchBall[] => {
     const side = sideById.get(teamId);
-    return leagueSideBalls(
-      stage,
+    const round = pars ? asAMatch : stage;
+    // Every drawn partner a ball, with their pick-ups: the stored match's own builder.
+    return matchSideBalls(
+      round,
       cards.filter((c) => c.teamId === teamId),
       (side?.members ?? []).map((m) => ({
-        exact: exactOf(m.playerId),
+        playerId: m.playerId,
+        exact: exactAt(at)(m.playerId),
         withdrawn: hasLeftTheField(m.player.status),
+        parStrokes: pars ? roundParStrokesOf(at.rowOf(m.playerId), at.hcp.parStrokes(m.playerId)) : NO_PAR_STROKES,
       })),
-      playsOff,
+      playsOffAt(at, round),
+      given,
     );
   };
 
-  const pairings: (PairingResult & LeaguePairing)[] = [];
+  /** How long the week is: its card's length, or the round's own where no course card is loaded yet (a tapped hole still counts). */
+  const lengthOf = (on: { pars: readonly number[] }) => on.pars.length || holesPlayed(stage.holes);
+  const roundClosed = stage.closedAt != null;
+  const rule = leagueHolesRuleFor(event);
+  const startOf = matchStartsIn(event, [stage], (id) => (sideById.get(id)?.members ?? []).map((x) => x.playerId));
+  const pairings: LeaguePairing[] = [];
   for (const m of matches) {
     const a = sideById.get(m.teamAId);
     const b = sideById.get(m.teamBId);
     // Not league play: an individual fixture, or a side with no club.
     if (!a || !b || !a.club || !b.club) continue;
+    const venue = leagueFixtureVenue(m, event);
 
+    // Off the lowest handicap in the four, not each side's full-allowance
+    // net — see `matchHolesOffTheLow`. This decides the match and the league
+    // points, and nothing else: the week sheet's own figures come from
+    // `week-view.ts`, which still reads `aggregateTeamCard`.
+    //
+    // A result in dispute is held: no holes, so no league points, until the
+    // committee settles it (`heldFromBoard`, domain/board-hold.ts).
+    const holesOff = (at: PricedAt, on: typeof card, given = strokesGiven, pars = sidesTakePars) => {
+      if (heldFromBoard(m.scoreStatus)) return [];
+      const [ballsA, ballsB] = [ballsFor(a.id, at, given, pars), ballsFor(b.id, at, given, pars)];
+      return leaguePairingHoles({
+        keptBy,
+        stored: m.holes,
+        holeCount: lengthOf(on),
+        anyCardEntered: anyCardEntered(ballsA) || anyCardEntered(ballsB),
+        fromCards: () => matchHolesOffTheLow(ballsA, ballsB, on.strokeIndex, on.pars.length, countBest),
+      });
+    };
+    const ownHcp = venue ? courseHcpAt(venue) : weekHcp;
+    const ownCard = cardAt(venue);
+    const holes = holesOff(ownHcp, ownCard);
+    const [clubA, clubB] = [a.club.id, b.club.id];
+    const cardOf = (holes: PairingResult["holes"], startHole: number): PairingResult => ({
+      parentA: clubA,
+      parentB: clubB,
+      holes,
+      startHole,
+      rule,
+      roundClosed,
+      forfeitedBy: forfeitingSide(onBoard(m)),
+      weekHoles: lengthOf(ownCard),
+      // Only while the holes in hand ARE the Final result's: a week read off its cards has none.
+      resultOnly: readResultOnly({ holes, resultOnly: m.resultOnly }),
+    });
+    // A week goes off in a shotgun, so most of its four-balls do not start on the 1st.
+    const played = cardOf(holes, startOf(m, holes).startHole);
+    const points = finishedPairingPoints(played, system, matchBonus);
+    // What it was worth before each rule was corrected, so the table can say which of them moved its points.
+    const differs = (was: PairingResult) => finishedPairingPoints(was, system, matchBonus).some((p, i) => p !== points[i]);
+    const corrected: PointsCorrection[] = [];
+    if (played.startHole !== 1 && differs(cardOf(holes, 1))) corrected.push("play-order");
+    if (!isNetBasis(stage.scoringBasis) && strokesGiven === undefined) {
+      const withStrokes = holesOff(ownHcp, ownCard, STROKES_AS_PUBLISHED);
+      if (differs(cardOf(withStrokes, startOf(m, withStrokes).startHole))) corrected.push("gross");
+    }
+    if (sidesTakePars) {
+      const without = holesOff(ownHcp, ownCard, strokesGiven, false);
+      if (differs(cardOf(without, startOf(m, without).startHole))) corrected.push("side-pars");
+    }
+    if (venue) {
+      const onTheWeeks = holesOff(weekHcp, card);
+      if (differs(cardOf(onTheWeeks, startOf(m, onTheWeeks).startHole))) corrected.push("own-tees");
+    }
+    // Read beside the holes in hand, so a match scored since, on the cards or by a tap, says nothing of who was late.
+    const marked = heldFromBoard(m.scoreStatus) ? null : absenceOf({ ...m, holes: JSON.stringify(holes) });
+    const lapsed = marked !== null && marked.who !== "both" && marked.answer === "loses" && forfeitThatCounts(played, system) === null;
     pairings.push({
+      ...played,
+      matchId: m.id,
+      aId: a.id,
+      bId: b.id,
+      absence: lapsed ? null : marked,
+      finished: pairingFinished(played, system),
+      points,
+      corrected,
       aName: a.name,
       bName: b.name,
       clubA: a.club.id,
       clubB: b.club.id,
       clubAName: a.club.name,
       clubBName: b.club.name,
-      parentA: a.club.id,
-      parentB: b.club.id,
-      // Off the lowest handicap in the four, not each side's full-allowance
-      // net — see `matchHolesOffTheLow`. This decides the match and the league
-      // points, and nothing else: the week sheet's own figures come from
-      // `week-view.ts`, which still reads `aggregateTeamCard`.
-      //
-      // A result in dispute is held: no holes, so no league points, until the
-      // committee settles it (`heldFromBoard`, domain/board-hold.ts).
-      holes: heldFromBoard(m.scoreStatus)
-        ? []
-        : matchHolesOffTheLow(
-            ballsFor(a.id),
-            ballsFor(b.id),
-            card.strokeIndex,
-            card.pars.length,
-            countBest,
-          ),
     });
   }
 
@@ -330,6 +481,8 @@ export async function leagueMeetings(
     nameOfClub.set(p.clubA, p.clubAName);
     nameOfClub.set(p.clubB, p.clubBName);
   }
+
+  const unopposed = await unopposedThisWeek(eventId, stage, event, { system, matchBonus });
 
   return meetingsIn(pairings).map(([clubAId, clubBId]) => {
     const own = pairings.filter(
@@ -340,21 +493,31 @@ export async function leagueMeetings(
     const scored = meetingPoints(own, system, matchBonus);
     const by = new Map(scored.map((s) => [s.teamId, s.points]));
     const expectedPairings = event.leaguePairs;
+    const won = unopposed.filter((u) => u.clubId === clubAId || u.clubId === clubBId);
+    // One answer for the meeting, and never the week's: every pair in `won` is of this meeting.
+    const paid = won.some((u) => u.counts);
+    const wins = (clubId: string) => (paid ? won.filter((u) => u.clubId === clubId).reduce((n, u) => n + u.points, 0) : 0);
+    const neitherCame = own.filter((p) => p.absence?.who === "both").length;
     return {
       clubAId,
       clubBId,
       clubAName: nameOfClub.get(clubAId) ?? "—",
       clubBName: nameOfClub.get(clubBId) ?? "—",
-      pointsA: by.get(clubAId) ?? 0,
-      pointsB: by.get(clubBId) ?? 0,
+      pointsA: (by.get(clubAId) ?? 0) + wins(clubAId),
+      pointsB: (by.get(clubBId) ?? 0) + wins(clubBId),
       pairings: own,
+      unopposed: won,
+      unopposedCounts: paid,
       expectedPairings,
       // Zero means the league has not said, so nothing is checked. Only FEWER
       // is a problem: a meeting with an extra pairing is an organizer doing
       // something deliberate, and refusing it would be the app arguing with a
       // club about its own league.
       short: expectedPairings > 0 && own.length < expectedPairings,
-      complete: own.length > 0 && own.every((p) => matchIsOver(p.holes)),
+      notPlayed: neitherCame === own.length && !paid,
+      complete:
+        own.every((p) => p.finished || p.absence?.who === "both") &&
+        (neitherCame < own.length || paid),
     };
   });
 }
@@ -374,6 +537,11 @@ export interface LeagueTableRow {
 
 export interface LeagueTable {
   rows: LeagueTableRow[];
+  /**
+   * Each row's place by the WHOLE order, the committee's chain included: shared only by clubs nothing separates. The
+   * table itself shows a tie on points as shared; who won the league is decided here.
+   */
+  places: number[];
   /** What decided the order, in the committee's own words. */
   orderNote: string;
   /**
@@ -383,6 +551,15 @@ export interface LeagueTable {
    * the order above is the order the play-offs are seeded in.
    */
   unsettled: number;
+  /**
+   * Which corrected rules changed the points on it, in a tournament begun
+   * before `LEAGUE_POINTS_TO_CLOSEOUT_FROM` and not completed before it; empty
+   * for every other. The table says so in one line (`pointsCorrectedLine`),
+   * because a club that read it last week will see it differ.
+   */
+  corrected: PointsCorrection[];
+  /** A match won without being played is in the points above, its holes in no club's count: the table says so (`WALKOVER_NOTE`). */
+  walkover: boolean;
 }
 
 /**
@@ -421,6 +598,12 @@ export interface LeaguePlayoffs {
      * won it; nothing advances until they say.
      */
     awaitingHole: [string, string][];
+    /**
+     * The meetings in this round whose committee decision a clear kept and whose
+     * meeting is open again, as `[clubA, clubB]`: the decision applies once the
+     * meeting has been played again, and the card says so.
+     */
+    keptDecisions: [string, string][];
     /**
      * What was DECIDED off the course in this round, and by whom — the
      * play-off holes and the committee overrides. Carried so every screen can
@@ -525,19 +708,16 @@ export async function leaguePlayoffs(
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .filter((m) => needsPlayoffHole(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)))
         .map((m): [string, string] => [m.clubA, m.clubB]),
+      keptDecisions: r.meetings
+        .filter((m): m is NonNullable<typeof m> => m !== null)
+        .filter((m) => keptDecisionAwaitingReplay(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB)))
+        .map((m): [string, string] => [m.clubA, m.clubB]),
       decisions: r.meetings
         .filter((m): m is NonNullable<typeof m> => m !== null)
         .flatMap((m) => {
-          const o = outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB);
-          if (!o?.holeWinner) return [];
-          return [{
-            clubA: m.clubA,
-            clubB: m.clubB,
-            winner: o.holeWinner,
-            overrode: o.overrode ?? false,
-            note: o.note ?? "",
-            decidedBy: o.decidedBy ?? "",
-          }];
+          // Said only while the meeting is over (`standingDecision`): after a clear it is arranged, not played.
+          const d = standingDecision(m, outcomeFor(outcomes[i] ?? [], m.clubA, m.clubB));
+          return d ? [{ clubA: m.clubA, clubB: m.clubB, ...d }] : [];
         }),
     })),
     names: Object.fromEntries(table.rows.map((r) => [r.clubId, r.name])),
@@ -581,7 +761,7 @@ export async function leagueTable(
     select: { id: true, name: true },
     orderBy: { position: "asc" },
   });
-  if (clubs.length === 0) return { rows: [], orderNote: "", unsettled: 0 };
+  if (clubs.length === 0) return { rows: [], places: [], orderNote: "", unsettled: 0, corrected: [], walkover: false };
 
   /**
    * THE SEASON ONLY. A play-off meeting decides who goes through, not where
@@ -598,10 +778,10 @@ export async function leagueTable(
   const add = (m: Map<string, number>, id: string, n: number) => m.set(id, (m.get(id) ?? 0) + n);
   /** Who beat whom, for the head-to-head key. See `HeadToHead`. */
   const h2h: HeadToHead = new Map(clubs.map((c) => [c.id, new Map<string, number>()]));
-  const met = (a: string, b: string, result: number) => {
-    h2h.get(a)?.set(b, result);
-    h2h.get(b)?.set(a, -result);
-  };
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  // Every meeting between two clubs, added up (H8, F4): a season that goes round twice read only the last.
+  const everyMeeting = !completedBefore(event ?? { status: "", completedAt: null }, LEAGUE_EVERY_MEETING_FROM);
+  const met = (a: string, b: string, result: 1 | 0 | -1) => recordMeeting(h2h, a, b, result, everyMeeting);
 
   /**
    * A week of an N-club league is N/2 meetings, with one club sitting out when
@@ -610,6 +790,9 @@ export async function leagueTable(
    */
   const meetingsAWeek = Math.floor(clubs.length / 2);
   let unsettled = 0;
+  let walkover = false;
+  const moved = new Set<PointsCorrection>();
+  const byHoles = system === "holes" || system === "holes-and-match";
 
   for (const stageId of season) {
     const week = await leagueMeetings(eventId, stageId, system, matchBonus);
@@ -617,6 +800,10 @@ export async function leagueTable(
     for (const m of week) {
       add(points, m.clubAId, m.pointsA);
       add(points, m.clubBId, m.pointsB);
+      if (m.unopposedCounts && m.unopposed.length > 0) {
+        moved.add("unopposed");
+        walkover = true;
+      }
       /**
        * PLAYED IS A MEETING WITH A RESULT, not a meeting that was drawn.
        *
@@ -641,18 +828,21 @@ export async function leagueTable(
       }
 
       /**
-       * HOLES WON AND LOST, for the committee's countbacks — counted from
-       * the same per-hole results the points come from, so the two can
-       * never disagree about what happened on a hole.
+       * HOLES WON AND LOST, for the committee's countbacks — the same count
+       * the points are made of, up to the closeout and once the four-ball is
+       * finished (`finishedPairingHoles`), so the two can never disagree about
+       * what happened on a hole or about when it counts.
        */
       for (const p of m.pairings) {
-        const aIsHome = p.clubA === m.clubAId;
-        for (const h of p.holes) {
-          if (h === null || h === "H") continue;
-          const homeWon = (h === "A") === aIsHome;
-          add(homeWon ? holesWon : holesLost, m.clubAId, 1);
-          add(homeWon ? holesLost : holesWon, m.clubBId, 1);
-        }
+        const won = finishedPairingHoles(p, system);
+        if (won.playedOn > 0 && byHoles) moved.add("to-the-closeout");
+        for (const why of p.corrected) moved.add(why);
+        if (forfeitThatCounts(p, system) && countedHoles(p.holes, p.startHole).every((h) => h === null)) walkover = true;
+        const [home, away] = p.clubA === m.clubAId ? [won.a, won.b] : [won.b, won.a];
+        add(holesWon, m.clubAId, home);
+        add(holesLost, m.clubAId, away);
+        add(holesWon, m.clubBId, away);
+        add(holesLost, m.clubBId, home);
       }
 
       // Won outright, and only once it is over.
@@ -679,20 +869,74 @@ export async function leagueTable(
    * — `placesByValue` works that out on the points alone, as every other
    * board does — and the columns beside it say what separated them.
    */
-  const event = await prisma.event.findUnique({ where: { id: eventId } });
   const chain = event ? scoringFrom(event).tiebreakers : [];
-  const rows = orderClubs(
-    clubs.map((c) => ({
-      clubId: c.id,
-      name: c.name,
-      points: points.get(c.id) ?? 0,
-      played: played.get(c.id) ?? 0,
-      won: won.get(c.id) ?? 0,
-      holesWon: holesWon.get(c.id) ?? 0,
-      holesLost: holesLost.get(c.id) ?? 0,
-    })),
-    chain,
-    h2h,
-  );
-  return { rows, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled };
+  const records = clubs.map((c) => ({
+    clubId: c.id,
+    name: c.name,
+    points: points.get(c.id) ?? 0,
+    played: played.get(c.id) ?? 0,
+    won: won.get(c.id) ?? 0,
+    holesWon: holesWon.get(c.id) ?? 0,
+    holesLost: holesLost.get(c.id) ?? 0,
+  }));
+  const rows = orderClubs(records, chain, h2h);
+  const places = placeClubs(records, chain, h2h).map(({ place }) => place);
+  // One begun since never showed the old figures, so it has nothing to say.
+  const corrected = event && event.createdAt.getTime() < LEAGUE_POINTS_TO_CLOSEOUT_FROM.getTime() ? [...moved].sort() : [];
+  return { rows, places, orderNote: clubOrderNote(chain, tiebreakerLabel), unsettled, corrected, walkover };
+}
+
+/**
+ * THE LEAGUE'S WEEKS IN THE ORDER THEY ARE PLAYED, play-offs after the season, and which of them are over: closed by the
+ * organizer, or drawn with every meeting decided or never played. What a setting that "applies from that week on" asks.
+ */
+export async function leagueWeeks(eventId: string): Promise<{ id: string; over: boolean }[]> {
+  const [{ season, playoffs }, event, stages] = await Promise.all([
+    leagueSeason(eventId),
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueMatchBonus: true } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, closedAt: true } }),
+  ]);
+  const system = isLeaguePointsSystem(event?.leaguePoints) ? event.leaguePoints : "match";
+  const closed = new Set(stages.filter((s) => s.closedAt !== null).map((s) => s.id));
+  const weeks: { id: string; over: boolean }[] = [];
+  for (const id of [...season, ...playoffs]) {
+    const held = closed.has(id) ? [] : await leagueMeetings(eventId, id, system, event?.leagueMatchBonus);
+    weeks.push({ id, over: closed.has(id) || (held.length > 0 && held.every((m) => m.complete || m.notPlayed)) });
+  }
+  return weeks;
+}
+
+/** THE WEEK'S PAIRS WAITING FOR AN OPPONENT, by id, for its team sheets (`pairsWaiting`, ruling 12). */
+export async function leaguePairsWaiting(eventId: string, stageId: string): Promise<string[]> {
+  const [{ season }, event, stage] = await Promise.all([
+    leagueSeason(eventId),
+    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, status: true, completedAt: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, holes: true, closedAt: true } }),
+  ]);
+  if (!event || !stage || !isLeaguePointsSystem(event.leaguePoints)) return [];
+  const wins = await unopposedThisWeek(eventId, stage, event, { system: event.leaguePoints, matchBonus: event.leagueMatchBonus });
+  return pairsWaiting(eventId, stage, season, new Set(wins.map((u) => u.teamId)));
+}
+
+/**
+ * THE CLUB RESTING THIS WEEK, by name, or null (ruling 10(b)): in a league of an odd number one club plays nobody and
+ * gets nothing, and the week's page says which, before the draw and after it. A play-off week rests nobody.
+ */
+export async function leagueRestingClub(eventId: string, stageId: string): Promise<string | null> {
+  const [{ season }, clubs, matches] = await Promise.all([
+    leagueSeason(eventId),
+    prisma.group.findMany({
+      where: { eventId, stageId: null, isCarrier: false },
+      select: { id: true, name: true },
+      orderBy: { position: "asc" },
+    }),
+    prisma.match.findMany({ where: { eventId, stageId }, select: { teamAId: true, teamBId: true } }),
+  ]);
+  const sides = await prisma.team.findMany({
+    where: { eventId, id: { in: matches.flatMap((m) => [m.teamAId, m.teamBId]).filter(Boolean) } },
+    select: { clubGroupId: true },
+  });
+  const playing = new Set(sides.flatMap((s) => (s.clubGroupId ? [s.clubGroupId] : [])));
+  const resting = restingClub(clubs.map((c) => c.id), season.indexOf(stageId), playing);
+  return clubs.find((c) => c.id === resting)?.name ?? null;
 }

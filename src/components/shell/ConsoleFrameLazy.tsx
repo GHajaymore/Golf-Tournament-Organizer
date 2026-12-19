@@ -1,0 +1,15 @@
+"use client";
+import dynamic from "next/dynamic";
+import { orNeedsSignal } from "../LazyPanel";
+import type { ConsoleFrameProps } from "./ConsoleFrame";
+
+/**
+ * THE DESKTOP FRAME, LOADED ONLY WHERE IT IS DRAWN (RD-15), as the stepper is (`LifecycleStepperLazy`). The layout mounts it only
+ * for a request that shows a new-look room, so with every room still building no page is sent its script or its style sheet.
+ * Drawn on the server too, so the first paint is the frame and nothing jumps.
+ */
+const Frame = dynamic(() => orNeedsSignal(() => import("./ConsoleFrame").then(({ ConsoleFrame }) => ConsoleFrame)));
+
+export function ConsoleFrameLazy(props: ConsoleFrameProps) {
+  return <Frame {...props} />;
+}

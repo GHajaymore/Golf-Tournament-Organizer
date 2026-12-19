@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState, useTransition, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createEventFromAnswers } from "@/app/actions/tournament";
 import { retentionNotice, planFor } from "@/lib/plans";
@@ -7,47 +7,74 @@ import { golfTermsFor } from "@/lib/domain/golf-terms";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { isOrgKind, orgProfile, type OrgKind } from "@/lib/domain/org-profile";
 import type { Where } from "@/lib/domain/event-where";
-import type { PlayKind } from "@/lib/domain/play-kind";
 import {
-  WHERE_STORED_AT_CREATE,
-  createAnswersRefusal,
+  TEES_WORDS,
   WHERE_WORDS,
+  createAnswersRefusal,
   createButtonWord,
-  createKinds,
+  createTeesRefusal,
   daysQuestion,
-  oneCourseFace,
-  setForYou,
   setupAnswersFor,
   startingName,
+  type CreateAnswers,
 } from "@/lib/domain/create-answers";
+import {
+  CREATE_DOCK_LINE,
+  NAME_IT,
+  NO_FIRST_DAY,
+  SEE_PLANS,
+  TEES_LEFT_LINE,
+  WHAT_OPTIONS,
+  chosenCourses,
+  createDaysRefusal,
+  createNeeds,
+  createRows,
+  longOptions,
+  teeFigures,
+  whatAnswers,
+  type CreateRowId,
+  type RowsContext,
+  type WhatChoice,
+} from "@/lib/domain/create-rows";
 import type { CreateContext } from "@/lib/domain/create-context";
 import { nextSaturday } from "@/lib/domain/setup-questions";
 import { readWhole } from "@/lib/domain/decimal-text";
-import { Icon } from "../Icon";
+import { Choice, Tick, type ChoiceOption } from "../room/Choice";
+import { Dock, type DockPress } from "../room/Dock";
+import { RoomCard, useRoom, type Room, type RowSave } from "../room/RoomCard";
+import { SetupRow } from "../room/SetupRow";
 import { ClubNameField } from "./ClubNameField";
+import { CreateLimitCard } from "./CreateLimitCard";
 import { JoinAsks } from "./JoinAsks";
 import { NamesakeAsk } from "./NamesakeAsk";
 import { RetentionNotice } from "./RetentionNotice";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
+import "./create.css";
 
 /** The three doors that draw this form, and only they (`one-create-three-doors.test.ts`). It owns no route. */
 export type CreateDoor = "gate" | "events" | "new";
 
 /**
- * THE ONE CREATE (R5, behind the `events` switch): three questions, each already answered, then one button.
+ * THE ONE CREATE, IN THE NEW LOOK (RD-06; behind the `events` switch): one card of four answers, each already answered with its
+ * source under it, and one button.
  *
- *   1. What are you running?   the kind words for the club's country
- *   2. When is it?             the first day; "More than one day" opens the count
- *   3. Where is it played?     one course, already chosen; "More" gives the other answers
+ *   What   one round of stroke play        the standard one-day event
+ *   When   the next Saturday                entries close the day before
+ *   Where  the club's home course           your home course
+ *   Tees   the club's standing set          your standard for this course, or the question
  *
- * The name is pre-filled and the button says what it makes ("Create tournament"). What the three questions do not ask
- * is the questionnaire's usual choice, and the screen SAYS so ("Set for you: …"), printed from the same draft the
- * writer stores. "Decide later" is offered here and nowhere else: on Event the same state reads "Required before launch".
+ * The event's name is the card's title, with a Change of its own in the band (`titlePress`). One Change opens that line only;
+ * opening another closes it (`RoomCard`). The one filled button is `Dock`'s: it makes the event and lands on Entries (`landingAfterCreate`); while a line is open the dock is that line's Save and Cancel. A club at its plan's
+ * limit is told before any box is drawn (`CreateLimitCard`). Where the club may run an event over weeks (`CreateLimit.long`) the card
+ * under it makes only what does not count, a knockout or a league (`longOnly`); anywhere else there is no form, so nothing is typed
+ * and lost. The server's refusal stays as the second lock.
  *
- * IT IS MOUNTED BY THREE DOORS (the gate `/choose`, `/tournaments`, `/new`), each only while `shown.has("events")`;
- * switched off, each door draws today's body, byte for byte. After a create it lands where it always has (Entries,
- * with Open entries: `landingAfterCreate`). One writer: `createEventFromAnswers`, which goes through `createTournament`
- * like every other new tournament, so the club-first gate, the plan's limits and the one-name rule are one rule each.
+ * What the four answers store is `createEventFromAnswers`, which goes through `createTournament` like every other new tournament,
+ * so the club-first gate, the plan's limits and the one-name rule are one rule each. The rows are READ from the draft that writer
+ * stores (`create-rows.ts`), never worked out here.
+ *
+ * IT IS MOUNTED BY THREE DOORS (the gate `/choose`, `/tournaments`, `/new`), each only while `shown.has("events")`; switched off,
+ * each door draws today's body, byte for byte.
  */
 export function CreateEvent({
   door,
@@ -59,7 +86,6 @@ export function CreateEvent({
   orgCountry = "",
   orgNoun = "",
   asks = [],
-  whereAnswers = WHERE_STORED_AT_CREATE,
 }: {
   door: CreateDoor;
   /** One per club the person organizes, the first being the one a new tournament is filed under silently. At least one. */
@@ -75,127 +101,22 @@ export function CreateEvent({
   orgNoun?: string;
   /** Outfits this person has asked to join, and how those asks ended (carried from the server so a reload keeps them). */
   asks?: Array<{ status: string; outfit: string; asked: string }>;
-  /** The Where answers offered; more than one makes "More" appear. Tests pass a longer list; the screen passes none. */
-  whereAnswers?: readonly Where[];
 }) {
   const fid = useId();
-  const router = useRouter();
-
-  const keep = useKeepingPreview();
   const [orgId, setOrgId] = useState(contexts[0]?.organizationId ?? "");
   const ctx = contexts.find((c) => c.organizationId === orgId) ?? contexts[0];
-  const register = ctx.register;
-  const words = golfTermsFor(register);
-  const outfit = orgProfile(orgKind, orgCountry, orgNoun);
-
-  const [kind, setKind] = useState<PlayKind>("tournament");
-  const [firstDay, setFirstDay] = useState(() => nextSaturday(ctx.today));
-  const [more, setMore] = useState(false);
-  const [days, setDays] = useState(2);
-  const [where, setWhere] = useState<Where>(whereAnswers[0] ?? "one");
-  const [moreWhere, setMoreWhere] = useState(false);
-  const [courseIds, setCourseIds] = useState<string[]>([]);
-  const [nameTouched, setNameTouched] = useState(false);
-  const [typedName, setTypedName] = useState("");
-  const [orgName, setOrgName] = useState("");
-  const [kindChoice, setKindChoice] = useState<OrgKind>(isOrgKind(orgKind) ? orgKind : "personal");
-  const [refusal, setRefusal] = useState("");
-  const [sameName, setSameName] = useState(false);
-  const [pending, startTransition] = useTransition();
   // Set once React has the page, so a spec (or a fast thumb) never presses a form that is only markup: `data-create-live`.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
-
-  const clubNameRequired = clubSteps.some((s) => s.key === "profile");
-  const elsewhere = clubSteps.filter((s) => s.key !== "profile");
-  // Every door asks it where it is owed (one rule): the first tournament of a club whose name nobody chose.
-  const asksClubName = (first || clubNameRequired) && !organizationNamed;
-
-  const league = kind === "league";
-  const many = league || more;
-  // "Two or more courses" needs two courses of this club to choose from.
-  const answers_ = whereAnswers.filter((w) => w !== "several" || ctx.courses.length >= 2);
-  const q = daysQuestion(kind);
-  const count = many ? Math.min(q.max, Math.max(q.min, days)) : 1;
-  const chosen = where === "several" ? courseIds.filter((id) => ctx.courses.some((c) => c.id === id)) : [];
-  const answers = { kind, firstDay, days: count, where, name: "", courseIds: chosen };
-  const basis = setupAnswersFor(answers, register, ctx.today);
-  const name = nameTouched ? typedName : startingName(answers, register, basis.scoring);
-  const lines = firstDay ? setForYou({ ...answers, name }, register, ctx.today, ctx.home, ctx.locale) : [];
-
-  const retention = retentionNotice(ctx.plan, ctx.termsApply);
-  const planName = planFor(ctx.plan).name;
-
-  const waiting =
-    !name.trim() || !firstDay || (asksClubName && clubNameRequired && !orgName.trim()) || (where === "several" && chosen.length < 2);
-  const disabled = pending || waiting || elsewhere.length > 0;
-
-  const submit = (confirmedClubName: boolean) => {
-    if (waiting) return;
-    // The boundary's own check (`createAnswersRefusal`), said here before anything is sent, in the same words.
-    const said = createAnswersRefusal({ kind, firstDay, days: count, where, courseIds: chosen });
-    if (said) {
-      setRefusal(said);
-      return;
-    }
-    setRefusal("");
-    startTransition(async () => {
-      const res = await createEventFromAnswers({
-        // The three answers only: the server builds the questionnaire's answers in the club's own day and golf.
-        create: { kind, firstDay, days: count, where, courseIds: chosen, name },
-        orgName,
-        orgKind: orgName.trim() ? kindChoice : undefined,
-        organizationId: ctx.organizationId || undefined,
-        confirmedClubName,
-      });
-      if (res?.ok) {
-        router.push(keep(landingAfterCreate("created")));
-        return;
-      }
-      setRefusal(res?.error ?? "That could not be created.");
-      if (res?.clubExists) setSameName(true);
-      // The outfit may have just been named on the way to a refusal: refresh so the screen shows the setup it now waits on.
-      else if (orgName.trim()) router.refresh();
-    });
-  };
-
-  const choice = (active: boolean): CSSProperties => ({
-    textAlign: "left",
-    padding: "8px 12px",
-    borderRadius: 10,
-    cursor: "pointer",
-    color: "var(--color-text)",
-    background: active ? "color-mix(in srgb, var(--color-accent) 14%, transparent)" : "var(--color-bg)",
-    border: `1px solid ${active ? "var(--color-accent)" : "var(--color-divider)"}`,
-    fontSize: 14,
-    minWidth: 0,
-  });
-  const questionStyle = { fontSize: 15, fontWeight: 600 } as const;
+  // Events has its own h1 over the list.
+  const level = door === "events" ? 2 : 1;
 
   return (
-    <div className="card elev-sm" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ gap: 14, marginTop: door === "gate" && first ? 0 : 18 }}>
-      <div>
-        <span className="card-title" style={{ fontSize: 15 }}>
-          {first ? "Organizing an event?" : "Start an event"}
-        </span>
-        <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
-          Three questions, each already answered. Everything else is set for you and stays editable.
-        </p>
-      </div>
-
+    <div className="cr-wrap" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ marginTop: door === "gate" && first ? 0 : 18 }}>
       {contexts.length > 1 && (
-        <div className="field">
+        <div className="field" style={{ marginBottom: 14 }}>
           <label htmlFor={`${fid}-org`}>Who is this for?</label>
-          <select
-            id={`${fid}-org`}
-            className="input"
-            value={orgId}
-            onChange={(e) => {
-              setOrgId(e.target.value);
-              setSameName(false);
-              setRefusal("");
-            }}
-          >
+          <select id={`${fid}-org`} className="input" value={orgId} onChange={(e) => setOrgId(e.target.value)}>
             {contexts.map((c) => (
               <option key={c.organizationId} value={c.organizationId}>{c.name}</option>
             ))}
@@ -205,215 +126,640 @@ export function CreateEvent({
           </p>
         </div>
       )}
-
-      {/* 1 ── what */}
-      <div className="field">
-        <label id={`${fid}-kind`} style={questionStyle}>What are you running?</label>
-        <div role="group" aria-labelledby={`${fid}-kind`} style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
-          {createKinds(register).map((k) => (
-            <button
-              key={k.key}
-              type="button"
-              aria-pressed={k.key === kind}
-              onClick={() => {
-                setKind(k.key);
-                setRefusal("");
-                setSameName(false);
-              }}
-              style={choice(k.key === kind)}
-            >
-              {k.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 2 ── when */}
-      <div className="field">
-        <label htmlFor={`${fid}-first`} style={questionStyle}>When is it?</label>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginTop: 6 }}>
-          <input
-            id={`${fid}-first`}
-            className="input"
-            type="date"
-            min={ctx.today}
-            value={firstDay}
-            aria-label={league ? "First week" : "First day"}
-            onChange={(e) => {
-              setFirstDay(e.target.value);
-              setRefusal("");
-            }}
-            style={{ maxWidth: 220 }}
-          />
-          {!league && (
-            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-              <input type="checkbox" checked={more} onChange={(e) => setMore(e.target.checked)} />
-              More than one day
-            </label>
-          )}
-        </div>
-        {many && (
-          <div style={{ marginTop: 10 }}>
-            <label htmlFor={`${fid}-count`} style={{ fontSize: 14, fontWeight: 600 }}>{q.label}</label>
-            <input
-              id={`${fid}-count`}
-              className="input"
-              type="number"
-              min={q.min}
-              max={q.max}
-              value={count}
-              onChange={(e) => {
-                // A blank or a typo keeps the usual number; the bounds are held below and again at the boundary.
-                const typed = readWhole(e.target.value);
-                setDays(typed.kind === "number" ? typed.value : q.fallback);
-              }}
-              style={{ maxWidth: 120, marginLeft: 8 }}
-            />
-          </div>
-        )}
-        {firstDay === nextSaturday(ctx.today) && (
-          <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-            The next Saturday is chosen for you, as most events are played on one.
-          </p>
-        )}
-      </div>
-
-      {/* 3 ── where */}
-      <div className="field">
-        <span id={`${fid}-where`} style={questionStyle}>Where is it played?</span>
-        <div role="group" aria-labelledby={`${fid}-where`} style={{ display: "grid", gap: 8, marginTop: 6 }}>
-          {!moreWhere || answers_.length < 2 ? (
-            <div style={choice(true)} data-where={where}>
-              <b>{WHERE_WORDS[where]}</b>
-              {where === "one" ? ` · ${oneCourseFace(ctx.home)}` : ""}
-            </div>
-          ) : (
-            answers_.map((w) => (
-              <button key={w} type="button" aria-pressed={w === where} onClick={() => setWhere(w)} style={choice(w === where)}>
-                {WHERE_WORDS[w]}
-                {w === "one" ? ` · ${oneCourseFace(ctx.home)}` : ""}
-              </button>
-            ))
-          )}
-          {where === "several" && (
-            <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 6 }}>
-              <legend style={{ fontSize: 13, marginBottom: 4 }}>Which courses?</legend>
-              {ctx.courses.map((c) => (
-                <label key={c.id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-                  <input
-                    type="checkbox"
-                    checked={courseIds.includes(c.id)}
-                    onChange={(e) => setCourseIds((ids) => (e.target.checked ? [...ids, c.id] : ids.filter((x) => x !== c.id)))}
-                  />
-                  {c.name}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {answers_.length > 1 && (
-            <button
-              type="button"
-              className="btn btn-secondary"
-              aria-expanded={moreWhere}
-              style={{ alignSelf: "flex-start", fontSize: 13, padding: "3px 10px" }}
-              onClick={() => setMoreWhere((v) => !v)}
-            >
-              More
-            </button>
-          )}
-        </div>
-        {!ctx.home && where === "one" && (
-          <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
-            No home course yet. Nothing to do now: the course is added on Event, and it reads &ldquo;Required before launch&rdquo; until it is.
-          </p>
-        )}
-      </div>
-
-      <div className="field">
-        <label htmlFor={`${fid}-name`} style={{ fontSize: 14, fontWeight: 600 }}>Name</label>
-        <input
-          id={`${fid}-name`}
-          className="input"
-          value={name}
-          maxLength={80}
-          onChange={(e) => {
-            setNameTouched(true);
-            setTypedName(e.target.value);
-            setRefusal("");
-            setSameName(false);
-          }}
-          onKeyDown={(e) => e.key === "Enter" && !disabled && submit(sameName)}
-        />
-      </div>
-
-      {asksClubName && (
-        <ClubNameField
+      {ctx.limit && <CreateLimitCard limit={ctx.limit} level={level} />}
+      {/* Keyed on the club: another club has another course, another standard and another day, so nothing typed carries over. */}
+      {(!ctx.limit || ctx.limit.long) && (
+        <CreateForm
+          key={`${ctx.organizationId}${ctx.limit ? " at its limit" : ""}`}
+          level={ctx.limit ? 2 : level}
           fid={fid}
-          clubNameRequired={clubNameRequired}
-          golfGroup={words.golfGroup}
-          settingsLabel={outfit.settingsLabel}
-          orgName={orgName}
-          onOrgName={setOrgName}
-          kindChoice={kindChoice}
-          onKindChoice={setKindChoice}
+          ctx={ctx}
+          longOnly={Boolean(ctx.limit)}
+          first={first}
+          organizationNamed={organizationNamed}
+          clubSteps={clubSteps}
+          orgKind={orgKind}
           orgCountry={orgCountry}
           orgNoun={orgNoun}
+          asks={asks}
         />
       )}
-
-      <RetentionNotice retention={retention} planName={planName} />
-
-      {lines.length > 0 && (
-        <div style={{ fontSize: 13 }} data-set-for-you>
-          <b>Set for you:</b>
-          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-            {lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <JoinAsks asks={asks} />
-      {sameName && <NamesakeAsk fid={fid} orgName={orgName} pending={pending} startTransition={startTransition} />}
-
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button type="button" className="btn btn-primary" disabled={disabled} onClick={() => submit(sameName)}>
-          {pending ? "Creating…" : sameName ? `Create a separate ${outfit.noun} anyway` : createButtonWord(kind, register)}{" "}
-          <Icon name="arrow-right" />
-        </button>
-      </div>
-      {/* A refusal is said where the press was, as a status when it is a question ("that outfit is already here") and an
-          alert when it is a refusal. Not asked of the page: it has its own element and text. */}
-      {refusal && (
-        <p className="form-error" role={sameName ? "status" : "alert"} data-create-refusal style={{ margin: 0 }}>
-          {refusal}
-        </p>
-      )}
-      {!pending && waiting && elsewhere.length === 0 && (
-        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-          {!name.trim()
-            ? "Give it a name."
-            : !firstDay
-              ? "Choose the first day."
-              : where === "several" && chosen.length < 2
-                ? "Choose two or more of the club's courses."
-                : `Name your ${outfit.noun} above: it is set once, for every tournament you will ever run.`}
-        </p>
-      )}
-      {!pending && elsewhere.length > 0 && (
-        <div style={{ fontSize: 13, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-          <Icon name="warning-circle" style={{ color: "var(--color-accent-200)" }} />
-          <span className="text-muted">
-            Set up your {outfit.noun} first. It is answered once, and every tournament you run is built on it:
-          </span>
-          {elsewhere.map((s) => (
-            <a key={s.key} className="btn btn-secondary" style={{ fontSize: 13, padding: "3px 10px" }} href={s.href}>
-              {s.title}
-            </a>
-          ))}
-        </div>
-      )}
     </div>
+  );
+}
+
+/**
+ * An editor's own copy of a line's answer, until it is saved. `null` is "not touched": the editor shows the saved answer, and a
+ * change elsewhere shows through. The copy is thrown away by Cancel and by Save.
+ */
+function useDraft<T>(applied: T) {
+  const [edit, setEdit] = useState<T | null>(null);
+  return {
+    draft: edit ?? applied,
+    set: (v: T) => setEdit(v),
+    reset: () => setEdit(null),
+    dirty: edit !== null && JSON.stringify(edit) !== JSON.stringify(applied),
+  };
+}
+
+/** There is no event yet, and kept tees are for every new one: so it says no more than this. */
+const SAVED = "Saved.";
+const KEEP: readonly ChoiceOption[] = [
+  { value: "event", says: TEES_WORDS.justThisEvent },
+  { value: "standard", says: TEES_WORDS.makeStandard },
+];
+
+/** The name box. Enter saves the line, as the dock's Save does. It reads the card, so it is drawn inside it. */
+function NameBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const room = useRoom();
+  const box = useRef<HTMLInputElement>(null);
+  // `SetupRow` takes the keyboard to a row that opens, and this one mounts open. The words are selected: typing replaces them.
+  useEffect(() => {
+    box.current?.focus();
+    box.current?.select();
+  }, []);
+  return (
+    <input
+      ref={box}
+      className="input"
+      aria-label="Name"
+      value={value}
+      maxLength={80}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        room.save?.onSave(room);
+      }}
+    />
+  );
+}
+
+/** The title's own row: drawn only while its Change is pressed, so the card has four lines and says the name once. */
+function NameRow({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const room = useRoom();
+  if (room.open !== "name") return null;
+  return (
+    <SetupRow
+      id="name"
+      label="Name"
+      value={value}
+      mark={null}
+      dflt={null}
+      asks={false}
+      question="What is it called?"
+      editor={<NameBox value={value} onChange={onChange} />}
+      onUseStandard={null}
+    />
+  );
+}
+
+function CreateForm({
+  level,
+  fid,
+  ctx,
+  longOnly,
+  first,
+  organizationNamed,
+  clubSteps,
+  orgKind,
+  orgCountry,
+  orgNoun,
+  asks,
+}: {
+  level: 1 | 2;
+  fid: string;
+  ctx: CreateContext;
+  /** The club is at its plan's limit: only what does not count may be made here, and the first of those is already chosen. */
+  longOnly: boolean;
+  first: boolean;
+  organizationNamed: boolean;
+  clubSteps: Array<{ key: string; title: string; href: string }>;
+  orgKind: string;
+  orgCountry: string;
+  orgNoun: string;
+  asks: Array<{ status: string; outfit: string; asked: string }>;
+}) {
+  const router = useRouter();
+  const keep = useKeepingPreview();
+  const { register, home } = ctx;
+  const words = golfTermsFor(register);
+  const outfit = orgProfile(orgKind, orgCountry, orgNoun);
+
+  // ---- the answers, as they stand (what the rows say and what Create sends)
+  const [what, setWhat] = useState<WhatChoice>(longOnly ? "knockout" : "one");
+  const [days, setDays] = useState(2);
+  const [firstDay, setFirstDay] = useState(() => nextSaturday(ctx.today));
+  // With no home course the answer is "Decide later": the same nothing stored, said as it is.
+  const [where, setWhere] = useState<Where>(home ? "one" : "unset");
+  const [courseIds, setCourseIds] = useState<string[]>([]);
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [teeId, setTeeId] = useState("");
+  const [keepTees, setKeepTees] = useState(true);
+  const [later, setLater] = useState(false);
+
+  const [orgName, setOrgName] = useState("");
+  const [kindChoice, setKindChoice] = useState<OrgKind>(isOrgKind(orgKind) ? orgKind : "personal");
+  const [refusal, setRefusal] = useState("");
+  const [refusalAt, setRefusalAt] = useState<CreateRowId | null>(null);
+  const [sameName, setSameName] = useState(false);
+  const [whereProblem, setWhereProblem] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const clubNameRequired = clubSteps.some((s) => s.key === "profile");
+  const elsewhere = clubSteps.filter((s) => s.key !== "profile");
+  // Every door asks it where it is owed (one rule): the first tournament of a club whose name nobody chose.
+  const asksClubName = (first || clubNameRequired) && !organizationNamed;
+
+  const rctx: RowsContext = { register, today: ctx.today, locale: ctx.locale, home, courses: ctx.courses };
+  const chosen = where === "several" ? courseIds.filter((id) => ctx.courses.some((c) => c.id === id)) : [];
+  const answersFor = (choice: WhatChoice, count: number, day: string, w: Where, ids: string[], tee: string, name: string | null): CreateAnswers => {
+    const base = whatAnswers(choice, count);
+    const answers: CreateAnswers = {
+      ...base,
+      firstDay: day,
+      where: w,
+      name: "",
+      courseIds: ids,
+      ...(tee ? { teeId: tee, keepTees } : {}),
+    };
+    return { ...answers, name: name ?? startingName(answers, register, setupAnswersFor(answers, register, ctx.today).scoring) };
+  };
+  const answers = answersFor(what, days, firstDay, where, chosen, later ? "" : teeId, typedName);
+  const rows = createRows(answers, rctx, later);
+  const kind = answers.kind;
+
+  // Whether the tees are a question at all is decided by the card and the club's word, never by what was chosen since.
+  const needsTees = createRows({ ...answers, teeId: undefined, keepTees: undefined }, rctx, false).tees.mode === "asks";
+  const answeredTees = later || Boolean(teeId);
+
+  // ---- each line's editor copy
+  const nameEdit = useDraft(answers.name);
+  const whatEdit = useDraft({ what, days });
+  const whenEdit = useDraft({ firstDay, more: what === "more", days });
+  const whereEdit = useDraft({ where, courseIds: chosen });
+  const teesEdit = useDraft({ teeId: teeId || rows.tees.standardId || "", keep: keepTees && teeId && teeId !== rows.tees.standardId ? "standard" : "event" });
+
+  // The title follows what is being typed or chosen: a name nobody typed is the one that goes with the choice.
+  const shownName = nameEdit.dirty ? nameEdit.draft : answersFor(whatEdit.draft.what, whatEdit.draft.days, whenEdit.draft.firstDay || firstDay, where, chosen, "", typedName).name;
+
+  const clearWords = () => {
+    setRefusal("");
+    setRefusalAt(null);
+    setSameName(false);
+  };
+
+  const refuseTees = (room: Room, says: string) => {
+    setRefusal(says);
+    setRefusalAt("tees");
+    room.openRow("tees");
+  };
+
+  const refuseDays = (says: string) => {
+    setRefusal(says);
+    setRefusalAt("when");
+  };
+
+  const submit = (room: Room, confirmedClubName: boolean) => {
+    const needs = createNeeds({
+      name: answers.name,
+      firstDay,
+      where,
+      chosenCourses: chosenCourses(chosen, ctx.courses).length,
+      teesAsked: needsTees && !answeredTees,
+      clubNameOwed: asksClubName && clubNameRequired && !orgName.trim(),
+      noun: outfit.noun,
+    });
+    if (needs) {
+      setRefusal(needs.says);
+      setRefusalAt(needs.row);
+      if (needs.row === "club") document.getElementById(`${fid}-org-name`)?.focus();
+      else room.openRow(needs.row);
+      return;
+    }
+    // The boundary's own check (`createAnswersRefusal`), said here before anything is sent, in the same words.
+    const said = createAnswersRefusal({ kind, firstDay, days: answers.days, where, courseIds: chosen, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees });
+    if (said) {
+      setRefusal(said);
+      setRefusalAt(null);
+      return;
+    }
+    // A season the plan does not run: said on the When line, where its weeks are chosen.
+    const daysRefused = createDaysRefusal(answers, rctx, ctx);
+    if (daysRefused) {
+      refuseDays(daysRefused);
+      room.openRow("when");
+      return;
+    }
+    // And its second half, asked of the course's own card: a set it cannot store is said on the Tees line.
+    const teesRefused = createTeesRefusal(answers, home);
+    if (teesRefused) {
+      refuseTees(room, teesRefused);
+      return;
+    }
+    clearWords();
+    startTransition(async () => {
+      const res = await createEventFromAnswers({
+        // The answers only: the server builds the questionnaire's answers in the club's own day and golf.
+        create: { kind, firstDay, days: answers.days, where, courseIds: chosen, name: answers.name, shape: answers.shape, teeId: answers.teeId, keepTees: answers.keepTees },
+        orgName,
+        orgKind: orgName.trim() ? kindChoice : undefined,
+        organizationId: ctx.organizationId || undefined,
+        confirmedClubName,
+      });
+      if (res?.ok) {
+        router.push(keep(landingAfterCreate("created")));
+        return;
+      }
+      // The card changed under this page: the line opens on its reason, the sets are read again, every other answer is kept.
+      if (res?.at === "tees") {
+        refuseTees(room, res.error ?? "Choose the tees.");
+        router.refresh();
+        return;
+      }
+      setRefusal(res?.error ?? "That could not be created.");
+      if (res?.clubExists) setSameName(true);
+      // The outfit may have just been named on the way to a refusal: refresh so the screen shows the setup it now waits on.
+      else if (orgName.trim()) router.refresh();
+    });
+  };
+
+  // ---- what each line saves, and what the dock does while it is open
+  const problemFor = (row: CreateRowId, own: string | null = null) => (refusalAt === row ? refusal : own) || null;
+  // Only "Create …" makes the event, so a line's own Save names what it saves.
+  const saves: Record<string, RowSave> = {
+    name: {
+      label: "Save name",
+      dirty: nameEdit.dirty,
+      problem: problemFor("name"),
+      onSave: (room) => {
+        if (!nameEdit.draft.trim()) {
+          setRefusal(NAME_IT);
+          setRefusalAt("name");
+          return;
+        }
+        // Saved as it stood, the app's own name stays the app's: it still follows a change of What.
+        if (nameEdit.dirty) setTypedName(nameEdit.draft);
+        nameEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: () => {
+        nameEdit.reset();
+        if (refusalAt === "name") clearWords();
+      },
+    },
+    what: {
+      label: "Save choice",
+      dirty: whatEdit.dirty,
+      problem: problemFor("what"),
+      onSave: (room) => {
+        const d = whatEdit.draft;
+        setWhat(d.what);
+        setDays(d.days);
+        nameEdit.reset();
+        whatEdit.reset();
+        whenEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: whatEdit.reset,
+    },
+    when: {
+      label: "Save date",
+      dirty: whenEdit.dirty,
+      problem: problemFor("when"),
+      // The one other reason a day is refused is the plan's: a season of weeks on a plan that runs none.
+      wayOut: refusalAt === "when" && refusal !== NO_FIRST_DAY ? SEE_PLANS : null,
+      onSave: (room) => {
+        const d = whenEdit.draft;
+        if (!d.firstDay) {
+          refuseDays(NO_FIRST_DAY);
+          return;
+        }
+        const then: WhatChoice = what === "one" || what === "more" ? (d.more ? "more" : "one") : what;
+        const daysRefused = createDaysRefusal(answersFor(then, d.days, d.firstDay, where, chosen, "", typedName), rctx, ctx);
+        if (daysRefused) {
+          refuseDays(daysRefused);
+          return;
+        }
+        setFirstDay(d.firstDay);
+        setDays(d.days);
+        setWhat(then);
+        nameEdit.reset();
+        whenEdit.reset();
+        whatEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: () => {
+        whenEdit.reset();
+        if (refusalAt === "when") clearWords();
+      },
+    },
+    where: {
+      label: "Save course",
+      dirty: whereEdit.dirty,
+      problem: problemFor("where", whereProblem),
+      onSave: (room) => {
+        const d = whereEdit.draft;
+        if (d.where === "several" && d.courseIds.length < 2) {
+          setWhereProblem("Choose two or more of the club's courses.");
+          return;
+        }
+        setWhere(d.where);
+        setCourseIds(d.courseIds);
+        // A course that is not the home one has no standing tees to read: what was chosen for the home course is let go.
+        if (d.where !== "one") {
+          setTeeId("");
+          setLater(false);
+        }
+        setWhereProblem("");
+        whereEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: () => {
+        whereEdit.reset();
+        setWhereProblem("");
+      },
+    },
+  };
+  // Where the tees are a question, choosing answers it at once: the dock keeps the create, and a Save beside it would hide it.
+  if (!needsTees && rows.tees.mode === "set" && rows.tees.choices.length > 1) {
+    saves.tees = {
+      label: "Save tees",
+      dirty: teesEdit.dirty,
+      problem: problemFor("tees"),
+      onSave: (room) => {
+        const d = teesEdit.draft;
+        const standard = rows.tees.standardId;
+        setTeeId(d.teeId === standard ? "" : d.teeId);
+        setKeepTees(d.teeId !== standard && d.keep === "standard");
+        teesEdit.reset();
+        clearWords();
+        room.saved(SAVED);
+      },
+      onCancel: teesEdit.reset,
+    };
+  }
+
+  // ---- the editors
+  const whatEditor = (
+    <Choice
+      name={`${fid}-what`}
+      label="What are you running?"
+      value={whatEdit.draft.what}
+      options={longOnly ? longOptions(answers, rctx) : WHAT_OPTIONS}
+      onPick={(v) => {
+        const choice = v as WhatChoice;
+        const count = choice === "league" ? daysQuestion("league").fallback : choice === "more" ? 2 : whatEdit.draft.days;
+        whatEdit.set({ what: choice, days: count });
+      }}
+      across={1}
+    />
+  );
+
+  const wd = whenEdit.draft;
+  const manyDays = wd.more || what === "league";
+  const dq = daysQuestion(what === "league" ? "league" : "tournament");
+  const whenEditor = (
+    <>
+      <label htmlFor={`${fid}-first`} className="cr-label">{what === "league" ? "First week" : "First day"}</label>
+      <input
+        id={`${fid}-first`}
+        className="input cr-date"
+        type="date"
+        min={ctx.today}
+        value={wd.firstDay}
+        aria-label={what === "league" ? "First week" : "First day"}
+        onChange={(e) => whenEdit.set({ ...wd, firstDay: e.target.value })}
+      />
+      {(what === "one" || what === "more") && (
+        <Tick checked={wd.more} onPick={(on) => whenEdit.set({ ...wd, more: on, days: Math.max(dq.min, wd.days) })}>
+          More than one day
+        </Tick>
+      )}
+      {manyDays && what !== "knockout" && (
+        <div className="cr-count">
+          <label htmlFor={`${fid}-count`}>{dq.label}</label>
+          <input
+            id={`${fid}-count`}
+            className="input"
+            type="number"
+            min={dq.min}
+            max={dq.max}
+            value={Math.min(dq.max, Math.max(dq.min, wd.days))}
+            onChange={(e) => {
+              // A blank or a typo keeps the usual number; the bounds are held here and again at the boundary.
+              const typed = readWhole(e.target.value);
+              whenEdit.set({ ...wd, days: typed.kind === "number" ? typed.value : dq.fallback });
+            }}
+          />
+        </div>
+      )}
+    </>
+  );
+
+  const wh = whereEdit.draft;
+  const whereOptions: ChoiceOption[] = [
+    ...(home ? [{ value: "one", says: home.name, note: "Your home course", standard: true }] : []),
+    ...(ctx.courses.length >= 2 ? [{ value: "several", says: WHERE_WORDS.several }] : []),
+    { value: "open", says: WHERE_WORDS.open },
+    { value: "unset", says: WHERE_WORDS.unset, standard: !home, quiet: Boolean(home) },
+  ];
+  const whereEditor = (
+    <>
+      <Choice name={`${fid}-where`} label="Where is it played?" value={wh.where} options={whereOptions} onPick={(v) => { setWhereProblem(""); whereEdit.set({ ...wh, where: v as Where }); }} across={1} />
+      {wh.where === "several" && (
+        <fieldset className="cr-courses">
+          <legend>Which courses?</legend>
+          {ctx.courses.map((c) => (
+            <Tick
+              key={c.id}
+              checked={wh.courseIds.includes(c.id)}
+              onPick={(on) => {
+                setWhereProblem("");
+                whereEdit.set({ ...wh, courseIds: on ? [...wh.courseIds, c.id] : wh.courseIds.filter((x) => x !== c.id) });
+              }}
+            >
+              {c.name}
+            </Tick>
+          ))}
+        </fieldset>
+      )}
+      {/* One other course is not offered here: this create links the home course alone, and an answer it would drop is never offered. */}
+      {home && ctx.courses.length >= 2 && <p className="cr-note">Playing another of your courses? Choose Decide later, then pick it on Event details.</p>}
+    </>
+  );
+
+  const tf = rows.tees;
+  const teeOptions = (standard: string | null): ChoiceOption[] => tf.choices.map((t) => ({ value: t.id, says: t.name, note: teeFigures(t), standard: t.id === standard }));
+  const pickTee = (v: string) => {
+    if (refusalAt === "tees") clearWords();
+    if (v === "later") {
+      setLater(true);
+      setTeeId("");
+      setKeepTees(false);
+      return;
+    }
+    // The first set chosen from nothing is offered as the course's standard, ticked: the club can say it once.
+    if (!teeId) setKeepTees(true);
+    setLater(false);
+    setTeeId(v);
+  };
+  const teesEditor =
+    // A question stays one once it is answered: the sets, and whether they are the course's standard, until it is closed.
+    needsTees || tf.mode === "asks" ? (
+      <>
+        <Choice
+          name={`${fid}-tees`}
+          label={tf.question}
+          value={later ? "later" : teeId}
+          options={[...teeOptions(null), { value: "later", says: "Decide later", quiet: true }]}
+          onPick={pickTee}
+          across={3}
+        />
+        {tf.women && <p className="cr-women">{tf.women}</p>}
+        {tf.chosenId && home && (
+          <Tick checked={keepTees} onPick={setKeepTees}>
+            {TEES_WORDS.everyEvent(home.name)}
+          </Tick>
+        )}
+      </>
+    ) : tf.mode === "set" && tf.choices.length > 1 ? (
+      <>
+        <Choice
+          name={`${fid}-tees`}
+          label={tf.question}
+          value={teesEdit.draft.teeId}
+          options={teeOptions(tf.standardId)}
+          onPick={(v) => teesEdit.set({ ...teesEdit.draft, teeId: v })}
+          across={3}
+        />
+        {tf.women && <p className="cr-women">{tf.women}</p>}
+        {tf.standardId && teesEdit.draft.teeId !== tf.standardId && (
+          <Choice name={`${fid}-keep`} label="For this event, or every new one" value={teesEdit.draft.keep} options={KEEP} onPick={(v) => teesEdit.set({ ...teesEdit.draft, keep: v })} across={2} />
+        )}
+      </>
+    ) : null;
+
+  // ---- the one button
+  const noun = outfit.noun;
+  const waitsOnSetUp = elsewhere.length > 0;
+  const press: DockPress = {
+    label: sameName ? `Create a separate ${noun} anyway` : createButtonWord(kind, register),
+    busy: pending ? "Creating…" : null,
+    onPress: (room) => submit(room, sameName),
+    // A question ("that outfit is already here") is asked in its own place; only a refusal is the dock's.
+    // A line that has its own Save says it there (`saves`); every other refusal is said over this button.
+    problem: sameName || refusalAt === "name" || refusalAt === "what" || refusalAt === "when" || refusalAt === "where" ? null : refusal || null,
+    refused: waitsOnSetUp
+      ? {
+          reason: `Set up your ${noun} first. It is answered once, and every tournament you run is built on it: ${elsewhere.map((s) => s.title).join(", ")}.`,
+          wayOut: { says: elsewhere[0].title, href: elsewhere[0].href },
+        }
+      : null,
+  };
+  const line = { says: needsTees && !answeredTees ? TEES_LEFT_LINE : CREATE_DOCK_LINE };
+
+  const retention = retentionNotice(ctx.plan, ctx.termsApply);
+  const planName = planFor(ctx.plan).name;
+  const row = (id: "what" | "when" | "where", question: string, label: string, editor: ReactNode, onUseStandard: ((room: Room) => void) | null) => {
+    // At the limit the standard one-day event is not on offer, so What is not a change from it and has no way back to it.
+    const face = id === "what" && longOnly ? { ...rows[id], dflt: null } : rows[id];
+    return (
+      <SetupRow
+        id={id}
+        label={label}
+        value={face.value}
+        answer={face.answer}
+        detail={face.detail}
+        mark={null}
+        dflt={face.dflt}
+        asks={false}
+        question={question}
+        editor={editor}
+        {...(onUseStandard ? { onUseStandard, standardSays: face.standardSays } : { onUseStandard: null })}
+      />
+    );
+  };
+  const backToStandard = (apply: () => void) => (room: Room) => {
+    apply();
+    room.saved(SAVED);
+  };
+
+  return (
+    <RoomCard
+      kicker="New event"
+      title={shownName.trim() || "New event"}
+      level={level}
+      titlePress={{ row: "name", says: "Change the name" }}
+      state={null}
+      saves={saves}
+      arriveOpen={needsTees ? { row: "tees", focus: false } : null}
+      dock={<Dock line={line} press={press} />}
+    >
+      <NameRow value={nameEdit.draft} onChange={nameEdit.set} />
+      {row("what", "What are you running?", "What", whatEditor, longOnly ? null : backToStandard(() => { setWhat("one"); setDays(2); nameEdit.reset(); whatEdit.reset(); whenEdit.reset(); }))}
+      {row("when", "When is it?", "When", whenEditor, null)}
+      {row("where", "Where is it played?", "Where", whereEditor, backToStandard(() => { setWhere(home ? "one" : "unset"); setCourseIds([]); whereEdit.reset(); }))}
+      <SetupRow
+        id="tees"
+        label="Tees"
+        value={tf.value}
+        answer={tf.answer || undefined}
+        detail={tf.detail}
+        mark={null}
+        dflt={tf.dflt}
+        asks={needsTees || tf.mode === "asks"}
+        question={tf.question}
+        editor={teesEditor}
+        // "Add tees" and "Add course" are places to go, not a Change: there is none to choose from here.
+        press={tf.press ?? undefined}
+        {...(tf.standardId && !needsTees
+          ? {
+              onUseStandard: backToStandard(() => {
+                setTeeId("");
+                setKeepTees(false);
+                teesEdit.reset();
+              }),
+              standardSays: tf.standardSays,
+            }
+          : { onUseStandard: null })}
+      />
+      <RetentionNotice retention={retention} planName={planName} />
+      {(asksClubName || asks.length > 0 || sameName) && (
+        <div className="cr-extra">
+          {asksClubName && (
+            <ClubNameField
+              fid={fid}
+              clubNameRequired={clubNameRequired}
+              golfGroup={words.golfGroup}
+              settingsLabel={outfit.settingsLabel}
+              orgName={orgName}
+              onOrgName={(v) => {
+                setOrgName(v);
+                setSameName(false);
+                if (refusalAt === "club") clearWords();
+              }}
+              kindChoice={kindChoice}
+              onKindChoice={setKindChoice}
+              orgCountry={orgCountry}
+              orgNoun={orgNoun}
+            />
+          )}
+          <JoinAsks asks={asks} />
+          {sameName && (
+            <>
+              <p className="cr-ask" role="status" data-create-refusal>
+                {refusal}
+              </p>
+              <NamesakeAsk fid={fid} orgName={orgName} pending={pending} startTransition={startTransition} />
+            </>
+          )}
+        </div>
+      )}
+    </RoomCard>
   );
 }

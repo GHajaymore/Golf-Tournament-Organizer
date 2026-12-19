@@ -338,7 +338,7 @@ test("in a league with no fixed course the player names where they played: a car
     await field(prompt, /^Tees$/).locator("input").fill("Blue");
     await field(prompt, /^Rating$/).locator("input").fill("70.1");
     await field(prompt, /^Slope$/).locator("input").fill("125");
-    await field(prompt, /^Par$/).locator("input").fill("72");
+    await expect(prompt.locator("label", { hasText: /^Par$/ }), "a par is asked for that the card already says (F3)").toHaveCount(0);
 
     await test.step("a card in sorted order: passes the screen, refused by the server beside the button; nothing stored", async () => {
       await typeCard([3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5]);

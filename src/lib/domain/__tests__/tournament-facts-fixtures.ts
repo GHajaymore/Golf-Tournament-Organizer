@@ -16,14 +16,18 @@ export function round(over: Partial<RoundFacts> & { id: string; position: number
     scorable: true,
     scheduled: true,
     playedOn: "",
+    scoredOn: "",
+    playBy: "",
     drawsPairings: false,
     cutFed: false,
+    cutMadeFrom: null,
     matches: 0,
     matchesOver: 0,
     teeSheetSaved: true,
     teeSheetPublished: false,
     hasResult: false,
     closed: false,
+    cutToMakeAgain: false,
     ...over,
   };
 }
@@ -53,6 +57,8 @@ export function facts(over: Partial<TournamentFacts> = {}): TournamentFacts {
     missingCards: [],
     knockout: null,
     cupDecided: null,
+    cupSettles: null,
+    unwonContests: [],
     review: { pendingConfirmations: 0, disputed: 0 },
     ...over,
   };
@@ -125,7 +131,7 @@ export const FAMILY_FIXTURES: Record<Family, () => TournamentFacts> = {
 
 export const FAMILIES = Object.keys(FAMILY_FIXTURES) as Family[];
 
-/** Launched, as `launchTournament` leaves it: live, configuration locked. */
+/** Launched, as `publishToPlayers` leaves it: live, configuration locked. */
 export function launched(f: TournamentFacts): TournamentFacts {
   return { ...f, status: "live" };
 }

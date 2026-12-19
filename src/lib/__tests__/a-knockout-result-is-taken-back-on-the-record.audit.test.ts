@@ -32,6 +32,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { recordTieResult, setBracketWinner, setBracketResult, createThirdPlaceMatch, clearMatch } = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
+const { SCORE_DAY_ACTION } = await import("../services/score-day");
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-TIE-UNDO";
@@ -88,9 +89,12 @@ describe("Undo on Score entry", () => {
     const pair = pairOf(first);
     expect((await recordTieResult({ key: first.key, players: pair, winnerId: pair[1], how: "played", margin: "3&2" })).ok).toBe(true);
     const from = new Date(Date.now() - 1000);
+    // A prize given on that result goes back to be confirmed again (fix group 5, U1).
+    const prize = await prisma.prize.create({ data: { eventId, position: 1, category: "Winner", winnerId: pair[1] } });
 
     const r = await undoTieResult({ key: first.key, players: pair });
     expect(r).toEqual({ ok: true, said: `Semi-finals: ${first.b.name} beat ${first.a.name} 3&2` });
+    expect((await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).winnerId).toBeNull();
     expect(await rows(eventId)).toEqual([]);
     const lines = await undoLines(eventId);
     expect(lines.map((l) => [l.actor, l.detail])).toEqual([
@@ -136,7 +140,7 @@ describe("Undo on Score entry", () => {
     expect((await undoTieResult({ key: first.key, players: pair })).ok).toBe(true);
     expect((await recordTieResult({ key: first.key, players: pair, winnerId: pair[1], how: "walkover" })).ok).toBe(true);
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: pair[1], result: "W/O" }]);
-    const actions = (await prisma.auditLog.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { action: true } })).map((a) => a.action);
+    const actions = (await prisma.auditLog.findMany({ where: { eventId, action: { not: SCORE_DAY_ACTION } }, orderBy: { createdAt: "asc" }, select: { action: true } })).map((a) => a.action);
     expect(actions).toEqual(["knockout.result", "knockout.undo", "knockout.result"]);
   });
 
@@ -177,7 +181,7 @@ describe("every knockout result is on the record, from what to what", () => {
     expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
     expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
     expect(await rows(eventId)).toEqual([]);
-    const lines = await prisma.auditLog.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { actor: true, action: true, detail: true } });
+    const lines = await prisma.auditLog.findMany({ where: { eventId, action: { not: SCORE_DAY_ACTION } }, orderBy: { createdAt: "asc" }, select: { actor: true, action: true, detail: true } });
     expect(lines).toEqual([
       { actor: `${TAG} Secretary`, action: "knockout.result", detail: `Semi-finals: ${first.a.name} beat ${first.b.name}, recorded on the draw (it had no result)` },
       {

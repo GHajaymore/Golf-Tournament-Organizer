@@ -186,8 +186,14 @@ export interface MembershipContext {
   role: "admin" | "assistant" | "player";
   organizationId: string;
   eventId: string;
-  /** This person's Player id in this event, if they are in the field. */
+  /** This person's Player id in this event, if they are in the field: a CONFIRMED entry, by `myPlayerIds`. */
   playerId: string | null;
+  /**
+   * Their entry when they have withdrawn or been disqualified and have no other: they keep the organizer's notices to the
+   * event, read only, and their own line to the organizer, and are in nothing a round, a flight or a side holds
+   * (ruled 14 Dec). Never set beside `playerId`.
+   */
+  leftPlayerId?: string | null;
   /** Whether they are on the club roster at all. */
   onRoster: boolean;
   /**
@@ -276,7 +282,8 @@ export function visibleScopes(ctx: MembershipContext): ScopeKey[] {
 
   // Being in the field is what admits someone to the tournament's own
   // conversations. Staff are admitted because they run it.
-  const inEvent = ctx.playerId !== null || ctx.role !== "player";
+  // Somebody who has left the field keeps the notices (a change of day, the prize-giving): `leftPlayerId`.
+  const inEvent = ctx.playerId !== null || !!ctx.leftPlayerId || ctx.role !== "player";
   if (inEvent) keys.push(scopeKey("event"));
 
   // "Players only" is addressed to the field, but staff read it too — they
@@ -299,7 +306,9 @@ export function visibleScopes(ctx: MembershipContext): ScopeKey[] {
   for (const id of ctx.matchIds) keys.push(scopeKey("match", id));
   for (const id of ctx.directThreadIds) keys.push(scopeKey("direct", id));
   // Message the organizer: a player in the field reads their own desk.
-  if (ctx.playerId) keys.push(scopeKey("desk", ctx.playerId));
+  // So does one who has left it: the line they are told to ask on ("Ask the organizer if that is wrong").
+  const desk = ctx.playerId ?? ctx.leftPlayerId;
+  if (desk) keys.push(scopeKey("desk", desk));
 
   /**
    * And, for staff, every flight, round and team they may broadcast to.
@@ -364,16 +373,22 @@ export function canPostToScope(ctx: MembershipContext, key: ScopeKey): boolean {
 /** The words a muted guest is given where they cannot post (S8). */
 export const MUTED_WORDS = "Your organizer has turned off your posts here. You can still message the organizer.";
 
+/** In place of the box on the event's threads, for somebody who has withdrawn or been disqualified (ruled 14 Dec). */
+export const LEFT_THE_FIELD_WORDS =
+  "You're not playing in this event now, so you can read this but not post. Ask the organizer if that is wrong.";
+
 /**
- * WHY THIS PERSON CANNOT POST HERE, WHEN IT IS THE ORGANIZER'S MUTE (S8, "said,
- * not only refused"): `MUTED_WORDS` for a muted guest in a conversation they can
+ * WHY THIS PERSON CANNOT POST HERE: they have left the field (`LEFT_THE_FIELD_WORDS`, on the event's own threads), or IT IS
+ * THE ORGANIZER'S MUTE (S8, "said, not only refused"): `MUTED_WORDS` for a muted guest in a conversation they can
  * read that is not their own desk; "" otherwise. The one answer the send's
  * refusal, a thread's reply box and the compose card all say, so a muted guest
  * is never told "announcements only" in a conversation they could post in yesterday.
  */
 export function mutedWordsFor(ctx: MembershipContext, key: ScopeKey): string {
-  if (!ctx.muted || !canReadScope(ctx, key)) return "";
+  if (!canReadScope(ctx, key)) return "";
   const parsed = parseScopeKey(key);
+  if (ctx.leftPlayerId && ctx.role === "player" && (parsed?.kind === "event" || parsed?.kind === "players")) return LEFT_THE_FIELD_WORDS;
+  if (!ctx.muted) return "";
   return parsed && parsed.kind !== "desk" ? MUTED_WORDS : "";
 }
 

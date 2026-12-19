@@ -77,6 +77,11 @@ export function FinalReport({
               </div>
             </div>
             {report.ribbon && <span className="fr-ribbon">{report.ribbon}</span>}
+            {report.decidedOn && (
+              <p className="fr-where" data-cup-decided-on="" style={{ margin: "14px auto 0", maxWidth: "52ch" }}>
+                {report.decidedOn}
+              </p>
+            )}
           </header>
 
           {t.cells > 0 && (
@@ -250,7 +255,7 @@ export function FinalReport({
                           {o.side === "A" ? ta : tb} {halves(o.points)}
                         </span>
                       ) : (
-                        <span>To be decided</span>
+                        <span>{report.settled ? "Not awarded" : "To be decided"}</span>
                       )}
                     </span>
                   </div>

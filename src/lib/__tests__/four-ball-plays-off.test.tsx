@@ -48,14 +48,14 @@ const textOf = (html: string) => {
 
 const formatOf = (name: string, sharesOneCard: boolean) => ({
   name, desc: "", min: 2, max: 2, sharesOneCard, allowance: 85, recommendedAllowance: 85,
-  allowanceOverridden: false, allowanceIsConvention: false,
+  allowanceOverridden: false, allowanceIsConvention: false, bestBall: null,
   shares: null, recommendedShares: null, sharesOverridden: false,
   countBest: null, countBestOverridden: false, maxCountBest: 2,
 });
 const teamsScreen = (name: string, sharesOneCard: boolean) =>
   textOf(
     renderToStaticMarkup(
-      <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1"
+      <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1"
         rounds={[{ id: "r1", label: "R1", format: name }]} activeRoundId="r1"
         format={formatOf(name, sharesOneCard)}
         teams={[{
@@ -83,7 +83,7 @@ describe("Teams screen: Plays off", () => {
 const entryScreen = (name: string, own: boolean) =>
   textOf(
     renderToStaticMarkup(
-      <TeamEntryClient
+      <TeamEntryClient stageId="r1"
         round={name} note="" holes={18} pars={PARS} strokeIndex={SI}
         teams={[{
           teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: SIDE,
@@ -139,13 +139,13 @@ describe("Printed tee-sheet card: the side's figure", () => {
  * words must say what the dots show: "Plays off 5 · 9" over a card where the 5
  * gets nothing and the 9 gets four contradicts itself.
  */
-const matchEntry = (own: boolean) =>
+const matchEntry = (own: boolean, levelMatch = false) =>
   textOf(
     renderToStaticMarkup(
-      <TeamEntryClient
+      <TeamEntryClient stageId="r1"
         round="x" note="" holes={18} pars={PARS} strokeIndex={SI}
         teams={[{
-          teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5,
+          teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5, levelMatch,
           grossTotal: 0, netTotal: 0, played: 0,
           cards: own
             ? [
@@ -169,13 +169,41 @@ describe("Team score entry in a MATCH says what the dots show", () => {
     expect(text).toContain("Gets 7 (off the low of 5)");
     expect(text).not.toContain("Plays off 12 ·");
   });
+  it("a match on its own course shows that course's name, par and stroke index, and one on the round's says nothing (F3)", () => {
+    const row = (own?: { name: string; pars: number[]; strokeIndex: number[]; firstHole: number }) =>
+      textOf(
+        renderToStaticMarkup(
+          <TeamEntryClient stageId="r1" round="x" note="" holes={18} pars={PARS} strokeIndex={SI}
+            teams={[{
+              teamId: "t1", teamName: "Side A", matchId: "m1", opponentName: "Side B", playingHandicap: 12, matchLow: 5, own,
+              grossTotal: 0, netTotal: 0, played: 0,
+              cards: [{ playerId: "", playerName: "", handicap: 0, received: 7, strokes: Array(18).fill(null) }],
+            }]} />,
+        ),
+      );
+    const away = row({ name: "zz Away", pars: Array(18).fill(5), strokeIndex: [...SI].reverse(), firstHole: 1 });
+    expect(away).toContain("Played at zz Away");
+    expect(away).toContain("Par" + "5".repeat(9) + "45" + "5".repeat(9) + "4590");
+    expect(away).toContain("S.I." + [...SI].reverse().join(""));
+    const here = row();
+    expect(here).not.toContain("Played at");
+    expect(here).toContain("S.I." + SI.join(""));
+  });
+  it("a gross match says there are no strokes, and names no handicap and no low", () => {
+    for (const own of [true, false]) {
+      const text = matchEntry(own, true);
+      expect(text).toContain("Gross match: no strokes");
+      expect(text).not.toContain("Plays off");
+      expect(text).not.toContain("Gets ");
+    }
+  });
 });
 
 describe("a partner who has left the field plays off nothing", () => {
   it("the Teams screen lists only who is still playing", () => {
     const text = textOf(
       renderToStaticMarkup(
-        <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1"
+        <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1"
           rounds={[{ id: "r1", label: "R1", format: "Four-Ball" }]} activeRoundId="r1"
           format={formatOf("Four-Ball", false)}
           teams={[{
@@ -197,7 +225,7 @@ describe("Teams screen: how a match is stroked", () => {
   const screen = (name: string, sharesOneCard: boolean, drawsMatches: boolean) =>
     textOf(
       renderToStaticMarkup(
-        <TeamsClient matchesHere={false} teeTimesHref="/foursomes?round=r1"
+        <TeamsClient matchesHere={false} drawnAsNextRound={false} teeTimesHref="/foursomes?round=r1"
           rounds={[{ id: "r1", label: "R1", format: name }]} activeRoundId="r1"
           format={formatOf(name, sharesOneCard)} teams={[]} problems={[]} unassigned={[]} matchCount={0}
           drawsMatches={drawsMatches} />,
@@ -233,7 +261,7 @@ describe("the words this change puts on a player's screen are short", () => {
     TEAM_MATCH_BOARD_NOTE,
     "Your side's match",
     "No match has finished yet.",
-    "Won 10, halved 10, lost 10.",
+    "Won 10, lost 10, halved 10.",
     "Gets 10 · 10 (off the low of 10)",
     "Plays off 10 · 10",
   ];
@@ -254,7 +282,7 @@ describe("the words this change puts on a player's screen are short", () => {
     const html = renderToStaticMarkup(
       <TeamMatchLeaderboard format="Four-Ball" system="match" rows={[{
         teamId: "t1", name: "Side A", members: ["Ann", "Bob"], memberIds: ["p1", "p2"],
-        played: 1, wins: 1, halved: 0, losses: 0, holesDiff: 3, points: 2, rank: 1,
+        played: 1, wins: 1, halved: 0, losses: 0, holesDiff: 3, points: 2, waiting: [], rank: 1,
       }]} />,
     );
     const paragraphs = [...html.matchAll(/<p([^>]*)>(.*?)<\/p>/gs)].map(([, attrs, inner]) => [attrs, /style="([^"]*)"/.exec(attrs)?.[1], inner] as const);
@@ -278,8 +306,9 @@ describe("the words this change puts on a player's screen are short", () => {
 
 describe("The player's board asks the ROUND which board it is", () => {
   const src = readSource("src/app/(player)/me/board/page.tsx");
-  it("uses boardKindForRound, not boardKind of the format", () => {
-    expect(src).toMatch(/boardKindForRound\(/);
+  it("uses the round's own answer (`boardKindOf`, which asks boardKindForRound), not boardKind of the format", () => {
+    // `audit-guards.test.ts` holds `boardKindOf` to `boardKindForRound` with the stage type.
+    expect(src).toMatch(/boardKindOf\(state\)/);
     expect(src).not.toMatch(/\bboardKind\(/);
   });
   it("draws the matches for a round decided on its matches, as the console and /live do", () => {

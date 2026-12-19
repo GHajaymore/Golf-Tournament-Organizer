@@ -5,6 +5,7 @@ import { pressRadio } from "./press-radio";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
 import { clubToday } from "../src/lib/domain/club-clock";
+import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 
 /**
  * BREAKING THE SET-UP (the Negative Tester, 11 Dec 2026): a secretary in a hurry sets up an event and gets about the console, doing the
@@ -14,6 +15,9 @@ import { clubToday } from "../src/lib/domain/club-clock";
  * Every test makes its own club `zz-breaksetup-*` with two events ready to launch ("Autumn Medal", on screen; "Winter Cup", the one that
  * must never be touched), invented names, `@example.invalid`, dropped in a `finally`. `saw` prints what the screen said, so a run is
  * read as well as counted.
+ *
+ * 18 Dec 2026, run again on main: "Launch" is "Publish to players" now, a bookmark to a deleted event lands on the list, and a day long gone
+ * is asked about beside its box. Nothing else about what SHOULD happen was changed.
  */
 
 const MARK = "zz-breaksetup";
@@ -113,14 +117,14 @@ const savedOrRefused = (page: Page) => expect(page.getByRole("button", { name: "
 /** Home, with the launch box open on the event it shows. */
 async function openLaunchBox(page: Page, name: string): Promise<Locator> {
   await page.goto("/dashboard");
-  const press = statusCard(page).getByRole("button", { name: "Launch tournament" });
+  const press = statusCard(page).getByRole("button", { name: LAUNCH_WORDS.act });
   await live(press);
   await press.click();
   const box = page.getByRole("dialog");
-  await expect(box.locator("#launch-dialog-title")).toHaveText(`Launch “${name}”?`);
+  await expect(box.locator("#launch-dialog-title")).toHaveText(`Publish “${name}” to players?`);
   return box;
 }
-const launchIn = (box: Locator) => box.getByRole("button", { name: "Launch tournament" });
+const launchIn = (box: Locator) => box.getByRole("button", { name: LAUNCH_WORDS.act });
 
 const manageButton = (page: Page, name: string) => visible(page.getByRole("button", { name: `Manage ${name}`, exact: true }));
 const binOf = (page: Page, name: string) => visible(page.getByRole("button", { name: `Delete ${name}`, exact: true }));
@@ -234,6 +238,9 @@ attempt(39, "a day last year: refused, or a plain warning before the launch", as
   const past = addDays(w.today, -300);
   await lastDay(page).fill(past);
   await firstDay(page).fill(past);
+  // The question beside the box (S9) is the plain warning: asked before the Save, so read before it.
+  const beside = (await page.locator("[data-year-check]").allInnerTexts()).join(" ");
+  w.saw(`beside the box: "${beside}"`);
   await saveEvent(page).click();
   await savedOrRefused(page);
   w.saw(`after Save event: ${JSON.stringify(await row(a.id))}; ${await reads(page)}`);
@@ -241,7 +248,7 @@ attempt(39, "a day last year: refused, or a plain warning before the launch", as
   const home = (await page.locator("main").innerText()).replace(/\s+/g, " ");
   w.saw(`Home: ${home.slice(0, 700)}`);
   await w.shot(page, "home");
-  expect(home, "nothing on Home says the day has gone by").toMatch(/passed|gone by|already/i);
+  expect(`${beside} ${home}`, "nothing beside the box or on Home says the day has gone by").toMatch(/the year you meant|passed|gone by|already/i);
 });
 
 attempt(49, "the day moved after the launch with Save dates: Home follows", async (w) => {
@@ -420,9 +427,9 @@ attempt(19, "a bookmark to the deleted event's details: it does not pass another
   await openDetails(page);
   await gone(a.id);
   await page.goto("/event");
-  await live(firstDay(page));
+  await expect(page.locator("main h1").first()).toBeVisible({ timeout: 30_000 });
   const main = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  w.saw(`${await reads(page)} | name box: ${await nameBox(page).inputValue()} | top: ${main.slice(0, 300)}`);
+  w.saw(`${await reads(page)} | top: ${main.slice(0, 300)}`);
   await w.shot(page, "after");
   await notTheErrorScreen(page, "a bookmark to a deleted event");
   expect(main, "another event was opened with no word that the one left open has gone").toMatch(/deleted|no longer|has gone/i);
@@ -659,7 +666,7 @@ attempt(17, "reload with the launch box open: nothing launched", async (w) => {
   const { page, a } = w;
   await openLaunchBox(page, a.name);
   await page.reload();
-  await expect(statusCard(page).getByRole("button", { name: "Launch tournament" })).toBeVisible();
+  await expect(statusCard(page).getByRole("button", { name: LAUNCH_WORDS.act })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await row(a.id))!.status).toBe("draft");
 });
@@ -722,7 +729,7 @@ attempt(1, "Launch on a brand-new event: the reason beside the press, nothing la
   const { event } = await makeEvent(club, "Bare", { status: "draft", stages: [], players: 0 });
   await signIn(w.context, w.baseURL, club, event.id);
   await page.goto("/dashboard");
-  const grey = statusCard(page).getByRole("button", { name: "Launch tournament" });
+  const grey = statusCard(page).getByRole("button", { name: LAUNCH_WORDS.act });
   await live(grey);
   await grey.click({ force: true });
   await page.waitForTimeout(800);
@@ -815,7 +822,7 @@ attempt(44, "a medal with one player: warned, or refused in words", async (w) =>
   await page.goto("/dashboard");
   const card = (await statusCard(page).innerText()).replace(/\s+/g, " ");
   w.saw(card);
-  expect(card).toContain("Launch tournament");
+  expect(card).toContain(LAUNCH_WORDS.act);
 });
 
 attempt(45, "thirty events on the list: the create form and the open event can still be found", async (w) => {
@@ -858,7 +865,7 @@ attempt(52, "keyboard only: the launch box takes the focus and keeps Tab inside"
   const { page } = w;
   test.skip(w.info.project.name !== "desktop", "a phone has no Tab key");
   await page.goto("/dashboard");
-  const press = statusCard(page).getByRole("button", { name: "Launch tournament" });
+  const press = statusCard(page).getByRole("button", { name: LAUNCH_WORDS.act });
   await live(press);
   await press.focus();
   await page.keyboard.press("Enter");

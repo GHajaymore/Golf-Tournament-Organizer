@@ -117,7 +117,9 @@ export function NeedsYou({ guide, onOpen }: { guide: CourseDay; onOpen: (roundId
       {lead && (
         <div className="rt-need rt-need-next" data-lead={lead.enabled ? "enabled" : "refused"}>
           {lead.enabled && lead.action ? (
-            press(lead.action, true)
+            <>
+              {press(lead.action, true)}
+            </>
           ) : (
             <>
               <RefusedAction

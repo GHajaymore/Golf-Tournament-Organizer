@@ -4,6 +4,7 @@ import { liveBoard } from "@/lib/services/live-board";
 import { publicCopy } from "@/lib/services/public-names";
 import { resultsCard, cardFooterWords, rowsForBoardKind, type BoardForCard } from "@/lib/domain/results-card";
 import { cupBoard } from "@/lib/services/cup";
+import { defaultBoardIs } from "@/lib/domain/default-board-is";
 import { Logo, LOGO_SIZE } from "@/components/Logo";
 import { SHARE_CARD } from "@/lib/themes";
 
@@ -77,15 +78,18 @@ export default async function Image({ params }: { params: Promise<{ token: strin
    * preview at once — costs the database nothing beyond what the page already
    * paid.
    */
+  // Asked as the page asks it, with no round: the round being played, or the overall. A finished event's card names its winner.
   // Its names are the public page's: a withheld player is withheld here too (`publicCopy`).
   const board = event?.leaderboardVisibility === "public" ? await publicCopy(event.id, await liveBoard(event.id)) : null;
   const club = board?.brand?.name ?? "";
 
   // The card follows the board's kind, as the page does — a team round's
   // sides, a skins night's skins, a cup's matches (`rowsForBoardKind`). The
-  // cup is asked the same way the page asks it.
+  // cup is asked the same way the page asks it: while a medal beside it is played
+  // the link opens on the medal, and so does its picture (`defaultBoardIs`).
   const cup = board ? await publicCopy(event!.id, await cupBoard(event!.id)) : null;
-  const kind = board ? rowsForBoardKind(board, !!cup?.ok) : {};
+  const opensOnTheCup = !!board && defaultBoardIs({ ...board.boardFacts, cupReady: cup?.ok === true }) === "cup";
+  const kind = board ? rowsForBoardKind(board, opensOnTheCup) : {};
   const card = resultsCard(
     board
       ? ({
@@ -246,6 +250,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
           }}
         >
           <Wordmark />
+          {card.legend ? <div style={{ display: "flex", color: MUTED, fontSize: 22 }}>{card.legend}</div> : null}
           {footerWords ? (
             /* One text node, not four. Satori refuses a div with more than one
                child unless it declares a display, and `+{n} more {word}` is

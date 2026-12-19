@@ -4,14 +4,14 @@ import { watchPageErrors } from "./page-errors";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey, type JourneyFigures } from "./journey";
 import { ceilingOf, standardSetupClaimWhy } from "./journey-budgets";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, type Club } from "./rounds-fixture";
-import { expectLaunched } from "./end-early";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
 import { BUILD_PREVIEW } from "../src/lib/domain/preview-params";
 import { teeIdFor } from "../src/lib/domain/handicap";
 import { recommendedAllowance } from "../src/lib/round-allowance";
 import * as events from "./console/events";
-import { HomeScreen } from "./console/home";
+import { phoneFoot, tabTo } from "./console/menu";
+import { publishFromTeeTimes } from "./publish-from-tee-times";
 import { EventScreen } from "./console/event";
 import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
@@ -22,6 +22,7 @@ import {
   INDIVIDUAL_STROKE_PLAY_ALLOWANCE,
   ROSTER,
   RULES_TABLE,
+  STANDARD_SETUP_KNOWN,
   TRAP_MEMBER,
   counterProblems,
   deadlineProblems,
@@ -35,6 +36,7 @@ import {
   timeShownPattern,
   wordsOfHtml,
   type BrowserTally,
+  type KnownFinding,
   type StoredSheet,
   type WalkTally,
 } from "./standard-setup-proof";
@@ -78,8 +80,8 @@ import {
  *       or taken as a late entry (a stroke medal's window) with the published sheet untouched
  *   Q9  nothing threw on any page, and nothing was refused (no alert) in the counted stretch
  * A low count on a wrong event FAILS. A finding the proof already knows (`STANDARD_SETUP_KNOWN`: today Q5, the closing
- * date the create leaves empty) passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything
- * else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
+ * date the OLD create leaves empty, so it is known on the screens as they are only; the redesign's create stores one)
+ * passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
  *
  * THE RATCHET (QA gate of #1577, C1 and C2): per project, `ceilingOf(...)` in `journey-budgets.ts`. A project CI has
  * measured is held both ways (over fails; under fails, lower it in the same PR). A project not yet measured prints
@@ -234,14 +236,23 @@ async function keepTheBuildPreview(w: Hands, page: Page) {
 
 /**
  * A room opened from the console's menu, as she opens it: the sidebar on a desk; on a phone the drawer behind "Open menu",
- * which is a press of its own.
+ * which is a press of its own. In the new frame (RD-16) a phone has tabs: the room's own tab where it has one, which is one press,
+ * and More, then the room, where it has not.
  */
 async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await w.settle();
   const css = `a[href="${path}"], a[href^="${path}?"]`;
   const opener = page.getByRole("button", { name: "Open menu", exact: true });
   let link: Locator;
-  if (await opener.isVisible().catch(() => false)) {
+  if (await phoneFoot(page).isVisible()) {
+    link = tabTo(page, path);
+    if ((await link.count()) === 0) {
+      await w.press(phoneFoot(page).getByRole("button", { name: "More", exact: true }), "“More”");
+      const sheet = page.getByRole("dialog", { name: "More", exact: true });
+      await expect(sheet, "More did not open").toBeVisible({ timeout: 15_000 });
+      link = visible(sheet.locator(css));
+    }
+  } else if (await opener.isVisible().catch(() => false)) {
     await w.press(opener, "“Open menu”");
     const drawer = page.locator(".m-drawer");
     await expect(drawer, "the menu did not open").toBeVisible({ timeout: 15_000 });
@@ -257,21 +268,6 @@ async function fromTheMenu(w: Hands, page: Page, path: string, shell: Shell) {
   await page.waitForURL((u) => u.pathname === path, { timeout: 30_000 });
   if (shell === "redesign") await keepTheBuildPreview(w, page);
   await w.settle();
-}
-
-/**
- * A section a phone folds, opened only when the control she needs inside it is out of sight: a press she has to make
- * there, counted by the walk (so `openFold`, which presses uncounted, is not used). Decided by what she SEES, never by
- * reading the fold's state: a SectionFold is server-drawn open and folds once hydrated (`data-fold-ready`), so that is
- * waited for first.
- */
-async function unfold(w: Hands, section: Locator, what: string, needed: Locator) {
-  const line = section.locator(":scope > button").first();
-  if ((await line.count()) === 0) return;
-  await expect(line).toHaveAttribute("data-fold-ready", "true", { timeout: 15_000 }).catch(() => undefined);
-  if (await needed.isVisible().catch(() => false)) return;
-  await w.press(line, `“${what}”, folded on this screen`);
-  await expect(needed, `“${what}” did not open`).toBeVisible({ timeout: 15_000 });
 }
 
 /** On Entries, the club's eight members from its roster: "Select all", then "Add 8 members". */
@@ -364,54 +360,33 @@ async function walkTheRedesign(w: Hands, page: Page, fx: Fixture, eventId: () =>
     await create.waitFor({ state: "visible", timeout: 30_000 });
     await expect(create, "the form is not live yet").toHaveAttribute("data-create-live", "true", { timeout: 30_000 });
     // Answered before anything is pressed: the kind, the day, the name, and the club's home course.
-    await expect(events.firstDay(create), "no first day is proposed").not.toHaveValue("");
-    expect((await events.name(create).inputValue()).trim(), "the name is not pre-filled").not.toBe("");
+    await expect(events.row(create, "when"), "no first day is proposed").toContainText("The next Saturday");
+    expect(await events.readName(create), "the name is not pre-filled").not.toBe("");
     await expect(create, "the club's home course is not the answer to where").toContainText(fx.courseName);
     await w.press(events.createButton(create, /^Create /), "“Create tournament”");
     await page.waitForURL(/\/registration/, { timeout: 60_000 });
     await keepTheBuildPreview(w, page);
   });
   await test.step("the field: the club's eight members, from its roster", () => addTheRoster(w, page, eventId));
-  await test.step("the tees, on Event: the club's competition tee", async () => {
+  await test.step("the tees, on Event: the club's competition tee, where the create left them unset", async () => {
+    const made = await prisma.event.findUniqueOrThrow({ where: { id: await eventId() }, select: { defaultTeeId: true } });
+    if (made.defaultTeeId === fx.teeId) {
+      w.note("the tees are the create's already (the only set on the card): Event not visited");
+      return;
+    }
     await fromTheMenu(w, page, "/event", "redesign");
     const screen = new EventScreen(page);
-    await page.locator("[data-event-screen]").waitFor({ state: "visible", timeout: 30_000 });
-    const tees = screen.teeSelect();
-    await unfold(w, screen.section("where"), "Where", tees);
-    await expect(tees, "Event draws no tees beside the course").toBeEnabled({ timeout: 20_000 });
-    await w.choose(tees, fx.teeLabel, "the tees the tournament is played from");
-    await w.press(screen.save(), "“Save”");
-    await expect(screen.save()).toHaveText(/Saved/, { timeout: 20_000 });
+    await screen.ready();
+    if ((await screen.editor("tees").count()) === 0) await w.press(screen.changePress("tees"), "“Change” beside Tees");
+    await w.press(screen.tee(COMPETITION_TEE.name), "the tees the tournament is played from");
+    await w.press(screen.save("tees"), "“Save tees”");
+    await screen.saved("tees");
     const id = await eventId();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { defaultTeeId: true } })).defaultTeeId, { timeout: 20_000, message: "the tees were not stored" }).toBe(fx.teeId);
   });
-  await test.step("launch, from Tee times & draw", async () => {
+  await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
     await fromTheMenu(w, page, "/foursomes", "redesign");
-    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
-    const home = new HomeScreen(page);
-    const launch = visible(home.launchButton());
-    await expect(launch, "Tee times & draw draws no Launch").toBeVisible({ timeout: 30_000 });
-    if ((await launch.getAttribute("aria-disabled")) === "true") {
-      const why = await page.locator(`[id="${await launch.getAttribute("aria-describedby")}"]`).innerText().catch(() => "");
-      throw new Error(`Launch is refused on Tee times & draw: ${why}`);
-    }
-    await w.press(launch, "“Launch tournament”");
-    const dialog = home.launchDialog();
-    await expect(dialog).toBeVisible({ timeout: 15_000 });
-    await w.press(dialog.getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-    const id = await eventId();
-    await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true } })).status, { timeout: 20_000, message: "Launch did not launch it" }).toBe("live");
-    await expect(dialog, "the launch dialog stayed open").toHaveCount(0, { timeout: 20_000 });
-  });
-  await test.step("the tee sheet, drawn Random and published to players", async () => {
-    await w.settle();
-    const draw = page.locator('[data-section="draw"]');
-    const publish = draw.getByRole("button", { name: /Save & publish/ });
-    await unfold(w, draw, "Draw", publish);
-    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-    await w.press(publish, "“Save & publish”");
-    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
-    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+    await publishFromTeeTimes(w, page);
   });
 }
 
@@ -470,20 +445,9 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
     const net = page.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).first();
     if (!(await net.locator("input").isChecked())) await w.press(net, "“Net”");
   });
-  await test.step("launch, from the Dashboard", async () => {
-    await fromTheMenu(w, page, "/dashboard", "now");
-    await w.press(visible(page.getByRole("button", { name: "Launch tournament" })), "“Launch tournament”");
-    await w.press(page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }), "“Launch tournament”, in the dialog");
-    await expectLaunched(page);
-  });
-  await test.step("the tee sheet, drawn Random and published to players", async () => {
+  await test.step("publish to players, from Tee times & draw: the draw on the screen goes out with it", async () => {
     await fromTheMenu(w, page, "/foursomes", "now");
-    await expect(page.getByRole("heading", { level: 1, name: "Tee times & draw" })).toBeVisible({ timeout: 30_000 });
-    const publish = visible(page.getByRole("button", { name: /Save & publish/ }));
-    await expect(publish, "no draw on the tee sheet to publish").toBeEnabled({ timeout: 20_000 });
-    await w.press(publish, "“Save & publish”");
-    await w.press(visible(page.getByRole("button", { name: "Publish the tee sheet" })), "“Publish the tee sheet”");
-    await expect(page.getByText(/Published to players/).first()).toBeVisible({ timeout: 20_000 });
+    await publishFromTeeTimes(w, page);
   });
 }
 
@@ -494,14 +458,14 @@ async function walkTheScreensAsTheyAre(w: Hands, page: Page, fx: Fixture, mark: 
  * A check on the known list (`STANDARD_SETUP_KNOWN`) passes only on EXACTLY its listed words (`PROOF-CHECK Qn KNOWN`);
  * any other problem fails, and so does the check passing while it is still listed.
  */
-async function check(q: string, what: string, run: () => Promise<string[]>) {
+async function judge(known: readonly KnownFinding[], q: string, what: string, run: () => Promise<string[]>) {
   let found: string[];
   try {
     found = await run();
   } catch (e) {
     found = [`the check could not finish: ${String(e).split("\n")[0]}`];
   }
-  const { verdict, problems } = knownVerdict(q, found);
+  const { verdict, problems } = knownVerdict(q, found, known);
   const said = verdict === "known" ? `KNOWN ${what} — ${found.join(" · ")}` : `${verdict === "ok" ? "ok" : "FAIL"} ${what}${problems.length ? ` — ${problems.join(" · ")}` : ""}`;
   console.log(`PROOF-CHECK ${q} ${said}`);
   expect.soft(problems, `${q} (${what}):\n${problems.join("\n")}`).toEqual([]);
@@ -551,6 +515,9 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
     newEventId = made.id;
     return newEventId;
   };
+  // The redesign's create stores the closing date, so nothing is known against its event: every check is plain there.
+  const known = shell === "redesign" ? [] : STANDARD_SETUP_KNOWN;
+  const check = (q: string, what: string, run: () => Promise<string[]>) => judge(known, q, what, run);
   let other: BrowserContext | null = null;
   try {
     await page.addInitScript(installCounter, COUNTER);
@@ -821,12 +788,15 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
       const before = await prisma.event.findUniqueOrThrow({ where: { id }, select: { updatedAt: true, defaultTeeId: true, teePolicy: true, courseId: true, name: true } });
       const roundBefore = await prisma.stage.findUniqueOrThrow({ where: { id: round!.id }, select: { format: true, scoringBasis: true, handicapAllowance: true, holes: true } });
 
-      // details: Event, drawn locked under one banner that says why, the name no longer a box.
+      // details: Event details, the name and the course Fixed with the reason under the lines, and no Change on either.
       const ev = new EventScreen(page);
       await ev.open();
-      if ((await ev.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Event is not locked after publish");
-      if (!(await page.locator("#scope-lock-banner").first().isVisible().catch(() => false))) out.push("Event says nothing about why it is locked");
-      if ((await ev.nameInput().count()) > 0) out.push("Event still offers the tournament's name as a box");
+      for (const line of ["name", "course"] as const) {
+        if ((await ev.row(line).getAttribute("data-row-state")) !== "locked") out.push(`Event details: the ${line} is not fixed after publish`);
+        if ((await ev.changePress(line).count()) > 0) out.push(`Event details still offers a change of the ${line}`);
+      }
+      if ((await ev.lockNotes().filter({ hasText: "fixed when you published" }).count()) !== 1) out.push("Event details does not say once why it is fixed");
+      if (scored && (await ev.row("tees").getAttribute("data-row-state")) !== "locked") out.push("Event details still offers the tees with a card in");
 
       // the tees (D6): with a card in, Played from and who may play other tees are shut, the reason under them.
       if (scored) {
@@ -838,12 +808,22 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         if (!(await door.isVisible().catch(() => false)) || !(await door.innerText()).trim()) out.push("the shut tees do not say why, under them");
       }
 
-      // rounds: Rounds & formats, drawn locked, its format no longer offered.
+      // rounds: one medal has nothing the publishing lock holds (no cut, no draw), so nothing is Fixed and nothing says it is. What
+      // holds its format is the first card: the round's line then says its settings as words, and the conditions are put right by Correct.
       const rounds = new RoundsScreen(page);
       await rounds.open();
-      if ((await rounds.lockedOnce().first().getAttribute("data-locked-once")) !== "locked") out.push("Rounds & formats is not locked after publish");
-      const format = rounds.formatSelect("Round 1");
-      if ((await format.count()) > 0 && (await format.isEnabled())) out.push("Round 1's format is still offered after publish");
+      await expect(rounds.round("Round 1"), "Rounds & formats does not draw Round 1").toBeVisible();
+      if ((await rounds.lockNotes().count()) > 0) out.push("Rounds & formats says something is fixed on a one-round medal");
+      if (scored) {
+        for (const row of /stableford/i.test(round!.format) ? (["allowance"] as const) : (["scoring", "allowance"] as const)) {
+          const press = rounds.press(rounds.row(row));
+          const word = (await press.count()) === 0 ? "nothing" : ((await press.textContent()) ?? "").trim();
+          if (word !== "Correct") out.push(`with a card in, the ${row} line offers "${word}" and not Correct`);
+        }
+        const line = await rounds.change(rounds.round("Round 1"));
+        if (!(await line.locator("[data-round-settings-text]").isVisible())) out.push("a round with a card in does not say its settings are kept");
+        if ((await line.getByLabel("Format", { exact: true }).count()) > 0) out.push("Round 1's format is still offered with a card in");
+      }
 
       // CONTROL: the tee sheet locks only at completion, so its draw is open and a player can still be moved.
       const sheetScreen = new TeeTimesPage(page);

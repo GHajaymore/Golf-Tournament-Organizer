@@ -1,0 +1,129 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { matchStartsFor } from "@/lib/services/match-start";
+import { markScoreDay } from "@/lib/services/score-day";
+import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
+import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { readResultOnly } from "@/lib/domain/result-only";
+import { cleanHoleResults } from "@/lib/domain/score-payload";
+import type { HoleResult } from "@/lib/domain/types";
+
+/**
+ * WHO WON EACH HOLE, TAPPED ON A PHONE: ONLY THE HOLES THIS PHONE CHANGED ARE WRITTEN (C2, 12 Dec 2026).
+ *
+ * Anybody in a match may tap its card, so two phones hold it at once. Each sent every hole it had, and the older phone's
+ * blanks wiped what the other had tapped since, with nobody told. The round code (`savePlayMatchHoles`) and the player
+ * app (`keepMyMatchHoles`) both come here now, saying the card they READ; the rule is every card's (`writeWhatChanged`).
+ * A hole two phones gave different results is for the two sides to agree (Rule 3.2d), so nothing is written and the match
+ * as it stands goes back to be asked about.
+ *
+ * A FINAL RESULT IS NOT HOLES (QS2): a row that came in as a winner and a margin holds that margin written out, so a phone
+ * that had not read it is refused and shown nothing to merge: taking those holes onto its card would make a card nobody
+ * played. A phone that HAD read it starts from a blank card, and its first tap replaces the result whole.
+ *
+ * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
+ * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
+ * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match WON on
+ * that card takes the concession off (`scoreOverConcession`, below, which every door that saves a hole or a stroke asks).
+ *
+ * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
+ * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
+ */
+export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] };
+
+/** Said to a phone holding holes of a match that has since been entered as a final result. */
+export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
+
+/**
+ * WHAT A HOLE OR A STROKE WRITES ABOUT A CONCESSION, and when the match was scored: the one rule, at every door that saves
+ * a card (C1 of the results train's review, 14 Dec 2026). The phones' taps, the desk's holes, a stroke card, a file of
+ * holes and a corrected venue all ask here; spread it into the write.
+ *
+ * A concession is final (Rule 3.2b(2)), so it stands, with the day it was settled, until the CARD ITSELF IS WON, a result
+ * is entered, or an organizer undoes it. Won, not only played out: a match level after its last hole may still be conceded
+ * in a play-off, and the halved 18th may be the score that was waiting on a phone. It is the question a concession is
+ * refused by (`concessionRefusal`), so the two cannot disagree. A card that is won means the concession was recorded
+ * against the wrong name, or the wrong match, and the true card corrects it.
+ *
+ * `also` is `clearsConcession`: nothing in a cup, where it is the organizer's and outlives the cards. A typed RESULT is not
+ * a card and does not come here. The caller's write must also ask that `forfeitedBy` is still what it was read as.
+ */
+export function scoreOverConcession(input: { holes: HoleResult[]; startHole: number; forfeitedBy: string; also: { forfeitedBy?: string } }): { forfeitedBy?: string; scoredAt?: Date | null } {
+  const { holes, startHole, forfeitedBy, also } = input;
+  if (forfeitedBy && concessionRefusal(holes, startHole) === null) return {};
+  return { ...also, scoredAt: matchIsOver(holes, startHole) ? new Date() : null };
+}
+
+/** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
+const TRIES = 8;
+
+export async function writeTappedHoles(input: {
+  eventId: string;
+  matchId: string;
+  /** The round's length, and the course's number for its first hole. */
+  holes: number;
+  firstHole: number;
+  /** What the phone last heard the club hold. Validated here: anything else is refused. */
+  read: unknown;
+  /** The card as the phone has it now, already cleaned to the round's length. */
+  sent: HoleResult[];
+  /** May a match not yet over be saved (a tournament that takes whole cards says no). */
+  mayBePartial: boolean;
+  enteredBy: { name: string; playerId: string };
+  /** What a match won on its card writes over a concession (`clearsConcession`). */
+  also?: { forfeitedBy?: string };
+}): Promise<TappedWrite> {
+  const { eventId, matchId, holes } = input;
+  const read = cleanHoleResults(input.read, holes);
+  if (!read) return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
+  const startOf = await matchStartsFor(eventId);
+  for (let i = 0; i < TRIES; i += 1) {
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
+    if (!row) return { ok: false, error: "Match not found." };
+    const stored = storedHoles(row.holes, holes);
+    if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
+    const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
+    if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
+    // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
+    if (verdict.wrote.length === 0) return { ok: true, holes: stored };
+    if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+    const { startHole } = startOf(row, verdict.card);
+    if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
+    const won = await prisma.match.updateMany({
+      // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
+      where: { id: matchId, eventId, holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: "confirmed" } },
+      data: {
+        ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
+        holes: JSON.stringify(verdict.card),
+        scoreStatus: "pending",
+        confirmedById: null,
+        // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and
+        // a clean slate of signatures: they attested another scoreline.
+        enteredBy: input.enteredBy.name,
+        enteredById: input.enteredBy.playerId,
+        attestedBy: "[]",
+      },
+    });
+    if (won.count > 0) {
+      // A hole won, lost or halved is a day of play (`markScoreDay`); a hole only cleared is not. Both doors come through here.
+      if (verdict.wrote.some((n) => verdict.card[n] !== null)) await markScoreDay(eventId, row.stageId);
+      return { ok: true, holes: verdict.card };
+    }
+  }
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+}
+
+/** A row's holes, fitted to the round; anything that is not a result reads as blank. */
+export function storedHoles(json: string, holes: number): HoleResult[] {
+  let raw: unknown = [];
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    raw = [];
+  }
+  return Array.from({ length: holes }, (_, i) => {
+    const h: unknown = Array.isArray(raw) ? raw[i] : null;
+    return h === "A" || h === "B" || h === "H" ? h : null;
+  });
+}

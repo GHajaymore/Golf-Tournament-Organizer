@@ -6,7 +6,7 @@ import { prisma } from "../db";
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
 export type LockDb = Prisma.TransactionClient;
 import { roundKicker, roundLabel } from "../domain/round-label";
-import { cardsNotFinal } from "../domain/cut-ready";
+import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutsToMakeAgain } from "../domain/cut-ready";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
 import { roundShapeMismatch } from "../domain/round-shape";
@@ -14,6 +14,11 @@ import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
 import { storedMatchIsOver } from "../domain/match";
+import { matchIsDone } from "../domain/absent-pair";
+import { playsOffForThird } from "../domain/third-place";
+import { contestTitle } from "../domain/contest-board";
+import { contestsToConfirmAgain } from "./confirm-again";
+import { isPotEntryMode, potMembership } from "../domain/pot-entry";
 import { bracketDraws } from "../domain/my-tie";
 import { roundDueDay } from "../domain/knockout-play-by";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
@@ -29,19 +34,35 @@ import {
   type RoundFacts,
   type SetupSideFacts,
   type TournamentFacts,
+  type TournamentStatus,
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
+import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
+import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
 import { teesInPlayFor } from "./handicaps";
-import { unratedTeesFact, hasTypedCard } from "../domain/launch-check";
-import { teesUnchosenFact } from "../domain/setup-flow";
+import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
+import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
-import { loadEventState, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
 import { cupBoard } from "./cup";
+import { clubToday } from "../domain/club-clock";
+import { lastScoredAt } from "./score-day";
+
+/**
+ * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
+ * three different functions, and each used to read the whole batch for itself (25 reads a time). Remembered for one
+ * draw only (React's `cache`): an action, a transaction and the draw after a save all read afresh. The lock's own
+ * reading (`tournamentStatusUnderLock`) never comes here.
+ */
+const factsThisDraw = cache(async (eventId: string, today: string): Promise<TournamentFacts | null> => {
+  const c = (await readCore([eventId])).get(eventId);
+  return c ? withLiveFacts(eventId, c, today) : null;
+});
 
 /**
  * THE ONE READER of a tournament's state-machine facts (proposal 3 Nov, 2a).
@@ -90,16 +111,23 @@ import { cupBoard } from "./cup";
  * an open round, so the measurement found it shared, not repeated.
  */
 export async function tournamentFactsFor(eventId: string, today: string): Promise<TournamentFacts | null> {
-  return (await tournamentFactsForMany([eventId], today)).get(eventId) ?? null;
+  return factsThisDraw(eventId, today);
 }
 
 /**
  * The facts for SEVERAL tournaments, in one batch — the home's read (PR 6
- * makes it a caller). A tournament that does not exist is simply absent.
+ * makes it a caller). A tournament that does not exist is simply absent. A list
+ * of ONE is that tournament's own reading, shared with the rest of the draw.
  */
 export async function tournamentFactsForMany(eventIds: readonly string[], today: string): Promise<Map<string, TournamentFacts>> {
-  const core = await readCore(eventIds);
   const out = new Map<string, TournamentFacts>();
+  const [only, ...others] = new Set(eventIds);
+  if (only !== undefined && others.length === 0) {
+    const facts = await factsThisDraw(only, today);
+    if (facts) out.set(only, facts);
+    return out;
+  }
+  const core = await readCore(eventIds);
   for (const [id, c] of core) {
     out.set(id, await withLiveFacts(id, c, today));
   }
@@ -135,6 +163,20 @@ export async function tournamentStepsFor(days: ReadonlyMap<string, string>): Pro
     out.set(id, stepOf(tournamentStatus(await withLiveFacts(id, c, days.get(id) ?? "", { review: false }))));
   }
   return out;
+}
+
+/**
+ * WHERE ONE TOURNAMENT IS, ASKED UNDER THE EVENT LOCK (L2, 13 Dec 2026): the same batch and the same rule as
+ * `tournamentStepsFor`, read on the caller's transaction and never from the request's cache, which would repeat the
+ * answer the caller had before it took the lock. A knockout's draws are the standings', so its state is built on that
+ * client too. A cup's verdict is not read (its board reads off the transaction): `cupDecided` is false, so a cup is over
+ * here only when every session is closed, which is what an award asks of one (`prizeAwardRefusal`).
+ */
+export async function tournamentStatusUnderLock(db: LockDb, eventId: string, today: string): Promise<{ facts: TournamentFacts; status: TournamentStatus } | null> {
+  const c = (await readCore([eventId], { setupChecks: false }, db)).get(eventId);
+  if (!c) return null;
+  const facts = await withLiveFacts(eventId, c, today, { review: false, under: db });
+  return { facts, status: tournamentStatus(facts) };
 }
 
 /* ------------------------------------------------------------- the batch */
@@ -263,11 +305,11 @@ function counts(rows: ReadonlyArray<{ eventId: string; _count: number }>): (id: 
   return (id) => m.get(id) ?? 0;
 }
 
-async function readCore(eventIds: readonly string[], opts: { setupChecks: boolean } = { setupChecks: true }): Promise<Map<string, Core>> {
+async function readCore(eventIds: readonly string[], opts: { setupChecks: boolean } = { setupChecks: true }, db: LockDb = prisma): Promise<Map<string, Core>> {
   const ids = [...new Set(eventIds)];
   const out = new Map<string, Core>();
   if (ids.length === 0) return out;
-  const events = await prisma.event.findMany({
+  const events = await db.event.findMany({
     where: { id: { in: ids } },
     select: {
       id: true,
@@ -279,6 +321,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       customPars: true,
       shape: true,
       status: true,
+      completedAt: true,
       // The one open committee correction (PR 5b), read by `openCorrectionOf` while it has not lapsed.
       correctionScope: true,
       correctionReason: true,
@@ -303,14 +346,14 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   const found = events.map((e) => e.id);
   const inEvents = { eventId: { in: found } };
 
-  const [stageRows, confirmedRows, groupRows, venueRows, orgs, sideRows, unsidedRows, unplacedRows, cardRows, teamCardRows, matchRows, matchCardRows, winnerRows, missing] =
+  const [stageRows, confirmedRows, groupRows, venueRows, orgs, sideRows, unsidedRows, unplacedRows, cardRows, teamCardRows, matchRows, matchCardRows, winnerRows, scoredAt, missing] =
     await Promise.all([
       /**
        * THE ROUNDS THEMSELVES, not a count of them — two steps ask a question of
        * each round ("when is it?", "has it got fixtures?"). Ordered, because
        * `roundLabel` numbers a round by where it sits among the others.
        */
-      prisma.stage.findMany({
+      db.stage.findMany({
         where: inEvents,
         orderBy: { position: "asc" },
         select: {
@@ -324,38 +367,42 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           deadline: true,
           knockoutPlayBy: true,
           cutEnabled: true,
+          cutMadeAt: true,
           teeSheet: true,
           teeSheetPublished: true,
           closedAt: true,
           thirdPlace: true,
+          courseId: true,
           teeId: true,
         },
       }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed" }, _count: true }),
       /**
        * FLIGHTS, not every Group row: a match carrier is a player-less row a
        * play-off creates to hold its fixture, and counting it passed the
        * flights step on a phantom.
        */
-      prisma.group.groupBy({ by: ["eventId"], where: { ...inEvents, isCarrier: false }, _count: true }),
-      prisma.eventCourse.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.group.groupBy({ by: ["eventId"], where: { ...inEvents, isCarrier: false }, _count: true }),
+      db.eventCourse.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       // The club's money answer, which the tournament inherits unless it says otherwise.
-      prisma.organization.findMany({
+      db.organization.findMany({
         where: { id: { in: [...new Set(events.map((e) => e.organizationId))] } },
-        select: { id: true, moneyMode: true },
+        select: { id: true, moneyMode: true, timeZone: true },
       }),
-      prisma.team.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", teamMemberships: { none: {} } }, _count: true }),
-      prisma.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", groupId: null }, _count: true }),
+      db.team.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", teamMemberships: { none: {} } }, _count: true }),
+      db.player.groupBy({ by: ["eventId"], where: { ...inEvents, status: "confirmed", groupId: null }, _count: true }),
       // Has a round been played: which rounds hold a card, not the cards.
-      prisma.scorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
-      prisma.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
-      prisma.match.findMany({
+      db.scorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
+      db.teamScorecard.groupBy({ by: ["eventId", "stageId"], where: inEvents }),
+      db.match.findMany({
         where: inEvents,
-        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+        select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, absentSide: true },
       }),
-      prisma.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
-      prisma.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      db.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
+      db.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
+      // The last time a score went onto a card of each round: whether golf is being played today (`playDayOf`).
+      lastScoredAt(found),
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks
@@ -375,7 +422,25 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   };
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
-  const needTees = opts.setupChecks ? events.filter((e) => roundsOf(e.id).some((r) => r.scoringBasis !== "gross")) : [];
+  // A net skins pot or a low net with something to play for uses a handicap on a gross round too (GP-2).
+  const somethingToPlayFor = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
+  const netGameOn = new Set(
+    opts.setupChecks
+      ? (
+          await Promise.all([
+            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...somethingToPlayFor }, select: { stageId: true } }),
+            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...somethingToPlayFor }, select: { stageId: true } }),
+          ])
+        )
+          .flat()
+          .map((g) => g.stageId)
+      : [],
+  );
+  const needTees = opts.setupChecks
+    ? events.filter((e) =>
+        (stagesOf.get(e.id) ?? []).some((s) => isPlayingRound(s.type) && (s.scoringBasis !== "gross" || netGameOn.has(s.id))),
+      )
+    : [];
   const inPlay = await teesInPlayFor(needTees);
   const unratedOf = new Map(
     needTees.map((e) => {
@@ -394,26 +459,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       ] as const;
     }),
   );
-  /**
-   * THE TEES WERE NEVER CHOSEN (GP-2): a fixed course with tees, played off a handicap, where the event names no tees,
-   * no round names its own, and the policy is not one that chooses per flight or per player. The field is then scored off
-   * the first set by position, silently. `teesUnchosenFact` is the one rule.
-   */
-  const teesUnchosenOf = new Map(
-    needTees.map((e) => {
-      const p = inPlay.get(e.id);
-      return [
-        e.id,
-        teesUnchosenFact({
-          fixedCourse: !!p?.hasCourse && !p?.open,
-          teesOnCourse: p?.tees.length ?? 0,
-          eventTeeId: e.defaultTeeId,
-          roundTeeIds: (stagesOf.get(e.id) ?? []).map((s) => s.teeId),
-          teePolicy: e.teePolicy,
-        }),
-      ] as const;
-    }),
-  );
+
   /**
    * PLAYERS WITH NO HANDICAP INDEX IN A ROUND SCORED NET (lane N): the one list (`needsStrokesFor`, which
    * asks `needsCommitteeFigure`), for the launch warning and the rail's to-do. Grouped like every read
@@ -431,11 +477,12 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   const unplacedIn = counts(unplacedRows);
   const winnersIn = counts(winnerRows);
   const orgMoney = new Map(orgs.map((o) => [o.id, o.moneyMode]));
+  const zoneOf = new Map(orgs.map((o) => [o.id, o.timeZone]));
 
   for (const event of events) {
     const id = event.id;
     const stages = stagesOf.get(id) ?? [];
-    const matches = matchesOf.get(id) ?? [];
+    const matches = await withMatchStarts(id, event, stages, matchesOf.get(id) ?? [], db);
     const groups = groupsIn(id);
     const unplaced = unplacedIn(id);
     const played = roundsWithResultsFrom({
@@ -446,6 +493,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       bracketWinners: winnersIn(id),
     });
 
+    const cutAgain = cutsToMakeAgain(stages);
     const rounds: RoundFacts[] = stages.map((s) => {
       const own = matches.filter((m) => m.stageId === s.id && m.round !== 0);
       return {
@@ -459,20 +507,55 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         scorable: roundShapeMismatch(s.type, s.format) === null,
         scheduled: roundIsScheduled(s.playedOn, roundDueDay(s)),
         playedOn: s.playedOn ?? "",
+        scoredOn: scoredAt.has(s.id) ? clubToday(zoneOf.get(event.organizationId), scoredAt.get(s.id)) : "",
+        playBy: roundDueDay(s),
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
+        cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "") : null,
         matches: own.length,
-        matchesOver: own.filter((m) => storedMatchIsOver(m)).length,
+        matchesOver: own.filter((m) => matchIsDone(m, m.startHole)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
         hasResult: played.has(s.id),
         closed: s.closedAt != null,
+        cutToMakeAgain: cutAgain.has(s.id),
       };
     });
 
+    /**
+     * THE TEES NOBODY CHOSE (RD-39): the rounds a handicap is worked for that no chosen set reaches. `teesOwedFact` is the
+     * one rule; here are its rows. Only for an event with a round off a handicap (`needTees`), like the unrated-tees fact.
+     */
+    const teeRows = inPlay.get(id);
+    const teesOwed = teeRows
+      ? teesOwedFact({
+          teePolicy: event.teePolicy,
+          eventTeeId: event.defaultTeeId,
+          eventCourseId: teeRows.courseId,
+          open: teeRows.open,
+          // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
+          eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
+          rounds: stages
+            .filter((s) => isPlayingRound(s.type))
+            .map((s) => ({
+              id: s.id,
+              label: roundLabel(stages, s.id),
+              format: s.format,
+              scoringBasis: s.scoringBasis,
+              netGame: netGameOn.has(s.id),
+              // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
+              courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
+              teeId: s.teeId,
+              settled: played.has(s.id) || s.closedAt != null,
+            })),
+          field: teeRows.field,
+          sets: teeRows.sets,
+        })
+      : null;
+
     const hasCup = stages.some((s) => s.type === "Team Session");
-    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && s.thirdPlace);
+    const thirdStage = stages.find((s) => isKnockoutRound(s.type) && playsOffForThird(s.thirdPlace, event.bracketMode === "flights"));
     const thirdMatch = thirdStage ? matches.find((m) => m.stageId === thirdStage.id && m.round === 0) : undefined;
 
     out.set(id, {
@@ -497,12 +580,12 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         teams: { needed: stages.some((s) => TEAM_FORMAT_NAMES.includes(s.format)), sides: sidesIn(id), unsided: unsidedIn(id) },
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
-        teesUnchosen: teesUnchosenOf.get(id) ?? false,
+        teesOwed,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),
       },
-      thirdPlace: { on: !!thirdStage, decided: !!thirdMatch && storedMatchIsOver(thirdMatch) },
+      thirdPlace: { on: !!thirdStage, decided: !!thirdMatch && storedMatchIsOver(thirdMatch, thirdMatch.startHole) },
       hasBracket: stages.some((s) => isKnockoutRound(s.type)),
       hasCup,
     });
@@ -518,31 +601,36 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
  *
  * Read when the committee closes a round, never on a screen's every load: it
  * names people, which no tournament-wide count does. The field is the
- * CONFIRMED field, as the cut's refusal reads it (`strokeCutRefusal`): a
+ * CONFIRMED field, as the cut's refusal reads it (`strokeCutJudged`): a
  * withdrawn player's card stays on the record and is nobody's result. Which
  * cards are final is `cardsNotFinal`, the cut's own split, under the club's
  * own answer to "does the committee accept cards" (`allowsAutoConfirm`).
+ *
+ * `db`: the transaction the round is closed in, under the event's lock (`setRoundClosed`).
  */
-export async function roundCloseFactsFor(eventId: string, stageId: string): Promise<RoundCloseFacts | null> {
+export async function roundCloseFactsFor(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundCloseFacts | null> {
   const [event, stages] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId } }),
-    prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true } }),
+    db.event.findUnique({ where: { id: eventId } }),
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, teeSheet: true } }),
   ]);
   const stage = stages.find((s) => s.id === stageId);
   if (!event || !stage) return null;
-  const [field, cards, disputedMatches, teamCards, matches, bracketWinners] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
-    prisma.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
-    prisma.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
+  const [field, cards, disputedMatches, teamCards, matches, bracketWinners, unwonContests] = await Promise.all([
+    db.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true, name: true } }),
+    db.scorecard.findMany({ where: { eventId, stageId }, orderBy: { id: "asc" }, select: { playerId: true, status: true, strokes: true } }),
+    db.match.count({ where: { eventId, stageId, scoreStatus: "disputed" } }),
     // The rest is what `roundsWithResultsFrom` reads for this ONE round: a side's card, the matches, and any bracket winner.
-    prisma.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
-    prisma.match.findMany({
+    db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
+    db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
     }),
-    prisma.bracketWinner.count({ where: { eventId } }),
+    db.bracketWinner.count({ where: { eventId } }),
+    // This round's own: one across the whole tournament is decided when the tournament is completed.
+    // One whose winner was disqualified is not settled by the close: it waits for its winner (`contestState`).
+    Promise.all([unwonContestsOf(eventId, { stageId }, db), contestsToConfirmAgain(eventId, db)]).then(([cs, again]) => cs.filter((c) => !again.has(c.id)).map(contestTitle)),
   ]);
-  const matchCards = await prisma.matchScorecard.findMany({
+  const matchCards = await db.matchScorecard.findMany({
     where: { matchId: { in: matches.map((m) => m.id) } },
     select: { eventId: true, matchId: true, slot: true, strokes: true },
   });
@@ -560,6 +648,8 @@ export async function roundCloseFactsFor(eventId: string, stageId: string): Prom
     cards.filter((c) => names.has(c.playerId)),
     staffApproves,
   );
+  // Which hole each four-ball of a Nassau week went off: a nine is undecided on the holes left to PLAY.
+  const startOf = await matchStartsOf(eventId, event, [stage], db);
   return {
     label: roundKicker(stage.description, roundLabel(stages, stage.id) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
@@ -567,20 +657,62 @@ export async function roundCloseFactsFor(eventId: string, stageId: string): Prom
     staffApproves,
     disputed: split.disputed.length + disputedMatches,
     played,
+    // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
+    halvedNines:
+      event.leaguePoints === "nassau"
+        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
+        : 0,
+    unwonContests,
   };
 }
 
-/** The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. */
-async function withLiveFacts(eventId: string, c: Core, today: string, opts: { review: boolean } = { review: true }): Promise<TournamentFacts> {
+/**
+ * THE CONTESTS WITH MONEY IN THEM THAT NOBODY IS NAMED AS WINNING, which closing the round, or completing the tournament,
+ * decides: every stake goes back. One nobody has a stake in has nothing to give back (`potMembership`, the one answer to
+ * who is in).
+ */
+async function unwonContestsOf(eventId: string, where: { stageId?: string }, db: LockDb) {
+  const contests = await db.contest.findMany({
+    where: { eventId, ...where, buyInCents: { gt: 0 }, entrants: { none: { won: true } } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, stageId: true, kind: true, name: true, hole: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+  });
+  if (contests.length === 0) return [];
+  const everybody = await db.player.findMany({ where: { eventId }, select: { id: true, status: true } });
+  const field = everybody.filter((p) => p.status === "confirmed").map((p) => p.id);
+  return contests.filter(
+    (c) => potMembership(isPotEntryMode(c.entryMode) ? c.entryMode : "opt-in", field, c.entrants, everybody.map((p) => p.id)).entrants.length > 0,
+  );
+}
+
+/**
+ * The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. `under`: the transaction
+ * it is asked on (`tournamentStatusUnderLock`); then the state is read fresh there and the cup's board is not read.
+ */
+async function withLiveFacts(eventId: string, c: Core, today: string, opts: { review: boolean; under?: LockDb } = { review: true }): Promise<TournamentFacts> {
   const live = isLaunched(c.facts.status) && !isFinished(c.facts.status);
   // For the step alone the review queue is not asked, so the state is built only for a knockout's draws.
-  const state = live && (opts.review || c.hasBracket) ? await loadEventState(eventId) : null;
+  const asked = live && (opts.review || c.hasBracket);
+  const state = !asked ? null : opts.under ? await loadEventStateUncached(eventId, undefined, opts.under) : await loadEventState(eventId);
 
   let cupDecided: boolean | null = null;
-  if (c.hasCup && live) {
+  let cupSettles: TournamentFacts["cupSettles"] = null;
+  if (c.hasCup && live && opts.under) cupDecided = false;
+  else if (c.hasCup && live) {
     const board = await cupBoard(eventId, { staff: true });
     cupDecided = board.ok ? board.board.verdict.kind !== "open" : false;
+    // What making the results final would settle: the board's own answer, so the box and the result after it agree.
+    if (board.ok) cupSettles = { ask: board.board.settlement.ask, refuse: board.board.settlement.refuse };
   }
+
+  // Asked with the rest of completing, and never for the step alone.
+  const several = c.facts.rounds.filter((r) => r.playing).length > 1;
+  const unwonContests = live && opts.review
+    ? (await unwonContestsOf(eventId, {}, prisma)).map((contest) => {
+        const round = several ? c.facts.rounds.find((r) => r.id === contest.stageId)?.label : "";
+        return round ? `${contestTitle(contest)} (${round})` : contestTitle(contest);
+      })
+    : [];
 
   return {
     ...c.facts,
@@ -589,6 +721,8 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       ? { draws: state ? bracketDraws(state.brackets).map(drawFacts) : [], thirdPlace: c.thirdPlace }
       : null,
     cupDecided,
+    cupSettles,
+    unwonContests,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

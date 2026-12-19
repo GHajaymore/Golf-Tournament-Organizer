@@ -15,7 +15,7 @@ import { eventReport, reportAudienceFor, type EventReport as Report } from "@/li
 import { liveBoard } from "@/lib/services/live-board";
 import { loadEventState } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
-import { moneyFor, sidePotResults } from "@/lib/services/expenses";
+import { moneyFor, sidePotStates } from "@/lib/services/expenses";
 import { formattingForEvent } from "@/lib/services/organization";
 import { formatMoney } from "@/lib/domain/locale";
 import { EventReport } from "@/components/EventReport";
@@ -146,7 +146,7 @@ describe("the final report reads the app's own readers", () => {
   });
 
   it("the birdie pot is what the side-game pass paid the players", async () => {
-    const nets = (await sidePotResults(seeded.eventId, seeded.stageIds[1])).values().next().value!;
+    const nets = (await sidePotStates(seeded.eventId, seeded.stageIds[1])).results.values().next().value!;
     const up = nets.filter((n) => n.netCents > 0).sort((a, b) => b.netCents - a.netCents);
     const name = (id: string) => Object.values(seeded.players).find((p) => p.id === id)!.name;
     const pot = staff.sideGames.find((g) => g.title.startsWith("Birdie pot"))!;
@@ -173,7 +173,7 @@ describe("the final report reads the app's own readers", () => {
     try {
       const card = (JSON.parse(ann.strokes) as (number | null)[]).map((s, i) => (i === 3 ? 3 : s));
       await prisma.scorecard.update({ where: { id: ann.id }, data: { strokes: JSON.stringify(card) } });
-      const nets = (await sidePotResults(seeded.eventId, seeded.stageIds[1])).values().next().value!;
+      const nets = (await sidePotStates(seeded.eventId, seeded.stageIds[1])).results.values().next().value!;
       // CONTROL: the fixture really did leave two players at nought.
       expect(nets.length, "the fixture did not leave anybody at their stake").toBe(2);
       const r = (await eventReport(seeded.eventId, { kind: "staff", email: seeded.organizerEmail }))!;
@@ -196,7 +196,7 @@ describe("the final report reads the app's own readers", () => {
       for (const row of rows) {
         await prisma.scorecard.update({ where: { id: row.id }, data: { strokes: JSON.stringify(Array(18).fill(4)) } });
       }
-      const nets = (await sidePotResults(seeded.eventId, seeded.stageIds[1])).values().next().value;
+      const nets = (await sidePotStates(seeded.eventId, seeded.stageIds[1])).results.values().next().value;
       // CONTROL: the pot is final and nobody's money moved — an empty result, not an absent one.
       expect(nets, "the pot did not settle").toEqual([]);
       const r = (await eventReport(seeded.eventId, { kind: "staff", email: seeded.organizerEmail }))!;
@@ -296,7 +296,7 @@ describe("the public copy names winners and carries no amount", () => {
       expect(live.skins).toEqual([]);
       expect(live.completed).toBe(false);
     } finally {
-      await prisma.event.update({ where: { id: seeded.eventId }, data: { status: "completed" } });
+      await prisma.event.update({ where: { id: seeded.eventId }, data: { status: "completed", completedAt: new Date() } });
       await prisma.stage.update({ where: { id: seeded.stageIds[0] }, data: { closedAt: new Date() } });
       await prisma.$disconnect();
     }

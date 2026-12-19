@@ -167,3 +167,23 @@ export function sideDrawReadiness(input: { sideCount: number }): { problem: stri
         : "No sides yet — a match is between two of them. Add a team, or use “Draw sides automatically”.",
   };
 }
+
+/**
+ * WHAT MAKING THE FLIGHTS AGAIN WOULD DO, asked before it is done (review of #1780, item 4): how many drawn matches go,
+ * which rounds are not drawn again by this press (a round that waits for its cut), and what happens to scores already in,
+ * which stay. A round with a result in its matches never gets this far: it is refused (`redrawRefusal`).
+ */
+export function flightsAgainWords(drawn: number, drawnLater: readonly string[], scored: boolean): string {
+  const said: string[] = [];
+  if (drawn > 0) {
+    said.push(
+      `${drawn === 1 ? "1 match already drawn is" : `${drawn} matches already drawn are`} removed, and the round robin is drawn again for the new flights.`,
+    );
+  }
+  if (drawnLater.length > 0) {
+    const which = drawnLater.length === 1 ? drawnLater[0] : `${drawnLater.slice(0, -1).join(", ")} and ${drawnLater[drawnLater.length - 1]}`;
+    said.push(`${which} ${drawnLater.length === 1 ? "waits for its cut, so draw it" : "wait for a cut, so draw them"} again on Tee times & draw.`);
+  }
+  if (scored) said.push("Scores are already in. They stay, but anything decided flight by flight is then read by the new flights.");
+  return said.join(" ");
+}

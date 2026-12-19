@@ -146,8 +146,8 @@ test("five D", async ({ page, context, baseURL }, testInfo) => {
 
     await test.step("launch, the board public", async () => {
       await open(page, "/dashboard");
-      await page.getByRole("button", { name: "Launch tournament" }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+      await page.getByRole("button", { name: "Publish to players" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
       await expectLaunched(page);
       await open(page, "/event");
       await page.locator("label", { hasText: "Anyone with the link" }).first().click();
@@ -309,7 +309,7 @@ test("five D", async ({ page, context, baseURL }, testInfo) => {
       if (already > 0) {
         // Drawn with Round 1 — nothing to do here.
       } else if ((await draw.count()) && !(await draw.isEnabled())) {
-        note("the sides are locked after launch — a committee correction to draw Round 2's sides");
+        note("the sides are locked after publishing — a committee correction to draw Round 2's sides");
         await makeCommitteeCorrection(page);
         await expect(draw).toBeEnabled({ timeout: 20_000 });
       }

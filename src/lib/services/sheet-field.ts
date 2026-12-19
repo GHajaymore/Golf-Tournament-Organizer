@@ -2,7 +2,9 @@ import "server-only";
 import { prisma } from "../db";
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { settingsOf } from "./tournament";
-import { strokeCutField } from "./stroke-cut";
+import { cutFeederName, strokeCutField, toldCutField } from "./stroke-cut";
+import { missedTheCutOnSheet } from "../domain/cut-field";
+import type { TeeSheet } from "../domain/tee-sheet";
 
 /**
  * THE FIELD OF ONE ROUND'S TEE SHEET — the one answer.
@@ -23,6 +25,26 @@ export interface SheetField {
   weekRows: Array<{ playerId: string; name: string; status: "in" | "out"; explicit: boolean; decidedBy: string }>;
   /** How many are confirmed, before the week or a cut narrowed them. */
   rosterSize: number;
+}
+
+/**
+ * A SHEET THAT HOLDS PLAYERS WHO MISSED THE CUT IS REFUSED, BY NAME, at every door that stores or shows one (H7 F4); null where
+ * it holds none. Save asked this and Publish did not, so a sheet saved on Thursday for all eight was published on Friday after
+ * the cut, and the five who were out were sent a tee time.
+ *
+ * Shown to players, it is asked of the cut as they were told it (`toldCutField`), also while the round before is open again.
+ * Saved as a draft, of the cut as it stands, since that is the field the screen draws from.
+ */
+export async function sheetCutRefusal(eventId: string, stageId: string, sheet: TeeSheet, players: "shown" | "not shown"): Promise<string | null> {
+  const made = await strokeCutField(eventId, stageId);
+  const field = made ?? (players === "shown" ? await toldCutField(eventId, stageId) : null);
+  const drawn = field ? sheet.groups.flatMap((g) => g.playerIds).filter((id) => !field.has(id)) : [];
+  if (drawn.length === 0) return null;
+  // Still entered: a withdrawn player's id may stay on a stored sheet, and has no tee time for another reason.
+  const rows = await prisma.player.findMany({ where: { eventId, status: "confirmed", id: { in: drawn } }, select: { id: true, name: true } });
+  const names = drawn.flatMap((id) => rows.find((r) => r.id === id)?.name ?? []);
+  if (names.length === 0) return null;
+  return missedTheCutOnSheet(names, made ? "" : await cutFeederName(eventId, stageId));
 }
 
 export async function sheetFieldFor(eventId: string, stageId: string): Promise<SheetField> {

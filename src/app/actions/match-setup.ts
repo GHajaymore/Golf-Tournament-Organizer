@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db";
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { logAudit } from "@/lib/services/action-shared";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { basisFor } from "@/lib/domain/week-basis";
 import { roundPotKey } from "@/lib/domain/skins-pot";
 import { revalidatePath } from "next/cache";
@@ -160,14 +161,11 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
       /**
        * SET, not left to the column default — which is "match".
        *
-       * `isStroke` is `event.format === "stroke"` and nothing else: the
-       * STAGE's format does not set it, however plainly the stage says Stroke
-       * Play. So a medal round created without this line has no ranked
-       * standings at all — an empty leaderboard and an honours board reporting
-       * "no ranked results" for a round three people have just finished. That
-       * trap was walked into once while seeding a fixture on 2026-09-07, and
-       * the only reason it was caught is that the fixture was being read
-       * rather than assumed.
+       * It names the result on the set-up screens and when the event is
+       * published. It decides no result: which rounds make the total and what decides
+       * the event are read off the rounds (`overallRounds`, `decidedBy`, 14 Dec
+       * 2026). Until then a medal created without this line had an empty
+       * leaderboard and an honours board with nobody on it.
        */
       format: plan.eventFormat,
       /**
@@ -505,9 +503,8 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
         groupId: group.id,
         name: p.name,
         email,
-        handicap: p.handicap,
-        handicapType: "18",
-        handicapSource: "manual",
+        // The setup screen asks for, and offers, an eighteen-hole index (`/match/new`).
+        ...storedIndex(p.handicap, "18", "manual"),
         seed: p.seed,
         status: "confirmed",
         // A member's roster row says whether she plays the ladies' set; a guest has none.
@@ -588,8 +585,9 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
         teamAId: plan.sides.length ? teamIds[0] : "",
         teamBId: plan.sides.length ? teamIds[1] : "",
         holes: emptyHoles,
+        // NO COURSE: the round holds it and the match follows (`courseForMatch`). Written here too, it outlived a change of
+        // the round's course and the match went on being scored at the old club (13 Dec 2026).
         nine: plan.nine,
-        courseId: plan.courseId,
       },
     });
   }

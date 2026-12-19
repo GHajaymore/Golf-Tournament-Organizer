@@ -1,9 +1,13 @@
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
-import { isManualFormat, needsTeams, boardKind } from "@/lib/formats";
+import { isManualFormat, needsTeams } from "@/lib/formats";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
+import { pointsTableOf } from "@/lib/domain/card-points";
+import { skinsRoundClosed } from "@/lib/domain/skins";
 import { isStablefordRound } from "@/lib/domain/week-basis";
+import { sideCardWords } from "@/lib/domain/side-figures-words";
+import { effectiveCountBest } from "@/lib/round-allowance";
 import { roundIsStroke } from "@/lib/stage-types";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -15,6 +19,9 @@ import { cardBrand, golfTermsForEvent } from "@/lib/services/organization";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { NO_CARD_REVISION } from "@/lib/domain/pending-card";
 import { PlayerCard } from "@/components/PlayerCard";
+import { OtherRoundCard, type OtherRoundOffer } from "@/components/OtherRoundCard";
+import { earlierCard, otherRoundWords } from "@/lib/domain/my-card-round";
+import { roundLabel } from "@/lib/domain/round-label";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { partnerCardsFor } from "@/lib/services/group-cards";
 import { roundCardFor } from "@/lib/services/round-card";
@@ -46,13 +53,14 @@ export const metadata = screenMetadata("/me/card");
  * all — and the save action enforces it independently, because hiding a
  * screen stops nobody from calling the action.
  */
-export default async function PlayCardPage() {
+export default async function PlayCardPage({ searchParams }: { searchParams: Promise<{ round?: string }> }) {
   const session = await requirePlayingViewer();
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
 
   const settings = settingsOf(state.event);
-  const me = await meFor(state, session);
+  const asked = (await searchParams).round;
+  const me = await meFor(state, session, { asked: typeof asked === "string" ? asked : undefined });
   // The club's mark for the head of the card. Same reader every other card in
   // the app uses, so no two of them can disagree about the club's name.
   const brand = await cardBrand(session.eventId);
@@ -126,6 +134,32 @@ export default async function PlayCardPage() {
   }
 
   /**
+   * THEIR OTHER ROUNDS: named on every page below, the ones with no card to fill in included (the reviews of #1777 and
+   * #1785). A player now in the knockout has a qualifier to sign and no card of their own in this round; one beaten in it in
+   * the morning has the afternoon's medal to play. `onACard` is the stroke card itself, whose own state is said with it.
+   */
+  const signs = signsCards(state.event.shape);
+  const roundHref = (id: string) => `/me/card?round=${encodeURIComponent(id)}`;
+  const offersOn = (onACard: boolean): OtherRoundOffer[] => {
+    const { onward, unsigned, back } = me.otherCards;
+    const status = me.round!.card?.status;
+    const about = {
+      shown: roundLabel(state.stages, me.round!.stageId),
+      shownSigned: !onACard || status === "certified" || status === "approved",
+      finished: (me.round!.card?.filled ?? 0) >= me.round!.holes,
+      signs,
+    };
+    const to = (kind: "onward" | "back", o: { stageId: string; name: string; ownCard: boolean }, ready: boolean) => ({
+      ...otherRoundWords(kind, { ...about, other: o.name, ready, otherCard: o.ownCard }),
+      href: roundHref(o.stageId),
+    });
+    return [earlierCard(unsigned, "my card", signs), back ? to("back", back, true) : null, onward ? to("onward", onward, onward.ready) : null].filter(
+      (o) => o !== null,
+    );
+  };
+  const overThePage = <OtherRoundCard key={`over:${me.round.stageId}`} place="over" offers={offersOn(false)} />;
+
+  /**
    * CUT AFTER THE ROUND BEFORE — no card to fill in, and the server refuses
    * one anyway (`assertMayKeepCard`). Said before the scoring pad is built,
    * because an 18-box grid with "Certify my card" under it is an invitation.
@@ -133,6 +167,7 @@ export default async function PlayCardPage() {
   if (me.round.cutOut) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           You didn&rsquo;t make the cut after {me.round.cutOut}, so there&rsquo;s no {me.round.name} card
@@ -160,6 +195,7 @@ export default async function PlayCardPage() {
   if (me.round.closedWithout) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           The {terms.organizer} has closed {me.round.closedWithout}, and there&rsquo;s no card from you for it, so
@@ -183,6 +219,7 @@ export default async function PlayCardPage() {
   if (me.round.outThisWeek) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           {me.round.closed ? (
@@ -214,6 +251,7 @@ export default async function PlayCardPage() {
   if (entryRefused) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           {entryRefused === ORGANIZER_KEEPS_THIS_ROUND
@@ -292,9 +330,11 @@ export default async function PlayCardPage() {
    * keep their own scores — the round's number, not the session's name, and
    * the wrong person. Score entry opens on the player's own match.
    */
-  if (state.stages.some((s) => s.type === TEAM_SESSION)) {
+  // Asked of the round shown: a medal on the morning of a cup session has a card of the player's own.
+  if (stage?.type === TEAM_SESSION) {
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         <MoreInfo short="Your matches are scored on Today." style={{ marginTop: 10 }}>
           A cup is scored match by match, so there&rsquo;s no card of your own. Your matches — and the
@@ -325,8 +365,11 @@ export default async function PlayCardPage() {
     const ownBall = teamRound && !!stage && !oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis);
     // How the organizer has this round's matches kept, where it has matches.
     const matchKept = matchRound && stage ? matchKeptBy(stage) : null;
+    // A side counting its best two was told "the better ball counts" (H2 7): the committee's count, never fewer than one.
+    const counts = stage ? effectiveCountBest(stage.format, stage.countBest) : 1;
     return (
       <div>
+        {overThePage}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         {/* The short line is the answer — whose card it is, or the side's
             score once it is in, which is a result and never hidden. The why
@@ -335,23 +378,25 @@ export default async function PlayCardPage() {
           style={{ marginTop: 10 }}
           short={
             myCardedSide
-              ? `Your side's card is in: ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+              ? sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))
               : matchKept === "holes"
                 ? "Your match is kept by tapping who won each hole."
                 : teamRound
                 ? ownBall
-                  ? "Keep your own card; the better ball counts for your side."
+                  ? counts > 1
+                    ? `Keep your own card; the best ${counts} balls count for your side.`
+                    : "Keep your own card; the better ball counts for your side."
                   : "Your side keeps one card; either of you enters it."
                 : "Match play: no card of your own."
           }
         >
           {teamRound
             ? ownBall
-              ? `${me.round.name} is played as ${stage?.format}: everyone plays their own ball, and the better score of the two counts for the side on every hole.`
+              ? `${me.round.name} is played as ${stage?.format}: everyone plays their own ball, and ${counts > 1 ? `the best ${counts} scores count` : "the best score counts"} for the side on every hole.`
               : `${me.round.name} is played as ${stage?.format}: the side plays one ball, so it has one card between you.`
             : `${me.round.name} is match play, so your score is recorded against your opponent rather than as your own card.`}{" "}
           {myCardedSide
-            ? `Your side's card is in: ${myCardedSide.name} went round in ${myCardedSide.gross} gross, ${myCardedSide.net} net.`
+            ? `${myCardedSide.name}. ${sideCardWords(myCardedSide, isStablefordRound(stage?.scoringBasis, stage?.format))}`
             : teamRound
               ? "It appears on the board as soon as it’s in."
               : `Your ${terms.organizer} enters it, and it appears on the board as soon as it’s in.`}
@@ -375,7 +420,8 @@ export default async function PlayCardPage() {
             ...(me.round.matches.length > 0
               ? [
                   {
-                    href: "/me",
+                    // Pressed for from another of today's rounds, Today is on that one: the match itself, then.
+                    href: asked === me.round.stageId ? `/me/match?m=${encodeURIComponent((me.round.matches.find((m) => !m.complete) ?? me.round.matches[0]).id)}` : "/me",
                     label: me.round.matches.length === 1 ? "See my match" : "See my matches",
                     icon: "sword",
                   },
@@ -387,6 +433,18 @@ export default async function PlayCardPage() {
       </div>
     );
   }
+
+  /**
+   * THE ROUND IS NAMED IN THE ADDRESS WHILE A LATER ONE IS STILL TO COME (H9 F1, 13 Dec 2026). Every save and the
+   * signature draw this page again, and which round is the player's can have changed by then: signing Round 1 makes it
+   * Round 2. Named, the page drawn again is the card they were on, until they press for another.
+   */
+  const shown = me.round.stageId;
+  const laterRound = state.playRounds.findIndex((s) => s.id === shown) < state.playRounds.length - 1;
+  // With several rounds today, the last of them too: which one is his can change while he is on it.
+  const oneOfTheDay = state.dayRounds.some((s) => s.id === shown);
+  if ((laterRound || oneOfTheDay) && asked !== shown) redirect(roundHref(shown));
+  const offers = offersOn(true);
 
   const holes = me.round.holes;
 
@@ -474,6 +532,7 @@ export default async function PlayCardPage() {
   return (
     // The card's distances in THIS course's unit — see DistanceUnitProvider.
     <DistanceUnitProvider unit={unit}>
+    <OtherRoundCard key={`over:${shown}`} place="over" offers={offers} />
     <PlayerCard
       stageId={me.round.stageId}
       playerId={me.playerId}
@@ -497,15 +556,14 @@ export default async function PlayCardPage() {
       handicapParts={known ? parts : null}
       tee={tee}
       // The table the round is decided on — the board's own reading of it
-      // (`isStablefordRound`, `boardKind`), so the card and the board count
+      // (`pointsTableOf`), so the card and the board count
       // the same points.
       pointsTable={
-        stage && isStablefordRound(stage.scoringBasis, stage.format)
-          ? boardKind(stage.format) === "modified-stableford"
-            ? "modified"
-            : "standard"
-          : null
+        stage ? pointsTableOf(stage.scoringBasis, stage.format) : null
       }
+      // Closed by the committee, or the event completed: a blank hole is then
+      // scored as the board scores it (`blankHolePoints`, -3 on Modified).
+      roundOver={!!stage && skinsRoundClosed(stage, state.event)}
       voiceEntry={settings.voiceEntry}
       // Where the committee cut the holes for this round, shown on each hole.
       pins={stage ? parsePinSheet(stage.pinSheet, holes) : []}
@@ -523,7 +581,7 @@ export default async function PlayCardPage() {
       // The club's badge at the head of the card, so the card a player holds
       // carries the mark that is on the paper one.
       brand={brand}
-      initialStrokes={me.round.card?.strokes ?? []}
+      initialStrokes={me.round.card?.kept ?? []}
       // Which version the screen loaded, so a save that would land on top of
       // somebody else’s change is refused rather than winning silently.
       //
@@ -553,6 +611,7 @@ export default async function PlayCardPage() {
       // "Rules" line carries it (2026-10-05) rather than a second link here.
       rulesHref="/me/rules"
     />
+    <OtherRoundCard key={`under:${shown}`} place="under" offers={offers} />
     {/* WHAT THIS CARD'S NET SCORE WAS WORKED OUT FROM (2026-09-19). The pars
         and the stroke index on this screen decide where a player's shots
         fall, and until now nothing said whether anybody at the club had ever

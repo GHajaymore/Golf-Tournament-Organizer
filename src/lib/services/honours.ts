@@ -1,12 +1,19 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState } from "./tournament";
-import { finishingPositions } from "./finish-order";
+import { loadEventState, placesHeld, titleMatch, type TitleMatch } from "./tournament";
+import { decidedOnCards, finishingPositions } from "./finish-order";
 import { cupResult } from "./cup";
+import { championsToConfirmAgain } from "./confirm-again";
+import { firstPlacesOf, sidesFinish } from "./side-finish";
+import { hasKnockoutStage } from "../stage-types";
+import { playoffHonoursNote, type FirstPlace } from "../domain/first-place";
 import {
+  asResultsSay,
+  forTheCommittee,
   suggestChampion,
   suggestCupChampion,
+  suggestSideChampions,
   honoursYear,
   honoursByYear,
   type ChampionSuggestion,
@@ -25,7 +32,9 @@ import {
  * Only the first is the board. The second is a proposal, and it is recomputed
  * every time precisely because it is not the record: a scoring correction
  * should change what the app SUGGESTS and must never change what a club has
- * already hung on the wall.
+ * already hung on the wall. REOPENING the tournament is the one thing that takes
+ * a name down (`takeBackAwards`): the committee has said the result may be wrong,
+ * so the club confirms it again, and is told whose name it was.
  */
 
 /** A confirmed line on the board, exactly as it was recorded. */
@@ -41,6 +50,8 @@ export interface PendingChampion {
   dates: string;
   year: number;
   suggestion: ChampionSuggestion;
+  /** The champion a reopening took off the board, and why: to be confirmed again. Absent where none was. */
+  confirmAgain?: string;
 }
 
 /**
@@ -109,6 +120,9 @@ function positionsFrom(state: NonNullable<Awaited<ReturnType<typeof loadEventSta
   return finishingPositions(state);
 }
 
+/** The note a champion's line carries where a play-off decided it. */
+const wonBy = (first: FirstPlace | null | undefined) => (first?.playoff ? { note: playoffHonoursNote(first.playoff.endedAt) } : null);
+
 /**
  * What the app would put on the board for one finished tournament.
  *
@@ -121,9 +135,32 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   const cup = await cupResult(eventId);
   if (cup) return suggestCupChampion(completed, cup);
   const state = await loadEventState(eventId);
-  return state
-    ? suggestChampion({ completed, positions: positionsFrom(state) })
-    : { ok: false, reason: "no-results", tied: [] };
+  if (!state) return { ok: false, reason: "no-results", tied: [] };
+  // A PAIRS EVENT, through `sidesFinish`: its champions are a side, and the players' own table has nobody in it.
+  const sides = await sidesFinish(state);
+  if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
+  const title = titleMatch(state);
+  const positions = positionsFrom(state);
+  const vacant = !!state.brackets.winners.titleVacant || title?.is === "vacant";
+  const suggestion = suggestChampion({ completed, positions, vacant });
+  // A final names its winner, or leaves the two to share it and the play-off to Results. With nobody first, the committee says.
+  if (title?.is === "won" || title?.is === "halved") return asResultsSay(suggestion, wonBy(title.firstPlace));
+  if (title || vacant) return forTheCommittee(suggestion, title ? inTheOrderLeft(title, state.players) : positions);
+  // A tie on match points cannot be settled on Results, so the committee's choice stays here.
+  if (!decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
+  return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
+}
+
+/**
+ * Whom the committee may give a title to where its final named nobody: everybody with a place on the table it was played from,
+ * the player who lost it first, where the one who won it holds none.
+ */
+function inTheOrderLeft(title: TitleMatch, players: ReadonlyArray<{ id: string; name: string }>): FinishingPosition[] {
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const ahead = (id: string) => (id === title.loserId ? 0 : 1);
+  return [...placesHeld(title.before)]
+    .sort(([a, at], [b, below]) => ahead(a) - ahead(b) || at - below)
+    .map(([playerId, rank]) => ({ playerId, name: names.get(playerId) ?? "", rank }));
 }
 
 /**
@@ -174,12 +211,14 @@ export async function championSuggestions(organizationId: string): Promise<Pendi
   // parallel and keep event order.
   const unconfirmed = events.filter((event) => !confirmed.has(event.id));
   const suggestions = await Promise.all(unconfirmed.map((event) => suggestionFor(event.id, true)));
+  const again = await championsToConfirmAgain(unconfirmed.map((event) => event.id));
   const pending: PendingChampion[] = unconfirmed.map((event, i) => ({
     eventId: event.id,
     eventName: event.name,
     dates: event.dates,
     year: honoursYear(event.dates, event.completedAt),
     suggestion: suggestions[i],
+    ...(again.has(event.id) ? { confirmAgain: again.get(event.id) } : {}),
   }));
   return pending;
 }
@@ -194,7 +233,7 @@ export async function championSuggestions(organizationId: string): Promise<Pendi
 export async function championFor(
   organizationId: string,
   eventId: string,
-): Promise<{ event: { name: string; dates: string; year: number }; suggestion: ChampionSuggestion } | null> {
+): Promise<{ event: { name: string; dates: string; year: number; completedAt: Date | null }; suggestion: ChampionSuggestion } | null> {
   const event = await prisma.event.findFirst({
     // The same exclusion as the suggestion list, because this is the path that
     // actually WRITES the board — recomputed at the moment of confirming, and
@@ -209,6 +248,8 @@ export async function championFor(
       name: event.name,
       dates: event.dates,
       year: honoursYear(event.dates, event.completedAt),
+      // Which completion this answer is about: the write asks again under its lock.
+      completedAt: event.completedAt,
     },
     suggestion: await suggestionFor(eventId, event.status === "completed"),
   };

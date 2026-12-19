@@ -455,7 +455,7 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     const teams = codeOf.get("src/lib/services/teams.ts")!;
     // Through `sideHandicapFromPartners`, the one place a side is priced, which
     // hands `sidePlayingHandicap` each partner's `exact` (pinned by the sweep below).
-    expect(teams).toMatch(/members\.map\(\(m\) => \(\{ exact: m\.handicapExact, withdrawn: m\.withdrawn \}\)\)/);
+    expect(teams).toMatch(/members\.map\(\(m\) => \(\{\s*exact: m\.handicapExact,\s*withdrawn: m\.withdrawn,\s*parStrokes: givesThePars \? /);
     expect(teams).toMatch(/courseHandicap: m\.handicapExact,/);
     expect(teams).not.toMatch(/courseHandicap: m\.handicap,/);
     const entry = codeOf.get("src/app/(app)/entry/page.tsx")!;
@@ -478,27 +478,33 @@ describe("the arithmetic is written once and handed the unrounded figure", () =>
     const reader = rows.slice(rows.indexOf("export async function roundHandicapRows("));
     expect(reader.slice(0, 600)).toMatch(
       // `frozenAllowance` beside them since S7: the marker of a round frozen before Best Ball was priced per side.
-      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenAllowance: true \}/,
+      /select: \{ playerId: true, override: true, frozen: true, frozenExact: true, frozenParStrokes: true, frozenIndex: true, frozenAllowance: true \}/,
     );
     // ONE builder maps a stored row for both loaders (PE review M1, 9 Dec 2026): the round's and the
     // event's. It carries both forms, and the side figure beside them.
     const builder = rows.slice(rows.indexOf("function withSideFigures("));
-    expect(builder.slice(0, 800)).toMatch(/frozen: r\.frozen,\s*frozenExact: r\.frozenExact,\s*frozenParStrokes: r\.frozenParStrokes,\s*override: r\.override,\s*sideAllowance:/);
+    expect(builder.slice(0, 800)).toMatch(/frozen: r\.frozen,\s*frozenExact: r\.frozenExact,\s*frozenParStrokes: r\.frozenParStrokes,\s*frozenIndex: r\.frozenIndex,\s*override: r\.override,\s*sideAllowance:/);
     expect(reader.slice(0, 1200)).toMatch(/return withSideFigures\(rows,/);
     const eventReader = rows.slice(rows.indexOf("export async function eventRoundHandicapRows("));
     expect(eventReader.slice(0, 1600)).toMatch(/withSideFigures\(own, figures\)/);
     // The board's state reads every row of the event, whole (no `select` to forget a column), through it.
     const board = codeOf.get("src/lib/services/tournament.ts")!;
-    expect(board).toMatch(/prisma\.roundHandicap\.findMany\(\{ where: \{ eventId \} \}\)/);
-    expect(board).toMatch(/const roundHandicapBy = await eventRoundHandicapRows\(eventId, stages, roundHandicaps\);/);
+    // (On `db`: the shared client for a screen, the transaction a cut is made in; T1, 11 Dec 2026.)
+    expect(board).toMatch(/db\.roundHandicap\.findMany\(\{ where: \{ eventId \} \}\)/);
+    expect(board).toMatch(/const roundHandicapBy = await eventRoundHandicapRows\(eventId, stages, roundHandicaps, db\);/);
     // And the freeze writes the two in one statement, both ways it can write.
     expect(rows).toMatch(/frozen: valueFor\(p\),\s*frozenExact: exactFor\(p\),/);
     expect(rows).toMatch(
-      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenPar: cardParFor\(p\), frozenAllowance: allowanceFor\(p\.id\), frozenAt \}/,
+      /data: \{ frozen: valueFor\(p\), frozenExact: exactFor\(p\), frozenParStrokes: parFor\(p\), frozenPar: cardParFor\(p\), frozenIndex: indexFor\(p\), frozenAllowance: allowanceFor\(p\.id\), frozenAt \}/,
     );
-    // Un-freezing clears both.
+    // And the index they were worked from, at both writes (A065): a match played at its own course is priced from it.
+    expect(rows.match(/frozenIndex: indexFor\(p\)/g)).toHaveLength(2);
+    // Un-freezing clears them all. A committee's own figure has no exact form, and the index is kept beside it (ruling 9).
+    expect(rows).toMatch(/data: \{ frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null \}/);
+    expect(codeOf.get("src/app/actions/committee-figure.ts")!.match(/frozen: strokes, frozenExact: null, frozenIndex,/g)).toHaveLength(2);
     const actions = codeOf.get("src/app/actions/tournament.ts")!;
-    expect(actions.split("frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenAt: null").length - 1).toBe(2);
+    // (The whole-round clear also releases the frozen allowance, N4, 11 Dec 2026: nobody has played the round.)
+    expect(actions.match(/frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null,( frozenAllowance: null,)? frozenAt: null/g)?.length ?? 0).toBe(2);
     expect(actions).not.toMatch(/frozen: null, frozenExact: null, frozenAt: null/);
     expect(actions).not.toMatch(/data: \{ frozen: null, frozenAt: null \}/);
   });

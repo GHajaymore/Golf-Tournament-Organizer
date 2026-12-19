@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   COMPLETED_TEE_SHEET,
+  scoredSheetStaysOut,
   startedGroupsRefusal,
   teeSheetChangeAllowed,
   teeSheetChangeFactsOf,
@@ -24,7 +25,8 @@ import { round as roundOf } from "./tournament-facts-fixtures";
  *   after the draw   open
  *   published        open, and SAID (players were sent their time; how many are told now)
  *   after scores     open — a round with scores does NOT shut its sheet; the groups that
- *                    have started are held by their own locks (`slotLocks`), the rest move
+ *                    have started are held by their own locks (`slotLocks`), the rest move;
+ *                    TAKING A PUBLISHED SHEET BACK is refused (the Golf Product Lead, 9 Dec, point 6)
  *   completed        refuse, every change, the way out Reopen on the dashboard
  *
  * The matrix (`matrix.test.ts`, "an upstream edit to the tee sheet") walks every
@@ -89,6 +91,12 @@ describe("every other step is open, and a published sheet says so", () => {
         for (const published of [false, true]) {
           it(`${status} · ${JSON.stringify(round)} · ${ask.kind}${"publish" in ask ? ` ${ask.publish}` : ""} · ${published ? "published" : "draft"}`, () => {
             const v = teeSheetChangeAllowed(at({ ...round, teeSheetPublished: published }, status), ask);
+            // The one refusal short of completion: a sheet the field is out playing from is not taken back.
+            const hides = ask.kind === "unpublish" || (ask.kind === "save" && !ask.publish);
+            if (published && round.hasResult && hides) {
+              expect(v).toEqual({ ok: false, scope: "teeSheet", step: "after-scores", says: scoredSheetStaysOut("Round 1"), wayOut: { says: "Correct the times on the sheet", href: "/foursomes" } });
+              return;
+            }
             expect(v.ok).toBe(true);
             if (!v.ok) return;
             const key = ask.kind === "save" ? `save:${ask.publish}` : ask.kind;
@@ -110,7 +118,7 @@ describe("what is said after a change to a published sheet", () => {
   });
   it("says so when nobody is told, and when the sheet is hidden", () => {
     expect(teeSheetWarnWords("told", 0)).toBe("Players were already sent their times. Nobody’s time or start hole moved.");
-    expect(teeSheetWarnWords("hidden", 0)).toBe("Players were already sent their times. The sheet is now hidden from them.");
+    expect(teeSheetWarnWords("hidden", 0)).toBe("Players were already sent their times. The sheet is now hidden from them, and those with notifications on get an alert that a new time will follow.");
   });
   it("never says locked where something is still allowed", () => {
     for (const w of [teeSheetWarnWords("told", 2), teeSheetWarnWords("hidden", 0), teeSheetWarnWords("told", 0)]) expect(w).not.toMatch(/lock/i);
@@ -164,8 +172,10 @@ describe("a re-draw of a round with scores keeps the groups that have started", 
 });
 
 describe("the doors a screen draws from", () => {
-  it("are all open except in a completed tournament, where every one says the same sentence", () => {
-    for (const door of Object.values(teeSheetDoors(at({ teeSheetPublished: true, hasResult: true })))) expect(door).toBeNull();
+  it("are all open before scores, shut only against taking the sheet back after them, and all shut once completed", () => {
+    for (const door of Object.values(teeSheetDoors(at({ teeSheetPublished: true })))) expect(door).toBeNull();
+    const stays = "Round 1 has scores, so its tee sheet stays published. Correct the times on the sheet instead: only the players whose time changes are sent it.";
+    expect(teeSheetDoors(at({ teeSheetPublished: true, hasResult: true }))).toEqual({ save: stays, publish: null, unpublish: stays, place: null, move: null, replace: null });
     const shut = teeSheetDoors(at({}, "completed"));
     expect(Object.keys(shut).sort()).toEqual([...TEE_SHEET_CHANGES].sort());
     for (const door of Object.values(shut)) expect(door).toBe(COMPLETED_TEE_SHEET);

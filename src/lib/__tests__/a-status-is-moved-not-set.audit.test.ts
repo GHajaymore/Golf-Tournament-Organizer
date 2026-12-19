@@ -34,7 +34,7 @@ const session = { email: EMAIL, name: `${TAG} secretary`, eventId: "", role: "ad
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { setEventStatus, launchTournament } = await import("@/app/actions/tournament");
+const { setEventStatus, publishToPlayers } = await import("@/app/actions/tournament");
 const { lockFactsFor } = await import("@/lib/services/tournament-facts");
 const { locksFor } = await import("@/lib/domain/tournament-status");
 /** Whether its setup is locked, as the machine says (state machine PR 9b: no flag on the row decides it). */
@@ -90,12 +90,12 @@ afterAll(async () => {
 });
 
 /** What "live" on a tournament setting up says at the status door (F2): launching has one door. */
-const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Launch tournament” on the dashboard to launch this tournament.";
+const LAUNCH_HAS_ITS_OWN_PRESS = "Use “Publish to players” to publish this tournament.";
 
 describe("going live from setting up is refused at the status door; Launch is the one door (F2)", () => {
   it("refuses an empty tournament at both doors, with the launch gate's own reason", async () => {
     const id = await tournament("empty", "draft");
-    for (const res of [await setEventStatus(session.eventId, "live"), await launchTournament()]) {
+    for (const res of [await setEventStatus(session.eventId, "live"), await publishToPlayers(session.eventId)]) {
       expect(res.ok).toBe(false);
       expect(res.error ?? "").toMatch(/no rounds yet/i);
     }
@@ -110,7 +110,7 @@ describe("going live from setting up is refused at the status door; Launch is th
     expect(refused?.launchedAt, "the status door stamped a launch time").toBeNull();
     expect(await setupLocked(id), "the status door locked its setup").toBe(false);
     // CONTROL: the same draft through the one door goes live, stamped and locked.
-    expect(await launchTournament()).toEqual({ ok: true });
+    expect(await publishToPlayers(session.eventId)).toMatchObject({ ok: true });
     const after = await read(id);
     expect(after?.status).toBe("live");
     expect(after?.launchedAt, "went live without a launch time").not.toBeNull();
@@ -127,25 +127,25 @@ describe("going live from setting up is refused at the status door; Launch is th
 describe("the move is asked of the state machine, as the dashboard's button is (PR 4)", () => {
   it("a knockout of ONE is refused at both doors, in the button's words — the old gate let it go live", async () => {
     const id = await tournament("knockout-of-one", "draft", true, 1);
-    const words = "A knockout needs at least two players, and only one is entered. Add more on Entries, then launch.";
+    const words = "A knockout needs at least two players, and only one is entered. Add more on Entries, then publish.";
     expect(await setEventStatus(session.eventId, "live")).toEqual({ ok: false, error: words });
-    expect(await launchTournament()).toEqual({ ok: false, error: words });
+    expect(await publishToPlayers(session.eventId)).toEqual({ ok: false, error: words });
     expect((await read(id))?.status).toBe("draft");
   });
 
   it("a launched tournament is not launched again — which re-stamped it", async () => {
     const id = await tournament("launched-twice", "live", true);
     const stamped = (await read(id))?.launchedAt ?? null;
-    const res = await launchTournament();
+    const res = await publishToPlayers(session.eventId);
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("This tournament has already been launched, so there is nothing to launch.");
+    expect(res.error).toBe("This tournament has already been published to players, so there is nothing to publish.");
     expect((await read(id))?.launchedAt ?? null, "a second launch re-stamped it").toEqual(stamped);
   });
 
   it("a draft is not completed by this door — there is nothing to complete until it is launched", async () => {
     const id = await tournament("complete-a-draft", "draft", true);
     const res = await setEventStatus(session.eventId, "completed");
-    expect(res).toEqual({ ok: false, error: "This tournament hasn’t been launched yet, so there is nothing to complete. Launch it from the dashboard first." });
+    expect(res).toEqual({ ok: false, error: "This tournament hasn’t been published to players yet, so there is nothing to complete. Publish it from the dashboard first." });
     expect((await read(id))?.status).toBe("draft");
   });
 

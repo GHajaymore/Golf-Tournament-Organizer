@@ -1,13 +1,18 @@
-import { holdsNoOverallTotal, toParCell } from "@/lib/domain/ranked-score";
+import { holdsNoOverallTotal, missedTheCut, toParCell } from "@/lib/domain/ranked-score";
 import { holdsPosition, placeText, sharedRanks } from "@/lib/domain/shared-position";
 import { FlipTableBody } from "./FlipList";
 import { todaysThru } from "@/lib/domain/scoreboard";
 import { tieWorking, type TieWith } from "@/lib/domain/figure-working";
+import type { FlightPlayoff } from "@/lib/domain/first-place";
 import { FigureWhy } from "./FigureWhy";
 
 export interface StandingRow {
   id: string;
   rank: number;
+  /** The place the rounds gave, where a final has since been read into the table: a flight is numbered from it (`asTheRoundsLeft`). */
+  rankBeforeFinal?: number;
+  /** The place in his own flight, where that flight has a final of its own (`flightPlacesOf`); 0 while it has nobody first. */
+  flightPlace?: number;
   /**
    * Whether this row holds a position, as opposed to appearing without one.
    *
@@ -84,6 +89,8 @@ export interface StandingRow {
   // stroke-play
   gross: number;
   net: number;
+  /** A Stableford card with a pick-up: it has points and no gross (`hasAStrokeTotal`), so "—" is printed for it. */
+  noStrokeTotal?: boolean;
   toPar: number;
   points: number;
   thru: number;
@@ -102,6 +109,8 @@ export interface StandingRow {
   missedRound?: string;
   /** The round an applied cut left this player out after, by name, or "". */
   missedCut?: string;
+  /** Their score at the cut, "68 points", on a row placed behind a final scored another way (`StrokeStanding.cutScore`). */
+  cutScore?: string;
   /** Withdrew after beginning: WD, at the foot of the sheet, without a place. */
   withdrew?: boolean;
   /** Withdrew before teeing off: DNS, beneath WD and above DQ — on the results sheet only (`resultsSheetRows`). */
@@ -134,6 +143,8 @@ export interface StandingRow {
   parThru?: number;
   /** The neighbours this row is level with, and what the countback found (`tiedWith` on the standing). */
   tiedWith?: TieWith[];
+  /** Level for first in the player's flight, which a play-off decided: read by the flight's own table only. */
+  flightPlayoff?: FlightPlayoff;
 }
 
 /**
@@ -144,6 +155,8 @@ export interface StandingRow {
  * yet to tee off would bury the two or three this is for.
  */
 export function unrankedNote(r: StandingRow): string {
+  // The one row with a place and a note: behind everybody who made the cut, on the score they missed it with.
+  if (r.cutScore) return missedTheCut(r.cutScore);
   if (r.ranked) return "";
   // Withdrew before teeing off — the results sheet's own line (PR B). Asked
   // before "nothing returned", which it would otherwise be read as.
@@ -364,7 +377,7 @@ export function LeaderboardTable({
                     {todaysThru(r, r.holesOwed).thru > 0 ? todaysThru(r, r.holesOwed).thru : "—"}
                   </td>
                 )}
-                {!compact && <td style={{ textAlign: "right", ...num }}>{r.thru > 0 ? r.gross : "—"}</td>}
+                {!compact && <td style={{ textAlign: "right", ...num }}>{r.thru > 0 && !r.noStrokeTotal ? r.gross : "—"}</td>}
                 {!isStableford && (
                   <td style={{ textAlign: "right", ...num }}>
                     {r.thru > 0 ? (compact && rankedOn === "gross" ? r.gross : r.net) : "—"}
@@ -396,13 +409,13 @@ export function LeaderboardTable({
             <th>Player</th>
             {showFlight && <th>{compact ? "Fl" : "Flight"}</th>}
             {compact ? (
-              <th>Rec</th>
+              <th>W-L-½</th>
             ) : (
               <>
                 <th style={{ textAlign: "center" }}>P</th>
                 <th style={{ textAlign: "center" }}>W</th>
-                <th style={{ textAlign: "center" }}>½</th>
                 <th style={{ textAlign: "center" }}>L</th>
+                <th style={{ textAlign: "center" }}>½</th>
               </>
             )}
             <th style={{ textAlign: "right" }}>Holes&nbsp;±</th>
@@ -436,8 +449,8 @@ export function LeaderboardTable({
                 <>
                   <td style={{ textAlign: "center", ...num }}>{r.played}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.wins}</td>
-                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                   <td style={{ textAlign: "center", ...num }}>{r.losses}</td>
+                  <td style={{ textAlign: "center", ...num }}>{r.ties}</td>
                 </>
               )}
               <td style={{ textAlign: "right", ...num }}>{r.diff}</td>

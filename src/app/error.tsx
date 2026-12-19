@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
 
 /**
  * WHAT A MEMBER SEES WHEN A SCREEN FAILS.
@@ -135,6 +136,8 @@ export function ErrorScreen({
   }
 
   const organizer = back.audience === "organizer";
+  // A press refused because another event is open (`domain/shown-event.ts`), from an action whose screen could not say it beside the press.
+  const otherEvent = isOtherEventError(error);
 
   const Shell = inside ? "div" : "main";
 
@@ -150,10 +153,12 @@ export function ErrorScreen({
       }}
     >
       <div style={{ width: "min(560px, 100%)", minWidth: 0 }}>
-        <p className="page-kicker">Something went wrong</p>
+        <p className="page-kicker">{otherEvent ? "Nothing was changed" : "Something went wrong"}</p>
         <h1 ref={headingRef} tabIndex={-1} style={{ fontSize: 28, margin: "8px 0 8px", outline: "none" }}>
-          This screen didn&rsquo;t load
+          {otherEvent ? "Another event is open" : <>This screen didn&rsquo;t load</>}
         </h1>
+        {otherEvent ? <OtherEventOpenNow /> : (
+        <>
         <p className="text-muted" style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 20px" }}>
           Scores that were already saved are safe. Try again.{" "}
           {/* The reference is drawn only when Next gave one (a server error); a client-side error has none. */}
@@ -193,8 +198,24 @@ export function ErrorScreen({
             </p>
           </div>
         )}
+        </>
+        )}
       </div>
     </Shell>
+  );
+}
+
+/** What the screen says, and the one press out, when another event is open in this browser. A whole reload: it must read the open event. */
+function OtherEventOpenNow() {
+  return (
+    <>
+      <p role="alert" style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 20px" }}>
+        {OTHER_EVENT_WORDS}
+      </p>
+      <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} onClick={() => window.location.reload()}>
+        Reload this screen
+      </button>
+    </>
   );
 }
 

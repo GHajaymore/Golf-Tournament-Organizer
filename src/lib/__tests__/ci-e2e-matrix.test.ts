@@ -3,7 +3,7 @@ import { readVerbatim } from "./source";
 
 /**
  * CI runs end-to-end jobs per viewport — since 2026-11-04 per SHARD of a
- * viewport (desktop and phone in three, small-phone in two, cut by time) — and the list of viewports is
+ * viewport (all three in three, cut by time) — and the list of viewports is
  * written down twice.
  *
  * `playwright.config.ts` declares the projects; `ci.yml` fans out over a
@@ -141,16 +141,29 @@ describe("every viewport CI claims to test is actually tested", () => {
       ).toEqual(Array.from({ length: totals[0] }, (_, i) => i + 1));
     }
     // The cut Security agreed to: the laptop in three, the phone in two — and the small phone in two
-    // once the first two cuts left it the critical path (29:27 whole, 2026-11-04).
+    // once the first two cuts left it the critical path (29:27 whole, 2026-11-04), then in THREE when its second
+    // half ran into the 42-minute limit with 167 tests unrun (run 48948654156, 2026-12-12).
     expect(byProject.get("desktop")?.length, "the desktop leg is no longer three shards").toBe(3);
     expect(byProject.get("phone")?.length, "the phone leg is no longer three shards").toBe(3);
-    expect(byProject.get("small-phone")?.length, "the small-phone leg is no longer two shards").toBe(2);
+    expect(byProject.get("small-phone")?.length, "the small-phone leg is no longer three shards").toBe(3);
+  });
+
+  it("runs the tests against real rows in a job of their own, so a failing unit test cannot keep their answer back", () => {
+    // 9 to 13 Dec 2026: as the last step of `unit` they were skipped by eight red runs, and three of the next runs were red on them.
+    const code = yamlCode(WORKFLOW);
+    const rows = code.slice(code.indexOf("\n  rows:"), code.indexOf("\n  build:"));
+    const unit = code.slice(code.indexOf("\n  unit:"), code.indexOf("\n  rows:"));
+    const run = "npx vitest run --config vitest.audit.config.ts";
+    expect(rows, "the real-row tests have left their job").toContain(run);
+    expect(unit, "a unit test that fails skips them again").not.toContain(run);
+    expect(rows, "they wait for another job again").not.toMatch(/^    needs:/m);
+    expect(rows, "they can be left out").not.toMatch(/^ +(if|continue-on-error):/m);
   });
 
   it("does not let verify pass unless every shard and the shard cover succeeded", () => {
     const code = yamlCode(WORKFLOW);
     const verify = code.slice(code.indexOf("\n  verify:"), code.indexOf("\n  deploy:"));
-    expect(verify, "verify no longer needs every e2e shard and the cover").toMatch(/needs:\s*\[unit, build, e2e-build, e2e, e2e-cover, e2e-webkit-door\]/);
+    expect(verify, "verify no longer needs every e2e shard and the cover").toMatch(/needs:\s*\[unit, rows, build, e2e-build, e2e, e2e-cover, e2e-webkit-door\]/);
     // The WebKit front door (2026-11-14): its own job, the iPhone profile, plain http, the spec that signs out.
     const door = code.slice(code.indexOf("\n  e2e-webkit-door:"), code.indexOf("\n  verify:"));
     expect(door, "the WebKit front-door job is gone").toContain("E2E_ENGINE: webkit");

@@ -167,12 +167,12 @@ describe("checking a tee before it rates anybody", () => {
 
   it("rejects a slope outside the range the USGA actually issues", () => {
     expect(teeProblems({ ...good, slopeRating: 0 })).toHaveLength(1);
+    // 0 and 0 together is "not rated yet" (S5), which is no rating rather than a wrong one.
+    expect(teeProblems({ ...good, courseRating: 0, slopeRating: 0 })).toEqual([]);
     expect(teeProblems({ ...good, slopeRating: 200 })[0]).toContain("55 and 155");
   });
 
-  it("rejects a course rating that is really a par", () => {
-    // Someone typing 72 for both is the common slip, and it shifts every
-    // course handicap by the difference.
+  it("rejects a slope with no course rating", () => {
     expect(teeProblems({ ...good, courseRating: 0 })).toHaveLength(1);
   });
 

@@ -160,7 +160,7 @@ describe("a player with no index in a net round is caught", () => {
     const first = launch.warnings[0];
     expect(first?.says).toBe("1 player has no handicap index and Round 1 and Round 2 are scored net. Until you give them strokes they are scored as a scratch golfer (handicap index 0).");
     expect(first?.href).toBe("/stages");
-    expect(warningText(first!)).toContain("you can still do this after launch");
+    expect(warningText(first!)).toContain("you can still do this after publishing");
 
     await as("admin", t.eventId);
     const home = await secretaryHomeFor((await getSession())!);
@@ -497,7 +497,7 @@ describe("a four-ball side with no index, given strokes, at 85%", () => {
     await as("admin", t.eventId);
     expect(await setRoundHandicapOverride(stage.id, t.nox, 14)).toEqual({ ok: true });
     expect(await setRoundHandicapOverride(stage.id, partner.id, 10)).toEqual({ ok: true });
-    const [view] = await teamsForStage(t.eventId, stage.id, "Four-Ball", 85);
+    const [view] = await teamsForStage(t.eventId, stage.id, "Four-Ball", 85, undefined, undefined, null);
     const off = new Map(view.members.map((m) => [m.playerId, m.playing]));
     expect([off.get(t.nox), off.get(partner.id)]).toEqual([12, 9]);
     expect(await playersNeedingFigure(t.eventId)).toEqual([]);

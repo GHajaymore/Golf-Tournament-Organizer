@@ -87,9 +87,24 @@ const EXEMPT: Record<string, string> = {
   // Not rendered at all while setup is locked — asserted below.
   "src/components/DescribeTournament.tsx": "not rendered when locked",
   // WA-7: `setRoundClosed` now asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`). Completing closes every round.
-  "src/components/CutReadyCard.tsx": "drawn only while the feeder round is open (`cutReady` skips a closed feeder, and completing closes every round)",
+  "src/components/CutReadyCard.tsx": "drawn only while the round the cut feeds is open (`cutReady` asks for a finished feeder's cut only where it is still owed), and completing closes every round",
+  "src/components/CutOutOfStepCard.tsx": "drawn only for a cut round still open (`cutNowOf` skips a closed one, and completing closes every round)",
   "src/components/RoundReadyCard.tsx": "drawn only for a round ready to close, never on a completed tournament (the dashboard's `readyToClose` is null when `event.status === \"completed\"`)",
+  "src/components/DisqualifiedInDrawAdvice.tsx":
+    "completion-only: drawn only for the rows `disqualifiedInDraw` gives, which are none on a completed tournament (held in a-knockout-draw-never-moves.test.ts); the Disqualify press beside it is refused then too",
+  // F-1515-2: `reworkSideAllowance` asks the `rounds` scope COMPLETION-ONLY (`refuseIfCompleted`).
+  "src/components/SideAllowanceRework.tsx":
+    "completion-only: its press is drawn only where `sideReworkLinesFor` offers it, and that is false once `completionLockFor(eventId, \"rounds\")` holds (and on a finished round, and where the rounds rule refuses); otherwise the row states the two figures with no press",
+  // `replaceInTeeSheet` asks the `teeSheet` scope COMPLETION-ONLY, again under its lock; the tee sheet rule shuts it first.
+  "src/components/ReplacePlayer.tsx":
+    "completion-only: it takes the tee sheet rule’s own `door` (`teeSheetDoors`, shut with its sentence once the tournament is completed) and draws that sentence in place of the press",
   "src/components/RoundClosedControl.tsx": "completion-only: Score entry passes `lockedBecause` from `completionLockFor(eventId, \"rounds\")`, which disables the tick; the Rounds screen draws it for a round under way",
+  // T1 (11 Dec 2026): `removeStage` asks the `rounds` scope again under its lock, COMPLETION-ONLY; launch leaves it open
+  // (J12, PR 7b). Both presses are drawn from the round card's one context, asserted below.
+  "src/components/rounds/RoundDeleteButton.tsx":
+    "completion-only: `disabled={pending || deleteShut}`, worked out in `use-round-ctx.tsx` from the round's doors, or from `SetupLocked` where none came",
+  "src/components/rounds/RemoveWarning.tsx":
+    "completion-only: its one press, Delete the round anyway, is shut by the same `deleteShut`",
   // WA-37: `regenerateRoundCode` asks the same scope. OWED: the button drawn disabled, which waits for the X1 trio (the
   // brief holds RoundCodes.tsx until #1358, #1361 and #1362 merge); the follow-up deletes this entry.
   "src/components/event/RoundCodes.tsx": "the server refuses on a completed tournament (a-completed-round-takes-no-card.audit.test.ts); drawing Reissue disabled is owed, after the X1 trio merges",
@@ -106,7 +121,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     // event, not setting it up. Deleting one still refuses.)
     // (`removeStage` left it on 2026-11-08, J12 PR 7b: deleting a round asks the rounds rule — swept below.)
     // B115b: the league's four writes ask `refuseIfCompleted`, so the League section's controls must know the lock too.
-    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
+    for (const a of ["setBracketMode", "saveEvent", "clearRoundScores", "createTeam", "setStageCarry", "setStageCut", "nominatePair", "withdrawPair", "markAbsentPair", "setLeagueSettings", "setPlayoffHoleWinner"]) {
       expect(locked.has(a), `${a} should refuse a locked tournament`).toBe(true);
     }
     for (const f of [
@@ -120,6 +135,7 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
       "src/components/PairBuilder.tsx",
       "src/components/LeagueSettings.tsx",
       "src/components/PlayoffDecision.tsx",
+      "src/components/AbsentPair.tsx",
     ]) {
       expect(found.has(f), `${f} should be found calling a lock-refusing action`).toBe(true);
     }
@@ -150,6 +166,18 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
   });
 
   it("an exemption is still true", () => {
+    // The cut to make again: never for a round that is closed, and neither screen asks on a completed tournament.
+    expect(readSource("src", "lib", "services", "cut-now.ts")).toMatch(/if \(next\.closedAt \|\| !cutHasBeenMade\(stages, next\.id\)\) continue;/);
+    for (const screen of ["dashboard", "entry"]) {
+      expect(readSource("src", "app", "(app)", screen, "page.tsx"), screen).toMatch(/const cutNow =[^;]*state\.event\.status !== "completed"[^;]*cutNowOf\(/);
+    }
+    // The two Delete presses: shut by `deleteShut`, which is the completed refusal, or the setup lock where no doors came.
+    expect(readSource("src/components/rounds/use-round-ctx.tsx")).toMatch(/const deleteShut = doors \? doors\.delete === COMPLETED_ROUNDS : locked;/);
+    for (const f of ["RoundDeleteButton", "RemoveWarning"]) {
+      const src = readSource(`src/components/rounds/${f}.tsx`);
+      expect(src.match(/await removeStage\(/g)?.length ?? 0, f).toBe(1);
+      expect(src.match(/disabled=\{pending \|\| deleteShut\}/g)?.length ?? 0, `${f}: a delete press the lock does not shut`).toBe(1);
+    }
     const stages = readSource("src", "app", "(app)", "stages", "page.tsx");
     // Withheld when locked — and, since 2026-10-16, where the club has no
     // drafting at all; the lock is still the first thing asked.
@@ -230,11 +258,11 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     const roundActions = new Set<string>();
     for (const f of files(join(ROOT, "src", "app", "actions"), /\.ts$/)) {
       for (const part of readSource(relative(ROOT, f)).split(/export async function /).slice(1)) {
-        if (/\b(beforeTermChange|roundVerdictFor|roundRefusal|acrossRoundsRefusal)\(/.test(part)) roundActions.add(part.slice(0, part.indexOf("(")).trim());
+        if (/\b(beforeTermChange|roundJudgeFor|roundVerdictFor|roundRefusal|acrossRoundsRefusal)\(/.test(part)) roundActions.add(part.slice(0, part.indexOf("(")).trim());
       }
     }
     // The control: the sweep finds the actions it is about.
-    for (const a of ["setStageAllowance", "setStageAllowanceWeights", "setStageScoringBasis", "setStageFormat", "removeStage", "setStageCourse", "setFlightTee", "setPlayerTee", "setEventDefaultTee", "setStagePlayedOn", "setStageHoles"]) {
+    for (const a of ["setStageAllowance", "setStageAllowanceWeights", "setStageScoringBasis", "setStageFormat", "removeStage", "setStageCourse", "setFlightTee", "setPlayerTee", "setEventDefaultTee", "setStagePlayedOn", "setStageHoles", "saveRound"]) {
       expect(roundActions.has(a), `${a} should ask the rounds rule`).toBe(true);
     }
     const reaching = callers(new Map([...roundActions].map((a) => [a, ""])));
@@ -268,6 +296,9 @@ describe("every control that reaches a lock-refusing action knows the lock", () 
     expect(readSource("src", "app", "(app)", "bracket", "page.tsx")).toMatch(/<BracketModePicker[^>]*locked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
     expect(readSource("src", "app", "(app)", "entry", "page.tsx")).toMatch(/<EntryModes\s+setupLocked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
     expect(readSource("src", "components", "EntryModes.tsx")).toMatch(/<ClearScores[\s\S]*?locked=\{setupLocked\}/);
+    // A team round's own Score entry (N4): the same rounds' lock, handed to its Clear scores.
+    expect(readSource("src", "app", "(app)", "entry", "page.tsx")).toMatch(/<TeamClearScores[\s\S]*?locked=\{\(await scopeLockFor\(session\.eventId, "rounds"\)\) !== null\}/);
+    expect(readSource("src", "components", "TeamClearScores.tsx")).toMatch(/<ClearScores[^>]*\{\.\.\.props\}/);
   });
 });
 

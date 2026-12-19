@@ -52,7 +52,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { slowLogRefusal as slowLogWhy, slowRequestEnv } from "../ci/slow-request-env.mjs";
 import { join } from "node:path";
-import { findingsSaid, layersFor, limitsFor, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
+import { findingsSaid, layersFor, limitsFor, longestFirst, partFile, partsFor, SCENARIOS, SCHEDULES, targetLine } from "./layers.mjs";
 import { appId } from "./app-id.mjs";
 import { shardFiles } from "./time-shard.mjs";
 import { E2E_OWNER_EMAIL } from "../../e2e/owner-email.mjs";
@@ -91,7 +91,7 @@ if (flag("list")) {
   process.exit(0);
 }
 if (flag("parts")) {
-  console.log(JSON.stringify(partsFor(ROUND, PLAN)));
+  console.log(JSON.stringify(longestFirst(partsFor(ROUND, PLAN))));
   process.exit(0);
 }
 if (!TAG) {
@@ -377,10 +377,10 @@ for (const layer of layers) {
   // A share of a phone size's WHOLE suite is cut by measured time (scripts/qa/time-shard.mjs), not by
   // Playwright's --shard, which balances test count: the small phone ran 41.6 minutes whole and the
   // iPhone's second share 40.6 beside its first's 30.8. Whole spec files, every file in exactly one
-  // share (ci-e2e-matrix.test.ts holds that); the desktop keeps --shard (its console crawl is cut
-  // apart and its timings here are not the CI's).
+  // share (ci-e2e-matrix.test.ts holds that). The desktop was cut by --shard until 12 Dec 2026 (40 / 37 / 23
+  // minutes); it is time-cut too now, the console crawl weighing 0 here (its own parts run it).
   const [shardNo, shardOf] = SHARD ? SHARD.split("/").map(Number) : [0, 0];
-  const timeCut = Boolean(SHARD) && !CRAWL_ONLY && specs.length === 0 && projects.length === 1 && projects[0] !== "desktop";
+  const timeCut = Boolean(SHARD) && !CRAWL_ONLY && specs.length === 0 && projects.length === 1;
   const shardArgs = !SHARD ? [] : timeCut ? shardFiles(projects[0], shardNo, shardOf) : [`--shard=${SHARD}`];
   // B171-b: Playwright stops itself, naming the test in flight, before this script's own kill and before the
   // workflow step's timeout (limitsFor in layers.mjs, from measured part durations). A local run has no part id.

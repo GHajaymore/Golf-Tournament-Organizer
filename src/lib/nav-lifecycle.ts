@@ -40,7 +40,7 @@ import type { Role } from "./roles";
  * is shown (`mergesShown`; nothing is, without `?stepper=1&build=1` while every screen is building):
  *
  *   grouping   an entry beneath one place WITHOUT a screen sits beneath another WITH it — given
- *              once here, both ways (step 3 design, §7.2): the Bracket under Leaderboard with the
+ *              once here, both ways (step 3 design, §7.2): the Bracket and This week under Leaderboard with the
  *              leaderboard, the cup under Players as "Cup teams" with Players, the event's helpers
  *              named "Helpers" under Club settings with Club settings
  *   doors      every entry's address goes through `relocate()`, with the job the entry stands for
@@ -110,8 +110,7 @@ const PLACES: Record<PhaseKey, readonly Place[]> = {
     // are its tab, "Cup teams" (step 3 §2.4), beneath it here.
     {
       screen: "registration",
-      // Its name ("Cup teams", step 3 §1) is the Players PR's to give: a player who reads the cup's
-      // board on a blind event still opens it here, so the name must fit both.
+      // Its name ("Cup teams", step 3 §1) is the Players PR's to give.
       under: ["teams", "grouping", { screen: "cup", with: "players" }],
       setupOrder: true,
     },
@@ -121,11 +120,14 @@ const PLACES: Record<PhaseKey, readonly Place[]> = {
   draw: [
     {
       screen: "foursomes",
-      under: ["print", { screen: "bracket", without: "leaderboard" }, { screen: "cup", without: "players" }, "week"],
+      under: ["print", { screen: "bracket", without: "leaderboard" }, { screen: "cup", without: "players" }, { screen: "week", without: "leaderboard" }],
     },
   ],
-  // With the new Leaderboard the bracket is a view of the board: its door stays one press, beneath it.
-  day: [{ screen: "entry" }, { screen: "leaderboard", under: [{ screen: "bracket", with: "leaderboard", stays: true }] }],
+  // With the new Leaderboard the bracket and a league's week are views of the board: each door stays one press, beneath it.
+  day: [
+    { screen: "entry" },
+    { screen: "leaderboard", under: [{ screen: "bracket", with: "leaderboard", stays: true }, { screen: "week", with: "leaderboard", stays: true }] },
+  ],
   after: [
     { screen: "reports" },
     // Paying out is done on Prizes today; a group's own games are beside it.

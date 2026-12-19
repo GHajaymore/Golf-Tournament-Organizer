@@ -572,11 +572,9 @@ export interface MatchPlan {
   /**
    * What the EVENT is scored as — `Event.format`, not the round's.
    *
-   * It defaults to "match" in the schema, and `isStroke` is
-   * `event.format === "stroke"` and nothing else: the stage's format does not
-   * set it. A stroke round created without this has no ranked standings at
-   * all, so the board is empty and the honours board reports "no ranked
-   * results" for a round three people just played.
+   * It defaults to "match" in the schema. It names the result on the set-up
+   * screens and when the event is published; the rounds decide who wins
+   * whichever it says (`decidedBy`, 14 Dec 2026).
    */
   eventFormat: "match" | "stroke";
   /**
@@ -889,7 +887,8 @@ export function planMatch(input: MatchSetupInput): MatchPlanResult {
      * how a foursomes is actually played for money.
      */
     if (game.needsCards) {
-      const refusal = perPlayerPotRefusal(chosen.name);
+      // A casual round is never offered "one card for the side", so its format is the whole question here.
+      const refusal = perPlayerPotRefusal({ format: chosen.name, scoreInput: null, scoringBasis: "net" });
       if (refusal) return { error: refusal };
     }
     if (note) {

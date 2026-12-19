@@ -516,6 +516,16 @@ model Course {
    */
   distanceUnit String @default("")
 
+  /**
+   * THE CLUB'S STANDING MEN'S (OR OPEN) TEES HERE (Golf Pro, 8 Dec 2026): the set its events on this
+   * course are played from unless one event says otherwise. A decision the club made, never a guess from
+   * the last event or the order on the card, so null is "nobody has said" and the create asks.
+   * Read through `standardTeesFor` (domain/standard-tees.ts), which asks again when the set is no longer
+   * rated or is for women only; deleting the set clears this. The women's set is not stored: it is the
+   * ladies' set the card already gives (`ladiesTeeOn`). It prices nothing by itself.
+   */
+  standingTeeId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -526,6 +536,7 @@ model Course {
   matches      Match[]
   tees         Tee[]
   homeFor      Organization[] @relation("OrgHomeCourse")
+  standingTee  Tee?           @relation("CourseStandingTee", fields: [standingTeeId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
 }
@@ -594,6 +605,8 @@ model Tee {
   /// match -> round -> event chain the COURSE already walked.
   rounds           Stage[]  @relation("StageTee")
   matchesPlayed    Match[]  @relation("MatchTee")
+  /// The course whose standing set this is (RD-04): deleting the set clears the answer.
+  standingFor      Course[] @relation("CourseStandingTee")
 
   @@index([courseId])
 }
@@ -1225,6 +1238,15 @@ model Event {
    */
   bracketDraw      String  @default("")
   /**
+   * FIRST PLACE SETTLED BY A PLAY-OFF (ruling 1, 14 Dec 2026): a JSON list, one
+   * entry for each first place the committee says a play-off decided. Which one
+   * (the tournament, or a flight's id), who won it, who was level, the rounds
+   * they were level over, and where it ended. Empty is the countback's answer,
+   * as it always was. An entry whose level players have changed is not read.
+   * Read and written through domain/first-place.ts only.
+   */
+  firstPlacePlayoffs String @default("")
+  /**
    * What shape of tournament this is, asked once at the start.
    * Decides what the rest of setup is about: a single round has no next round
    * to carry into, and a knockout has a bracket where a league has none.
@@ -1490,6 +1512,14 @@ model Event {
    * only the rounds before them. See migration 71.
    */
   leaguePlayoffClubs    Int     @default(0)
+  /**
+   * What happens to a pair that does not turn up (ruling 7, 14 Dec 2026):
+   * empty is the Rules' answer, the pair loses. Otherwise a JSON object of the
+   * league's answer now and the answer each week already over was played under,
+   * because a change applies from that week on. Read and written through
+   * domain/absent-pair.ts only.
+   */
+  leagueAbsentPair      String  @default("")
   /**
    * Who locks a result: "staff" holds every submitted card for organizer
    * review; "players" keeps the two-player confirmation with a 24h
@@ -2470,6 +2500,30 @@ model Match {
   forfeitedBy String @default("")
 
   /**
+   * A FINAL RESULT, NOT A CARD (QS2/QS3, the Golf Pro's ruling of 8 Dec 2026).
+   * Empty means `holes` is a card somebody tapped (or nothing yet). Otherwise a
+   * JSON object written by the Final result form: the card `marginToHoles`
+   * built from the winner and the margin, and the winner of each nine when the
+   * caller gave them. A result is a winner and a margin; it holds no hole, so a
+   * hole reader (a Nassau's nines, fewest holes lost, the toughest-N steps, a
+   * countback) must not read one out of it. The mark holds only while `holes`
+   * is still the card it names: entering the card hole by hole replaces
+   * `holes` and so clears it. Read through `readResultOnly`
+   * (domain/result-only.ts), never parsed by hand.
+   */
+  resultOnly  String @default("")
+  /**
+   * WHO DID NOT TURN UP, in a league of clubs (ruling 7, 14 Dec 2026): the
+   * absent side's Team id, "both", or "" for nobody. What it is worth is
+   * stored as the result it is (a concession, a halved Final result, or
+   * nothing), so every reader of a match knows it already; this says why, for
+   * the screen and for the committee to put it back. Read through `absenceOf`
+   * (domain/absent-pair.ts), never compared by hand: a match scored since is
+   * simply the match that was played.
+   */
+  absentSide  String @default("")
+
+  /**
    * The venue this particular match was played at.
    * Null means inherit — from the round, then the event — which is the normal
    * case for a tournament that booked its courses in advance. It is set where
@@ -2773,7 +2827,8 @@ model TeamScorecard {
   strokes  String @default("[]")
   /**
    * JSON array of booleans, one per hole: this ball PICKED UP there (2026-10-06).
-   * Match play only. Kept beside `strokes` rather than as a sentinel inside it,
+   * A match, or a stroke round where each partner plays their own ball (`sideTakesPickUps`).
+   * Kept beside `strokes` rather than as a sentinel inside it,
    * so every reader of strokes — medal totals, standings, the printed card —
    * still sees "no score" and nothing else: only the match recompute knows a
    * side that picked up on a hole has conceded it. Empty array on every row
@@ -2823,6 +2878,14 @@ model Scorecard {
   playerId String
   // JSON array of per-hole gross strokes (number | null), one per hole.
   strokes  String @default("[]")
+
+  /**
+   * Per hole, what the scorer SAID (A063): a JSON array, true = picked up,
+   * false = holed out, null = not said (a row or a client from before the
+   * mark). NULL = no hole said. Read ONLY through domain/pick-up-mark.ts.
+   * Not TeamScorecard.pickedUp, which is the match-play concession.
+   */
+  pickUpMarks String?
 
   /**
    * Where this card is in the two steps Rule 3.3b describes.
@@ -2931,6 +2994,17 @@ model RoundHandicap {
    * from the typed `Tee.par`: a fact recorded rather than a date guessed (`frozenParNotice`).
    */
   frozenPar Int?
+
+  /**
+   * The Handicap Index this player's Course Handicap was worked from when the round froze (A065, 13 Dec 2026):
+   * the eighteen-hole index, a nine-hole one doubled. Written with `frozen`, in the same statement, and never
+   * rewritten. ONE reader asks for it: a match that names its own course or tees (`rowForMatch`), whose strokes are
+   * worked from this index at that course, where `frozen` is worked at the round's.
+   *
+   * Null on a committee's own figure, which was worked from no index and stands wherever the match is played; and on
+   * a round frozen before this column existed, whose matches keep the round's own figure as they always have.
+   */
+  frozenIndex Float?
 
   /**
    * The allowance this player's own ball was RECOMMENDED when the round froze,

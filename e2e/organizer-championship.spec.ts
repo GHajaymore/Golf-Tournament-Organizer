@@ -200,9 +200,9 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
 
   await test.step("launch", async () => {
     await makeBoardPublic(page);
-    await open(page, "/dashboard", page.getByRole("button", { name: "Launch tournament" }));
-    await page.getByRole("button", { name: "Launch tournament" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Launch tournament" }).click();
+    await open(page, "/dashboard", page.getByRole("button", { name: "Publish to players" }));
+    await page.getByRole("button", { name: "Publish to players" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Publish to players" }).click();
     await expectLaunched(page);
   });
 
@@ -233,7 +233,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await box.click();
     await expect(page.getByText(/5 cards need your approval\. Closing Round 1 makes the cut/)).toBeVisible({ timeout: 20_000 });
     await expect(box).not.toBeChecked();
-    await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
+    await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
     await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
   });
 
@@ -258,7 +258,7 @@ test("a new organizer runs a 36-hole championship with a cut", async ({ page, ba
     await cut.getByRole("button", { name: /Approve the cut/ }).click();
     await cut.getByRole("button", { name: /Make the cut/ }).click();
     await expect(async () => {
-      await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to launch|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
+      await open(page, "/dashboard", page.getByRole("heading", { level: 1, name: / · (Setting up|Ready to publish|Upcoming|Live|Between rounds|Play over|Results final|Complete)$/ }));
       await expect(page.getByRole("region", { name: "The cut is ready" })).toHaveCount(0);
     }).toPass({ timeout: 20_000 });
   });

@@ -10,6 +10,8 @@ import { Icon } from "./Icon";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { useAction, useCaughtUp } from "./useAction";
 import { RescoreWarning } from "./RescoreWarning";
+import { SideAllowanceRework } from "./SideAllowanceRework";
+import type { SideReworkLine } from "@/lib/domain/best-ball-side-rework";
 import {
   createTeam,
   deleteTeam,
@@ -21,7 +23,8 @@ import {
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
-import { playsOffWords } from "@/lib/round-allowance";
+import { CUP_PAIRS_DOOR } from "@/lib/domain/cup-lineup";
+import { playsOffWords, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import Link from "@/components/RoomLink";
 
 export interface TeamMemberRow {
@@ -73,6 +76,8 @@ export interface FormatInfo {
    *  doesn't aggregate separate balls. */
   countBest: number | null;
   countBestOverridden: boolean;
+  /** A Best Ball round's allowance in words, where no one figure is true of every side (`bestBallAllowanceSaid`); null for any other. */
+  bestBall: BestBallAllowanceSaid | null;
   maxCountBest: number;
   allowanceIsConvention: boolean;
 }
@@ -92,11 +97,22 @@ export function TeamsClient({
   unassigned,
   matchCount,
   drawsMatches,
+  drawnAsNextRound,
+  forTheCut = false,
   matchesHere,
   teeTimesHref,
   league = false,
+  cup = false,
   locked = false,
+  reworks = {},
 }: {
+  /**
+   * EACH SIDE OF THIS ROUND THAT KEEPS A FIGURE OTHER THAN ITS SHAPE'S (Golf Pro check, 10 Dec 2026; F-1515-2), keyed by
+   * team: the line, and whether "Re-work this side's allowance" is drawn (`sideReworkLinesFor`). Not behind the sides
+   * lock: the press is an allowance change, held only by completion and the rounds rule. The page always passes it; a
+   * render test of the rest of the screen may leave it out (no side keeps another figure).
+   */
+  reworks?: Record<string, SideReworkLine>;
   /**
    * The round draws matches between its sides — a round robin, and nothing
    * else (`generatesPairings`). Required, so a caller says. A stroke-play
@@ -104,6 +120,13 @@ export function TeamsClient({
    * (2026-10-20); a bracket and a single match make their own.
    */
   drawsMatches: boolean;
+  /**
+   * The round is drawn from the one before it (H7 F1, `drawControlsOf`): by "Draw Round 2's matches", on the same screen as
+   * `matchesHere` says, and "Generate matches" is not there as a second press for the same rows. Required, so a caller says.
+   */
+  drawnAsNextRound: boolean;
+  /** A cut comes into the round, so its matches are between the sides that go through. */
+  forTheCut?: boolean;
   /**
    * TRUE WHEN "GENERATE MATCHES" IS DRAWN IN THE DRAW SECTION OF TEE TIMES & DRAW INSTEAD (R9b): that screen is shown
    * and builds this round (`matchGeneratorPlace`, the one answer both pages ask). ONE boolean, so the one control is
@@ -141,7 +164,14 @@ export function TeamsClient({
    * offered — `teams.ts` refuses both as well.
    */
   league?: boolean;
+  /**
+   * The round is a team cup session, whose pairs are its LINEUP: made, changed and removed on Team cup only (H10 F1). The
+   * cards are drawn read only, with the sentence above them that the four actions here answer with (`cupPairsRefusal`).
+   */
+  cup?: boolean;
 }) {
+  /** A side card with no control on it: its sides have another door. */
+  const readOnly = league || cup;
   const { pending, error, setError, run, startTransition } = useAction();
   /**
    * A PRESS REFUSED BY THE LOCK (PR 5a). This screen was drawn before it — the
@@ -167,6 +197,8 @@ export function TeamsClient({
    * said under the side it is about. No press: it says what the side plays and what its shape would.
    */
   const [keptNote, setKeptNote] = useState<{ teamId: string; text: string } | null>(null);
+  /** What a side's re-work did, said under that side once its line has gone (the figures agree). */
+  const [reworked, setReworked] = useState<{ teamId: string; text: string } | null>(null);
 
   /**
    * Taking somebody out of a side they have already scored for.
@@ -258,6 +290,11 @@ export function TeamsClient({
             <>
               Handicap split <b style={{ color: "var(--color-text)" }}>{format.shares.join(" / ")}</b>
             </>
+          ) : format.bestBall ? (
+            <>
+              Handicap allowance <b style={{ color: "var(--color-text)" }}>{format.bestBall.figure}</b>
+              {format.bestBall.rest.replace(/\.$/, "")}
+            </>
           ) : (
             <>
               Handicap allowance <b style={{ color: "var(--color-text)" }}>{format.allowance}%</b>
@@ -314,7 +351,14 @@ export function TeamsClient({
         </p>
       )}
 
-      {!league && confirmDraw && (
+      {cup && (
+        <p data-cup-pairs="" style={{ fontSize: 14, margin: 0 }}>
+          {CUP_PAIRS_DOOR}{" "}
+          <Link href="/cup" style={{ display: "inline-block", minHeight: 44, lineHeight: "44px" }}>Open Team cup</Link>
+        </p>
+      )}
+
+      {!readOnly && confirmDraw && (
         <div className="card elev-sm" style={{ gap: 8, borderLeft: "3px solid var(--color-accent)" }}>
           <span className="card-title" style={{ fontSize: 14 }}>Replace the existing sides?</span>
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
@@ -331,7 +375,7 @@ export function TeamsClient({
         </div>
       )}
 
-      {!league && (<>
+      {!readOnly && (<>
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
         {locked && <ScopeLockMark />}
         <div className="field" style={{ flex: 1, minWidth: 200 }}>
@@ -367,7 +411,17 @@ export function TeamsClient({
         <SaveState status={saveStatus} />
       </div>
 
-      {drawsMatches && matchesHere && (
+      {drawsMatches && drawnAsNextRound && (
+        <p data-drawn-as-next-round="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {forTheCut ? "This round is for the sides that make the cut, once the round before is finished. " : ""}
+          Draw its matches on{" "}
+          <a href={matchesHere ? teeTimesHref : `/stages?round=${activeRoundId}`} style={{ display: "inline-block", minHeight: 48 }}>
+            {matchesHere ? <>Tee times &amp; draw</> : <>Rounds &amp; formats</>}
+          </a>
+          .
+        </p>
+      )}
+      {drawsMatches && !drawnAsNextRound && matchesHere && (
         <p data-matches-moved="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           Generate matches is in the draw section of{" "}
           <a href={teeTimesHref} style={{ display: "inline-block", minHeight: 48 }}>
@@ -376,7 +430,7 @@ export function TeamsClient({
           .
         </p>
       )}
-      {drawsMatches && !matchesHere && (
+      {drawsMatches && !drawnAsNextRound && !matchesHere && (
         <TeamMatchesControl roundId={activeRoundId} matchCount={matchCount} sideCount={teams.length} locked={locked} otherBusy={pending} />
       )}
       <p className="text-muted" style={{ fontSize: 13, margin: "-8px 0 0" }}>
@@ -413,6 +467,9 @@ export function TeamsClient({
                     refused by the action and the old name stays on screen,
                     which is the right way round: the side never loses its
                     name to a stray keystroke. */}
+                {cup ? (
+                  <span className="card-title" style={{ fontSize: 14, flex: 1, minWidth: 0 }}>{t.name}</span>
+                ) : (
                 <input
                   className="input card-title"
                   aria-label={`Name of ${t.name}`}
@@ -441,6 +498,7 @@ export function TeamsClient({
                     });
                   }}
                 />
+                )}
                 {/* Says what the number IS. It rendered as a bare "14" beside
                     the side's name with its meaning in a `title` — a number
                     with no label, on a screen whose whole subject is handicaps,
@@ -465,8 +523,8 @@ export function TeamsClient({
                     Remove, its members' remove and Add player shut together. */}
                 {/* A LEAGUE'S SIDE CARD IS READ-ONLY (B115b): a pair has one door, the League section (nominate,
                     withdraw). `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a league, so none is offered. */}
-                {!league && locked && <ScopeLockMark />}
-                {!league && (
+                {!readOnly && locked && <ScopeLockMark />}
+                {!readOnly && (
                   <ConfirmButton
                     title="Remove team"
                     confirmLabel="Remove the team"
@@ -492,7 +550,7 @@ export function TeamsClient({
                         <span className="text-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
                           {indexLabel(m)}
                         </span>
-                        {!league && (
+                        {!readOnly && (
                           <button
                             type="button"
                             className="btn btn-icon"
@@ -524,7 +582,27 @@ export function TeamsClient({
                 </ul>
               )}
 
-              {keptNote?.teamId === t.id && (
+              {reworks[t.id] && (
+                <SideAllowanceRework
+                  key={reworks[t.id].line}
+                  teamId={t.id}
+                  stageId={activeRoundId}
+                  line={reworks[t.id].line}
+                  offered={reworks[t.id].offered}
+                  onDone={(text) => {
+                    setKeptNote(null);
+                    setReworked(text ? { teamId: t.id, text } : null);
+                  }}
+                />
+              )}
+              {reworked?.teamId === t.id && !reworks[t.id] && (
+                <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
+                  {reworked.text}
+                </p>
+              )}
+
+              {/* The join's own line, where the side's row does not already state it (it does while the figures differ). */}
+              {keptNote?.teamId === t.id && !reworks[t.id] && (
                 <p className="text-muted" role="status" style={{ fontSize: 13, margin: 0 }}>
                   {keptNote.text}
                 </p>
@@ -536,7 +614,7 @@ export function TeamsClient({
                 </p>
               )}
 
-              {league ? null : addingTo === t.id ? (
+              {readOnly ? null : addingTo === t.id ? (
                 <select
                   className="input"
                   autoFocus

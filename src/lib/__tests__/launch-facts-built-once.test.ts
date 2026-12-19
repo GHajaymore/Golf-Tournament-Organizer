@@ -74,7 +74,9 @@ describe("one builder of the launch facts", () => {
     expect(readSource("src/app/(app)/dashboard/page.tsx")).toMatch(/await tournamentStatusFor\(session\.eventId, state\.today\)/);
     expect(readSource("src/lib/domain/tournament-status.ts")).toMatch(/const todayLaunch = flow\?\.launch \?\? null;/);
     expect(readSource("src/lib/domain/tournament-status.ts")).toMatch(/:\s*\(todayLaunch\?\.refusal \?\? /);
-    expect(readSource("src/app/actions/tournament.ts")).toMatch(/const told = await tournamentStatusNow\(eventId\);\s*if \(!told\) return \{ ok: false, error: "This tournament could not be found\." \};\s*const refusal = told\.status\.refusals\.launch;/);
+    // Since S4 the action hands the press to the service, which reads the machine itself and refuses in the rule's answer.
+    expect(readSource("src/app/actions/tournament.ts")).toMatch(/const res = await publishToPlayersNow\(gate\.eventId, new Date\(\)\);\s*if \(!res\.ok\) return \{ ok: false, error: res\.error \};/);
+    expect(readSource("src/lib/services/publish-to-players.ts")).toMatch(/const told = await tournamentStatusNow\(eventId\);\s*if \(!told\) return \{ ok: false, error: "This tournament could not be found\." \};\s*const answer = publishToPlayers\(\{[^}]*launchRefusal: told\.status\.refusals\.launch[^}]*\}\);\s*if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \};/);
     expect(readSource("src/lib/services/tournament-status.ts")).toMatch(/return tournamentStatusFor\(eventId, await todayForEvent\(eventId\)\)/);
     // And the flow's verdict is the builder's, so the rail asks it too.
     expect(readSource("src/lib/domain/setup-flow.ts")).toMatch(/launchCheck\(/);
@@ -92,25 +94,57 @@ describe("one builder of the launch facts", () => {
   });
 
   it("SECURITY: the action reads setup only after the organizer gate, for the event it resolved", () => {
-    // `launchTournament` is a public endpoint. Its refusals name this
-    // tournament's rounds and screens, so they must be behind the gate.
-    // Since PR 4 the body behind the gate is `launchNow`, which is NOT exported
-    // (an export would be an endpoint with no gate) and is reached only from
-    // behind the gate of its ONE door (F2: `setEventStatus("live")` launched too, and now refuses).
+    // `publishToPlayers` is a public endpoint. Its refusals name this
+    // tournament's rounds and screens, so they must be behind the gate: the
+    // Organizer's, for the tournament ON SCREEN (`adminForPress`, S4).
     const src = readSource("src/app/actions/tournament.ts");
-    const body = src.slice(src.indexOf("export async function launchTournament("));
-    const gate = body.indexOf("await adminEventOrRefusal()");
-    const facts = body.indexOf("return launchNow(gate.eventId)");
+    const from = src.slice(src.indexOf("export async function publishToPlayers("));
+    const body = from.slice(0, from.indexOf("\n}\n"));
+    const gate = body.indexOf("await adminForPress(shownEventId, ");
+    const act = body.indexOf("await publishToPlayersNow(gate.eventId, ");
     expect(gate).toBeGreaterThan(-1);
-    expect(facts, "launch reads setup before the organizer gate").toBeGreaterThan(gate);
-    expect(body.slice(gate, facts)).toMatch(/if \("refused" in gate\) return \{ ok: false, error: gate\.refused \}/);
-    expect(src).toMatch(/\nasync function launchNow\(eventId: string\)/);
-    expect(src).not.toMatch(/export async function launchNow/);
-    // The status door never launches (F2): its body, up to the next export, names no `launchNow(`.
+    expect(act, "publishing reads setup before the organizer gate").toBeGreaterThan(gate);
+    expect(body.slice(gate, act)).toMatch(/if \("error" in gate\) return \{ ok: false, error: gate\.error \}/);
+    // Nothing but the shown id is taken from the caller.
+    expect(body).toMatch(/^export async function publishToPlayers\(shownEventId: string\)/);
+    // The status door never launches (F2).
     const status = src.slice(src.indexOf("export async function setEventStatus("));
     const statusBody = status.slice(0, status.indexOf("\nexport ", 1));
     expect(statusBody.length).toBeGreaterThan(100);
-    expect(statusBody, "setEventStatus launches again: launching has one door").not.toMatch(/launchNow\(/);
-    expect(src.match(/launchNow\(/g)?.length, "launchNow reached from a second place").toBe(2);
+    expect(statusBody, "setEventStatus launches again: publishing has one door").not.toMatch(/publishToPlayersNow\(/);
+  });
+});
+
+/**
+ * PUBLISHING HAS ONE DOOR AND ONE BODY (S4, the Principal Engineer's design, section 4). A second caller of the service, a second
+ * writer of "live", or a second place that shows a tee sheet is a publish that skips the gate, the rule or the notice.
+ */
+describe("publishing is done in one place", () => {
+  const files = walk("src").map((f) => ({ f, src: readSource(f) }));
+  const where = (re: RegExp) => files.filter(({ src }) => re.test(src)).map(({ f }) => f).sort();
+
+  it("publishToPlayersNow is called by the Organizer's door and nothing else, once", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const calls = files.filter(({ f }) => f !== "src/lib/services/publish-to-players.ts").flatMap(({ f, src }) => [...src.matchAll(/\bpublishToPlayersNow\(/g)].map(() => f));
+    expect(calls).toEqual(["src/app/actions/tournament.ts"]);
+  });
+
+  /** A prisma write whose data takes a tournament live and stamps it: what launching is. */
+  const GOES_LIVE = /\bdata:\s*\{[^{}]*\bstatus:\s*"live"[^{}]*\blaunchedAt\b/;
+  it("only the service takes a tournament live", () => {
+    // The demo club is built live from nothing (`demo-club.ts`), never published by a person.
+    expect(where(GOES_LIVE).filter((f) => !/demo/.test(f))).toEqual(["src/lib/services/publish-to-players.ts"]);
+  });
+
+  /** A write that SHOWS a sheet, the flag literally true. */
+  const SHOWS_A_SHEET = /\bdata:\s*\{[^{}]*\bteeSheetPublished:\s*true\b/;
+  it("only the service shows a sheet outright; Tee times shows and hides one through its one conditional write", () => {
+    expect(where(SHOWS_A_SHEET).filter((f) => !/demo/.test(f))).toEqual(["src/lib/services/publish-to-players.ts"]);
+    expect(where(/\bteeSheetPublished:\s*show\b/)).toEqual(["src/app/actions/tee-sheet.ts"]);
+  });
+
+  it("CONTROL: a second writer of either would be seen", () => {
+    expect(GOES_LIVE.test('await prisma.event.update({ where: { id }, data: { status: "live", launchedAt: new Date() } });')).toBe(true);
+    expect(SHOWS_A_SHEET.test("await prisma.stage.update({ where: { id }, data: { teeSheetPublished: true } });")).toBe(true);
+    expect(GOES_LIVE.test('where: { status: "live" }')).toBe(false);
   });
 });

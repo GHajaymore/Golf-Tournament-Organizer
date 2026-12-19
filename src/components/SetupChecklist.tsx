@@ -16,10 +16,13 @@ export interface ChecklistItem {
  */
 export function SetupChecklist({
   items,
+  shut,
   currentPath,
   folded = false,
 }: {
   items: ChecklistItem[];
+  /** The rows' addresses that refuse the person reading (`doorsShutTo`): the step is still said and counted, and is not a link. */
+  shut: readonly string[];
   /**
    * The path this checklist is being rendered on.
    *
@@ -45,7 +48,9 @@ export function SetupChecklist({
 }) {
   const rows = items.map((it) => {
         // Query strings and hashes are not part of "which page is this".
-        const here = currentPath !== undefined && it.href.split(/[?#]/)[0] === currentPath;
+        const path = it.href.split(/[?#]/)[0];
+        const here = currentPath !== undefined && path === currentPath;
+        const words = here || shut.includes(path);
         const rowStyle = {
           display: "flex",
           alignItems: "center",
@@ -53,7 +58,7 @@ export function SetupChecklist({
           padding: "9px 6px",
           borderRadius: "var(--radius-md)",
         } as const;
-        const Row = here
+        const Row = words
           ? ({ children }: { children: React.ReactNode }) => <div style={rowStyle}>{children}</div>
           : ({ children }: { children: React.ReactNode }) => (
               <Link href={it.href} className="link-reset" style={rowStyle}>
@@ -76,9 +81,9 @@ export function SetupChecklist({
             </div>
             <div className="text-muted" style={{ fontSize: 13 }}>{it.detail}</div>
           </div>
-          {/* No arrow on the row you are already on: it is the affordance that
-              says "this goes somewhere", and here it does not. */}
-          {!here && <Icon name="arrow-right" style={{ color: "var(--color-neutral-500)" }} />}
+          {/* No arrow on the row you are already on, nor on one that refuses you: it
+              is the affordance that says "this goes somewhere", and here it does not. */}
+          {!words && <Icon name="arrow-right" style={{ color: "var(--color-neutral-500)" }} />}
           </Row>
         );
       });

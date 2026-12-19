@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readSource } from "./source";
 import { GUIDE_STEPS } from "../guide-steps";
+import { KNOCKOUT_DRAW_LINE } from "../domain/create-answers";
 import { guideLabelsOf, guideShapeProblems } from "./guide-word-checks";
 
 /**
@@ -21,9 +22,10 @@ const PINNED: [label: string, file: string][] = [
   ["Keep their money as it is", "src/components/OrgKindPicker.tsx"],
   ["Switch anyway", "src/components/OrgKindPicker.tsx"],
   ["Generate flights", "src/components/GroupingControls.tsx"],
+  ["Re-work this side’s allowance", "src/lib/domain/best-ball-side-rework.ts"],
   ["Save & publish", "src/components/FoursomeMaker.tsx"],
   ["Publish the tee sheet", "src/components/FoursomeMaker.tsx"],
-  ["Launch tournament", "src/lib/domain/launch-words.ts"],
+  ["Publish to players", "src/lib/domain/launch-words.ts"],
   ["Make results final", "src/components/LifecycleBar.tsx"],
   ["Reopen tournament", "src/components/LifecycleBar.tsx"],
   ["Import scores", "src/components/EntryModes.tsx"],
@@ -39,6 +41,10 @@ const PINNED: [label: string, file: string][] = [
   ["Save scorecard", "src/components/StrokePlayEntry.tsx"],
   ["Certify my card", "src/components/PlayerCard.tsx"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
+  // A team cup's lineup has one door (H10, 14 Dec 2026).
+  ["Remove match", "src/components/CupLineup.tsx"],
+  ["Take the announcement back", "src/components/CupLineup.tsx"],
+  ["Change and clear the lineup", "src/lib/domain/cup-lineup.ts"],
   ["Divide the field", "src/components/BracketFlights.tsx"],
   // The secretary's home (2026-10-24): its copy card, and the buttons its job lines carry.
   ["Create the copy", "src/components/CopyLastEvent.tsx"],
@@ -56,6 +62,7 @@ const PINNED: [label: string, file: string][] = [
   ["Download template", "src/components/RegistrationClient.tsx"],
   // Cut A (event-first, 15 Nov): the members list asked for at the draw and offered on Entries.
   ["Import members", "src/components/ImportMembers.tsx"],
+  ["Settled by a play-off?", "src/components/FirstPlaceSettle.tsx"],
   ["Add a player", "src/components/ImportMembers.tsx"],
   ["Create tournament", "src/components/CreateFirstTournament.tsx"],
   ["Make guest", "src/components/RegistrationClient.tsx"],
@@ -98,6 +105,17 @@ describe("the step-by-step guide names buttons the app really has", () => {
   });
 });
 
+describe("the guide says how a knockout is drawn as the create screen does", () => {
+  it("by handicap, lowest first, unless another way is chosen on Bracket", () => {
+    const row = GUIDE_STEPS.flatMap((s) => s.blocks)
+      .flatMap((b) => (b.kind === "table" ? b.rows : []))
+      .find((r) => r[0] === "Match Play — knockout");
+    expect(row, "the guide has no row for a knockout").toBeDefined();
+    expect(row?.[1]).toContain("Drawn by handicap, lowest first");
+    expect(row?.[1]).toContain(KNOCKOUT_DRAW_LINE.replace("The draw: ", "Drawn "));
+  });
+});
+
 describe("the guide teaches money in the order a tournament office does", () => {
   const text = (s: (typeof GUIDE_STEPS)[number]) => JSON.stringify(s.blocks);
   const index = (id: string) => GUIDE_STEPS.findIndex((s) => s.id === id);
@@ -105,9 +123,9 @@ describe("the guide teaches money in the order a tournament office does", () => 
   it("sets money and the prize list up BEFORE the Launch part (setup audit item 16)", () => {
     const setup = GUIDE_STEPS.findIndex((s) => text(s).includes("[[Add a prize]]"));
     expect(setup, "the guide never says how to write the prize list").toBeGreaterThan(-1);
-    expect(setup, "the prize list is taught after launch").toBeLessThan(index("launch"));
+    expect(setup, "the prize list is taught after publishing").toBeLessThan(index("launch"));
     const modes = GUIDE_STEPS.findIndex((s) => text(s).includes("Tournament kitty"));
-    expect(modes, "the money modes are taught after launch").toBeLessThan(index("launch"));
+    expect(modes, "the money modes are taught after publishing").toBeLessThan(index("launch"));
   });
 
   it("points at the menu Prizes & payouts is actually in", () => {

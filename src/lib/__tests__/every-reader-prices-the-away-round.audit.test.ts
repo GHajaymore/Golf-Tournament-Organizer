@@ -251,7 +251,7 @@ describe("every reader prices the away round off the away club", () => {
      * receives all round.
      */
     // 90: the round's own figure, as every caller in the app hands it over.
-    const sides = await teamsForStage(eventId, awayTeamRoundId, "Four-Ball", 90, 18);
+    const sides = await teamsForStage(eventId, awayTeamRoundId, "Four-Ball", 90, 18, undefined, null);
     expect(sides, "the side is missing, so this asserts nothing").toHaveLength(1);
     const byId = new Map(sides[0].members.map((m) => [m.playerId, m.handicap]));
     /**
@@ -292,7 +292,7 @@ describe("every reader prices the away round off the away club", () => {
      */
     const view = await skinsPotFor(eventId, awayRoundId, true, "full", "");
     expect(view, "no pot view came back").not.toBeNull();
-    expect(view!.entrantIds.sort()).toEqual([player.ann, player.bob].sort());
+    expect([...view!.entrantIds].sort()).toEqual([player.ann, player.bob].sort());
 
     const bobsHoles = view!.holes.filter((h) => h.playerId === player.bob).map((h) => h.hole);
     /**
@@ -392,7 +392,7 @@ describe("every reader prices the away round off the away club", () => {
      */
     const view = await skinsPotFor(eventId, awayRoundId, true, "full", "");
     const board = await skinsBoard(eventId, awayRoundId, 18, true, SI);
-    const bobs = (holes: Array<{ hole: number; playerId: string | null }>) =>
+    const bobs = (holes: ReadonlyArray<{ hole: number; playerId: string | null }>) =>
       holes
         .filter((h) => h.playerId === player.bob)
         .map((h) => h.hole)

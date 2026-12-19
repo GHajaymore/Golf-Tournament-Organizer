@@ -339,7 +339,7 @@ export function certifyPrompt(complete: boolean, holes: number, staffApproves: b
  * is waiting on it. Walked on a 120-player championship: a player DQ'd for not
  * holing out left twelve holes here as "Unknown player — Holes missing", the
  * one card the panel said needed attention, while the cut it seemed to be
- * holding up (`strokeCutRefusal`) had already stopped counting it.
+ * holding up (`strokeCutJudged`) had already stopped counting it.
  */
 export function cardsForReview(
   cardsByPlayer: Record<string, (number | null)[]>,

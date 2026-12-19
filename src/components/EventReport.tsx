@@ -1,6 +1,7 @@
 import type { EventReport as Report } from "@/lib/services/event-report";
 import { REPORT_CSS } from "@/lib/report/report-styles";
 import { listWords } from "@/lib/domain/final-report";
+import { TotalNote } from "@/components/TotalNote";
 import { ReportGraphic, graphicTitle } from "@/components/report/ReportGraphics";
 
 /**
@@ -76,7 +77,8 @@ export function EventReport({
       {report.standing && report.standing.length > 0 && (
         <>
           <p className="fr-eyebrow fr-sub-eyebrow" style={{ marginTop: 16 }}>
-            Where everybody ends up
+            {/* A player's copy carries his own line and no other, so it does not promise everybody's. */}
+            {report.audience === "player" && !casual ? "Where you end up" : "Where everybody ends up"}
           </p>
           <div className="fr-lines">
             {report.standing.map((s, i) => (
@@ -136,7 +138,8 @@ export function EventReport({
               <h2 id="fr-lead-h">{open ? "Where it stands" : casual ? "The round" : "The prize list"}</h2>
               {report.lead.map((g) => (
                 <div key={g.label} className="fr-lead-group">
-                  {report.lead.length > 1 && <p className="fr-eyebrow fr-sub-eyebrow">{g.label}</p>}
+                  {/* One flight alone, nobody being first overall, is said as that flight. */}
+                  {(report.lead.length > 1 || (!report.first && g.label !== "Overall")) && <p className="fr-eyebrow fr-sub-eyebrow">{g.label}</p>}
                   {g.lines.map((l, i) => (
                     <div key={i} className={`fr-lead-line${i === 0 ? " fr-first" : ""}`}>
                       <span className="fr-lp">{l.place}</span>
@@ -362,12 +365,15 @@ export function EventReport({
                       </tbody>
                     </table>
                   </div>
+                  <TotalNote note={report.totalNote} />
                 </section>
               )}
 
               {report.rounds.length > 0 && (
                 <section className="fr-card" aria-labelledby="fr-rounds-h">
                   <h2 id="fr-rounds-h">Each round</h2>
+                  {/* Nobody won it, so there is no table above to say this under. */}
+                  {report.rows.length === 0 && <TotalNote note={report.totalNote} style={{ margin: "0 0 8px" }} />}
                   <div className="fr-lines fr-stack">
                     {report.rounds.map((r) => (
                       <div key={r.label}>

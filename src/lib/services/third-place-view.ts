@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { resolveThirdPlace } from "@/lib/domain/third-place";
+import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import type { EventState } from "./tournament";
 
 /** What `ThirdPlaceControl` is handed. Structurally `StagesClient`'s `ThirdPlaceView`, which it satisfies (named here so no service imports a component of the rounds area). */
@@ -26,7 +26,7 @@ export async function thirdPlaceViewFor(
   brackets: EventState["brackets"],
 ): Promise<ThirdPlaceFacts> {
   const r = brackets.draws
-    ? { problem: "A knockout in several flights has no play-off for third: each flight's beaten semi-finalists share third.", pairing: null }
+    ? { problem: THIRD_PLACE_IN_FLIGHTS, pairing: null }
     : resolveThirdPlace(brackets.winners);
   const made = await prisma.match.count({ where: { eventId, stageId: stage.id, round: 0 } });
   return {

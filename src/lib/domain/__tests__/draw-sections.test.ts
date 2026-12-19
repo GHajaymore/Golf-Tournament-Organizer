@@ -92,19 +92,54 @@ describe("drawControlsOf (R9b): which draw controls a round has", () => {
 
   it("a round of sides that draws matches has Generate matches; nothing else does", () => {
     // Pairs come from `generatesPairings` (a round robin) AND a team format (`needsTeams`): both, or none.
-    expect(drawControlsOf({ type: "Round Robin", format: "Four-Ball" }, live).teamMatches).toBe(true);
-    expect(drawControlsOf({ type: "Round Robin", format: "Match Play" }, live).teamMatches).toBe(false);
-    expect(drawControlsOf({ type: "Stroke Play Round", format: "Four-Ball" }, live).teamMatches).toBe(false);
-    expect(drawControlsOf({ type: "Single Match Stage", format: "Singles Match Play" }, live).teamMatches).toBe(false);
+    const open = { cutEnabled: false };
+    expect(drawControlsOf({ type: "Round Robin", format: "Four-Ball", ...open }, { ...live, isFirst: true }).teamMatches).toBe(true);
+    expect(drawControlsOf({ type: "Round Robin", format: "Four-Ball", ...open }, { ...live, launched: false }).teamMatches).toBe(true);
+    expect(drawControlsOf({ type: "Round Robin", format: "Match Play", ...open }, live).teamMatches).toBe(false);
+    expect(drawControlsOf({ type: "Stroke Play Round", format: "Four-Ball", ...open }, live).teamMatches).toBe(false);
+    expect(drawControlsOf({ type: "Single Match Stage", format: "Singles Match Play", ...open }, live).teamMatches).toBe(false);
+  });
+
+  /**
+   * ONE DRAW FOR ONE ROUND (H7 F1). By hand, for a later round of a live tournament: [the round, a cut into it, a league] →
+   * which of the two presses that write matches it has, and never both. Before launch, and on the first round, sides are
+   * paired by "Generate matches". In a league neither is for a cut round (Draw this week). Sides who return cards have no
+   * matches to draw and no players' cards to be given.
+   */
+  const cases: [string, string, boolean, boolean, "generate" | "next" | "neither"][] = [
+    ["Round Robin", "Four-Ball", false, false, "next"],
+    ["Round Robin", "Four-Ball", false, true, "generate"],
+    ["Round Robin", "Four-Ball", true, false, "next"],
+    ["Round Robin", "Foursomes", true, false, "next"],
+    ["Round Robin", "Four-Ball", true, true, "neither"],
+    ["Stroke Play Round", "Four-Ball", false, false, "neither"],
+    ["Stroke Play Round", "Scramble", true, false, "neither"],
+    ["Round Robin", "Match Play", false, false, "next"],
+    ["Round Robin", "Match Play", true, false, "next"],
+    ["Stroke Play Round", "Stroke Play", false, false, "next"],
+    ["Stroke Play Round", "Stroke Play", true, false, "next"],
+  ];
+  for (const [type, format, cutEnabled, league, want] of cases) {
+    it(`${type} ${format}${cutEnabled ? ", after a cut" : ""}${league ? ", in a league" : ""}: ${want}`, () => {
+      const c = drawControlsOf({ type, format, cutEnabled }, { ...live, league });
+      expect([c.teamMatches, c.nextRound]).toEqual([want === "generate", want === "next"]);
+    });
+  }
+
+  it("before launch a later round of sides with a cut has neither: who it is for is not known. A first round has no cut before it", () => {
+    const later = drawControlsOf({ type: "Round Robin", format: "Four-Ball", cutEnabled: true }, { ...live, launched: false });
+    expect([later.teamMatches, later.nextRound]).toEqual([false, false]);
+    const first = drawControlsOf({ type: "Round Robin", format: "Four-Ball", cutEnabled: true }, { ...live, isFirst: true });
+    expect([first.teamMatches, first.nextRound]).toEqual([true, false]);
   });
 
   it("the next round's draw is offered once live, not on the first round, not once over, never on a bracket seeded from qualifiers", () => {
-    const rr = { type: "Round Robin", format: "Match Play" };
+    const rr = { type: "Round Robin", format: "Match Play", cutEnabled: false };
     expect(drawControlsOf(rr, live).nextRound).toBe(true);
     expect(drawControlsOf(rr, { ...live, launched: false }).nextRound).toBe(false);
     expect(drawControlsOf(rr, { ...live, isFirst: true }).nextRound).toBe(false);
     expect(drawControlsOf(rr, { ...live, completed: true }).nextRound).toBe(false);
-    expect(drawControlsOf({ type: "Bracket Stage", format: "Match Play" }, live).nextRound).toBe(false);
+    expect(drawControlsOf({ type: "Bracket Stage", format: "Match Play", cutEnabled: false }, live).nextRound).toBe(false);
   });
 });
 

@@ -55,19 +55,33 @@ describe("the actions ask the machine", () => {
 
   it("launch and a status move read the machine's refusals; closing a round reads its check", () => {
     const src = readSource("src/app/actions/tournament.ts");
-    expect(src).toMatch(/const refusal = told\.status\.refusals\.launch;\s*if \(refusal\) return \{ ok: false, error: refusal \};/);
+    // S4: the one door to live is `publishToPlayers`; its service puts the machine's refusal through the rule and returns it.
+    expect(src).toMatch(/const res = await publishToPlayersNow\(gate\.eventId, new Date\(\)\);\s*if \(!res\.ok\) return \{ ok: false, error: res\.error \};/);
+    expect(readSource("src/lib/services/publish-to-players.ts")).toMatch(/publishToPlayers\(\{[^}]*launchRefusal: told\.status\.refusals\.launch[^}]*\}\);\s*if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \};/);
     expect(src).toMatch(/const request = statusRequestOf\(told\.status, current\.status, status\);/);
     // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
     expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
-    const cut = close.indexOf("await strokeCutRefusal(eventId, stage.id)");
+    // `strokeCutJudged`: the refusal, and what the cut would do that has to be asked, from one reading of the cards.
+    const cut = close.indexOf("await strokeCutJudged(eventId, stage.id, tx)");
     const check = close.indexOf("roundCloseCheck(facts)");
-    const write = close.indexOf("prisma.stage.update(");
+    const write = close.indexOf("tx.stage.updateMany(");
+    // T1: every check is asked under the event's lock, on the transaction that writes the mark.
+    const lock = close.indexOf("await lockEventFirst(tx, eventId)");
+    const completed = close.indexOf("await refuseIfCompleted(eventId, \"rounds\", \"change a round's finished mark\", tx)");
+    expect(lock).toBeGreaterThan(-1);
+    expect(completed).toBeGreaterThan(lock);
+    expect(cut).toBeGreaterThan(completed);
+    expect(close).toMatch(/await roundCloseFactsFor\(eventId, stage\.id, tx\)/);
     // The cut's refusal stays, and is asked first; both before anything is written.
     // B113: the confirm must be the BOOLEAN true (a public endpoint takes whatever it is sent), so a truthy string never skips the question.
     expect(cut).toBeGreaterThan(-1);
     expect(check).toBeGreaterThan(cut);
     expect(write).toBeGreaterThan(check);
-    expect(close).toMatch(/if \(check && "ask" in check && confirmUnsigned !== true\) return \{ ok: false, needsUnsignedConfirm: true, error: check\.ask \};/);
+    // The cut's question and the machine's are put as one, and each of them waits for the same yes: neither can hide the other.
+    expect(close).toMatch(/const asks = \[ask, check && "ask" in check \? check\.ask : /);
+    const asked = close.indexOf("if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };");
+    expect(asked).toBeGreaterThan(check);
+    expect(write).toBeGreaterThan(asked);
   });
 });

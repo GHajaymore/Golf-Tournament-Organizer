@@ -138,7 +138,9 @@ describe("a tournament board says only what this tournament has", () => {
   it("the console board passes both from the event's own state", () => {
     const src = readSource("src", "app", "(app)", "leaderboard", "default-board.tsx");
     expect(src).toMatch(/flighted: state\.groups\.length > 1/);
-    expect(src).toMatch(/advancing: state\.advancingIds\.size > 0/);
+    // Of the rows ON SCREEN: after a cut into a final scored another way, the board may be showing a table nobody is lit on.
+    expect(src).toMatch(/const rows = isStaff \? resultsSheetRows\(state\) : standingRows\(state\);/);
+    expect(src).toMatch(/advancing: rows\.some\(\(r\) => r\.advancing\)/);
   });
 });
 

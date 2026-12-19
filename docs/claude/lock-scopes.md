@@ -12,14 +12,14 @@ with no asker is red the day it lands.
 | `draw` | a flighted knockout: results, completion | `refuseIfLocked(eventId, "draw", "change the flights")` inside `flightsOpenForChange` in `actions/tournament.ts`, which every flight action calls (PR L2: it keeps only the "arranged in flights" precondition and the state load; WHEN the draw is shut is the machine's, the same answer the Bracket banner draws) |
 | `teeSheet` | completion only (Reopen) | `teeSheetVerdictFor` (the one rule `teeSheetChangeAllowed`); `scoped-locks.test.ts` holds `locksFor(f).teeSheet.locked` to `!teeSheetChangeAllowed(…).ok` over every family, status, step and change |
 | `cup` | launch (the committee correction), completion (Reopen) | `createCupTeams`, `renameCupTeam`, `setCupPlayerTeam` |
-| `sides`, read COMPLETION-ONLY (B115) | completion only (Reopen) — **never at launch**: a live league is drawn every week | `drawLeagueWeek` asks `refuseIfCompleted(eventId, "sides", "draw a league week")`, through `completionLockOf` (the reader `addRoundLockOf` is too); a first draw and a redraw, season week or play-off alike. Scores on a week stay refused by their own sentence. **B124:** the delete and every create are ONE transaction (a reader never sees a half-drawn week), the event row is locked `FOR UPDATE` and completion is read again inside it (`refuseIfCompletedFresh`, uncached) so a completion that lands after the first check refuses the draw and writes nothing, and the payload is parsed first (`cleanLeagueDrawRequest`, `league-draw-payload.ts`; `replace` must be exactly `true`). The screens (Tee times & draw, Teams & pairs) draw `completionLockFor` as `LeagueDraw`'s `locked`. Not `refuseIfLocked(…, "sides")`: that would refuse a live league. **B115b (PR A):** the same completion-only reading now covers ALL FIVE league writes: `nominatePair` ("nominate a pair"), `withdrawPair` ("withdraw a pair"), `setLeagueSettings` ("change the league's settings") and `setPlayoffHoleWinner` ("record a play-off result") each call `refuseIfCompleted(eventId, "sides", what)` directly (never through a league-local wrapper), after the role and the payload (`league-payload.ts`: strings only, at most two player ids, a reason of 3 to 200 characters) and before any row is read or written. **A league's Teams page reads the sides lock completion-only** (`completionLockFor`, when `isLeaguePointsSystem`): its banner, its side cards and its League section take that ONE value (`LeagueSection` has a required `lock` prop; `PairBuilder`, `LeagueSettings` and `PlayoffDecision` take `locked`), so a live league shows no "is live" banner and a completed one shows "Locked because the tournament is completed." with Reopen. **A league's sides have one door, the League section:** `createTeam`, `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a league (`leagueRefusal`, `LEAGUE_SIDES_REFUSAL`, asked before the lock) because they skipped the club-roster rule, and the side cards are drawn read-only. Every other tournament keeps the blanket `sides` lock. |
+| `sides`, read COMPLETION-ONLY (B115) | completion only (Reopen) — **never at launch**: a live league is drawn every week | `drawLeagueWeek` asks `refuseIfCompleted(eventId, "sides", "draw a league week")`, through `completionLockOf` (the reader `addRoundLockOf` is too); a first draw and a redraw, season week or play-off alike. Scores on a week stay refused by their own sentence. **B124:** the delete and every create are ONE transaction (a reader never sees a half-drawn week), the event row is locked `FOR UPDATE` and completion is read again inside it (`refuseIfCompletedFresh`, uncached) so a completion that lands after the first check refuses the draw and writes nothing, and the payload is parsed first (`cleanLeagueDrawRequest`, `league-draw-payload.ts`; `replace` must be exactly `true`). The screens (Tee times & draw, Teams & pairs) draw `completionLockFor` as `LeagueDraw`'s `locked`. Not `refuseIfLocked(…, "sides")`: that would refuse a live league. **B115b (PR A):** the same completion-only reading now covers ALL SIX league writes (the sixth, `markAbsentPair`, "record a pair that did not turn up", since 14 Dec 2026): `nominatePair` ("nominate a pair"), `withdrawPair` ("withdraw a pair"), `setLeagueSettings` ("change the league's settings") and `setPlayoffHoleWinner` ("record a play-off result") each call `refuseIfCompleted(eventId, "sides", what)` directly (never through a league-local wrapper), after the role and the payload (`league-payload.ts`: strings only, at most two player ids, a reason of 3 to 200 characters) and before any row is read or written. **A league's Teams page reads the sides lock completion-only** (`completionLockFor`, when `isLeaguePointsSystem`): its banner, its side cards and its League section take that ONE value (`LeagueSection` has a required `lock` prop; `PairBuilder`, `LeagueSettings` and `PlayoffDecision` take `locked`), so a live league shows no "is live" banner and a completed one shows "Locked because the tournament is completed." with Reopen. **A league's sides have one door, the League section:** `createTeam`, `deleteTeam`, `addTeamMember` and `removeTeamMember` refuse a league (`leagueRefusal`, `LEAGUE_SIDES_REFUSAL`, asked before the lock) because they skipped the club-roster rule, and the side cards are drawn read-only. Every other tournament keeps the blanket `sides` lock. |
 | `money` | completion only (Reopen) — **never at launch** | the OFFER-side actions below |
 
 ## A completed event closes EVERY result writer, not only the stroke (data audit, 6 Dec 2026, items 4 and 5)
 
 `refuseScoreWriteIfCompleted(eventId, what)` (`services/tournament-status.ts`, the `rounds` scope read COMPLETION-ONLY; #1485 made it, this reuses it and writes no second lock) is the ONE check for a result. Beyond the score writers it is asked by: a knockout's `setBracketWinner`, `setBracketResult`, `recordTieResult`, `undoTieResult`, `approveBracketReport`, `rejectBracketReport`, `reportBracketResult` (the final's champion can no longer be tapped away, which reopened the draw); the sign-off `disputeMatch`, `reopenMatch`, `confirmMatch`, `confirmMatches`, `disputeScorecard`, `approveScorecard`, `approveRound`, `reopenScorecard` and the round-code `confirmPlayMatch`, `disputePlayMatch`, `disputePlayCard`; `disqualifyPlayer` and `reinstatePlayer` (a ruling after the close goes through Reopen, on the record); `setRoundHandicapOverride` and `applyRoundHandicapToRest`. A press whose action returned nothing now returns `{ ok, error }` so the screen says it where the press was. **The way back is Reopen. The money LEDGER never asks it** (`setPrizeWinner`, `setContestWinners`, settling up: they are done after the result is final).
 
-**The class sweep** is `every-score-writer-asks-the-completed-lock.test.ts`: it reads every exported action in `src/app/actions` through `readSource` and finds the ones that write a result table (Match, MatchScorecard, TeamScorecard, Scorecard, BracketWinner, BracketReport, LeaguePlayoffHole, RoundHandicap, `Player.status`, or the card and knockout sinks). Each must ask a completed check BEFORE its first write, or sit in `EXEMPT` with the fact that makes it not a result write (its own lock, or an entry rather than a result). The next writer is red the day it lands. Audit: `a-completed-event-changes-no-result.audit.test.ts`.
+**The class sweep** is `every-score-writer-asks-the-completed-lock.test.ts`: it reads every exported action in `src/app/actions` through `readSource` and finds the ones that write a result table (Match, MatchScorecard, TeamScorecard, Scorecard, BracketWinner, BracketReport, LeaguePlayoffHole, RoundHandicap, `Player.status`, the play-off for first on `Event.firstPlacePlayoffs`, or the card and knockout sinks). Each must ask a completed check BEFORE its first write, or sit in `EXEMPT` with the fact that makes it not a result write (its own lock, or an entry rather than a result). The next writer is red the day it lands. Audit: `a-completed-event-changes-no-result.audit.test.ts`.
 
 ## The cup (TD, Q5)
 
@@ -28,6 +28,13 @@ holder are how the cup is decided, so `setCupSettings` asks `rounds`. **The line
 open: `nameCupSession`, `addCupMatch`, `publishCupLineup`, `hideCupLineup`, `removeCupMatch`, `addCupPoint`, `awardCupPoint`,
 `removeCupPoint`, `saveReportRecap`. A captain replacing a player on the morning goes through the field rule
 (`field-change.ts`), not through an open cup scope.
+
+**No lock is what protects the lineup** (H10, 14 Dec 2026). A cup's pairs are sides, its teams are flights and its sessions are
+rounds, so three other scopes reach it, and a committee correction opens each of them. What a correction may never open is asked
+beside the scope, of the lineup itself (`services/cup-lineup.ts`): `cupPairsRefusal` (the five presses of Teams & pairs, asked
+BEFORE the `sides` lock, whose way out is not theirs), `cupMoveRefusal` (a player in a lineup stays on his team),
+`cupLineupHoldsFlights` (the flights are not made again under one). "The lineup has one door" in
+`docs/claude/knockouts-and-leagues.md`.
 
 ## A late entrant's placement in a prize division (B152-a, 29 Nov 2026)
 
@@ -70,10 +77,24 @@ count by the lock. Held by `the-scoped-locks-return.test.ts` (the branch, before
 completion), and in the browser by `e2e/round-changes-after-scores.spec.ts`; the Four-Ball's refusal stays in
 `e2e/locked-sides-refuse-in-words.spec.ts`.
 
+**"Re-work this side's allowance" takes the same door (F-1515-2, 11 Dec 2026).** `reworkSideAllowance` (`actions/teams.ts`)
+changes one Best Ball side's allowance in one round, so it asks what the count asks: staff (an assistant too),
+`refuseIfCompleted(eventId, "rounds", "re-work a side’s allowance")` (never the `sides` lock: nobody joins or leaves, and `sides`
+locks at launch, which would shut the press on the day it is needed), a finished round refused (`reworkFinishedRefusal`: untick
+it first), then the rounds rule (`beforeTermChange`, kind `allowance`), asked once with the side's own cards. Completion and
+the finished round are asked again inside the write, under the event's lock (`reworkSide`, B124's pattern). The team row draws
+the press only where all of these would let it through (`sideReworkLinesFor`). Held by
+`rework-side-asks-the-allowance-door.test.ts` (the order, before the write), on real rows by
+`rework-side-allowance.audit.test.ts`, and in the browser by `e2e/round-changes-after-scores.spec.ts`.
+
 ## Money (Ajay, 19 Nov 2026)
 
 At **completion** what was OFFERED locks, and Reopen unlocks it (`REOPEN_WAY_OUT`; a committee correction cannot open it).
-The **ledger never locks**: settling up happens after the result is final. Nothing about money locks at launch. TourneyHQ still
+The **ledger never locks**: settling up happens after the result is final. An award goes back to "confirm again" when what it was
+declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
+clears the champion and every prize a score can decide, with one line each on the record, and never a stake or a settlement. A prize measured on the course and a
+contest's winner go back on one ruling only, their own winner's disqualification (G3, `docs/claude/money.md`). So does a result that moves with nothing reopened (G4): a staff correction on a closed round
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |
@@ -126,6 +147,41 @@ helper `lockEventFirst(tx, eventId)` (`services/round-cards.ts`, which `redrawRe
 (`actions/courses.ts`), the three transactions of `services/regroup.ts` (`repairPlayerPairings`, `regenerateGroupsAndSchedule`,
 `generateCutRound`) and the tee sheet's substitute (`actions/tee-sheet.ts`). A new transaction that writes Match or Team rows takes it
 before its first write. Held by `a-staff-write-takes-the-event-lock-first.audit.test.ts`.
+
+## Finished, cut and cleared meet on one lock (T1, 11 Dec 2026)
+
+`setRoundClosed` was a bare write after its checks, and `clearRoundScores` asked "completed? finished? cut made?" before it waited for the
+event's lock, so a clear could delete a round that had just become final, and a round could be closed and cut on cards that had just gone.
+Now each takes `lockEventFirst` as its transaction's first statement and asks its checks AFTER it, on `tx`:
+
+- `setRoundClosed`: completion, `strokeCutJudged`, `roundCloseFactsFor`; then the mark AND the cut (`applyStrokeCut(tx, …)`) in that one
+  transaction, so a round is never closed without its cut.
+- `clearRoundScores`: completion, the cut made from the round (`cutsMadeAfter`), the finished mark, then its approved and signed-off refusals.
+- A cut's other doors: `setStageCut` (the setting and the cut it may owe), `removeStage` (`purgeRound`'s `then`), and `generateCutRound` into a medal.
+- `removeStage` asks again before its first delete (`purgeRound`'s `refusedNow`): completed, or more scores than it was asked on.
+- `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
+  medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
+
+**A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
+out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
+counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished
+again takes a blank card off anybody the cut left out. Held by `clearing-a-round-a-cut-was-made-into-keeps-its-field.audit.test.ts`.
+It asks whether the cut has been RECORDED (`cutMadeAt`), not whether the round before is closed today: unmark Round 1, clear Round 2, and every
+survivor's card went for good. A round re-opened after its cut (`cutsToMakeAgain`) also refuses Complete (`reopenedCutRefusal`), which closes every
+open round and makes no cut: the old cut stood, the players who had made it read "Missed the cut", and a pot paid on one card. A cut NEVER made does
+not refuse it (Ajay, 5 Oct 2026). Held by `clearing-with-the-round-before-reopened-keeps-the-cut.audit.test.ts`.
+
+**A medal cut on a round robin's table.** `generateCutRound` records its cut under the same lock as the cards (`recordTableCut`), and drawing the
+round robin afresh or clearing it whole takes the record back (`forgetTableCutsFrom`) unless the medal has a score in it. Clearing the round robin
+is not refused, as clearing the medal before a cut is: nobody closes a round robin to make its cut, so "untick This round is finished" is no way out.
+
+The cut ranks the field from the whole state, so `loadEventStateUncached` takes the client it reads on: a screen asks the request-cached
+`loadEventState`, a transaction hands its `tx` (a read on the shared client there is a second connection, and does not see the round just
+closed). The record (`recordStrokeCut`), the audit lines and `refresh()` come after the commit. A busy lock is told as `EVENT_BUSY_REFUSAL`.
+Still written with no lock, on purpose or as a ticket: completing's own close of the open rounds (after the status is committed, which every
+door above asks), `settleCutTie`, `setStageCutScope` and `setStageCutTies`, and the demo club's replay.
+Held by `a-round-finished-cut-or-completed-is-not-cleared.audit.test.ts`; `closing-a-round-of-120-with-a-cut.audit.test.ts` prints how long the
+close of a round of 120, cut to 60, holds the lock.
 
 ## The tee policy follows the tee doors (D6, 7 Dec 2026)
 

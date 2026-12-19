@@ -11,12 +11,16 @@
  *   what players are told  the lines the dialog shows under "What players see", so it can never promise a sheet the
  *                          press does not publish
  *
+ *   who is left off        `leftOffWarning`: a sheet that goes out with an entered player on no group NAMES them
+ *
  * Its caller does it: `publishToPlayersNow` (`services/publish-to-players.ts`), in one transaction. Nothing here reads a
  * database or a clock. Every argument is REQUIRED, so a caller written later cannot leave a fact out and get a default.
  */
 import { isLaunched } from "./lifecycle-state";
 import { ALREADY_LAUNCHED, type RoundFacts } from "./tournament-status";
 import type { PlayersSee } from "./launch-lists";
+import type { LaunchWarning } from "./launch-check";
+import { listNames } from "../format";
 
 /** One round, as the machine states it (`RoundFacts`): never a second reading of the stage row. */
 export type PublishRound = Pick<RoundFacts, "id" | "label" | "teeSheetSaved" | "teeSheetPublished">;
@@ -86,6 +90,37 @@ export function teeTimesTold(publish: readonly { label: string }[], noSheet: rea
   if (rounds.some((r) => r.teeSheetPublished)) return PUBLISH_SHEETS_ALREADY_OUT;
   if (rounds.some((r) => r.teeSheetSaved !== null)) return PUBLISH_NO_SHEET_SAVED;
   return null;
+}
+
+/** One sheet the press publishes, and the entered players it gives no time. */
+export interface LeftOff {
+  /** The round's label; "" on a one-round tournament. */
+  label: string;
+  names: readonly string[];
+}
+
+/**
+ * WHO THE SHEETS GOING OUT LEAVE WITH NO TEE TIME (the Golf Product Lead, 9 Dec, point 4): named in the dialog, as a warning
+ * and never a refusal, so the secretary does not learn it from a player. Null where every entered player is drawn.
+ */
+export function leftOffWarning(leftOff: readonly LeftOff[], screen: string): LaunchWarning | null {
+  const some = leftOff.filter((l) => l.names.length > 0);
+  if (some.length === 0) return null;
+  const says = some
+    .map((l) => `${l.label ? `${l.label}'s tee sheet` : "The tee sheet"} leaves out ${listNames([...l.names])}, so ${l.names.length === 1 ? "that player has" : "they have"} no tee time.`)
+    .join(" ");
+  return { says, fix: `Place them on ${screen}`, href: "/foursomes", screen, afterLaunch: "open" };
+}
+
+/** WHAT THE SCREEN SAYS ONCE IT IS DONE, from what the press did and never from the dialog as it was read beforehand. */
+export function publishedSaid(published: readonly { label: string }[], rounds: readonly PublishRound[]): string {
+  if (published.length > 0) {
+    const which = listWords(published.map((r) => r.label));
+    return which ? `Published to players. Tee times are out for ${which}.` : "Published to players. Tee times are out.";
+  }
+  if (rounds.some((r) => r.teeSheetPublished)) return "Published to players. Tee times were already out.";
+  if (rounds.some((r) => r.teeSheetSaved === false)) return "Published to players. No tee sheet is saved yet, so nobody has a tee time.";
+  return "Published to players.";
 }
 
 /** MAY IT BE PRESSED, WHICH SHEETS GO OUT, AND WHAT PLAYERS ARE TOLD: the one answer (header). */

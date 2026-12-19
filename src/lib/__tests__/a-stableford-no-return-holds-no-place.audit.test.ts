@@ -136,17 +136,26 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
     const withHim = await build({ name: "cut", withLate: true });
     const without = await build({ name: "cutwo", withLate: false });
     try {
-      const through = async (b: Built) => {
+      const through = async (b: Built, leftOut?: string) => {
         await prisma.stage.update({ where: { id: b.stages[0] }, data: { closedAt: new Date() } });
         await asAdmin(b);
-        expect(await setRoundClosed(b.stages[1], true)).toEqual({ ok: true });
+        // A player with no card for Round 1 is named and asked about before the cut leaves him out (H7 F1); one question, then the cut.
+        if (leftOut) {
+          expect(await setRoundClosed(b.stages[1], true)).toMatchObject({
+            ok: false,
+            needsUnsignedConfirm: true,
+            error: expect.stringContaining(`${leftOut} has no full card for Round 1, so Round 2's cut leaves that player out.`),
+          });
+          expect(await prisma.scorecard.count({ where: { eventId: b.eventId, stageId: b.stages[2] } }), "nothing is cut before the answer").toBe(0);
+        }
+        expect(await setRoundClosed(b.stages[1], true, !!leftOut)).toEqual({ ok: true });
         const cards = await prisma.scorecard.findMany({ where: { eventId: b.eventId, stageId: b.stages[2] }, select: { playerId: true } });
         const names = Object.entries(b.id).filter(([, pid]) => cards.some((c) => c.playerId === pid)).map(([n]) => n);
         return names.sort();
       };
       // By hand: a 54 and b 53 are the top two of the five who completed the rounds.
       expect(await through(without)).toEqual(["a", "b"]);
-      expect(await through(withHim), "his 54 summed with 0 would tie a and bring him through").toEqual(["a", "b"]);
+      expect(await through(withHim, `${TAG} cut L`), "his 54 summed with 0 would tie a and bring him through").toEqual(["a", "b"]);
       const late = await rowOf(withHim, "L");
       expect([late.ranked, late.rank, late.missedRound]).toEqual([false, 0, "Round 1"]);
     } finally {
@@ -244,6 +253,24 @@ describe("a one-competition Stableford with a closed Round 1 (B152-c)", () => {
       expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver, "a stroke-play round was never asked about").toBe("");
       expect(await addStage("Stroke Play Round", { ...weekly, format: "Stableford" })).toMatchObject({ id: expect.any(String) });
       expect((await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver).toBe("season");
+    } finally {
+      await cleanup();
+    }
+  }, 60000);
+
+  it("a night of matches added to a medal a week later stores a season: the form asks it, for it says which of the two wins", async () => {
+    await cleanup();
+    const b = await build({ name: "mixed", standingsOver: "" });
+    const answer = async () => (await prisma.event.findUniqueOrThrow({ where: { id: b.eventId } })).standingsOver;
+    try {
+      await asAdmin(b);
+      // One medal on 6 May 2031, and no round of Stableford.
+      await prisma.stage.deleteMany({ where: { eventId: b.eventId, id: { in: b.stages.slice(1) } } });
+      await prisma.stage.update({ where: { id: b.stages[0] }, data: { format: "Stroke Play", playedOn: "2031-05-06" } });
+      expect(await addStage("Stroke Play Round", { count: 1, startDate: "2031-05-13", format: "Stroke Play" })).toMatchObject({ id: expect.any(String) });
+      expect(await answer(), "CONTROL: two medals are asked nothing").toBe("");
+      expect(await addStage("Round Robin", { count: 1, startDate: "2031-05-20", format: "Match Play" })).toMatchObject({ id: expect.any(String) });
+      expect(await answer()).toBe("season");
     } finally {
       await cleanup();
     }

@@ -10,34 +10,52 @@
  * so nothing here is callable from a browser; every caller checks who is
  * asking before it gets here.
  */
-import type { Match as MatchRow } from "@prisma/client";
+import type { Match as MatchRow, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { COURSE_REF, roundCard, cardForMatch, courseForMatch } from "@/lib/services/course-resolution";
+import { COURSE_REF, cardForMatch, courseForMatch, matchPlayCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows } from "@/lib/services/round-handicap";
-import { roundHandicapExactOf } from "@/lib/domain/round-handicap";
-import { playingHandicapInRound } from "@/lib/round-allowance";
-import { sideHandicapFromPartners, effectiveCountBest } from "@/lib/services/teams";
+import { playersInMatch, roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
+import { matchPricing, playingHandicapInRound } from "@/lib/round-allowance";
+import { effectiveCountBest } from "@/lib/services/teams";
+import { matchSideBalls } from "@/lib/services/match-side-balls";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
-import { findFormat } from "@/lib/formats";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
-import { matchIsOver, deriveNetHoles } from "@/lib/domain";
+import { deriveNetHoles, type HoleResult } from "@/lib/domain";
+import { readResultOnly } from "@/lib/domain/result-only";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
-import { oneCardPerSide } from "@/lib/domain/team-entry";
+import { parseHoleArray } from "@/lib/courses";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
+import { matchStartsFor } from "@/lib/services/match-start";
+import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
+import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 
 /**
- * The `forfeitedBy` a score write leaves behind: cleared, except in a cup,
- * where a concession is the organizer's and outlives the cards the players go
- * on saving. Spread into the write — `{}` keeps whatever is stored.
+ * What takes a concession off: `{ forfeitedBy: "" }`, and nothing in a cup,
+ * where it is the organizer's and outlives whatever the players save. Spread
+ * into the write of a typed RESULT (`applyMatchResult`, `savePlayMatchResult`,
+ * a file of results); a hole or a stroke card hands it to `scoreOverConcession`,
+ * which takes a concession off only where the card is won. Who did not turn up goes with it (`Match.absentSide`, a league's
+ * reason for the result it had): the pair turned up after all, and the match has a result of its own.
  */
-export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?: string }> {
+export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?: string; absentSide?: string }> {
   const m = await prisma.match.findUnique({ where: { id: matchId }, select: { stage: { select: { type: true } } } });
-  return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "" };
+  return keepsConcession(m?.stage?.type ?? "") ? {} : { forfeitedBy: "", absentSide: "" };
 }
+
+/** The cards are in and no result can be worked from them: no course card, or one with no stroke index. Words for a person. */
+class NoResultFromTheseCards extends Error {}
+
+/** WHERE A MATCH WAS PLAYED, as its row says it. Empty follows the round. */
+export interface PlayedAt {
+  courseId: string | null;
+  teeId: string | null;
+  nine: string;
+}
+const PLAYED_AT = { courseId: true, teeId: true, nine: true } as const;
 
 /** The words a net match is refused with on a card that has pars and no stroke index. */
 const NO_INDEX_NET_WORDS =
@@ -62,7 +80,102 @@ export async function deriveMatchFromItsCards(
   eventId: string,
   match: MatchRow,
   enteredBy: { name: string; playerId: string },
+  opts: FromAFile = {},
+): Promise<boolean> {
+  let stored = false;
+  await untilTheCardsStandStill(() => singlesCardsAndVenue(match.id), async () => {
+    const at = (await prisma.match.findUnique({ where: { id: match.id }, select: PLAYED_AT })) ?? match;
+    const holes = await singlesHolesAt(eventId, match, at);
+    if (leavesTheMatchAlone(opts, stored, holes)) return;
+    await storeFromCards(eventId, match, holes, enteredBy);
+    stored = true;
+  });
+  return stored;
+}
+
+/** What a singles result is worked from: both cards, and where it was played, which a correction can move meanwhile. */
+async function singlesCardsAndVenue(matchId: string): Promise<string> {
+  const [cards, at] = await Promise.all([
+    prisma.matchScorecard.findMany({ where: { matchId }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } }),
+    prisma.match.findUnique({ where: { id: matchId }, select: PLAYED_AT }),
+  ]);
+  return JSON.stringify([cards, at]);
+}
+
+/**
+ * THE ONE WRITE OF A RESULT WORKED FROM ITS CARDS: the holes, who saved the card, and nothing signed for another scoreline.
+ *
+ * A concession stands unless the card is won (`scoreOverConcession`): one stroke waiting on a phone undid it, and the match
+ * read Live again. One recorded while this was worked is read again, never written over.
+ */
+async function storeFromCards(
+  eventId: string,
+  match: Omit<MatchOfTheSheet, "holes"> & { id: string },
+  holes: HoleResult[],
+  enteredBy: { name: string; playerId: string },
 ): Promise<void> {
+  const also = await clearsConcession(match.id);
+  const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, holes);
+  for (let i = 0; i < 8; i += 1) {
+    const row = await prisma.match.findUnique({ where: { id: match.id }, select: { forfeitedBy: true } });
+    if (!row) break;
+    const { count } = await prisma.match.updateMany({
+      where: { id: match.id, forfeitedBy: row.forfeitedBy },
+      data: { ...workedFromCards(holes, enteredBy), ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }) },
+    });
+    if (count > 0) return;
+  }
+  throw new Error("This match is being changed by somebody else. Try again in a moment.");
+}
+
+/** The columns a result worked from cards is made of, but for the concession and the day it was scored (`scoreOverConcession`). */
+function workedFromCards(holes: HoleResult[], enteredBy: { name: string; playerId: string }) {
+  return {
+    holes: JSON.stringify(holes),
+    scoreStatus: "pending",
+    confirmedById: null,
+    confirmedBy: "",
+    // Who wrote it, and no signature carried over from a different scoreline.
+    enteredBy: enteredBy.name,
+    enteredById: enteredBy.playerId,
+    attestedBy: "[]",
+  } satisfies Prisma.MatchUncheckedUpdateManyInput;
+}
+
+/**
+ * A FILE OF CARDS CHANGES A MATCH ONLY WHERE IT SCORES ONE (QA's gate on #1777, 13 Dec 2026). With a blank row, or one
+ * side's card and not the other's, no hole has a winner, and the match was stored blank: a Final result, the tapped holes,
+ * the sign-off and a concession went with nobody told. `onlyIfScored`, which only the importer gives: where the cards
+ * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
+ */
+type FromAFile = { onlyIfScored?: boolean };
+function leavesTheMatchAlone(opts: FromAFile, stored: boolean, holes: readonly HoleResult[]): boolean {
+  return opts.onlyIfScored === true && !stored && isBlank(holes);
+}
+
+/**
+ * THE RESULT IS WORKED FROM THE CARDS AS THEY STAND WHEN IT IS STORED (N-F1b, 12 Dec 2026).
+ *
+ * Both sides save the 18th in the same second. Each save stores its own card, reads both and stores the result; the one
+ * that read before the other's card landed could store last, and the match stayed decided without a score that was in.
+ * So the cards are read again AFTER the result is stored, and where one has moved the result is worked again. A stale
+ * result is always followed by its own second look, which then finds the newer card, whoever stored last. No lock: a
+ * lock on the event would hold up every card save in the round. The limit only stops a card that never stands still,
+ * and the save that moved it last does this look of its own.
+ */
+export async function untilTheCardsStandStill(cards: () => Promise<string>, derive: () => Promise<void>): Promise<void> {
+  let before = await cards();
+  for (let i = 0; i < 5; i += 1) {
+    await derive();
+    const now = await cards();
+    if (now === before) return;
+    before = now;
+  }
+}
+
+/** Who won each hole of a singles match, from its two saved cards, were it played at `at`. Reads only; throws in words where it cannot be worked. */
+async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Promise<HoleResult[]> {
+  const match = { ...row, courseId: at.courseId, teeId: at.teeId, nine: at.nine };
   const matchId = match.id;
   const [cardA, cardB, playerA, playerB, event, stage] = await Promise.all([
     prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId, slot: "A" } } }),
@@ -92,17 +205,9 @@ export async function deriveMatchFromItsCards(
     match.courseId ? prisma.course.findUnique({ where: { id: match.courseId } }) : null,
     stage?.courseId ? prisma.course.findUnique({ where: { id: stage.courseId } }) : null,
   ]);
-  const resolved = courseForMatch(matchVenue, stageVenue, {
-    course: event?.course ?? "",
-    city: event?.city ?? "",
-    customPars: event?.customPars ?? "",
-    customYards: event?.customYards ?? "",
-    customStrokeIndex: event?.customStrokeIndex ?? "",
-    // Passed explicitly: this site builds the fields by hand rather than
-    // handing the row over, so without this line it would go on resolving by
-    // name however the query above changed.
-    courseRef: event?.courseRef ?? null,
-  });
+  // The event ROW, never its fields copied out: the copy left `courses` behind, so a tournament whose one course is in its
+  // list and not chosen on it was refused here ("there is no course card") while every other reader played it there.
+  const resolved = event ? courseForMatch(matchVenue, stageVenue, event) : null;
   // Handicap strokes only apply when the round is scored Net — a Gross round
   // uses the same card, decided scratch (lower strokes wins the hole).
   //
@@ -140,11 +245,24 @@ export async function deriveMatchFromItsCards(
    * match result was decided by a handicap no screen was showing". That was true
    * of the tee POSITION fallback it fixed and stayed true of the venue.
    */
-  const netHcp = roundCourseHandicaps({
-    tees: netTees,
-    players: [playerA, playerB]
+  //
+  // What this ROUND says they play off, which is not always what the roster
+  // says. This path converts its own handicaps rather than going through the
+  // board's resolver, so without it a net match is the one round
+  // type that ignores an override — silently, and after the organizer has been
+  // shown a control that appeared to work. Read as THIS MATCH reads it (`playersInMatch`): the first card in the round froze
+  // everybody at the round's course, and a match played at another is worked from the index, not from that figure.
+  const netRound = await roundHandicapRows(eventId, match.stageId);
+  const priced = playersInMatch(
+    [playerA, playerB]
       .filter((x): x is NonNullable<typeof x> => !!x)
       .map((p) => ({ id: p.id, handicap: p.handicap, handicapType: p.handicapType, teeId: p.teeId, gender: p.gender })),
+    (id) => netRound.get(id),
+    match,
+  );
+  const netHcp = roundCourseHandicaps({
+    tees: netTees,
+    players: priced.players,
     // The lowest par being played is the field's, not this pair's (Rule 6.2b).
     field: await confirmedField(eventId),
     flightTeeOf: netFlightTee,
@@ -153,20 +271,14 @@ export async function deriveMatchFromItsCards(
     event,
     holes: holeCount,
   });
-  // What this ROUND says they play off, which is not always what the roster
-  // says. This path converts its own handicaps rather than going through the
-  // board's resolver, so without these two lines a net match is the one round
-  // type that ignores an override — silently, and after the organizer has been
-  // shown a control that appeared to work.
-  const netRound = await roundHandicapRows(eventId, match.stageId);
-  //
   // And the PLAYING handicap, as the screens show it (`matchHandicapFor`): the
   // allowance, and the strokes for tees of a higher par (Rule 6.2b). This took
   // the round's figure alone, so a player shown a stroke for the pars had her
   // win stored as a half.
+  const pricing = matchPricing(stage, event);
   const netFor = (p: { id: string; handicap: number } | null) =>
     p
-      ? playingHandicapInRound(stage, netRound.get(p.id), {
+      ? playingHandicapInRound(pricing, priced.rowOf(p.id), {
           whole: netHcp.get(p.id) ?? p.handicap,
           exact: netHcp.exact(p.id) ?? p.handicap,
           parStrokes: netHcp.parStrokes(p.id),
@@ -184,13 +296,13 @@ export async function deriveMatchFromItsCards(
    * community league with no fixed venue is exactly the case the app supports.
    */
   if (netMode && !resolved) {
-    throw new Error(
+    throw new NoResultFromTheseCards(
       "This round is scored Net, and there is no course card to allocate strokes from. Set the round's course before entering scores.",
     );
   }
   // A card with pars and no stroke index (an import without one) cannot place a stroke: say so rather than score gross as net.
   if (netMode && resolved && needsStrokeIndex(resolved.strokeIndex)) {
-    throw new Error(NO_INDEX_NET_WORDS);
+    throw new NoResultFromTheseCards(NO_INDEX_NET_WORDS);
   }
   // The card the MATCH is actually played on: its own nine when it has one,
   // otherwise the round's, with the stroke indexes re-ranked 1..9. Passing the
@@ -198,7 +310,7 @@ export async function deriveMatchFromItsCards(
   // eighteen holes, so a nine-hole match could never be closed out.
   const course = resolved ?? { name: "", pars: [], yards: [], strokeIndex: [] };
   const roundCard = cardForMatch(course, match, stage);
-  const holes = deriveNetHoles(
+  return deriveNetHoles(
     strokesA,
     strokesB,
     netMode ? netFor(playerA) : 0,
@@ -206,14 +318,6 @@ export async function deriveMatchFromItsCards(
     roundCard.strokeIndex,
     holeCount,
   );
-  // `matchIsOver`, not `resolveMatch(...).complete`: an empty card reads as
-  // complete and halved there, and would be stamped scored (2026-10-23).
-  const complete = matchIsOver(holes);
-
-  await prisma.match.update({
-    where: { id: matchId },
-    data: { holes: JSON.stringify(holes), ...(await clearsConcession(matchId)), scoreStatus: "pending", scoredAt: complete ? new Date() : null, confirmedById: null, confirmedBy: "", enteredBy: enteredBy.name, enteredById: enteredBy.playerId, attestedBy: "[]" },
-  });
 }
 
 /**
@@ -232,10 +336,47 @@ export async function recomputeTeamMatch(
   formatName: string,
   holeCount: number,
   enteredBy: { name: string; playerId: string },
-): Promise<void> {
+  opts: FromAFile = {},
+): Promise<boolean> {
+  let stored = false;
+  await untilTheCardsStandStill(() => sideCardsAndVenue(match.id), async () => {
+    /**
+     * AND THE FIXTURE'S OWN VENUE, because a team match can name one.
+     *
+     * `nameMatchVenue` serves team matches deliberately — its player check reads
+     * the TEAM columns for exactly that reason — so a four-ball that played
+     * somewhere else has it on the row. The `match` argument is a narrow object
+     * built by several callers and widening it would put this question to all of
+     * them; one read here asks it once, on a path that already writes.
+     */
+    const at = await prisma.match.findUnique({ where: { id: match.id }, select: PLAYED_AT });
+    const holes = await sidesHolesAt(eventId, match, at, formatName, holeCount);
+    if (!holes || leavesTheMatchAlone(opts, stored, holes)) return;
+    await storeFromCards(eventId, match, holes, enteredBy);
+    stored = true;
+  });
+  return stored;
+}
+
+/** What a match between sides is worked from: every side card, and where it was played. */
+async function sideCardsAndVenue(matchId: string): Promise<string> {
+  const [cards, at] = await Promise.all([
+    prisma.teamScorecard.findMany({ where: { matchId }, orderBy: { id: "asc" }, select: { id: true, strokes: true, pickedUp: true } }),
+    prisma.match.findUnique({ where: { id: matchId }, select: PLAYED_AT }),
+  ]);
+  return JSON.stringify([cards, at]);
+}
+
+/** Who won each hole of a match between sides, from the saved cards, were it played at `matchVenue`. Reads only; null for no tournament. */
+async function sidesHolesAt(
+  eventId: string,
+  match: { id: string; stageId: string; teamAId: string; teamBId: string },
+  matchVenue: PlayedAt | null,
+  formatName: string,
+  holeCount: number,
+): Promise<HoleResult[] | null> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
-  if (!event) return;
-  const format = findFormat(formatName);
+  if (!event) return null;
   // The round's own handicap settings, not just the format's defaults. This
   // used to score off `format.allowance` and an unoverridden side handicap,
   // which meant a committee that set its own allowance saw it honoured on the
@@ -270,40 +411,33 @@ export async function recomputeTeamMatch(
     },
   });
   /**
-   * AND THE FIXTURE'S OWN VENUE, because a team match can name one.
-   *
-   * `nameMatchVenue` serves team matches deliberately — its player check reads
-   * the TEAM columns for exactly that reason — so a four-ball that played
-   * somewhere else has it on the row. The `match` argument is a narrow object
-   * built by several callers and widening it would put this question to all of
-   * them; one read here asks it once, on a path that already writes.
-   */
-  const matchVenue = await prisma.match.findUnique({
-    where: { id: match.id },
-    select: { teeId: true, courseId: true },
-  });
-  /**
-   * The round's card, for the same reason the net import needs it.
+   * The card this match was played on, for the same reason the net import needs it.
    *
    * This scored a team match off `resolveCourse(event)` — the tournament's
    * venue — so a side playing a round somewhere else received its strokes on
    * the holes that are hardest at HOME. The comment above already establishes
    * the principle for the allowance and the nine ("the round's own handicap
    * settings, not just the format's defaults"); the venue belongs with them.
+   *
+   * And the MATCH's own, where it names one (13 Dec 2026): this read the fixture's tees for what each side plays off and
+   * the round's card for the holes those strokes fall on. `matchPlayCard` is the one answer, the league's and the desk's.
    */
   const roundVenue = stage?.courseId
     ? await prisma.course.findFirst({
         where: { id: stage.courseId, ...playedOnBy(eventId) },
       })
     : null;
-  const course = roundCard(stage, event, roundVenue);
+  const ownVenue = matchVenue?.courseId
+    ? await prisma.course.findFirst({ where: { id: matchVenue.courseId, ...playedOnBy(eventId) } })
+    : null;
+  const course = matchPlayCard({ match: ownVenue, round: roundVenue }, matchVenue, stage, event);
   // A net team match needs the stroke index to place a stroke; a card with pars only scores gross.
   if (isNetBasis(stage?.scoringBasis ?? "") && needsStrokeIndex(course.strokeIndex)) {
-    throw new Error(NO_INDEX_NET_WORDS);
+    throw new NoResultFromTheseCards(NO_INDEX_NET_WORDS);
   }
   // The format this match is scored under, which may be the tournament's where
-  // the round names none — so the round, with that format.
-  const teamPricing = stage ? { ...stage, format: formatName } : null;
+  // the round names none — so the round, with that format, and priced as a match: one left on points is still won hole by hole.
+  const teamPricing = stage ? matchPricing({ ...stage, format: formatName }, event) : null;
 
   /**
    * What each player on a side plays off in this round.
@@ -341,9 +475,11 @@ export async function recomputeTeamMatch(
     const teamFlightTee = await flightTeeByPlayer(eventId);
     // Match, then round, then event, venue-scoped — the same chain as the net
     // match path above, and the same reason: what this writes down is a result.
+    // Each partner as this match reads them: at the index the round froze, where it is played at a course of its own.
+    const priced = playersInMatch(members.map((m) => m.player), (id) => teamRound.get(id), matchVenue);
     const teamHcp = roundCourseHandicaps({
       tees: teeRows,
-      players: members.map((m) => m.player),
+      players: priced.players,
       field: teamField,
       flightTeeOf: teamFlightTee,
       match: matchVenue,
@@ -353,23 +489,7 @@ export async function recomputeTeamMatch(
     });
     // Before rounding: both uses below take an allowance of it (Rule 6.2a).
     const playsOffExact = (p: { id: string; handicap: number }) =>
-      roundHandicapExactOf(teamRound.get(p.id), teamHcp.get(p.id) ?? p.handicap, teamHcp.exact(p.id) ?? p.handicap);
-    const parse = (s: string): (number | null)[] => {
-      try {
-        return JSON.parse(s) as (number | null)[];
-      } catch {
-        return [];
-      }
-    };
-    // Which holes this ball picked up on. Anything unreadable reads as none.
-    const picks = (s: string | undefined): boolean[] => {
-      try {
-        const v = JSON.parse(s ?? "[]") as unknown;
-        return Array.isArray(v) ? v.map((x) => x === true) : [];
-      } catch {
-        return [];
-      }
-    };
+      roundHandicapExactOf(priced.rowOf(p.id), teamHcp.get(p.id) ?? p.handicap, teamHcp.exact(p.id) ?? p.handicap);
     /**
      * THE SIDE AS BALLS, because this is a MATCH.
      *
@@ -388,75 +508,161 @@ export async function recomputeTeamMatch(
      * league table priced the same side off `partnersWhoPlay`: a scramble of
      * three with one partner withdrawn was a three (30/20/10) in the stored
      * match and a two (35/15) on the screen beside it (2026-11-04).
+     *
+     * And WHO HAS LEFT, on every ball (FA1d): a withdrawn or disqualified
+     * partner's blank is not a score still to come, so the side plays on with
+     * the partners who remain (`MatchBall.leftTheField`). A shared card has
+     * left only when every partner has.
+     *
+     * Built by `matchSideBalls`, the same function the league table builds its
+     * sides with (FA1b), so the same cards are the same match in both.
      */
-    if (format.ball === "single") {
-      const one = cards.find((c) => c.playerId === "");
-      const hcp = sideHandicapFromPartners(
-        members.map((m) => ({ exact: playsOffExact(m.player), withdrawn: hasLeftTheField(m.player.status) })),
-        {
-          format: formatName,
-          handicapAllowance: stage?.handicapAllowance ?? 0,
-          allowanceWeights: stage?.allowanceWeights,
-        },
-      );
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: hcp, pickedUp: picks(one?.pickedUp) }];
-    }
-    // A two-ball round the committee entered as one card for the side: that
-    // card is the side's gross (the choice exists only on gross), so it plays
-    // off nothing — as the board reads it.
-    if (oneCardPerSide(formatName, stage?.scoreInput, stage?.scoringBasis)) {
-      const one = cards.find((c) => c.playerId === "");
-      return [{ strokes: one ? parse(one.strokes) : [], playingHandicap: 0, pickedUp: picks(one?.pickedUp) }];
-    }
-    return members.map((m) => {
-      const card = cards.find((c) => c.playerId === m.playerId);
-      return {
-        strokes: parse(card?.strokes ?? "[]"),
-        playingHandicap: playingHandicapInRound(teamPricing, teamRound.get(m.player.id), {
+    const byId = new Map(members.map((m) => [m.playerId, m]));
+    return matchSideBalls(
+      {
+        format: formatName,
+        handicapAllowance: stage?.handicapAllowance ?? 0,
+        allowanceWeights: stage?.allowanceWeights,
+        scoreInput: stage?.scoreInput,
+        scoringBasis: teamPricing?.scoringBasis,
+      },
+      cards,
+      members.map((m) => ({
+        playerId: m.playerId,
+        exact: playsOffExact(m.player),
+        withdrawn: hasLeftTheField(m.player.status),
+        parStrokes: roundParStrokesOf(priced.rowOf(m.playerId), teamHcp.parStrokes(m.playerId)),
+      })),
+      // One player's ball: the round's pricing of their converted figures.
+      (id) => {
+        const m = byId.get(id);
+        if (!m) return 0;
+        return playingHandicapInRound(teamPricing, priced.rowOf(m.player.id), {
           whole: teamHcp.get(m.player.id) ?? m.player.handicap,
           exact: teamHcp.exact(m.player.id) ?? m.player.handicap,
           parStrokes: teamHcp.parStrokes(m.player.id),
-        }),
-        pickedUp: picks(card?.pickedUp),
-      };
-    });
+        });
+      },
+    );
   };
 
   const [a, b] = await Promise.all([sideCard(match.teamAId), sideCard(match.teamBId)]);
-  const holes = matchHolesOffTheLow(
+  return matchHolesOffTheLow(
     a,
     b,
     course.strokeIndex,
     course.pars.length,
     effectiveCountBest(formatName, stage?.countBest ?? 0),
   );
-  /**
-   * `matchIsOver`, not `resolveMatch(...).complete` (2026-10-23).
-   * `matchHolesOffTheLow` returns `[]` for two sides with nobody on them, and
-   * `course.pars.length` is nought for a round with no card — and an empty
-   * list is COMPLETE and HALVED to `resolveMatch`, so this stamped a match
-   * scored, as a half, that nobody had played a hole of.
-   */
-  const complete = matchIsOver(holes);
+}
 
-  await prisma.match.update({
-    where: { id: match.id },
-    data: {
-      holes: JSON.stringify(holes),
-      // A real result supersedes a forfeit. Without this, an organizer who
-      // forfeited against the wrong name and then entered the true card would
-      // see the card on screen and the forfeit in the standings — the entered
-      // result silently discarded. Except in a cup, where the concession is
-      // the organizer's and outlives the cards — see `keepsConcession`.
-      ...(keepsConcession(stage?.type ?? "") ? {} : { forfeitedBy: "" }),
-      scoreStatus: "pending",
-      scoredAt: complete ? new Date() : null,
-      confirmedById: null,
-      confirmedBy: "",
-      // Who wrote it, and no signature carried over from a different scoreline.
-      enteredBy: enteredBy.name,
-      enteredById: enteredBy.playerId,
-      attestedBy: "[]",
-    },
-  });
+/** Said when the cards are in and the course chosen cannot score them. */
+export const CARDS_NEED_A_FULL_CARD =
+  "This match has its cards in and the round is scored Net, so it can only be moved to a course with a full card, stroke index included. Nothing was changed.";
+const MOVED_MEANWHILE = "This match changed while you were saving. Reload the screen and choose the course again.";
+
+const holesOf = (stored: string): HoleResult[] => {
+  try {
+    const v: unknown = JSON.parse(stored || "[]");
+    return Array.isArray(v) ? v.map((h) => (h === "A" || h === "B" || h === "H" ? h : null)) : [];
+  } catch {
+    return [];
+  }
+};
+function isBlank(h: readonly HoleResult[]): boolean {
+  return h.every((x) => x === null);
+}
+const same = (a: readonly HoleResult[], b: readonly HoleResult[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * CORRECT WHERE A MATCH WAS PLAYED, AND WORK IT AGAIN (F5, 13 Dec 2026) — the one writer of a match's own venue.
+ *
+ * The course decides the stroke index and the tees, so it decides who won each hole. Both doors wrote the course and left
+ * the result as worked on the old card until somebody happened to save a card again: the dots had moved, the winner had not.
+ *
+ * ONLY A RESULT THAT CAME FROM THE CARDS is worked again. It did when the match holds stroke cards, is not a Final result,
+ * and what is stored is what those cards give where it was played until now (or nothing yet, the case of cards saved before
+ * a net match had a course). Anything else somebody tapped, typed or ruled, and it stays as given; only the venue moves.
+ *
+ * The new holes are worked BEFORE anything is written. Where the new course cannot score the cards the move is refused
+ * and the match stays whole. Where the holes come out the same, the signatures on them stand. A concession stays, with its
+ * day, unless the card worked there is won (`scoreOverConcession`).
+ *
+ * Writes over the row it read and no other: a hole saved, or a result signed, in between is read again, not lost.
+ */
+export async function moveMatchTo(
+  eventId: string,
+  matchId: string,
+  to: PlayedAt,
+  enteredBy: { name: string; playerId: string },
+): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string }> {
+  for (let i = 0; i < 5; i += 1) {
+    const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
+    if (!match) return { ok: false, error: "Match not found." };
+    const { teamAId, teamBId } = match;
+    const sides = teamAId && teamBId ? { id: match.id, stageId: match.stageId, teamAId, teamBId } : null;
+    const read = () => (sides ? sideCardsAndVenue(matchId) : singlesCardsAndVenue(matchId));
+    const cards = await read();
+    const stage = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, holes: true, scoringBasis: true } });
+    const work = (at: PlayedAt) =>
+      sides ? sidesHolesAt(eventId, sides, at, stage?.format ?? "", holesPlayed(stage?.holes)) : singlesHolesAt(eventId, match, at);
+
+    const stored = holesOf(match.holes);
+    let next: HoleResult[] | null = null;
+    if ((await hasCards(matchId, sides !== null)) && !readResultOnly(match)) {
+      const before = await ifItCanBeWorked(() => work({ courseId: match.courseId, teeId: match.teeId, nine: match.nine }));
+      if (isBlank(stored) ? !match.forfeitedBy : before && same(before, stored)) {
+        // A course with no card of its own reads as the next one up the chain, and the strokes would fall on the old holes.
+        const ownCard = !isNetBasis(stage?.scoringBasis ?? "") || (await canPlaceAStroke(to.courseId));
+        next = ownCard ? await ifItCanBeWorked(() => work(to)) : null;
+        // Nothing to lose where nothing was worked: the venue moves, and the next card saved says what is missing.
+        if (!next && !isBlank(stored)) return { ok: false, error: CARDS_NEED_A_FULL_CARD };
+      }
+    }
+    const changed = next !== null && !same(next, stored) && !(isBlank(next) && isBlank(stored));
+    const startHole = next && changed ? (await matchStartsFor(eventId))({ ...match, holes: "" }, next).startHole : 1;
+    const worked =
+      next && changed
+        ? { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also: await clearsConcession(matchId) }) }
+        : {};
+    const { count } = await prisma.match.updateMany({
+      where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
+      data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine, ...worked },
+    });
+    if (count === 0) continue;
+    // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
+    const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
+    if (landed && next) {
+      if (sides) await recomputeTeamMatch(eventId, sides, stage?.format ?? "", holesPlayed(stage?.holes), enteredBy);
+      else await deriveMatchFromItsCards(eventId, match, enteredBy);
+      const now = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true } });
+      return { ok: true, holes: holesOf(now?.holes ?? "") };
+    }
+    return next && changed ? { ok: true, holes: next } : { ok: true };
+  }
+  return { ok: false, error: MOVED_MEANWHILE };
+}
+
+/** Whether a named course's own card can place a stroke. None named follows the round, whose card is asked when the match is worked. */
+async function canPlaceAStroke(courseId: string | null): Promise<boolean> {
+  if (!courseId) return true;
+  const course = await prisma.course.findUnique({ where: { id: courseId }, select: { strokeIndex: true } });
+  const index = parseHoleArray(course?.strokeIndex ?? "");
+  return index !== null && !needsStrokeIndex(index);
+}
+
+/** Whether any stroke card of this match is saved. */
+async function hasCards(matchId: string, sides: boolean): Promise<boolean> {
+  return (sides ? await prisma.teamScorecard.count({ where: { matchId } }) : await prisma.matchScorecard.count({ where: { matchId } })) > 0;
+}
+
+/** The holes, or null where these cards cannot be worked there. A fault of any other kind is not swallowed. */
+async function ifItCanBeWorked(work: () => Promise<HoleResult[] | null>): Promise<HoleResult[] | null> {
+  try {
+    const holes = await work();
+    return holes && holes.length > 0 ? holes : null;
+  } catch (e) {
+    if (e instanceof NoResultFromTheseCards) return null;
+    throw e;
+  }
 }

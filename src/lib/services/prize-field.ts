@@ -1,7 +1,8 @@
 import "server-only";
 import { usesStandardBoard } from "@/lib/formats";
 import { flightStandings } from "@/lib/services/me";
-import { standingRows, type EventState } from "@/lib/services/tournament";
+import { holdsPosition } from "@/lib/domain/shared-position";
+import { decidedBy, flightFinals, resultView, standingRows, titleMatch, type EventState } from "@/lib/services/tournament";
 import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 
@@ -44,7 +45,15 @@ export interface PrizeField {
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
   const awardRefusal = prizeAwardRefusal(when);
   const field = fieldFor(state);
-  return awardRefusal ? { ...unplaced(field), awardRefusal } : { ...field, awardRefusal: null };
+  // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`), or where its rounds make
+  // no total (`decidedBy`).
+  const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far";
+  const nobody = decidedBy(state) === "nothing";
+  if (!noPlaces && !nobody) return { ...field, awardRefusal };
+  // Nobody is first where the final named nobody. A flight's prize is still the rounds' or its own final's, and the prizes for
+  // the best gross and net are the rounds': no final was played for them.
+  const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
+  return { ...unplaced(field), ...(flightsStand ? { flights: field.flights, byScore: field.byScore } : {}), awardRefusal };
 }
 
 /** The same field with nobody placed, in name order: no result is final to order by. */
@@ -58,9 +67,13 @@ function unplaced(f: Omit<PrizeField, "awardRefusal">): Omit<PrizeField, "awardR
   };
 }
 
-function fieldFor(state: EventState): Omit<PrizeField, "awardRefusal"> {
+function fieldFor(board: EventState): Omit<PrizeField, "awardRefusal"> {
+  // The places are the EVENT's, whatever round the board is on (`resultView`): a skins night or a medal that stands alone gives
+  // nobody a place in the event, and where matches decide one that ends on a scramble they are the match table's. A player with
+  // no result in that table has no place in it (`holdsPosition`, as the board says).
+  const state = resultView(board);
   const prizeRank = usesStandardBoard(state.activeStage?.format)
-    ? new Map(standingRows(state).filter((r) => r.ranked).map((r) => [r.id, r.rank]))
+    ? new Map(standingRows(state).filter(holdsPosition).map((r) => [r.id, r.rank]))
     : new Map<string, number>();
   const nameById = new Map(state.confirmed.map((p) => [p.id, p.name]));
   const flights =

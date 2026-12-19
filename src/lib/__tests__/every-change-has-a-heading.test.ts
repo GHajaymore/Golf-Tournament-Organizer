@@ -36,11 +36,12 @@ function writtenActions(): Map<string, string> {
   for (const file of filesUnder(root)) {
     const src = readSource(file.slice(process.cwd().length + 1));
     // logAudit(eventId, "action", ...) — the second argument, across newlines,
-    // including both arms of a ternary.
+    // including both arms of a ternary, and no further than the end of the call: a detail
+    // passed as a variable let it read on into the next function (13 Dec 2026).
     for (const call of src.split("logAudit(").slice(1)) {
       const args = call.slice(0, 400);
       const afterFirstComma = args.slice(args.indexOf(",") + 1);
-      const second = afterFirstComma.slice(0, afterFirstComma.search(/,\s*[`"'$]|,\s*\n/) + 1 || undefined);
+      const second = afterFirstComma.slice(0, afterFirstComma.search(/,\s*[`"'$]|,\s*\n|\);/) + 1 || undefined);
       for (const m of second.matchAll(/"([a-z][a-z0-9.-]*)"/g)) found.set(m[1], file);
     }
     for (const call of src.split("auditLog.create(").slice(1)) {

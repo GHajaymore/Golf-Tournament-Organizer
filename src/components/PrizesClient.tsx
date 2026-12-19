@@ -22,6 +22,7 @@ import {
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
 import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
+import { disqualifiedWinnerWords, scoresDecideThePrize } from "@/lib/domain/confirm-again";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { useMoney } from "@/components/CurrencyProvider";
@@ -41,6 +42,8 @@ export interface PrizeRow {
   winnerId: string | null;
   /** Whether the line counts toward one prize per player (a placing prize). */
   counts: boolean;
+  /** Its winner was taken back by a reopened result: who it was and why (`prizesToConfirmAgain`). Absent on every other line. */
+  confirmAgain?: string;
 }
 
 /**
@@ -56,6 +59,7 @@ export function PrizesClient({
   prizes: stored,
   players,
   flights = [],
+  disqualified = [],
   byScore,
   onePrizePerPlayer = false,
   locked = false,
@@ -88,6 +92,8 @@ export function PrizesClient({
   /** In FINISHING ORDER, with the board's place where the player holds one —
    *  so the winner picker opens on who actually won, not the alphabet. */
   players: Array<{ id: string; name: string; place?: number | null }>;
+  /** Who has been disqualified: offered on a prize measured on the course alone, where the committee's terms decide (G3). */
+  disqualified?: ReadonlyArray<{ id: string; name: string }>;
   /**
    * Each flight's own finishing order, labelled as every board labels it —
    * empty for a field with fewer than two flights (2026-10-08).
@@ -272,6 +278,7 @@ export function PrizesClient({
         Saving…
       </span>
     ) : null;
+    const ruledOut = scoresDecideThePrize(p.category) ? [] : disqualified;
     const winnerPick = !settleHere ? null : (
       <>
       <select
@@ -313,10 +320,31 @@ export function PrizesClient({
             ))}
           </optgroup>
         )}
+        {ruledOut.length > 0 && (
+          <optgroup label="Disqualified">
+            {ruledOut.map((pl) => (
+              <option key={pl.id} value={pl.id}>
+                {pl.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
+      {ruledOut
+        .filter((pl) => pl.id === p.winnerId)
+        .map((pl) => (
+          <span key={pl.id} role="status" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+            {disqualifiedWinnerWords(pl.name)}
+          </span>
+        ))}
       {awardRefusal && !p.winnerId && (
         <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
           {awardRefusal}
+        </span>
+      )}
+      {p.confirmAgain && !p.winnerId && (
+        <span data-confirm-again="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {p.confirmAgain}
         </span>
       )}
       </>

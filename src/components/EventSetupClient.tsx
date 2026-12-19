@@ -3,11 +3,13 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { useId, useState, useTransition } from "react";
 import { overCapacity } from "@/lib/registration";
 import { saveEvent, applyManualCount, setTournamentDates } from "@/app/actions/tournament";
-import { formatDayRange, DEFAULT_LOCALE } from "@/lib/domain/locale";
+import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { EventWhat } from "./event/EventWhat";
 import { EventWhen } from "./event/EventWhen";
+import { datesStayBehindWords } from "@/lib/domain/dates-stay-behind";
+import { onlyDays, useEventDays } from "./event/use-event-days";
 import { EventWhere, type CourseOption } from "./event/EventWhere";
 import { useCaughtUp } from "./useAction";
 import { StickySave } from "./StickySave";
@@ -64,6 +66,8 @@ export function EventSetupClient({
   courses,
   roundFormats = [],
   locale = DEFAULT_LOCALE,
+  today,
+  hasKnockout,
   locked = false,
   fieldCap = null,
 }: {
@@ -95,6 +99,10 @@ export function EventSetupClient({
    * whoever was typing would make the stored value depend on the laptop.
    */
   locale?: string;
+  /** The club's day, passed in: a day long gone is asked about beside its box (`yearCheck`). */
+  today: string;
+  /** The event holds a knockout: its play-by dates stay when the days move, and the screen says so. */
+  hasKnockout: boolean;
 }) {
   const [f, setF] = useState<EventForm>(initial);
   // Captions below are real <label>s for their controls (a screen reader said
@@ -166,21 +174,11 @@ export function EventSetupClient({
    * old sentence still showing, because "Spring meeting, first week" cannot be
    * reverse-parsed and is the only record of when that tournament was played.
    */
-  const [startDate, setStartDate] = useState(initial.startOn);
-  const [endDate, setEndDate] = useState(initial.endOn);
-
-  const onStartDate = (v: string) => {
-    setStartDate(v);
-    const end = endDate || v;
-    if (!endDate) setEndDate(v);
-    setF((prev) => ({ ...prev, startOn: v, endOn: end, dates: v ? formatDayRange(v, end, locale) : prev.dates }));
-  };
-  const onEndDate = (v: string) => {
-    setEndDate(v);
-    const start = startDate || v;
-    if (!startDate) setStartDate(v);
-    setF((prev) => ({ ...prev, startOn: start, endOn: v, dates: v ? formatDayRange(start, v, locale) : prev.dates }));
-  };
+  const days = useEventDays(initial, locale, setF);
+  /** What the last save of the days said: a refusal, or what happened to the rounds. Said beside the button that was pressed. */
+  const [datesSaid, setDatesSaid] = useState<{ refused: boolean; words: string } | null>(null);
+  /** What "Save event" said about the rounds, when the days moved with it. */
+  const [saveSaid, setSaveSaid] = useState("");
   /**
    * One choice writes both fields.
    *
@@ -297,25 +295,34 @@ export function EventSetupClient({
         <EventWhen
           playKind={f.playKind}
           label={f.dates}
-          startOn={startDate}
-          endOn={endDate}
+          startOn={f.startOn}
+          endOn={f.endOn}
           tentative={f.datesTentative}
           dirty={datesDirty}
           saving={datesPending}
-          onStart={onStartDate}
-          onEnd={onEndDate}
+          onStart={days.onStart}
+          onEnd={days.onEnd}
+          said={datesSaid}
+          today={today}
+          stays={datesStayBehindWords({ regDeadline: initial.regDeadline, hasKnockout, locale })}
+          kept={{ start: initial.startOn, end: initial.endOn }}
           onTentative={(v) => set("datesTentative", v)}
           onSaveDates={() =>
             startDatesTransition(async () => {
-              await setTournamentDates(f.startOn, f.endOn, f.datesTentative, f.dates);
-              setSavedDates({ startOn: f.startOn, endOn: f.endOn, datesTentative: f.datesTentative });
-              setSavedSnapshot((prev) => ({
-                ...prev,
-                startOn: f.startOn,
-                endOn: f.endOn,
-                dates: f.dates,
-                datesTentative: f.datesTentative,
-              }));
+              setDatesSaid(null);
+              setSaveSaid("");
+              const sent = f;
+              const result = await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);
+              if (!result.ok || !result.kept) {
+                setDatesSaid({ refused: true, words: result.error ?? "Those dates weren't saved. Try again." });
+                return;
+              }
+              // The boxes, the sentence and "what is stored" all take what the SERVER kept, never what was sent.
+              const kept = onlyDays(result.kept);
+              days.keep(sent, kept);
+              setSavedDates({ startOn: kept.startOn, endOn: kept.endOn, datesTentative: sent.datesTentative });
+              setSavedSnapshot((prev) => ({ ...prev, ...kept, datesTentative: sent.datesTentative }));
+              if (result.said) setDatesSaid({ refused: false, words: result.said });
             })
           }
         />
@@ -333,18 +340,13 @@ export function EventSetupClient({
             decide. The label under it said "Scoring", which is no better — a
             round has a scoring basis too.
 
-            This is the third rename of the same control and the first that
-            says what it DOES rather than what it is about. It went Format →
-            Scoring because every round also has a format; it is now "How the
-            overall result is decided", because every round also has scoring
-            and the thing that is genuinely event-level is the TABLE ACROSS
-            them: `standingsIncludeThisWeek` reads it to decide whether a
-            league's season table is a stroke aggregate or a match-points
-            chain, and no single round can answer that.
-
-            A match league with one medal night is still a match league. That
-            sentence is the whole justification for this control existing, so
-            it is on the screen rather than only in this comment. */}
+            It went Format → Scoring because every round also has a format, and
+            then "How the overall result is decided" because every round also
+            has scoring. SINCE 14 DEC 2026 IT DECIDES NO RESULT: which rounds
+            make the total, and whether cards or match points decide, are read
+            off the rounds (`overallRounds`, `decidedBy`), so the same rounds
+            have the same winner whichever is picked. The words under the
+            question say that rather than what it used to do. */}
         <span className="card-kicker" style={{ marginTop: 8, borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>How the tournament is decided</span>
         <div>
           <div className="field">
@@ -352,18 +354,19 @@ export function EventSetupClient({
               Overall result
               <FieldInfo label="overall result">
                 <p>
-                  How the <b>standings across every round</b> are counted: <b>match play</b> totals
-                  {" "}match points, <b>stroke play</b> totals strokes.
+                  The <b>rounds decide who wins</b>, whichever you pick here: the total of the cards
+                  where a medal or a Stableford was played last, the match points where singles
+                  matches were.
                 </p>
                 <p>
-                  This is the only scoring question the tournament answers. What each round{" "}
-                  <i>plays</i> — four-ball, foursomes, a scramble, Stableford — is set per round on
-                  Rounds &amp; formats, and can differ from one round to the next.
+                  In a <i>season</i> it is the way most of its rounds are scored, counting the ones
+                  still to play, so a match-play league that runs one medal night is still decided
+                  on match points.
                 </p>
                 <p>
-                  A match-play league that runs one medal night is still a match-play league: the
-                  medal night simply earns no match points. Set this to what decides the{" "}
-                  <i>season</i>, not to what happens to be played next.
+                  This names the result here and when you publish. What each round <i>plays</i>{" "}
+                  (four-ball, foursomes, a scramble, Stableford) is set per round on Rounds &amp;
+                  formats, and can differ from one round to the next.
                 </p>
               </FieldInfo>
             </span>
@@ -546,6 +549,8 @@ export function EventSetupClient({
             disabled={pending || !isDirty || locked || courseAdding}
             onClick={() => {
               setSaveError("");
+              setSaveSaid("");
+              setDatesSaid(null);
               // Said here, beside the press, rather than sent: the name box is a
               // thousand pixels up the card (the text-box crawl, 2026-10-21).
               const name = f.name.trim();
@@ -556,8 +561,8 @@ export function EventSetupClient({
               const sent = f;
               startTransition(async () => {
                 const result = caughtUp(await saveEvent({
-                  name, playKind: sent.playKind, dates: sent.dates, datesTentative: sent.datesTentative,
-                  // The calendar dates with their label — see `saveEvent`.
+                  name, playKind: sent.playKind, datesTentative: sent.datesTentative,
+                  // The calendar days; their sentence is written from them on the server (`eventDaysToSave`).
                   startOn: sent.startOn, endOn: sent.endOn,
                   format: sent.format, course: sent.course, courseId: sent.courseId, city: sent.city,
                   address: sent.address, playerCountMode: sent.playerCountMode,
@@ -567,9 +572,12 @@ export function EventSetupClient({
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;
                 }
-                setSavedSnapshot(sent);
+                const kept = onlyDays(result.kept ?? sent);
+                days.keep(sent, kept);
+                setSavedSnapshot({ ...sent, ...kept });
                 // Saved with the rest, so "Save dates" has nothing left to save.
-                setSavedDates({ startOn: sent.startOn, endOn: sent.endOn, datesTentative: sent.datesTentative });
+                setSavedDates({ startOn: kept.startOn, endOn: kept.endOn, datesTentative: sent.datesTentative });
+                setSaveSaid(result.said ?? "");
               });
             }}
           >
@@ -578,6 +586,11 @@ export function EventSetupClient({
           {saveError && (
             <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {saveError}
+            </p>
+          )}
+          {saveSaid && (
+            <p role="status" data-rounds-said style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
+              {saveSaid}
             </p>
           )}
         </StickySave>

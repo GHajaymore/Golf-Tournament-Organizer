@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -10,6 +10,8 @@ import { whoKeysForEntry } from "@/lib/domain/messaging";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { cleanSuspendNote, playScreenOf, resumedWords, suspendedWords } from "@/lib/domain/play-status";
 import { playStatusForScreen } from "@/lib/services/play-status-screen";
+import { markResumedDay } from "@/lib/services/score-day";
+import { roundsWithResultIn } from "@/lib/services/tournament-facts";
 
 /**
  * SUSPEND AND RESUME PLAY for the whole tournament (Rule 5.7).
@@ -24,7 +26,7 @@ import { playStatusForScreen } from "@/lib/services/play-status-screen";
  * database when it is sent, and `sendPushTo` never throws.
  */
 async function requireStaffEvent(): Promise<string> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Only an organizer or assistant can do that");
@@ -126,6 +128,7 @@ export async function resumePlay(): Promise<{ ok: boolean; error?: string }> {
   if (!event.playSuspendedAt) return { ok: true };
   await prisma.event.update({ where: { id: eventId }, data: { playSuspendedAt: null, playSuspendedNote: "" } });
   await logAudit(eventId, "play-resumed", "Play resumed");
+  await markResumedDay(eventId, await roundsWithResultIn(eventId));
   await tellTheField(eventId, resumedWords(), event.name, false);
   revalidatePath("/", "layout");
   boardChanged(eventId);

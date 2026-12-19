@@ -510,10 +510,7 @@ describe("QG1: a match that starts off the 10th, or in a shotgun, is decided in 
     });
   });
 
-  // Held by other work, so named here rather than skipped silently (the wiring item, after QS1's domain half):
-  it.todo(`stroke-kept match off the 10th decided in play order (${QS1}; MatchStrokeKeeper.tsx and match-card.ts held)`);
-  it.todo(`four-ball off the 10th decided in play order (${QS1}; match-from-cards.ts held)`);
+  // The wiring is in (12 Dec): `a-match-off-the-tenth-is-over-on-every-screen.audit.test.ts`, `a-match-card-off-the-tenth.test.tsx`
+  // and `domain/__tests__/every-reader-starts-a-match-where-its-group-did.test.ts`. One is still the Golf Pro's to confirm:
   it.todo(`Nassau by nines off the 10th: the front nine is holes 1 to 9 as numbered (${QS1}; Golf Pro confirms)`);
-  it.todo(`the keeper's "No result yet" names only holes before the last played, in play order (${QS1}; MatchKeeper.tsx held)`);
-  it.todo(`toughest-N countback (holesDiffOn) maps countedHoles' play-order positions back to hole numbers (${QS1}; standings.ts)`);
 });

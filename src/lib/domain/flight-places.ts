@@ -1,3 +1,5 @@
+import type { FlightPlayoff } from "./first-place";
+
 /**
  * Numbering a flight without losing the dead heats.
  *
@@ -26,16 +28,46 @@
  * ranks were separated by something, so they must not.
  */
 
+/** First place to last, and then whoever holds none. */
+const inPlaceOrder = <R extends { rank: number }>(rows: R[]): R[] => {
+  const last = (rank: number) => rank || Number.MAX_SAFE_INTEGER;
+  return rows.sort((a, b) => last(a.rank) - last(b.rank));
+};
+
 /**
  * Renumber from 1 within a list already in ranking order, sharing a place
  * wherever the incoming rank is shared.
  *
  * Overall 5, 9, 9, 14 becomes 1, 2, 2, 4 — the next place after a shared one
  * skips, exactly as it does on the board this list came from.
+ *
+ * A FLIGHT DECIDED BY A PLAY-OFF (ruling 1, 14 Dec 2026) puts its winner first, wherever the overall ranks have him: the
+ * play-off was for this flight and for nothing else (`settleFirstPlaces` marks the rows). The others keep their order.
+ *
+ * A FLIGHT WITH A FINAL OF ITS OWN comes with its places on its rows (`flightPlacesOf` in services/tournament.ts): its winner
+ * first and the player he beat second, or nobody placed while it has still to be won.
  */
-export function placesWithin<T extends { rank: number }>(rows: readonly T[]): T[] {
-  const places = placesByValue(rows, (r) => r.rank, () => true);
-  return rows.map((row, i) => ({ ...row, rank: places[i] as number }));
+export function placesWithin<T extends { rank: number; flightPlayoff?: FlightPlayoff; flightPlace?: number }>(rows: readonly T[]): T[] {
+  if (rows.some((r) => r.flightPlace !== undefined)) return inPlaceOrder(rows.map((r) => ({ ...r, rank: r.flightPlace ?? 0 })));
+  return placesAfterPlayoff(rows, (r) => r.flightPlayoff?.result === "won");
+}
+
+/** The rows as the rounds left them: a final for the tournament's first place moves nobody in a flight. */
+export function asTheRoundsLeft<R extends { rank: number; rankBeforeFinal?: number }>(rows: readonly R[]): R[] {
+  if (!rows.some((r) => r.rankBeforeFinal !== undefined)) return [...rows];
+  return inPlaceOrder(rows.map((r) => ({ ...r, rank: r.rankBeforeFinal ?? r.rank })));
+}
+
+/**
+ * The list renumbered from 1 with the winner of a play-off first. The others keep their order and their shared places
+ * from 2nd: 1, 1, 1 becomes 1, 2, 2. Where nobody in the list won one it is the list renumbered, in the order it came.
+ */
+export function placesAfterPlayoff<T extends { rank: number }>(rows: readonly T[], won: (row: T) => boolean): T[] {
+  const winner = rows.find(won);
+  const order = winner ? [winner, ...rows.filter((r) => r !== winner)] : rows;
+  // Below every rank there is, and a row with no place carries 0.
+  const places = placesByValue(order, (r) => (r === winner ? -1 : r.rank), () => true);
+  return order.map((row, i) => ({ ...row, rank: places[i] as number }));
 }
 
 /**

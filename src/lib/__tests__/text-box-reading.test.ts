@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { heldInstead, holdsTheSame, howItSaves, newlyShown, refusalGap, spacedValue, type Matched } from "../../../e2e/text-box-reading";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched } from "../../../e2e/text-box-reading";
 import { readSource } from "./source";
 
 /**
@@ -44,6 +44,39 @@ describe("whether what an Add form was given is on the screen afterwards", () =>
     expect(newlyShown("carla@example.invalid", before, after)).toBe(false);
     expect(newlyShown("zz-text-box-10@example.invalid", before, after)).toBe(false);
     expect(newlyShown("   ", before, after)).toBe(false);
+  });
+});
+
+describe("a page React has not taken over yet", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** A box as the page holds one; React's own key is on it only once it has attached. */
+  const box = (name: string, react: object | null, type = "text") => ({
+    tagName: "INPUT",
+    type,
+    getAttribute: (a: string) => (a === "aria-label" ? name : null),
+    ...(react ? { "__reactProps$zz1": react } : {}),
+  });
+  const page = (...boxes: object[]) => vi.stubGlobal("document", { querySelector: () => ({ querySelectorAll: () => boxes }) });
+
+  it("is named, and not read: the Prizes stake before its onBlur had arrived (train-39-2)", () => {
+    page(box("Stake for Low gross", null), box("Sponsor", {}));
+    expect(unattachedBoxes()).toEqual({ of: 2, names: ["Stake for Low gross"] });
+    expect(notLiveYet("/prizes", 20_000, unattachedBoxes())).toBe("React has not taken over 1 of 2 text boxes on /prizes after 20s, so how they save cannot be read: Stake for Low gross");
+    // Read at that moment, a stake that saves as it is left is taken for the sponsor form's: the misreading itself.
+    expect(howItSaves({ how: "form", followsTheBox: true, sameForm: false, sameCard: true, actsOnLeave: false })).toBe("form");
+    expect(howItSaves({ how: "form", followsTheBox: true, sameForm: false, sameCard: true, actsOnLeave: true })).toBe("leave");
+  });
+
+  it("CONTROL: a page React holds is read, with boxes that do nothing when left, and a tick-box is not asked", () => {
+    page(box("Stake for Low gross", { onBlur: () => {} }), box("Sponsor", {}), box("Paid", null, "checkbox"));
+    expect(unattachedBoxes()).toEqual({ of: 2, names: [] });
+  });
+
+  it("every reading of the screen asks first", () => {
+    const crawl = readSource("e2e/every-text-box.spec.ts");
+    const reader = crawl.slice(crawl.indexOf("async function boxesOn("));
+    expect(reader.indexOf("await boxesLive(page, liveWithin);")).toBeGreaterThan(0);
+    expect(reader.indexOf("await boxesLive(page, liveWithin);")).toBeLessThan(reader.indexOf("page.evaluate("));
   });
 });
 

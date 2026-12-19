@@ -12,7 +12,9 @@ import { potStatusLine } from "@/lib/domain/pot-status";
 import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { keepingPreview, previewModeNow, screensShownFor } from "@/lib/services/screens-shown";
 import { potStatusFor, settleHalfFor } from "@/lib/services/money-settle";
+import { potsHeldFromPlayers, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
+import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
 import { PrizesClient } from "@/components/PrizesClient";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
@@ -59,6 +61,7 @@ export default async function MoneyPage({
   const moneyMode = resolveMoneyMode({ eventMode: state.event.moneyMode, orgMode: org?.moneyMode, orgKind: org?.kind });
 
   const prizes = await prisma.prize.findMany({ where: { eventId: session.eventId }, orderBy: { position: "asc" } });
+  const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);
   const prizeField = prizeFieldFor(state, await prizeAwardWhenNow(session.eventId));
   const settle = await settleHalfFor({ eventId: session.eventId, email: session.email, name: session.name, isStaff, moneyMode });
 
@@ -93,6 +96,10 @@ export default async function MoneyPage({
         clubName={org?.shortName || org?.name || ""}
         href={isStaff ? setupHref : undefined}
       />
+      {/* The staff are shown every winner here and the players are not yet, so the screen says which. */}
+      {(await potsHeldFromPlayers(session.eventId)) && (
+        <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
+      )}
 
       <PrizesClient
         part={prizeTableHalf("money", true)}
@@ -103,8 +110,10 @@ export default async function MoneyPage({
           amount: p.amount,
           winnerId: p.winnerId,
           counts: p.countsForOnePrize,
+          confirmAgain: confirmAgain.get(p.id),
         }))}
         players={prizeField.players}
+        disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
         awardRefusal={prizeField.awardRefusal}

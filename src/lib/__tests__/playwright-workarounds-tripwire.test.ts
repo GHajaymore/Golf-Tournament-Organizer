@@ -18,6 +18,7 @@ export const WORKAROUNDS: { file: string; anchor: string; what: string }[] = [
   { file: "e2e/owner-console.spec.ts", anchor: "await innerTextsOf(lines)", what: "innerTextsOf instead of allInnerTexts" },
   { file: "e2e/rounds-timeline.spec.ts", anchor: "innerTextsOf(needs.locator", what: "innerTextsOf instead of allInnerTexts" },
   { file: "e2e/rounds-timeline.spec.ts", anchor: "innerTextsOf(panel.locator", what: "innerTextsOf instead of allInnerTexts" },
+  { file: "e2e/phone-frame.spec.ts", anchor: "const targets = sheet(page).locator", what: "count, nth and boundingBox instead of evaluateAll" },
   { file: "e2e/tee-sheet-replace.spec.ts", anchor: 'toHaveAttribute("disabled", "")', what: "toHaveAttribute instead of toHaveJSProperty" },
   { file: "e2e/landing-legible.spec.ts", anchor: "if (top < want - 1) break;", what: "scroll loop ends at a clamped bottom" },
 ];

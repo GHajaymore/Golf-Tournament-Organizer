@@ -59,7 +59,7 @@ export const NOT_A_DOOR: Record<string, string> = {
   setMemberStatus: "club", deleteMember: "club", addFieldToRoster: "club", memberHandicapSuggestion: "club",
   acceptClubHandicap: "club", confirmChampion: "club", removeFromHonours: "club", createSeries: "club",
   updateSeries: "club", deleteSeries: "club", searchCourseDirectory: "club", importCourseFromDirectory: "club",
-  readCourseCardPhoto: "club",
+  readCourseCardPhoto: "club", setStandingTees: "club",
   // business
   setAccountsOpen: "business", setClubPlan: "business", saveTierPrices: "business", saveTierLimits: "business", saveOffers: "business",
   createDiscountCode: "business", setDiscountCodeActive: "business", sendEarlyListCodes: "business", refreshDemoClub: "business", loadCourseCatalogue: "business", checkAiAccount: "business", setAiBudget: "business",
@@ -107,7 +107,7 @@ export function askingHelpers(src: string, file: string): string[] {
   const asking = new Set<string>();
   const direct = (body: string) => [...ASKS, ...serviceDoors].some((a) => body.includes(a));
   for (const h of helpers) if (direct(h.body)) asking.add(h.name);
-  // One more pass, for a helper that goes through another (`adminEventOrRefusal` → `requireAdminEvent`).
+  // One more pass, for a helper that goes through another (`adminForPress` → `requireAdminEvent`).
   for (const h of helpers) if ([...asking].some((n) => h.body.includes(`${n}(`))) asking.add(h.name);
   return [...asking];
 }

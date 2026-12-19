@@ -9,7 +9,7 @@
  *              string that was not "ask" or "keep-history" fell through
  *              `settlePlayedCards` and RE-SCORED the played rounds with no
  *              question asked.
- *   numbers    `par: NaN` slipped past `teeProblem` (both comparisons are
+ *   numbers    `par: NaN` slipped past `teeCheck` (both comparisons are
  *              false) and `slopeRating: NaN` beside a real course rating
  *              cleared the "rating without slope" refusal and was stored as
  *              slope 0 — the state that refusal exists to prevent.
@@ -57,7 +57,7 @@ export function courseInputProblem(input: unknown): string | null {
   return null;
 }
 
-/** A set of tees: `saveTee`. Every number must be a real one before `teeProblem` reads it. */
+/** A set of tees: `saveTee`. Every number must be a real one before `teeCheck` reads it. */
 export function teeInputProblem(input: unknown): string | null {
   if (typeof input !== "object" || input === null) return SHAPE;
   const t = input as Record<string, unknown>;

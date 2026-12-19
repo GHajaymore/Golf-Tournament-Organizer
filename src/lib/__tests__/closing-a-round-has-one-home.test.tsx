@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StagesClient, type StageView } from "@/components/StagesClient";
-import { RoundsScreen, type RoundsScreenProps } from "@/components/rounds/RoundsScreen";
+import { RoundsCard } from "@/components/rounds/RoundsCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { RoundVenue } from "@/components/RoundVenue";
+import { MEDAL, roundsProps } from "./rounds-card-fixture";
 import { readSource } from "./source";
 
 /**
@@ -27,6 +28,11 @@ vi.mock("@/app/actions/tournament", actionModule);
 vi.mock("@/app/actions/courses", actionModule);
 vi.mock("@/app/actions/attendance", actionModule);
 vi.mock("@/app/actions/cup", actionModule);
+vi.mock("@/app/actions/rounds", actionModule);
+vi.mock("@/app/actions/teams", actionModule);
+vi.mock("@/app/actions/committee-figure", actionModule);
+// The card's fixture asks `termsFor`, which sits beside the event's own reader; nothing here reads a row.
+vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 const stage = (over: Partial<StageView> = {}): StageView => ({
   id: "r1", position: 0, type: "Stroke Play Round", description: "", format: "Stroke Play", closed: false, holes: 18, playedOn: "",
@@ -49,22 +55,9 @@ const oldProps = {
   roundsWithResults: ["r1"],
 };
 
-const redesigned = (shown: RoundsScreenProps["shown"]): RoundsScreenProps => ({
-  ...oldProps,
-  chips: { r1: { chip: "Being played", tone: "accent", standing: "setup" } },
-  rings: { r1: { set: 3, of: 3, holds: false } },
-  dayMarks: { r1: null },
-  defaultDays: { r1: "2026-10-12" },
-  dayWords: "The event's first day, one round a day",
-  allowanceSources: { r1: "the Rules' recommendation" },
-  inheritedTees: {},
-  eventScoring: { scoreEntryBy: "staff" },
-  lock: { locks: [], correction: null, isAdmin: true, open: null },
-  shown,
-  drawHref: {},
-  cup: null,
-  onTheDayHere: !shown.includes("scoreEntry"),
-});
+/** The card that took the place of the redesigned Rounds screen (RD-08), with the line that closes a round asked for. */
+const inTheNewLook = (scoreEntryHere: boolean) =>
+  renderToStaticMarkup(<RoundsCard {...roundsProps([{ ...MEDAL, cards: 24 }], { launched: true, scoreEntryHere, asked: scoreEntryHere ? "on-the-day" : "deadlines" })} />);
 
 const TICK = "This round is finished";
 const count = (html: string, needle: string) => html.split(needle).length - 1;
@@ -79,15 +72,16 @@ describe("the tick is drawn in exactly one room", () => {
     const old = renderToStaticMarkup(<StagesClient {...oldProps} onTheDayHere />);
     expect(count(old, TICK)).toBe(1);
     // The redesigned Rounds screen, with Score entry not shown, draws it too (it is the room until Score entry is shown).
-    const rounds = renderToStaticMarkup(<RoundsScreen {...redesigned([])} />);
-    expect(count(rounds, TICK)).toBe(1);
+    expect(count(inTheNewLook(true), TICK)).toBe(1);
   });
 
   it("with Score entry shown: none on either Rounds screen; once on Score entry", () => {
     const old = renderToStaticMarkup(<StagesClient {...oldProps} onTheDayHere={false} />);
     expect(count(old, TICK)).toBe(0);
     expect(count(old, "Scoring window")).toBe(0);
-    const rounds = renderToStaticMarkup(<RoundsScreen {...redesigned(["scoreEntry"])} />);
+    const rounds = inTheNewLook(false);
+    expect(rounds, "the fold that held it is not open, so this would pass on nothing").toContain('data-setup-row="deadlines"');
+    expect(rounds).not.toContain('data-setup-row="on-the-day"');
     expect(count(rounds, TICK)).toBe(0);
     expect(count(rounds, "Scoring window")).toBe(0);
     const there = scoreEntryDraws();
@@ -209,7 +203,9 @@ describe("every staff branch of Score entry carries the close section", () => {
 
 describe("the pages ask the one boolean", () => {
   it("Rounds & formats says whether the round is closed there, from the same key Score entry asks", () => {
-    expect(readSource("src/app/(app)/stages/page.tsx")).toContain('onTheDayHere={!shown.has("scoreEntry")}');
+    const page = readSource("src/app/(app)/stages/page.tsx");
+    expect(page).toContain('onTheDayHere={!shown.has("scoreEntry")}');
+    expect(page).toContain('scoreEntryHere: !shown.has("scoreEntry")');
   });
 
   it("Score entry draws its close section only while its key is shown, for staff", () => {

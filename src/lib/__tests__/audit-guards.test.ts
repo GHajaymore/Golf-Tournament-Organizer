@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { drawBrackets } from "@/lib/domain";
 import { JOBS, type AiJob } from "@/lib/ai-config";
@@ -65,12 +65,15 @@ function cardWriter(): { name: string; body: string } {
  * The one function that writes a net match's side card (6 Dec 2026). `saveMatchScorecard` and `savePlayMatchCard`
  * both write through it, so the guarantee — a stored card freezes its round — is held where the write is.
  */
-function sideCardWriter(): { name: string; body: string } {
-  const src = stripComments(readSource("src", "lib", "services", "match-side-card.ts"));
-  const found = exportedFunctions(src).find((f) => f.name === "writeMatchSideCard");
-  if (!found) throw new Error("writeMatchSideCard not found — these guards would pass vacuously");
+function sideCardWriter(file = "match-side-card.ts", name = "writeMatchSideCard"): { name: string; body: string } {
+  const src = stripComments(readSource("src", "lib", "services", file));
+  const found = exportedFunctions(src).find((f) => f.name === name);
+  if (!found) throw new Error(`${name} not found — these guards would pass vacuously`);
   return found;
 }
+
+/** The one function that writes a side's card in a team round (12 Dec 2026), for the console, the player and the round code. */
+const teamCardWriter = () => sideCardWriter("team-card-write.ts", "writeTeamCard");
 
 describe("every server action is guarded", () => {
   // Auth actions are reachable before sign-in by definition; play actions have
@@ -143,6 +146,9 @@ describe("every server action is guarded", () => {
 
   const GUARDS = [
     "getSession",
+    // `getSession`, and a refusal when the screen pressed shows another event (services/shown-event.ts). Never more than that session.
+    "sessionOnScreen",
+    "sessionOrRefusal",
     // The player screens' viewer: an account's session, or a live guest pass re-read from the
     // database (J39/J40). Null for anybody else, and every reader asks only the viewer's own event.
     "getPlayerViewer",
@@ -218,7 +224,7 @@ describe("every server action is guarded", () => {
      * the archive's refusal.
      */
     "adminEventOrRefusal",
-    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete and Reopen): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
+    /** tournament.ts, B179/B184/F2: the admin gate of a press on the tournament on screen (the three on "On this event", Complete, Reopen and Publish to players): a shown id that is not the session's, or a non-Admin session, is refused in words, otherwise `requireAdminEvent` (the archive's refusal in words, anything else rethrown). */
     "adminForPress",
     /** The staff twin of the above (tournament.ts, play-status.ts), and attendance.ts's session form: the same try/catch around `requireStaffEvent` / `requireStaffSession`, returning only the archive's sentence. */
     "staffEventOrRefusal",
@@ -338,7 +344,9 @@ describe("team match generation", () => {
   });
 
   it("pairs sides rather than players", () => {
-    const body = src().slice(src().indexOf("generateTeamMatches"));
+    // The writing is `drawSideMatches`, shared with "Draw Round 2's matches" (H7 F1); this action calls it.
+    expect(src()).toMatch(/await drawSideMatches\(/);
+    const body = readSource("src", "lib", "services", "draw-sides.ts");
     expect(body).toMatch(/teamAId: pairing\.aId/);
     expect(body).toMatch(/teamBId: pairing\.bId/);
     // The player columns stay empty rather than being repurposed.
@@ -365,7 +373,7 @@ describe("team match generation", () => {
     expect(body).toMatch(/needsConfirm: true/);
     const asks = body.indexOf("redrawRefusalFor(");
     expect(asks, "generateTeamMatches no longer asks the one redraw rule").toBeGreaterThan(-1);
-    expect(asks).toBeLessThan(body.indexOf("deleteMany"));
+    expect(asks).toBeLessThan(body.indexOf("drawSideMatches("));
   });
 
   /**
@@ -381,7 +389,7 @@ describe("team match generation", () => {
   };
   it.each([
     [["src", "app", "actions", "league.ts"], "drawLeagueWeek"],
-    [["src", "app", "actions", "teams.ts"], "generateTeamMatches"],
+    [["src", "lib", "services", "draw-sides.ts"], "drawSideMatches"],
     [["src", "app", "actions", "teams.ts"], "autoDrawTeams"],
   ] as [string[], string][])("%s %s re-asks the redraw rule under lock before it deletes", (file, name) => {
     const body = bodyOf(file, name);
@@ -394,7 +402,7 @@ describe("team match generation", () => {
   it("no redrawRefusalFor call takes a third argument (the transaction re-check is the locked function)", () => {
     // A planted control: the sweep sees the old shape.
     expect(askedOnATransaction("await redrawRefusalFor(eventId, stageId, tx);")).toBe(true);
-    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"]]) {
+    for (const f of [["src", "app", "actions", "league.ts"], ["src", "app", "actions", "teams.ts"], ["src", "lib", "services", "draw-sides.ts"]]) {
       expect(askedOnATransaction(readSource(...f)), f.join("/")).toBe(false);
     }
   });
@@ -442,7 +450,9 @@ describe("roster CSV import", () => {
     // (est)" are not blank and are not numbers either, and the old reading
     // wrote a 0 over a stored index for both. See D4 and parseHandicapInput.
     expect(body).toMatch(/hcp\.ok && hcp\.source === "manual"/);
-    expect(body).toMatch(/handicapText\.trim\(\) !== ""/);
+    // And a 9/18 cell beside no figure changes nothing: the index moves whole, or not at all (a kind written
+    // alone doubled or halved the figure already held). This pinned a check of the cell's own text until then.
+    expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
   it("keeps its in-file index current so one file can't duplicate a person", () => {
@@ -826,7 +836,9 @@ describe("the console refuses impossible match margins", () => {
     // asks it before turning a margin into holes.
     const src = read("tournament.ts");
     const body = src.slice(src.indexOf("export async function applyMatchResult"));
-    const convert = body.indexOf("marginToHoles(winner, margin, total)");
+    // Since QS2 the margin becomes holes in the one writer, `finalResultWrite`
+    // (which asks again itself: a-named-winner-is-never-halved.test.ts).
+    const convert = body.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(body.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
     expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new Error\(refusal\)/);
@@ -883,14 +895,18 @@ describe("the round-code result path carries every guard the hole path has", () 
   it("refuses a margin no match can finish on — or none at all — before it is recorded", () => {
     // Through `marginRefusal`, the one rule every door asks; see the console's
     // guard above for why this no longer pins the expression.
-    const convert = fn.indexOf("marginToHoles(winner, margin, total)");
+    const convert = fn.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(fn.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
     expect(fn.slice(0, convert)).toMatch(/if \(refusal\) return \{ ok: false, error: refusal \}/);
   });
 
   it("reconstructs holes so a phoned-in result equals a tapped one", () => {
-    expect(fn).toMatch(/marginToHoles\(winner, margin, total\)/);
+    // For every MARGIN reader. The card is marked as a result (QS2), so a
+    // reader that counts holes does not count it: a-phoned-in-result-has-no-holes.test.ts.
+    expect(fn).toMatch(/finalResultWrite\(\{ match, winner, margin, total, nines \}\)/);
+    expect(fn).toMatch(/const holes = written\.holes;/);
+    expect(readSource("src/lib/services/final-result.ts")).toMatch(/const holes = marginToHoles\(winner, margin, total\)/);
   });
 });
 
@@ -918,7 +934,7 @@ describe("a round code obeys the tournament's score-entry setting", () => {
   // a result's status, a statement about it like a signature.
   const writers = actions("play.ts").filter(
     (a) =>
-      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
+      /prisma\.match\.update(Many)?\(|writeScorecard\(|certifyCard\(|writeMatchSideCard\(|writeTeamCard\(|matchScorecard\.upsert\(|teamScorecard\.upsert\(|scorecard\.updateMany\(/.test(
         a.body,
       ),
   );
@@ -1220,7 +1236,10 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
 
 describe("naming a venue can only reach this club's own courses", () => {
   const src = readSource("src/app/actions/courses.ts");
-  const fn = src.slice(src.indexOf("export async function nameMatchVenue"));
+  // This action's own body, to the next one: read to the end of the file, a later action's write would count as its own.
+  const from = src.indexOf("export async function nameMatchVenue");
+  const ends = src.indexOf("export async function", from + 1);
+  const fn = src.slice(from, ends === -1 ? undefined : ends);
 
   it("checks the course id it was handed against the organization", () => {
     // Whoever may enter a score may call this, and the courseId arrives inside
@@ -1236,9 +1255,12 @@ describe("naming a venue can only reach this club's own courses", () => {
   it("runs that check before the tee and venue writes it protects", () => {
     const check = fn.indexOf("organizationId: event.organizationId");
     expect(check).toBeGreaterThan(-1);
-    for (const write of ["tee.create", "eventCourse.upsert", "match.update"]) {
+    // `putMatchAt(` is the write of the match since 13 Dec 2026: every door that names a venue goes through it, so the
+    // result is worked again there. The match is still written after the check, and this action writes it no other way.
+    for (const write of ["tee.create", "eventCourse.upsert", "putMatchAt("]) {
       expect(fn.indexOf(write), write).toBeGreaterThan(check);
     }
+    expect(fn).not.toMatch(/\bmatch\.(update|upsert|create)/);
   });
 
   it("still lets a genuinely new course be created for the match", () => {
@@ -1461,7 +1483,7 @@ describe("nothing builds a CSV by hand", () => {
    *
    * The fix is only durable if the next export reuses it, and the reason this
    * one did not is that the rule was never anywhere reusable. So the guard is
-   * on the shape: cells go through `csvCell`/`toCsv` in
+   * on the shape: a file is made by `csvDocument` (cells through `csvCell`/`toCsv`, and the byte-order mark) in
    * `domain/csv-export.ts`, which is tested, and not through a join written on
    * the spot.
    */
@@ -1486,7 +1508,7 @@ describe("nothing builds a CSV by hand", () => {
       // Reading one is fine — score-import and the roster upload both parse.
       // Writing one without the escaper is not.
       const writes = /new Blob\(|download\s*=|Content-Disposition/.test(src);
-      if (writes && !/csvCell|toCsv/.test(src)) offenders.push(file.slice(SRC.length + 1));
+      if (writes && !/csvDocument/.test(src)) offenders.push(file.slice(SRC.length + 1));
     }
     expect(offenders, "escape via domain/csv-export.ts, not inline").toEqual([]);
   });
@@ -1496,6 +1518,7 @@ describe("nothing builds a CSV by hand", () => {
     const src = readSource("src", "lib", "domain", "csv-export.ts");
     expect(src).toMatch(/export function csvCell/);
     expect(src).toMatch(/export function toCsv/);
+    expect(src).toMatch(/export function csvDocument/);
   });
 });
 
@@ -1536,9 +1559,14 @@ describe("every screen that shows results makes the same branch", () => {
        * The guarantee this guard has always been about is unchanged — a screen
        * that ranks the field must have asked which board applies. What changed
        * is that the question now includes the stage type.
+       *
+       * And since 13 Dec 2026 a screen asks `boardKindOf(state)`, which asks
+       * `boardKindForRound` of the round on the board and then the unit of the
+       * TABLE: a medal week on the board of a Modified Stableford season drew
+       * the season as strokes.
        */
       expect(src, "must not call standingRows without deciding which board applies").toMatch(
-        /boardKindForRound\(/,
+        /boardKindForRound\(|boardKindOf\(/,
       );
       // Every kind that is not the ordinary board has to be handled, or the
       // fallthrough silently ranks a format on the wrong reading again.
@@ -1547,6 +1575,13 @@ describe("every screen that shows results makes the same branch", () => {
       }
     });
   }
+
+  it("boardKindOf, which those screens ask, asks boardKindForRound with the stage type", () => {
+    const src = readSource("src/lib/services/tournament.ts");
+    const at = src.indexOf("export function boardKindOf(");
+    expect(at).toBeGreaterThan(-1);
+    expect(src.slice(at, at + 400)).toContain("boardKindForRound(state.boardStage?.format, state.boardStage?.type)");
+  });
 
   it("the public board delegates rather than deciding for itself", () => {
     // D8 was three screens each choosing their own reading. The live page now
@@ -1583,7 +1618,7 @@ describe("every screen that shows results makes the same branch", () => {
       // the stage type as well — but either counts as having ASKED, which is
       // what this sweep is about. The named screens above are held to the
       // round-aware form specifically.
-      if (!/boardKindForRound\(|boardKind\(|usesStandardBoard\(/.test(src)) {
+      if (!/boardKindForRound\(|boardKindOf\(|boardKind\(|usesStandardBoard\(/.test(src)) {
         offenders.push(file.slice(APP.length + 1));
       }
     }
@@ -1664,7 +1699,7 @@ describe("a round freezes the handicaps it is scored against", () => {
    * So the doors are enumerated from the SOURCE rather than by hand. A fifth
    * way to store a card fails this test the day it is written.
    */
-  const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter()];
+  const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
   const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
@@ -1678,9 +1713,10 @@ describe("a round freezes the handicaps it is scored against", () => {
       "importScores",
       // A team round's file (2026-10-10).
       "importTeamScores",
-      "saveTeamScorecard",
       "writeMatchSideCard",
       "writeScorecard",
+      // The console, the signed-in player and the round code all save a side's card through it (12 Dec 2026).
+      "writeTeamCard",
     ]);
   });
 
@@ -1737,11 +1773,33 @@ describe("no match is created without a group", () => {
     return out;
   };
 
+  /**
+   * Two records that are no match and reach no row: a FIRST PLACE, whose `groupId` is "" for the tournament's own
+   * (`FirstPlace` in domain/first-place.ts, which says so). Each is allowed once, in its one file, word for word: a match
+   * written there with an empty group, or a second of either, is still an offender.
+   */
+  const A_FIRST_PLACE: Record<string, string> = {
+    "src/lib/domain/first-place.ts": `[{ ...f, groupId: "" }]`,
+    "src/lib/services/tournament.ts": `{ groupId: "", label: "", completed }`,
+  };
+  const writesAnEmptyGroup = (path: string, code: string) => /groupId:\s*(""|'')/.test(code.replace(A_FIRST_PLACE[path] ?? "no such record", ""));
+
   it("never writes an empty string into groupId", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    const offenders = sourceFiles().filter((f) =>
-      /groupId:\s*(""|'')/.test(stripComments(readFileSync(f, "utf8"))),
-    );
-    expect(offenders).toEqual([]);
+    const read = (f: string) => ({ path: relative(process.cwd(), f).split(sep).join("/"), code: stripComments(readFileSync(f, "utf8")) });
+    const files = sourceFiles().map(read);
+    expect(files.filter((f) => writesAnEmptyGroup(f.path, f.code)).map((f) => f.path)).toEqual([]);
+    for (const [path, record] of Object.entries(A_FIRST_PLACE)) expect(files.find((f) => f.path === path)?.code, `${path} is allowed a record it no longer makes`).toContain(record);
+  });
+
+  it("CONTROL: a match with an empty group is seen in any file, the two with a first place in them included", () => {
+    const match = `await tx.match.create({ data: { eventId, groupId: "", round: 1 } });`;
+    for (const [path, record] of Object.entries(A_FIRST_PLACE)) {
+      expect(writesAnEmptyGroup(path, record)).toBe(false);
+      expect(writesAnEmptyGroup(path, `${record};${match}`)).toBe(true);
+      expect(writesAnEmptyGroup(path, `${record};${record}`)).toBe(true);
+    }
+    expect(writesAnEmptyGroup("src/app/actions/tournament.ts", match)).toBe(true);
+    expect(writesAnEmptyGroup("src/app/actions/tournament.ts", Object.values(A_FIRST_PLACE)[0])).toBe(true);
   });
 
   it("both one-off match creators go through the shared group helper", () => {
@@ -1793,8 +1851,12 @@ describe("the pending-card queue never clears a card it did not send", () => {
   it("returns on a held outcome before touching localStorage", () => {
     const src = hook();
     const held = src.indexOf('outcome === "held"');
-    const clear = src.indexOf("localStorage.removeItem");
-    expect(held, "the held branch must exist").toBeGreaterThan(-1);
+    // The device copy goes in one place (`forget`), and a send asks for it once it has been answered.
+    expect(src.split("localStorage.removeItem(key)").length, "one place clears the card").toBe(2);
+    const send = src.indexOf("const outcome = await send(");
+    const clear = src.indexOf("forget();", send);
+    expect(send).toBeGreaterThan(-1);
+    expect(held, "the held branch must exist").toBeGreaterThan(send);
     expect(clear).toBeGreaterThan(-1);
     expect(held, "the held branch must come before the clear").toBeLessThan(clear);
     // And it must actually leave, not merely set a flag and fall through.
@@ -1844,7 +1906,9 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // Off the row the upsert returned. Re-applying `statusAfterEdit` here
     // would be a third copy of the rule whose second copy is the bug.
     // And the card as that same row holds it (`stored`, the honest card's read-back), never `clean`.
-    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(clean\), status: saved\.status, stored: storedCard\(saved\.strokes, roundHoles\) \}/);
+    // Its marks too (A063): what was said of each hole, off the same row.
+    expect(writer).toMatch(/return \{\s*ok: true,\s*revision,\s*status: saved\.status,\s*stored: storedCard\(saved\.strokes, roundHoles\),\s*storedPickUps: storedPickUpMarks\(saved\.pickUpMarks, roundHoles\),?\s*\}/);
+    expect(writer).toMatch(/const revision = cardRevision\(cardCells\(clean, cleanMarks\)\);/);
     // `saved` IS that row: the upsert's own answer, handed back through the one wrap of a card write (A062).
     expect(writer).toMatch(/const saved = await scoreWrite\([^;]*?result: await db\.scorecard\.upsert\(/);
     // And the action still hands that answer straight back, rather than
@@ -1869,20 +1933,21 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // The replay is what exposed the badge bug: certify saves directly, so the
     // queue was left holding the identical card and sent it again. Settling
     // clears the DEVICE copy, so it is guarded on nothing having been typed
-    // since — by identity, because setHole builds a new array every time.
-    const card = stripComments(
-      readFileSync(join(process.cwd(), "src", "components", "PlayerCard.tsx"), "utf8"),
-    );
+    // since. The save beside the queue is `useClubCard`'s `saveNow` (13 Dec 2026),
+    // one for every screen that signs.
+    const card = readSource("src", "components", "PlayerCard.tsx");
     const certify = card.slice(card.indexOf("const certify ="));
-    expect(certify).toMatch(/const sent = latest\.current;/);
+    // Nothing is signed that the save did not take whole: a correction taken in is read first.
+    expect(certify).toMatch(/const saved = await card\.saveNow\(\);[\s\S]{0,400}if \(saved !== "saved"\) return;\s*const signed = await certifyScorecard\(/);
+    const club = readSource("src", "components", "useClubCard.ts");
+    const saveNow = club.slice(club.indexOf("saveNow: async"));
+    expect(saveNow).toMatch(/const sent = \[\.\.\.shown\(\)\];/);
+    expect(saveNow).toMatch(/saved === "saved" && cardRevision\(shown\(\)\) === cardRevision\(sent\)\) \{\s*queue\.settle\(outcome\.serverHolds\);/);
     // Settled with the card the save READ BACK (the honest card, 2026-10-25), so
-    // every hole it settles reads "Sent" because the row says so.
-    expect(certify).toMatch(/if \(latest\.current === sent\) card\.settle\(Array\.from\(\{ length: holes \}, \(_, i\) => res\.stored\[i\] \?\? null\)\);/);
-    // After the certify, never before it: settling first would drop the device
-    // copy while the card was still only on this phone.
-    expect(certify.indexOf("card.settle(")).toBeGreaterThan(
-      certify.indexOf("await certifyScorecard("),
-    );
+    // every hole it settles reads "Sent" because the row says so; and after the save,
+    // never before it, when the card was still only on this phone.
+    expect(saveNow.indexOf("queue.settle(")).toBeGreaterThan(saveNow.indexOf("await exchange("));
+    expect(card).toMatch(/stored: keptCard\(res\.stored, res\.storedPickUps, holes\)/);
   });
 
   /**

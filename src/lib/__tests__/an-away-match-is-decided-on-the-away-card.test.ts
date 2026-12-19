@@ -109,13 +109,13 @@ describe("which card's holes decide a halved match", () => {
     expect(refCountback(HALVED, AWAY_SI, 6)).toBe("B");
     expect(refCountback(HALVED, HOME_SI, 6)).toBe("A");
 
-    const card = matchCountbackIndex({ match: AWAY, round: null }, {}, { holes: 18 }, homeEvent());
+    const card = matchCountbackIndex({ match: AWAY, round: null }, { scoredAt: null }, { holes: 18 }, homeEvent());
     expect(card).toEqual(AWAY_SI);
     expect(breakMatchTie(HALVED, card, ["toughest-6"])).toMatchObject({ winner: "B", decidedBy: "toughest-6" });
   });
 
   it("ONE ABSOLUTE ROW: Bea, who won the away countback, has the win and its 3 points; Ann the loss and 0", () => {
-    const cards = countbackCardsFor(homeEvent(), [{ id: "zz-week", courseId: "zz-away", holes: 18 }], [{ id: "m1", stageId: "zz-week" }], (id) =>
+    const cards = countbackCardsFor(homeEvent(), [{ id: "zz-week", courseId: "zz-away", holes: 18 }], [{ id: "m1", stageId: "zz-week", scoredAt: null }], (id) =>
       id === "zz-away" ? AWAY : null,
     );
     const rows = computeStandings(players, [match("m1")], SCORING, {}, cards, ["toughest-6"]);
@@ -137,11 +137,11 @@ describe("which card's holes decide a halved match", () => {
       { id: "away-week", courseId: "zz-away", holes: 18 },
     ];
     const matches = [
-      { id: "at-home", stageId: "home-week" },
-      { id: "away-week-match", stageId: "away-week" },
+      { id: "at-home", stageId: "home-week", scoredAt: null },
+      { id: "away-week-match", stageId: "away-week", scoredAt: null },
       // A pairing that moved its own match: the round is away, the match was
       // played at a third club whose card is the home layout.
-      { id: "moved", stageId: "away-week", courseId: "zz-third" },
+      { id: "moved", stageId: "away-week", courseId: "zz-third", scoredAt: null },
     ];
     const cards = countbackCardsFor(homeEvent(), rounds, matches, venueOf);
     expect(decidedOutcome(match("at-home"), { sequence: ["toughest-6"], strokeIndex: cards })).toBe("A");
@@ -156,7 +156,7 @@ describe("which card's holes decide a halved match", () => {
     // Nine holes, the back nine of the away card: holes 10..18 carry 9..1, so
     // the 18th is the hardest of the nine. Ann won the 10th, Bea the 18th.
     const holes: HoleResult[] = ["A", "H", "H", "H", "H", "H", "H", "H", "B"];
-    const card = matchCountbackIndex({ match: null, round: AWAY }, {}, { holes: 9, nine: "back" }, homeEvent());
+    const card = matchCountbackIndex({ match: null, round: AWAY }, { scoredAt: null }, { holes: 9, nine: "back" }, homeEvent());
     expect(card).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
     expect(breakMatchTie(holes, card, ["toughest-1"]).winner).toBe("B");
   });
@@ -167,7 +167,7 @@ describe("which card's holes decide a halved match", () => {
     const cal: Player = { id: "cal", name: "Cal", handicap: 10, seed: 3 };
     const dee: Player = { id: "dee", name: "Dee", handicap: 10, seed: 4 };
     const away: Match = { ...match("cal-away"), playerAId: "cal", playerBId: "dee" };
-    const cards = countbackCardsFor(homeEvent(), [{ id: "zz-week", courseId: "zz-away", holes: 18 }], [{ id: "cal-away", stageId: "zz-week" }], (id) =>
+    const cards = countbackCardsFor(homeEvent(), [{ id: "zz-week", courseId: "zz-away", holes: 18 }], [{ id: "cal-away", stageId: "zz-week", scoredAt: null }], (id) =>
       id === "zz-away" ? AWAY : null,
     );
     const rows = computeStandings([cal, dee], [away], { ...SCORING, tiebreakers: ["toughest-6"] }, {}, cards, []);
@@ -198,7 +198,7 @@ describe("which card's holes decide a halved match", () => {
         const cards = countbackCardsFor(
           homeEvent(homeSi),
           [{ id: "w", courseId: where === "round" ? "zz-away" : null, holes: 18 }],
-          [{ id: "m", stageId: "w", courseId: where === "match" ? "zz-away" : null }],
+          [{ id: "m", stageId: "w", courseId: where === "match" ? "zz-away" : null, scoredAt: null }],
           (id) => (id === "zz-away" ? away : null),
         );
         const key = `toughest-${toughest}` as "toughest-1" | "toughest-3" | "toughest-6";

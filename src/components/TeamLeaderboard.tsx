@@ -1,11 +1,11 @@
 import type { TeamStanding } from "@/lib/services/teams";
 import { valueOnBasis, type WeekBasis } from "@/lib/domain/week-basis";
-import { pairTotalPlaces } from "@/lib/domain/pair-totals";
 import type { EventPairTotals } from "@/lib/services/pair-totals";
-import { toParText } from "@/lib/domain";
+import { toParText } from "@/lib/domain/stroke";
 import { placeTexts } from "@/lib/domain/flight-places";
 import { MoreInfo } from "./MoreInfo";
 import { namedAfterPlayers } from "@/lib/domain/side-name";
+import { holesNotCountedWords } from "@/lib/domain/side-figures-words";
 
 /**
  * Standings for a team round.
@@ -94,6 +94,8 @@ export function TeamStandingsTable({
   roundClosed?: boolean;
 }) {
   const started = rows.filter((r) => r.played > 0);
+  // A side with a hole missing has dashes for its figures and its place: the line under the table says why.
+  const noScore = started.filter((r) => r.noScore).length;
   const stableford = basis === "stableford";
   /**
    * ON WHATEVER THIS ROUND IS RANKED BY, which the sort already knows and the
@@ -175,6 +177,11 @@ export function TeamStandingsTable({
                           {r.members.join(" · ") || "No players"}
                         </div>
                       )}
+                      {holesNotCountedWords(r) !== "" && (
+                        <div className="text-muted" data-not-counted="" style={{ fontSize: 13 }}>
+                          {holesNotCountedWords(r)}
+                        </div>
+                      )}
                     </td>
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {handicapOf(r)}
@@ -230,9 +237,12 @@ export function TeamStandingsTable({
               ? roundClosed
                 ? ` ${started.length} of ${rows.length} sides returned a card.`
                 : ` ${started.length} of ${rows.length} sides have started.`
-              : "")
+              : "") +
+            (noScore > 0 ? ` ${noScore} ${noScore === 1 ? "side has" : "sides have"} no score: a hole is missing.` : "")
           }
         >
+          {noScore > 0 &&
+            "A side with a hole it has no score on has no score for a stroke play round, so it has no place and no total (Rule 3.3c). "}
           {stableford
             ? ownBall
               ? "Points are Stableford against each player's own playing handicap. "
@@ -259,10 +269,17 @@ export function TeamStandingsTable({
  * what the `#` column places on.
  */
 export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
-  const { basis, labels, rows } = totals;
+  const { basis, labels, rows, none } = totals;
   const stableford = basis === "stableford";
-  const places = placeTexts(pairTotalPlaces(rows, basis));
+  const places = placeTexts(rows.map((r) => r.place));
   const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" } as const;
+  // Every pair changed a partner: no total and no champion, said once, and each round's own table has its result.
+  if (none)
+    return (
+      <p className="card elev-sm" data-no-pair-total="" style={{ fontSize: 14, margin: "0 0 16px" }}>
+        {none}
+      </p>
+    );
   return (
     <div className="card elev-sm" style={{ marginBottom: 16 }}>
       <h2 className="card-title" style={{ fontSize: 15, margin: "0 0 8px" }}>
@@ -290,6 +307,9 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
                   {!namedAfterPlayers(r.name, r.members) && (
                     <div className="text-muted" style={{ fontSize: 13 }}>{r.members.join(" · ")}</div>
                   )}
+                  {r.noTotal && (
+                    <div className="text-muted" data-no-total="" style={{ fontSize: 13 }}>{r.noTotal}</div>
+                  )}
                 </td>
                 {r.rounds.map((v, j) => (
                   <td key={labels[j]} style={num}>{v ?? "—"}</td>
@@ -309,8 +329,9 @@ export function PairTotalsTable({ totals }: { totals: EventPairTotals }) {
         style={{ marginTop: 8 }}
         short={stableford ? "Ranked on total points." : "Ranked on the total to par."}
       >
-        The same pairs played every round, so their rounds are added together, as a 36-hole medal
-        is. Each round&apos;s figure is the one on that round&apos;s own board.
+        A pair that played every round together has its rounds added together, as a 36-hole medal
+        is. A pair with a new partner is a new pair: it has a score in each round and no total. Each round&apos;s figure is the one on that round&apos;s own board. A level total goes to the
+        better last round, then its last nine, six, three and the last hole.
       </MoreInfo>
     </div>
   );

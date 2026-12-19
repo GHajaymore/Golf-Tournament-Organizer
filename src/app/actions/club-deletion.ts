@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createSession, getSession } from "@/lib/auth";
+import { createSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { primaryOrganizationFor } from "@/lib/services/organization";
 import { clubDeletionRefusal } from "@/lib/domain/club-deletion";
@@ -25,7 +26,7 @@ import { deleteClubAndEverything } from "@/lib/services/club-deletion";
  */
 export async function deleteClub(typedNameInput: unknown): Promise<{ ok: false; error: string }> {
   const typedName = typeof typedNameInput === "string" ? typedNameInput : "";
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Sign in first." };
 
   const organizationId = await primaryOrganizationFor(session);

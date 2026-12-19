@@ -4,9 +4,12 @@ import { recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import type { MoneyView } from "@/lib/services/expenses";
 import { useMoney } from "@/components/CurrencyProvider";
 import { splitLabel } from "@/lib/domain/expense-split-label";
+import { stillToSettle } from "@/lib/domain/money-layout";
+import { THE_POT } from "@/lib/domain/pot-in-hand";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import Link from "./RoomLink";
 
 /**
  * The ledger, for whoever is running it.
@@ -33,8 +36,10 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
   const tone = (cents: number) =>
     cents > 0 ? "var(--color-accent-2-200)" : cents < 0 ? "var(--color-danger)" : "var(--color-text)";
 
+  // A game still open can move any figure in a list of payments, so the list never reads as the last word.
+  const stillOpen = stillToSettle(view.waitingContests, view.gamesWait && view.transfers.length + view.settlements.length > 0);
   const owed = view.standing.filter((s) => s.netCents > 0);
-  const owing = view.standing.filter((s) => s.netCents < 0);
+  const owing = view.standing.filter((s) => s.netCents < 0 && s.playerId !== THE_POT);
   const square = view.standing.filter((s) => s.netCents === 0);
   // What is still to move. The transfers ARE the outstanding position — a
   // settled payment has already been folded into the standing.
@@ -48,6 +53,17 @@ export function OrganizerLedger({ view }: { view: MoneyView }) {
         Expenses and side-game winnings together, which is the only figure worth settling on. TourneyHQ
         works it out; it never moves the money.
       </MoreInfo>
+
+      {/* A contest still to be decided can move any figure below. */}
+      {stillOpen && (
+        <p data-still-to-settle style={{ fontSize: 14, margin: "4px 0 0", lineHeight: 1.5 }}>
+          {stillOpen}
+        </p>
+      )}
+
+      <Link href="/me/money" className="btn btn-secondary" style={{ minHeight: 44, alignSelf: "flex-start" }}>
+        <Icon name="plus" /> Add a shared cost
+      </Link>
 
       <div className="stat-grid" style={{ marginTop: 4 }}>
         <div className="card elev-sm" style={{ gap: 2 }}>

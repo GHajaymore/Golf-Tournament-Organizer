@@ -1,12 +1,13 @@
 "use server";
 import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { prisma } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, validateTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
-import { sheetFieldFor } from "@/lib/services/sheet-field";
+import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
 import { lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, reportBusy } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
@@ -14,10 +15,11 @@ import { teamsForStage } from "@/lib/services/teams";
 import { sidesByMatch } from "@/lib/domain/draw";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { roundLabel } from "@/lib/domain/round-label";
-import { notifyTeeTimesPublished } from "@/lib/services/tee-time-notify";
+import { notifyTeeSheetTakenBack, notifyTeeTimesPublished } from "@/lib/services/tee-time-notify";
 import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
+import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
 import { startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
 import { revokePlayerAccount } from "@/lib/services/player-access";
@@ -49,10 +51,12 @@ import { clubWallClock } from "@/lib/domain/club-clock";
 import { roundWordsFor } from "@/lib/services/action-shared";
 import { nameRefusal, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 import { indexFigure, NO_INDEX, readHandicapIndex } from "@/lib/domain/handicap-label";
+import { storedIndex } from "@/lib/domain/stored-index";
 import { GUEST } from "@/lib/domain/entry-standing";
 import { upsertMember, memberGender } from "@/lib/services/roster";
 import { TEAM_SESSION } from "@/lib/services/cup";
-import { joinerTakesSideFigure } from "@/lib/services/round-handicap";
+import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
+import { keptFigureNotice } from "@/lib/services/side-kept-figure";
 
 /**
  * Everything on this screen changed — and so did the public board.
@@ -87,7 +91,7 @@ export interface TeeSheetResult {
 }
 
 async function requireStaffSession() {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
   if (session.role !== "admin" && session.role !== "assistant") {
     throw new Error("Organizer access required");
@@ -100,6 +104,29 @@ async function requireStaffSession() {
 async function labelOf(eventId: string, stageId: string): Promise<string> {
   const stages = await prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, holes: true, nine: true }, orderBy: { position: "asc" } });
   return roundLabel(stages, stageId);
+}
+
+/**
+ * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the flag still being the
+ * other way, so of two presses at once exactly one is the edge, and only the edge tells anybody: a tap twice, a second desk or
+ * Publish to players a moment earlier never sends the field its times twice. `data` is the sheet saved with it; it is always
+ * stored, edge or not. Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`).
+ */
+async function showSheet(eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
+  const edge = await prisma.stage.updateMany({
+    where: { id: stageId, eventId, teeSheetPublished: !show },
+    data: { ...data, teeSheetPublished: show },
+  });
+  if (edge.count === 1) return true;
+  await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { ...data, teeSheetPublished: show } });
+  return false;
+}
+
+/** A published sheet has just been hidden: its players are told a new time will follow (`notifyTeeSheetTakenBack`). */
+async function tellTakenBack(eventId: string, stageId: string, sheet: TeeSheet | null): Promise<void> {
+  if (!sheet) return;
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { name: true } });
+  await notifyTeeSheetTakenBack({ eventId, stageId, sheet, roundLabel: await labelOf(eventId, stageId), eventName: event?.name ?? "" });
 }
 
 /** A sheet has at most a field's worth of groups; anything bigger is not one. */
@@ -148,10 +175,8 @@ export async function saveTeeSheet(
   // screen draws from them, and a caller sending anybody else is refused here.
   const cutField = await strokeCutField(session.eventId, stageId);
   const field = confirmed.map((p) => p.id).filter((id) => !cutField || cutField.has(id));
-  const confirmedIds = new Set(confirmed.map((p) => p.id));
-  if (cutField && clean.groups.some((g) => g.playerIds.some((id) => confirmedIds.has(id) && !cutField.has(id)))) {
-    return { ok: false, error: "That sheet includes a player who missed the cut — this round is for those who made it." };
-  }
+  const missed = await sheetCutRefusal(session.eventId, stageId, clean, publish === true ? "shown" : "not shown");
+  if (missed) return { ok: false, error: missed };
   const problems = validateTeeSheet(clean, new Set(field));
   if (problems.length) return { ok: false, error: problems[0] };
   // A group that has started (teed off by the club's clock, or a card in) stays as it was, scores or none, as the moves
@@ -162,18 +187,18 @@ export async function saveTeeSheet(
     if (kept) return { ok: false, error: kept };
   }
 
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { teeSheet: json, teeSheetPublished: publish },
-  });
+  const show = publish === true;
+  const edge = await showSheet(session.eventId, stageId, show, { teeSheet: json });
 
   /**
-   * Publishing is the confirm, so it is the only act that notifies. A draft
-   * save changes nothing a player can see and pings nobody. The diff baseline
-   * is the sheet as it stood BEFORE this write; a first publish (the stage was
-   * not published) tells everyone drawn, a re-publish only whom it moved.
+   * Publishing is the confirm, so it is the act that notifies. A draft save
+   * over a sheet nobody has seen pings nobody; over a PUBLISHED one it takes
+   * the sheet back, and its players are told. The diff baseline is the sheet as
+   * it stood BEFORE this write; the press that first shows it tells everyone
+   * drawn, a re-publish only whom it moved.
    */
-  if (publish) {
+  if (!show && edge) await tellTakenBack(session.eventId, stageId, before);
+  if (show) {
     const [event, stages] = await Promise.all([
       prisma.event.findUnique({ where: { id: session.eventId }, select: { name: true } }),
       prisma.stage.findMany({
@@ -187,7 +212,7 @@ export async function saveTeeSheet(
       stageId,
       previous: parseTeeSheet(stage.teeSheet ?? ""),
       next: clean,
-      firstPublish: !stage.teeSheetPublished,
+      firstPublish: edge,
       roundLabel: roundLabel(stages, stageId),
       eventName: event?.name ?? "",
       firstHole: firstHoleForRound(stages.find((s) => s.id === stageId)),
@@ -200,8 +225,10 @@ export async function saveTeeSheet(
 }
 
 /** Show or hide the saved sheet from players — the announcement, undone-able. */
-export async function setTeeSheetPublished(stageId: string, published: boolean): Promise<TeeSheetResult> {
+export async function setTeeSheetPublished(stageId: string, wanted: boolean): Promise<TeeSheetResult> {
   const session = await requireStaffSession();
+  // A public endpoint: anything but exactly true hides, never shows.
+  const published = wanted === true;
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
     select: { teeSheet: true, teeSheetPublished: true },
@@ -217,18 +244,20 @@ export async function setTeeSheetPublished(stageId: string, published: boolean):
   // withdrawn player's id is publishable.
   if (published) {
     const stored = parseTeeSheet(stage.teeSheet ?? "");
+    // Nor one saved before a cut was made, with players the cut then left out: refused as Save refuses it, by name.
+    const missed = stored ? await sheetCutRefusal(session.eventId, stageId, stored, "shown") : null;
+    if (missed) return { ok: false, error: missed };
     const tooMany = stored ? groupSizeRefusal(stored, (await sheetFieldFor(session.eventId, stageId)).ids) : null;
     if (tooMany) return { ok: false, error: tooMany };
   }
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId: session.eventId },
-    data: { teeSheetPublished: published },
-  });
+  const edge = await showSheet(session.eventId, stageId, published);
 
   // Publishing an already-drawn sheet from behind the toggle is a first
-  // announcement too — tell everyone drawn. Only on the false->true edge, so
-  // re-affirming a published sheet pings nobody, and unpublishing never does.
-  if (published && !stage.teeSheetPublished) {
+  // announcement too — tell everyone drawn. Only on the edge this press made, so
+  // re-affirming a published sheet pings nobody. Taking one back tells the
+  // players it had given a time, once (S4 slice 3).
+  if (!published && edge) await tellTakenBack(session.eventId, stageId, parseTeeSheet(stage.teeSheet ?? ""));
+  if (published && edge) {
     const sheet = parseTeeSheet(stage.teeSheet ?? "");
     if (sheet) {
       const [event, stages] = await Promise.all([
@@ -253,7 +282,7 @@ export async function setTeeSheetPublished(stageId: string, published: boolean):
   }
 
   // Taking an announced sheet back is the one change here that a published sheet has to say.
-  const warning = !published && stage.teeSheetPublished ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null }) : null;
+  const warning = !published && edge ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null }) : null;
   await refresh();
   return warning ? { ok: true, warning } : { ok: true };
 }
@@ -613,6 +642,9 @@ export async function replaceInTeeSheet(
     .$transaction(async (tx) => {
       // LOCK ORDER (B140): Event first, like the redraws, before the Team rename below locks a Team row.
       await lockEventFirst(tx, session.eventId);
+      // Asked again under the lock: completing the tournament holds the row this press has just waited for.
+      const completed = await refuseIfCompleted(session.eventId, "teeSheet", "change the tee sheet", tx);
+      if (completed) throw new ReplaceRefused(completed.error);
       // THE GROUP HAS NOT STARTED — asked again, here, on this transaction's own reads, so a card or a hole
       // that arrived since the checks above is not written over (and a refusal leaves nothing behind).
       const lateRefusal = replaceRefusal(sheet, absenteeId, await slotLocksFor(session.eventId, stageId, sheet, tx));
@@ -623,7 +655,7 @@ export async function replaceInTeeSheet(
       if (guestToMake) {
         // A guest is a roster row of their own (never matched onto a member of the same name) and an entry.
         const guestMemberId = event.organizationId
-          ? await upsertMember(event.organizationId, { name: guestToMake.name, guest: true, handicap: guestToMake.index ?? undefined, handicapSource: guestToMake.index === null ? "none" : "manual" }, "staff", tx)
+          ? await upsertMember(event.organizationId, { name: guestToMake.name, guest: true, handicap: guestToMake.index ?? undefined, handicapType: "18", handicapSource: guestToMake.index === null ? "none" : "manual" }, "staff", tx)
           : null;
         const guestGender = await memberGender(guestMemberId, tx);
         const maxSeed = await tx.player.aggregate({ where: { eventId: session.eventId }, _max: { seed: true } });
@@ -635,15 +667,13 @@ export async function replaceInTeeSheet(
             // In an interclub league a pair is drawn from its club: the guest plays for the absentee's.
             groupId: world.sameFlight ? world.flights[absenteeId] || null : null,
             name: guestToMake.name,
-            handicap: guestToMake.index ?? 0,
             seed: (maxSeed._max.seed ?? 0) + 1,
             status: "confirmed",
             standing: GUEST,
             email: "",
             phone: "",
             // NO FIGURE, NO CLAIM: a blank is stored as "none" — gross only, never a scratch golfer nobody declared.
-            handicapSource: guestToMake.index === null ? "none" : "manual",
-            handicapType: "18",
+            ...storedIndex(guestToMake.index, "18", "manual"),
             gender: guestGender,
           },
         });
@@ -744,8 +774,15 @@ export async function replaceInTeeSheet(
           }),
         },
       });
+
+      // A SUBSTITUTE ON A SIDE PLAYS THE SIDE'S FIGURE (golfpro-f1515-1), exactly as a player added through
+      // `addTeamMember` does: in a Best Ball round already frozen he is written the RECEIVING side's figure, never
+      // the format's own he froze at while on no side. Last, so that a guest made above is frozen in the field as it
+      // stands after the swap; and IN this transaction, because a failure after it left the substitute on the side at
+      // the wrong allowance, untold, with no press that would put it right.
+      if (pair) await joinerTakesSideFigure(tx, session.eventId, pair.id, subId);
       return { next, groupName: final.groupName, time: sheet.groups[final.group].time, subId };
-    })
+    }, SIDE_WRITE_TRANSACTION)
     .catch((e: unknown) => {
       if (e instanceof ReplaceRefused) return e;
       if (redrawBusy(e)) {
@@ -756,12 +793,6 @@ export async function replaceInTeeSheet(
     });
   if (result instanceof ReplaceRefused) return { ok: false, error: result.says };
   if ("busy" in result) return { ok: false, error: REDRAW_BUSY_REFUSAL };
-
-  // A SUBSTITUTE ON A SIDE PLAYS THE SIDE'S FIGURE (golfpro-f1515-1), exactly as a player added through
-  // `addTeamMember` does: in a Best Ball round already frozen he is written the RECEIVING side's figure, never
-  // the format's own he froze at while on no side. The one rule is `joinerTakesSideFigure`; it reads the swap
-  // above, so it runs once that transaction has committed.
-  if (pair) await joinerTakesSideFigure(session.eventId, pair.id, result.subId);
 
   // A published sheet tells the one who stepped in their time, and nobody else: the notice is the diff.
   if (stage.teeSheetPublished) {
@@ -783,7 +814,9 @@ export async function replaceInTeeSheet(
   // A withdrawn entry has no way in, as with the Withdraw press (an address still used by somebody in the field is kept).
   if (!weekly && absentee.email.trim()) await revokePlayerAccount(session.eventId, absentee.email);
   const stays = weekly ? "" : ` ${absentee.name} is withdrawn from the field (their row is kept).`;
-  return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}` };
+  // The same line a join on Teams & pairs says, where the side he stepped into keeps another figure than its shape's.
+  const kept = pair ? await keptFigureNotice(session.eventId, pair.id, result.subId) : null;
+  return { ok: true, said: `${sub.name} is in ${where}, in place of ${absentee.name}.${stays}${warning ? ` ${warning}` : ""}${kept ? ` ${kept}` : ""}` };
 }
 
 /** The round's own sides, as the tee sheet goes out in them (`sidesByMatch`): whole pairs, or a match's four. */
@@ -793,7 +826,8 @@ async function sidesOfRound(
 ): Promise<string[][]> {
   if (!needsTeams(stage.format)) return [];
   const [teams, matches] = await Promise.all([
-    teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights),
+    // Who is in each side, not what they play off: no one match is priced.
+    teamsForStage(eventId, stage.id, stage.format, stage.handicapAllowance, holesPlayed(stage.holes), stage.allowanceWeights, null),
     prisma.match.findMany({ where: { eventId, stageId: stage.id }, select: { teamAId: true, teamBId: true } }),
   ]);
   return sidesByMatch(

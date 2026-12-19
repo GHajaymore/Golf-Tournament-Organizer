@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { revalidatePath } from "next/cache";
 import { casualKeepRefusal } from "@/lib/domain/close-terms";
@@ -28,7 +28,7 @@ export interface KeepRoundResult {
 }
 
 export async function keepRound(): Promise<KeepRoundResult> {
-  const session = await getSession();
+  const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
 
   /**

@@ -5,10 +5,69 @@ import { inClubWords } from "@/lib/domain/golf-terms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmChampion, removeFromHonours } from "@/app/actions/roster";
-import { CHAMPION_REFUSAL, type HonoursEntry } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, type ChampionSuggestion, type FinishingPosition, type HonoursEntry } from "@/lib/domain/honours";
+import { namesOf } from "@/lib/domain/first-place";
 import type { PendingChampion } from "@/lib/services/honours";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+
+function SharedTitle({
+  suggestion: { tied, sides },
+  busy,
+  onConfirm,
+}: {
+  suggestion: Extract<ChampionSuggestion, { ok: false }>;
+  busy: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+        <b>{sides ? sides.name : namesOf(tied)}</b> share first place{sides ? `, ${sides.figure}` : ""}.
+        <span style={{ display: "block" }}>A play-off is recorded on Results.</span>
+      </span>
+      <button type="button" className="btn btn-secondary" style={{ fontSize: 13 }} disabled={busy} onClick={onConfirm}>
+        <Icon name="seal-check" /> {sides ? "Put on the board" : tied.length > 2 ? "Put them all on the board" : "Put both on the board"}
+      </button>
+    </div>
+  );
+}
+
+/** Nobody is first on Results, so the committee says who has the title: one press, with nobody chosen for it. */
+function NameTheChampion({
+  eventName,
+  choices,
+  busy,
+  onConfirm,
+}: {
+  eventName: string;
+  choices: readonly FinishingPosition[];
+  busy: boolean;
+  onConfirm: (playerId: string) => void;
+}) {
+  const [chosen, setChosen] = useState("");
+  return (
+    <div style={{ display: "flex", alignItems: "flex-end", gap: 10, flexWrap: "wrap" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13, minWidth: 0, flex: "1 1 200px", maxWidth: 320 }}>
+        <span>Who has the title?</span>
+        <select className="input" aria-label={`Who has the title? ${eventName}`} value={chosen} disabled={busy} onChange={(e) => setChosen(e.target.value)}>
+          <option value="">Choose a player</option>
+          {choices.map((p) => (
+            <option key={p.playerId} value={p.playerId}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44 }} disabled={busy} onClick={() => onConfirm(chosen)}>
+        <Icon name="seal-check" /> Put on the board
+      </button>
+      <p className="text-muted" style={{ fontSize: 13, margin: 0, flexBasis: "100%" }}>
+        This goes on the board and the final report. It does not give a prize or season points.
+      </p>
+    </div>
+  );
+}
 
 /**
  * The club's board — names going back as far as the club has records.
@@ -84,7 +143,8 @@ export function HonoursBoard({
       <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
         Every champion this {org.noun} has confirmed. Once a name is here it stays as it was recorded —
         it doesn&rsquo;t move when a member leaves the roster, a tournament is renamed, or the way a
-        round is scored is corrected later.
+        round is scored is corrected later. Reopening a tournament is the exception: its champion comes off
+        to be confirmed again.
       </p>
 
       {board.length === 0 ? (
@@ -173,6 +233,11 @@ export function HonoursBoard({
                 <span className="text-muted" style={{ marginLeft: 6, fontSize: 13 }}>
                   {p.dates || (p.year ? String(p.year) : "no dates")}
                 </span>
+                {p.confirmAgain && (
+                  <span data-confirm-again="" style={{ display: "block", fontSize: 13, overflowWrap: "anywhere" }}>
+                    {p.confirmAgain}
+                  </span>
+                )}
               </span>
 
               {p.suggestion.ok ? (
@@ -181,6 +246,16 @@ export function HonoursBoard({
                     // A team cup: the champion is the team, with the score.
                     <span className="text-muted" style={{ fontSize: 13 }}>
                       Won by <b>{p.suggestion.team.score}</b>
+                    </span>
+                  ) : p.suggestion.side ? (
+                    // A pairs event: the winners are the side, by its players' names.
+                    <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+                      Won by <b>{p.suggestion.name}</b>, {p.suggestion.side.figure}
+                      {p.suggestion.playoff ? ", who won the play-off" : ""}.
+                    </span>
+                  ) : p.suggestion.playoff ? (
+                    <span className="text-muted" style={{ fontSize: 13, minWidth: 0, overflowWrap: "anywhere" }}>
+                      Won by <b>{p.suggestion.name}</b>, who won the play-off.
                     </span>
                   ) : (
                     <span className="text-muted" style={{ fontSize: 13 }}>
@@ -199,6 +274,9 @@ export function HonoursBoard({
                     <Icon name="seal-check" /> Put on the board
                   </button>
                 </div>
+              ) : p.suggestion.reason === "shared" ? (
+                // Level on Results, and the board only writes what Results says: everybody who shares it, in one press.
+                <SharedTitle suggestion={p.suggestion} busy={busy} onConfirm={() => confirm(p.eventId)} />
               ) : p.suggestion.reason === "tied" ? (
                 <>
                   <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
@@ -240,9 +318,14 @@ export function HonoursBoard({
                   )}
                 </>
               ) : (
-                <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-                  {CHAMPION_REFUSAL[p.suggestion.reason]}
-                </p>
+                <>
+                  <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+                    {CHAMPION_REFUSAL[p.suggestion.reason]}
+                  </p>
+                  {p.suggestion.choices && (
+                    <NameTheChampion eventName={p.eventName} choices={p.suggestion.choices} busy={busy} onConfirm={(playerId) => confirm(p.eventId, playerId)} />
+                  )}
+                </>
               )}
             </div>
           ))}

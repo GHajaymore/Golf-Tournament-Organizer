@@ -157,7 +157,7 @@ describe("the highlight once the tournament is completed (grid cell T59)", () =>
       const live = computeHighlights((await loadEventState(eventId))!).find((h) => h.icon === "🏆")!;
       expect(live.title).toBe("Leader");
       expect(live.text).toMatch(/ leads at /);
-      await prisma.event.update({ where: { id: eventId }, data: { status: "completed" } });
+      await prisma.event.update({ where: { id: eventId }, data: { status: "completed", completedAt: new Date() } });
       const done = computeHighlights((await loadEventState(eventId))!).find((h) => h.icon === "🏆")!;
       expect(done.title).toBe("Winner");
       expect(done.text, "'leads' over a board headed Final").toMatch(/ won at /);

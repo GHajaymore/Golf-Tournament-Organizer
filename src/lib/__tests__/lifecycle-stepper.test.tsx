@@ -150,15 +150,15 @@ describe("the stepper reads outdoors, on every theme", () => {
     for (const target of [".ls-strip-press", ".ls-now-press", ".ls-every summary", ".ls.ls-folded"]) expect(declarationsOf(SHEET, target)["min-height"], target).toBe("48px");
   });
 
-  it("WA-28: the folded strip is one line of 48px at most, on a phone too (two at most below 360, never hiding the phase)", () => {
-    // From 360 one row of 48px. Below it (the 320 "works" floor) a chip and a press that cannot share a row take two, 96px
-    // at most, rather than hide the only phase on screen (R2 of the review of #1728): `the-folded-strip-fits-at-320.test.ts`
-    // names the only strips that do.
+  it("WA-28: the folded strip is one line of 48px at most, on a phone too (two at most up to 430, never hiding the phase)", () => {
+    // Past 430 one row of 48px. Up to it a chip and a press that cannot share a row take two, 96px at most, rather than hide the
+    // only phase on screen (R2 of the review of #1728) or cut the press's words (S4: "Publish Round 2's tee times" beside
+    // "Between rounds" is wider than a 393 phone): `the-folded-strip-fits-at-320.test.ts` names the only strips that do.
     const base = SHEET.slice(SHEET.indexOf(".ls.ls-folded {"), SHEET.indexOf("}", SHEET.indexOf(".ls.ls-folded {")));
     expect(base).toMatch(/max-height:\s*48px/);
     const folded = declarationsOf(SHEET, ".ls.ls-folded");
     expect(folded["max-height"]).toBe("96px");
-    expect(SHEET).toMatch(/@media \(max-width: 359px\) \{\s*\.ls\.ls-folded \{/);
+    expect(SHEET).toMatch(/@media \(max-width: 430px\) \{\s*\.ls\.ls-folded \{/);
     expect(folded["flex-direction"]).toBe("row");
     expect(declarationsOf(SHEET, ".ls-line")["text-overflow"]).toBe("ellipsis");
     // The event bar is one line beside it while the stepper is drawn, so the shell above a heading stays within a sixth.

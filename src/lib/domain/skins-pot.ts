@@ -38,8 +38,8 @@ export interface PotResult {
   unclaimedSkins: number;
   /** Always zero. Kept so a reader does not go looking for a carry. */
   carryCents: number;
-  shares: PotShare[];
-  /** True while any hole is still unplayed, so the sheet is provisional. */
+  readonly shares: readonly PotShare[];
+  /** True while any hole is still unplayed or an entrant's card is in dispute, so the sheet is provisional. */
   provisional: boolean;
 }
 
@@ -90,11 +90,11 @@ export { splitExactly, settle, type Transfer } from "./money";
  * something happened". A player with holes to play can win a skin, which
  * changes what everybody else holds.
  *
- * AN ENTRANT WITH NO CARD AT ALL DOES NOT HOLD THE POT OPEN, which is the same
- * exception `roundMoneyFinality` documents beside its own check: somebody who
- * never teed off has no row, team formats file one card for several players,
- * and holding every pot open for ever on an absent card would be a different
- * wrong answer. The organizer closing the tournament remains the backstop.
+ * AN ENTRANT WITH NO CARD AT ALL IS NOT SEEN HERE: this reads cards, and a
+ * player who has not teed off has none. Whether they are still to come is the
+ * CALLER's question, asked beside this one (`waitingToStart` in
+ * `services/skins-pot.ts`, of `roundFieldFor`, as every other pot asks it).
+ * The organizer closing the round, or the tournament, releases a no-show.
  */
 export function holesUnplayedIn(
   cards: readonly (readonly (number | null | undefined)[])[],
@@ -115,6 +115,8 @@ export function skinsPot(
   playerIds: string[],
   /** Holes at least one entrant has still to return — see `holesUnplayedIn`. */
   holesUnplayed = 0,
+  /** An entrant's card is in dispute on an open round: its strokes can still change, every hole in or not. */
+  cardInDispute = false,
 ): PotResult {
   const stake = Math.max(0, Math.round(buyInCents));
   const players = [...new Set(playerIds)];
@@ -158,7 +160,7 @@ export function skinsPot(
     /** Always zero: a week settles on its own and carries nothing forward. */
     carryCents: 0,
     shares,
-    provisional: holesUnplayed > 0,
+    provisional: holesUnplayed > 0 || cardInDispute,
   };
 }
 
@@ -261,11 +263,84 @@ export function isSkinsScope(v: string): v is SkinsScope {
  * net whatever was asked, the pot was written from what was asked). Each time
  * the money screen showed no skins game while the pot held the stakes.
  */
-export function roundPotKey(round: { scoringBasis: string; nine: string }): { net: boolean; scope: SkinsScope } {
+export function roundPotKey(round: { scoringBasis: string; nine: string; holes: number }): { net: boolean; scope: SkinsScope } {
   return {
     net: round.scoringBasis === "net",
-    scope: round.nine === "front" || round.nine === "back" ? round.nine : "full",
+    // The nine is a nine-hole round's. One made eighteen keeps the nine it was (it may be put back), and its pot is over all eighteen.
+    scope: round.holes === 9 && (round.nine === "front" || round.nine === "back") ? round.nine : "full",
   };
+}
+
+/** A pot as a change of the round's holes finds it. */
+export interface PotOnTheRound {
+  id: string;
+  net: boolean;
+  scope: string;
+  groupKey: string;
+  /** Something is agreed on it: a stake, a note of what it is for, or a name in it. An empty row is nobody's game. */
+  live: boolean;
+  /** A club set its nine on an eighteen-hole round, which was then cut to that nine: put back, it keeps the nine. */
+  keepsItsNine: boolean;
+}
+
+/** What a change of the round's holes does to its pots. `refused` is said, and then nothing is written. */
+export interface PotsOnNewHoles {
+  refused: string | null;
+  /** Nine made eighteen: played over all eighteen now, whatever nine the row names. */
+  overAll: string[];
+  /** Eighteen cut to nine: the pots whose nine a club set, remembered for a put-back. */
+  keep: string[];
+  /** Rows with nothing agreed on them that name no game on the new holes, or the same game as another. */
+  drop: string[];
+}
+
+export const SCOPE_LABEL: Record<SkinsScope, string> = {
+  full: "All 18",
+  front: "Front 9",
+  back: "Back 9",
+};
+
+/** Said on the press that changes the holes, and to everybody in the pot. */
+export const SKINS_OVER_ALL_EIGHTEEN = "Skins is now played over all 18 holes.";
+/** Said where a round whose nine nobody named is cut to the one its game is on. */
+export const ROUND_IS_THE_BACK_NINE = "This round is now the back nine, as its Skins game is.";
+export const TWO_SKINS_ON_ONE_NINE = "There are two Skins games on the same nine holes. Remove one of them first.";
+
+/**
+ * THE POT FOLLOWS ITS ROUND (ruling 10, 14 Dec 2026). Nine holes made eighteen: every skins pot on the round is played over
+ * holes 1 to 18. It kept the front or back nine it had been stored under, so holes 10 to 18 were played and won nothing.
+ * Made nine again, the round goes back to the nine it was and the pot with it. A pot a club set to the Front 9 or the Back 9
+ * of an eighteen-hole round keeps its nine, so cutting the round to the OTHER nine is refused: the game would have no holes.
+ *
+ * Two games that would be read as one on the new holes (one net or gross, one group, one nine) are refused too: the screens
+ * show one of them, and the money would count it twice.
+ */
+export function potsOnNewHoles(pots: readonly PotOnTheRound[], to: { holes: number; nine: string }): PotsOnNewHoles {
+  const answer: PotsOnNewHoles = { refused: null, overAll: [], keep: [], drop: [] };
+  const taken = new Set<string>();
+  const nine: SkinsScope = to.nine === "back" ? "back" : "front";
+  // The games people are in come first: an empty row gives way to one, never the other way about.
+  for (const pot of [...pots].sort((a, b) => Number(b.live) - Number(a.live))) {
+    const scope: SkinsScope = isSkinsScope(pot.scope) ? pot.scope : "full";
+    const named = scope !== "full";
+    const lands = to.holes === 9 ? nine : named && pot.keepsItsNine ? scope : "full";
+    const offTheCard = to.holes === 9 && named && scope !== nine;
+    const key = JSON.stringify([pot.groupKey, pot.net, lands]);
+    if (!pot.live && (offTheCard || taken.has(key))) {
+      answer.drop.push(pot.id);
+      continue;
+    }
+    const whose = pot.groupKey ? `${pot.groupKey} — ` : "";
+    if (offTheCard) {
+      return { refused: `${whose}${SCOPE_LABEL[scope]} Skins has no holes on the ${nine} nine. Change or remove that game first.`, overAll: [], keep: [], drop: [] };
+    }
+    if (taken.has(key)) return { refused: `${whose}${TWO_SKINS_ON_ONE_NINE}`, overAll: [], keep: [], drop: [] };
+    taken.add(key);
+    if (to.holes === 9) {
+      if (named) answer.keep.push(pot.id);
+    } else if (lands === "full") answer.overAll.push(pot.id);
+  }
+  return answer;
 }
 
 /**
@@ -287,11 +362,26 @@ export function potsOfGroup(
   return games.length || !offerDefault ? games : [{ net: true, scope: "full" }];
 }
 
-export const SCOPE_LABEL: Record<SkinsScope, string> = {
-  full: "All 18",
-  front: "Front 9",
-  back: "Back 9",
-};
+/**
+ * A POT'S CARD WHILE THE ORGANIZER KEEPS THE STANDINGS: the pot, its stakes and who is in it as ever, and of what it paid only
+ * the reader's own line. Another player's skins, the holes he took and who pays whom name who is up, so they wait.
+ */
+export function ownSkinsOnly<
+  V extends {
+    result: PotResult | null;
+    transfers: readonly unknown[];
+    holes: ReadonlyArray<{ playerId: string | null }>;
+  },
+>(view: V, mine: ReadonlySet<string>): V {
+  const shares = (view.result?.shares ?? []).filter((s) => mine.has(s.playerId));
+  return {
+    ...view,
+    // A reader with no line of his own in it is shown the pot and its people, and no working.
+    result: view.result && shares.length > 0 ? { ...view.result, shares } : null,
+    transfers: [],
+    holes: view.holes.map((h) => (h.playerId && !mine.has(h.playerId) ? { ...h, playerId: null } : h)),
+  };
+}
 
 /**
  * What a club calls one of its games, in one place.
@@ -302,9 +392,11 @@ export const SCOPE_LABEL: Record<SkinsScope, string> = {
  * cannot drift.
  *
  * On a nine-hole round the scope is meaningless (see `scopeRange`), so the
- * name does not claim a nine that was never sliced.
+ * name does not claim a nine that was never sliced. The round's holes are
+ * REQUIRED: the money lines left them out, and a nine-hole night's only game
+ * was "Front 9 Skins" there and "Skins" on every other screen.
  */
-export function skinsGameLabel(net: boolean, scope: SkinsScope, roundHoles = 18): string {
+export function skinsGameLabel(net: boolean, scope: SkinsScope, roundHoles: number): string {
   const money = net ? "Net" : "Gross";
   if (roundHoles === 9 || scope === "full") return `Skins (${money})`;
   return `${SCOPE_LABEL[scope]} Skins (${money})`;

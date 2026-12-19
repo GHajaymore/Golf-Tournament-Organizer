@@ -30,7 +30,9 @@ const HELD: Record<string, string> = {};
 /** Player and public screens that live in `src/components` but are never in the preview: their links stay `next/link`, so the card's bundle does not grow. */
 const PLAYER_SIDE: Record<string, string> = {
   "src/components/PlayerCard.tsx": "the player's own card (/me/card): its links go to /rules and the player's report, not to a room",
+  "src/components/OtherRoundCard.tsx": "over or under the player's own card (/me/card): its one link goes to /me/card",
   "src/components/PublicBoard.tsx": "the public board (/live, /play/board): no console, no preview",
+  "src/components/TotalNote.tsx": "shared with the public board and the player's Board tab; the console's caller (default-board) hands it the preview as `carry`, as it does the round picker",
   "src/components/CardTrustNote.tsx": "shared with the player's card; the console's caller (stages) passes `fix` already carrying the preview",
 };
 
@@ -111,6 +113,11 @@ describe("a link inside the console keeps the preview on (WA-36)", () => {
     },
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
+
+  it("TotalNote is excused only because the console's board hands it the preview", () => {
+    const board = readSource("src/app/(app)/leaderboard/default-board.tsx");
+    expect([...board.matchAll(/<OwnResultHeading\b[^>]*>/g)].map((m) => m[0])).toEqual([expect.stringContaining("carry={previewCarry}")]);
+  });
 
   it("HELD only names files that still exist and still offend (the list only shrinks)", () => {
     const still = new Set<string>();

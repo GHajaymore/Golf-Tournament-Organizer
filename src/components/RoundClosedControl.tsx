@@ -1,4 +1,5 @@
 "use client";
+import Link from "@/components/RoomLink";
 import { useState } from "react";
 import { setRoundClosed } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -49,13 +50,21 @@ export function RoundClosedControl({
   const words = closingWords(kind);
   /** The server's question — a card not yet approved or signed (`roundCloseCheck`) — while it is open. */
   const [asking, setAsking] = useState("");
+  /** What closing it did to a knockout's draw (`drawAskedWords`), or "". */
+  const [said, setSaid] = useState("");
+  /** The earlier round a refusal asks to be finished first (`roundsToFinishFirst`), for the way there. */
+  const [first, setFirst] = useState<{ id: string; name: string } | null>(null);
   const close = (shut: boolean, confirmUnsigned = false) =>
     startTransition(async () => {
       setError("");
       setAsking("");
+      setSaid("");
+      setFirst(null);
       const res = await setRoundClosed(stageId, shut, confirmUnsigned);
+      setFirst(res.finishFirst ?? null);
       if (res.needsUnsignedConfirm) setAsking(res.error ?? "");
       else if (!res.ok) setError(res.error ?? "Couldn't save that.");
+      else setSaid(res.said ?? "");
     });
 
   return (
@@ -110,12 +119,26 @@ export function RoundClosedControl({
         <RoundCloseAsk question={asking} pending={pending} onClose={() => close(true, true)} onKeepOpen={() => setAsking("")} />
       )}
 
+      {said && (
+        <p role="status" data-draw-asked="" style={{ fontSize: 13, margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>
+          {said}
+        </p>
+      )}
+
       {/* An alert, brought into view: it sits under the paragraph above, which on a phone is
           most of a screen, and round G245-1 saw "1 card is disputed. Closing Round 1 makes the
           cut…" refused out of view of the tick that was pressed (2026-10-21). */}
       {error && (
         <p className="form-error" role="alert" ref={bringIntoView}>
           <Icon name="warning-circle" /> {error}
+          {first && (
+            <>
+              {" "}
+              <Link href={`/entry?round=${encodeURIComponent(first.id)}`} style={{ color: "inherit", textDecoration: "underline" }}>
+                Open {first.name} on Score entry
+              </Link>
+            </>
+          )}
         </p>
       )}
     </div>

@@ -10,13 +10,13 @@ import { approveJoinRequest, declineJoinRequest, dismissNamesakeNotice } from "@
 import type { AccessReport } from "@/lib/services/access";
 import type { PendingAsk } from "@/lib/services/join-requests";
 import type { OpenNamesakeNotice } from "@/lib/services/namesake-notice";
-import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { useAction } from "./useAction";
 import { roleName, orgRoleName } from "@/lib/roles";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
-import { describeOrgRoleChange } from "@/lib/access-roles";
+import { describeOrgRoleChange, describeStaffRemoval } from "@/lib/access-roles";
+import { seatsEndedWords } from "@/lib/domain/staff-leaving";
 import { RoleChangeConfirm } from "./AccessClient";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { EMAIL_MAX, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
@@ -60,7 +60,13 @@ export function OrganizationAccess({
   namesakes = [],
   seats,
   organizer = "organizer",
+  clubName = "",
+  actorEmail = "",
 }: {
+  /** The club, as the question before a removal names it. */
+  clubName?: string;
+  /** Who is pressing, so their own row is not told they take over from themselves. */
+  actorEmail?: string;
   /** The club's word for who runs it — organizer or organiser (`golf-terms.ts`). */
   organizer?: string;
   report: AccessReport;
@@ -108,7 +114,10 @@ export function OrganizationAccess({
   const { pending, error, run } = useAction();
   // The role change waiting for a second, deliberate press: one at a time, as on a tournament's
   // access screen. Picking a role on another row moves the question there.
-  const [confirm, setConfirm] = useState<{ memberId: string; next: string } | null>(null);
+  // `next: null` is the question before somebody is removed.
+  const [confirm, setConfirm] = useState<{ memberId: string; next: string | null } | null>(null);
+  /** What the last press did, where it handed somebody's events over: "Sam Oake removed. You now organize zz Medal." */
+  const [said, setSaid] = useState("");
 
   /**
    * A REFUSAL IS SAID WHERE THE PRESS WAS.
@@ -123,6 +132,7 @@ export function OrganizationAccess({
   const [pressed, setPressed] = useState("");
   const press = (where: string, fn: Parameters<typeof run>[0], after?: () => void) => {
     setPressed(where);
+    setSaid("");
     run(fn, after);
   };
   const refusedAt = (where: string) =>
@@ -326,6 +336,12 @@ export function OrganizationAccess({
             <b>Guest</b> — in for one event only: a charity entrant, a league substitute, a sponsor.
             They never see the club&rsquo;s other tournaments. Make them a Member if they join.
           </MoreInfo>
+          {/* Said here and not in the row: the row of somebody removed is gone by the time there is something to say. */}
+          {said && (
+            <p role="status" data-testid="staff-done" style={{ margin: "0 0 8px", fontSize: 14, lineHeight: 1.5 }} ref={bringIntoView}>
+              {said}
+            </p>
+          )}
           <div className="table-scroll">
             <table className="table" style={{ fontSize: 13 }}>
               <thead>
@@ -361,7 +377,7 @@ export function OrganizationAccess({
                             <input
                               type="radio"
                               name={`orgrole-${p.memberId}`}
-                              checked={(confirm?.memberId === p.memberId ? confirm.next : p.orgRole) === o.v}
+                              checked={((confirm?.memberId === p.memberId ? confirm.next : null) ?? p.orgRole) === o.v}
                               disabled={!canEdit || pending || (p.orgRole !== o.v && !mayDo(p.orgRole, o.v).ok)}
                               // Re-picking the role they hold just withdraws the question.
                               onChange={() => setConfirm(p.orgRole === o.v ? null : { memberId: p.memberId!, next: o.v })}
@@ -378,12 +394,30 @@ export function OrganizationAccess({
                           same question, in the same words. */}
                       {confirm?.memberId === p.memberId &&
                         (() => {
-                          const change = describeOrgRoleChange({ name: p.name || p.email, role: p.orgRole ?? "" }, confirm.next, ownerCount, orgRoleName, from);
+                          const person = { name: p.name || p.email, role: p.orgRole ?? "" };
+                          const { next } = confirm;
+                          // What ends with it, and whose role it is: the same two facts the server acts on (`endStaffAccess`).
+                          const leaving = p.seats && { seats: p.seats, self: p.email.toLowerCase() === actorEmail.trim().toLowerCase() };
+                          const change =
+                            next === null
+                              ? describeStaffRemoval(person, ownerCount, orgRoleName, clubName, leaving ?? { seats: { running: 0, alone: [] }, self: false })
+                              : describeOrgRoleChange(person, next, ownerCount, orgRoleName, from, leaving);
                           return change ? (
                             <RoleChangeConfirm
                               change={change}
                               pending={pending}
-                              onConfirm={() => press(`row:${p.memberId}`, () => setOrganizationMemberRole(p.memberId!, confirm.next), () => setConfirm(null))}
+                              onConfirm={() =>
+                                press(
+                                  `row:${p.memberId}`,
+                                  async () => {
+                                    const res = next === null ? await removeOrganizationMember(p.memberId!) : await setOrganizationMemberRole(p.memberId!, next);
+                                    const done = next === null ? `${person.name} removed.` : `${person.name} is now a ${orgRoleName(next)}.`;
+                                    if (res.ok) setSaid(next === null || res.handedOver ? seatsEndedWords(done, res.handedOver ?? []) : "");
+                                    return res;
+                                  },
+                                  () => setConfirm(null),
+                                )
+                              }
                               onCancel={() => setConfirm(null)}
                             />
                           ) : null;
@@ -402,13 +436,18 @@ export function OrganizationAccess({
                     <td style={{ textAlign: "right" }}>
                       {/* Revoking a colleague's access to every event the club
                           runs, from an unlabelled × in a table row. */}
-                      <ConfirmButton
-                        icon="x"
+                      {/* It ASKS, where a change of role asks: what ends with it
+                          is a sentence, and this cell has no room for one. */}
+                      <button
+                        type="button"
+                        className="btn btn-icon"
                         title="Remove from organization"
-                        confirmLabel="Remove them"
+                        aria-label="Remove from organization"
                         disabled={!canEdit || pending || !mayDo(p.orgRole, null).ok}
-                        onConfirm={() => press(`row:${p.memberId}`, () => removeOrganizationMember(p.memberId!))}
-                      />
+                        onClick={() => setConfirm({ memberId: p.memberId!, next: null })}
+                      >
+                        <Icon name="x" />
+                      </button>
                     </td>
                   </tr>
                 ))}
