@@ -39,7 +39,7 @@ export async function eventDaysToSave(
     where: { id: eventId },
     select: {
       startOn: true, endOn: true, dates: true, status: true, playKind: true, leaguePoints: true, attendanceMode: true,
-      regDeadline: true, registrationOpen: true,
+      regOpens: true, regDeadline: true, registrationOpen: true,
     },
   });
   const days = daysToKeep({ ...typed, launched: isLaunched(event.status), hadFirst: event.startOn !== "" });
@@ -82,9 +82,10 @@ export async function eventDaysToSave(
     const plan = await planned();
     const { value, moved, closing } = await prisma.$transaction(async (tx) => {
       const value = await write(tx);
-      // Only where the organizer has still set none and opened none: what they did in another tab in the meantime stands.
+      // Only where the organizer has still set none, opened none and kept the opening day it was worked from: what they did in
+      // another tab in the meantime stands.
       const closed = closes
-        ? await tx.event.updateMany({ where: { id: eventId, regDeadline: "", registrationOpen: false }, data: { regDeadline: closes } })
+        ? await tx.event.updateMany({ where: { id: eventId, regOpens: event.regOpens, regDeadline: "", registrationOpen: false }, data: { regDeadline: closes } })
         : { count: 0 };
       const moved: RoundMoves["moves"] = [];
       for (const m of plan.moves) {

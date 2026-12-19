@@ -31,6 +31,9 @@ const SCOPE_TABLE: Record<string, Entry> = {
   "src/app/api/logo/[org]/route.ts": {
     audit: { file: AUDIT_FILE, title: "CONTROL: club B's uploaded logo is served as an image to anyone, including club A's staff" },
   },
+  "src/app/api/press-check/route.ts": {
+    audit: { file: AUDIT_FILE, title: "club B's event and an id that never existed get club A's staff the same answer" },
+  },
   "src/app/api/sms/inbound/route.ts": {
     exempt: "Twilio-signature gated; the phone in the body is the caller's own, and STOP applies to every club by design",
   },
