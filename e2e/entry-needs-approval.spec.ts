@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { cardOnClubList } from "./club-list-card";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
 /**
@@ -113,10 +114,7 @@ const field = async () =>
     .sort();
 
 async function card(page: Page) {
-  await page.goto(`/me/events?bust=${Date.now()}`);
-  const c = page.locator("article", { hasText: NAME }).first();
-  await expect(c, "the tournament is not on the member's list of what their club is running").toBeVisible();
-  return c;
+  return cardOnClubList(page, NAME, "the tournament is not on the member's list of what their club is running");
 }
 
 test("an entry the committee must accept is asked, accepted and declined, and the list is shut and opened — and each member is told where they stand", async ({ browser, baseURL }, testInfo) => {
