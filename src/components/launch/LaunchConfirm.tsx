@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/RoomLink";
 import { publishToPlayers } from "@/app/actions/tournament";
@@ -7,6 +7,7 @@ import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { warningText, launchRows, type LaunchCheck } from "@/lib/domain/launch-check";
 import { LAUNCH_LIST_HEADINGS, type LaunchLists, type PlayersSee } from "@/lib/domain/launch-lists";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
+import { inWords } from "@/lib/press-in-words";
 import { Icon } from "../Icon";
 import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
 
@@ -71,6 +72,41 @@ export function LaunchConfirm({
   /** What the server said when it refused a launch — shown in the dialog. */
   const [launchRefused, setLaunchRefused] = useState("");
   const [pending, startTransition] = useTransition();
+  /**
+   * THE KEYBOARD IS IN THE DIALOG WHILE IT IS OPEN, as `SidePanel` does it: focus arrives with it, Tab goes round inside it,
+   * Escape is Cancel (not while a publish is on its way), and focus goes back to the press that opened it.
+   */
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onClose, pending });
+  latest.current = { onClose, pending };
+  useEffect(() => {
+    const opener = document.activeElement;
+    const node = box.current;
+    node?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === "Escape") {
+        if (!latest.current.pending) latest.current.onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !node) return;
+      const stops = [...node.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+      const at = document.activeElement;
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (!first || !last) return;
+      const outside = !at || at === node || !node.contains(at);
+      if (e.shiftKey ? outside || at === first : outside || at === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
   const path = usePathname() ?? "";
   const offered = useDrawOnScreen();
   const draw = offered && drawn && offered.stageId === drawn.stageId ? offered : null;
@@ -121,6 +157,9 @@ export function LaunchConfirm({
         role="dialog"
         aria-modal="true"
         aria-labelledby="launch-dialog-title"
+        ref={box}
+        tabIndex={-1}
+        style={{ outline: "none" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="dialog-title" id="launch-dialog-title">Publish “{summary.name}” to players?</div>
@@ -249,7 +288,7 @@ export function LaunchConfirm({
             scored — closed the dialog and changed nothing, in silence. */}
         {launchRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "0 0 10px", lineHeight: 1.55, color: "var(--color-danger)" }}>
-            <Icon name="warning-circle" /> Not published. {launchRefused}
+            <Icon name="warning-circle" /> {launchRefused}
           </p>
         )}
         <div className="dialog-actions">
@@ -261,15 +300,19 @@ export function LaunchConfirm({
             onClick={() =>
               startTransition(async () => {
                 setLaunchRefused("");
-                // The draw first, by the screen's own save: refused, nothing is published.
-                const saved = draw ? await draw.save() : null;
-                if (saved && !saved.ok) {
-                  setLaunchRefused(saved.error ?? "The tee sheet could not be saved.");
-                  return;
-                }
-                const res = await publishToPlayers(summary.eventId);
+                const res = await inWords<{ ok: boolean; error?: string; said?: string }>(
+                  async () => {
+                    // The draw first, by the screen's own save: refused, nothing is published.
+                    const saved = draw ? await draw.save() : null;
+                    if (saved && !saved.ok) return { ok: false, error: saved.error ?? "The tee sheet could not be saved." };
+                    return publishToPlayers(summary.eventId);
+                  },
+                  { not: "Not published", nothingTyped: true, event: summary.eventId },
+                );
                 if (!res.ok) {
-                  setLaunchRefused(res.error ?? "The tournament could not be published.");
+                  // A press that never got its answer says the whole of it: after a lost connection "Not published" may be untrue.
+                  const why = res.error ?? "The tournament could not be published.";
+                  setLaunchRefused("failed" in res ? why : `Not published. ${why}`);
                   return;
                 }
                 if (res.said) sayPublished(path, res.said);

@@ -455,6 +455,8 @@ export const FULL_ONLY = [
   "e2e/event-setup-calm.spec.ts",
   // A press lands on the event its screen shows, or on none (two tabs, an event deleted elsewhere); the event's days are kept as picked and its round moves with them.
   "e2e/right-event-right-dates.spec.ts",
+  // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
+  "e2e/a-failed-press-keeps-the-screen.spec.ts",
   // R3 gate 1 F3, RD-07: the courses refused as busy are said over their Save and store nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
