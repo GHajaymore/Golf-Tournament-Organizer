@@ -1,0 +1,222 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Every handicap the panel sent, in order, and the answer to each, given by the test when it chooses. */
+type Answer = { ok: boolean; error?: string };
+const club = vi.hoisted(() => {
+  const reported: unknown[] = [];
+  // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
+  (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
+  return {
+    sent: [] as [string, number][],
+    waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
+    reported,
+    drawnAgain: 0,
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => void club.drawnAgain++ }), usePathname: () => "/entry" }));
+vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
+vi.mock("@/app/actions/tournament", () => {
+  const done = async () => ({ ok: true });
+  const updateSignup = (id: string, patch: { handicap: number }) => {
+    club.sent.push([id, patch.handicap]);
+    return new Promise<Answer>((answer, fail) => void club.waiting.push({ answer, fail }));
+  };
+  return { setStageHoles: done, setStageScoringBasis: done, removeSignup: done, updateSignup };
+});
+
+import { CasualRoundPanel } from "@/components/CasualRoundPanel";
+import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { act, pressable, type Pressable } from "./pressable";
+
+/**
+ * A CASUAL ROUND IS PLAYED ON THE HANDICAP IN THE BOX (QA, 19 Dec 2026; "wrong strokes").
+ *
+ * A net round gives its strokes off the index the club holds. The box decided "nothing changed, so send nothing" by the figure the
+ * screen was drawn with, which is the club's only while nothing has been sent since. 12 typed over 10, stored, its answer lost on the
+ * way back; 10 put back; nothing sent. The box said 10, the round was played on 12, and leaving the box again did nothing.
+ *
+ * These are the real panel and real React, with each answer held until the test gives it.
+ */
+const ANN = { id: "p1", name: "Ann Zed" };
+const BEA = { id: "p2", name: "Bea Zed" };
+const panel = (ann: string, bea = "20") => (
+  <CasualRoundPanel bare stageId="s1" holes={18} scoringBasis="net" players={[{ ...ANN, handicap: ann }, { ...BEA, handicap: bea }]} />
+);
+
+let screen: Awaited<ReturnType<typeof pressable>>;
+const box = (who = ANN) => screen.find(`${who.name}'s handicap`, (n) => n.getAttribute("aria-label") === `${who.name}'s handicap`);
+/** What a player's own row says. */
+const said = (who = ANN) => box(who).parentNode!.textContent;
+/** The badge, never a word on a button. */
+const saysSaved = () => screen.box.all().some((n) => n.nodeType === 1 && n.getAttribute("aria-live") === "polite" && n.textContent.trim() === "Saved");
+const aMoment = () => new Promise<void>((r) => void setTimeout(r, 0));
+const settled = () => act(aMoment);
+/** Types a figure and leaves the box, as a person does: whatever the box does at each letter, then whatever it does when it is left. */
+const leaveWith = async (value: string, who = ANN): Promise<Pressable> => {
+  const el = box(who);
+  expect(el.props.disabled ?? false, `${who.name}'s box is shut, so nothing can be typed in it`).toBe(false);
+  el.value = value;
+  await act(async () => (el.props.onChange as ((e: unknown) => void) | undefined)?.({ target: el }));
+  el.value = value;
+  await act(async () => {
+    (el.props.onBlur as (e: unknown) => void)({ target: el });
+    await aMoment();
+  });
+  return el;
+};
+const answer = async (a: Answer) => {
+  club.waiting.shift()!.answer(a);
+  await settled();
+};
+const fail = async (e: unknown) => {
+  club.waiting.shift()!.fail(e);
+  await settled();
+};
+const noSignal = () => fail(new TypeError("Failed to fetch"));
+const show = async (ann: string, bea?: string) => {
+  screen.show(panel(ann, bea));
+  await settled();
+};
+const annWasSent = () => club.sent.filter(([id]) => id === ANN.id).map(([, figure]) => figure);
+
+beforeEach(async () => {
+  for (const list of [club.sent, club.waiting, club.reported]) list.length = 0;
+  club.drawnAgain = 0;
+  screen = await pressable(panel("10"));
+});
+afterEach(() => screen.close());
+
+describe("the handicap in the box is the one the round is played on, or the player's row says it is not saved", () => {
+  it("the answer was lost: the old handicap put back is sent", async () => {
+    await leaveWith("12");
+    await noSignal(); // and the club stored the 12 before the signal went
+    expect(saysSaved()).toBe(false);
+    await leaveWith("10");
+    expect(annWasSent(), "the box says 10, the round is played on 12, and nothing was sent").toEqual([12, 10]);
+    await answer({ ok: true });
+    expect(saysSaved()).toBe(true);
+    expect(said()).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+  });
+
+  it("stored, and the screen not told yet: the old handicap put back is sent", async () => {
+    await leaveWith("12");
+    await answer({ ok: true });
+    expect(saysSaved(), "CONTROL: a stored handicap says Saved").toBe(true);
+    await leaveWith("10");
+    expect(annWasSent(), "the box says 10 and the round is played on 12").toEqual([12, 10]);
+  });
+
+  it("stored and on the screen: left alone it is not sent again, and the next one is", async () => {
+    await leaveWith("12");
+    await answer({ ok: true });
+    expect(club.drawnAgain, "the round was not worked out again on the new handicap").toBe(1);
+    await show("12");
+    await leaveWith("12");
+    expect(annWasSent()).toEqual([12]);
+    await leaveWith("10");
+    expect(annWasSent()).toEqual([12, 10]);
+  });
+
+  it("no signal: the figure stays, its player's row says so, and leaving the box again sends it", async () => {
+    await leaveWith("12");
+    await noSignal();
+    expect(box().value).toBe("12");
+    expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said(BEA)).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(club.drawnAgain, "a screen asked for with no signal leaves the page").toBe(0);
+    await leaveWith("12");
+    expect(annWasSent()).toEqual([12, 12]);
+  });
+
+  it("refused by the club: the club's words are beside the box, and the stored one put back takes them away unsent", async () => {
+    await leaveWith("12");
+    await answer({ ok: false, error: "This round is over." });
+    expect(said()).toContain("This round is over.");
+    expect(saysSaved()).toBe(false);
+    await leaveWith("10");
+    expect(annWasSent()).toEqual([12]);
+    expect(said()).not.toContain("This round is over.");
+  });
+
+  it("somebody else's correction is shown", async () => {
+    await show("14");
+    expect(box().value).toBe("14");
+  });
+});
+
+describe("several boxes left one after another", () => {
+  it("no box is shut while another one saves, and each is sent in its turn", async () => {
+    await leaveWith("12", ANN);
+    await leaveWith("22", BEA);
+    expect(club.sent).toEqual([["p1", 12]]);
+    await answer({ ok: true });
+    await answer({ ok: true });
+    expect(club.sent).toEqual([["p1", 12], ["p2", 22]]);
+    expect(saysSaved()).toBe(true);
+  });
+
+  it("one player's lost answer is still said when another's is stored, and nothing says Saved", async () => {
+    await leaveWith("12", ANN);
+    await noSignal();
+    await leaveWith("22", BEA);
+    await answer({ ok: true });
+    expect(said(ANN)).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(saysSaved()).toBe(false);
+  });
+});
+
+describe("what cannot be read as an answer", () => {
+  it("a server error is said, reported, and the next leave sends", async () => {
+    const error = new Error("An unexpected response was received from the server.");
+    await leaveWith("12");
+    await fail(error);
+    expect(said()).toContain(MAY_NOT_HAVE_SAVED);
+    expect(club.reported, "the error was swallowed, so nobody is told of it").toEqual([error]);
+    await leaveWith("10");
+    expect(annWasSent()).toEqual([12, 10]);
+  });
+
+  it("a sign-in redirect is thrown on, as it came, so the router gets it", async () => {
+    const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" });
+    await leaveWith("12");
+    await fail(redirect);
+    expect(club.reported).toHaveLength(1);
+    expect(club.reported[0]).toBe(redirect);
+  });
+});
+
+describe("a box left with something it does not take", () => {
+  it("nothing sent yet: the handicap was left as it was, and that is said", async () => {
+    for (const [typed, why] of [["", "an empty box is not scratch"], ["124", "an index runs from +10 to 54"], ["12.4x", "type it as a number"]]) {
+      const left = await leaveWith(typed);
+      expect(left.value, typed).toBe("10");
+      expect(screen.text(), typed).toContain(`${ANN.name}'s handicap was left as it was: ${why}`);
+    }
+    expect(club.sent).toEqual([]);
+    expect(saysSaved()).toBe(false);
+  });
+
+  it("after a lost answer it goes back to the one that was sent, never says it was left as it was, and still says it is not saved", async () => {
+    await leaveWith("12");
+    await noSignal();
+    const left = await leaveWith("");
+    expect(left.value).toBe("12");
+    expect(screen.text()).toContain(`${ANN.name}'s handicap was put back to 12: an empty box is not scratch`);
+    expect(screen.text()).not.toContain("was left as it was");
+    expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(annWasSent()).toEqual([12]);
+  });
+});
+
+it("the figure is compared as the club keeps it: a comma, a plus, and a nought at the end", async () => {
+  await leaveWith("10,0");
+  expect(club.sent, "10,0 is the 10 the club holds").toEqual([]);
+  await leaveWith("+2,40");
+  await answer({ ok: true });
+  expect(annWasSent()).toEqual([-2.4]);
+  await show("+2.4");
+  expect(box().value).toBe("+2.4");
+  await leaveWith("+2.4");
+  expect(annWasSent()).toEqual([-2.4]);
+});
