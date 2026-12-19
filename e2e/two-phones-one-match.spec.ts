@@ -373,7 +373,7 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
     await test.step("a concession the starter was not told of is kept, and named", async () => {
       await openEntry(b, ids.singles);
       await openEntry(a, ids.singles);
-      await a.getByRole("button", { name: /Bram concedes/ }).click();
+      await a.getByRole("button", { name: /Zz B\. concedes/ }).click();
       await a.getByRole("button", { name: "Record it" }).click();
       await expect.poll(async () => (await row()).forfeitedBy, { timeout: 20_000, message: "CONTROL: the concession was not stored" }).not.toBe("");
       const conceded = await row();

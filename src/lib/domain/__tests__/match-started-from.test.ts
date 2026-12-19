@@ -64,7 +64,7 @@ describe("whether somebody entered this result, or the cards made it", () => {
   it("the cards' mark is no Final result, and holds only while the card is the one it names", () => {
     expect(readResultOnly(worked(TWO_AND_ONE)), "a hole reader still reads these holes").toBeNull();
     expect(isWorkedFromCards(worked(TWO_AND_ONE))).toBe(true);
-    for (const resultOnly of ["", "not a mark", "null", "{}", J({ worked: [] }), workedFromCardsColumn(ONE_UP_AFTER_TWO), final(TWO_AND_ONE).resultOnly]) {
+    for (const resultOnly of ["", "not a mark", "null", "{}", JSON.stringify({ worked: [] }), workedFromCardsColumn(ONE_UP_AFTER_TWO), final(TWO_AND_ONE).resultOnly]) {
       expect(isWorkedFromCards({ holes: J(TWO_AND_ONE), resultOnly }), resultOnly).toBe(false);
     }
     expect(isWorkedFromCards({ holes: "not a card", resultOnly: workedFromCardsColumn(TWO_AND_ONE) })).toBe(false);
