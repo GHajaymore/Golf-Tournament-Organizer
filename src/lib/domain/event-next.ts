@@ -40,6 +40,8 @@ export const ACT_WORDS = {
   confirmWinner: "Confirm the winner again",
   reopen: "Reopen results",
   closeRound: (label: string) => `Close ${label}`,
+  /** Entries open, with a closing day still ahead: nothing is owed, and the one thing to look at is who has entered. */
+  seeEntries: "See entries",
 } as const;
 
 export type EventPhase =
@@ -389,7 +391,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     } else if (r.state === "under-way") {
       state = "todo";
       // B139: a card round waits for its last card, a match round (a knockout too) for its last match: closing-words' one answer.
-      reason = `${r.today === "live" ? "Under way" : "Part played"}. Close ${r.label || "the round"} when ${lastToComeIn(r.kind)}.`;
+      reason = `${r.today === "live" ? "Under way" : "Part played"}. It can be closed once ${lastToComeIn(r.kind)}.`;
     } else {
       state = "todo";
       // A4: a round that owes its date says so here, in the machine's words (it never held launch, so Set up reads Done).
@@ -566,7 +568,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     if (s.key === "setup-entries" && facts.confirmed >= 1 && facts.entries.state === "open") {
       return entriesClosesWords && facts.entries.closesOn >= today
-        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords} · nothing to do until then`, action: null, door: none, quiet: true, stop }
+        ? { ...base, key: "waiting", text: `Entries close ${entriesClosesWords} · nothing to do until then`, action: ACT_WORDS.seeEntries, door: go(s.href), quiet: true, stop }
         : { ...base, key: "close-entries", text: facts.entries.closesOn ? "The closing date has passed." : "Entries are open with no closing date.", action: "Close entries", door: go(s.href), stop };
     }
     if (s.key === "setup-draw") {
@@ -609,7 +611,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const sheet = facts.nextSheet;
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
     const dateOwed = !!r && r.needs.some((n) => n.key === "date");
-    const sheetOwed = !!sheet && !dateOwed && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
+    // A league's week and a cup's session go out with no tee sheet unless the club saved one: players arrange a week themselves, and a
+    // session is drawn from its lineup. So a sheet nobody saved is not owed there, and the card says when the round tees off, as the
+    // head does (findings h and i, 18 Dec 2026). A saved sheet players cannot see is owed everywhere.
+    const sheetExpected = (st.family !== "league" && st.family !== "teamCup") || sheet?.saved !== false;
+    const sheetOwed = !!sheet && !dateOwed && sheetExpected && !sheet.published && !!sheet.day && sheet.day >= today && (!sheet.roundId || sheet.roundId === s.roundId);
     // ON THE DAY TOO, while nobody has started (12 Dec 2026): a SAVED sheet players cannot see is still the job, before the cards. It was
     // offered only for a round to come, so a sheet taken back on the morning left Home with no way forward. With no sheet saved the round
     // was published without tee times on purpose, and the way in to scoring stays the job.
@@ -629,7 +635,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (r?.today === "part-played") {
       const text = suspended
         ? `Play is suspended in ${label}. Resume play when the course is ready`
-        : `${label} is part played. Close ${label} when ${lastToComeIn(r.kind)}`;
+        : `${label} is part played. It can be closed once ${lastToComeIn(r.kind)}`;
       return { ...base, key: "waiting", text, action: null, door: none, quiet: true, roundId: s.roundId, stop };
     }
     if (r?.today === "no-scores") {
@@ -644,7 +650,7 @@ export function eventNext(input: EventNextInput): EventNext | null {
     }
     // live
     // B139: a round under way names what closing it waits for (a match round its last match, a card round its last card).
-    const underWayText = r && r.state === "under-way" ? `${label} is being played. Close ${label} when ${lastToComeIn(r.kind)}` : `${label} is being played`;
+    const underWayText = r && r.state === "under-way" ? `${label} is being played. It can be closed once ${lastToComeIn(r.kind)}` : `${label} is being played`;
     if (b && here && !b.closed && (b.unit === "cards" || b.unit === "sides")) {
       const unit = b.unit === "sides" ? "sides" : "cards";
       if (b.total - b.certified > 0) {
@@ -653,6 +659,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
       if (b.total > 0) {
         return { ...base, key: "close", text: `${b.round} · all ${b.total} ${unit} in`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
       }
+    }
+    // Every match of the round is over: the round is the committee's to close, as the "ready to close" card says (`roundReadyToClose`).
+    // A tie (several games to one result) and a hand-entered round are not counted here, as they are not there.
+    if (b && here && !b.closed && b.unit === "matches" && b.total > 0 && b.certified >= b.total) {
+      return { ...base, key: "close", text: `${b.round} · every match is finished`, action: ACT_WORDS.closeRound(b.round), door: go(roundHref(s.roundId ?? undefined)), roundId: s.roundId, stop };
     }
     if (r && r.state === "under-way" && b && b.unit !== "cards" && b.unit !== "sides") {
       return { ...base, key: "waiting", text: underWayText, action: null, door: none, quiet: true, roundId: s.roundId, stop };

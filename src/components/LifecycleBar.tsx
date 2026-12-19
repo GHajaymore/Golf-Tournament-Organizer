@@ -218,7 +218,7 @@ export function LifecycleBar({
    * inches. One function answers it now, and the dashboard reads the same one
    * to decide whether its own header still deserves a primary button.
    */
-  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly) : cardPressOf(status.nextAction, job ?? null);
+  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly, launchHere) : cardPressOf(status.nextAction, job ?? null);
   /** The one phase word while launched (`cardTagOf`), never "Live" over an event still ahead. */
   const tag = cardTagOf(status, next);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
@@ -333,8 +333,9 @@ export function LifecycleBar({
             </span>
           )}
           <div style={{ flex: 1 }} />
-          {/* The job's own line and its way there, when it is not a status move (the stepper's switch). */}
-          {press.kind !== "move" && press.text && (
+          {/* The job's own line and its way there: always, except beside this card's own status button, which says it. With Home
+              shown the track above draws "Publish to players", and this card used to say only "Setting up" (18 Dec 2026). */}
+          {press.text && (press.kind !== "move" || !action) && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {press.text}
             </span>

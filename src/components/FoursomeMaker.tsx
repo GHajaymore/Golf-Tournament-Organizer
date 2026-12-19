@@ -6,7 +6,7 @@ import FieldInfo from "./FieldInfo";
 import { useId, useMemo, useState } from "react";
 import { registersDraw, useOfferDraw } from "./next/publish-draw";
 import { formGroups } from "@/lib/domain/grouping";
-import { seededRandom } from "@/lib/domain/seeded-random";
+import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
 import type { FormationRule, Player } from "@/lib/domain/types";
 import { listNames } from "@/lib/format";
 import { drawReadiness } from "@/lib/domain/draw-readiness";
@@ -176,7 +176,8 @@ export function FoursomeMaker({
   const [algo, setAlgo] = useState<Pairing>("random");
   const [order, setOrder] = useState<DrawOrder>("as-formed");
   const [size, setSize] = useState(4);
-  const [seed, setSeed] = useState(1);
+  // Which deal of this round's draw is on the screen: the first, and one more for every Reshuffle.
+  const [deal, setDeal] = useState(1);
   // From the saved sheet, so a re-draw keeps how the field went off.
   const [startType, setStartType] = useState<StartStyle>(startStyleOf(savedStart));
   const [saveState, setSaveState] = useState<{ savedAt: string; published: boolean }>({ savedAt, published });
@@ -255,8 +256,9 @@ export function FoursomeMaker({
   const requestsApply = !bySides && algo !== "standings" && requests.length > 0;
 
   const drawn = useMemo(() => {
-    // Made new for every deal, so the page being read again after a save deals the draw that was saved. Only Reshuffle changes it.
-    const rng = seededRandom(seed);
+    // Made new for every deal, so the page being read again after a save deals the draw that was saved. Only Reshuffle changes it,
+    // and the round it is for: Round 2 is not dealt Round 1's groups again (`dealSeed`).
+    const rng = seededRandom(dealSeed(stageId, deal));
     let formed;
     if (bySides) {
       // Whole sides, never split. The rule above only decides their ORDER:
@@ -289,7 +291,7 @@ export function FoursomeMaker({
       return { groups: res.groups, kept: res.kept, split: res.split };
     }
     return { groups: ordered, kept: [] as string[][], split: [] as string[][] };
-  }, [players, algo, order, size, seed, positionOf, bySides, playingSides, requests, requestsApply]);
+  }, [players, algo, order, size, stageId, deal, positionOf, bySides, playingSides, requests, requestsApply]);
   const groups = drawn.groups;
 
   // The club's clock — "08:10" for a club on the 24-hour clock, "8:10 AM" for
@@ -755,7 +757,7 @@ export function FoursomeMaker({
           </span>
           {(algo === "random" || order === "random") && (
             // Outline, not filled (console sweep, J51): Save sheet is this card's one primary; another draw is a try, not the finish.
-            <button type="button" className="btn btn-secondary" onClick={() => setSeed((s) => s + 1)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setDeal((n) => n + 1)}>
               <Icon name="shuffle" /> Reshuffle
             </button>
           )}

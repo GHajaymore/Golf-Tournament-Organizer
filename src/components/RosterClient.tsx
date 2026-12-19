@@ -556,7 +556,7 @@ export function RosterClient({
                 id={`${fid}-hcp`}
                 className="input"
                 type="text"
-                inputMode="decimal"
+                inputMode="text"
                 value={hcpText}
                 placeholder="No index yet"
                 disabled={pending}

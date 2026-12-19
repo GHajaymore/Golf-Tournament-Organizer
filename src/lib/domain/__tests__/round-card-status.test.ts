@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roundCardStatus, type CardSource } from "../round-card-status";
+import { movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -70,5 +70,18 @@ describe("a card with pars and no stroke index (an import without one)", () => {
   it("a carded venue without an index does not excuse a net round, one with an index does", () => {
     expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 0 })).toBe("missing");
     expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 1 })).toBe("ready");
+  });
+});
+
+describe("the words a published round's move is refused with", () => {
+  it("names the round, the course and what is missing, and says what to do", () => {
+    const said = movedCardRefusal({ label: "Round 2", course: "zz-Ardmore" });
+    expect(said).toContain("Round 2 stays where it is: zz-Ardmore has no course card");
+    expect(said).toContain("par and stroke index");
+    expect(said).toContain("Add the card in the course library");
+  });
+
+  it("never leaves a blank where the course has no name", () => {
+    expect(movedCardRefusal({ label: "Round 2", course: "" })).toContain("stays where it is: the tournament's own course has no course card");
   });
 });
