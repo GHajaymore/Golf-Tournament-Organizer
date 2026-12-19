@@ -213,6 +213,8 @@ function TapCard(props: MatchKeeperProps) {
           under.current = null;
           sender.holds(held);
           take({ cells: held, base: held });
+          // A hole tapped and taken off while this was out left a blank card behind it: it would go as holes, over theirs.
+          matchQueue.settle({ strokes: held, read: held });
           setError(RECOVERED_MATCH_SUPERSEDED);
         }
         return { serverHolds: { strokes: held, read: held }, theirsWins: true };
