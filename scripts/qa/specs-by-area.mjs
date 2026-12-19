@@ -469,6 +469,8 @@ export const FULL_ONLY = [
   "e2e/front-door.spec.ts",
   "e2e/handicap-body.spec.ts",
   "e2e/honest-card.spec.ts",
+  // 18 Dec: the Negative Tester breaks the scoring on the day: two phones, Back, Certify twice, the desk meanwhile, the wrong card.
+  "e2e/break-scoring.spec.ts",
   // F-CARD-1: a page loaded again while a hole's save is still on its way loses neither that hole nor the next one.
   "e2e/own-card-reload-keeps-the-hole.spec.ts",
   // H9: a score stays with its round, its match and its player, when the next one comes up, a result is sent, or a phone is put away.
