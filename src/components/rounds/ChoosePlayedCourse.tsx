@@ -34,7 +34,7 @@ export function ChoosePlayedCourse({ rounds }: { rounds: readonly CourseToChoose
 
 /** One choice: a course and the set it was played from. A course with no rated set is still offered, and answered in words. */
 const choicesOf = (courses: CourseToChoose["courses"]) =>
-  courses.flatMap((c) =>
+  courses.flatMap((c): { key: string; courseId: string; teeId: string | null; says: string }[] =>
     c.tees.length > 0
       ? c.tees.map((t) => ({ key: `${c.id} ${t.id}`, courseId: c.id, teeId: t.id, says: playedAtWords(c.name, t.name) }))
       : [{ key: c.id, courseId: c.id, teeId: null, says: `${c.name} (no tee ratings yet)` }],
