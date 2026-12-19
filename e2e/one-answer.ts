@@ -21,6 +21,8 @@ export type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "d
 export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
   { key: "final", re: /Make results final/i },
   { key: "award", re: /Award prizes|Winners (&|and) money/i },
+  // A league held on a round by a match still out (`heldRoundWords`, `ACT_WORDS.openRoundScores`). Before "close": its sentence ends "or when you close Round 1".
+  { key: "score", re: /Open (Round|Week|Session) \d+ scores|matches finished\. .+ opens (when|on) /i },
   { key: "close", re: /Close (Round|Week|Session) \d+|Close the round/i }, // `ACT_WORDS.closeRound(label)`: the machine's own label, so a league reads Week, a cup Session
   { key: "score", re: /score entry|Enter scores|\d+ of \d+ cards in/i },
   { key: "publish", re: /Publish to players|Launch/i },

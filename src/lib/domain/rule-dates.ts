@@ -13,7 +13,7 @@ import { isFinished } from "./lifecycle-state";
  *
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
- * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
+ * ONE LINE TO CHANGE: every date below but the last (`ROUND_ROBIN_MOVES_ON_DAY`) is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
  * UTC). The guide names the same day under Ties and under League (`guide-steps.ts`); `rule-dates.test.ts` is red until
  * it does, and refuses a date of this kind kept anywhere else.
  */
@@ -66,6 +66,16 @@ export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
 
 /** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
+
+/**
+ * THE ONE CORRECTION WITH A DAY OF ITS OWN (the ruling of 18 Dec 2026): `RULES_CORRECTED_ON` had already passed. 00:00 UTC on
+ * the day it reaches the clubs, or the day after, and never earlier: it ships no earlier than 23 Dec 2026. If the release is
+ * held past this day, move THIS LINE, and the day the guide names under League with it.
+ */
+export const ROUND_ROBIN_MOVES_ON_DAY = "2026-12-24T00:00:00Z";
+
+/** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
+export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_MOVES_ON_DAY);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

@@ -400,6 +400,131 @@ describe("what a round under way waits for is closing-words' one answer (B139)",
   });
 });
 
+/**
+ * A LEAGUE OF ROUND ROBINS IS ON ONE ROUND, AND HOME NAMES IT (the Golf Product Lead's ruling, 18 Dec 2026, (c) and (e)). `on` is
+ * the round the board is on, which the loader says; here, the job, the step bar's Now and the sentence that go with it. Each
+ * expectation is the ruling's own words or the round a secretary would name.
+ */
+describe("a league of round robins: the job names the round it is on, and what holds it there", () => {
+  type Week = { over: number; of?: number; begun?: number; on?: string; scored?: string; closed?: boolean };
+  const league = (onRound: number, weeks: Week[], more: { suspended?: boolean; completed?: boolean } = {}): EventNext => {
+    const base = launched(FAMILY_FIXTURES.roundRobinFlights());
+    const tf = {
+      ...base,
+      startOn: "",
+      endOn: "",
+      playSuspended: !!more.suspended,
+      status: more.completed ? "completed" : base.status,
+      rounds: weeks.map((w, i) => ({
+        ...base.rounds[0],
+        id: `r${i + 1}`,
+        position: i,
+        label: `Round ${i + 1}`,
+        matches: w.of ?? 6,
+        matchesOver: w.over,
+        hasResult: (w.begun ?? w.over) > 0,
+        closed: !!w.closed,
+        scheduled: !!w.on,
+        playedOn: w.on ?? "",
+        scoredOn: w.scored ?? ((w.begun ?? w.over) > 0 ? "2026-10-30" : ""),
+      })),
+    };
+    const cell = cellOf("league", "live")!;
+    const now = weeks[onRound - 1];
+    const facts: EventNextFacts = {
+      ...cell.next,
+      startOn: "",
+      endOn: "",
+      nextSheet: null,
+      board: { roundId: `r${onRound}`, round: `Round ${onRound}`, day: now.on ?? "", closed: !!now.closed, unit: "matches", started: now.begun ?? now.over, certified: 0, total: now.of ?? 6 },
+      rounds: tf.rounds.map((r) => ({ id: r.id, day: r.playedOn, teeSheetSaved: r.teeSheetSaved, teeSheetPublished: false })),
+      league: { on: `r${onRound}`, rounds: tf.rounds.filter((r) => r.matches > 0).map((r) => ({ id: r.id, matches: r.matches, over: r.matchesOver })) },
+    };
+    return eventNext({ status: tournamentStatus(tf), facts, today: TODAY, day })!;
+  };
+  const nowOf = (n: EventNext) => n.stops.filter((s) => s.state === "now").map((s) => s.roundId);
+  const SENTENCE = "Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.";
+
+  it("one postponed match: the sentence, the press that opens Round 1's scores, and Round 1 the Now", () => {
+    for (const scored of ["2026-10-30", TODAY]) {
+      const n = league(1, [{ over: 5, scored }, { over: 0 }]);
+      expect(n.job, scored).toMatchObject({ key: "cards", text: SENTENCE, action: "Open Round 1 scores", door: { kind: "go", href: "/entry?round=r1" }, roundId: "r1", quiet: false, enabled: true });
+      expect(n.held).toEqual({ roundId: "r1", text: SENTENCE });
+      expect(nowOf(n)).toEqual(["r1"]);
+      expect(n.stops.find((s) => s.roundId === "r1")!.reason).toBe(SENTENCE);
+    }
+  });
+
+  it("the status card's button is the same press, though the next week owes its day or its draw", () => {
+    const owed = (kind: "schedule" | "draw") => ({ kind, label: "Set Round 2’s day", href: "/stages", roundId: "r2", enabled: true, disabledBecause: null, wayOut: null, asks: null }) as const;
+    const held = league(1, [{ over: 5 }, { over: 0 }]).job;
+    for (const kind of ["schedule", "draw"] as const) {
+      expect(pressOf(held, owed(kind))).toEqual({ kind: "link", label: "Open Round 1 scores", href: "/entry?round=r1", text: SENTENCE });
+    }
+    // Round 1 begun and nothing over: a wait, with no button that names another round.
+    expect(pressOf(league(1, [{ over: 0, begun: 3 }, { over: 0 }]).job, owed("schedule")).kind).toBe("none");
+    // CONTROL: before Round 1 has begun, the day owed is the press, as it always was.
+    expect(pressOf(league(1, [{ over: 0 }, { over: 0 }]).job, owed("schedule"))).toMatchObject({ kind: "link", href: "/stages?round=r2" });
+  });
+
+  it("two of them, and a Round 2 with its own day: that day opens it", () => {
+    const n = league(1, [{ over: 4 }, { over: 0, on: "2027-01-07" }]);
+    expect(n.job.text).toBe(`Round 1: 4 of 6 matches finished. Round 2 opens on ${day("2027-01-07")}, or sooner if you close Round 1.`);
+    expect(league(1, [{ over: 4 }, { over: 0 }]).job.text).toBe("Round 1: 4 of 6 matches finished. Round 2 opens when the last 2 are in, or when you close Round 1.");
+  });
+
+  it("with its own day gone by the round is to be closed first, and Score entry still has the sentence", () => {
+    const n = league(1, [{ over: 5, on: "2026-11-02" }, { over: 0, on: "2026-11-09" }]);
+    expect(n.job).toMatchObject({ key: "close", action: "Close Round 1", roundId: "r1" });
+    expect(n.held?.text).toBe(`Round 1: 5 of 6 matches finished. Round 2 opens on ${day("2026-11-09")}, or sooner if you close Round 1.`);
+  });
+
+  it("says nothing of it with no later round drawn, with no match over, or once play is suspended", () => {
+    for (const n of [league(1, [{ over: 5 }]), league(1, [{ over: 5 }, { over: 0, of: 0 }]), league(1, [{ over: 0, begun: 2 }, { over: 0 }])]) {
+      expect(n.held).toBeNull();
+      expect(JSON.stringify(n)).not.toMatch(/opens when|or sooner if/);
+    }
+    expect(league(1, [{ over: 5 }, { over: 0 }], { suspended: true }).job.text).toBe("Play is suspended in Round 1. Resume play when the course is ready");
+    expect(league(2, [{ over: 5, closed: true }, { over: 5, closed: true }], { completed: true }).held).toBeNull();
+  });
+
+  it.each([
+    ["Round 2's own day has come, and nothing is scored on it", [{ over: 5, on: "2026-10-27" }, { over: 0, on: TODAY }], "r2"],
+    ["the day after it, with scores in", [{ over: 5, on: "2026-10-26" }, { over: 2, on: "2026-11-02" }], "r2"],
+    ["more than half of Round 2 is out", [{ over: 5 }, { over: 0, begun: 4 }], "r2"],
+    ["Round 1 is closed with a match out", [{ over: 5, closed: true }, { over: 0 }], "r2"],
+    ["every match of Round 1 is over, and Round 2 has no day", [{ over: 6 }, { over: 0 }], "r2"],
+    ["every match of Round 1 is over, and today is Round 2's day", [{ over: 6, on: "2026-10-27" }, { over: 0, on: TODAY }], "r2"],
+    // The committee's last word on Round 1 comes before a week that is still to come (the Golf Product Lead, 11 Dec 2026).
+    ["every match of Round 1 is over, and Round 2 is next week's", [{ over: 6, on: "2026-11-02" }, { over: 0, on: "2026-11-09" }], "r1"],
+  ])("the league is on Round 2: %s", (_what, weeks, want) => {
+    const n = league(2, weeks);
+    expect(n.job.roundId).toBe(want);
+    expect(nowOf(n)).toEqual([want]);
+    expect(n.held?.roundId ?? null, "Round 1 holds nobody now").not.toBe("r1");
+  });
+
+  it("a hole in some of Round 1's matches, none of them over: still Round 1, not the day of a Round 2 nobody dated", () => {
+    const n = league(1, [{ over: 0, begun: 3 }, { over: 0 }]);
+    expect(n.job.roundId).toBe("r1");
+    expect(nowOf(n)).toEqual(["r1"]);
+  });
+
+  it("a pair who play their Round 2 match early move nobody, on the day they play it or after", () => {
+    for (const scored of [TODAY, "2026-11-01"]) {
+      const n = league(1, [{ over: 4 }, { over: 1, scored }]);
+      expect(n.job.roundId, scored).toBe("r1");
+      expect(n.held?.roundId).toBe("r1");
+    }
+  });
+
+  it("on the third week, with matches out in both weeks before it, the job is Round 3's", () => {
+    const n = league(3, [{ over: 5, on: "2026-10-20" }, { over: 4, on: "2026-10-27" }, { over: 0, on: TODAY }]);
+    expect(n.job.roundId).toBe("r3");
+    expect(nowOf(n)).toEqual(["r3"]);
+  });
+});
+
 describe("a flighted knockout that has launched shows Set up done, with THREE flights (bracketDraws)", () => {
   const facts = FAMILY_FIXTURES.flightedKnockout();
   const cell = cellOf("knockout", "ready")!;

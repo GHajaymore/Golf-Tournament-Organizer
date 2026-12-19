@@ -573,19 +573,26 @@ describe("rounds of matches", () => {
       expect(await d.says()).toMatchObject(on(2));
     });
 
-    it("a match of Round 1 never finished: Score entry stays while half are out on Round 2, and goes on with one more", async () => {
+    /** The round every screen names, and whose matches its table is made of: the board on one round over another's table was the fault. */
+    const allOn = async (d: Awaited<ReturnType<typeof series>>, round: number, when: string) => {
+      const now = await d.says();
+      expect(now, when).toMatchObject(on(round));
+      expect(now.state.domainMatches.map((m) => m.id).sort(), `${when}: the table's matches`).toEqual([...(round === 1 ? d.one : d.two)].sort());
+    };
+
+    it("a match of Round 1 never finished: every screen stays while half are out on Round 2, and goes on with one more", async () => {
       const d = await series();
       await d.won(d.one[0]);
       await d.begin(d.two[0]);
-      expect((await d.says()).entry).toBe(1);
+      await allOn(d, 1, "half of Round 2 is out");
       await d.begin(d.two[1]);
-      expect(await d.says()).toMatchObject(on(2));
+      await allOn(d, 2, "more than half of it is");
     });
 
     it("Round 1 closed with a match unfinished: Round 2", async () => {
       const d = await series();
       await d.close(1);
-      expect((await d.says()).entry).toBe(2);
+      await allOn(d, 2, "Round 1 is closed");
     });
   });
 

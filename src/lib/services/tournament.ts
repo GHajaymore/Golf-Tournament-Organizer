@@ -78,7 +78,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { completedBefore, LOWER_INDEX_FROM } from "../domain/rule-dates";
+import { completedBefore, LOWER_INDEX_FROM, ROUND_ROBIN_MOVES_ON_FROM } from "../domain/rule-dates";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isBesideACup } from "../domain/default-board-is";
@@ -96,7 +96,7 @@ import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
 import { cleanIsoDate } from "../domain/round-dates";
-import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
+import { drawnRoundRobinOfItsDay, roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import {
@@ -397,12 +397,24 @@ export function currentPlayedRoundIndex(
   return last >= 0 ? last : 0;
 }
 
+/**
+ * THE LEAGUE IS ON ITS EARLIEST UNFINISHED ROUND, until the next round's own day comes or more than half of the next round
+ * is out (the Golf Product Lead's ruling, 18 Dec 2026). What it is told of above `currentDatedRoundIndex`; two things more:
+ *
+ * - `dayRound`, the drawn round robin whose own day came last (`drawnRoundRobinOfItsDay`), counts as out from that day, with
+ *   nothing scored on it: league night is the calendar, and a Week 1 match postponed for illness holds nobody else. So the
+ *   answer is never before it again, and goes past it once it is finished.
+ * - WITH EVERY ROUND FINISHED it is the last one with a match begun: completing a tournament closes every round it has, and a
+ *   league stopped after Round 2 finished on Round 2, not on a Round 3 nobody played.
+ */
 export function currentRoundIndex(
   rrStages: Array<{ id: string; closedAt: Date | null }>,
   matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null; absentSide?: string | null; startHole: number }>,
+  /** The id of the drawn round robin whose own day came last, or null: undated, or that day held another round too. */
+  dayRound: string | null,
 ): number {
   const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
-  return roundTheFieldIsOn(generated, (i) => {
+  const standing = (i: number) => {
     const own = matches.filter((m) => m.stageId === rrStages[i].id);
     // A forfeited match is over, and one neither pair came to: reading holes alone
     // pinned the tournament on the round a concession was recorded in. A cut into
@@ -414,9 +426,28 @@ export function currentRoundIndex(
         owed: own.length,
         cutWaits: false,
       }),
-      underWay: roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),
+      underWay: rrStages[i].id === dayRound || roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),
     };
-  });
+  };
+  if (generated.every((i) => standing(i).finished)) {
+    const begun = generated.filter((i) => matches.some((m) => m.stageId === rrStages[i].id && matchSettled(m)));
+    if (begun.length > 0) return begun[begun.length - 1];
+  }
+  return roundTheFieldIsOn(generated, standing);
+}
+
+/**
+ * THE ROUND A TOURNAMENT COMPLETED BEFORE `ROUND_ROBIN_MOVES_ON_FROM` FINISHED ON: the first drawn round holding a match
+ * nobody had touched, else the last drawn. Its table was read out and its prizes given on that round, so it keeps it. Asked
+ * of those tournaments only; every other reads `currentRoundIndex`.
+ */
+export function roundIndexAsPublished(
+  rrStages: Array<{ id: string }>,
+  matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null }>,
+): number {
+  const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
+  const untouched = generated.find((i) => matches.some((m) => m.stageId === rrStages[i].id && !matchSettled(m)));
+  return untouched ?? generated[generated.length - 1] ?? -1;
 }
 
 /** A match as the state carries it: its row, and the hole it is read from (`services/match-start.ts`). */
@@ -1752,7 +1783,6 @@ export async function loadEventStateUncached(
   };
 
   const playRounds = playingStages(stages);
-  const activeRrIdx = currentRoundIndex(rrStages, matches);
   // A dated stroke-play league is read off the calendar; an undated one is read
   // off its cards. The old fallback here was "the last playing round", which is
   // right for a single-round event and wrong for every other one — on the
@@ -1795,6 +1825,16 @@ export async function loadEventStateUncached(
     underWay: underWay(playRounds[i]),
   }));
   const playedIdx = datedIdx >= 0 ? datedIdx : currentPlayedRoundIndex(playRounds, playedCards, matches);
+  /** Completed before the rule began: the table and the board stay on the round they were read out on. */
+  const asPublished = completedBefore(event, ROUND_ROBIN_MOVES_ON_FROM);
+  const dayRoundRobin = drawnRoundRobinOfItsDay(
+    playRounds.map((s) => ({ playedOn: s.playedOn, drawn: rrStages.includes(s) && matches.some((m) => m.stageId === s.id) })),
+    event.startOn,
+    clubToday(timeZone),
+  );
+  const activeRrIdx = asPublished
+    ? roundIndexAsPublished(rrStages, matches)
+    : currentRoundIndex(rrStages, matches, playRounds[dayRoundRobin]?.id ?? null);
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
    * calendar's or the cards' answer, not the LAST round robin (2026-10-16).
@@ -1925,10 +1965,16 @@ export async function loadEventStateUncached(
    * for a plain league — nothing moves unless the field has genuinely gone
    * past the chain — and lets a medal round reach the board, which is the
    * defect.
+   *
+   * BETWEEN TWO ROUND ROBINS THE CHAIN ALONE ANSWERS (18 Dec 2026): the board, the table, Score entry and What's next name
+   * one round. A pair who played their Round 2 match early took the board to Round 2 over Round 1's table, with half of
+   * Round 1 still out. A round robin set to a medal keeps cards, no match, and is not the chain's to answer for.
    */
   const playedStage = playRounds[playedIdx] ?? null;
   const orderOf = (s: DbStage | null) => (s ? playRounds.findIndex((r) => r.id === s.id) : -1);
-  const lastPlayed = orderOf(playedStage) > orderOf(activeStage) ? playedStage : activeStage;
+  const ofMatches = (s: DbStage | null) => !!s && rrStages.includes(s) && !roundIsStroke(s.type, s.format);
+  const chainAnswers = !asPublished && ofMatches(activeStage) && ofMatches(playedStage);
+  const lastPlayed = !chainAnswers && orderOf(playedStage) > orderOf(activeStage) ? playedStage : activeStage;
   /**
    * PAST A CLOSED ROUND ONCE THE NEXT ONE IS READY TO PLAY (2026-10-09).
    *

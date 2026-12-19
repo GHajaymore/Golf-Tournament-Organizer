@@ -4,6 +4,7 @@ import {
   currentPlayedRoundIndex,
   currentRoundIndex,
   hasAnyHole,
+  roundIndexAsPublished,
 } from "../services/tournament";
 
 /**
@@ -23,8 +24,10 @@ const played = JSON.stringify([...new Array(17).fill(null), "A"]);
 /** Won 10&8: ten up with eight to play (Rule 3.2a(3)), and nothing more is written on it. */
 const over = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
 
-const m = (stageId: string, holes: string, more: { forfeitedBy?: string; absentSide?: string } = {}) => ({ stageId, holes, startHole: 1, ...more });
+const m = (stageId: string, holes: string, more: { forfeitedBy?: string; absentSide?: string; startHole?: number } = {}) => ({ stageId, holes, startHole: 1, ...more });
 const stages = (...ids: string[]) => ids.map((id) => ({ id, closedAt: null as Date | null }));
+/** The round it is on, for a series nobody dated unless `day` names the round whose own day came last. */
+const roundOf = (rr: ReturnType<typeof stages>, matches: ReturnType<typeof m>[], day: string | null = null) => currentRoundIndex(rr, matches, day);
 
 describe("hasAnyHole", () => {
   it("is true once a single hole is recorded", () => {
@@ -44,57 +47,57 @@ describe("currentRoundIndex", () => {
     // round being played is the first one, not the last one drawn.
     const rr = stages("r1", "r2");
     const matches = [m("r1", empty), m("r1", empty), m("r2", empty), m("r2", empty)];
-    expect(currentRoundIndex(rr, matches)).toBe(0);
+    expect(roundOf(rr, matches)).toBe(0);
   });
 
   it("stays on Round 1 while any of its matches is unplayed", () => {
     const rr = stages("r1", "r2");
     const matches = [m("r1", over), m("r1", empty), m("r2", empty)];
-    expect(currentRoundIndex(rr, matches)).toBe(0);
+    expect(roundOf(rr, matches)).toBe(0);
   });
 
   it("stays on Round 1 with a hole in every match of it, and while one is still out", () => {
     // F-RR-NEXT: this answered Round 2 as soon as the last match of Round 1 had its first hole in.
     const rr = stages("r1", "r2");
-    expect(currentRoundIndex(rr, [m("r1", played), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
+    expect(roundOf(rr, [m("r1", played), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
+    expect(roundOf(rr, [m("r1", over), m("r1", played), m("r2", empty), m("r2", empty)])).toBe(0);
   });
 
   it("moves on once every match in the round is over", () => {
     const rr = stages("r1", "r2");
     const matches = [m("r1", over), m("r1", over), m("r2", empty)];
-    expect(currentRoundIndex(rr, matches)).toBe(1);
+    expect(roundOf(rr, matches)).toBe(1);
   });
 
   it("counts a conceded match, and one neither pair came to, as over", () => {
     const rr = stages("r1", "r2");
     const next = m("r2", empty);
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { forfeitedBy: "pa" }), next])).toBe(1);
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { absentSide: "both" }), next])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r1", empty, { forfeitedBy: "pa" }), next])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r1", empty, { absentSide: "both" }), next])).toBe(1);
     // CONTROL: one pair not there, and the match still to be played.
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty, { absentSide: "pa" }), next])).toBe(0);
+    expect(roundOf(rr, [m("r1", over), m("r1", empty, { absentSide: "pa" }), next])).toBe(0);
   });
 
   it("goes with the field when a match is never finished: more than half out on Round 2", () => {
     const rr = stages("r1", "r2");
     const first = [m("r1", over), m("r1", played)];
-    expect(currentRoundIndex(rr, [...first, m("r2", played), m("r2", empty)]), "exactly half").toBe(0);
-    expect(currentRoundIndex(rr, [...first, m("r2", played), m("r2", played)])).toBe(1);
+    expect(roundOf(rr, [...first, m("r2", played), m("r2", empty)]), "exactly half").toBe(0);
+    expect(roundOf(rr, [...first, m("r2", played), m("r2", played)])).toBe(1);
     // Never touched holds nobody either, and it used to hold the tournament for good.
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", empty), m("r2", played), m("r2", played)])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r1", empty), m("r2", played), m("r2", played)])).toBe(1);
   });
 
   it("moves on when the committee closes Round 1 with a match unfinished", () => {
     const rr = stages("r1", "r2");
     rr[0].closedAt = new Date("2026-06-13T18:00:00Z");
-    expect(currentRoundIndex(rr, [m("r1", over), m("r1", played), m("r2", empty)])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r1", played), m("r2", empty)])).toBe(1);
   });
 
   it("goes one round at a time through a series of three", () => {
     const rr = stages("r1", "r2", "r3");
-    expect(currentRoundIndex(rr, [m("r1", over), m("r2", empty), m("r3", empty)])).toBe(1);
-    expect(currentRoundIndex(rr, [m("r1", over), m("r2", played), m("r3", empty)])).toBe(1);
-    expect(currentRoundIndex(rr, [m("r1", over), m("r2", over), m("r3", empty)])).toBe(2);
+    expect(roundOf(rr, [m("r1", over), m("r2", empty), m("r3", empty)])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r2", played), m("r3", empty)])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r2", over), m("r3", empty)])).toBe(2);
   });
 
   it("rests on the last generated round when the tournament is finished", () => {
@@ -102,21 +105,103 @@ describe("currentRoundIndex", () => {
     // standings rather than falling back to Round 1.
     const rr = stages("r1", "r2");
     const matches = [m("r1", over), m("r2", over)];
-    expect(currentRoundIndex(rr, matches)).toBe(1);
+    expect(roundOf(rr, matches)).toBe(1);
   });
 
   it("skips a round that has not been drawn yet", () => {
     // A cut-gated round has no matches until the cut is taken. It is not the
     // round being played, and landing on it is what "No matches yet" was.
     const rr = stages("r1", "r2", "r3");
-    expect(currentRoundIndex(rr, [m("r1", over), m("r2", empty)])).toBe(1);
+    expect(roundOf(rr, [m("r1", over), m("r2", empty)])).toBe(1);
     // Nothing drawn after it: the round just finished is still the one shown.
-    expect(currentRoundIndex(rr, [m("r1", over)])).toBe(0);
+    expect(roundOf(rr, [m("r1", over)])).toBe(0);
   });
 
   it("reports no round at all when nothing has been generated", () => {
-    expect(currentRoundIndex(stages("r1", "r2"), [])).toBe(-1);
-    expect(currentRoundIndex([], [])).toBe(-1);
+    expect(roundOf(stages("r1", "r2"), [])).toBe(-1);
+    expect(roundOf([], [])).toBe(-1);
+  });
+
+  /** The ruling's six counts, Round 1 with a match still out: how many of Round 2 have begun, of how many, and the round. */
+  it.each([
+    [1, 2, 1],
+    [2, 2, 2],
+    [1, 1, 2],
+    [2, 4, 1],
+    [3, 4, 2],
+    [2, 3, 2],
+  ])("with %i of %i begun on the next round it is on Round %i", (out, of, want) => {
+    const next = Array.from({ length: of }, (_, i) => m("r2", i < out ? played : empty));
+    expect(roundOf(stages("r1", "r2"), [m("r1", over), m("r1", empty), ...next]) + 1).toBe(want);
+  });
+
+  it("reads a match off the 10th in the order it was played", () => {
+    const rr = stages("r1", "r2");
+    // Ten won in a row from the 10th: 10 to 18, then the 1st. Ten up with eight to play (Rule 3.2a(3)).
+    const offTheTenth = JSON.stringify(["A", ...new Array(8).fill(null), ...new Array(9).fill("A")]);
+    expect(roundOf(rr, [m("r1", offTheTenth, { startHole: 10 }), m("r2", empty)])).toBe(1);
+    // CONTROL: the same holes of a match off the 1st, where 2 to 9 are missing. Nobody knows who won it.
+    expect(roundOf(rr, [m("r1", offTheTenth), m("r2", empty)])).toBe(0);
+  });
+
+  it("reads a nine-hole match over nine holes", () => {
+    const rr = stages("r1", "r2");
+    const nine = (won: number) => JSON.stringify([...new Array(won).fill("A"), ...new Array(9 - won).fill(null)]);
+    // Five up with four to play is won 5&4; four up with five to play is not over.
+    expect(roundOf(rr, [m("r1", nine(5)), m("r2", nine(0))])).toBe(1);
+    expect(roundOf(rr, [m("r1", nine(4)), m("r2", nine(0))])).toBe(0);
+  });
+});
+
+/** The ruling of 18 Dec 2026, (a): league night is the calendar. `day` is the drawn round whose own day came last. */
+describe("a round robin whose own day has come", () => {
+  const late = [m("r1", over), m("r1", played)];
+  const two = [m("r2", empty), m("r2", empty)];
+
+  it("is the round it is on, with nothing scored on it and a match of the round before still out", () => {
+    expect(roundOf(stages("r1", "r2"), [...late, ...two], "r2")).toBe(1);
+    // CONTROL: the same two rounds before that day.
+    expect(roundOf(stages("r1", "r2"), [...late, ...two], "r1")).toBe(0);
+    expect(roundOf(stages("r1", "r2"), [...late, ...two])).toBe(0);
+  });
+
+  it("is Round 3 on the third day, with matches open in both rounds before it", () => {
+    expect(roundOf(stages("r1", "r2", "r3"), [...late, m("r2", over), m("r2", empty), m("r3", empty)], "r3")).toBe(2);
+  });
+
+  it("holds no finished round back: past it already, it stays past", () => {
+    // Round 1's day, and all of Round 1 is in.
+    expect(roundOf(stages("r1", "r2"), [m("r1", over), ...two], "r1")).toBe(1);
+  });
+});
+
+describe("a series with nothing left to play", () => {
+  const closed = (...ids: string[]) => stages(...ids).map((s) => ({ ...s, closedAt: new Date("2026-06-13T18:00:00Z") }));
+
+  it("stopped after Round 2 finished on Round 2, though completing it closed a Round 3 nobody played", () => {
+    expect(roundOf(closed("r1", "r2", "r3"), [m("r1", over), m("r2", over), m("r3", empty)])).toBe(1);
+  });
+
+  it("with no hole played in any of them, is the last one drawn", () => {
+    expect(roundOf(closed("r1", "r2"), [m("r1", empty), m("r2", empty)])).toBe(1);
+  });
+});
+
+/**
+ * A tournament completed before the rule began keeps the round its table was read out on: the first holding a match nobody
+ * had touched, else the last drawn. One hole was enough to let a round go, which is what the ruling corrected.
+ */
+describe("the round a tournament completed before 24 Dec 2026 finished on", () => {
+  it.each([
+    ["a match of Round 1 never touched, and Round 2 played", [m("r1", over), m("r1", empty), m("r2", over)], 1],
+    ["a match of Round 1 one hole old, and Round 2 not begun", [m("r1", over), m("r1", played), m("r2", empty)], 2],
+    ["a match of Round 1 conceded, and Round 2 played", [m("r1", empty, { forfeitedBy: "pa" }), m("r2", over)], 2],
+  ])("%s", (_what, matches, want) => {
+    expect(roundIndexAsPublished(stages("r1", "r2"), matches) + 1).toBe(want);
+  });
+
+  it("is no round at all with nothing drawn", () => {
+    expect(roundIndexAsPublished(stages("r1", "r2"), [])).toBe(-1);
   });
 });
 

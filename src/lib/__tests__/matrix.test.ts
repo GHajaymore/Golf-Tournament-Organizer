@@ -1841,15 +1841,18 @@ describe("a round robin opens the next round only when it is over, at every fiel
     it(`${n} player(s)`, () => {
       const perRound = Math.floor(n / 2);
       /** Round 1 with this many matches over and the rest one hole old; Round 2 with this many begun and the rest blank. */
-      const at = (over: number, out: number) =>
+      const at = (over: number, out: number, day: string | null = null) =>
         currentRoundIndex(series, Array.from({ length: perRound }, (_, i) => [
           { stageId: "r1", holes: i < over ? TEN_AND_EIGHT : ONE_HOLE, startHole: 1 },
           { stageId: "r2", holes: i < out ? ONE_HOLE : card(0), startHole: 1 },
-        ]).flat());
+        ]).flat(), day);
       if (perRound === 0) return expect(at(0, 0), "nobody to play").toBe(-1);
       for (let over = 0; over < perRound; over += 1) {
         for (let out = 0; out <= perRound; out += 1) {
-          expect(at(over, out), `${over} of ${perRound} over, ${out} out on Round 2`).toBe(out > perRound - out ? 1 : 0);
+          const cell = `${over} of ${perRound} over, ${out} out on Round 2`;
+          expect(at(over, out), cell).toBe(out > perRound - out ? 1 : 0);
+          // Round 2's own day has come (18 Dec 2026): league night is the calendar, whatever is still out on Round 1.
+          expect(at(over, out, "r2"), `${cell}, on its own day`).toBe(1);
         }
       }
       for (let out = 0; out <= perRound; out += 1) expect(at(perRound, out), "every match over").toBe(1);

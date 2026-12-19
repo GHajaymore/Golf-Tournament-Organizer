@@ -32,7 +32,8 @@ export type NextPress =
  * The machine's own moves are never lost to the job's wording (the one-press journeys depend on them):
  *   - setting up, no interrupt pending: `Publish to players`, refused in place with its way out, whatever room the job opens;
  *     with an interrupt pending the interrupt's door is the press and Launch is offered beside it (`launchOffered`);
- *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first);
+ *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first, and so does a
+ *     league's round that holds the next one, `holdsTheNext`);
  *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.
  */
 export function pressOf(job: NextJob, machine: NextAction | null, endEarly = false): NextPress {
@@ -46,7 +47,7 @@ export function pressOf(job: NextJob, machine: NextAction | null, endEarly = fal
   // (`eventNext.launchOffered`, drawn by the stepper's `LaunchOffer`), never the primary (Golf Product Lead, 6 Dec 2026).
   if (machine && !job.interrupt) {
     if (machine.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
-    if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled) {
+    if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled && !job.holdsTheNext) {
       const href = machine.roundId ? `${machine.href}?round=${machine.roundId}` : machine.href;
       return { kind: "link", label: machine.label, href, text: job.text };
     }
