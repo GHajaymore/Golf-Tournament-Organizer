@@ -49,8 +49,8 @@ export async function roundWithNoCourse(stageId: string, matchId: string | null,
   return stage && withNoCourse(stage, matchId, db);
 }
 
-const theRound = (stageId: string, db: LockDb) =>
-  db.stage.findUnique({
+function theRound(stageId: string, db: LockDb) {
+  return db.stage.findUnique({
     where: { id: stageId },
     select: {
       id: true, eventId: true, type: true, format: true, scoringBasis: true, courseId: true, description: true,
@@ -62,6 +62,7 @@ const theRound = (stageId: string, db: LockDb) =>
       },
     },
   });
+}
 type TheRound = NonNullable<Awaited<ReturnType<typeof theRound>>>;
 
 async function withNoCourse(stage: TheRound, matchId: string | null, db: LockDb): Promise<RoundWithNoCourse | null> {

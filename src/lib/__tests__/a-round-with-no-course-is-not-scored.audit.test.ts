@@ -83,6 +83,11 @@ interface Wanted {
 }
 const MATCHES = { type: "Round Robin", format: "Match Play" };
 
+const emailOf = (seed: number) => `${TAG}-g${seed}-${made}-${RUN}@example.invalid`;
+const asSecretary = (t: { event: string }) => {
+  session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: t.event, role: "admin", viewRole: "admin" };
+};
+
 async function tournament(want: Wanted = {}): Promise<Made> {
   made += 1;
   const event = await prisma.event.create({
@@ -113,10 +118,6 @@ async function tournament(want: Wanted = {}): Promise<Made> {
   asSecretary(t);
   return t;
 }
-const emailOf = (seed: number) => `${TAG}-g${seed}-${made}-${RUN}@example.invalid`;
-const asSecretary = (t: { event: string }) => {
-  session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: t.event, role: "admin", viewRole: "admin" };
-};
 const asAnn = (t: { event: string }) => {
   session.current = { email: emailOf(1), name: `${TAG} Ann`, eventId: t.event, role: "player", viewRole: "player" };
 };

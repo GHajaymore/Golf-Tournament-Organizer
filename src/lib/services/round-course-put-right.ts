@@ -264,7 +264,9 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   };
 }
 
-const digestOf = (v: unknown): string => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+function digestOf(v: unknown): string {
+  return createHash("sha256").update(JSON.stringify(v)).digest("hex");
+}
 
 /** A side as the record names it: the player's id, or every partner's, so the names are read when the line is. */
 async function sidesOf(eventId: string, matches: readonly Match[]): Promise<(teamId: string, playerId: string) => string> {
@@ -275,7 +277,9 @@ async function sidesOf(eventId: string, matches: readonly Match[]): Promise<(tea
   return (teamId, playerId) => (teamId ? members.filter((m) => m.teamId === teamId).map((m) => m.playerId).join(" & ") : playerId);
 }
 
-const namesIn = (ids: string, names: ReadonlyMap<string, string>): string => ids.split(" & ").map((id) => names.get(id) ?? "a player").join(" & ");
+function namesIn(ids: string, names: ReadonlyMap<string, string>): string {
+  return ids.split(" & ").map((id) => names.get(id) ?? "a player").join(" & ");
+}
 
 /** The round holds a side game, and a payment between two players is on record in this tournament. */
 async function hasSettledGames(eventId: string, stageId: string): Promise<boolean> {
