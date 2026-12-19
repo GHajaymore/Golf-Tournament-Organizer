@@ -5,6 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
+import { keepCardOf } from "./keep-on-play";
 
 /**
  * TWO PHONES ON ONE MATCH: A PRESS IS ABOUT THE RESULT ITS OWN SCREEN SHOWS (19 Dec 2026).
@@ -17,7 +18,11 @@ import { live } from "./live";
  *                                one on its way while it was changed, and one over a concession
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
- *   a player's own phone         "Confirm the result" held on the air while the result is corrected confirms nothing
+ *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
+ *                                judge nothing
+ *   a phone with no signal       a player's stroke kept through the desk's 3&2: the result stands, the phone says it and keeps
+ *                                the stroke, does not send it over and over, and it goes in by itself once the desk clears the
+ *                                match. From the round code, and signed in at My match
  *
  * Each answer is read on the screen AND from the row. Nothing is stubbed: a save that is held goes on to the server as it
  * was sent (`holdPresses` counts it, so a hold that never fired fails the step).
@@ -33,10 +38,14 @@ const MARK = "zz-two-phones";
 const secret = process.env.AUTH_SECRET ?? "dev-secret";
 const sign = (v: string) => `${v}.${createHmac("sha256", secret).update(v).digest("base64url")}`;
 const fingerprint = (v: string) => createHmac("sha256", secret).update(v).digest("base64url");
-const CODE = `ZZ${Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRTWXYZ2346789"[Math.floor(Math.random() * 27)]).join("")}`;
-const ids = { org: "", event: "", singles: "", match: "", list: "", listed: [] as string[], codeEvent: "", codeStage: "", codeMatch: "", codeAilsa: "", codeBram: "", users: [] as string[] };
+const newCode = () => `ZZ${Array.from({ length: 6 }, () => "ABCDEFGHJKMNPQRTWXYZ2346789"[Math.floor(Math.random() * 27)]).join("")}`;
+const CODE = newCode();
+const CARDS_CODE = newCode();
+const ids = { org: "", event: "", singles: "", match: "", list: "", listed: [] as string[], codeEvent: "", codeStage: "", codeMatch: "", codeAilsa: "", codeBram: "", cardsEvent: "", cardsStage: "", cardsMatch: "", users: [] as string[] };
 let desk = "";
 let starter = "";
+/** Bram, signed in as himself at the tournament kept on stroke cards. */
+let bramSignedIn = "";
 
 type Hole = "A" | "B" | "H" | null;
 /** A whole card: the holes A won, then those halved, then those not played. */
@@ -144,11 +153,48 @@ test.beforeAll(async () => {
   const pair = await field(codeEvent.id, "code", ["Zz Ailsa", "Zz Bram"]);
   [ids.codeAilsa, ids.codeBram] = pair.players;
   ids.codeMatch = await pair.draw(ids.codeStage, ids.codeAilsa, ids.codeBram, card(0, 0, 9));
+
+  // A tournament whose players keep their own strokes, on a round code or signed in; the desk may enter a result.
+  const cardsEvent = await prisma.event.create({
+    data: {
+      organizationId: org.id,
+      ...eventData("Stroke Cards"),
+      playerAccess: "code",
+      scoreEntryBy: "players",
+      scoreEntryWindow: "during",
+    },
+  });
+  ids.cardsEvent = cardsEvent.id;
+  ids.cardsStage = (
+    await prisma.stage.create({
+      data: {
+        eventId: cardsEvent.id,
+        position: 0,
+        type: "Round Robin",
+        format: "Match Play",
+        description: "Zz the stroke cards",
+        scoringBasis: "gross",
+        scoreInput: "gross-cards",
+        matchKeptBy: "cards",
+        holes: 18,
+        accessCode: CARDS_CODE,
+        lineupPublished: true,
+      },
+    })
+  ).id;
+  const onCards = await field(cardsEvent.id, "cards", ["Zz Ailsa", "Zz Bram"]);
+  ids.cardsMatch = await onCards.draw(ids.cardsStage, onCards.players[0], onCards.players[1], card(0, 0, 18));
+  await prisma.account.create({ data: { eventId: cardsEvent.id, email: `${MARK}-desk@example.invalid`, name: "Zz Desk", role: "admin" } });
+  // Signed in at the address his own entry carries (`field`).
+  const bram = await prisma.user.create({ data: { email: `${MARK}-cards-1@example.invalid`, name: "Zz Bram", password: "x:unusable" } });
+  ids.users.push(bram.id);
+  await prisma.account.create({ data: { eventId: cardsEvent.id, email: bram.email, name: "Zz Bram", role: "player" } });
+  bramSignedIn = sign(signedInNow(bram.id));
 });
 
 test.afterAll(async () => {
   try {
-    await prisma.event.deleteMany({ where: { id: { in: [ids.event, ids.codeEvent].filter(Boolean) } } });
+    await prisma.event.deleteMany({ where: { id: { in: [ids.event, ids.codeEvent, ids.cardsEvent].filter(Boolean) } } });
     if (ids.users.length) await prisma.user.deleteMany({ where: { id: { in: ids.users } } });
     if (ids.org) await prisma.organization.deleteMany({ where: { id: ids.org } });
   } finally {
@@ -157,9 +203,10 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async () => {
-  await prisma.matchScorecard.deleteMany({ where: { matchId: ids.match } });
-  await prisma.match.update({
-    where: { id: ids.match },
+  const shared = { in: [ids.match, ids.cardsMatch] };
+  await prisma.matchScorecard.deleteMany({ where: { matchId: shared } });
+  await prisma.match.updateMany({
+    where: { id: shared },
     data: {
       holes: JSON.stringify(card(0, 0, 18)),
       resultOnly: "",
@@ -198,8 +245,8 @@ async function phone(browser: Browser, info: TestInfo, cookies: Array<{ name: st
   return page;
 }
 
-const staffPhone = (browser: Browser, info: TestInfo, session: string, errors: string[], who: string) =>
-  phone(browser, info, [{ name: "ng_session", value: session }, { name: "ng_active_event", value: sign(ids.event) }], errors, who);
+const staffPhone = (browser: Browser, info: TestInfo, session: string, errors: string[], who: string, eventId = ids.event) =>
+  phone(browser, info, [{ name: "ng_session", value: session }, { name: "ng_active_event", value: sign(eventId) }], errors, who);
 
 const clear = (page: Page) => page.getByRole("button", { name: "Clear", exact: true });
 /** The match's own tag; the list beside it carries one too. */
@@ -419,16 +466,70 @@ test("a list approved signs off only the results it showed, and names the one th
   }
 });
 
+/** The code round's result, as Ailsa's phone enters it. */
+const entered = (holes: Hole[]) =>
+  prisma.match.update({ where: { id: ids.codeMatch }, data: { holes: JSON.stringify(holes), enteredById: ids.codeAilsa, scoreStatus: "pending", scoredAt: new Date() } });
+
+/** Bram's phone on the round code: the play session it holds once he has tapped his name (`createPlaySession`). */
+const bramOnTheCode = (browser: Browser, info: TestInfo, errors: string[]) =>
+  phone(
+    browser,
+    info,
+    [{ name: "ng_play", value: sign(`${ids.codeStage}:${ids.codeBram}:${Date.now() + 12 * 60 * 60 * 1000}:${fingerprint(`round-code:${CODE}`).slice(0, 16)}`) }],
+    errors,
+    "Bram's phone",
+  );
+
+test("a player's \"That's not right\" on its way while the result is corrected disputes nothing, and says the new one", async ({ browser }, info) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  // Ailsa's phone entered it: 5&4, five up with four to play.
+  await entered(card(5, 0, 9));
+  const bram = await bramOnTheCode(browser, info, errors);
+  try {
+    const check = bram.getByRole("region", { name: "Check the result" });
+    const notRight = check.getByRole("button", { name: "That’s not right" });
+    const tellThem = check.getByRole("button", { name: "Yes, it’s not right" });
+    await test.step("Bram's phone shows the 5&4, and he says it is not right", async () => {
+      await bram.goto(`/play?bust=${Date.now()}`);
+      await expect(check.locator('[data-check="result"]')).toContainText("5&4", { timeout: 30_000 });
+      await live(notRight, "That's not right");
+      await notRight.click();
+      await expect(tellThem).toBeVisible();
+    });
+
+    await test.step("his press is held; Ailsa's phone corrects the result to 4&3; nothing is held off the board", async () => {
+      const hold = await holdPresses(bram);
+      await tellThem.click();
+      await expect.poll(hold.held, { timeout: 15_000, message: "the dispute never left the phone: this step did not run" }).toBeGreaterThan(0);
+      await entered(card(4, 2, 9));
+      hold.letGo();
+      await expect(check).toContainText("This match has a result you have not seen: Zz Ailsa won 4&3. Nothing was disputed.", { timeout: 20_000 });
+      expect((await row(ids.codeMatch)).status, "a result Bram never saw was disputed in his name").toBe("pending");
+      await bram.unroute("**/*");
+    });
+
+    await test.step("his phone now shows the 4&3, and that one he may dispute", async () => {
+      await bram.goto(`/play?bust=${Date.now()}`);
+      await expect(check.locator('[data-check="result"]')).toContainText("4&3", { timeout: 30_000 });
+      await live(notRight, "That's not right");
+      await notRight.click();
+      await tellThem.click();
+      await expect(check.locator('[data-check="disputed"]')).toBeVisible({ timeout: 20_000 });
+      expect((await row(ids.codeMatch)).status).toBe("disputed");
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(bram.context());
+  }
+});
+
 test("a player's Confirm on its way while the result is corrected confirms nothing, and says the new one", async ({ browser }, info) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
-  const entered = (holes: Hole[]) =>
-    prisma.match.update({ where: { id: ids.codeMatch }, data: { holes: JSON.stringify(holes), enteredById: ids.codeAilsa, scoreStatus: "pending", scoredAt: new Date() } });
   // Ailsa's phone entered it: 5&4, five up with four to play.
   await entered(card(5, 0, 9));
-  // The play session a phone holds once its player has tapped their name (`createPlaySession`).
-  const session = sign(`${ids.codeStage}:${ids.codeBram}:${Date.now() + 12 * 60 * 60 * 1000}:${fingerprint(`round-code:${CODE}`).slice(0, 16)}`);
-  const bram = await phone(browser, info, [{ name: "ng_play", value: session }], errors, "Bram's phone");
+  const bram = await bramOnTheCode(browser, info, errors);
   try {
     const check = bram.getByRole("region", { name: "Check the result" });
     const confirm = check.getByRole("button", { name: "Confirm the result" });
@@ -462,3 +563,111 @@ test("a player's Confirm on its way while the result is corrected confirms nothi
     await closeAll(bram.context());
   }
 });
+
+/** Each way Bram opens his own stroke card of the match: the round code, as himself; or signed in, at My match. */
+const DOORS = [
+  {
+    name: "the round code",
+    open: async (browser: Browser, info: TestInfo, errors: string[]) => {
+      const bram = await phone(browser, info, [], errors, "Bram's phone, on the round code");
+      await bram.goto("/play");
+      const code = bram.getByLabel("Your code");
+      await expect(code, "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
+      await code.fill(CARDS_CODE);
+      await bram.getByRole("button", { name: "Continue" }).click();
+      await keepCardOf(bram, "Zz Bram");
+      return bram;
+    },
+  },
+  {
+    name: "My match",
+    open: async (browser: Browser, info: TestInfo, errors: string[]) => {
+      const bram = await phone(
+        browser,
+        info,
+        [{ name: "ng_session", value: bramSignedIn }, { name: "ng_active_event", value: sign(ids.cardsEvent) }],
+        errors,
+        "Bram's phone, signed in",
+      );
+      await bram.goto(`/me/match?m=${encodeURIComponent(ids.cardsMatch)}&bust=${Date.now()}`);
+      return bram;
+    },
+  },
+] as const;
+
+for (const door of DOORS) {
+  test(`a stroke kept with no signal, then sent over the desk's result, from ${door.name}`, async ({ browser }, info) => {
+    test.skip(info.project.name === "desktop", "a player's phone on the course: 393 and 320 wide");
+    test.setTimeout(240_000);
+    const errors: string[] = [];
+    const a = await staffPhone(browser, info, desk, errors, "the desk", ids.cardsEvent);
+    const bram = await door.open(browser, info, errors);
+    /** This phone's saves of this match, answered or not. */
+    let sends = 0;
+    bram.on("request", (req) => {
+      if (req.method() === "POST" && req.headers()["next-action"] && (req.postData() ?? "").includes(ids.cardsMatch)) sends += 1;
+    });
+    const hole1 = bram.getByLabel("Strokes on hole 1", { exact: true });
+    const par = bram.getByRole("button", { name: /Par$/ });
+    const cards = () => prisma.matchScorecard.findMany({ where: { matchId: ids.cardsMatch }, select: { slot: true, strokes: true } });
+    const refused = bram.getByText(/Not sent: This match already has a result: Zz Ailsa won 3&2\. Your strokes were not saved over it\./).first();
+    try {
+      await test.step("Bram's card is open when the signal goes, and his 4 on the 1st stays on his phone", async () => {
+        await expect(bram.getByText(/Your own card, hole by hole/)).toBeVisible({ timeout: 30_000 });
+        await expect(hole1).toBeVisible({ timeout: 30_000 });
+        await live(par, "Bram's score keys");
+        await bram.context().setOffline(true);
+        await par.first().click();
+        await says(bram, /No signal/);
+        expect(await cards(), "CONTROL: the stroke reached the club with the signal off").toEqual([]);
+      });
+
+      await test.step("the desk enters 3&2 off the paper card", async () => {
+        await openEntry(a, ids.cardsStage);
+        await openResultForm(a);
+        await ailsaWins(a, "3&2", IS_3_AND_2, ids.cardsMatch);
+      });
+
+      await test.step("the signal returns: the result stands, no card is kept, and his phone says why", async () => {
+        sends = 0;
+        await bram.context().setOffline(false);
+        await expect(refused, "the phone does not say the match has a result").toBeVisible({ timeout: 30_000 });
+        expect(sends, "CONTROL: the stroke was never sent, so nothing refused it").toBeGreaterThan(0);
+        expect(await row(ids.cardsMatch), "a stroke kept with no signal was worked out over the desk's result").toEqual(IS_3_AND_2);
+        expect(await cards(), "a refused stroke left a card behind").toEqual([]);
+      });
+
+      await test.step("his stroke is still on his screen, read as Not sent", async () => {
+        await bram.getByRole("button", { name: /^Hole 1,/ }).click();
+        await expect(hole1).toHaveValue("4");
+        await expect(bram.locator(".hole-nav-btn").first()).toHaveAttribute("data-sync", "refused");
+      });
+
+      await test.step("it is not sent over and over", async () => {
+        const before = sends;
+        // A refused card is asked again on the queue's own clock, every 15 seconds (`RETRY_EVERY_MS`), and no faster: 20
+        // seconds hold two at the most. A wait for an absence has nothing to poll for.
+        await bram.waitForTimeout(20_000);
+        expect(sends - before, "a refused stroke is being sent again and again").toBeLessThanOrEqual(2);
+        expect(await row(ids.cardsMatch), "a later send was taken over the desk's result").toEqual(IS_3_AND_2);
+        await expect(refused).toBeVisible();
+      });
+
+      await test.step("the desk clears the match, as the phone's words say, and the stroke goes in by itself", async () => {
+        await openEntry(a, ids.cardsStage);
+        await clear(a).click();
+        await expect.poll(() => row(ids.cardsMatch), { timeout: 20_000, message: "the desk's Clear did not empty the match" }).toEqual(IS_BLANK);
+        await expect
+          .poll(async () => (await cards()).map((c) => `${c.slot}:${(JSON.parse(c.strokes) as (number | null)[])[0]}`), {
+            timeout: 45_000,
+            message: "the kept stroke never went in once the match was clear",
+          })
+          .toEqual(["B:4"]);
+        await expect(bram.getByRole("status").filter({ hasText: /^Sent$/ })).toBeVisible({ timeout: 20_000 });
+      });
+      expect(errors, errors.join("\n")).toEqual([]);
+    } finally {
+      await closeAll(a.context(), bram.context());
+    }
+  });
+}
