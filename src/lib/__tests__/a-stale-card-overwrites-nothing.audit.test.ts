@@ -253,7 +253,7 @@ describe("a net match's side card", () => {
     expect(refused.ok).toBe(false);
     if (refused.ok) return;
     expect(refused.error).toMatch(/hole 4 is now 5, you have 7/);
-    expect(refused.theirs[3]).toBe(5);
+    expect(refused.theirs?.[3]).toBe(5);
     expect((await sideOf("A"))[3]).toBe(5);
   });
 

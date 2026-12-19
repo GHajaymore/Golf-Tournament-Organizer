@@ -643,7 +643,7 @@ describe("what somebody else did in between stands", () => {
 
   it("two holes another phone entered, over a score that never reached the club", async () => {
     await twoAndOne(one.match);
-    expect(await said(() => actions.clearMatch(one.match, [await holesOf(one.match)], ""))).toEqual(OK);
+    expect(await said(async () => actions.clearMatch(one.match, [await holesOf(one.match)], ""))).toEqual(OK);
     expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
     const theirs = await standing(one.match);
     expect(await deskSaves(one.match, "A", EMPTY, EMPTY)).toEqual(OK);
