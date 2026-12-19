@@ -101,6 +101,21 @@ interface Plan {
 type Refused = { ok: false; error: string };
 const no = (error: string): Refused => ({ ok: false, error });
 
+/** The side games worked off a course's card: par says what is a birdie, and the stroke index which holes a player has a stroke on. */
+const WORKED_OFF_THE_CARD = ["birdies", "eagles", "low-net"];
+
+/**
+ * Which of these rounds hold a game whose money moves with the card, the club's or a group's: one of those kinds, or net skins. The
+ * rest (low gross, twos, gross skins, and the bets on a match, read off its stored holes) pay the same at any course.
+ */
+async function roundsWithAGameOffTheCard(db: LockDb, eventId: string, stageIds: string[]): Promise<Set<string>> {
+  if (stageIds.length === 0) return new Set();
+  const where = { eventId, stageId: { in: stageIds } };
+  const games = await db.sideGame.findMany({ where: { ...where, kind: { in: WORKED_OFF_THE_CARD } }, select: { stageId: true } });
+  const netSkins = await db.skinsPot.findMany({ where: { ...where, net: true }, select: { stageId: true } });
+  return new Set([...games, ...netSkins].map((g) => g.stageId));
+}
+
 /**
  * WHAT STANDS IN THE WAY, in the order it has to be undone: the archive, the completed tournament, the closed round (a cut made out
  * of it is made by closing it, and undone by opening it), then any OTHER closed round this press would move. Null where the course can
@@ -119,8 +134,11 @@ async function inTheWay(eventId: string, stageId: string, round: string, db?: Lo
   const cut = cutsMadeAfter(stages);
   const closed = new Set(stages.filter((s) => s.closedAt !== null || cut.has(s.id)).map((s) => s.id));
   if (closed.has(stageId)) return closedRefusal(round);
-  // Gross match play keeps its results whatever the card, so it is never in the way.
-  const moved = (await otherRoundsGivenACard(eventId, stageId, on)).find((r) => r.toPutRight && closed.has(r.stageId));
+  const others = (await otherRoundsGivenACard(eventId, stageId, on)).filter((r) => closed.has(r.stageId));
+  // Gross match play keeps its results whatever the card, but not the money of a game worked off it: settled money follows its round,
+  // and a closed round changes only once it is opened (the golf ruling of 19 Dec 2026, row 5).
+  const paid = await roundsWithAGameOffTheCard(on, eventId, others.filter((r) => !r.toPutRight).map((r) => r.stageId));
+  const moved = others.find((r) => r.toPutRight || paid.has(r.stageId));
   return moved ? otherRoundClosedRefusal(moved.round, round) : null;
 }
 
