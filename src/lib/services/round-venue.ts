@@ -3,7 +3,7 @@ import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isWholeCard } from "../courses";
-import { isHeadToHead } from "../stage-types";
+import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
 import { teeForPlay } from "./handicaps";
@@ -94,25 +94,28 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
  * 22 strokes on a par 71, and was left with no par, no stroke index and 21. A player could do it to another pair.
  *
  * A round returned on cards keeps it on the round, once a card has a score on it. A round of MATCHES never does: each match played
- * keeps it on itself, and a pair still to play is asked where they played, as before. The strokes are the same either way, worked
- * at the same course from the index the round froze (`rowForMatch`), and no stored result is touched.
+ * keeps it on itself, and a pair still to play is asked where they played, as before. Which of the two a round is, is asked of how
+ * it is played and not of its type alone (`filedOnMatches`). No stored result is touched.
+ *
+ * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says. The round froze them where the match was played. A match that
+ * names a course is otherwise worked again off the tees of today, and those may be changed once a round of matches has cards in.
  *
  * The match being given its course in this press is kept too: its result is then worked again FROM the card it was played on
  * (`moveMatchTo`). With no card to read, a result from cards looked like one somebody tapped, and stayed as it was.
  */
 async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, moving: string | null): Promise<void> {
-  const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true } });
+  const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true, format: true } });
+  const ofMatches = unnamed.filter((r) => filedOnMatches(r.type, r.format)).map((r) => r.id);
   for (const round of unnamed) {
-    if (isHeadToHead(round.type) || round.id === moving) continue;
+    if (ofMatches.includes(round.id) || round.id === moving) continue;
     if ((await enteredCardCount(eventId, round.id, tx)) > 0) await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
   }
-  const ofMatches = unnamed.filter((r) => isHeadToHead(r.type)).map((r) => r.id);
   const matches = await tx.match.findMany({
     where: { eventId, courseId: null, stageId: { in: ofMatches } },
     select: { id: true, holes: true, matchScorecards: { select: { strokes: true } } },
   });
   const played = (await playedOf(tx, matches)).map((m) => m.id);
-  if (played.length > 0) await tx.match.updateMany({ where: { id: { in: played }, eventId }, data: { courseId: only } });
+  if (played.length > 0) await tx.match.updateMany({ where: { id: { in: played }, eventId }, data: { courseId: only, courseKept: true } });
 }
 
 /**
@@ -126,8 +129,9 @@ async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, mov
  *
  * A SET SOMEBODY CHOSE AT ANOTHER COURSE GOES ON THE ROUNDS PLAYED THERE FIRST. The tournament has room for one set, so the one kept
  * here takes its place, and those rounds were found off it: Blue at the second course was 28 strokes and became White's 25. Written on
- * them it is still the same choice, and nothing about them changes. Never over tees a round or a match has of its own, and a match whose
- * round is played there too reads its round's.
+ * them it is still the same choice, and nothing about them changes. Never over tees a round or a match has of its own, nor on a match
+ * that only kept its course (`courseKept`: its strokes are the round's frozen ones), and a match whose round is played there too
+ * reads its round's.
  */
 export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string): Promise<void> {
   const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
@@ -140,7 +144,7 @@ export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: str
   if (set) {
     const there = await db.stage.findMany({ where: { eventId, courseId: set.courseId }, select: { id: true } });
     await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });
-    const elsewhere = { stageId: { notIn: there.map((s) => s.id) } };
+    const elsewhere = { courseKept: false, stageId: { notIn: there.map((s) => s.id) } };
     await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });
   }
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
@@ -270,7 +274,7 @@ export async function writeRoundVenue(
   const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
   const following = matchesFollowingTheRound(casual, from, to, matches);
   for (const m of following) {
-    await tx.match.update({ where: { id: m.id }, data: m.data });
+    await tx.match.update({ where: { id: m.id }, data: { ...m.data, ...(m.data.courseId === null ? { courseKept: false } : {}) } });
   }
   // And a casual round's home with it, or a new course with no tees on file is priced off the old one's.
   const left = matches.map((m) => (following.some((f) => f.id === m.id && f.data.courseId === null) ? null : m.courseId));

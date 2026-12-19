@@ -58,7 +58,7 @@ export async function matchesOnPaper(state: EventState, stage: Stage, roundCours
   const eventId = state.event.id;
   const matches = await prisma.match.findMany({
     where: { stageId: stage.id },
-    select: { id: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true, courseId: true, teeId: true, nine: true },
+    select: { id: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true, courseId: true, teeId: true, nine: true, courseKept: true },
   });
   const ids = [...new Set(matches.flatMap((m) => (m.courseId ? [m.courseId] : [])))];
   const venues = new Map((ids.length ? await prisma.course.findMany({ where: { id: { in: ids }, ...playedOnBy(eventId) } }) : []).map((c) => [c.id, c]));

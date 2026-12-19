@@ -766,6 +766,8 @@ export async function handicapsFollowAgain(eventId: string, stageId: string): Pr
     where: { eventId, stageId },
     data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null },
   });
+  // A match that kept its course read the figures just released (`courseKept`): from here it is priced at that course as any other.
+  await prisma.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });
   await noFreezeToBeThereAt(prisma, eventId, stageId);
   if (!(await roundHasReturnedCard(eventId, stageId))) return true;
   await freezeRoundHandicaps(eventId, stageId);

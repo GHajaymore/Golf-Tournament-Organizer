@@ -3,7 +3,7 @@ import { isWholeCard } from "@/lib/courses";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
-import { enteredCardCount, hasAResult, hasAStroke, playedOf } from "./round-cards";
+import { enteredCardCount, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -123,7 +123,7 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
 export async function playedOnCourse(
   courseId: string,
   organizationId: string,
-  db: Pick<LockDb, "event" | "stage" | "match"> = prisma,
+  db: LockDb = prisma,
 ): Promise<PlayedOnCourse[]> {
   const found = new Map<string, { name: string; routes: Set<CourseRoute>; parts: number }>();
   const touch = (id: string, name: string, route: CourseRoute) => {
@@ -170,10 +170,11 @@ export async function playedOnCourse(
     touch(s.eventId, s.event.name, "round").parts += cards;
   }
 
-  // match: a Match with this course. Played when it holds a hole result or a card.
+  // match: a Match with this course. Played as `playedOf` says it: a hole decided, a card, or a side's card filed under it.
   const matches = await db.match.findMany({
     where: { courseId, event: { organizationId } },
     select: {
+      id: true,
       eventId: true,
       stageId: true,
       holes: true,
@@ -181,9 +182,7 @@ export async function playedOnCourse(
       matchScorecards: { select: { strokes: true } },
     },
   });
-  for (const m of matches) {
-    const played = hasAResult(m.holes) || m.matchScorecards.some((c) => hasAStroke(c.strokes));
-    if (!played) continue;
+  for (const m of await playedOf(db, matches)) {
     const e = touch(m.eventId, m.event.name, "match");
     // A round already counted holds this match's result.
     if (!countedStages.has(m.stageId)) e.parts += 1;

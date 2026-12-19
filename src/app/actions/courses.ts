@@ -147,7 +147,7 @@ async function addMatchVenue(eventId: string, courseId: string): Promise<{ ok: f
 }
 
 /** The one write behind both doors: the match moves, its result is worked again from its cards, and a closed round's draw is asked. */
-async function putMatchAt(session: Session, match: { id: string; stageId: string }, to: PlayedAt): Promise<CourseResult> {
+async function putMatchAt(session: Session, match: { id: string; stageId: string }, to: Omit<PlayedAt, "courseKept">): Promise<CourseResult> {
   const { eventId } = session;
   const author = session.role === "player" ? ([...(await myPlayerIdsFor(session, eventId))][0] ?? "") : "";
   // The course decides who won each hole, so a correction can change a result prizes were given on: they are taken back
@@ -866,7 +866,7 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     });
     await tx.match.updateMany({
       where: { eventId, courseId: { not: null, notIn: [...keep] } },
-      data: { courseId: null, teeId: null },
+      data: { courseId: null, teeId: null, courseKept: false },
     });
     await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: [...keep] } } });
     for (const id of keep) {

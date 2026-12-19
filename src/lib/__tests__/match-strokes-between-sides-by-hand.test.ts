@@ -95,7 +95,7 @@ const holesWon = (h: (string | null)[]) => ({ A: HOLES.filter((n) => h[n - 1] ==
 const IDX = { a1: 3.7, a2: 15.2, b1: 9.6, b2: -1.8 };
 const fives = (over: Record<number, number>) => HOLES.map((n) => over[n] ?? 5);
 const CARD_A = fives({ 2: 6, 4: 6, 6: 6, 11: 6, 13: 6, 15: 6, 17: 6, 1: 7, 3: 7, 5: 7, 8: 4, 12: 4, 14: 4, 7: 4 });
-const AWAY = { courseId: "away", teeId: "aw" };
+const AWAY = { courseId: "away", teeId: "aw", courseKept: false };
 
 describe("a tie of sides at its own course", () => {
   beforeEach(() => rowsFor({}, AWAY, IDX));

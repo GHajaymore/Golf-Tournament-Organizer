@@ -599,6 +599,11 @@ Player row in the app and allows exactly one to set tees.
   card on the match itself, never on its round, so the pairs still to play are asked; a round returned on cards once a card has
   a stroke. Before it, one match named at a second course, by a player too, took the card and the strokes off every match and
   medal already played (22 went to 21). Held by `what-was-played-keeps-its-course-where-players-choose.audit.test.ts`.
+  Which of the two a round is, is asked of how it is played (`filedOnMatches` in `stage-types.ts`): a Round Robin set to Stroke
+  Play is cards, a Stroke Play Round with Nassau is matches. A match kept this way is marked (`Match.courseKept`) and goes on
+  reading the strokes its round froze. A match that names a course is worked again off the tees of today, and those may be changed
+  after a round of matches has cards in: Blue chosen later made its 22 and 10 into 29 and 16. The mark goes when somebody gives
+  the match another course or other tees, and when the round's frozen figures are let go.
   Where the tournament has a card of its own (par AND stroke index, `isWholeCard`), writing the course
   would change that card, so the SET in use is kept instead (`keepTheSetInUse`): the same 21 for 22 came back there too.
   It is written once, on the TOURNAMENT, and marked as kept and not chosen (`Event.defaultTeeKept`). Written on each round, as

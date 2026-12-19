@@ -8912,6 +8912,8 @@ export async function clearRoundScores(
             where: { eventId, stageId },
             data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null },
           });
+          // With the frozen figures gone, a match that kept its course for their sake is priced at that course as any other.
+          await tx.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });
           /**
            * A LEAGUE PLAY-OFF HOLE SETTLED ON A LEVEL MEETING was decided on results that no longer exist: it goes
            * (`overrode: false`). A COMMITTEE DECISION OVERTURNING A PLAYED RESULT (`overrode: true`: a

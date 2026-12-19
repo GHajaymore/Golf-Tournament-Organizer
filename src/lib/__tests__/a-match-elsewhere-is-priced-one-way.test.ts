@@ -13,7 +13,7 @@ import { indexToFreeze, playersInMatch, rowForMatch } from "@/lib/domain/round-h
  * `match-strokes-between-sides-by-hand.test.ts`; this is the rule itself, and the sweep that refuses a pricer without it.
  */
 const FROZEN = { frozen: 16, frozenExact: 15.98, frozenParStrokes: 2, frozenIndex: 15.2, override: null, sideAllowance: 85 };
-const ELSEWHERE = { courseId: "away", teeId: null };
+const ELSEWHERE = { courseId: "away", teeId: null, courseKept: false };
 const P = { id: "x", handicap: 24.8, handicapType: "9", teeId: "t" };
 
 describe("the rule", () => {
@@ -22,7 +22,8 @@ describe("the rule", () => {
     return { player: r.players[0], row: r.rowOf("x") };
   };
   it("a course or a set of tees of its own: the frozen index, at that course, and none of the round's course figures", () => {
-    for (const match of [ELSEWHERE, { courseId: null, teeId: "aw" }, { courseId: "away", teeId: "aw" }]) {
+    // The last: its course was only kept, and somebody then named the tees.
+    for (const match of [ELSEWHERE, { courseId: null, teeId: "aw", courseKept: false }, { courseId: "away", teeId: "aw", courseKept: false }, { courseId: "away", teeId: "aw", courseKept: true }]) {
       expect(read(FROZEN, match)).toEqual({
         player: { ...P, handicap: 15.2, handicapType: "18" },
         row: { ...FROZEN, frozen: null, frozenExact: null, frozenParStrokes: null },
@@ -30,11 +31,16 @@ describe("the rule", () => {
     }
   });
   it("no course and no tees named, or no match at all: exactly what was handed in", () => {
-    for (const match of [null, {}, { courseId: null, teeId: null }, { courseId: "", teeId: "" }]) {
+    for (const match of [null, { courseKept: false }, { courseId: null, teeId: null, courseKept: false }, { courseId: "", teeId: "", courseKept: false }]) {
       const r = read(FROZEN, match);
       expect(r.player).toBe(P);
       expect(r.row).toBe(FROZEN);
     }
+  });
+  it("a course the app only kept, once it was played there: exactly what was handed in, the figures the round froze", () => {
+    const r = read(FROZEN, { courseId: "home", teeId: null, courseKept: true });
+    expect(r.player).toBe(P);
+    expect(r.row).toBe(FROZEN);
   });
   it("a committee's figure, a round frozen before the index was kept, and a round not yet frozen are left alone", () => {
     // A frozen index of nought is an index: a scratch player is worked again like anybody.
