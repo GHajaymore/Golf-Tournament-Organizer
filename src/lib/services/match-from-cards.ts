@@ -59,6 +59,19 @@ export interface PlayedAt {
 }
 const PLAYED_AT = { courseId: true, teeId: true, nine: true } as const;
 
+/**
+ * A FILE OF CARDS CHANGES A MATCH ONLY WHERE IT SCORES ONE (QA's gate on #1777, 13 Dec 2026). With a blank row, or one
+ * side's card and not the other's, no hole has a winner, and the match was stored blank: a Final result, the tapped holes,
+ * the sign-off and a concession went with nobody told. `onlyIfScored`, which only the importer gives: where the cards
+ * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
+ */
+type WorkedOver = {
+  onlyIfScored?: boolean;
+  /** The match the save was let write over, as `strokesOverTheMatch` read it. */
+  over?: string;
+};
+const judgedBy = (opts: WorkedOver): Set<string> | null => (opts.onlyIfScored ? null : new Set(opts.over === undefined ? [] : [opts.over]));
+
 /** The words a net match is refused with on a card that has pars and no stroke index. */
 const NO_INDEX_NET_WORDS =
   "This round is scored Net, and this course card has no stroke index. Add the stroke index from the club's scorecard before entering scores.";
@@ -154,18 +167,6 @@ function workedFromCards(holes: HoleResult[], enteredBy: { name: string; playerI
   } satisfies Prisma.MatchUncheckedUpdateManyInput;
 }
 
-/**
- * A FILE OF CARDS CHANGES A MATCH ONLY WHERE IT SCORES ONE (QA's gate on #1777, 13 Dec 2026). With a blank row, or one
- * side's card and not the other's, no hole has a winner, and the match was stored blank: a Final result, the tapped holes,
- * the sign-off and a concession went with nobody told. `onlyIfScored`, which only the importer gives: where the cards
- * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
- */
-type WorkedOver = {
-  onlyIfScored?: boolean;
-  /** The match the save was let write over, as `strokesOverTheMatch` read it. */
-  over?: string;
-};
-const judgedBy = (opts: WorkedOver): Set<string> | null => (opts.onlyIfScored ? null : new Set(opts.over === undefined ? [] : [opts.over]));
 function leavesTheMatchAlone(opts: WorkedOver, stored: boolean, holes: readonly HoleResult[]): boolean {
   return opts.onlyIfScored === true && !stored && isBlank(holes);
 }

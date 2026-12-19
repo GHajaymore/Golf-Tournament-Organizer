@@ -542,8 +542,9 @@ export async function certifyCard(input: {
   if (isCardLocked(card.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
 
   // Signed only while it is the card just read: an approval or a score landing in between is not signed over.
+  const asItWasRead = { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks };
   const signed = await prisma.scorecard.updateMany({
-    where: { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks },
+    where: asItWasRead,
     data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
   });
   if (signed.count === 0) {
