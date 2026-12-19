@@ -9197,7 +9197,8 @@ describe("naming the venue while entering scores", () => {
   it("the boxes for another set are not drawn under a set already chosen", () => {
     // `hidden` beside an inline `display: grid` hid nothing: the inline style wins.
     const src = readSource("src/components/VenuePrompt.tsx");
-    expect(src).not.toMatch(/\bhidden=/);
+    // The attribute itself: `aria-hidden=` is another one, and an icon may carry it.
+    expect(src).not.toMatch(/(?<![\w-])hidden=/);
     expect(src).toContain('{!(knownTees.length > 0 && teeId !== "") && (');
   });
 
