@@ -2,6 +2,8 @@
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import FieldInfo from "./FieldInfo";
+import { NumberProblem, useFormNumber } from "./FormNumber";
+import { FORM_NUMBER_BOXES } from "@/lib/figure-on-leave";
 import { useId, useMemo, useState } from "react";
 import { formGroups, type FormationRule, type Player } from "@/lib/domain";
 import { listNames } from "@/lib/format";
@@ -194,6 +196,8 @@ export function FoursomeMaker({
   const savedTimes = drawTimesFrom(savedGroups);
   const [firstTee, setFirstTee] = useState(savedTimes.firstTee ?? "08:00");
   const [interval, setInterval] = useState(savedTimes.interval ?? 10);
+  // Held as typed, and a figure only when it is one: a cleared 10 retyped as 8 is 8, never "108" (`FormNumber.tsx`).
+  const intervalBox = useFormNumber(FORM_NUMBER_BOXES.teeInterval.rule, FORM_NUMBER_BOXES.teeInterval.what);
 
   // The DRAFT of moves on the saved sheet: kept here, written once on Save changes.
   const [moves, setMoves] = useState<SheetMove[]>([]);
@@ -334,6 +338,8 @@ export function FoursomeMaker({
 
   const persist = (publish: boolean) => {
     setSaveError("");
+    // An interval box left empty, or holding what it does not take, saves nothing: its words are under it.
+    if (startType !== "shotgun" && !intervalBox.settle()) return;
     startSaveTransition(async () => {
       const sheet = {
         savedAt: "",
@@ -676,11 +682,8 @@ export function FoursomeMaker({
               <input
                 id="tee-sheet-interval"
                 className="input"
-                type="number"
-                min={1}
-                max={30}
-                value={interval}
-                onChange={(e) => setInterval(Math.max(1, figureOr(readWhole(e.target.value), 10) || 10))}
+                aria-describedby={intervalBox.problem ? `${fid}-interval-problem` : undefined}
+                {...intervalBox.input(interval, setInterval)}
               />
             </div>
           )}
@@ -733,6 +736,11 @@ export function FoursomeMaker({
                 </button>
               )}
             </>
+          )}
+          {startType !== "shotgun" && intervalBox.problem && (
+            <div style={{ flexBasis: "100%" }}>
+              <NumberProblem id={`${fid}-interval-problem`} words={intervalBox.problem} />
+            </div>
           )}
         </div>
 

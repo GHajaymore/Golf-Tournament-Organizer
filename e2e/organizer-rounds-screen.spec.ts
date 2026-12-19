@@ -87,10 +87,18 @@ test("a new organizer sets up the rounds, and the screen starts as a club plays"
 
   await test.step("two stroke play rounds, which start off handicap", async () => {
     await page.getByRole("button", { name: /^Stroke play round/ }).click();
-    await page.getByLabel("How many rounds to add").fill("2");
+    // CLEARED AND RETYPED, as a secretary changes it (follow-up to #1544, F2): the box held 1 with a fallback of 1,
+    // so a cleared box was refilled and "2" typed beside it read "12" — twelve rounds added.
+    const howMany = page.getByLabel("How many rounds to add");
+    await expect(howMany).toHaveValue("1");
+    await howMany.fill("");
+    await howMany.pressSequentially("2");
+    await expect(howMany, "the cleared How many box was refilled beside what was typed").toHaveValue("2");
+    const roundsBefore = (await organizerEvent(TOURNAMENT)).stages.length;
     await page.getByRole("button", { name: /^Add 2 stroke play rounds/ }).click();
     const r1 = page.getByRole("button", { name: /^Round 1 · Stroke Play Round/ });
     await expect(r1).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => (await organizerEvent(TOURNAMENT)).stages.length, { timeout: 20_000, message: "a cleared How many retyped as 2 did not add 2 rounds" }).toBe(roundsBefore + 2);
     await openDisclosure(r1);
     const card = page.locator(".card", { has: r1 });
     await expect(card.locator("label.seg-opt", { hasText: /^\s*Net\s*$/ }).locator("input")).toBeChecked();

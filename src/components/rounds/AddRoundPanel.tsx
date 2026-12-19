@@ -1,6 +1,7 @@
 "use client";
-import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
+import { FORM_NUMBER_BOXES } from "@/lib/figure-on-leave";
+import { NumberProblem, useFormNumber } from "@/components/FormNumber";
 import { addFormatFor, formatChoicesFor } from "@/lib/domain/round-choices";
 import { addStage } from "@/app/actions/tournament";
 import { INTERVAL_OPTIONS, roundDates, shortDate } from "@/lib/domain/round-dates";
@@ -76,6 +77,10 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
   // Resets to 1 after each add: "add 10 weeks" is a deliberate act, and
   // leaving the box on 10 would make the next click a nasty surprise.
   const [howMany, setHowMany] = useState(1);
+  // Held as typed, and a figure only when it is one: a cleared 1 retyped as 3 is 3, never "13" (`FormNumber.tsx`).
+  const roundsAtOnce = FORM_NUMBER_BOXES.roundsAtOnce(MAX_ROUNDS_AT_ONCE);
+  const howManyBox = useFormNumber(roundsAtOnce.rule, roundsAtOnce.what);
+  const howManyProblemId = `${useId()}-how-many-problem`;
 
   // Settings that apply to EVERY round in the run. They live here rather than
   // being warned about afterwards, because the alternative to configuring ten
@@ -297,14 +302,11 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
             <span className="text-muted">How many?</span>
             <input
               className="input"
-              type="number"
-              min={1}
-              max={MAX_ROUNDS_AT_ONCE}
-              value={howMany}
+              {...howManyBox.input(howMany, setHowMany)}
               disabled={pending}
-              onChange={(e) => setHowMany(Math.max(1, Math.min(MAX_ROUNDS_AT_ONCE, figureOr(readWhole(e.target.value), 1) || 1)))}
               style={{ width: 72, textAlign: "center" }}
               aria-label="How many rounds to add"
+              aria-describedby={howManyBox.problem ? howManyProblemId : undefined}
             />
           </label>
 
@@ -402,6 +404,8 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
             onClick={() =>
               newType &&
               addFormat &&
+              // A "how many" box left empty, or holding what it does not take, adds nothing; its words are under it.
+              howManyBox.settle() &&
               startTransition(async () => {
                 setAddRefused("");
                 const res = await addStage(newType, {
@@ -447,6 +451,7 @@ export function AddRoundPanel({ roundCount, onAdded, redesign, standingsOver }: 
             onChange={setStandingsPicked}
           />
         )}
+        <NumberProblem id={howManyProblemId} words={howManyBox.problem} />
         {addRefused && (
           <p role="alert" style={{ fontSize: 13, margin: "6px 0 0", color: "var(--color-danger)" }}>
             {addRefused} <Link href="/organization#plan">See plans</Link>

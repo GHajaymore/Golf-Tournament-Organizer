@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { test, expect } from "./coverage";
+import type { Locator } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -234,4 +235,91 @@ test.describe("@redesign players", () => {
     }
     expect(errors, errors.join("\n")).toEqual([]);
   });
+});
+
+/**
+ * THE PLACES BOX: A CLEARED BOX RETYPED IS WHAT WAS TYPED, AND AN EMPTY ONE IS NEVER "OPEN" (follow-up to #1544, F2).
+ *
+ * The secretary of a fixed field clears the places to retype them. Until this change the box was bound to a number
+ * with a fallback of 0, and 0 is the "Open" radio: clearing it flipped the field to Open and hid the box, so the
+ * figure she typed went nowhere and Save entry terms stored an unlimited field. Now the box stays, reads what she
+ * typed, and the figure is stored and comes back after a reload. Emptied and left, it says so under itself, the
+ * field stays Fixed, and Save entry terms sends nothing (no request): the stored figure is unchanged.
+ *
+ * Its own zz- club (`makeClub`: `signedInNow`, `@example.invalid`), dropped in a `finally`; the opening figure is
+ * read from the row. Service workers blocked (a save spec's rule on WebKit). Memory: one context and one page.
+ */
+test("a cleared places box retyped as 8 stores 8, and an emptied one stays Fixed and saves nothing", async ({ browser, baseURL }, testInfo) => {
+  test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const mark = `zz-placesbox-${testInfo.project.name}`;
+  await dropClub(mark);
+  const club = await makeClub(mark);
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  try {
+    const { event } = await makeEvent(club, "Places Medal", { stages: [{}], players: 2, event: { capacity: 16 } });
+    const capacity = async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { capacity: true } })).capacity;
+    const opening = await capacity();
+    expect(opening, "the fixture's field is not a fixed one").toBeGreaterThan(0);
+    expect(opening, "pick a figure the box does not already hold").not.toBe(8);
+    await signIn(context, baseURL!, club, event.id);
+    const page = await context.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const open = async () => {
+      await page.goto(`/registration?bust=${Date.now()}`);
+      const card = page.getByRole("region", { name: "Entry terms" });
+      await expect(card.getByLabel("Places in the field (players)"), "the entry terms card has not drawn its places box").toBeVisible({ timeout: 20_000 });
+      return card;
+    };
+    const emptyWords = (card: Locator) => card.locator('p[role="alert"]').filter({ hasText: "The number of places is empty." });
+
+    await test.step("cleared and retyped as 8: the box stays, reads 8, and 8 is stored", async () => {
+      const card = await open();
+      const box = card.getByLabel("Places in the field (players)");
+      await expect(box).toHaveValue(String(opening));
+      await expect(card.getByRole("radio", { name: "Fixed" })).toBeChecked();
+      await box.fill("");
+      await expect(box, "clearing the places box hid it (the field went Open)").toBeVisible();
+      await expect(card.getByRole("radio", { name: "Fixed" }), "clearing the places box made the field Open").toBeChecked();
+      await box.pressSequentially("8");
+      await expect(box, "the cleared box was refilled beside what was typed").toHaveValue("8");
+      await box.press("Tab");
+      await expect(emptyWords(card)).toHaveCount(0);
+      await card.getByRole("button", { name: "Save entry terms" }).click();
+      await expect(card.getByRole("button", { name: "Saved" })).toBeVisible({ timeout: 20_000 });
+      await expect.poll(capacity, { timeout: 20_000, message: "a cleared places box retyped as 8 did not store 8" }).toBe(8);
+    });
+
+    await test.step("after a reload the box reads 8, Fixed", async () => {
+      const card = await open();
+      await expect(card.getByLabel("Places in the field (players)")).toHaveValue("8");
+      await expect(card.getByRole("radio", { name: "Fixed" })).toBeChecked();
+    });
+
+    await test.step("emptied and left: said under the box, still Fixed, and Save entry terms sends nothing", async () => {
+      const card = page.getByRole("region", { name: "Entry terms" });
+      const box = card.getByLabel("Places in the field (players)");
+      await box.fill("");
+      await box.press("Tab");
+      await expect(emptyWords(card), "an empty places box said nothing").toHaveText("The number of places is empty. Type a whole number, 1 or more.");
+      await expect(box, "the empty box was refilled").toHaveValue("");
+      await expect(card.getByRole("radio", { name: "Fixed" })).toBeChecked();
+      // A server action is a POST carrying `next-action` (as `coverage.ts` counts saves in flight).
+      let posts = 0;
+      const count = (r: { method(): string; headers(): Record<string, string> }) => {
+        if (r.method() === "POST" && r.headers()["next-action"]) posts++;
+      };
+      page.on("request", count);
+      await card.getByRole("button", { name: "Save entry terms" }).click();
+      await expect(emptyWords(card)).toBeVisible();
+      page.off("request", count);
+      expect(posts, "Save entry terms sent a save with an empty places box").toBe(0);
+      expect(await capacity(), "an empty places box changed the stored field").toBe(8);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await context.close();
+    await dropClub(mark);
+  }
 });
