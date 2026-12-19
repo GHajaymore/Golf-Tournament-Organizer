@@ -547,11 +547,14 @@ export function ScoreEntryClient({
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
         if (part === "holes") {
+          // Nobody played the holes a Final result is written out in: one tapped over it went without a word where the two agreed.
+          const overResult = typedResultOf(m.holes, m.resultOnly) !== null;
+          const { won, holes } = holesWon(m, copy.kept.cells, overResult ? [] : m.holes);
           const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
-          if (fate === "drop") continue;
-          if (settled || fate === "conflict") {
-            const { won, holes } = holesWon(m, copy.kept.cells, m.holes);
-            said.push(notPutBackWords(versusOf(m), holes, won, from, settled ? finished : "The match was changed elsewhere since, so the club’s card is shown. Tap again anything that is missing."));
+          if (overResult ? holes.length === 0 : fate === "drop") continue;
+          if (settled || overResult || fate === "conflict") {
+            const since = overResult ? "The club holds a final result for this match, so that is shown." : "The match was changed elsewhere since, so the club’s card is shown.";
+            said.push(notPutBackWords(versusOf(m), holes, won, from, settled ? finished : `${since} Tap again anything that is missing.`));
             continue;
           }
           const card = Array.from({ length: m.holes.length }, (_, i) => (copy.kept.cells[i] ?? null) as HoleResult);

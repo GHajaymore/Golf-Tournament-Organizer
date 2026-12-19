@@ -469,6 +469,20 @@ describe("a Final result on the desk", () => {
     expect(thereIs(SAVE)).toBe(false);
   });
 
+  // By hand: 2&1 to Ann is written out halved, Ann, Ann. So a 2nd hole to Ann is on that card already, though nobody played it.
+  it.each([["Ann Zz", ann(2)], ["Ben Yy", ben(2)]])("a hole tapped over one the club holds (the 2nd to %s) and not saved, then the page opened again: the result is shown, and the hole is said", async (who, hole) => {
+    const held = theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES });
+    await open("hole-results", held);
+    says("nosignal");
+    await press(hole);
+    expect(thereIs(SAVE), "CONTROL: the hole is waiting").toBe(true);
+    await open("hole-results", held);
+    expect(phone.text()).toContain(`Ann Zz v Ben Yy: this device had scores not saved (hole 2: ${who}). The club holds a final result for this match, so that is shown. Tap again anything that is missing.`);
+    expect(onScreen()).toEqual([n, n, n, n]);
+    expect([thereIs(SAVE), namesIt()]).toEqual([false, false]);
+    heldAsResult("m1", TWO_AND_ONE);
+  });
+
   // The club works the match out again at every save of a side's card, and would put that over the result it has just taken.
   it("taken while a stroke was still waiting: one press sends the stroke, then the result again", async () => {
     phone.kept.set(typedKey("match", "m1:A"), JSON.stringify({ cells: [5, n, n, n], read: [n, n, n, n] }));
