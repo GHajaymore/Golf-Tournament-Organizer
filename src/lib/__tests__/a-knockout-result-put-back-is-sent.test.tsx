@@ -67,9 +67,9 @@ const leaveWith = async (value: string, tie = first): Promise<Pressable> => {
   });
   return el;
 };
+const within = (n: Pressable, key: string): boolean => n.getAttribute("data-tie") === key || (n.parentNode !== null && within(n.parentNode, key));
 const seat = (tie: typeof first, slot: "a" | "b") =>
   screen.find(`the seat of ${tie[slot].name}`, (n) => n.nodeName === "BUTTON" && n.getAttribute("class") === "bracket-seat" && n.textContent.startsWith(tie[slot].name) && within(n, tie.key));
-const within = (n: Pressable, key: string): boolean => n.getAttribute("data-tie") === key || (n.parentNode !== null && within(n.parentNode, key));
 const pressSeat = async (tie: typeof first, slot: "a" | "b") => {
   screen.press(seat(tie, slot));
   await settled();

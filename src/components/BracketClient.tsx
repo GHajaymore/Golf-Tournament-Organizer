@@ -17,11 +17,16 @@ import { marginWords } from "@/lib/domain/my-tie";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
 import { createPortal } from "react-dom";
 import { BracketPrint } from "./BracketPrint";
+import { inWords } from "./useAction";
+import { useSaveQueue } from "./useSaveQueue";
+import { useTypedBoxes } from "./useTypedBoxes";
+import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { formatDayAt } from "@/lib/domain/locale";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { Icon } from "./Icon";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
-import { MAX_MARGIN } from "@/lib/domain/score-payload";
+import { cleanMargin, MAX_MARGIN } from "@/lib/domain/score-payload";
 
 /* The drawing's measures, in pixels. A seat is a tap target: 44px, the touch
    minimum (CLAUDE.md; `globals.css` holds `.bracket-seat` to it under a finger
@@ -38,6 +43,70 @@ const CHAMP_W = 150;
 /** `Quarter 1 · 3 to play`, or `all played`. */
 function toPlayWords(n: number): string {
   return n === 0 ? "all played" : `${n} to play`;
+}
+
+/** A result box is its tie's AND its winner's: "3&2" was the other player's, so a changed winner's box starts from what is stored. */
+const marginRow = (m: BracketMatch) => `${m.key}/${m.winnerId ?? ""}`;
+const notSavedId = (m: BracketMatch) => `not-saved-${m.key}`;
+/** As the club keeps it, so what is typed and what is stored are compared in one spelling. */
+const marginIn = (box: HTMLInputElement) => cleanMargin(box.value);
+
+/**
+ * WHY A WINNER PRESSED WAS NOT RECORDED. With no signal nobody knows whether it was, and pressing a recorded winner again takes
+ * the result BACK, so the general "press it again" would undo it.
+ */
+function winnerRefusal(error = "That result could not be recorded."): string {
+  if (error === NO_SIGNAL_PRESS_AGAIN)
+    return "There is no signal, so that result may not have been recorded. Reload the draw before you press the name again: pressing a recorded winner takes the result back.";
+  return /^Locked/.test(error) || error === OTHER_EVENT_WORDS ? error : `${error} Reload the draw and record it again.`;
+}
+
+/**
+ * THE RESULT BOXES OF THE DRAWS ON THIS SCREEN ("3&2"), each saved when it is left: it shows what is stored, or its tie says it is
+ * not saved (`useTypedBoxes`, 19 Dec 2026).
+ *
+ * "Saved" is said of the tie just confirmed (2026-10-05): the box said nothing either way, so an organizer who typed "2&1" and went
+ * straight to another screen could leave before it was kept. Found when the knockout e2e spec, which did exactly that, lost a "1 UP".
+ */
+interface Margins {
+  box: (m: BracketMatch) => (el: HTMLInputElement | null) => void | (() => void);
+  leave: (m: BracketMatch, el: HTMLInputElement) => void;
+  says: (m: BracketMatch) => "saved" | "not saved" | null;
+  /** Every tie whose margin is not saved, on whichever draw, with the words that say so. */
+  notSaved: { tie: BracketMatch; words: string }[];
+  /** A winner pressed waits behind the margins already on their way, so a margin never lands on the other player's win. */
+  inTurn: (work: () => Promise<void>) => Promise<void>;
+}
+
+function useMargins(views: BracketView[], results: Record<string, string>): Margins {
+  const decided = views.flatMap((v) => v.rounds.flatMap((r) => r.matches)).filter((m) => m.winnerId !== null && !tieNotReady(m));
+  const queue = useSaveQueue();
+  const boxes = useTypedBoxes(new Map(decided.map((m) => [marginRow(m), cleanMargin(results[m.key])] as const)), { read: marginIn, write: (margin) => margin, queue });
+  const [savedRow, setSavedRow] = useState("");
+  return {
+    box: (m) => boxes.box(marginRow(m)),
+    leave: (m, el) => {
+      const row = marginRow(m);
+      const typed = marginIn(el);
+      const sent = boxes.leave(row, typed, async () => {
+        const res = await setBracketResult(m.key, typed, m.winnerId ?? "");
+        if (res?.ok) setSavedRow(row);
+        return res;
+      });
+      if (sent) setSavedRow("");
+    },
+    says: (m) => {
+      const row = marginRow(m);
+      if (boxes.notSaved(row)) return "not saved";
+      return savedRow === row && !queue.saving.has(row) ? "saved" : null;
+    },
+    notSaved: decided.flatMap((tie) => {
+      const words = boxes.notSaved(marginRow(tie));
+      return words ? [{ tie, words }] : [];
+    }),
+    // The press's own transition waits for it, so the names stay shut until the draw that shows it is up, and what it throws reaches that transition.
+    inTurn: (work) => new Promise<void>((done, failed) => queue.run(() => work().then(done, failed))),
+  };
 }
 
 /**
@@ -72,7 +141,10 @@ export function BracketDrawing({
   playBy,
   printTitle = "",
   locale,
+  margins,
 }: {
+  /** The result boxes of every draw on the screen (`useMargins`); null where nothing is recorded. */
+  margins: Margins | null;
   view: BracketView;
   /** The tournament's name, for the printed sheets' heading. */
   printTitle?: string;
@@ -97,16 +169,8 @@ export function BracketDrawing({
   /** The draw's name ("Plate", "Championship flight"), for the tabs' label; "" for the only draw. */
   name?: string;
 }) {
+  /** A name pressed, until the draw that shows it is up. A margin on its way shuts nothing: the name pressed waits its turn. */
   const [pending, startTransition] = useTransition();
-  /**
-   * The match whose margin the server has just confirmed (2026-10-05).
-   *
-   * The margin saves when the box is left, and said nothing either way — an
-   * organizer typing "2&1" and moving on could not tell it was kept, and one
-   * who went straight to another screen could leave before it was. Found when
-   * the knockout e2e spec, which did exactly that, lost a "1 UP" on CI.
-   */
-  const [savedKey, setSavedKey] = useState("");
   /**
    * What the server said no with, shown. A press here names one of the tie's
    * own two players, so it is not refused — unless the draw moved underneath
@@ -341,10 +405,13 @@ export function BracketDrawing({
         disabled={!clickable || pending}
         onClick={() =>
           clickable &&
-          startTransition(async () => {
-            const result = await setBracketWinner(matchKey, slot.playerId!);
-            setRefused(result.ok ? "" : (result.error ?? "That result could not be recorded."));
-          })
+          margins &&
+          startTransition(() =>
+            margins.inTurn(async () => {
+              const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!));
+              setRefused(result.ok ? "" : winnerRefusal(result.error));
+            }),
+          )
         }
         style={style}
       >
@@ -369,7 +436,6 @@ export function BracketDrawing({
       {refused && (
         <p className="form-error" role="alert" style={{ margin: "12px 14px 0" }}>
           {refused}
-          {/^Locked/.test(refused) ? "" : " Reload the draw and record it again."}
         </p>
       )}
       {people.length > 0 && (
@@ -580,8 +646,9 @@ export function BracketDrawing({
                         </div>
                         <div className="bracket-result" style={{ position: "absolute", top: "100%", left: 0, right: 0, display: "flex", alignItems: "center", gap: 6 }}>
                           {/* No margin for a bye: nobody played it. */}
-                          {m.winnerId && !readOnly && !tieNotReady(m) && (
+                          {margins && m.winnerId && !readOnly && !tieNotReady(m) && (
                             <input
+                              ref={margins.box(m)}
                               className="input"
                               defaultValue={results[m.key] ?? ""}
                               // The server's own limit (`cleanMargin`), so nothing typed is cut where nobody sees.
@@ -591,28 +658,21 @@ export function BracketDrawing({
                               // per finished match — each says whose match it records.
                               aria-label={`Result of ${m.a?.name ?? "TBD"} v ${m.b?.name ?? "TBD"}, ${col.label}`}
                               onKeyDown={leaveOnEnter}
-                              onBlur={(e) => {
-                                const value = e.target.value;
-                                // Leaving the box unchanged saves nothing, and says nothing.
-                                if (value.trim() === (results[m.key] ?? "").trim()) return;
-                                setSavedKey("");
-                                startTransition(async () => {
-                                  const res = await setBracketResult(m.key, value);
-                                  // A completed knockout keeps its margins: the refusal is said, never "Saved".
-                                  if (!res.ok) {
-                                    setRefused(res.error ?? "That result could not be changed.");
-                                    return;
-                                  }
-                                  setRefused("");
-                                  setSavedKey(m.key);
-                                });
-                              }}
+                              onBlur={(e) => margins.leave(m, e.target)}
+                              aria-invalid={margins.says(m) === "not saved" || undefined}
+                              aria-describedby={margins.says(m) === "not saved" ? notSavedId(m) : undefined}
                               style={{ marginTop: 4, fontSize: 13, minHeight: "var(--tap-min, 30px)", padding: "2px 8px", flex: 1, minWidth: 0 }}
                             />
                           )}
-                          {m.winnerId && !readOnly && savedKey === m.key && !pending && (
+                          {margins?.says(m) === "saved" && (
                             <span role="status" className="text-muted" style={{ fontSize: 13, marginTop: 4, display: "flex", alignItems: "center", gap: 4, flex: "none" }}>
                               <Icon name="check" /> Saved
+                            </span>
+                          )}
+                          {/* Why, in full, is above the draw: a tie has one line of room before the next one. */}
+                          {margins?.says(m) === "not saved" && (
+                            <span style={{ fontSize: 13, marginTop: 4, display: "flex", alignItems: "center", gap: 4, flex: "none", color: "var(--color-danger)" }}>
+                              <Icon name="warning-circle" /> Not saved
                             </span>
                           )}
                         </div>
@@ -775,6 +835,9 @@ export function BracketClient({
       : [{ label: mainLabel, view: winners }];
   const at = list[tab] ? tab : 0;
   const shown = list[at];
+  // Kept here, not in the drawing: another draw, or "To play", takes the drawing off the page, and a margin that is not saved is
+  // still not saved.
+  const margins = useMargins(readOnly ? [] : list.map((d) => d.view), results);
   /*
    * THE SECRETARY OPENS ON "TO PLAY" (the panel, 2026-10-23): the ties that can
    * be played now, with their dates and their result entry. The drawing is the
@@ -875,10 +938,16 @@ export function BracketClient({
           role={toPlay ? "tabpanel" : undefined}
           aria-labelledby={toPlay ? `bracket-view-${onDraw ? "draw" : "to-play"}` : undefined}
         >
+          {margins.notSaved.map(({ tie, words }) => (
+            <p key={tie.key} id={notSavedId(tie)} className="form-error" role="alert" style={{ margin: "0 0 12px" }}>
+              <Icon name="warning-circle" /> Result of {tie.a.name} v {tie.b.name}: {words}
+            </p>
+          ))}
           {!onDraw && toPlay}
           {onDraw && (
             <BracketDrawing
               key={shown.view.kind}
+              margins={readOnly ? null : margins}
               view={shown.view}
               results={results}
               readOnly={readOnly}
