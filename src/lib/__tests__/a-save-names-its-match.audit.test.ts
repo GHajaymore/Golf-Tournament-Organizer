@@ -833,6 +833,22 @@ describe("a Clear from an old picture", () => {
       expect(await prisma.matchScorecard.count({ where: { eventId } })).toBe(1);
     });
   });
+
+  // No screen offers Clear on a match between sides, so no Clear can have named its card: a direct call takes nothing off.
+  it("a match between sides, where one partner has a card that decides no hole: refused, with the button that does it, and the card stays", async () => {
+    desk();
+    await clubHolds(four.match, {});
+    const strokes = JSON.stringify(first(5, 4));
+    await prisma.teamScorecard.create({ data: { eventId, stageId: four.stage, teamId: four.blues, matchId: four.match, playerId: p.cal, strokes } });
+    const card = first(5, 4);
+    for (const named of [undefined, { A: [card], B: [card] }]) {
+      expect(await said(() => clear(four.match, [NONE], "", named))).toEqual({
+        ok: false,
+        error: "This match has scores you have not seen, on 2 holes. Nothing was cleared. Reload to see them. An organizer clears this match's scores with Clear scores.",
+      });
+    }
+    expect(await prisma.teamScorecard.findMany({ where: { eventId }, select: { strokes: true } })).toEqual([{ strokes }]);
+  });
 });
 
 /**

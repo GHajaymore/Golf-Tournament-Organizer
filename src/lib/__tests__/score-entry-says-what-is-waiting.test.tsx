@@ -50,7 +50,7 @@ const club = vi.hoisted(() => {
   return Object.assign(it, { at });
 });
 const drawn = vi.hoisted(() => ({
-  now: null as null | { onSet: (id: string, hole: number, v: number | null) => void },
+  now: null as null | { onSet: (id: string, hole: number, v: number | null) => void; cards: Record<string, (number | null)[]> },
   /** The list of courses. */
   list: null as null | { disabled?: boolean; onChange: (id: string) => void },
 }));
@@ -376,13 +376,18 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
     { what: "both players' strokes", enter: () => onAPhone({ A: [5, 5, n, n], B: [4, 4, n, n] }), holes: ["B", "B", n, n], on: "2 holes" },
     { what: "one player's strokes, which decide no hole", enter: () => onAPhone({ B: [4, n, n, n] }), holes: [n, n, n, n], on: "1 hole" },
   ];
+  /** Three holes played: a fault that puts one hole back beside another's cannot be seen on a card of one. Ann has the 1st and the 3rd, Ben the 2nd. */
+  const OLD_A = [4, 6, 4, n];
+  const OLD_B = [5, 5, 5, n];
+  const OLD: HoleResult[] = ["A", "B", "A", n];
+  const three = (id = "m1", over: Partial<EntryMatch> = {}) => theMatch(id, { holes: OLD, aStrokes: OLD_A, bStrokes: OLD_B, ...over });
   const lostThen = async (how: "lost" | "nosignal", enter: () => unknown) => {
-    await open("gross-cards", cards());
+    await open("gross-cards", three());
     says(how);
     await press("Clear");
     expect(phone.text()).toContain(LOST);
     expect(phone.text(), "never told to press it again as it is").not.toMatch(/press it again|when the signal is back/i);
-    expect(club.held.m1.sides.A, "CONTROL: whether it landed").toEqual(how === "lost" ? BLANK : [4, n, n, n]);
+    expect(club.held.m1.sides.A, "CONTROL: whether it landed").toEqual(how === "lost" ? BLANK : OLD_A);
     enter();
     return structuredClone(club.held.m1);
   };
@@ -393,15 +398,28 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
     await press("Clear");
     expect(sent("clear"), "CONTROL: it went again").toHaveLength(2);
     expect(club.held.m1).toEqual(since);
-    expect(club.named.at(-1)).toEqual([["A", n, n, n], BLANK]);
-    expect(club.strokes.at(-1)).toEqual({ A: [[4, n, n, n], BLANK], B: [[5, n, n, n], BLANK] });
+    expect(club.named.at(-1)).toEqual([OLD, BLANK]);
+    expect(club.strokes.at(-1)).toEqual({ A: [OLD_A, BLANK], B: [OLD_B, BLANK] });
     expect(phone.text()).toContain(`This match has scores you have not seen, on ${on}. Nothing was cleared. Reload to see them, then clear it if that is right.`);
     expect(phone.text()).not.toMatch(/\bSaved\b/);
   });
 
-  it.each(entries)("the page opened again after it shows $what, and Clear names that and takes it off", async ({ enter }) => {
+  /** The page opened again on what the club holds now, and the two cards it shows. */
+  const reopen = (...also: EntryMatch[]) => {
+    const { holes, sides } = club.held.m1;
+    return open("gross-cards", theMatch("m1", { holes, aStrokes: sides.A, bStrokes: sides.B }), ...also);
+  };
+  const screen = () => drawn.now!.cards;
+  const nothingWaits = () => {
+    expect(thereIs(SAVE), "nothing is waiting to go over the club's").toBe(false);
+    expect(phone.text()).not.toContain("Not saved yet");
+  };
+
+  it.each(entries)("the page opened again after it shows $what and nothing else, and Clear names that and takes it off", async ({ enter }) => {
     const since = await lostThen("lost", enter);
-    await open("gross-cards", theMatch("m1", { holes: since.holes, aStrokes: since.sides.A, bStrokes: since.sides.B }));
+    await reopen();
+    expect(screen()).toEqual(since.sides);
+    nothingWaits();
     await press("Clear");
     expect(club.named.at(-1)).toEqual([since.holes]);
     expect(club.strokes.at(-1)).toEqual({ A: [since.sides.A], B: [since.sides.B] });
@@ -409,11 +427,162 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
     expect(phone.text()).toMatch(/\bSaved\b/);
   });
 
-  it("opened again, a score this screen had where the club has another now is said, and the club's is the one shown", async () => {
-    const { sides, holes } = await lostThen("lost", () => onAPhone({ A: [5, 5, n, n], B: [4, 4, n, n] }));
-    await open("gross-cards", theMatch("m1", { holes, aStrokes: sides.A, bStrokes: sides.B }));
-    expect(phone.text()).toContain("Ann Zz: this device had scores not saved (hole 1: 4). The match was changed since, so the club’s card is shown there. Type again anything that is missing.");
-    expect(thereIs(SAVE), "nothing of it is waiting to go over the club's").toBe(false);
+  it.each(entries)("the page opened again after $what, and a stroke on the 4th: the 4th is all that changes", async ({ enter }) => {
+    const { sides } = await lostThen("lost", enter);
+    await reopen();
+    await stroke("A", 3, 5);
+    const card = [...sides.A.slice(0, 3), 5];
+    expect(sent("strokes")).toEqual([["m1", "A", card]]);
+    expect(club.held.m1.sides).toEqual({ A: card, B: sides.B });
+    nothingWaits();
+  });
+
+  // What the words say: "Reload to see what the club holds".
+  it.each(["lost", "nosignal"] as const)("(%s) the page opened again, and nobody entered anything: what the club holds, and nothing is waiting", async (how) => {
+    const { sides } = await lostThen(how, () => {});
+    expect(phone.text(), "and until then nobody is told they are kept here").toContain(
+      "Not saved yet: Ann Zz (3 holes), Ben Yy (3 holes). Clear was to take these off: a reload shows what the club holds.",
+    );
+    await reopen();
+    expect(screen()).toEqual(sides);
+    nothingWaits();
+    expect(phone.text()).not.toContain("this device had");
+    expect(phone.kept.size, "and nothing is left on the device").toBe(0);
+  });
+
+  describe.each(["lost", "nosignal"] as const)("(%s) a stroke typed after the Clear, with no signal", (how) => {
+    it.each([
+      { on: "a hole nobody had played", hole: 3, v: 7 },
+      { on: "a hole the old card had", hole: 0, v: 7 },
+      { on: "a hole the old card had, the same score again", hole: 1, v: 6 },
+    ])("$on: it is there when the page is opened again, and goes; nothing else does", async ({ hole, v }) => {
+      const { sides } = await lostThen(how, () => {});
+      says("nosignal");
+      await stroke("A", hole, v);
+      expect(phone.text()).toContain("Kept on this device only, except what Clear was to take off.");
+      await reopen();
+      const card = sides.A.map((had, i) => (i === hole ? v : had));
+      expect(screen()).toEqual({ A: card, B: sides.B });
+      // The same score where the Clear never landed is the club's already.
+      const waits = sides.A[hole] !== v;
+      expect(thereIs(SAVE)).toBe(waits);
+      if (waits) await press(SAVE);
+      expect(club.held.m1.sides).toEqual({ A: card, B: sides.B });
+      nothingWaits();
+      expect(phone.text()).not.toContain("this device had");
+    });
+
+    it("typed before it, the hole is not put back, and is said", async () => {
+      await open("gross-cards", three());
+      says("nosignal", how);
+      await stroke("A", 3, 5);
+      await press("Clear");
+      const { sides } = structuredClone(club.held.m1);
+      await reopen();
+      expect(screen()).toEqual(sides);
+      nothingWaits();
+      expect(phone.text()).toContain(
+        "Ann Zz: this device had scores not saved (hole 4: 5). Clear was pressed after that, so it is not put back. Type again anything that is missing.",
+      );
+      expect(phone.text(), "Ben had none").not.toContain("Ben Yy: this device had");
+    });
+  });
+
+  it("a stroke typed after the Clear, and another hole entered elsewhere: both are there, and no old one", async () => {
+    await lostThen("lost", () => {});
+    says("nosignal");
+    await stroke("A", 3, 7);
+    onAPhone({ A: [9, n, n, n], B: [8, n, n, n] });
+    await reopen();
+    expect(screen()).toEqual({ A: [9, n, n, 7], B: [8, n, n, n] });
+    await press(SAVE);
+    expect(club.held.m1.sides).toEqual({ A: [9, n, n, 7], B: [8, n, n, n] });
+    nothingWaits();
+  });
+
+  it("a stroke typed after the Clear where the club has another now is said, and the club's is the one shown", async () => {
+    await lostThen("lost", () => {});
+    says("nosignal");
+    await stroke("A", 0, 7);
+    onAPhone({ A: [9, n, n, n], B: [8, n, n, n] });
+    await reopen();
+    expect(screen()).toEqual({ A: [9, n, n, n], B: [8, n, n, n] });
+    expect(phone.text()).toContain("Ann Zz: this device had scores not saved (hole 1: 7). The club’s card is different there, so that is shown. Type again anything that is missing.");
+    nothingWaits();
+  });
+
+  // 6 went and its answer was lost; corrected to 7 with no signal. The club's 6 is this phone's own, and nobody else's.
+  it("a stroke typed over this phone's own, whose answer was lost: it is put back, and nothing is said of another", async () => {
+    await open("gross-cards", three());
+    says("lost", "nosignal");
+    await stroke("A", 3, 6);
+    await stroke("A", 3, 7);
+    expect(club.held.m1.sides.A, "CONTROL: the club has the 6").toEqual([4, 6, 4, 6]);
+    await reopen();
+    expect(screen().A).toEqual([4, 6, 4, 7]);
+    expect(phone.text()).not.toContain("this device had");
+    await press(SAVE);
+    expect(club.held.m1.sides.A).toEqual([4, 6, 4, 7]);
+  });
+
+  it("two matches, each with a Clear nobody answered: each opens as the club has it", async () => {
+    const other = { aName: "Cat Xx", bName: "Dee Ww", label: "Match 2" };
+    await open("gross-cards", three(), three("m2", other));
+    says("lost", "lost");
+    await press("Clear");
+    await press(/Cat Xx v Dee Ww/);
+    await press("Clear");
+    expect([club.held.m1.sides.A, club.held.m2.sides.A], "CONTROL: both landed").toEqual([BLANK, BLANK]);
+    club.held.m2.sides = { A: BLANK, B: [4, n, n, n] };
+    await reopen(theMatch("m2", { ...other, bStrokes: [4, n, n, n] }));
+    expect(screen()).toEqual({ A: BLANK, B: BLANK });
+    nothingWaits();
+    await press(/Cat Xx v Dee Ww/);
+    expect(screen()).toEqual({ A: BLANK, B: [4, n, n, n] });
+    expect(phone.text()).not.toContain("this device had");
+  });
+
+  // The refusal brings the club's card, with nothing on the 2nd and the 3rd: so the Clear landed, and those strokes went with it.
+  it("with the page left open: a stroke refused over what was entered since takes the cleared ones off the screen, and they are not sent", async () => {
+    await lostThen("lost", () => onAPhone({ A: [9, n, n, n], B: [8, n, n, n] }));
+    await stroke("A", 3, 5);
+    expect(phone.text(), "CONTROL: refused").toContain("hole 1 is now 9, you have 4");
+    expect(screen().A).toEqual([9, n, n, 5]);
+    await press(SAVE);
+    expect(club.held.m1.sides).toEqual({ A: [9, n, n, 5], B: [8, n, n, n] });
+    expect(screen()).toEqual({ A: [9, n, n, 5], B: [8, n, n, n] });
+    nothingWaits();
+  });
+
+  describe("holes tapped, and Clear with its answer lost", () => {
+    const TAPS: HoleResult[] = ["A", "B", "A", n];
+    const reopenTaps = () => open("hole-results", theMatch("m1", { holes: club.held.m1.holes }));
+    const clearLost = async (how: "lost" | "nosignal") => {
+      await open("hole-results", theMatch("m1", { holes: TAPS }));
+      says(how);
+      await press("Clear");
+      expect(onScreen(), "CONTROL: still on the screen").toEqual(TAPS);
+    };
+
+    it.each(["lost", "nosignal"] as const)("(%s) the page opened again shows what the club holds, and nothing is waiting", async (how) => {
+      await clearLost(how);
+      await reopenTaps();
+      expect(onScreen()).toEqual(how === "lost" ? BLANK : TAPS);
+      nothingWaits();
+      expect(phone.text()).not.toContain("this device had");
+    });
+
+    it("one hole entered elsewhere since, and the 4th tapped here after the Clear: those two are on the screen, and no old one", async () => {
+      await clearLost("lost");
+      says("nosignal");
+      await press(ann(4));
+      club.held.m1.holes = ["B", n, n, n];
+      await reopenTaps();
+      expect(onScreen()).toEqual(["B", n, n, "A"]);
+      await press(SAVE);
+      expect(club.held.m1.holes).toEqual(["B", n, n, "A"]);
+      nothingWaits();
+    });
   });
 
   it.each(["lost", "nosignal"] as const)("CONTROL: %s, and nobody entered anything: Clear pressed again clears it, and says Saved", async (how) => {
@@ -461,6 +630,52 @@ describe("a Final result on the desk", () => {
     expect(sent("result").map((a) => a.slice(0, 4))).toEqual([["m1", "A", "2&1", n], ["m1", "A", "2&1", n]]);
     heldAsResult("m1", TWO_AND_ONE);
     expect(thereIs(SAVE)).toBe(false);
+  });
+
+  describe("and Clear with its answer lost", () => {
+    const blank: HoleResult[] = [n, n, n, n];
+    const asTheClubHas = () => {
+      const { holes, mark } = club.held.m1;
+      return open("match-result", theMatch("m1", { holes, ...(mark ? { resultOnly: NO_NINES } : {}) }));
+    };
+    const clearLost = async (how: "lost" | "nosignal", held: Partial<EntryMatch>) => {
+      await open("match-result", theMatch("m1", held));
+      says(how);
+      await press("Clear");
+    };
+
+    it.each(["lost", "nosignal"] as const)("(%s) the result it was to take off is the club's to show when the page is opened again", async (how) => {
+      await clearLost(how, { holes: TWO_AND_ONE, resultOnly: NO_NINES });
+      expect(club.held.m1.holes, "CONTROL: whether it landed").toEqual(how === "lost" ? blank : TWO_AND_ONE);
+      await asTheClubHas();
+      expect(phone.text().includes("2&1")).toBe(how === "nosignal");
+      expect(phone.text()).not.toContain("this device had");
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    it.each(["lost", "nosignal"] as const)("(%s) a result entered after it, with no signal: it comes back, and goes", async (how) => {
+      await clearLost(how, { holes: ["A", n, n, n] });
+      says("nosignal");
+      await apply();
+      await asTheClubHas();
+      expect(phone.text()).toContain("Ann Zz v Ben Yy (the final result)");
+      await press(SAVE);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    it.each(["lost", "nosignal"] as const)("(%s) a result that was waiting before it is not put back, and is said", async (how) => {
+      await open("match-result", theMatch("m1"));
+      says("nosignal", how);
+      await apply();
+      await press("Clear");
+      await asTheClubHas();
+      expect(phone.text()).toContain(
+        "Ann Zz v Ben Yy: this device had a final result not saved (Ann Zz won 2&1). Clear was pressed after that, so it is not put back. Enter the result again if it still stands.",
+      );
+      expect(thereIs(SAVE)).toBe(false);
+      expect(club.held.m1.holes).toEqual(blank);
+    });
   });
 
   it("the nines a Nassau asked for go with it the second time too", async () => {
