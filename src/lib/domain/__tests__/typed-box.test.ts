@@ -148,6 +148,14 @@ describe("after an answer was lost", () => {
   });
 });
 
+it("a figure the club tidied is never shown as stored, so a box has to read it as the club keeps it (`TypedBoxesOf.read`)", () => {
+  // "3 & 2 " is kept as "3 & 2", which the screen said already: no screen ever shows what was sent, and the box goes on showing it.
+  const sent = answeredYes(boxLeft<string>(NOTHING_SENT, "3 & 2 ", "3 & 2").box, "3 & 2");
+  expect(boxShows(screenIsUp(sent, "3 & 2"), "3 & 2")).toBe("3 & 2 ");
+  // Read as the club keeps it, nothing is sent at all.
+  expect(boxLeft<string>(NOTHING_SENT, "3 & 2", "3 & 2")).toEqual({ box: NOTHING_SENT, send: false });
+});
+
 describe("after a no", () => {
   const no = answeredNo<number>({ onWay: [60] }, "no");
   it("it is said, and the same one can be sent again", () => {

@@ -14,15 +14,17 @@ describe("a prize amount is compared with what was last sent", () => {
   const amountBox = src.slice(src.indexOf("const amountBox ="), src.indexOf("const amountSaid"));
 
   it("remembers the sent figure BEFORE it queues the save, and compares with it", () => {
-    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed\)\) press\(queue\.tag\(p\.id, \(\) => amounts\.save\(p\.id, \(\) => updatePrize\(p\.id, \{ amount: typed \}\)\)\)\);/);
+    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed, \(\) => updatePrize\(p\.id, \{ amount: typed \}\)\)\) press\(\);/);
     expect(amountBox, "the box decides for itself by the stored figure, which may be old").not.toMatch(/[=<>]=+\s*p\.amount|p\.amount\s*[=!<>]=/);
     expect(src.match(/updatePrize\(/g), "an amount is sent by another way than the shared one").toHaveLength(1);
-    expect(shared).toMatch(/const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box\);\s*return left\.send;/);
+    expect(shared).toMatch(
+      /const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box, saidAfterPress\);\s*if \(left\.send\) queue\.run\(queue\.tag\(row, \(\) => save\(row, send\)\)\);/,
+    );
   });
   it("a refused box goes back to what the row holds now: the amount on its way, else the stored one", () => {
     expect(amountBox).toMatch(/if \(refused\) \{[\s\S]*?amounts\.putBack\(p\.id, e\.target\);\s*return;/);
     expect(src).not.toMatch(/\.value = /);
-    expect(shared).toMatch(/const back = boxPutBack\(now\(row\), shownFor\(row\)\);\s*keep\(row, back\.box\);\s*el\.value = write\(back\.shows\);/);
+    expect(shared).toMatch(/const back = boxPutBack\(now\(row\), shownFor\(row\)\);\s*keep\(row, back\.box, saidAfterPress\);\s*el\.value = write\(back\.shows\);/);
   });
   it("is never written while the screen is being drawn: React can draw one and put it up later (19 Dec 2026)", () => {
     // One place writes what a row knows. `box` and `notSaved` are asked while drawing, and neither goes near it.
@@ -30,14 +32,16 @@ describe("a prize amount is compared with what was last sent", () => {
     expect(shared.match(/onScreen\.current\s*=(?!=)/g)).toHaveLength(1);
     const asTheScreenGoesUp = shared.slice(shared.indexOf("useLayoutEffect(() => {"), shared.indexOf("const words ="));
     expect(asTheScreenGoesUp, "the two marks have moved").toMatch(/onScreen\.current = stored;[\s\S]*keep\(row, screenIsUp\(now\(row\), value\)\);/);
-    const inPresses = shared.slice(shared.indexOf("leave: (row, typed) =>"), shared.indexOf("notSaved: words"));
+    const inAnswers = shared.slice(shared.indexOf("const save = async"), shared.indexOf("leave: (row, typed, send) =>"));
+    const inPresses = shared.slice(shared.indexOf("leave: (row, typed, send) =>"), shared.indexOf("notSaved: words"));
     const calls = (text: string) => (text.match(/(?<!const )\bkeep\(/g) ?? []).length;
-    expect(calls(asTheScreenGoesUp) + calls(inPresses), "what a row knows is written somewhere new: is it while drawing?").toBe(calls(shared));
+    expect(calls(asTheScreenGoesUp) + calls(inAnswers) + calls(inPresses), "what a row knows is written somewhere new: is it while drawing?").toBe(calls(shared));
+    expect(calls(inAnswers)).toBeGreaterThan(0);
     expect(calls(inPresses)).toBeGreaterThan(0);
     // And the list asks it to send or put back only from the box's own `onBlur`: `controls` runs while drawing.
     const drawing = src.slice(src.indexOf("const controls ="), src.indexOf("onBlur={"));
     expect(drawing, "the two marks have moved").toContain("const amountBox =");
-    expect(drawing).not.toMatch(/amounts\.(leave|putBack|save)\(/);
+    expect(drawing).not.toMatch(/amounts\.(leave|putBack)\(/);
   });
   it("saves go through the queue, one at a time, and no box is shut by another's save", () => {
     expect(src).toMatch(/const queue = useSaveQueue\(\);/);

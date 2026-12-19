@@ -1,6 +1,8 @@
 "use client";
 import { useLayoutEffect, useRef, useState } from "react";
 import { inWords, useCaughtUp } from "./useAction";
+import type { SaveQueue } from "./useSaveQueue";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { isOtherEventError } from "@/lib/domain/shown-event";
 import {
   answeredNo,
@@ -18,25 +20,40 @@ import {
 
 type Answer = { ok: boolean; error?: string; lock?: unknown };
 
+/** How a screen reads and writes its boxes, and the queue its saves wait in. */
+export interface TypedBoxesOf<V> {
+  /**
+   * What is in a box, EXACTLY AS THE CLUB WILL STORE IT, so the two can be compared. If the club tidies a figure the box did not
+   * (" 3 & 2" kept as "3&2"), no screen ever shows what was sent, and the box goes on showing a figure that is not stored, unsaid.
+   */
+  read: (el: HTMLInputElement) => V;
+  write: (value: V) => string;
+  /**
+   * The screen's `useSaveQueue`. The answers of a row are matched to what was sent BY THEIR ORDER, so two on their way at once
+   * would give an answer to the wrong figure; and a box is never shut while another one saves.
+   */
+  queue: SaveQueue;
+}
+
 /**
  * BOXES THAT SAVE WHEN THEY ARE LEFT, one row at a time: each shows what is stored, or its row says it is not saved
  * (`domain/typed-box.ts` is the rule, this is the one place that applies it).
  *
- * The screen hands it what it says is stored, by row, and how a box is read and written. A row may have more than one box on the
+ * The screen hands it what it says is stored, by row, and how a box is read and written. ONLY rows whose words the screen draws: a
+ * row that is not saved stops the whole screen from saying Saved, so its words have to be somewhere a person can read them. A row may have more than one box on the
  * page (a list drawn for a phone and for a desk, one of them shown): they are kept the same, and the one with the keyboard in
  * it is never touched.
  *
- * `save` takes the answers of a row in the order they were sent, so the screen sends them one at a time (`useSaveQueue`).
+ * AN ACTION BEHIND A BOX ANSWERS YES ONLY WHEN IT STORED THE FIGURE. "ok" for a row it did not find is believed here, and "Saved" is
+ * said of something nobody holds.
  */
 export interface TypedBoxes<V> {
   /** The `ref` of a box of this row. */
   box: (row: string) => (el: HTMLInputElement | null) => void | (() => void);
-  /** The box was left with this in it. True: it has to be sent, so `save` must follow. */
-  leave: (row: string, typed: V) => boolean;
-  /** The box was left with something it does not take: it goes back to what the row holds. */
-  putBack: (row: string, el: HTMLInputElement) => void;
-  /** Sends it and keeps the answer. What cannot be read as an answer is said, and thrown on: a sign-in redirect arrives that way. */
-  save: (row: string, send: () => Promise<Answer>) => Promise<void>;
+  /** The box was left with this in it: it is sent, in its turn, unless the club is known to hold it. True when it is sent. */
+  leave: (row: string, typed: V, send: () => Promise<Answer>) => boolean;
+  /** The box was left with something it does not take: it goes back to what the row holds, which is the answer. */
+  putBack: (row: string, el: HTMLInputElement) => V;
   /** The words that say this row is not saved, or null. */
   notSaved: (row: string) => string | null;
   /** Some row on the screen is not saved, so the screen may not say Saved. */
@@ -45,7 +62,7 @@ export interface TypedBoxes<V> {
 
 export function useTypedBoxes<V extends string | number>(
   stored: ReadonlyMap<string, V>,
-  { read, write }: { read: (el: HTMLInputElement) => V; write: (value: V) => string },
+  { read, write, queue }: TypedBoxesOf<V>,
 ): TypedBoxes<V> {
   /** What each row knows, for a press: always the newest. Written when something happens, NEVER while a screen is being drawn. */
   const rows = useRef(new Map<string, TypedBox<V>>());
@@ -57,10 +74,11 @@ export function useTypedBoxes<V extends string | number>(
   const caughtUp = useCaughtUp();
 
   const now = (row: string): TypedBox<V> => rows.current.get(row) ?? NOTHING_SENT;
-  const keep = (row: string, next: TypedBox<V>) => {
+  /** What a row knows is kept at once; `draw` says when the words may follow. */
+  const keep = (row: string, next: TypedBox<V>, draw: (say: () => void) => void = (say) => say()) => {
     if (next === now(row)) return;
     rows.current.set(row, next);
-    setDrawn(new Map(rows.current));
+    draw(() => setDrawn(new Map(rows.current)));
   };
   const shownFor = (row: string) => onScreen.current.get(row) as V;
 
@@ -71,12 +89,39 @@ export function useTypedBoxes<V extends string | number>(
       keep(row, screenIsUp(now(row), value));
       const shows = boxShows(now(row), value);
       for (const el of boxes.current.get(row) ?? []) {
-        if (el.ownerDocument.activeElement !== el && read(el) !== shows) el.value = write(shows);
+        // The one being typed in is left alone, unless it has been shut under the person: a shut box is not left, so nothing would send it.
+        if ((el.disabled || el.ownerDocument.activeElement !== el) && read(el) !== shows) el.value = write(shows);
       }
     }
   });
 
   const words = (row: string) => notSavedWords(drawn.get(row) ?? NOTHING_SENT);
+
+  /** Sends it and keeps the answer. What cannot be read as an answer is said, and thrown on: a sign-in redirect arrives that way. */
+  const save = async (row: string, send: () => Promise<Answer>) => {
+    let lost = false;
+    const asked = async () => {
+      try {
+        return await send();
+      } catch (e) {
+        lost = !isOtherEventError(e); // that one is the club's own no: nothing was changed
+        throw e;
+      }
+    };
+    let answer: Answer | undefined;
+    try {
+      answer = await inWords(asked);
+    } catch (e) {
+      keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
+      throw e;
+    }
+    // Next answers with nothing at all when a redirect brought no screen with it. Nothing is not a yes.
+    if (!answer) return keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
+    caughtUp(answer);
+    if (answer.ok) keep(row, answeredYes(now(row), shownFor(row)));
+    else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));
+    else keep(row, answeredNo(now(row), answer.error ?? "That didn't save."));
+  };
 
   return {
     box: (row) => (el) => {
@@ -85,37 +130,19 @@ export function useTypedBoxes<V extends string | number>(
       boxes.current.set(row, there.add(el));
       return () => void there.delete(el);
     },
-    leave: (row, typed) => {
+    // A box is often left by pressing something else. Words that go as the finger comes down move the page under it, and that
+    // press is lost (B165), so they wait until it has been delivered.
+    leave: (row, typed, send) => {
       const left = boxLeft(now(row), typed, shownFor(row));
-      keep(row, left.box);
+      keep(row, left.box, saidAfterPress);
+      if (left.send) queue.run(queue.tag(row, () => save(row, send)));
       return left.send;
     },
     putBack: (row, el) => {
       const back = boxPutBack(now(row), shownFor(row));
-      keep(row, back.box);
+      keep(row, back.box, saidAfterPress);
       el.value = write(back.shows);
-    },
-    save: async (row, send) => {
-      let lost = false;
-      const asked = async () => {
-        try {
-          return await send();
-        } catch (e) {
-          lost = !isOtherEventError(e); // that one is the club's own no: nothing was changed
-          throw e;
-        }
-      };
-      let answer: Answer;
-      try {
-        answer = await inWords(asked);
-      } catch (e) {
-        keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
-        throw e;
-      }
-      caughtUp(answer);
-      if (answer.ok) keep(row, answeredYes(now(row), shownFor(row)));
-      else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));
-      else keep(row, answeredNo(now(row), answer.error ?? "That didn't save."));
+      return back.shows;
     },
     notSaved: words,
     anyNotSaved: [...stored.keys()].some((row) => words(row) !== null),

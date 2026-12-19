@@ -122,7 +122,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
 
   // The guarantees, not the expressions (gate 1 of #1270: a press must never wipe a refusal raised on the client by
   // the blur it caused, and a "confirm first" answer is not a save).
-  it("a refusal raised on the client survives the next press; only a server one is cleared by it", () => {
+  it("a refusal raised on the client survives the next press; what another press was refused is cleared by it", () => {
     const src = sourceOf("PrizesClient.tsx");
     const press = src.match(/const press = [\s\S]*?startTransition\(work\);\s*\};/)![0];
     expect(press, "the press clears the amount refused on the client, which its own blur has just raised").not.toMatch(/setAmountRefused/);

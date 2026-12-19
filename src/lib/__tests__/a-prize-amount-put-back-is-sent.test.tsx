@@ -2,14 +2,26 @@ import { startTransition, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every amount the screen sent, in order, and the answer to each, given by the test when it chooses. */
-type Answer = { ok: boolean; error?: string };
+type Answer = { ok: boolean; error?: string; lock?: unknown };
 const club = vi.hoisted(() => {
   const reported: unknown[] = [];
   // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
   (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
-  return { sent: [] as number[], to: [] as string[], waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[], reported };
+  return {
+    sent: [] as number[],
+    to: [] as string[],
+    waiting: [] as { answer: (a: { ok: boolean; error?: string; lock?: unknown }) => void; fail: (e: unknown) => void }[],
+    reported,
+    /** The screen asked for again, and the press taken to the lock's banner. */
+    caughtUp: [] as string[],
+    /** A press is under way, and what is to be said once it has been delivered. */
+    pressing: false,
+    later: [] as (() => void)[],
+  };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/prizes" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => void club.caughtUp.push("drawn again") }), usePathname: () => "/prizes" }));
+vi.mock("@/components/scope-lock-focus", () => ({ focusScopeLockBanner: () => void club.caughtUp.push("to the banner") })); // it watches the page
+vi.mock("@/lib/after-the-press", () => ({ saidAfterPress: (say: () => void) => void (club.pressing ? club.later.push(say) : say()) }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
 vi.mock("@/app/actions/tournament", () => {
   const done = async () => ({ ok: true });
@@ -51,10 +63,11 @@ const WINNER = "Winner";
 const SECOND = "Runner-up";
 const line = (id: string, category: string, amount: number) => ({ id, category, detail: "", amount, winnerId: null, counts: false });
 /** `second` null: the runner-up's prize has been taken off the list. */
-const page = (winner: number, second: number | null = 20, until: Promise<void> | null = null, drawn: () => void = () => {}) => (
+const page = (winner: number, second: number | null = 20, until: Promise<void> | null = null, drawn: () => void = () => {}, locked = false) => (
   <>
     <PrizesClient
       part="offer"
+      locked={locked}
       prizes={[line("p1", WINNER, winner), ...(second === null ? [] : [line("p2", SECOND, second)])]}
       players={[]}
     />
@@ -104,7 +117,8 @@ const show = async (winner: number, second: number | null = 20) => {
 };
 
 beforeEach(async () => {
-  for (const list of [club.sent, club.to, club.waiting, club.reported]) list.length = 0;
+  for (const list of [club.sent, club.to, club.waiting, club.reported, club.caughtUp, club.later]) list.length = 0;
+  club.pressing = false;
   screen = await pressable(page(50));
 });
 afterEach(() => screen.close());
@@ -260,6 +274,16 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
     expect(club.sent).toEqual([60, 50]);
   });
 
+  it("an answer with nothing in it, which is how a redirect can arrive, is a lost answer and not a yes", async () => {
+    await leaveWith("60");
+    await answer(undefined as unknown as Answer);
+    expect(said(), "the line is on its way for ever").toContain(MAY_NOT_HAVE_SAVED);
+    expect(saysSaved()).toBe(false);
+    expect(club.reported, "it was read as an answer, and threw").toEqual([]);
+    await leaveWith("50");
+    expect(club.sent).toEqual([60, 50]);
+  });
+
   it("a sign-in redirect is thrown on, as it came, so the router gets it", async () => {
     const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" });
     await leaveWith("60");
@@ -331,6 +355,52 @@ describe("each line says its own", () => {
     await leaveWith("60", WINNER);
     await answer({ ok: true });
     expect(saysSaved(), "a line nobody can see keeps the list from saying Saved").toBe(true);
+  });
+});
+
+describe("the money lock", () => {
+  const lock = (winner: number) => {
+    screen.show(page(winner, 20, null, () => {}, true));
+    return settled();
+  };
+
+  it("refuses an amount: it is said, the screen is drawn again and the press ends at the banner; then the box is shut, with its words", async () => {
+    await leaveWith("60");
+    await answer({ ok: false, error: "Locked: the money is settled.", lock: { scope: "money-offer" } });
+    expect(said()).toContain("Locked: the money is settled.");
+    expect(club.caughtUp).toEqual(["drawn again", "to the banner"]);
+    await lock(50);
+    expect(box().props.disabled).toBe(true);
+    expect(box().value, "the refused amount is gone from the box, and its words are still there").toBe("60");
+    expect(said()).toContain("Locked: the money is settled.");
+  });
+
+  it("comes while an amount is being typed: the shut box shows what is stored, since nothing would ever send what was typed", async () => {
+    const typing = box();
+    typing.focus();
+    typing.value = "6";
+    await lock(50);
+    expect(box(), "CONTROL: it is the same box, shut").toBe(typing);
+    expect(typing.props.disabled).toBe(true);
+    expect(typing.value, "a shut box shows an amount the club does not hold, without a word").toBe("50");
+    expect(club.sent).toEqual([]);
+  });
+});
+
+describe("a box left by pressing something else", () => {
+  it("its words stay until that press has been delivered, so the page does not move under the finger; the amount goes at once", async () => {
+    await leaveWith("60");
+    await answer({ ok: false, error: "Not now." });
+    club.pressing = true;
+    await leaveWith("50");
+    expect(said(), "the line went as the finger came down").toContain("Not now.");
+    club.pressing = false;
+    await act(async () => club.later.splice(0).forEach((say) => say()));
+    expect(said()).not.toContain("Not now.");
+
+    club.pressing = true;
+    await leaveWith("70");
+    expect(club.sent, "the save waited for the press").toEqual([60, 70]);
   });
 });
 

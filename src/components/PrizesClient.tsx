@@ -160,7 +160,7 @@ export function PrizesClient({
   const pending = queue.pending;
   const startTransition = queue.run;
   // Each amount box shows what is stored, or its line says it is not saved (WA-4; 19 Dec 2026): one rule, for every line and both layouts.
-  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText });
+  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue });
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
@@ -168,12 +168,13 @@ export function PrizesClient({
   // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused. An amount that is
   // not saved is the exception: no other press stores it, so its words stay and nothing says Saved until its own line is answered.
   const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amounts.anyNotSaved);
-  const press = (work: () => Promise<void>) => {
+  /** `work` left out: an amount that was left has already put its own save in the queue. */
+  const press = (work?: () => Promise<void>) => {
     setStructureRefused("");
     setRuleRefused("");
     setAddRefused("");
     setRowRefused(null);
-    startTransition(work); // `amountRefused` is left alone: it was raised on the client by the press that blurred its box
+    if (work) startTransition(work); // `amountRefused` is left alone: it was raised on the client by the press that blurred its box
   };
   const saveStatus = useSaveStatus(pending, refusalHeld);
   /**
@@ -254,7 +255,7 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (amounts.leave(p.id, typed)) press(queue.tag(p.id, () => amounts.save(p.id, () => updatePrize(p.id, { amount: typed }))));
+          if (amounts.leave(p.id, typed, () => updatePrize(p.id, { amount: typed }))) press();
         }}
       />
     );
