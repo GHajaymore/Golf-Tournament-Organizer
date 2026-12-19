@@ -13,7 +13,7 @@ import { RoundVenue } from "@/components/RoundVenue";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
 import type { ScoresShown } from "@/lib/domain/clear-scores";
-import { offersClearScores } from "@/lib/domain/clear-scores-offered";
+import { listOffersClearScores } from "@/lib/domain/clear-scores-offered";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import type { VenueCourse } from "./VenuePrompt";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
@@ -68,6 +68,11 @@ export interface EntryRound {
    * field" or spreadsheet import — both are ways to write cards it ignores.
    */
   cup?: boolean;
+  /**
+   * Played in pairs or teams (`needsTeams`). Its cards are its sides', on a screen of its own (`/entry?round=`); this one, a card for
+   * each player, offers the way there. REQUIRED: a round drawn here without it loses sides' cards nobody saw to Clear scores.
+   */
+  inSides: boolean;
   matches: EntryMatch[];
   netMode: boolean;
   /** The committee's override for how this round's scores are recorded, or ""
@@ -299,8 +304,15 @@ export function EntryModes({
    */
   const bracket = !!round?.bracket;
   const cupRound = !!round?.cup;
-  // The button and the open panel both: left open over a knockout chosen in the list, the panel would take cards this screen does not draw.
-  const clears = offersClearScores({ sides: false, knockout: bracket });
+  /**
+   * A ROUND PLAYED IN SIDES IS SCORED ON ITS OWN SCREEN (QA's gate, 19 Dec 2026). Chosen in the list it was drawn as each player's own
+   * card, blank, whatever its sides had scored: a score typed here went where no board reads it, and Clear scores took the sides'
+   * cards unseen. So it has one way on, as the knockout has, and nothing here writes to it. A knockout in pairs is the knockout first.
+   */
+  const inSides = !!round?.inSides && !bracket;
+  // The button and the open panel both: left open over a knockout or a round in sides chosen in the list, the panel would take cards this
+  // screen does not draw.
+  const clears = listOffersClearScores({ sides: !!round?.inSides, knockout: bracket });
 
   /**
    * A TOURNAMENT WITH NO ROUNDS YET, WHICH IS EVERY TOURNAMENT FOR ITS FIRST
@@ -374,7 +386,7 @@ export function EntryModes({
                 people the toggle only ever offers the wrong one of the two,
                 under a label ("Whole field") describing a field they do not
                 have. */}
-            {!casual && !bracket && !cupRound && (
+            {!casual && !bracket && !inSides && !cupRound && (
               <div className="seg" role="radiogroup" aria-label="How to enter the scores">
                 <label className="seg-opt">
                   <input type="radio" name="entrytop" checked={mode === "match"} onChange={() => setMode("match")} />
@@ -394,7 +406,7 @@ export function EntryModes({
                 destructive control beside the card they are filling in as
                 they play. A wrong score on a quick round is fixed by typing
                 over it, which is the only correction two people need. */}
-            {isStaff && !casual && !bracket && !cupRound && !completedBecause && (
+            {isStaff && !casual && !bracket && !inSides && !cupRound && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -445,7 +457,7 @@ export function EntryModes({
         </div>
       )}
 
-      {importing && isStaff && (
+      {importing && isStaff && !bracket && !inSides && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}
@@ -589,6 +601,16 @@ export function EntryModes({
             <Icon name="tree-structure" /> {isStaff && round.ties ? "See the whole draw" : `Open the ${screenName("/bracket")}`}
           </Link>
         </div>
+      ) : inSides ? (
+        <div className="card elev-sm" style={{ gap: 10 }}>
+          <span className="card-title" style={{ fontSize: 15 }}>{round.label} is played in pairs or teams</span>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6, maxWidth: "62ch" }}>
+            Its scores are kept by side, on a screen of their own.
+          </p>
+          <Link href={`/entry?round=${encodeURIComponent(round.stageId)}`} className="btn btn-primary" style={{ alignSelf: "flex-start", minHeight: 48 }}>
+            Open the scores for {round.label}
+          </Link>
+        </div>
       ) : mode === "match" ? (
         <DistanceUnitProvider unit={round.card.distanceUnit}>
         <ScoreEntryClient
@@ -673,7 +695,7 @@ export function EntryModes({
        * no second party here to accept anything — the card is already final
        * where it stands.
        */}
-      {mode === "stroke" && isStaff && !casual && !bracket && (
+      {mode === "stroke" && isStaff && !casual && !bracket && !inSides && (
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}

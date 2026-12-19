@@ -180,7 +180,8 @@ leaves the old cards on screen; handing back the redraw's marks cleared a score 
 refused, and its button **Open this page again** loads the page at the same round. Typing not saved comes back (`useKeptTyping`), and where it
 lies over a score the club has changed since, the club's is said beside it (`clubSinceWords`). Matches are marked from the rows drawn
 (`state.matches`), never read a second time, and for every round whose screen offers Clear scores (`offersClearScores`: a knockout in pairs
-included, a knockout of players not). One mark a score, so clearing one player is not refused because another group scored, and a score already gone
+included, a knockout of players not). The list of rounds is handed none for a round in pairs or teams (`listOffersClearScores`): it draws none of
+its sides' cards, and sends you to the round's own screen. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
 refuses nothing. Held by `a-clear-of-scores-names-what-it-showed.audit.test.ts` and `clear-scores-names-what-it-showed.test.tsx`.
 
 **A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards

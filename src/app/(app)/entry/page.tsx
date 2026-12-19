@@ -14,7 +14,7 @@ import { casualCardGroups } from "@/lib/domain/casual-card-groups";
 import { organizationIdsForPlayer } from "@/lib/services/organization";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
-import { loadEventState, effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
+import { loadEventState, effectiveScoreStatus, settingsOf, type StartedMatch } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
@@ -62,13 +62,13 @@ import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
 import Link from "@/components/RoomLink";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
-import { offersClearScores } from "@/lib/domain/clear-scores-offered";
+import { listOffersClearScores, offersClearScores } from "@/lib/domain/clear-scores-offered";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
@@ -267,6 +267,17 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const completedWords = completedLock
     ? lockRefusalWords(completedLock, "correct a card", session.viewRole === "admin" ? "organizer" : "staff")
     : "";
+  /** What a whole-round Clear scores takes besides the matches, and what it leaves, for its confirm. Both views of a round in sides say it. */
+  const clearTakes = async (stageId: string) => {
+    const ofRound = { eventId: session.eventId, stageId };
+    return {
+      sideCards: await prisma.teamScorecard.count({ where: ofRound }),
+      playerCards: await prisma.scorecard.count({ where: ofRound }),
+      playoffs: await prisma.leaguePlayoffHole.count({ where: { ...ofRound, overrode: false } }),
+      committeeDecisions: await prisma.leaguePlayoffHole.count({ where: { ...ofRound, overrode: true } }),
+      payments: await paymentsRecorded(session.eventId),
+    };
+  };
   const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
     const launched = isLaunched(state.event.status);
@@ -386,6 +397,33 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   }
 
   /**
+   * WHERE ONE MATCH STANDS WITH THE COMMITTEE, by the review queue's own rule: a FINISHED match whose effective status is pending waits
+   * to be signed off. The Dashboard counts these and links here, so both views of a round in sides ask this, the tapped one and the one
+   * of cards: until 19 Dec 2026 the cards' view had neither the confirm nor the reopen, and the only door was the list of rounds, which
+   * drew a match of two pairs as "— v —".
+   */
+  const autoConfirm = allowsAutoConfirm(settings);
+  const signOffOf = (m: Pick<StartedMatch, "holes" | "forfeitedBy" | "absentSide" | "scoreStatus" | "scoredAt">, readFrom: number, a: string, b: string) => {
+    let holes: HoleResult[] = [];
+    try {
+      holes = JSON.parse(m.holes) as HoleResult[];
+    } catch {
+      holes = [];
+    }
+    const status = effectiveScoreStatus(m, autoConfirm);
+    return {
+      waiting: matchIsOver(holes, readFrom) && status === "pending",
+      disputed: status === "disputed",
+      // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
+      signedOff: m.scoreStatus === "confirmed",
+      result: resolveMatch(holes, readFrom).resultText,
+      seen: { card: holes, forfeitedBy: m.forfeitedBy },
+      /** "Oaks 2 up with 4 to play", or "" when nothing is kept yet. */
+      standing: m.forfeitedBy ? "Conceded" : m.absentSide ? "Not played" : storedMatchLine(m.holes, a, b, readFrom),
+    };
+  };
+
+  /**
    * A MATCH ROUND KEPT BY TAPPING (`matchKeptBy`, 2026-10-19).
    *
    * Its matches are kept one hole at a time, who won it, and a stroke card
@@ -397,11 +435,16 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * One view for a cup's four-balls and for its singles (2026-10-20): the
    * singles went on to the stroke-card screen below, which offered boxes the
    * server then refused.
+   *
+   * CLEAR SCORES IS HERE TOO (19 Dec 2026), the organizer's, as on every other round's own screen: it had none, and the list of rounds,
+   * which had one, no longer opens a round in sides. Every match says where it stands beside its name, because the clear takes them all
+   * and one card is drawn.
    */
   const tapRoundView = async (
     stage: NonNullable<typeof activeStage>,
     roundMatches: NonNullable<typeof state>["matches"],
     sidesOf: (m: NonNullable<typeof state>["matches"][number]) => [string, string],
+    field: Pick<ComponentProps<typeof TeamClearScores>, "players" | "sides" | "matches">,
   ) => {
     const pickedMatchId = String((await searchParams)?.m ?? "");
     // The one asked for, in this round of this tournament; otherwise the first.
@@ -415,39 +458,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // Side A first, as drawn — the same card every phone keeps it on.
     const tapCard = row ? await matchCardFor({ match: row }) : null;
     /**
-     * WHAT IS WAITING TO BE SIGNED OFF (2026-10-20) — by the review queue's
-     * own rule: a FINISHED match whose effective status is pending. The
-     * Dashboard counts these and links here; until this, the tap view
-     * showed neither which they were nor a way to confirm one, so a round
-     * kept by tapping could not be closed by hand.
+     * WHAT IS WAITING TO BE SIGNED OFF (2026-10-20, `signOffOf`): until this, the tap view showed neither which they were nor a way to
+     * confirm one, so a round kept by tapping could not be closed by hand.
      */
-    const autoConfirm = allowsAutoConfirm(settingsOf(state.event));
-    const startOf = new Map(roundMatches.map((m) => [m.id, m.startHole]));
+    const drawnAs = new Map(roundMatches.map((m) => [m.id, { from: m.startHole, names: sidesOf(m) }]));
     const signOff = new Map(
       rows.map((r) => {
-        let holes: HoleResult[] = [];
-        try {
-          holes = JSON.parse(r.holes) as HoleResult[];
-        } catch {
-          holes = [];
-        }
-        const readFrom = startOf.get(r.id) ?? 1;
-        const resolved = resolveMatch(holes, readFrom);
-        const status = effectiveScoreStatus(r, autoConfirm);
-        return [
-          r.id,
-          {
-            waiting: matchIsOver(holes, readFrom) && status === "pending",
-            disputed: status === "disputed",
-            // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
-            signedOff: r.scoreStatus === "confirmed",
-            result: resolved.resultText,
-            seen: { card: holes, forfeitedBy: r.forfeitedBy },
-          },
-        ] as const;
+        const { from, names } = drawnAs.get(r.id) ?? { from: 1, names: ["", ""] };
+        return [r.id, signOffOf(r, from, names[0], names[1])] as const;
       }),
     );
     const rowSignOff = row ? signOff.get(row.id) : undefined;
+    const clearsTapped = offersClearScores({ sides: needsTeams(stage.format), knockout: isKnockoutRound(stage.type) }) && session.viewRole === "admin" && !completedWords;
     return (
       <>
         <p className="kicker">Manage</p>
@@ -476,9 +498,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
                   href={`/entry?round=${encodeURIComponent(stage.id)}&m=${encodeURIComponent(m.id)}`}
                   className={m.id === row?.id ? "btn btn-primary" : "btn btn-secondary"}
                   aria-current={m.id === row?.id ? "page" : undefined}
-                  style={{ fontSize: 13 }}
+                  // Wrapped, not cut off: two pairs' names and the standing are wider than a small phone.
+                  style={{ fontSize: 13, whiteSpace: "normal", maxWidth: "100%" }}
                 >
                   {a} v {b}
+                  {signOff.get(m.id)?.standing ? ` · ${signOff.get(m.id)?.standing}` : ""}
                   {signOff.get(m.id)?.waiting ? " · Awaiting approval" : signOff.get(m.id)?.disputed ? " · Disputed" : ""}
                 </Link>
               );
@@ -494,6 +518,21 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         )}
         {session.viewRole === "admin" && row && rowSignOff?.signedOff && (
           <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
+        )}
+        {session.viewRole === "admin" && row && rowSignOff?.disputed && (
+          <ReopenMatchResult key={`disputed-${row.id}`} matchId={row.id} result={rowSignOff.standing} disputed />
+        )}
+        {/* ONE KEY FOR IT AND THE CARD, as on the cards' view below: the two open together, and again together when another match is opened. */}
+        <Fragment key={`${stage.id} ${row?.id ?? ""} ${clearsTapped}`}>
+        {clearsTapped && (
+          <TeamClearScores
+            stageId={stage.id}
+            roundLabel={roundLabel(state.stages, stage.id)}
+            {...field}
+            locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+            scoresShown={scoresShown[stage.id] ?? []}
+            {...(await clearTakes(stage.id))}
+          />
         )}
         {tapCard && row && (
           <DistanceUnitProvider unit={tapCard.unit}>
@@ -514,6 +553,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             />
           </DistanceUnitProvider>
         )}
+        </Fragment>
         {await closingFor([])}
       </>
     );
@@ -529,7 +569,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const singles = state.matches.filter((m) => m.stageId === activeStage.id && m.playerAId && m.playerBId);
     if (singles.length > 0) {
       const nameOf = (id: string) => state.players.find((p) => p.id === id)?.name ?? "—";
-      return await tapRoundView(activeStage, singles, (m) => [nameOf(m.playerAId), nameOf(m.playerBId)]);
+      const playing = [...new Set(singles.flatMap((m) => [m.playerAId, m.playerBId]))];
+      return await tapRoundView(activeStage, singles, (m) => [nameOf(m.playerAId), nameOf(m.playerBId)], {
+        players: playing.map((id) => ({ id, name: nameOf(id) })),
+        sides: [],
+        matches: [],
+      });
     }
   }
 
@@ -564,11 +609,17 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const sidesOf = await teamsByMatch(session.eventId, activeStage.id, activeStage.format, activeStage.handicapAllowance, holeCount, activeStage.allowanceWeights, stageMatches);
     const teamById = sidesOf("");
     const teams = [...teamById.values()];
+    const nameOf = (id: string) => teamById.get(id)?.name ?? "Side";
+    /** The round as Clear scores names it: who may be ticked, and what goes with them. */
+    const field = {
+      players: teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name }))),
+      sides: teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly })),
+      matches: stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId })),
+    };
 
     // Kept by tapping: the one tap view above.
     if (stageMatches.length > 0 && matchKeptBy(activeStage) === "holes") {
-      const nameOf = (id: string) => teamById.get(id)?.name ?? "Side";
-      return await tapRoundView(activeStage, stageMatches, (m) => [nameOf(m.teamAId), nameOf(m.teamBId)]);
+      return await tapRoundView(activeStage, stageMatches, (m) => [nameOf(m.teamAId), nameOf(m.teamBId)], field);
     }
     const cards = await prisma.teamScorecard.findMany({
       where: { eventId: session.eventId, stageId: activeStage.id },
@@ -854,6 +905,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     );
     // ORGANIZER ONLY, as `clearRoundScores` is. Not once completed.
     const clears = offersClearScores({ sides: true, knockout: isKnockoutRound(activeStage.type) }) && session.viewRole === "admin" && !completedWords && teams.length > 0;
+    /** Each match kept on cards, with what the committee has to do about it. Nothing on a completed tournament, which takes neither press. */
+    const forTheCommittee = isStaff && !completedWords ? stageMatches.map((m) => ({ id: m.id, sides: `${nameOf(m.teamAId)} v ${nameOf(m.teamBId)}`, ...signOffOf(m, m.startHole, nameOf(m.teamAId), nameOf(m.teamBId)) })) : [];
+    const toSignOff = forTheCommittee.filter((m) => m.waiting);
+    const inDispute = forTheCommittee.filter((m) => m.disputed);
+    const signedOff = forTheCommittee.filter((m) => m.signedOff);
     // A casual round is one screen, with the card on it. See `CasualRoundScreen`.
     if (casualRound) {
       return (
@@ -882,6 +938,35 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             team={{ shared: sideOnly, sides: teams.map((t) => ({ id: t.id, name: t.name })) }}
           />
         )}
+        {/* Above the cards: it is what somebody sent here by the Dashboard's "Review" looks for first. Each names its match. */}
+        {toSignOff.length > 0 && (
+          <details open={toSignOff.length <= 2} style={{ margin: "12px 0" }}>
+            <summary style={{ minHeight: 44, cursor: "pointer" }}>Results awaiting approval ({toSignOff.length})</summary>
+            {toSignOff.map((m) => (
+              <ConfirmMatchResult key={m.id} matchId={m.id} result={m.standing} seen={m.seen} sides={m.sides} />
+            ))}
+          </details>
+        )}
+        {inDispute.length > 0 && (
+          <details open style={{ margin: "12px 0" }}>
+            <summary style={{ minHeight: 44, cursor: "pointer" }}>Results in dispute ({inDispute.length})</summary>
+            {inDispute.map((m) =>
+              session.viewRole === "admin" ? (
+                <ReopenMatchResult key={m.id} matchId={m.id} result={m.standing} sides={m.sides} disputed />
+              ) : (
+                <p key={m.id} className="text-muted" style={{ fontSize: 13.5 }}>{m.sides}, {m.standing}. An organizer reopens it.</p>
+              ),
+            )}
+          </details>
+        )}
+        {session.viewRole === "admin" && signedOff.length > 0 && (
+          <details style={{ margin: "12px 0" }}>
+            <summary style={{ minHeight: 44, cursor: "pointer" }}>Signed-off results ({signedOff.length})</summary>
+            {signedOff.map((m) => (
+              <ReopenMatchResult key={m.id} matchId={m.id} result={m.standing} sides={m.sides} />
+            ))}
+          </details>
+        )}
         {/* Clear scores deletes results (N4): a team round had none, and the whole round's side cards, team matches, freeze
             and starts go in its one press. ONE KEY FOR IT AND THE CARDS: both keep what the page was opened with, so neither is
             ever drawn afresh beside the other's older scores (19 Dec 2026). */}
@@ -890,16 +975,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           <TeamClearScores
             stageId={activeStage.id}
             roundLabel={roundLabel(state.stages, activeStage.id)}
-            players={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
+            {...field}
             locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
             scoresShown={scoresShown[activeStage.id] ?? []}
-            sideCards={cards.length}
-            playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
-            playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
-            committeeDecisions={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: true } })}
-            payments={await paymentsRecorded(session.eventId)}
-            sides={teams.map((t) => ({ id: t.id, name: t.name, memberIds: t.members.map((m) => m.playerId), oneCard: sideOnly }))}
-            matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
+            {...(await clearTakes(activeStage.id))}
           />
         )}
         {teamEntry}
@@ -1321,6 +1400,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         cup: stage.type === TEAM_SESSION,
         // The knockout is recorded on the Bracket, and the screen says so.
         bracket: isKnockoutRound(stage.type),
+        // And a round in sides on its sides' cards: the team screen above, which this one sends them to.
+        inSides: needsTeams(stage.format),
         ties: isKnockoutRound(stage.type) ? knockoutTies : undefined,
         matches: stageMatches,
         netMode,
@@ -1586,7 +1667,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
-      scoresShown={scoresShown}
+      // Of the rounds it draws the cards of, and no other: a clear of one it does not draw is refused whatever its buttons say.
+      scoresShown={Object.fromEntries(rrStages.filter((s) => listOffersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => [s.id, scoresShown[s.id] ?? []]))}
       paymentsRecorded={await paymentsRecorded(session.eventId)}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}

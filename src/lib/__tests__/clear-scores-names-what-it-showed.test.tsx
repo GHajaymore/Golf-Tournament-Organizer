@@ -154,7 +154,9 @@ describe("what the page hands over, and what the door takes", () => {
       expect(page.indexOf(cards), `CONTROL: the page reads ${cards}`).toBeGreaterThan(0);
       expect(page.indexOf(cards), "a score saved between the two reads would be marked and never drawn").toBeGreaterThan(marks);
     }
-    expect(page).toMatch(/<EntryModes[^]*?scoresShown=\{scoresShown\}/);
+    // The list of rounds is handed the rounds it draws the cards of, and no round in sides (`listOffersClearScores`).
+    expect(page).toMatch(/<EntryModes[^]*?scoresShown=\{Object\.fromEntries\(rrStages\.filter\(\(s\) => listOffersClearScores\(\{ sides: needsTeams\(s\.format\), knockout: isKnockoutRound\(s\.type\) \}\)\)/);
+    expect(page).toMatch(/<TeamClearScores[^]*?\{\.\.\.field\}[^]*?scoresShown=\{scoresShown\[stage\.id\] \?\? \[\]\}/);
     expect(page).toMatch(/<TeamClearScores[^]*?scoresShown=\{scoresShown\[activeStage\.id\] \?\? \[\]\}/);
     // A round's own marks, never the first round's.
     expect(readSource("src", "components", "EntryModes.tsx")).toMatch(/<ClearScores[^]*?scoresShown=\{opened\[round\.stageId\] \?\? \[\]\}/);

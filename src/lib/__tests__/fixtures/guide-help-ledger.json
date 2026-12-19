@@ -173,7 +173,7 @@
 {"k":"guide:field:where:set up → entries","t":"set up → entries","w":4},
 {"k":"guide:field:p:waiting to see how many sign up before","t":"waiting to see how many sign up before choosing the format? take entries first — the entry form says “format t","w":43},
 {"k":"guide:field:h:open entries","t":"open entries","w":2},
-{"k":"guide:field:steps:at the top of entries, one card says","t":"at the top of entries, one card says whether entries are not open, open or closed (and, before the opening day","w":114},
+{"k":"guide:field:steps:at the top of entries, one card says","t":"at the top of entries, one card says whether entries are not open, open or closed (and, before the opening day","w":126},
 {"k":"guide:field:steps:press open entries when you are ready to","t":"press open entries when you are ready to send the notice: it publishes the sign-up link. close entries stops s","w":92},
 {"k":"guide:field:steps:choose when someone enters: auto-confirm to capacity or","t":"choose when someone enters: auto-confirm to capacity or approve each entry.","w":11},
 {"k":"guide:field:h:add players yourself","t":"add players yourself","w":3},
@@ -292,7 +292,7 @@
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
 {"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":71},
-{"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":95},
+{"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":122},
 {"k":"guide:day:h:leaderboard and the unexpected","t":"leaderboard and the unexpected","w":4},
 {"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":370},
 {"k":"guide:day:list:every figure explains itself. a figure with a","t":"every figure explains itself. a figure with a dotted line under it opens one sentence of working and the rule ","w":148},
@@ -300,7 +300,7 @@
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
 {"k":"guide:day:list:weather: on any screen of the console while","t":"weather: on any screen of the console while the tournament is being played, suspend play is at the top (on a p","w":202},
 {"k":"guide:day:list:pace of play on the dashboard shows each","t":"pace of play on the dashboard shows each group's thru and due in, and names groups running behind.","w":36},
-{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":364},
+{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":374},
 {"k":"guide:special","t":"Part 8 - Knockouts, team cup and leagues","w":5},
 {"k":"guide:special:h:knockout","t":"knockout","w":1},
 {"k":"guide:special:steps:add a bracket round. after a qualifying round,","t":"add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3","w":35},
@@ -1419,5 +1419,6 @@
 {"k":"help:match:match already has a result? your","t":"match already has a result? your strokes are not saved over it. ask your {organizer}.","w":15},
 {"k":"help:end-check:still playing? there is no result","t":"still playing? there is no result to dispute yet.","w":9},
 {"k":"help:end-check:the card shows the result you","t":"the card shows the result you are agreeing to.","w":9},
-{"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13}
+{"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13},
+{"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82}
 ]
