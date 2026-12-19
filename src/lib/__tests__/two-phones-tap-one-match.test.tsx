@@ -733,6 +733,72 @@ describe("a match entered as a final result", () => {
       expect(club.holes).toEqual(["A", n, n, "A", n, n]);
     });
 
+    /**
+     * THE RESULT GOES BACK AND ITS ANSWER IS LOST, AND A HOLE IS TAPPED BEFORE IT GOES AGAIN (19 Dec 2026). By hand: the 1st was taken
+     * off and the 2nd tapped, over the result. So the club holds the 2nd and no other hole, whichever of the two it held by then.
+     */
+    const lostOnce = (lands: boolean): SaveResult => {
+      let first = true;
+      return async (...args) => {
+        if (!first) return typedHere(...args);
+        first = false;
+        if (lands) await typedHere(...args);
+        throw new TypeError("Failed to fetch");
+      };
+    };
+    it.each([["landed", true], ["never reached the club", false]])("a hole taken off while it is on its way, and the result going back %s, its answer lost: the next hole goes in", async (_how, lands) => {
+      await openOver(slowToAnswer(server), lostOnce(lands));
+      await tap(1, "B");
+      await tap(1, "B");
+      await wait(2_000);
+      expect([club.holes, shown()], "CONTROL: what the club holds, and nothing on the card").toEqual([lands ? TWO_AND_ONE : ["B", n, n, n, n, n], [n, n, n, n, n, n]]);
+      await tap(2, "A");
+      await wait(1_000);
+      expect(phone.text()).not.toContain("entered as a final result");
+      expect([club.holes, shown()]).toEqual([[n, "A", n, n, n, n], [n, "A", n, n, n, n]]);
+      await tap(4, "B");
+      expect([club.holes, shown()]).toEqual([[n, "A", n, "B", n, n], [n, "A", n, "B", n, n]]);
+      expect(phone.text()).not.toContain("different result");
+      expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
+    });
+
+    it("the other phone puts holes on while the result is going back, and one is tapped here as the result had it: it goes in, and theirs stand", async () => {
+      await openOver(slowToAnswer(server), async (...args) => {
+        await new Promise((r) => setTimeout(r, 3_000));
+        return typedHere(...args);
+      });
+      await tap(1, "B");
+      await tap(1, "B");
+      club.holes = ["B", "H", "H", n, n, n]; // the other phone, the 2nd and 3rd as the result had them
+      await wait(2_000);
+      await tap(5, "A");
+      expect(club.holes, "CONTROL: the result is still on its way").toEqual(["B", "H", "H", n, n, n]);
+      await wait(5_000);
+      // The 1st was this phone's own, and was taken off here.
+      expect([club.holes, shown()]).toEqual([[n, "H", "H", n, "A", n], [n, "H", "H", n, "A", n]]);
+      expect(phone.text()).not.toContain("different result");
+    });
+
+    it("two holes tapped, both taken off before the club answers for the second, and the first one's answer lost: the result stands", async () => {
+      let asked = 0;
+      await openOver(async (id, holes, read) => {
+        asked += 1;
+        const answer = await server(id, holes, read);
+        if (asked === 1) throw new TypeError("Failed to fetch");
+        if (asked === 2) await new Promise((r) => setTimeout(r, 3_000));
+        return answer;
+      });
+      await tap(1, "B");
+      await tap(2, "A");
+      expect([asked, club.holes], "CONTROL: the first is at the club, and the second is not answered").toEqual([2, ["B", n, n, n, n, n]]);
+      await tap(2, "A");
+      await tap(1, "B");
+      expect([asked, shown()], "CONTROL: both taken off, and still not answered").toEqual([2, [n, n, n, n, n, n]]);
+      await wait(5_000);
+      expect([club.holes, shown()]).toEqual([TWO_AND_ONE, [n, n, n, n, n, n]]);
+      expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
+    });
+
     it("a second hole tapped while the first is on its way, as the result had it: both go in, and theirs stands", async () => {
       await openOver(slowToAnswer());
       await tap(1, "B");

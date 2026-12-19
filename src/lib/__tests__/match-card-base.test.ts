@@ -264,6 +264,20 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     expect(s.reads.map((r) => r[0])).toEqual([4]);
   });
 
+  it("and they name it after this phone's own hole over it has landed too: the result may have gone back since", async () => {
+    const result = at(blank(), [0, 4]);
+    const s = realServer(result);
+    const send = matchCardSender<CardCell>(result, HOLES);
+    await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: result }, overResult: true });
+    expect(s.row()[0], "CONTROL: it landed").toBe(5);
+    expect(send.reading(at(blank(), [1, 3]), blank())[0], "a card set against a blank one counts the hole this phone put there").toBe(5);
+    await s.save("m", result, at(blank(), [0, 5])); // the result goes back
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 3]), read: result }, overResult: true });
+    expect(res.ok ? "" : res.error).toBe("");
+    expect(s.reads.at(-1)).toEqual(result);
+    expect(s.row().slice(0, 2)).toEqual([null, 3]);
+  });
+
   it("readAfterOwnSaves and ownWritesAfter, by hand", () => {
     // Own write of 4 on hole 2, the server answered it, the queued read is older there: lifted. Hole 1 is B's: not.
     expect(readAfterOwnSaves<CardCell>({ read: [null, null], heard: [3, 4], own: [undefined, 4] })).toEqual([null, 4]);
