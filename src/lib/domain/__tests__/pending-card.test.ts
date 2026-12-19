@@ -706,7 +706,7 @@ describe("where each hole is", () => {
 
 describe("what the card says when the server says no, or the signal is gone a long time", () => {
   it("says the server's own sentence, and what to do", () => {
-    const s = at({ queued: true, refused: true, refusal: "The committee has closed this round, so no more scores can be entered for it." });
+    const s = at({ queued: true, refused: true, refusal: "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee." });
     expect(s.label).toMatch(/^Not sent: The committee has closed this round/);
     expect(s.label).toMatch(/kept on this phone/);
     expect(s.label).toMatch(/committee/);

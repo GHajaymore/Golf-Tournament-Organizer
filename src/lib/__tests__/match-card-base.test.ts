@@ -223,6 +223,37 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     expect(s.row().slice(0, 2)).toEqual([3, 5]);
   });
 
+  /*
+   * A hole put back to the club's last word after an answer was lost (19 Dec 2026). By hand: the row holds 4. The 5 lands and
+   * its answer is lost. The 4 goes back on the card, whose base is still the 4. Named as read 4, it is nothing to write.
+   */
+  it.each([["and had landed", true], ["and never got there", false]])("a save whose answer was lost, %s: the hole put back is written", async (_what, landed) => {
+    const s = realServer(at(blank(), [0, 4]));
+    const send = matchCardSender<CardCell>(at(blank(), [0, 4]), HOLES);
+    const base = at(blank(), [0, 4]);
+    const lost: MatchCardSave = async (m, sent, read) => {
+      if (landed) await s.save(m, sent, read);
+      throw new TypeError("Failed to fetch");
+    };
+    await expect(send({ save: lost, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: base } })).rejects.toThrow("Failed to fetch");
+    expect(s.row()[0], "CONTROL: what the lost save did").toBe(landed ? 5 : 4);
+    expect(send.reading(base, base)[0], "the card is read as if the 5 never went").toBe(5);
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: base, read: base } });
+    expect(res.ok ? "" : res.error).toBe("");
+    expect(s.row()[0]).toBe(4);
+    expect(send.reading(base, base), "answered, so nothing is in doubt").toEqual(base);
+  });
+
+  it("holes tapped over a Final result name the result as read, and nothing else", async () => {
+    const s = realServer(at(blank(), [0, 4]));
+    const send = matchCardSender<CardCell>(at(blank(), [0, 4]), HOLES);
+    const value = { strokes: at(blank(), [0, 4]), read: at(blank(), [0, 4]) };
+    await send({ save: async () => Promise.reject(new TypeError("Failed to fetch")), matchId: "m", value: { ...value, strokes: at(blank(), [0, 5]) } }).catch(() => {});
+    expect(send.reading(value.strokes, value.read)[0], "CONTROL: the 5 is in doubt").toBe(5);
+    await send({ save: s.save, matchId: "m", value, overResult: true });
+    expect(s.reads.map((r) => r[0])).toEqual([4]);
+  });
+
   it("readAfterOwnSaves and ownWritesAfter, by hand", () => {
     // Own write of 4 on hole 2, the server answered it, the queued read is older there: lifted. Hole 1 is B's: not.
     expect(readAfterOwnSaves<CardCell>({ read: [null, null], heard: [3, 4], own: [undefined, 4] })).toEqual([null, 4]);
@@ -240,7 +271,8 @@ describe("the keeper is wired to it (wiring)", () => {
   const src = readSource("src/components/MatchStrokeKeeper.tsx");
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
     expect(src).toMatch(/useState(Here)?<\{ cells: CardCell\[\]; base: CardCell\[\] \}>/);
-    expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: screen\.base \}\)/);
+    // Counted with the saves that may have changed the hole meanwhile (`reading`), from the base it was pressed on.
+    expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
     expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount\)\)/);

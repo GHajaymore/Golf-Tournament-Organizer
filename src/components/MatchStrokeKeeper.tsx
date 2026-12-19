@@ -94,7 +94,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok && res.theirs) {
-        const { cells, base } = now.current;
+        const { cells } = now.current;
+        const base = sender.reading(cells, now.current.base);
         if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) setTheirs(res.theirs);
         // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
         else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
@@ -116,13 +117,16 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // A copy kept by an older build is the strokes alone; its read is the card as drawn.
     const kept = Array.isArray(recovered) ? { strokes: recovered as CardCell[], read: drawn } : recovered;
     const back = Array.from({ length: holeCount }, (_, i) => kept.strokes?.[i] ?? null);
-    setScreen({ cells: back, base: fitCard(kept.read ?? drawn, holeCount) });
+    // Where the club already holds what was entered here, that is what has been read of it.
+    const read = fitCard(kept.read ?? drawn, holeCount).map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
+    setScreen({ cells: back, base: read });
     clearRecovered();
-    push({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
+    push({ strokes: back, read });
   }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
 
-  /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
+  /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
+    sender.holds(next.read);
     setTheirs(null);
     setScreen({ cells: next.strokes, base: next.read });
     push(next);
@@ -136,9 +140,10 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // never the newest (`s.base`), which a save's answer may have moved on since this render.
     setScreen({ cells: nextCard, base: screen.base });
     now.current = { cells: nextCard, base: screen.base };
-    queue.push({ strokes: nextCard, read: screen.base });
+    // A save still out, or one whose answer was lost, may have changed the hole just put back: the read says so (`reading`).
+    queue.push({ strokes: nextCard, read: sender.reading(nextCard, screen.base) });
   }
-  const question = theirs && matchCardQuestion({ shown: card, base: screen.base, theirs });
+  const question = theirs && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs });
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);

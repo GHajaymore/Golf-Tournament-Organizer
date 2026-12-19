@@ -19,7 +19,8 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalWords } from "@/lib/domain/pending-card";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL } from "@/lib/domain/pending-card";
+import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
 /**
@@ -245,7 +246,7 @@ export function PlayCardStep(props: PlayProps) {
       try {
         saved = await cardQueue.saveNow();
       } catch (e) {
-        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't save that card.");
         return;
       }
       // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.

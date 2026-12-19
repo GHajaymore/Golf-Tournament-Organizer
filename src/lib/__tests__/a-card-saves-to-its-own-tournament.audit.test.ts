@@ -27,10 +27,12 @@ const email = `${TAG}.player@example.invalid`.toLowerCase();
 
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
+// Only who is signed in is made up: the guest half of the guard reads the link's cookie with the app's own `verify`.
+vi.mock("@/lib/auth", async (original) => ({ ...(await original<typeof import("@/lib/auth")>()), getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
-const { saveScorecard, certifyScorecard } = await import("@/app/actions/tournament");
+const { saveScorecard, certifyScorecard, disputeScorecard } = await import("@/app/actions/tournament");
+const { ROUND_NOT_OPEN_WORDS, WITHDRAWN_WORDS } = await import("@/lib/domain/score-refusal");
 
 const ids = { a: "", b: "", c: "", stageB: "", stageC: "", playerB: "", playerC: "" };
 const NINE = [4, 5, 3, 4, 4, 4, 3, 4, 5, null, null, null, null, null, null, null, null, null];
@@ -111,6 +113,44 @@ describe("a card saves to its own tournament", () => {
   it("refuses a round in a tournament they cannot reach, and writes nothing", async () => {
     await expect(saveScorecard(ids.stageC, ids.playerC, NINE)).rejects.toThrow();
     expect(await prisma.scorecard.findFirst({ where: { stageId: ids.stageC } })).toBeNull();
+  });
+
+  it("a round elsewhere and a round that never existed get one answer, so nobody can ask whether a round exists", async () => {
+    for (const stage of [ids.stageC, "zz-no-such-round", ""]) {
+      await expect(saveScorecard(stage, ids.playerC, FULL), stage).rejects.toThrow(ROUND_NOT_OPEN_WORDS);
+      expect(await certifyScorecard(stage, ids.playerC), stage).toEqual({ ok: false, error: ROUND_NOT_OPEN_WORDS });
+      expect(await disputeScorecard(stage, ids.playerC), stage).toEqual({ ok: false, error: ROUND_NOT_OPEN_WORDS });
+    }
+  });
+
+  it("withdrawn from B, with and without a way into it left: told so, and nothing is written", async () => {
+    const account = await prisma.account.findFirstOrThrow({ where: { eventId: ids.b, email } });
+    await prisma.player.update({ where: { id: ids.playerB }, data: { status: "withdrawn" } });
+    try {
+      await expect(saveScorecard(ids.stageB, ids.playerB, NINE)).rejects.toThrow(WITHDRAWN_WORDS);
+      await prisma.account.delete({ where: { id: account.id } });
+      await expect(saveScorecard(ids.stageB, ids.playerB, NINE)).rejects.toThrow(WITHDRAWN_WORDS);
+      expect(await certifyScorecard(ids.stageB, ids.playerB)).toEqual({ ok: false, error: WITHDRAWN_WORDS });
+      expect(await prisma.scorecard.count({ where: { stageId: ids.stageB } })).toBe(0);
+    } finally {
+      await prisma.player.update({ where: { id: ids.playerB }, data: { status: "confirmed" } });
+      await prisma.account.deleteMany({ where: { eventId: ids.b, email } });
+      await prisma.account.create({ data: { eventId: ids.b, email, name: "zz player", role: "player" } });
+    }
+  });
+
+  it("withdrawn from B with a full card in and the way into it left: may neither sign it nor dispute it", async () => {
+    await saveScorecard(ids.stageB, ids.playerB, FULL);
+    const before = await prisma.scorecard.findFirstOrThrow({ where: { stageId: ids.stageB, playerId: ids.playerB } });
+    await prisma.player.update({ where: { id: ids.playerB }, data: { status: "withdrawn" } });
+    try {
+      expect(await certifyScorecard(ids.stageB, ids.playerB)).toEqual({ ok: false, error: WITHDRAWN_WORDS });
+      expect(await disputeScorecard(ids.stageB, ids.playerB)).toEqual({ ok: false, error: WITHDRAWN_WORDS });
+      const after = await prisma.scorecard.findUniqueOrThrow({ where: { id: before.id } });
+      expect(after.status).toBe(before.status);
+    } finally {
+      await prisma.player.update({ where: { id: ids.playerB }, data: { status: "confirmed" } });
+    }
   });
 
   it("holds them to B's rules: an organizer of A is only a player in B", async () => {
