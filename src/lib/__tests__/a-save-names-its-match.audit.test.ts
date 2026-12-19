@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
+import { absentPairChanged } from "@/lib/domain/absent-pair";
 import type { SeenResult, ShownResult } from "@/lib/domain/match-started-from";
 import { asListed, asShown } from "./as-shown";
 
@@ -70,6 +71,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlay
 const { prisma } = await import("@/lib/db");
 const actions = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchCard, confirmPlayMatch, disputePlayMatch } = await import("@/app/actions/play");
+const { markAbsentPair } = await import("@/app/actions/league");
 const { certifyCard } = await import("@/lib/services/scorecard-write");
 const { whyLeftOut } = await import("@/lib/services/match-started-from");
 const { readResultOnly } = await import("@/lib/domain/result-only");
@@ -189,16 +191,16 @@ async function said(press: () => Promise<Answer>): Promise<{ ok: boolean; error:
   }
 }
 
-type Row = { holes: string; resultOnly: string; scoreStatus: string; forfeitedBy: string };
+type Row = { holes: string; resultOnly: string; scoreStatus: string; forfeitedBy: string; absentSide: string };
 const tapped = (holes: Won[]): Pick<Row, "holes" | "resultOnly"> => ({ holes: JSON.stringify(holes), resultOnly: "" });
 async function clubHolds(id: string, row: Partial<Row>, enteredById = "") {
   await prisma.match.update({
     where: { id },
-    data: { holes: JSON.stringify(NONE), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", scoredAt: new Date(), confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById, ...row },
+    data: { holes: JSON.stringify(NONE), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: new Date(), confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById, ...row },
   });
 }
 const held = async (id: string): Promise<Row> =>
-  prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, resultOnly: true, scoreStatus: true, forfeitedBy: true } });
+  prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, resultOnly: true, scoreStatus: true, forfeitedBy: true, absentSide: true } });
 
 /** Written straight to the row, as the other phone's save lands: whole, and waiting for nothing. */
 const lands = (id: string, row: Pick<Row, "holes" | "resultOnly">, scoreStatus = "pending") => () =>
@@ -311,6 +313,124 @@ describe("the organizer corrects a result with strokes on purpose", () => {
     expect((await said(() => saveStroke(open.match, "B", first(...new Array<number>(9).fill(5)), bea))).ok).toBe(false);
     landed();
     expect(await held(open.match)).toMatchObject({ ...tapped(TEN_AND_EIGHT), scoreStatus: "confirmed" });
+  });
+});
+
+/** A partner's own card, saved over the one he read: at the desk, and on his round code. */
+type PartnerDoor = { name: string; save: (round: { stage: string; match: string; blues: string }, card: Card, read: Card) => Promise<Answer> };
+const partnerDoors: PartnerDoor[] = [
+  {
+    name: "team entry",
+    save: (round, card, read) => {
+      desk();
+      return actions.saveTeamScorecard(round.blues, p.cal, round.match, card, NO_PICKS, read);
+    },
+  },
+  {
+    name: "a partner's round code",
+    save: (round, card, read) => {
+      withCode("cal", round.stage);
+      return savePlayMatchCard(round.match, card, { read });
+    },
+  },
+];
+const fours = (holes: number): Card => first(...new Array<number>(holes).fill(4));
+
+/**
+ * NOBODY TYPED THIS RESULT. Both partners of a side withdraw after five holes, so the side has nobody left to play (Rule 23.4) and
+ * every hole still to come is the other side's: the next stroke ends the match, on holes nobody has a score on. Read as a result
+ * somebody entered, it refused every stroke after that one, and stood when the side was put back.
+ *
+ * By hand: five fours against five fours is five halves. From then on the holes are side A's, thirteen of them.
+ */
+describe("a side whose partners have all left the field", () => {
+  const whitesAre = (status: string) => prisma.player.updateMany({ where: { id: { in: [p.eve, p.fay] } }, data: { status } });
+  const HALVED_FIVE = won("H", "H", "H", "H", "H");
+  const WON_FROM_THE_SIXTH = NONE.map((_, i): Won => (i < 5 ? "H" : "A"));
+  const holesNow = async () => JSON.parse((await held(four.match)).holes) as Won[];
+
+  beforeEach(async () => {
+    await clubHolds(four.match, {});
+    desk();
+    expect((await said(() => actions.saveTeamScorecard(four.blues, p.cal, four.match, fours(5), NO_PICKS, EMPTY))).ok).toBe(true);
+    expect((await said(() => actions.saveTeamScorecard(four.whites, p.eve, four.match, fours(5), NO_PICKS, EMPTY))).ok).toBe(true);
+    expect(await holesNow(), "CONTROL: five holes halved, and the match open").toEqual(HALVED_FIVE);
+    await whitesAre("withdrawn");
+  });
+  afterEach(() => whitesAre("confirmed"));
+
+  it.each(partnerDoors)("the other side's strokes are taken one after another, through $name; put back, the match is open again", async ({ save }) => {
+    expect(await said(() => save(four, fours(6), fours(5)))).toEqual({ ok: true, error: "" });
+    expect(await holesNow(), "CONTROL: with nobody left to play, the match is over on that stroke").toEqual(WON_FROM_THE_SIXTH);
+    expect(await said(() => save(four, fours(7), fours(6))), "the next stroke").toEqual({ ok: true, error: "" });
+    expect(await holesNow()).toEqual(WON_FROM_THE_SIXTH);
+
+    await whitesAre("confirmed");
+    expect(await said(() => save(four, fours(8), fours(7))), "a stroke after the side is put back").toEqual({ ok: true, error: "" });
+    expect(await holesNow(), "the result the withdrawal made is gone with it").toEqual(HALVED_FIVE);
+    const cal = await prisma.teamScorecard.findFirstOrThrow({ where: { eventId, matchId: four.match, playerId: p.cal }, select: { strokes: true } });
+    expect(JSON.parse(cal.strokes)).toEqual(fours(8));
+  });
+});
+
+/**
+ * A PAIR THAT DID NOT TURN UP, AND THEN PLAYED. The league halves the match: its own answer, written as a Final result. Nobody
+ * entered it, so the strokes are taken (decision of 19 Dec 2026), and the absence goes with the halves it was the reason for.
+ */
+describe("a match halved because a pair did not turn up", () => {
+  let week = { stage: "", match: "", blues: "", whites: "" };
+  const HALVED: Won[] = NONE.map(() => "H");
+
+  beforeAll(async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes-and-match", leagueAbsentPair: absentPairChanged("", "halve", []) } });
+    const stage = (await prisma.stage.create({ data: { eventId, position: 4, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", lineupPublished: true } })).id;
+    const pair = async (name: string, members: string[]) =>
+      (await prisma.team.create({ data: { eventId, stageId: stage, name, clubGroupId: groupId, members: { create: members.map((playerId, position) => ({ playerId, position })) } } })).id;
+    const [blues, whites] = [await pair(`${TAG} pair one`, [p.cal, p.dee]), await pair(`${TAG} pair two`, [p.eve, p.fay])];
+    const match = await prisma.match.create({
+      data: { eventId, stageId: stage, groupId, round: 1, playerAId: "", playerBId: "", teamAId: blues, teamBId: whites, holes: JSON.stringify(NONE) },
+    });
+    week = { stage, match: match.id, blues, whites };
+  });
+  afterAll(() => prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "", leagueAbsentPair: "" } }));
+
+  /** Recorded as the league records it. */
+  const pairTwoIsAbsent = async () => {
+    await clubHolds(week.match, {});
+    desk();
+    expect(await markAbsentPair(week.match, week.whites), "CONTROL: the league took the absence").toEqual({ ok: true });
+    const row = await held(week.match);
+    expect(row, "CONTROL: halved, with the reason beside it").toMatchObject({ holes: JSON.stringify(HALVED), absentSide: week.whites });
+    expect(readResultOnly(row), "CONTROL: written as a Final result").not.toBeNull();
+    return row;
+  };
+
+  it.each(partnerDoors)("a stroke through $name is taken, then the other pair's, and the match is what their cards make it", async ({ save }) => {
+    await pairTwoIsAbsent();
+    expect(await said(() => save(week, fours(1), EMPTY))).toEqual({ ok: true, error: "" });
+    const begun = await held(week.match);
+    expect(begun, "one pair's stroke decides no hole, and the absence is not left to say otherwise").toMatchObject({ ...tapped(NONE), absentSide: "", forfeitedBy: "" });
+    desk();
+    expect(await said(() => actions.saveTeamScorecard(week.whites, p.eve, week.match, first(5), NO_PICKS, EMPTY))).toEqual({ ok: true, error: "" });
+    expect(await held(week.match)).toMatchObject({ ...tapped(won("A")), absentSide: "", forfeitedBy: "" });
+  });
+
+  it.each(partnerDoors)("recorded BETWEEN the read and the write of a stroke through $name: the stroke is taken the same", async ({ save }) => {
+    const absent = await pairTwoIsAbsent();
+    await clubHolds(week.match, {});
+    meanwhile.run = () =>
+      prisma.$executeRaw`UPDATE "Match" SET "holes" = ${absent.holes}, "resultOnly" = ${absent.resultOnly}, "absentSide" = ${absent.absentSide} WHERE "id" = ${week.match}`;
+    expect(await said(() => save(week, fours(1), EMPTY))).toEqual({ ok: true, error: "" });
+    landed();
+    expect(await held(week.match)).toMatchObject({ holes: JSON.stringify(NONE), absentSide: "" });
+  });
+
+  it("a Clear that had not seen it is still refused: it says nothing of who came", async () => {
+    const absent = await pairTwoIsAbsent();
+    const answer = await said(() => clear(week.match));
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain("all square");
+    expect(await held(week.match)).toMatchObject(absent);
   });
 });
 
@@ -557,8 +677,17 @@ describe("an answer about a result is about the result that was read", () => {
       });
     });
 
-    it("the list is checked as data: an id that says no result, and what is no list, approve nothing", async () => {
-      for (const wrong of [undefined, null, "A", {}, [null], [{}], [open.match], [{ id: open.match }], [{ id: open.match, card: TEN_AND_EIGHT }]] as unknown[]) {
+    it("a list that says nothing of what it was shown is a page from before this, and is refused in words", async () => {
+      for (const older of [[open.match], [open.match, checked.match], [{ id: open.match }]] as unknown[]) {
+        const answer = await actions.confirmMatches(older as ShownResult[]);
+        expect(answer, JSON.stringify(older)).toMatchObject({ ok: false, confirmed: 0, approved: [] });
+        expect(answer.error).toBe("Nothing was approved. This page is from before an update: reload it, then approve again.");
+      }
+      expect((await held(open.match)).scoreStatus).toBe("pending");
+    });
+
+    it("the list is checked as data: a result that is none, and what is no list, approve nothing", async () => {
+      for (const wrong of [undefined, null, "A", {}, [null], [{}], [{ id: open.match, card: TEN_AND_EIGHT }]] as unknown[]) {
         expect(await actions.confirmMatches(wrong as ShownResult[]), JSON.stringify(wrong)).toMatchObject({ ok: true, confirmed: 0, approved: [] });
       }
       expect((await held(open.match)).scoreStatus).toBe("pending");
