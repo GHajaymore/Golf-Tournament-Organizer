@@ -1,14 +1,16 @@
 "use client";
 import { useState, useTransition } from "react";
 import { SaveState, useSaveStatus } from "./SaveState";
+import { useSaveQueue } from "./useSaveQueue";
+import { useTypedBoxes } from "./useTypedBoxes";
 import { useRouter } from "next/navigation";
 import { setStageHoles, setStageScoringBasis, updateSignup, removeSignup } from "@/app/actions/tournament";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { saidAfterPress } from "@/lib/after-the-press";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
-import { decimalPoint } from "@/lib/domain/decimal-text";
-import { readHandicapIndex } from "@/lib/domain/handicap-label";
+import { indexFigure, readHandicapIndex } from "@/lib/domain/handicap-label";
 import { pressFailure } from "@/lib/domain/shown-event";
 
 export interface CasualPlayer {
@@ -17,6 +19,12 @@ export interface CasualPlayer {
   /** As typed and shown: "+2" for a plus handicap, never "-2". */
   handicap: string;
 }
+
+/** The index in a box, written as the screen writes the one the club holds ("12,40" is "12.4"; the club rounds nothing). What is not an index is what was typed. */
+const figureIn = (box: HTMLInputElement): string => {
+  const read = readHandicapIndex(box.value);
+  return read.kind === "index" ? indexFigure(read.value) : box.value.trim();
+};
 
 /**
  * Everything a casual round lets you change, on the round's own screen.
@@ -75,7 +83,10 @@ export function CasualRoundPanel({
   accessCode?: string;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
+  const [pressing, startTransition] = useTransition();
+  /** The handicaps wait their turn, so no box is shut while another one saves and what is typed in it is never dropped. */
+  const queue = useSaveQueue();
+  const pending = pressing || queue.pending;
   const [error, setError] = useState("");
   /** What a taken change did to the round's skins game (ruling 10). */
   const [said, setSaid] = useState("");
@@ -85,8 +96,9 @@ export function CasualRoundPanel({
   // screen — a box that seems to ignore what was typed. (With two players it
   // is close enough not to matter; the browser test plays eight.)
   const [handicapRefusal, setHandicapRefusal] = useState("");
-  const saveStatus = useSaveStatus(pending, error || handicapRefusal);
-  const [edits, setEdits] = useState<Record<string, string>>({});
+  // A net round gives its strokes off these, so each box shows what is stored or its player's row says it is not saved (19 Dec 2026).
+  const handicaps = useTypedBoxes(new Map(players.map((p) => [p.id, p.handicap] as const)), { read: figureIn, write: (figure) => figure, queue });
+  const saveStatus = useSaveStatus(pending, error || handicapRefusal || handicaps.anyNotSaved);
 
   /**
    * A refusal the action RETURNS — an archived tournament's, a lock's — is said
@@ -270,37 +282,36 @@ export function CasualRoundPanel({
                 style={{ width: 82, minHeight: 44 }}
                 inputMode="text"
                 aria-label={`${p.name}'s handicap`}
-                value={edits[p.id] ?? p.handicap}
-                disabled={pending}
-                onChange={(e) => setEdits((m) => ({ ...m, [p.id]: e.target.value }))}
+                ref={handicaps.box(p.id)}
+                defaultValue={p.handicap}
                 onKeyDown={leaveOnEnter}
                 onBlur={(e) => {
-                  if (decimalPoint(e.target.value) === p.handicap) return;
                   // The one reading of a typed index (`readHandicapIndex`), and this
                   // box's four decisions about it.
                   const read = readHandicapIndex(e.target.value);
-                  const putBack = (why: string) => {
-                    setEdits((m) => ({ ...m, [p.id]: p.handicap }));
+                  const putBack = (because: string) => {
+                    // After a lost answer the box goes back to what was SENT, so "left as it was" would not be true.
+                    const now = handicaps.putBack(p.id, e.target);
+                    const why = `${p.name}'s handicap was ${now === p.handicap ? "left as it was" : `put back to ${now}`}: ${because}`;
                     saidAfterPress(() => setHandicapRefusal(why));
                   };
                   // EMPTIED IS NOT NOUGHT. `Number("")` is 0, so clearing this box
                   // and tapping away made the player a scratch golfer without a
                   // word, and re-scored every hole of a net round they were in.
-                  if (read.kind === "blank") return putBack(`${p.name}'s handicap was left as it was: an empty box is not scratch. Type 0 for a scratch golfer.`);
-                  if (read.kind === "unreadable") return putBack(`${p.name}'s handicap was left as it was: type it as a number, like 12.4, or +2.4 for a plus handicap.`);
+                  if (read.kind === "blank") return putBack("an empty box is not scratch. Type 0 for a scratch golfer.");
+                  if (read.kind === "unreadable") return putBack("type it as a number, like 12.4, or +2.4 for a plus handicap.");
                   // 124 for 12.4 is six strokes a hole. It went to a server that stored it.
-                  if (read.kind === "out-of-range") return putBack(`${p.name}'s handicap was left as it was: an index runs from +10 to 54.`);
-                  startTransition(async () => {
+                  if (read.kind === "out-of-range") return putBack("an index runs from +10 to 54.");
+                  // A refusal, or an answer that never came, is said in this player's row (`notSaved`, below).
+                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {
+                    const res = await updateSignup(p.id, { handicap: read.value });
+                    if (res?.ok) router.refresh();
+                    return res;
+                  });
+                  if (!sent) return;
+                  saidAfterPress(() => {
                     setError("");
                     setHandicapRefusal("");
-                    try {
-                      const res = await updateSignup(p.id, { handicap: read.value });
-                      // A refusal is an answer, not an exception, and was dropped.
-                      if (!res.ok) return putBack(res.error ?? "Couldn't save that handicap.");
-                      router.refresh();
-                    } catch {
-                      setHandicapRefusal(`${p.name}'s handicap couldn't be saved. Check your signal and tap away from the box again.`);
-                    }
                   });
                 }}
               />
@@ -315,6 +326,11 @@ export function CasualRoundPanel({
                   disabled={pending}
                   onConfirm={() => run(() => removeSignup(p.id))}
                 />
+              )}
+              {handicaps.notSaved(p.id) && (
+                <p role="alert" ref={bringIntoView} style={{ flexBasis: "100%", fontSize: 13.5, margin: 0, lineHeight: 1.5, color: "var(--color-danger)" }}>
+                  <Icon name="warning-circle" /> {handicaps.notSaved(p.id)}
+                </p>
               )}
             </div>
           ))}

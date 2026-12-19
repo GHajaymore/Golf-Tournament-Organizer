@@ -301,8 +301,9 @@ describe("what the server will store as an index", () => {
     expect(panel).not.toMatch(/Number\(raw/);
     expect(panel).toMatch(/read\.kind === "blank"\) return putBack\(/);
     expect(panel).toMatch(/read\.kind === "out-of-range"\) return putBack\(/);
-    // And a refusal from the server is shown, not dropped.
-    expect(panel).toMatch(/if \(!res\.ok\) return putBack\(/);
+    // And a refusal from the server is shown, not dropped: the box's save keeps it, and the player's row says it.
+    expect(panel).toMatch(/handicaps\.leave\(p\.id, indexFigure\(read\.value\), async \(\) => \{\s*const res = await updateSignup\(p\.id, \{ handicap: read\.value \}\);/);
+    expect(panel).toMatch(/<p role="alert"[^>]*>\s*<Icon name="warning-circle" \/> \{handicaps\.notSaved\(p\.id\)\}/);
   });
 });
 
