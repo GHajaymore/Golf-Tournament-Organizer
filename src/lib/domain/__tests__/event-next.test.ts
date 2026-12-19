@@ -79,8 +79,10 @@ describe("the job: interrupts first, then the first stop not done", () => {
     const { n } = at("stroke", "setting-up");
     expect(n.job.key).toBe("waiting");
     expect(n.job.text).toBe(`Entries close ${day("2026-11-10")} · nothing to do until then`);
-    expect(n.job.action).toBeNull();
-    expect(n.job.door).toEqual({ kind: "none" });
+    // Nothing is owed, and the way in to the entries is still there: a quiet link, never a press of the event (18 Dec 2026).
+    expect(n.job.action).toBe("See entries");
+    expect(n.job.door).toEqual({ kind: "go", href: "/registration" });
+    expect(n.job.quiet).toBe(true);
     expect(n.stops[n.job.stop].key).toBe("setup-entries");
     expect(stop(n, "setup-draw").state).toBe("todo");
     expect(stop(n, "setup-draw").reason).toBe(`Waits for entries to close ${day("2026-11-10")}.`);
@@ -391,12 +393,12 @@ describe("what a round under way waits for is closing-words' one answer (B139)",
   it("a knockout round says it closes when the last match is finished, never a card", () => {
     for (const family of ["knockout", "flightedKnockout"] as const) {
       const round = underWay(family).stops.find((s) => s.group === "play")!;
-      expect(round.reason, family).toMatch(/Close .+ when the last match is finished\.$/);
+      expect(round.reason, family).toMatch(/It can be closed once the last match is finished\.$/);
       expect(round.reason).not.toContain("card");
     }
   });
   it("a card round says it closes when the last card is in", () => {
-    expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/Close .+ when the last card is in\.$/);
+    expect(underWay("stroke").stops.find((s) => s.group === "play")!.reason).toMatch(/It can be closed once the last card is in\.$/);
   });
 });
 

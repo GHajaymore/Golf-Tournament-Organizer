@@ -225,6 +225,8 @@ export const AREAS = {
       "e2e/disqualified-and-reinstated.spec.ts",
       "e2e/organizer-requires-a-phone.spec.ts",
       "e2e/enter-from-the-club-list.spec.ts",
+      // A card a member can enter is never behind a season line (the Golf Product Lead, 18 Dec 2026).
+      "e2e/next-season-is-entered-from-the-list.spec.ts",
       "e2e/organizer-entry.spec.ts",
       "e2e/public-links-and-removals.spec.ts",
       "e2e/members.spec.ts",
@@ -496,9 +498,9 @@ export const FULL_ONLY = [
   "e2e/league.spec.ts",
   // B03: the lifecycle stepper (behind ?stepper=1), the dashboard's button and the folded line agree at every step of a two-day medal.
   "e2e/lifecycle-stepper.spec.ts",
-  // Ajay 6 Dec: the track, What's next, the status card and the primary button name ONE job at set up, ready, upcoming, live, round closed and final (KNOWN_RED until 2026-12-20).
+  // Ajay 6 Dec: the track, What's next, the status card and the primary button name ONE job at set up, ready, upcoming, live, round closed and final.
   "e2e/one-answer-every-state.spec.ts",
-  // Ajay 6 Dec, item 3: the same one answer in a knockout, a club league and a team cup (known red like the medal; the swapped-surface control runs with it).
+  // Ajay 6 Dec, item 3: the same one answer in a knockout, a club league and a team cup (the swapped-surface control runs with it).
   "e2e/one-answer-families.spec.ts",
   // Console structure, step 2: the menu follows the stepper's four stops (behind ?stepper=1); every address the old menu offered is still offered and opens.
   "e2e/lifecycle-menu.spec.ts",

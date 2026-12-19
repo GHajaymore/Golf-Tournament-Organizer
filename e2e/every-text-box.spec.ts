@@ -7,7 +7,7 @@ import { consoleScreens, playerScreens } from "./routes";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
 import { TEXT_PARTS } from "../scripts/qa/layers.mjs";
-import { heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched, type Shown } from "./text-box-reading";
+import { HANDICAP_BOX, heldInstead, holdsTheSame, howItSaves, newlyShown, notLiveYet, refusalGap, spacedValue, unattachedBoxes, type Matched, type Shown } from "./text-box-reading";
 
 /**
  * EVERY TEXT BOX IS GIVEN EMPTY, OVER-LONG, BAD AND GOOD INPUT, AND READ BACK.
@@ -180,11 +180,12 @@ async function boxesLive(page: Page, ms: number): Promise<void> {
 async function boxesOn(page: Page, liveWithin = 20_000): Promise<Box[]> {
   await boxesLive(page, liveWithin);
   return page.evaluate(
-    ({ never, saves, adds, allowance }) => {
+    ({ never, saves, adds, allowance, handicap }) => {
       const NEVER = new RegExp(never, "i");
       const SAVES = new RegExp(saves, "i");
       const ADDS = new RegExp(adds, "i");
       const ALLOWANCE = new RegExp(allowance, "i");
+      const HANDICAP = new RegExp(handicap, "i");
       const scope = document.querySelector("main") ?? document.body;
       // Open what a person would open: a box inside a closed disclosure is on the page and not on the screen.
       scope.querySelectorAll<HTMLDetailsElement>("details:not([open])").forEach((d) => {
@@ -233,7 +234,7 @@ async function boxesOn(page: Page, liveWithin = 20_000): Promise<Box[]> {
           type === "email" || /e-?mail/i.test(hint) ? "email"
           : type === "tel" || /\b(phone|mobile|tel)\b/i.test(hint) ? "phone"
           : type === "url" || /\b(url|website|web address|link)\b/i.test(hint) ? "web"
-          : type === "number" || mode === "numeric" || mode === "decimal" ? "figure"
+          : type === "number" || mode === "numeric" || mode === "decimal" || (input && HANDICAP.test(hint)) ? "figure"
           : el.tagName === "TEXTAREA" ? "words"
           : /\b(name|title|nickname)\b/i.test(hint) ? "name"
           : "words";
@@ -320,7 +321,7 @@ async function boxesOn(page: Page, liveWithin = 20_000): Promise<Box[]> {
       });
       return out;
     },
-    { never: NEVER.source, saves: SAVES.source, adds: ADDS.source, allowance: ALLOWANCE.source },
+    { never: NEVER.source, saves: SAVES.source, adds: ADDS.source, allowance: ALLOWANCE.source, handicap: HANDICAP_BOX.source },
   ).then((boxes) =>
     boxes.map((b) => (b.addAt && (b.save.how === "form" || b.save.how === "save") && howItSaves(b.addAt) === "leave" ? { ...b, save: { how: "leave" as const, label: "", why: "" } } : b)),
   );
