@@ -44,6 +44,9 @@ nothing.
 `node scripts/qa/train.mjs build` writes the steps file, `train-<n>-steps.md` in the working directory (or the
 path in `--steps-out=`), on a dry run and on a push alike: the base, each step's PR head, step commit and tree,
 the tip, and the `TRAIN_OF` / `TRAIN_STEPS` lines `chain.sh` and `merge.sh` read.
+With `--push` it starts the train's round in ALL SIX countries, whatever the changes are (QA ruling, 18 Dec 2026). A train
+branch pushed by hand is planned from its files like any other, so with no core change in it that round visits three:
+use *Run workflow* on it with countries `all`.
 
 **A background round stopped with TaskStop is NOT stopped.** The shell dies and its children do
 not: on 2026-10-13 a "stopped" round went on reseeding the club for hours under later trials,
