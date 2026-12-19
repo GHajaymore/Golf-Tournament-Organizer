@@ -82,6 +82,7 @@ const EXEMPT: Record<string, string> = {
   "committee-figure.ts correctRoundStrokes": "refuses a closed round itself (`correctionClosedSaid`)",
   "courses.ts setEventCourses": "chooses courses; writes no score",
   "courses.ts setStageCourse": "refused once the round has a score (`roundRefusal`), so there is no result to correct",
+  "courses.ts chooseCoursePlayed": "refuses a closed round itself (`closedRefusal`, held below), and takes the prizes back as it writes (`takeBackAwardsWith`)",
   "rounds.ts saveRound": "refused once the round has a score, as each of its parts is on its own (`roundJudgeFor`), so there is no result to correct",
   "cup.ts addCupMatch": A_PAIRING,
   "cup.ts removeCupMatch": "a cup is drawn by its captains; no knockout qualifies from it",
@@ -187,6 +188,14 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     const put = readSource("src/app/actions/courses.ts").split("async function putMatchAt(")[1].split(/\n\}\r?\n/)[0];
     // The prizes and the draw are asked of what the correction CHANGED: read before the match moves, compared after it.
     expect(put).toMatch(/const stood = await resultsUnderAwards\(eventId, match\.stageId\);\s*const moved = await moveMatchTo\([\s\S]*if \(moved\.holes\) \{[\s\S]*takeBackAwardsIfChanged\(eventId, match\.stageId, stood, SCORE_CORRECTED[\s\S]*drawAgainIfClosed\(/);
+  });
+
+  it("a course chosen for a round already scored is refused on a closed round, and writes only with the prizes taken back", () => {
+    const service = readSource("src/lib/services/round-course-put-right.ts");
+    expect(service.split("async function inTheWay(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return closed \|\| cutsMadeAfter\(stages\)\.has\(stageId\) \? closedRefusal\(round\) : null;/);
+    const press = service.split("export async function chooseTheCourseItWasPlayedOn(")[1].split(/\n\}\r?\n/)[0];
+    expect(press).toMatch(/takeBackAwardsWith\(eventId, [^,]+, async \(tx\) => \{[\s\S]*inTheWay\(eventId, stageId, label, tx\);\s*if \(shut\) return no\(shut\);[\s\S]*tx\.match\.updateMany\(/);
+    expect(press.slice(0, press.indexOf("takeBackAwardsWith("))).not.toMatch(WRITES);
   });
 
   it("the points for a win ask too, as who qualifies does", () => {

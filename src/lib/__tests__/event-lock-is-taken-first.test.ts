@@ -68,7 +68,10 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
 };
 
-/** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
+/**
+ * The calls of `name` in some source that are not inside a transaction body that locked the Event before them, nor inside the write
+ * handed to `takeBackAwardsWith`, which holds the lock before it begins.
+ */
 export function callsWithoutTheLock(src: string, name: string): number {
   const call = new RegExp(`(?<!function )\\b${name}\\(`, "g");
   const all = [...src.matchAll(call)].length;
@@ -76,7 +79,8 @@ export function callsWithoutTheLock(src: string, name: string): number {
     const l = body.search(LOCKED);
     return n + [...body.matchAll(call)].filter((m) => l !== -1 && l < m.index!).length;
   }, 0);
-  return all - held;
+  const handed = writesHandedOver(src).reduce((n, body) => n + [...(body.split(/\basync\s*\(\s*tx\b/)[1] ?? "").matchAll(call)].length, 0);
+  return all - held - handed;
 }
 
 function files(dir: string): string[] {
@@ -138,6 +142,8 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     }
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await seat(tx); await lockEventFirst(tx, id); }); await seat(db);", "seat"), "CONTROL").toBe(2);
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await lockEventFirst(tx, id); await seat(tx); });", "seat"), "CONTROL").toBe(0);
+    expect(callsWithoutTheLock("await takeBackAwardsWith(e, C, async (tx) => { await seat(tx); }); await seat(db);", "seat"), "CONTROL: only what is handed over").toBe(1);
+    expect(callsWithoutTheLock("await takeBackAwardsWith(e, await seat(db), async (tx) => {});", "seat"), "CONTROL: an argument is worked before the lock").toBe(1);
     // The helper that runs them takes the lock before anything else in its transaction, and then the write.
     const [own] = transactionBodies(readSource("src/lib/services/confirm-again.ts")).filter((b) => /await write\(tx\)/.test(b));
     expect(own.search(LOCKED)).toBeGreaterThan(-1);
