@@ -85,7 +85,7 @@ export async function mayWriteMatch(input: {
   const closed = await roundClosedRefusal(input.eventId, input.match.stageId);
   if (closed) return { ok: false, error: closed };
   // Read fresh: the caller's row may be older than a sign-off that has landed since.
-  const row = await prisma.match.findFirst({ where: { id: input.match.id, eventId: input.eventId }, select: { scoreStatus: true, scoredAt: true } });
+  const row = await prisma.match.findFirst({ where: { id: input.match.id, eventId: input.eventId }, select: { scoreStatus: true, scoredAt: true, forfeitedBy: true } });
   if (row?.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   const settled = row ? await settledRefusal(input.eventId, row) : null;
   return settled ? { ok: false, error: settled } : who;
@@ -102,17 +102,19 @@ export async function mayWriteMatch(input: {
  *                      `disputeMatch` already read it
  *
  * Not a casual round: nobody reviews one, and friends may correct a mis-tapped
- * score at any time (`reviewsScores`). Not a concession either: a late hole
- * leaves that standing by a rule of its own (`tapped-holes-write.ts`).
+ * score at any time (`reviewsScores`). Nor does a day close a CONCESSION: it
+ * stands under a late hole until the card is won or a result is entered, by a
+ * rule of its own (`tapped-holes-write.ts`). One in dispute is refused like any
+ * other result, for the committee to settle.
  */
-async function settledRefusal(eventId: string, row: { scoreStatus: string; scoredAt: Date | null }): Promise<string | null> {
+async function settledRefusal(eventId: string, row: { scoreStatus: string; scoredAt: Date | null; forfeitedBy: string }): Promise<string | null> {
   // Most saves stop here: pending under any setting, so the event is not read.
   if (effectiveScoreStatus(row, true) === "pending") return null;
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true, scoreApproval: true } });
   if (!event || !reviewsScores(event.shape)) return null;
   const status = effectiveScoreStatus(row, allowsAutoConfirm(cleanSettings(event)));
   if (status === "disputed") return DISPUTED_MATCH_REFUSAL;
-  return status === "auto-confirmed" ? SIGNED_OFF_MATCH_REFUSAL : null;
+  return status === "auto-confirmed" && !row.forfeitedBy ? SIGNED_OFF_MATCH_REFUSAL : null;
 }
 
 async function mayWriteMatchWho(input: {

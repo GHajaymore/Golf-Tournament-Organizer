@@ -134,7 +134,8 @@ offline replay say it where the press was (the queue keeps the copy on the phone
 **Since 18 Dec 2026** it also refuses a result in DISPUTE (`DISPUTED_MATCH_REFUSAL`) and one that has confirmed itself after a
 day where players approve (the signed-off sentence), read through `effectiveScoreStatus`: a phone's late resend put both back
 to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
-players approve. Let off: a casual round (`reviewsScores`), and a concession, which a late hole already leaves standing.
+players approve. Let off: a casual round (`reviewsScores`), and a concession more than a day old, which a late hole leaves
+standing until the card is won or a result is entered. A concession in dispute is refused, for the committee to settle.
 
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)
 

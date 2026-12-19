@@ -17,7 +17,8 @@ import { PrismaClient } from "@prisma/client";
  * corrects, or reopens); and once reopened the player's tap lands again. A signed-off result is refused the same way.
  *
  * Since 18 Dec 2026 so is a result in DISPUTE, and one that CONFIRMED ITSELF after a day where players approve: a phone
- * resending late put both back to pending. Every way of settling a dispute still works, and a casual round is let off.
+ * resending late put both back to pending. Every way of settling a dispute still works, and a casual round and a
+ * concession more than a day old are let off.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts
  */
@@ -417,6 +418,31 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     await asCode("a1", stages.holes);
     expect(await savePlayMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
     expect((await snapshot(m.id)).holes).toBe(JSON.stringify(tapped("B")));
+  });
+
+  it("a concession is let off: a day later, where players approve, a late hole and a typed result are taken; in dispute it is refused", async () => {
+    const m = await matchIn(stages.holes);
+    await approvedBy("players");
+    await put(m.id, "pending", yesterday());
+    await prisma.match.update({ where: { id: m.id }, data: { forfeitedBy: m.teamBId } });
+    const conceded = async () => (await prisma.match.findUniqueOrThrow({ where: { id: m.id } })).forfeitedBy;
+    try {
+      expect(await conceded(), "CONTROL: the match is conceded").not.toBe("");
+      await asCode("a1", stages.holes);
+      expect(await savePlayMatchHoles(m.id, tapped("A")), "a late hole").toMatchObject({ ok: true });
+      expect((await snapshot(m.id)).holes, "the late hole is kept").toBe(JSON.stringify(tapped("A")));
+      expect(await conceded(), "the concession stands under it").toBe(m.teamBId);
+
+      await put(m.id, "pending", yesterday());
+      expect(await savePlayMatchResult(m.id, "A", "3&2"), "a typed result").toMatchObject({ ok: true });
+
+      const disputed = await put(m.id, "disputed", new Date());
+      expect(await conceded(), "CONTROL: still conceded when it is disputed").toBe(m.teamBId);
+      expect(await savePlayMatchHoles(m.id, tapped("A")), "a concession in dispute").toEqual({ ok: false, error: DISPUTED_MATCH_REFUSAL });
+      expect(await snapshot(m.id)).toEqual(disputed);
+    } finally {
+      await prisma.match.update({ where: { id: m.id }, data: { forfeitedBy: "" } });
+    }
   });
 
   it("the committee still settles a dispute: a corrected result, Confirm, or Reopen, and then the players may enter it", async () => {
