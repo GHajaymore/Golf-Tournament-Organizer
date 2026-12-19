@@ -238,5 +238,9 @@ describe.each(Object.entries(SCREENS))("%s", (_name, { page, late, sees, types, 
     await opened();
     expect(sees(), "CONTROL: the hole typed here is kept on the card").toBe(false);
     expect(phone.text(), "Clear would take a score this screen never said").toContain("hole 1: 6");
+    // Saved, the club holds the card as typed: nothing is under it any more.
+    await scores();
+    expect(club.held.one.slice(0, 2)).toEqual([5, 5]);
+    expect(phone.text(), "still said once the club has the card").not.toContain("hole 1: 6");
   });
 });
