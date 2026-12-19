@@ -5,7 +5,7 @@ import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { resultOver, refusedOver } from "@/lib/domain/result-over-holes";
 import { MATCH_CHANGED_ELSEWHERE, pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -536,7 +536,7 @@ describe("a match entered as a final result", () => {
     };
     const CLUBS: Array<[string, SaveHoles]> = [["a club that answers as it did before", save], ["the club as it answers now", now]];
     const openOver = async (saveHoles: SaveHoles, saveResult = typedHere) => {
-      club.holes = TWO_AND_ONE;
+      Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES) });
       await openOn(NO_NINES, saveHoles, saveResult);
       hole();
     };
@@ -675,11 +675,17 @@ describe("a match entered as a final result", () => {
       expect([club.holes, club.saves], "something nobody tapped was sent").toEqual([since, saves]);
     });
 
+    /** The server's whole rule: while a result stands, holes go over it from a card that has read it, and no other (`writeTappedHoles`). */
+    const server: SaveHoles = async (id, holes, read) => {
+      const stands = readResultOnly({ holes: club.holes, resultOnly: club.mark }) !== null;
+      if (club.signal && stands && club.holes.some((h, i) => h !== read[i])) return { ok: false, error: "This match was entered as a final result." };
+      return now(id, holes, read);
+    };
     /** The first save lands, and its answer takes three seconds. */
-    const slowToAnswer = (): SaveHoles => {
+    const slowToAnswer = (asks: SaveHoles = save): SaveHoles => {
       let first = true;
       return async (id, holes, read) => {
-        const answer = await save(id, holes, read);
+        const answer = await asks(id, holes, read);
         if (first) {
           first = false;
           await new Promise((r) => setTimeout(r, 3_000));
@@ -688,8 +694,8 @@ describe("a match entered as a final result", () => {
       };
     };
 
-    it("a hole tapped, and taken off while it is on its way: the result goes again as the result, and nothing is asked", async () => {
-      await openOver(slowToAnswer());
+    it("a hole tapped, and taken off while it is on its way: the result goes again as the result, nothing is asked, and the holes tapped after it go in", async () => {
+      await openOver(slowToAnswer(server));
       await tap(1, "B");
       expect(club.holes, "CONTROL: it has landed").toEqual(["B", n, n, n, n, n]);
       await tap(1, "B");
@@ -697,6 +703,34 @@ describe("a match entered as a final result", () => {
       await wait(5_000);
       expect(phone.text()).not.toContain("different result");
       expect([club.holes, shown()]).toEqual([TWO_AND_ONE, [n, n, n, n, n, n]]);
+      // The next hole has read the result, so it replaces it whole; and one tapped with no signal follows it.
+      await tap(2, "A");
+      expect(phone.text()).not.toContain("entered as a final result");
+      expect([club.holes, shown()]).toEqual([[n, "A", n, n, n, n], [n, "A", n, n, n, n]]);
+      club.signal = false;
+      await tap(4, "B");
+      expect(club.holes, "CONTROL: it did not reach the club").toEqual([n, "A", n, n, n, n]);
+      club.signal = true;
+      phone.heard("online");
+      await wait(1_000);
+      expect([club.holes, shown()]).toEqual([[n, "A", n, "B", n, n], [n, "A", n, "B", n, n]]);
+      expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
+    });
+
+    it("the result back, and the other phone gives that hole what was taken off here: it is theirs, and stands until the person answers", async () => {
+      await openOver(slowToAnswer(server));
+      await tap(1, "B");
+      await tap(1, "B");
+      await wait(5_000);
+      expect(club.holes, "CONTROL: the result is back").toEqual(TWO_AND_ONE);
+      club.holes = ["B", n, n, n, n, n]; // the other phone
+      await tap(1, "A");
+      expect(phone.text(), "CONTROL: asked").toContain("Somebody else has a different result");
+      await tap(4, "A"); // and not answered yet
+      expect(club.holes, "their hole was written over with nobody asked").toEqual(["B", n, n, n, n, n]);
+      phone.press(phone.button("Keep mine"));
+      await wait(1_000);
+      expect(club.holes).toEqual(["A", n, n, "A", n, n]);
     });
 
     it("a second hole tapped while the first is on its way, as the result had it: both go in, and theirs stands", async () => {

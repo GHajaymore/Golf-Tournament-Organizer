@@ -207,6 +207,8 @@ function TapCard(props: MatchKeeperProps) {
         const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current]);
         if (back.ok) {
           sentOver.current = [];
+          // Told to the sender too: it went on naming the hole the result has replaced, and every later tap was refused.
+          sender.holds(stands.card);
           return { serverHolds: { strokes: fitCard<HoleResult>([], holeCount), read: stands.card } };
         }
         if (!back.changed || back.changed.result) throw new Error(back.error);

@@ -209,6 +209,16 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     expect(s.row()[0]).toBe(3);
   });
 
+  it("once the person has the club's card in front of them, no hole of it is this phone's own: the same 4 is somebody else's", async () => {
+    const s = realServer(blank());
+    const send = matchCardSender<CardCell>(blank(), HOLES);
+    await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
+    send.holds(at(blank(), [1, 4]));
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 5]), read: blank() } });
+    expect(res.ok ? "" : res.error).toMatch(/hole 2 is now 4, you have 5/);
+    expect(s.row()[1]).toBe(4);
+  });
+
   it("a save that never landed lifts nothing: its holes still go with the next card", async () => {
     let calls = 0;
     const s = realServer(blank());

@@ -159,7 +159,8 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`).
  *
  * `holds`: the person has the club's own card in front of them, chosen or agreed with, so nothing sent before it is in doubt.
- * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted.
+ * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted. Nor is any
+ * hole of it this phone's own from then on: somebody else giving a hole the same answer later is theirs, and is asked about.
  */
 export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
@@ -189,6 +190,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
   };
   const holds = (card: readonly (C | null)[]): void => {
     club = clubHolds<C>(fitCard<C | null>(card, holes));
+    own = new Array<C | null | undefined>(holes).fill(undefined);
   };
   return Object.assign(send, { reading, holds });
 }
