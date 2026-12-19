@@ -541,6 +541,28 @@ describe("a Final result on the desk", () => {
     expect(thereIs(SAVE)).toBe(false);
   });
 
+  it("a phone writes another number between that refusal and the second send: the phone's stays at the club, and the desk is told", async () => {
+    await open("gross-cards", theMatch("m1"));
+    says("lost");
+    await stroke(5);
+    expect(club.held.m1.sides.A, "CONTROL: the desk's 5 landed").toEqual([5, n, n, n]);
+    club.hold = "strokes";
+    await stroke(4);
+    expect(sent("strokes"), "CONTROL: the 4 is on its way").toHaveLength(2);
+    // Refused for the desk's own 5, and at once on its way again: held there too.
+    club.arrive();
+    await wait();
+    expect(sent("strokes"), "CONTROL: the second send is out").toHaveLength(3);
+    expect(club.held.m1.sides.A, "CONTROL: the first wrote nothing").toEqual([5, n, n, n]);
+    onAPhone({ A: [7, n, n, n] });
+    await arrives();
+    expect(club.held.m1.sides.A).toEqual([7, n, n, n]);
+    expect(sent("strokes"), "there is no third").toHaveLength(3);
+    expect(phone.text()).toContain("hole 1 is now 7, you have 4");
+    expect(phone.text()).not.toMatch(/\bSaved\b/);
+    expect(thereIs(SAVE), "the 7 is on the screen, so nothing waits").toBe(false);
+  });
+
   describe("strokes, and Clear with its answer lost", () => {
     const strokes = () => theMatch("m1", { holes: ["A", n, n, n], aStrokes: [5, n, n, n], bStrokes: [6, n, n, n] });
     /** The button sends what is waiting, and the club ends with the two cards on the screen. */

@@ -649,6 +649,32 @@ describe("the parts the runs above do not reach", () => {
     expect(waitingNow(back).waiting).toBe(true);
   });
 
+  /**
+   * DECIDED (19 Dec 2026): a phone that entered the number this desk had typed there cannot be told from the desk's own lost save, so
+   * the correction goes over it. The 5 here never reached the club; the one the club has is the phone's.
+   */
+  type Card = (number | null)[];
+  const SAME_NUMBER: { what: string; stored: Card; typed: Card; since: Card | null; ends: Card }[] = [
+    { what: "the same 5", stored: [5, n, n, n], typed: [4, n, n, n], since: null, ends: [4, n, n, n] },
+    { what: "the same 5, and the 6 being typed on the 2nd", stored: [5, 6, n, n], typed: [4, 6, n, n], since: null, ends: [4, 6, n, n] },
+    { what: "the same 5, with a 3 typed while the 4 was out", stored: [5, n, n, n], typed: [4, n, n, n], since: [3, n, n, n], ends: [3, n, n, n] },
+    // Entered and taken off again as the club was writing: refused, and the card that comes back is the one this desk had read.
+    { what: "the same 5 and took it off", stored: [n, n, n, n], typed: [4, n, n, n], since: null, ends: [4, n, n, n] },
+  ];
+  it.each(SAME_NUMBER)("a 5 that never arrived, another phone entered $what, and the desk changed it: the club ends with what the desk has", ({ stored, typed, since, ends }) => {
+    const onTheWay = after(BLANK, { is: "strokes", slot: "A", card: [5, n, n, n] }, { is: "side-lost", slot: "A", sent: [5, n, n, n] }, { is: "strokes", slot: "A", card: typed }).next;
+    const first = sideToSend(onTheWay, "A");
+    expect(first, "CONTROL: what goes first").toEqual({ card: typed, read: [n, n, n, n], waits: true });
+    if (stored[0] !== n) expect(writeWhatChanged<number | null>({ read: first.read, sent: first.card, stored }).ok, "CONTROL: the club refuses it").toBe(false);
+    const works = () => [n, n, n, n];
+    const now = since ? nextMatch(onTheWay, { is: "strokes", slot: "A", card: since }, works).next : onTheWay;
+    const refused = { sent: first.card, read: first.read, theirs: stored };
+    expect(refusedOverOurOwn(now, "A", refused), "nobody is asked").toBe(true);
+    const second = sideToSend(nextMatch(now, { is: "side-refused", slot: "A", ...refused }, works).next, "A");
+    expect(second.card, "nothing typed has left the screen").toEqual(ends);
+    expect(writeWhatChanged<number | null>({ read: second.read, sent: second.card, stored })).toMatchObject({ ok: true, card: ends });
+  });
+
   it("refused over a stroke another phone entered as well as our own: theirs is put to the person, and the other typed one stays", () => {
     const run: MatchEvent[] = [
       { is: "strokes", slot: "A", card: [5, n, n, n] },

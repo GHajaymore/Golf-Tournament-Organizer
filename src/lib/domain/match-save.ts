@@ -338,8 +338,12 @@ const ownDoing = ({ read, unanswered }: SideNow, theirs: Strokes, hole: number) 
 
 /**
  * REFUSED FOR THIS SCREEN'S OWN EARLIER SAVES, AND NOTHING ELSE. A save names one card as read, and after a lost answer the club
- * may have another: 5 on the card, Clear with its answer lost, and 4 typed is refused because the 5 has gone. Nobody else scored
- * anything, so there is nothing to ask: it goes again at the same press, naming the card that came with the refusal.
+ * may have another: 5 on the card, Clear with its answer lost, and 4 typed is refused because the 5 has gone. What the club has
+ * was already on this screen, so there is nothing to ask: it goes again at the same press, naming the card that came with the
+ * refusal.
+ *
+ * It can be another phone's: one that entered the SAME number cannot be told from this desk's own lost save. That number was on
+ * this screen and was changed here on purpose, so it is changed at the club too. A number this screen never had is always asked about.
  */
 export const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
   notAtTheClub(sent, read).every((i) => sameHole(sent[i], theirs[i]) || ownDoing(now.sides[slot], theirs, i));
