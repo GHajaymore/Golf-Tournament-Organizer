@@ -302,6 +302,8 @@ export function CasualRoundPanel({
                   if (read.kind === "unreadable") return putBack("type it as a number, like 12.4, or +2.4 for a plus handicap.");
                   // 124 for 12.4 is six strokes a hole. It went to a server that stored it.
                   if (read.kind === "out-of-range") return putBack("an index runs from +10 to 54.");
+                  // Shown as the club writes it, as on a screen opened again: "+2,40" is the +2.4 it holds.
+                  e.target.value = indexFigure(read.value);
                   // A refusal, or an answer that never came, is said in this player's row (`notSaved`, below).
                   const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {
                     const res = await updateSignup(p.id, { handicap: read.value });

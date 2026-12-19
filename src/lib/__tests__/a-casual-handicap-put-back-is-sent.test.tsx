@@ -85,7 +85,11 @@ beforeEach(async () => {
   club.drawnAgain = 0;
   screen = await pressable(panel("10"));
 });
-afterEach(() => screen.close());
+/** React ends no press until every save begun beside it is answered, an earlier test's too, so none is left waiting. */
+afterEach(async () => {
+  while (club.waiting.length > 0) await answer({ ok: true });
+  screen.close();
+});
 
 describe("the handicap in the box is the one the round is played on, or the player's row says it is not saved", () => {
   it("the answer was lost: the old handicap put back is sent", async () => {
@@ -212,9 +216,11 @@ describe("a box left with something it does not take", () => {
 it("the figure is compared as the club keeps it: a comma, a plus, and a nought at the end", async () => {
   await leaveWith("10,0");
   expect(club.sent, "10,0 is the 10 the club holds").toEqual([]);
+  expect(box().value).toBe("10");
   await leaveWith("+2,40");
   await answer({ ok: true });
   expect(annWasSent()).toEqual([-2.4]);
+  expect(box().value, "the box is not written as the club holds it").toBe("+2.4");
   await show("+2.4");
   expect(box().value).toBe("+2.4");
   await leaveWith("+2.4");

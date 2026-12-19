@@ -9,9 +9,13 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 
-/** Why an answer here was not kept. With no signal nobody knows whether it was, and a choice cannot be "pressed again" while it is marked, so it says what to do. */
-function notKept(error = "That didn't save.", again: "Choose it" | "Leave the box"): string {
-  return error === NO_SIGNAL_PRESS_AGAIN ? `There is no signal, so that may not have been saved. ${again} again when the signal is back.` : error;
+/**
+ * Why an answer here was not kept: always words, also where the club sent none. With no signal nobody knows whether it was kept,
+ * and a choice cannot be "pressed again" while it is marked, so it says what to do.
+ */
+function notKept(error: string | undefined, again: "Choose it" | "Leave the box"): string {
+  if (error === NO_SIGNAL_PRESS_AGAIN) return `There is no signal, so that may not have been saved. ${again} again when the signal is back.`;
+  return error || "That didn't save.";
 }
 
 export function QualControl({
@@ -91,9 +95,10 @@ export function QualControl({
   const leaveOverall = () =>
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await setQualifyMode("overall", ov)));
-      // With no signal the number stays, to be left again.
-      if (!res.ok && res.error !== NO_SIGNAL_PRESS_AGAIN) setOv(overall);
       setRefused(res.ok ? "" : notKept(res.error, "Leave the box"));
+      if (res.ok) return;
+      // Refused: the stored number is back. With no signal the one typed stays, to be left again.
+      if (res.error !== NO_SIGNAL_PRESS_AGAIN) setOv(overall);
     });
 
   return (

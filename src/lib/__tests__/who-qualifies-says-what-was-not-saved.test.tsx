@@ -84,6 +84,31 @@ describe("who qualifies shows what is stored, or says it is not saved", () => {
     expect(chosen()).toEqual(["Per flight", "Top 2"]);
   });
 
+  const WORDLESS: Answer[] = [{ ok: false }, { ok: false, error: "" }];
+  it.each(WORDLESS)("refused without a word of why (%o): each of the three says it was not saved, and shows the stored one", async (wordless) => {
+    const opened = async (mode: string) => {
+      screen.close();
+      screen = await pressable(control({ mode }));
+      expect(alerts(), "CONTROL: nothing is said yet").toEqual([]);
+    };
+    const said = () => [saysSaved(), alerts()];
+    await choose("Top 3");
+    await answer(wordless);
+    expect(chosen()).toEqual(["Per flight", "Top 2"]);
+    expect(said()).toEqual([false, ["That didn't save."]]);
+    await opened("perFlight");
+    await choose("Overall");
+    await answer(wordless);
+    expect(chosen()).toEqual(["Per flight", "Top 2"]);
+    expect(said()).toEqual([false, ["That didn't save."]]);
+    await opened("overall");
+    await type("8");
+    await leave();
+    await answer(wordless);
+    expect(box().props.value).toBe(4);
+    expect(said()).toEqual([false, ["That didn't save."]]);
+  });
+
   it("no signal: says it may not have been saved, and the same choice can be made again", async () => {
     await choose("Top 3");
     await noSignal();

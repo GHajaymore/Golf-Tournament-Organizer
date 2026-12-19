@@ -93,7 +93,11 @@ beforeEach(async () => {
   for (const list of [club.sent, club.waiting, club.reported]) list.length = 0;
   screen = await pressable(draw(A, { [first.key]: "3&2" }));
 });
-afterEach(() => screen.close());
+/** React ends no press until every save begun beside it is answered, an earlier test's too: one left waiting would keep the names shut. */
+afterEach(async () => {
+  while (club.waiting.length > 0) await answer({ ok: true });
+  screen.close();
+});
 
 describe("the margin in the box is the one the club holds, or its tie says it is not saved", () => {
   it("stored, and the screen not told yet: the old margin put back is sent", async () => {
