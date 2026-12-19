@@ -1,0 +1,142 @@
+import { placesByValue } from "./flight-places";
+
+/**
+ * WHO A PRIZE LINE IS FOR, read from the words the committee typed (H12-2, 18 Dec 2026).
+ *
+ * A prize is a line of text: "Flight C — Winner", "Best nett", "Round 1 best gross". Its name is the only thing that says
+ * whose prize it is, and the winner list opened on somebody else whenever the name was not spelt exactly as the app's own
+ * structures spell it: "Flight C - Winner" offered the winner of the tournament, "Flight C — Best gross" the best gross in the
+ * whole field, "Best nett" the leader on gross, and a round's own prize the total of every round.
+ *
+ * One reader of the name (`prizeLineOf`) and one order for it (`prizeOrder`). What is not recognised opens on the finishing
+ * order, as it always did. Nobody is ever left out of a list: the committee may know something the name does not say.
+ */
+export interface PrizePerson {
+  id: string;
+  name: string;
+  place?: number | null;
+}
+
+export interface PrizeScoreOrders {
+  gross: PrizePerson[] | null;
+  net: PrizePerson[] | null;
+}
+
+/** One round's own result, by the name the event gives its rounds ("Round 2", "Week 3"). */
+export interface PrizeRound {
+  label: string;
+  players: PrizePerson[];
+  byScore: PrizeScoreOrders;
+}
+
+export interface PrizeOrders {
+  players: PrizePerson[];
+  flights: ReadonlyArray<{ label: string; players: PrizePerson[] }>;
+  byScore?: PrizeScoreOrders;
+  rounds?: readonly PrizeRound[];
+}
+
+export interface PrizeLine {
+  /** The label of the flight it is for, as it was given, or null. */
+  flight: string | null;
+  /** The label of the round it is for, as it was given, or null. */
+  round: string | null;
+  basis: "gross" | "net" | null;
+}
+
+const isWordCharacter = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+/** Every place `label` stands in `text` as whole words, whatever its letters' case: "Flight 1" is not in "Flight 10". */
+function wholeWordsAt(text: string, label: string): number[] {
+  const inText = text.toLowerCase();
+  const wanted = label.trim().toLowerCase();
+  const found: number[] = [];
+  if (!wanted) return found;
+  for (let at = inText.indexOf(wanted); at >= 0; at = inText.indexOf(wanted, at + 1)) {
+    if (!isWordCharacter(inText[at - 1]) && !isWordCharacter(inText[at + wanted.length])) found.push(at);
+  }
+  return found;
+}
+
+/**
+ * Where a flight is NAMED in a prize's name, or -1. "Flight C" is a flight wherever it stands. A flight the club named itself
+ * may be an ordinary word ("Championship"), so it counts at the start of the name or after a mark that sets it apart
+ * ("Best net — Seniors", "Best net (Seniors)"), and "Club Championship" is not the Championship flight's.
+ */
+function flightNamedAt(category: string, label: string): number {
+  return wholeWordsAt(category, label).find((i) => setApartBefore(category, i, label)) ?? -1;
+}
+
+function setApartBefore(category: string, at: number, label: string): boolean {
+  const before = category.slice(0, at).trimEnd();
+  return /^flight\s/i.test(label.trim()) || before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
+}
+
+/**
+ * Where the name may be WRITTEN OVER, or -1: stricter than reading it. Opening a list on the wrong people is put right by
+ * looking down it; a line reworded is the club's own words lost, and "Gold medal" is a medal whatever the Gold flight is called.
+ * So a club's own word must be set apart on both sides ("Gold — Winner", "Best net (Gold)") or be followed by the word flight.
+ * A name that has the word flight in it can mean nothing else.
+ */
+function flightToRenameAt(category: string, label: string): number {
+  const saysFlight = /^flight\s|\sflight$/i.test(label.trim());
+  const at = wholeWordsAt(category, label).find((i) => {
+    const after = category.slice(i + label.trim().length);
+    return setApartBefore(category, i, label) && (saysFlight || /^(\s*($|[—–:,)/·])|\s+-|\s+flight(\s|$))/i.test(after));
+  });
+  return at ?? -1;
+}
+
+/** The longest label a finder knows in the name: "Senior Ladies" before "Senior". */
+function longestNamed(labels: readonly string[], isNamed: (label: string) => boolean): string | null {
+  return [...labels].sort((a, b) => b.trim().length - a.trim().length).find(isNamed) ?? null;
+}
+
+/** What a prize's name says of whose it is. `flights` and `rounds` are the event's own labels, as its boards print them. */
+export function prizeLineOf(category: string, flights: readonly string[], rounds: readonly string[]): PrizeLine {
+  return {
+    flight: longestNamed(flights, (l) => flightNamedAt(category, l) >= 0),
+    round: longestNamed(rounds, (l) => wholeWordsAt(category, l).length > 0),
+    basis: /\bgross\b/i.test(category) ? "gross" : /\bnett?\b/i.test(category) ? "net" : null,
+  };
+}
+
+/** These players first, then everybody else with no place, so the list never loses a name. */
+function thenTheRest(first: readonly PrizePerson[], everybody: readonly PrizePerson[]): PrizePerson[] {
+  const listed = new Set(first.map((p) => p.id));
+  return [...first, ...everybody.filter((p) => !listed.has(p.id)).map((p) => ({ ...p, place: null }))];
+}
+
+/** One flight's players in an order of the whole field, numbered from 1 among themselves. Two who share a place still do. */
+function amongTheFlight(order: readonly PrizePerson[], inFlight: ReadonlySet<string>): PrizePerson[] {
+  const own = order.filter((p) => inFlight.has(p.id));
+  const places = placesByValue(own, (p) => p.place ?? 0, (p) => p.place != null);
+  return own.map((p, i) => ({ ...p, place: places[i] }));
+}
+
+/** The winner list for one prize: in the order its own name asks for, the whole field in it. */
+export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
+  const line = prizeLineOf(category, orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
+  const round = orders.rounds?.find((r) => r.label === line.round);
+  const flight = orders.flights.find((f) => f.label === line.flight);
+  const scores = round ? round.byScore : orders.byScore;
+  const onScore = line.basis ? (scores?.[line.basis] ?? null) : null;
+  const ofField = onScore ?? round?.players ?? null;
+  if (!flight) return !ofField ? orders.players : round ? thenTheRest(ofField, orders.players) : ofField;
+  const ids = new Set(flight.players.map((p) => p.id));
+  // With no round and no score named, the flight's own places: its final, or its play-off, is in them.
+  return thenTheRest(ofField ? amongTheFlight(ofField, ids) : flight.players, orders.players);
+}
+
+/**
+ * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the
+ * line is not that flight's, or only opens with the same word ("Gold medal", `flightToRenameAt`). `flights` holds every flight's
+ * label as it was before. Null as well where the new name would not fit.
+ */
+export function prizeLineRenamed(category: string, flights: readonly string[], was: string, now: string, max: number): string | null {
+  if (prizeLineOf(category, flights, []).flight !== was) return null;
+  const at = flightToRenameAt(category, was);
+  if (at < 0) return null;
+  const renamed = category.slice(0, at) + now + category.slice(at + was.trim().length);
+  return renamed.length > max ? null : renamed;
+}
