@@ -315,9 +315,11 @@ describe("the redesign's screens in the menu", () => {
     const off: Array<[string, ReadonlySet<ScreenKey> | undefined]> = [
       ["no screens passed", undefined],
       ["nothing shown", NO_MERGES],
-      ["?stepper=1 on a preview deploy", mergesShown("?stepper=1", { owner: false }, "preview")],
-      ["?stepper=1, an owner in production", mergesShown("?stepper=1", { owner: true }, "production")],
-      ["?stepper=1&build=1, an owner in production", mergesShown("?stepper=1&build=1", { owner: true }, "production")],
+      // Train 1 (5 Dec): the preview's query alone now shows six screens, so it is no longer "off" for a
+      // viewer who may see a preview (a preview deploy, an owner in production); a stranger in production still sees none.
+      ["?stepper=1, a club's staff in production", mergesShown("?stepper=1", { owner: false }, "production")],
+      ["no query on a preview deploy", mergesShown("", { owner: false }, "preview")],
+      ["no query, an owner in production", mergesShown("", { owner: true }, "production")],
       ["?stepper=1&build=1, a club's staff in production", mergesShown("?stepper=1&build=1", { owner: false }, "production")],
     ];
     let checked = 0;
