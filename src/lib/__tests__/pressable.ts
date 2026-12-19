@@ -52,6 +52,8 @@ class FakeNode {
   setAttribute(k: string, v: unknown) { this.attributes[k] = String(v); }
   removeAttribute(k: string) { delete this.attributes[k]; }
   getAttribute(k: string) { return this.attributes[k] ?? null; }
+  /** React writes it as an attribute, and a component asks the element for it. */
+  get disabled() { return "disabled" in this.attributes; }
   addEventListener() {}
   removeEventListener() {}
   select() { this.selected += 1; }

@@ -58,8 +58,9 @@ vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React
 
 import { EventDetails, type EventDetailsProps } from "@/components/event/EventDetails";
 import { CHANGE_LOST, FIXED_WHILE_OPEN } from "@/components/room/RoomCard";
-import { CHOOSE_A_TEE, NAME_THE_COURSE, NO_ANSWER_CAME, NO_COURSE_NOW, PUBLISHED_NOTE, STAFF_NOTE, TWO_COURSES, eventRows, type EventRowsInput, type StoredEvent } from "@/lib/domain/event-rows";
+import { CHOOSE_A_TEE, NAME_THE_COURSE, NO_COURSE_NOW, PUBLISHED_NOTE, STAFF_NOTE, TWO_COURSES, eventRows, type EventRowsInput, type StoredEvent } from "@/lib/domain/event-rows";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
+import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { EVENT, STANDARD, TODAY, course, rowsInput } from "./event-details-fixture";
 import { act, pressable } from "./pressable";
 import { readSource } from "./source";
@@ -502,7 +503,7 @@ describe("refused, and no answer", () => {
   });
 
   it("'Use the standard' is pressed on a line that is shut: what refused it is said all the same, or that nothing came back", async () => {
-    const refusals: [unknown, string][] = [[{ ok: false, error: "The pot is in dollars." }, "The pot is in dollars."], [new Error("network"), NO_ANSWER_CAME]];
+    const refusals: [unknown, string][] = [[{ ok: false, error: "The pot is in dollars." }, "The pot is in dollars."], [new Error("network"), PRESS_MAY_NOT_HAVE_SAVED]];
     for (const [answer, says] of refusals) {
       server.answers.setEventFormatting = answer;
       await open({ money: { localeOverride: "", currencyOverride: "GBP", clubLocale: "en-US", clubCurrency: "USD" } }, { asked: "money" });
@@ -516,13 +517,13 @@ describe("refused, and no answer", () => {
     }
   });
 
-  it("a press that never arrived says so in words", async () => {
+  it("a press whose answer never came says it may not have saved", async () => {
     server.answers.setTournamentDates = new Error("network");
     await open();
     card.press(card.button("Change Date"));
     card.press(card.button("Save date"));
     await answered();
-    expect(card.text()).toContain(NO_ANSWER_CAME);
+    expect(card.text()).toContain(FORM_MAY_NOT_HAVE_SAVED);
     expect(card.button("Save date")).toBeTruthy();
   });
 });

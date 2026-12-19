@@ -8,7 +8,7 @@ import { declarationsOf, over, resolve, toHex } from "./token-contrast";
 import { Choice, Tick } from "@/components/room/Choice";
 import { Customise } from "@/components/room/Customise";
 import { BLOCKED_LINE, Dock } from "@/components/room/Dock";
-import { CHANGE_LOST, FIXED_WHILE_OPEN, RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
+import { CHANGE_LOST, CHANGE_UNSURE, FIXED_WHILE_OPEN, RoomCard, useRoom, type Room, type RowSave } from "@/components/room/RoomCard";
 import { RoomState } from "@/components/room/RoomState";
 import { SetupRow, rowStateOf, type SetupRowProps } from "@/components/room/SetupRow";
 import { MARK_WORDS } from "@/components/setup/SetupField";
@@ -387,6 +387,15 @@ describe("a line becomes fixed while it is open", () => {
 
     drawn.press(drawn.button("Change Name"));
     expect(drawn.text(), "it is said once, until the next press").not.toContain(FIXED_WHILE_OPEN);
+  });
+
+  it("a change that was sent and never answered is not said to be lost: the club may hold it", async () => {
+    const saves = { tees: save({ dirty: true, unsure: true }) };
+    drawn = await pressable(room(<>{nameRow}{row()}</>, { saves, dock }));
+    drawn.press(drawn.button("Change Tees"));
+    publish(saves);
+    expect(drawn.text()).toContain(`${FIXED_WHILE_OPEN} ${CHANGE_UNSURE}`);
+    expect(drawn.text()).not.toContain(CHANGE_LOST);
   });
 
   it("with nothing chosen nothing was lost, and it does not say so", async () => {

@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react
 import { Icon } from "@/components/Icon";
 import { MARK_WORDS } from "@/components/setup/SetupField";
 import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
+import { LEFT_UNSURE } from "@/lib/domain/typed-box";
 import Link from "@/components/RoomLink";
 import { useRoom, type Room } from "./RoomCard";
 
@@ -63,6 +64,8 @@ interface SetupRowBase {
   answer?: ReactNode;
   /** A fact under the answer that is not its source ("Entries close Fri 18 Dec"). */
   detail?: string;
+  /** An answer to this line's last save was lost: said while it is shut (open, its dock says so) and can still be saved again. */
+  unsure?: boolean;
   mark: Mark | null;
   /** The app's proposal and its source, or null when it proposes none. */
   dflt: DefaultOf | null;
@@ -82,7 +85,7 @@ export type WayBack = { onUseStandard: (room: Room) => void; standardSays: strin
 
 export type SetupRowProps = SetupRowBase & WayBack;
 
-export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, question, locked = null, editor, press, onUseStandard, standardSays }: SetupRowProps) {
+export function SetupRow({ id, label, value, answer, detail, unsure = false, mark, dflt, asks, question, locked = null, editor, press, onUseStandard, standardSays }: SetupRowProps) {
   const room = useRoom();
   const editorId = useId();
   const state = rowStateOf(value, mark, dflt, asks, locked !== null);
@@ -150,6 +153,7 @@ export function SetupRow({ id, label, value, answer, detail, mark, dflt, asks, q
               {under && <span className="r-source">{under}</span>}
             </>
           )}
+          {unsure && editable && !open && <span className="r-source">{LEFT_UNSURE}</span>}
           {needed && (
             <span className="r-mark" data-mark={needed}>
               {MARK_WORDS[needed]}

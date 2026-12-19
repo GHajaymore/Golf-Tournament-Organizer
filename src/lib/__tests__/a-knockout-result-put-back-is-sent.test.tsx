@@ -1,0 +1,401 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Every press the draw sent, in order, and the answer to each, given by the test when it chooses. */
+type Answer = { ok: boolean; error?: string };
+const club = vi.hoisted(() => {
+  const reported: unknown[] = [];
+  // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
+  (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
+  return {
+    sent: [] as string[][],
+    waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
+    reported,
+  };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), useSearchParams: () => null }));
+vi.mock("@/app/actions/tournament", () => {
+  const held = (...press: string[]) => {
+    club.sent.push(press);
+    return new Promise<Answer>((answer, fail) => void club.waiting.push({ answer, fail }));
+  };
+  return {
+    setBracketResult: (...asked: string[]) => held("margin", ...asked),
+    setBracketWinner: (...asked: string[]) => held("winner", ...asked),
+  };
+});
+
+import { BracketClient } from "@/components/BracketClient";
+import { buildBracket } from "@/lib/domain/bracket";
+import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import type { Player } from "@/lib/domain/types";
+import { act, pressable, type Pressable } from "./pressable";
+
+/**
+ * THE MARGIN IN A KNOCKOUT'S RESULT BOX IS THE ONE THE CLUB HOLDS, OR ITS TIE SAYS IT IS NOT SAVED (19 Dec 2026).
+ *
+ * The box decided "nothing changed, so send nothing" by the margin the screen was drawn with. 2&1 typed over 3&2, stored, the screen
+ * not told; 3&2 put back; nothing sent: the box says 3&2 and the result sheet says 2&1. A lost answer was worse: it was thrown, and
+ * the app's error page took the draw off the screen with everything on it.
+ *
+ * These are the real draw and real React, with each answer held until the test gives it.
+ */
+const people: Player[] = ["Ann Zed", "Bob Zed", "Cal Zed", "Dee Zed"].map((name, i) => ({ id: `p${i + 1}`, name, handicap: i, seed: i + 1, groupId: null }));
+const [first, second] = buildBracket("winners", people, {}).rounds[0].matches;
+const nobody = buildBracket("consolation", [], {});
+const draw = (winners: Record<string, string>, results: Record<string, string>) => (
+  <BracketClient winners={buildBracket("winners", people, winners)} consolation={nobody} mainLabel="Main draw" secondLabel="Plate" seeded={[true, false]} results={results} />
+);
+const A = { [first.key]: first.a.playerId! };
+const B = { [first.key]: first.b.playerId! };
+const BOTH = { ...A, [second.key]: second.a.playerId! };
+const FIRST = `${first.a.name} v ${first.b.name}`;
+
+let screen: Awaited<ReturnType<typeof pressable>>;
+const box = (tie = first) =>
+  screen.find(`the result box of ${tie.key}`, (n) => n.nodeName === "INPUT" && (n.getAttribute("aria-label") ?? "").startsWith(`Result of ${tie.a.name} v ${tie.b.name}`));
+const beside = (tie = first) => box(tie).parentNode!.textContent.trim();
+const alerts = () => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("role") === "alert").map((n) => n.textContent.trim());
+const aMoment = () => new Promise<void>((r) => void setTimeout(r, 0));
+const settled = () => act(aMoment);
+const leaveWith = async (value: string, tie = first): Promise<Pressable> => {
+  const el = box(tie);
+  el.value = value;
+  await act(async () => {
+    (el.props.onBlur as (e: unknown) => void)({ target: el });
+    await aMoment();
+  });
+  return el;
+};
+const within = (n: Pressable, key: string): boolean => n.getAttribute("data-tie") === key || (n.parentNode !== null && within(n.parentNode, key));
+const seat = (tie: typeof first, slot: "a" | "b") =>
+  screen.find(`the seat of ${tie[slot].name}`, (n) => n.nodeName === "BUTTON" && n.getAttribute("class") === "bracket-seat" && n.textContent.startsWith(tie[slot].name) && within(n, tie.key));
+/** At the box, with this in it, and not left yet. */
+const typing = (value: string, tie = first): Pressable => {
+  const el = box(tie);
+  expect(el.disabled, "the box is shut, so nothing can be typed in it").toBe(false);
+  el.focus();
+  el.value = value;
+  return el;
+};
+/** Which draw is looked at, by its place in the list. */
+const choose = async (at: number) => {
+  const radios = screen.box.all().filter((n) => n.props.type === "radio");
+  await act(async () => (radios[at].props.onChange as () => void)());
+  await settled();
+};
+/** What a screen reader is told about a box, beside its name. */
+const toldOf = (el: Pressable) => {
+  const id = el.getAttribute("aria-describedby");
+  return id === null ? null : screen.find(`what ${id} says`, (n) => n.getAttribute("id") === id).textContent.trim();
+};
+const pressSeat = async (tie: typeof first, slot: "a" | "b") => {
+  screen.press(seat(tie, slot));
+  await settled();
+};
+const answer = async (a: Answer) => {
+  club.waiting.shift()!.answer(a);
+  await settled();
+};
+const fail = async (e: unknown) => {
+  club.waiting.shift()!.fail(e);
+  await settled();
+};
+const noSignal = () => fail(new TypeError("Failed to fetch"));
+const show = async (winners: Record<string, string>, results: Record<string, string>) => {
+  screen.show(draw(winners, results));
+  await settled();
+};
+const margins = () => club.sent.filter(([what]) => what === "margin").map(([, key, margin]) => [key, margin]);
+
+beforeEach(async () => {
+  for (const list of [club.sent, club.waiting, club.reported]) list.length = 0;
+  screen = await pressable(draw(A, { [first.key]: "3&2" }));
+});
+/** React ends no press until every save begun beside it is answered, an earlier test's too: one left waiting would keep the names shut. */
+afterEach(async () => {
+  while (club.waiting.length > 0) await answer({ ok: true });
+  screen.close();
+});
+
+describe("the margin in the box is the one the club holds, or its tie says it is not saved", () => {
+  it("stored, and the screen not told yet: the old margin put back is sent", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    expect(beside(), "CONTROL: a stored margin says Saved").toContain("Saved");
+    await leaveWith("3&2");
+    expect(margins(), "the box says 3&2, the result sheet says 2&1, and nothing was sent").toEqual([[first.key, "2&1"], [first.key, "3&2"]]);
+  });
+
+  it("no signal: the margin stays, its tie says so, and whatever is left in the box next is sent", async () => {
+    await leaveWith("2&1");
+    await noSignal();
+    expect(box().value).toBe("2&1");
+    expect(beside()).toContain("Not saved");
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${NO_SIGNAL_PRESS_AGAIN}`]);
+    await leaveWith("3&2");
+    expect(margins()).toEqual([[first.key, "2&1"], [first.key, "3&2"]]);
+    await answer({ ok: true });
+    expect(alerts()).toEqual([]);
+    expect(beside()).toBe("Saved");
+  });
+
+  it("refused: the club's words name the tie, it never says Saved, and the stored one put back takes them away unsent", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: false, error: "This tournament is completed." });
+    expect(alerts()).toEqual([`Result of ${FIRST}: This tournament is completed.`]);
+    expect(beside()).toBe("Not saved");
+    await leaveWith("3&2");
+    expect(margins()).toHaveLength(1);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("stored and on the screen, or the same in another spelling: not sent again", async () => {
+    await leaveWith(" 3&2 ");
+    expect(club.sent).toEqual([]);
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    await show(A, { [first.key]: "2&1" });
+    await leaveWith("2&1");
+    expect(margins()).toEqual([[first.key, "2&1"]]);
+  });
+
+  it("a server error is said beside its tie and reported, and the draw stays up", async () => {
+    const error = new Error("An unexpected response was received from the server.");
+    await leaveWith("2&1");
+    await fail(error);
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${MAY_NOT_HAVE_SAVED}`]);
+    expect(club.reported).toEqual([error]);
+  });
+
+  it("another draw is looked at and the first one opened again: the margin is still there and still not saved", async () => {
+    await leaveWith("2&1");
+    await noSignal();
+    await choose(1);
+    expect(screen.box.all().filter((n) => n.getAttribute("data-tie") === first.key), "CONTROL: the first draw is off the screen").toEqual([]);
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${NO_SIGNAL_PRESS_AGAIN}`]);
+    await choose(0);
+    expect(box().value).toBe("2&1");
+    expect(beside()).toBe("Not saved");
+  });
+
+  it("two ties left one after the other: each is sent in its turn, and one's words are not the other's", async () => {
+    await show(BOTH, { [first.key]: "3&2" });
+    await leaveWith("2&1", first);
+    await leaveWith("1 up", second);
+    expect(margins()).toEqual([[first.key, "2&1"]]);
+    await noSignal();
+    await answer({ ok: true });
+    expect(margins()).toEqual([[first.key, "2&1"], [second.key, "1 up"]]);
+    expect(beside(first)).toBe("Not saved");
+    expect(beside(second)).toBe("Saved");
+  });
+});
+
+/** Worked by hand, word for word: the margin, whose win it was typed for, and what to do. */
+const notKeptFor = (margin: string) =>
+  `Result of ${FIRST}: “${margin}” was typed for ${first.a.name}'s win, and the winner has changed, so it was not kept. Check the winner, then type it again if it is still right.`;
+const neverSent = (margin: string) => `Result of ${FIRST}: “${margin}” was not sent, because its box closed first. Type it again.`;
+
+/** EVERY WAY A TIE'S WINNER CHANGES while somebody is at its box, other than a press of their own. */
+const CHANGES: [string, () => Promise<void>][] = [
+  ["another phone changed it, and the draw was drawn again", () => show(B, {})],
+  [
+    "a save of another tie on this screen brought it",
+    async () => {
+      await leaveWith("1 up", second);
+      box().focus(); // and back at the box, with what was typed still in it
+      await answer({ ok: true });
+      await show({ ...BOTH, ...B }, { [second.key]: "1 up" });
+    },
+  ],
+  [
+    "the screen was drawn twice with the old winner first",
+    async () => {
+      await show(BOTH, { [first.key]: "3&2" });
+      await show({ ...BOTH, ...B }, {});
+    },
+  ],
+];
+
+describe("the winner changes while somebody is at the tie's box", () => {
+  it.each(CHANGES)("%s: what was typed is never the new winner's, and the person is told", async (_, change) => {
+    await show(BOTH, { [first.key]: "3&2" });
+    typing("2 up");
+    const before = club.sent.filter(([, key]) => key === first.key).length;
+    await change();
+    expect(box().value, "the old winner's margin stands in the new winner's box").toBe("");
+    expect(alerts()).toEqual([notKeptFor("2 up")]);
+    expect([beside(), toldOf(box())]).toEqual(["Not kept", notKeptFor("2 up")]);
+    await leaveWith(box().value);
+    expect(club.sent.filter(([, key]) => key === first.key), "a margin typed for one player was sent as the other's win").toHaveLength(before);
+    expect(alerts(), "the box was left, so it has been read").toEqual([]);
+  });
+
+  it("the stored margin was in the box and nothing was typed: it is not sent for the new winner, and nothing is said", async () => {
+    box().focus();
+    await show(B, {});
+    expect([box().value, alerts()]).toEqual(["", []]);
+    await leaveWith(box().value);
+    expect(club.sent).toEqual([]);
+  });
+
+  it("the winner was taken back on another phone: the tie has no box, and the person is told", async () => {
+    typing("2 up");
+    await show({}, {});
+    expect(screen.box.all().filter((n) => n.nodeName === "INPUT" && (n.getAttribute("aria-label") ?? "").startsWith("Result of")), "CONTROL: no result box is left").toEqual([]);
+    expect(alerts()).toEqual([notKeptFor("2 up")]);
+    await pressSeat(first, "a");
+    expect(alerts(), "the tie's name was pressed, so it has been read").toEqual([]);
+  });
+
+  it("somebody in ANOTHER tie's box keeps the keyboard and every letter, and it is sent for that tie's own winner", async () => {
+    await show(BOTH, { [first.key]: "3&2" });
+    const el = typing("1 u", second);
+    await show({ ...BOTH, ...B }, {});
+    expect(box(second) === el && el.ownerDocument.activeElement === el, "the box was taken from under the person").toBe(true);
+    expect([el.value, alerts()]).toEqual(["1 u", []]);
+    await leaveWith("1 up", second);
+    expect(club.sent).toEqual([["margin", second.key, "1 up", second.a.playerId]]);
+  });
+
+  it("the winner changed while another draw was looked at: the box starts from what is stored for the new one", async () => {
+    await choose(1);
+    await show(B, {});
+    await choose(0);
+    expect([box().value, alerts()]).toEqual(["", []]);
+    await leaveWith("2 up");
+    expect(club.sent).toEqual([["margin", first.key, "2 up", first.b.playerId]]);
+  });
+
+  it("the margin was on its way when the winner changed: refused, it is said though its box is gone; stored, there is nothing to say", async () => {
+    await leaveWith("2&1");
+    await show(B, {});
+    expect(alerts(), "CONTROL: not answered yet").toEqual([]);
+    await answer({ ok: false, error: "That tie's winner was changed." });
+    expect(alerts()).toEqual([notKeptFor("2&1")]);
+    await leaveWith("2 up");
+    await answer({ ok: true });
+    expect(alerts()).toEqual([]);
+    await show(A, {});
+    expect([box().value, beside()]).toEqual(["", ""]);
+  });
+});
+
+describe("a tie whose winner was just pressed", () => {
+  it("its own box is shut until the new winner's draw is up, and says why; no other box is", async () => {
+    await show(BOTH, { [first.key]: "3&2" });
+    await pressSeat(first, "b");
+    expect(box().disabled, "a margin typed here would be for the winner being replaced").toBe(true);
+    expect(beside()).toContain("Recording…");
+    expect(toldOf(box())).toBe("Recording… This result box opens again once the winner just pressed is recorded.");
+    expect([box(second).disabled, toldOf(box(second))]).toEqual([false, null]);
+    const other = typing("1 up", second);
+    await answer({ ok: true });
+    await show({ ...BOTH, ...B }, {});
+    expect([box().disabled, box().value, beside(), alerts()]).toEqual([false, "", "", []]);
+    expect([box(second) === other, other.value]).toEqual([true, "1 up"]);
+    await leaveWith("2 up");
+    expect(club.sent).toEqual([["winner", first.key, first.b.playerId], ["margin", first.key, "2 up", first.b.playerId]]);
+  });
+
+  it("taken back by the same press: shut the same way, and then there is no box", async () => {
+    await pressSeat(first, "a");
+    expect(box().disabled).toBe(true);
+    await answer({ ok: true });
+    await show({}, {});
+    expect([alerts(), club.sent]).toEqual([[], [["winner", first.key, first.a.playerId]]]);
+  });
+
+  it("refused: the box opens again with what is stored", async () => {
+    await pressSeat(first, "b");
+    await answer({ ok: false, error: "That tie has changed." });
+    expect([box().disabled, box().value]).toEqual([false, "3&2"]);
+  });
+
+  it("another draw looked at and the first one opened again: still shut, its names too", async () => {
+    await pressSeat(first, "b");
+    await choose(1);
+    await choose(0);
+    expect([box().disabled, seat(first, "b").disabled]).toEqual([true, true]);
+  });
+
+  it("a phone that leaves the keyboard in the box when a name is pressed: what was typed and never sent is said, first and last", async () => {
+    typing("2 up");
+    await pressSeat(first, "b");
+    expect([box().disabled, box().value]).toEqual([true, "3&2"]);
+    expect(alerts()).toEqual([neverSent("2 up")]);
+    await answer({ ok: true });
+    await show(B, {});
+    expect(box().value).toBe("");
+    expect(alerts()).toEqual([notKeptFor("2 up")]);
+  });
+
+  it("the first winner's margin was saved, then the other, then the first again: an empty box does not say Saved", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    await show(A, { [first.key]: "2&1" });
+    expect(beside(), "CONTROL").toBe("Saved");
+    await show(B, {});
+    await show(A, {});
+    expect([box().value, beside()]).toEqual(["", ""]);
+  });
+
+  it("a margin stored and never shown, then the other winner, then the first again: the box is empty, as the club's is", async () => {
+    await show(A, {});
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    expect(box().value, "CONTROL: stored, and the screen has not been told").toBe("2&1");
+    await show(B, {});
+    await show(A, {});
+    expect(box().value, "the box says 2&1 and the club holds nothing").toBe("");
+  });
+});
+
+describe("a margin belongs to the winner it was typed for", () => {
+  it("is sent with that winner, so the club can refuse it for another one", async () => {
+    await leaveWith("2&1");
+    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId]]);
+  });
+
+  it("another winner starts from the margin stored for them, never the one typed for the first", async () => {
+    await leaveWith("2&1");
+    await noSignal();
+    await show(B, {});
+    expect(box().value).toBe("");
+    expect(alerts(), "the margin that was not saved went with its winner, and nothing said so").toEqual([notKeptFor("2&1")]);
+    await leaveWith("");
+    expect(margins()).toHaveLength(1);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("a name pressed while a margin is on its way is not lost, and is sent after it", async () => {
+    await leaveWith("2&1");
+    await pressSeat(first, "b");
+    expect(club.sent.map(([what]) => what)).toEqual(["margin"]);
+    await answer({ ok: true });
+    expect(club.sent.map(([what]) => what)).toEqual(["margin", "winner"]);
+  });
+});
+
+describe("a winner pressed", () => {
+  it("no signal: never told to press it again, because a second press takes a recorded result back", async () => {
+    await show({}, {});
+    await pressSeat(first, "a");
+    await noSignal();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]).toContain("may not have been recorded");
+    expect(alerts()[0]).toContain("takes the result back");
+    expect(alerts()[0]).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+  });
+
+  it("every name is shut until it is answered, and a refusal says what to do", async () => {
+    await show({}, {});
+    await pressSeat(first, "a");
+    expect(seat(first, "a").disabled).toBe(true);
+    expect(seat(second, "b").disabled).toBe(true);
+    await answer({ ok: false, error: "That tie has changed." });
+    expect(seat(first, "a").disabled).toBe(false);
+    expect(alerts()).toEqual(["That tie has changed. Reload the draw and record it again."]);
+  });
+});

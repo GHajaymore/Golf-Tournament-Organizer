@@ -232,8 +232,8 @@ function plainString(name: string, choose: Choose, w: World): string {
   if (/country/.test(n)) return "US";
   if (/handicap/.test(n)) return "12";
   // Named after the argument it fills, so two arguments never get the same
-  // words: `renameBet(from, to)` given one name twice answers "ok" before it
-  // has asked who is calling, and proves nothing.
+  // words: `renameBet(from, to)` given one name twice has nothing to do, and
+  // proves nothing.
   return `${w.smark} ${name}`.slice(0, 38);
 }
 
