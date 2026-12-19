@@ -25,14 +25,14 @@ vi.mock("next/cache", () => ({ revalidatePath: () => void (redrawn.times += 1), 
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const actions = await import("@/app/actions/tournament");
-const { scoresShownByRound } = await import("@/lib/services/scores-shown");
+const { shownNow } = await import("./clear-as-shown");
 const { lockEventFirst } = await import("@/lib/services/round-cards");
 const { correctionColumns } = await import("./correction-fixture");
 
 /** The press as a browser sends it: whatever it likes, or nothing. */
 const clear = actions.clearRoundScores as unknown as (stageId: string, playerIds: string[], shown?: unknown) => Promise<{ ok: boolean; cleared: number; error?: string }>;
 
-const CHANGED = "Scores here have changed since this page was opened, so nothing was cleared. Look at them again before you clear them.";
+const CHANGED = "Some scores here were saved or changed after this page was opened, so nothing was cleared. Open this page again, look at the scores, then clear them.";
 const NOT_NAMED = "This page cannot say which scores it showed you, so nothing was cleared. Reload it, look at the scores, then clear them.";
 
 type Tx = Prisma.TransactionClient;
@@ -112,7 +112,7 @@ beforeEach(async () => {
 });
 
 /** What the page of this round is drawn with now. */
-const onThePage = async (): Promise<readonly string[]> => (await scoresShownByRound(eventId))[r.stage] ?? [];
+const onThePage = async (): Promise<readonly string[]> => (await shownNow(eventId))[r.stage] ?? [];
 /** Every score of the round, as stored. */
 const stored = async (): Promise<string> => {
   const where = { stageId: r.stage };
@@ -142,6 +142,8 @@ const SINCE: Record<string, (db: PrismaClient | Tx) => Promise<unknown>> = {
   "a match entered again, the same holes": (db) => db.match.update({ where: { id: r.played }, data: { scoredAt: new Date() } }),
   "a Final result over the same holes": (db) => db.match.update({ where: { id: r.played }, data: { resultOnly: JSON.stringify({ only: true }) } }),
   "a concession": (db) => db.match.update({ where: { id: r.blank }, data: { forfeitedBy: people.dot } }),
+  "a concession over the holes played": (db) => db.match.update({ where: { id: r.played }, data: { forfeitedBy: people.ben } }),
+  "a pair gone home from a match under way": (db) => db.match.update({ where: { id: r.played }, data: { absentSide: "B" } }),
   "a pair who did not turn up": (db) => db.match.update({ where: { id: r.blank }, data: { absentSide: "both" } }),
   "a match disputed": (db) => db.match.update({ where: { id: r.played }, data: { scoreStatus: "disputed" } }),
   "a match agreed by a player": (db) => db.match.update({ where: { id: r.played }, data: { attestedBy: JSON.stringify([people.ann]) } }),
@@ -149,6 +151,10 @@ const SINCE: Record<string, (db: PrismaClient | Tx) => Promise<unknown>> = {
   "a match card begun": (db) => db.matchScorecard.create({ data: { eventId, matchId: r.blank, slot: "A", strokes: firstHole(5) } }),
   "another league meeting settled": (db) => db.leaguePlayoffHole.create({ data: { eventId, stageId: r.stage, clubLowId: "zz-east", clubHighId: "zz-west", winnerId: "zz-east", decidedBy: "Zz Organizer" } }),
   "a play-off hole decided the other way": (db) => db.leaguePlayoffHole.update({ where: { id: r.playoff }, data: { winnerId: "zz-high" } }),
+  "a play-off hole put under another meeting, its first club": (db) => db.leaguePlayoffHole.update({ where: { id: r.playoff }, data: { clubLowId: "zz-east" } }),
+  "a play-off hole put under another meeting, its second club": (db) => db.leaguePlayoffHole.update({ where: { id: r.playoff }, data: { clubHighId: "zz-west" } }),
+  "what was said of a play-off hole": (db) => db.leaguePlayoffHole.update({ where: { id: r.playoff }, data: { note: "zz: played again after a wrong ball" } }),
+  "a play-off hole decided again, the same way": (db) => db.leaguePlayoffHole.update({ where: { id: r.playoff }, data: { decidedAt: new Date(Date.now() + 60_000) } }),
 };
 
 describe("a whole round is cleared only of the scores its page was drawn over", () => {
@@ -242,7 +248,7 @@ describe("a press that does not name what it showed clears nothing", () => {
 
   it("no mark at all, or another round's, over a round with scores: refused as changed", async () => {
     const before = await stored();
-    const others = Object.entries(await scoresShownByRound(eventId)).flatMap(([stage, marks]) => (stage === r.stage ? [] : marks));
+    const others = Object.entries(await shownNow(eventId)).flatMap(([stage, marks]) => (stage === r.stage ? [] : marks));
     for (const sent of [[], others]) expect(await clear(r.stage, [], sent)).toMatchObject({ ok: false, cleared: 0, error: CHANGED });
     expect(await stored()).toBe(before);
   });

@@ -240,7 +240,7 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
-  /** The marks of each round's scores as this page was drawn, for its Clear scores: a round not named here is not cleared. */
+  /** The marks of each round's scores, for its Clear scores, as they stood when this screen opened: a round not named here is not cleared. */
   scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
   paymentsRecorded?: number;
@@ -249,6 +249,12 @@ export function EntryModes({
 }) {
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
+  /**
+   * THE SCORES CLEAR MAY TAKE ARE THE ONES THIS SCREEN WAS OPENED WITH (19 Dec 2026). The cards below keep the scores they opened
+   * with, while a redraw (a save here, a refused clear) hands this screen the marks of scores no card shows. Handed on, those
+   * let the next Clear take a score nobody here had seen. Older marks only ever refuse, and the panel then opens the page again.
+   */
+  const [opened] = useState(scoresShown);
   const [roundIdx, setRoundIdx] = useState(activeIndex);
   const round = rounds[roundIdx] ?? rounds[0];
   /**
@@ -430,7 +436,7 @@ export function EntryModes({
             players={players.map((p) => ({ id: p.id, name: p.name }))}
             onClose={() => setClearing(false)}
             locked={setupLocked}
-            scoresShown={scoresShown[round.stageId] ?? []}
+            scoresShown={opened[round.stageId] ?? []}
             payments={paymentsRecorded}
           />
         </div>

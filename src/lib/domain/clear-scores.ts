@@ -131,10 +131,11 @@ export function signedOffRefusal(n: number): string {
 }
 
 /**
- * Refused: a score in what is being cleared is not one the page showed (19 Dec 2026): entered or changed since on another phone, or
- * after a clear whose answer was lost. The page is drawn again with it.
+ * Refused: a score in what is being cleared is not one the page was opened with (19 Dec 2026): saved or changed since, on this page
+ * or another phone, or after a clear whose answer was lost. An open page's cards do not show it, so it is opened again (`ClearScores`).
  */
-export const SCORES_CHANGED_SINCE = "Scores here have changed since this page was opened, so nothing was cleared. Look at them again before you clear them.";
+export const SCORES_CHANGED_SINCE =
+  "Some scores here were saved or changed after this page was opened, so nothing was cleared. Open this page again, look at the scores, then clear them.";
 
 /** Refused: the press names no scores at all, as a page opened before the app was updated sends. */
 export const SCORES_NOT_NAMED = "This page cannot say which scores it showed you, so nothing was cleared. Reload it, look at the scores, then clear them.";

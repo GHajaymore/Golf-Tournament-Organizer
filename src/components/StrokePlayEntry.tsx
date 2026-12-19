@@ -21,7 +21,7 @@ import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
+import { clubSinceWords, notAtTheClub, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { useKeptTyping } from "./useKeptTyping";
@@ -239,6 +239,8 @@ export function StrokePlayEntry({
   useEffect(() => {
     latestCards.current = cards;
   }, [cards]);
+  /** Per card, the score the club holds under one put back as typed (`clubSinceWords`), until the club answers for that card. */
+  const [clubSince, setClubSince] = useState<Record<string, string>>({});
   /**
    * WHAT THIS SCREEN HAS READ AND WHAT IT SHOWS MOVE TOGETHER, here and nowhere else (13 Dec 2026). A send takes the two
    * at one moment. When the read moved first, and the phone was locked before the screen had drawn the rest, the card
@@ -246,6 +248,7 @@ export function StrokePlayEntry({
    */
   const readAndShow = (id: string, read: KeptHole[], show: (now: KeptHole[]) => KeptHole[]) => {
     readRef.current[id] = read;
+    setClubSince((said) => (said[id] ? { ...said, [id]: "" } : said));
     const shown = (cards: Record<string, KeptHole[]>) => {
       const next = show(cards[id] ?? []);
       // Nothing new to show: the same state, so nothing redraws and "Saved." stays true.
@@ -262,7 +265,7 @@ export function StrokePlayEntry({
 
   /**
    * WHAT IS TYPED AND NOT SAVED STAYS ON THIS DEVICE (`useKeptTyping`), and is back on the card after a reload. A card the
-   * club has finished with is not put back over: its scores are said instead.
+   * club has finished with is not put back over: its scores are said instead. Over a score the club changed since, that one is said.
    */
   const [notPutBack, setNotPutBack] = useState("");
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
@@ -273,13 +276,16 @@ export function StrokePlayEntry({
     found: (copies) => {
       const said: string[] = [];
       for (const { id, kept } of copies) {
-        const back = putBack(kept, readRef.current[id] ?? [], holes);
+        const club = readRef.current[id] ?? [];
+        const back = putBack(kept, club, holes);
         if (!back) continue;
         if (readOnlyBecause || isCardLocked(cardStatus[id] ?? "")) {
           said.push(notPutBackWords(nameOf(id), back.holes, back.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown."));
           continue;
         }
         readAndShow(id, back.read, () => back.cells);
+        const since = clubSinceWords(nameOf(id), back, club, firstHole);
+        if (since) setClubSince((said) => ({ ...said, [id]: since }));
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
@@ -1000,7 +1006,7 @@ export function StrokePlayEntry({
       </div>
       )}
       {/* A casual card saves itself, so it says this only when that has failed. */}
-      <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={notPutBack} />
+      <NotSavedYet words={!pending && (!casual || autoFailed) ? notSavedLine : ""} notes={[notPutBack, ...(casual ? [] : Object.values(clubSince))].filter(Boolean).join(" ")} />
 
       {/* Another way to get a card in without typing it. It fills the grid
           above and does not save; the submit is still what writes anything.

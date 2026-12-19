@@ -41,37 +41,54 @@ function holdsSomething(json: string | null): boolean {
 
 const markOf = (...what: (string | boolean | null)[]): string => createHash("sha256").update(JSON.stringify(what)).digest("hex").slice(0, 16);
 
-/** The marks of every score in those rows, each with its round. A row holding no score has none. */
-export async function scoreMarks(where: ScoresWhere, db: Db = prisma): Promise<{ stageId: string; mark: string }[]> {
-  const cards = await db.scorecard.findMany({
-    where: where.cards,
-    select: { id: true, stageId: true, strokes: true, pickUpMarks: true, certifiedBy: true, status: true },
-  });
-  const sideCards = await db.teamScorecard.findMany({ where: where.sideCards, select: { id: true, stageId: true, strokes: true, pickedUp: true } });
-  const matches = await db.match.findMany({
-    where: where.matches,
-    select: { id: true, stageId: true, holes: true, resultOnly: true, forfeitedBy: true, absentSide: true, scoreStatus: true, attestedBy: true, scoredAt: true },
-  });
-  const matchCards = await db.matchScorecard.findMany({ where: where.matchCards, select: { id: true, strokes: true, match: { select: { stageId: true } } } });
-  const playoffs = where.playoffs
-    ? await db.leaguePlayoffHole.findMany({ where: where.playoffs, select: { id: true, stageId: true, clubLowId: true, clubHighId: true, winnerId: true, note: true, decidedAt: true } })
-    : [];
+/** A mark, and the round its score is in. */
+type Marked = { stageId: string; mark: string };
+
+// Reopening an approved card keeps who signed it, so the organizer's own step just before a clear leaves the mark as it was.
+const cardMarks = async (where: Prisma.ScorecardWhereInput, db: Db): Promise<Marked[]> =>
+  (await db.scorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickUpMarks: true, certifiedBy: true, status: true } }))
+    .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickUpMarks) || c.certifiedBy !== "")
+    .map((c) => ({ stageId: c.stageId, mark: markOf("card", c.id, c.strokes, c.pickUpMarks, c.certifiedBy, c.status === "disputed") }));
+
+const sideCardMarks = async (where: Prisma.TeamScorecardWhereInput, db: Db): Promise<Marked[]> =>
+  (await db.teamScorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickedUp: true } }))
+    .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickedUp))
+    .map((c) => ({ stageId: c.stageId, mark: markOf("side card", c.id, c.strokes, c.pickedUp) }));
+
+const MARKED_MATCH = {
+  id: true, stageId: true, holes: true, resultOnly: true, forfeitedBy: true, absentSide: true, scoreStatus: true, attestedBy: true, scoredAt: true,
+} as const satisfies Prisma.MatchSelect;
+/** A match's stored row, as far as its mark needs it. */
+export type MarkedMatch = Prisma.MatchGetPayload<{ select: typeof MARKED_MATCH }>;
+
+/** Of rows somebody has already read: a page marks the very matches it draws. */
+const matchMarks = (matches: readonly MarkedMatch[]): Marked[] =>
+  matches
+    .filter((m) => holdsSomething(m.holes) || holdsSomething(m.attestedBy) || m.resultOnly !== "" || m.forfeitedBy !== "" || m.absentSide !== "" || m.scoreStatus !== "pending")
+    .map((m) => ({
+      stageId: m.stageId,
+      mark: markOf("match", m.id, m.holes, m.resultOnly, m.forfeitedBy, m.absentSide, m.scoreStatus === "disputed", m.attestedBy, m.scoredAt?.toISOString() ?? null),
+    }));
+
+const matchCardMarks = async (where: Prisma.MatchScorecardWhereInput, db: Db): Promise<Marked[]> =>
+  (await db.matchScorecard.findMany({ where, select: { id: true, strokes: true, match: { select: { stageId: true } } } }))
+    .filter((c) => holdsSomething(c.strokes))
+    .map((c) => ({ stageId: c.match.stageId, mark: markOf("match card", c.id, c.strokes) }));
+
+const playoffMarks = async (where: Prisma.LeaguePlayoffHoleWhereInput, db: Db): Promise<Marked[]> =>
+  (await db.leaguePlayoffHole.findMany({ where, select: { id: true, stageId: true, clubLowId: true, clubHighId: true, winnerId: true, note: true, decidedAt: true } })).map((p) => ({
+    stageId: p.stageId,
+    mark: markOf("play-off", p.id, p.clubLowId, p.clubHighId, p.winnerId, p.note, p.decidedAt.toISOString()),
+  }));
+
+/** The marks of every score in those rows, each with its round. A row holding no score has none. One read after another: a transaction has one connection. */
+export async function scoreMarks(where: ScoresWhere, db: Db = prisma): Promise<Marked[]> {
   return [
-    // Reopening an approved card keeps who signed it, so the organizer's own step just before a clear leaves the mark as it was.
-    ...cards
-      .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickUpMarks) || c.certifiedBy !== "")
-      .map((c) => ({ stageId: c.stageId, mark: markOf("card", c.id, c.strokes, c.pickUpMarks, c.certifiedBy, c.status === "disputed") })),
-    ...sideCards
-      .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickedUp))
-      .map((c) => ({ stageId: c.stageId, mark: markOf("side card", c.id, c.strokes, c.pickedUp) })),
-    ...matches
-      .filter((m) => holdsSomething(m.holes) || holdsSomething(m.attestedBy) || m.resultOnly !== "" || m.forfeitedBy !== "" || m.absentSide !== "" || m.scoreStatus !== "pending")
-      .map((m) => ({
-        stageId: m.stageId,
-        mark: markOf("match", m.id, m.holes, m.resultOnly, m.forfeitedBy, m.absentSide, m.scoreStatus === "disputed", m.attestedBy, m.scoredAt?.toISOString() ?? null),
-      })),
-    ...matchCards.filter((c) => holdsSomething(c.strokes)).map((c) => ({ stageId: c.match.stageId, mark: markOf("match card", c.id, c.strokes) })),
-    ...playoffs.map((p) => ({ stageId: p.stageId, mark: markOf("play-off", p.id, p.clubLowId, p.clubHighId, p.winnerId, p.note, p.decidedAt.toISOString()) })),
+    ...(await cardMarks(where.cards, db)),
+    ...(await sideCardMarks(where.sideCards, db)),
+    ...matchMarks(await db.match.findMany({ where: where.matches, select: MARKED_MATCH })),
+    ...(await matchCardMarks(where.matchCards, db)),
+    ...(where.playoffs ? await playoffMarks(where.playoffs, db) : []),
   ];
 }
 
@@ -87,11 +104,21 @@ export async function holdScores(tx: Db, eventId: string, stageId: string): Prom
   await tx.$queryRaw`SELECT id FROM "LeaguePlayoffHole" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
 }
 
-/** What a page hands its Clear scores. Read BEFORE the page reads its scores: one saved in between is then drawn and not marked, and a clear of it is refused. */
-export async function scoresShownByRound(eventId: string): Promise<ScoresShown> {
-  const all = await scoreMarks({ cards: { eventId }, sideCards: { eventId }, matches: { eventId }, matchCards: { eventId }, playoffs: { eventId, overrode: false } });
+/**
+ * What a page hands its Clear scores, of the rounds it draws one for. `matches`: THE ROWS THE PAGE DRAWS, so a match is marked as it is
+ * drawn (the layout around the page may have read them long before). Everything else is read here, and the page reads its cards AFTER:
+ * one saved in between is then drawn and not marked, and a clear of it is refused.
+ */
+export async function scoresShownByRound(eventId: string, { rounds, matches }: { rounds: readonly string[]; matches: readonly MarkedMatch[] }): Promise<ScoresShown> {
+  const inThem = { eventId, stageId: { in: [...rounds] } };
+  const all = await Promise.all([
+    cardMarks(inThem, prisma),
+    sideCardMarks(inThem, prisma),
+    matchCardMarks({ eventId, match: { stageId: inThem.stageId } }, prisma),
+    playoffMarks({ ...inThem, overrode: false }, prisma),
+  ]);
   const shown: Record<string, string[]> = {};
-  for (const { stageId, mark } of all) (shown[stageId] ??= []).push(mark);
+  for (const { stageId, mark } of [...all.flat(), ...matchMarks(matches.filter((m) => rounds.includes(m.stageId)))]) (shown[stageId] ??= []).push(mark);
   return shown;
 }
 

@@ -8711,7 +8711,7 @@ export interface ClearScoresOutcome {
   /** Committee decisions a whole-round clear KEPT (a league result the committee overturned). Present only when > 0. */
   kept?: number;
   error?: string;
-  /** Refused because a score is not one the page showed: it has been drawn again, and the question is asked again over it. */
+  /** Refused because a score is not one the page was opened with: it has to be opened again, and the panel has the button. */
   changed?: true;
 }
 
@@ -8762,7 +8762,7 @@ export async function clearRoundScores(
   /** Empty = the whole round. Otherwise only these players' cards, any match
    *  they appear in, and the card or match of a side they are on. */
   playerIds: string[],
-  /** The marks of the round's scores as the page was drawn (`scoresShownByRound`). REQUIRED: a press without them is refused. */
+  /** The marks of the round's scores as the page was opened with them (`scoresShownByRound`). REQUIRED: a press without them is refused. */
   shown: readonly string[],
 ): Promise<ClearScoresOutcome> {
   /**
@@ -9027,7 +9027,7 @@ export async function clearRoundScores(
   );
   if (!("cleared" in busy)) return { ok: false, cleared: 0, error: busy.error };
   if (!busy.ok) {
-    // Drawn again over what is stored now, so there is something to look at.
+    // Every page is read again, so the one opened next shows what is stored now. The cards open on this one do not change with it.
     if (busy.changed) revalidatePath("/", "layout");
     return busy;
   }

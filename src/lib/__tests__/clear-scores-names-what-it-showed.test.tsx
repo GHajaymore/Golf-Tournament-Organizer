@@ -11,11 +11,12 @@ import { readSource } from "./source";
  *
  * The real panel, pressed. A club that answers as the action does: a score it holds that the press did not name, and nothing goes.
  */
-const club = vi.hoisted(() => ({ signal: true, holds: [] as string[], sent: [] as unknown[][], refreshed: 0 }));
-const CHANGED = "Scores here have changed since this page was opened, so nothing was cleared. Look at them again before you clear them.";
+const club = vi.hoisted(() => ({ signal: true, holds: [] as string[], sent: [] as unknown[][], refreshed: 0, refusal: "" }));
+const CHANGED = "Some scores here were saved or changed after this page was opened, so nothing was cleared. Open this page again, look at the scores, then clear them.";
 vi.mock("@/app/actions/tournament", () => ({
   clearRoundScores: async (...sent: unknown[]) => {
     club.sent.push(sent);
+    if (club.refusal) return { ok: false, cleared: 0, error: club.refusal };
     const shown = (sent[2] as string[] | undefined) ?? [];
     const unseen = club.holds.some((m) => !shown.includes(m));
     const cleared = unseen ? 0 : club.holds.length;
@@ -43,10 +44,11 @@ const press = async (name: RegExp) => {
   await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
 };
 const confirming = () => phone.text().includes("Yes — clear");
+const againOffered = () => phone.box.all().some((b) => b.nodeName === "BUTTON" && /Open this page again/.test(b.textContent));
 
 beforeEach(async () => {
   phone = await pressable(<i />);
-  Object.assign(club, { signal: true, holds: [ANN, BEN], sent: [], refreshed: 0 });
+  Object.assign(club, { signal: true, holds: [ANN, BEN], sent: [], refreshed: 0, refusal: "" });
   // Asked only after a press that failed: is the club there, and is this phone signed in.
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ signedIn: true, reaches: true })));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -83,12 +85,24 @@ describe("the panel names the scores it was shown over", () => {
     expect(confirming(), "the same question, over scores nobody has looked at").toBe(false);
     expect(club.holds).toEqual([ANN, BEN, CAL]);
 
-    // The page is drawn again over what is stored now; looked at, and pressed again, it clears.
-    drawn([ANN, BEN, CAL]);
+    // The way on is offered beside it, and goes with it. The screens that hold the cards: `clear-scores-takes-only-what-is-drawn.test.tsx`.
+    expect(againOffered()).toBe(true);
     await press(/Clear the whole round/);
     expect(phone.text(), "an old refusal beside a new question").not.toContain(CHANGED);
+    expect(againOffered()).toBe(false);
+  });
+
+  it("refused for another reason, or cleared: the page is not out of date, and nobody is sent round again", async () => {
+    drawn([ANN, BEN]);
+    club.refusal = "Round 1 is marked finished. Unmark it on Rounds first, then clear it.";
+    await press(/Clear the whole round/);
     await press(/Yes — clear every score in Round 1/);
-    expect(club.holds).toEqual([]);
+    expect(phone.text()).toContain("is marked finished");
+    expect(againOffered()).toBe(false);
+    club.refusal = "";
+    await press(/Yes — clear every score in Round 1/);
+    expect(phone.text()).toContain("Cleared 2 cards.");
+    expect(againOffered()).toBe(false);
   });
 
   it("the page redrawn under a standing question does not answer for it: what was shown when it was asked is sent", async () => {
@@ -129,17 +143,29 @@ describe("the answer to a clear is lost", () => {
 });
 
 describe("what the page hands over, and what the door takes", () => {
-  it("Score entry reads the marks before it reads the scores, and hands them to both Clear scores", () => {
-    const page = readSource("src", "app", "(app)", "entry", "page.tsx");
-    const marks = page.indexOf("scoresShownByRound(session.eventId)");
-    const scores = page.indexOf("loadEventState(session.eventId)");
+  const page = readSource("src", "app", "(app)", "entry", "page.tsx");
+
+  it("Score entry marks the matches it draws, and everything else before it reads a card, and hands the marks to both Clear scores", () => {
+    const marks = page.indexOf("await scoresShownByRound(session.eventId");
     expect(marks, "the page reads no marks").toBeGreaterThan(0);
-    expect(scores).toBeGreaterThan(0);
-    expect(marks, "a score saved between the two reads would be marked and never drawn").toBeLessThan(scores);
+    // The matches it draws: on real rows in `clear-scores-marks-the-matches-it-draws.audit.test.ts`.
+    expect(page.slice(marks, marks + 250)).toContain("matches: state.matches }");
+    for (const cards of ["prisma.scorecard.", "prisma.teamScorecard.", "prisma.matchScorecard.", "prisma.leaguePlayoffHole."]) {
+      expect(page.indexOf(cards), `CONTROL: the page reads ${cards}`).toBeGreaterThan(0);
+      expect(page.indexOf(cards), "a score saved between the two reads would be marked and never drawn").toBeGreaterThan(marks);
+    }
     expect(page).toMatch(/<EntryModes[^]*?scoresShown=\{scoresShown\}/);
     expect(page).toMatch(/<TeamClearScores[^]*?scoresShown=\{scoresShown\[activeStage\.id\] \?\? \[\]\}/);
     // A round's own marks, never the first round's.
-    expect(readSource("src", "components", "EntryModes.tsx")).toMatch(/<ClearScores[^]*?scoresShown=\{scoresShown\[round\.stageId\] \?\? \[\]\}/);
+    expect(readSource("src", "components", "EntryModes.tsx")).toMatch(/<ClearScores[^]*?scoresShown=\{opened\[round\.stageId\] \?\? \[\]\}/);
+  });
+
+  it("a team round's Clear scores and its cards open together: one key for the two", () => {
+    expect(page).toMatch(/<Fragment key=\{`\$\{activeStage\.id\} \$\{clears\}`\}>\s*\{clears && \(\s*<TeamClearScores(?:(?!<\/Fragment>)[^])*\{teamEntry\}\s*<\/Fragment>/);
+  });
+
+  it("no marks are made where no Clear scores is drawn: not for an assistant, a casual round or a knockout", () => {
+    expect(page).toMatch(/session\.viewRole === "admin" && !casualRound\s*\? await scoresShownByRound\(session\.eventId, \{ rounds: state\.stages\.filter\(\(s\) => !isKnockoutRound\(s\.type\)\)/);
   });
 
   it("the door takes a list of marks, an empty one too, and nothing else", () => {

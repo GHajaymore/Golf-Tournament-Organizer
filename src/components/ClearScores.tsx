@@ -34,8 +34,9 @@ import { useCaughtUp } from "./useAction";
  * card or which match a ticked player takes with him (`domain/clear-scores.ts`,
  * the words the server refuses in too).
  *
- * The press names the scores it was shown over (`scoresShown`, 19 Dec 2026), and the server takes no other: one entered
- * since on another phone, or after a clear whose answer was lost, stays, and the panel says to look again.
+ * The press names the scores the screen was opened with (`scoresShown`, 19 Dec 2026), and the server takes no other: one saved
+ * since, here or on another phone, stays. The cards on an open page do not change with it, so the way on is the page opened again,
+ * with the score on it: the panel says so and has the button.
  */
 export function ClearScores({
   stageId,
@@ -55,7 +56,7 @@ export function ClearScores({
   stageId: string;
   roundLabel: string;
   players: Array<{ id: string; name: string }>;
-  /** The marks of this round's scores as the page was drawn (`scoresShownByRound`). */
+  /** The marks of this round's scores as the screen's cards show them: as it was OPENED, never a later redraw's (`scoresShownByRound`). */
   scoresShown: readonly string[];
   /** Setup is locked, which `clearRoundScores` refuses. */
   locked?: boolean;
@@ -75,11 +76,13 @@ export function ClearScores({
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  // As they stood when the question was asked: the page is drawn again by itself while it is open, and nobody has looked at that.
+  // As they stood when the question was asked.
   const [askedOver, setAskedOver] = useState<readonly string[]>([]);
   // What went (cards, and league play-off results apart) and the committee decisions kept, as the server counted them.
   const [done, setDone] = useState<{ cards: number; playoffs: number; kept: number } | null>(null);
   const [error, setError] = useState("");
+  // The club holds a score this page does not show. Pressing again here would be refused again.
+  const [outOfDate, setOutOfDate] = useState(false);
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
 
@@ -99,14 +102,24 @@ export function ClearScores({
       return next;
     });
 
+  /** A page load, at this round: the cards keep what they were opened with through anything less. Typing not saved is kept (`useKeptTyping`). */
+  const openAgain = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("round", stageId);
+    url.hash = "";
+    window.location.assign(url.toString());
+  };
+
   const run = () => {
     setError("");
+    setOutOfDate(false);
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await clearRoundScores(stageId, [...picked], askedOver)), { not: "Not cleared", nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't clear those scores.");
         // Changed since, or perhaps cleared already: either way the question is asked again, over what is there now.
         if ("failed" in res || res.changed) setConfirming(false);
+        setOutOfDate(!("failed" in res) && res.changed === true);
         return;
       }
       const gone = res.playoffs ?? 0;
@@ -192,6 +205,11 @@ export function ClearScores({
           <Icon name="warning-circle" /> {error}
         </p>
       )}
+      {outOfDate && (
+        <button type="button" className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44, alignSelf: "flex-start" }} onClick={openAgain}>
+          <Icon name="arrows-clockwise" /> Open this page again
+        </button>
+      )}
       {done !== null && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
           <Icon name="check" /> {[clearedWords(done.cards, done.playoffs), keptWords(done.kept)].filter(Boolean).join(" ")}
@@ -258,6 +276,7 @@ export function ClearScores({
           onClick={() => {
             setDone(null);
             setError("");
+            setOutOfDate(false);
             setAskedOver(scoresShown);
             setConfirming(true);
           }}

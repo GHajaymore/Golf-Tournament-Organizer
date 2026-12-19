@@ -62,7 +62,7 @@ import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
 import Link from "@/components/RoomLink";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
@@ -98,14 +98,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A round asked for by link — the cup's session links, or anybody's — read
   // before anything else so every branch below scores the same round.
   const pickedRound = String((await searchParams)?.round ?? "");
-  // Before the scores are read: one saved between the two is drawn and not marked, so a clear of it is refused and asked again.
-  const scoresShown = session.viewRole === "admin" ? await scoresShownByRound(session.eventId) : {};
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
   const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
   // A quick round, not a tournament. Read once: three things on this screen
   // turn on it and a second call would be a second answer waiting to differ.
   const casualRound = isMatch(state.event.shape);
+  // What Clear scores may take, for the rounds that offer it: the matches from the rows drawn below (the layout read them first), the
+  // rest before any card below is read, so a card saved between the two is drawn and not marked, and a clear of it is refused.
+  const scoresShown =
+    session.viewRole === "admin" && !casualRound
+      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => !isKnockoutRound(s.type)).map((s) => s.id), matches: state.matches })
+      : {};
   // Which redesigned screens this request shows (`screensShownFor`, the one question): Score entry takes closing and the window.
   const shown = await screensShownFor(session);
   /**
@@ -846,6 +850,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           meId={casualRound ? (await hostPlayerId()) : undefined}
         />
     );
+    // ORGANIZER ONLY, as `clearRoundScores` is. Not once completed.
+    const clears = session.viewRole === "admin" && !completedWords && teams.length > 0;
     // A casual round is one screen, with the card on it. See `CasualRoundScreen`.
     if (casualRound) {
       return (
@@ -874,9 +880,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             team={{ shared: sideOnly, sides: teams.map((t) => ({ id: t.id, name: t.name })) }}
           />
         )}
-        {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results (N4): a team round had no Clear scores, and
-            the whole round's side cards, team matches, freeze and starts go in its one press. Not once completed. */}
-        {session.viewRole === "admin" && !completedWords && teams.length > 0 && (
+        {/* Clear scores deletes results (N4): a team round had none, and the whole round's side cards, team matches, freeze
+            and starts go in its one press. ONE KEY FOR IT AND THE CARDS: both keep what the page was opened with, so neither is
+            ever drawn afresh beside the other's older scores (19 Dec 2026). */}
+        <Fragment key={`${activeStage.id} ${clears}`}>
+        {clears && (
           <TeamClearScores
             stageId={activeStage.id}
             roundLabel={roundLabel(state.stages, activeStage.id)}
@@ -893,6 +901,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           />
         )}
         {teamEntry}
+        </Fragment>
         {await closingFor([])}
       </>
     );

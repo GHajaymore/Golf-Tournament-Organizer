@@ -173,8 +173,13 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 after a lost answer, emptied a match entered since. Score entry is drawn with one mark for each stored score (`scoresShownByRound`,
 `services/scores-shown.ts`, read BEFORE the scores), the press hands back the marks it was asked over, and the clear makes the marks of the rows
 it is about to empty with the same function, on its transaction, after holding each row (`holdScores`: a save on a row already there waits for
-no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`) and draws the page again; no marks at all
-(`readScoresShown`) is refused too. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
+no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`); no marks at all (`readScoresShown`) is refused too.
+**The marks are the ones the page was OPENED with, kept where the cards are** (`EntryModes`, `TeamClearScores`: `useState`). The entry
+screens copy the stored cards into what is being typed once, so a redraw (a save made here, a refusal, the phone waking) brings new marks and
+leaves the old cards on screen; handing back the redraw's marks cleared a score nobody had seen. So after a save on the page the clear is
+refused, and its button **Open this page again** loads the page at the same round. Typing not saved comes back (`useKeptTyping`), and where it
+lies over a score the club has changed since, the club's is said beside it (`clubSinceWords`). Matches are marked from the rows drawn
+(`state.matches`), never read a second time. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
 refuses nothing. Held by `a-clear-of-scores-names-what-it-showed.audit.test.ts` and `clear-scores-names-what-it-showed.test.tsx`.
 
 **A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards

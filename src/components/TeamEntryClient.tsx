@@ -10,7 +10,7 @@ import { useKeptTyping } from "@/components/useKeptTyping";
 import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
 import { adoptStored, twoAnswers, type CardCell } from "@/lib/domain/card-write";
-import { notAtTheClub, notSavedWords, putBack } from "@/lib/domain/kept-typing";
+import { clubSinceWords, notAtTheClub, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -235,6 +235,9 @@ export function TeamEntryClient({
     setDraft((d) => ({ ...d, [key]: latest.current.draft[key] }));
     setPicks((p) => ({ ...p, [key]: latest.current.picks[key] }));
   };
+  /** Per card, the score the club holds under one put back as typed (`clubSinceWords`), until the club answers for that card. */
+  const [clubSince, setClubSince] = useState<Record<string, string>>({});
+  const answered = (key: string) => setClubSince((said) => (said[key] ? { ...said, [key]: "" } : said));
   /** A refused save: whose card, and what the server holds now. Nothing was written. */
   const [conflict, setConflict] = useState<{ key: string; theirs: CardCell[] } | null>(null);
   /** What a save's answer does here: the holes another phone saved appear, and a hole both changed is asked about. */
@@ -242,6 +245,7 @@ export function TeamEntryClient({
     if (res.ok && res.stored) {
       const stored = Array.from({ length: holes }, (_, h) => (res.stored![h] === "P" && !pickUp ? null : (res.stored![h] ?? null)));
       readRef.current[key] = stored;
+      answered(key);
       showCells(key, (now) => adoptStored<CardCell>(now, sent, stored));
       // Its question was answered by what was typed since.
       setConflict((asked) => (asked?.key === key ? null : asked));
@@ -257,10 +261,14 @@ export function TeamEntryClient({
     cards: everyCard.map(({ key }) => ({ id: key, now: cellsIn({ draft, picks }, key), read: readOf(key) })),
     found: (copies) => {
       for (const { id, kept } of copies) {
-        const back = putBack(kept, readOf(id), holes);
+        const club = readOf(id);
+        const back = putBack(kept, club, holes);
         if (!back) continue;
         readRef.current[id] = back.read;
         showCells(id, () => back.cells);
+        const card = everyCard.find((x) => x.key === id);
+        const since = clubSinceWords(card?.who ?? "A card", back, club, cardOn(card?.t).firstHole);
+        if (since) setClubSince((said) => ({ ...said, [id]: since }));
       }
     },
   });
@@ -513,6 +521,7 @@ export function TeamEntryClient({
     const { key, theirs } = conflict;
     const { t, c } = everyCard.find((x) => x.key === key)!;
     readRef.current[key] = theirs;
+    answered(key);
     showCells(key, () => cells);
     setConflict(null);
     setError("");
@@ -548,6 +557,7 @@ export function TeamEntryClient({
             )
           : ""
       }
+      notes={casual ? "" : Object.values(clubSince).filter(Boolean).join(" ")}
     />
   );
 
