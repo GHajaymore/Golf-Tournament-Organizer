@@ -47,6 +47,21 @@ export function matchesState(closed: boolean, finished: number, total: number, r
   return `${finished} of ${total} ${total === 1 ? "match" : "matches"} finished`;
 }
 
+/**
+ * A LEAGUE HELD ON ITS ROUND (the rulings of 18 Dec 2026), by a match still to finish, or by the next round's own day once
+ * every match is over: how many are in, and what opens the next round. The one sentence the event home, the status card, the
+ * step bar and Score entry say; staff only.
+ * `nextDay` is the next round's own day in the club's words, or "" where nobody dated it: only a match out holds it then.
+ */
+export function heldRoundWords(r: { round: string; finished: number; total: number; next: string; nextDay: string }): string {
+  const left = r.total - r.finished;
+  const opens = r.nextDay
+    ? `on ${r.nextDay}, or sooner if you close ${r.round}`
+    : `when ${left === 1 ? "the last one is in" : `the last ${left} are in`}, or when you close ${r.round}`;
+  const state = matchesState(false, r.finished, r.total, r.round);
+  return `${r.round}: ${state[0].toLowerCase()}${state.slice(1)}. ${r.next} opens ${opens}.`;
+}
+
 /** What a round waits for before it can be closed: a card round its last card, a match round (knockout too) its last match (B132, B139). */
 export function lastToComeIn(kind: ClosingKind): string {
   return kind === "match" ? "the last match is finished" : "the last card is in";
@@ -66,10 +81,14 @@ export function windowWords(kind: ClosingKind): { extended: string; keptOpen: st
 }
 
 /**
- * Whether a round has the "This round is finished" tick at all: not a bracket, and not a round of match points, where
+ * Whether a round has the "This round is finished" tick at all: not a bracket, and not a cup session of match points, where
  * there is no place for closing to take (the question `RoundOnTheDay` has always asked, said once for both screens).
+ *
+ * EVERY ROUND ROBIN HAS IT, match points included (18 Dec 2026): one match nobody will play holds an undated league on its
+ * round, and closing the round is how the committee lets it go. Match Play and Nassau had no tick, so they had no way out.
  */
 export function closingTickShown(stage: { type: string; format: string; scoringBasis: string }): boolean {
+  if (stage.type === "Round Robin") return true;
   return stage.type !== "Bracket Stage" && standingsUnit(stage.format, stage.scoringBasis) !== "match points";
 }
 

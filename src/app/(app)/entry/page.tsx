@@ -12,6 +12,7 @@ import { casualCardGroups } from "@/lib/domain/casual-card-groups";
 import { organizationIdsForPlayer } from "@/lib/services/organization";
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { cardBrand } from "@/lib/services/organization";
+import { eventNextFor } from "@/lib/services/event-next";
 import { loadEventState, effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
 import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
@@ -293,8 +294,11 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         new Set(markedOut),
       );
     }
+    // The sentence What's next says, word for word (`eventNext`): what holds the league on this round, over the tick that lets it go.
+    const held = activeStage.type === "Round Robin" ? (await eventNextFor(session.eventId, state.today))?.held : null;
     return (
       <CloseThisRound
+        held={held?.roundId === activeStage.id ? held.text : ""}
         stageId={activeStage.id}
         label={roundLabel(state.stages, activeStage.id) || activeStage.description}
         closed={activeStage.closedAt !== null}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { playersWithNoCard, noCardReturnedWords, noCardReturnedLabel, closingState } from "../missing-cards";
-import { closingWords, closingTickShown, closingKind, matchesState, windowWords } from "../closing-words";
+import { closingWords, closingTickShown, closingKind, heldRoundWords, matchesState, windowWords } from "../closing-words";
 import { storedMatchIsOver } from "../match";
 import { unplacedWorking, CITE } from "../figure-working";
 import { scoreEntryAsksWhere } from "../venue";
@@ -76,10 +76,30 @@ describe("what the tick says about itself", () => {
     expect(points.whole.startsWith(points.short.replace(/\.$/, ""))).toBe(true);
   });
 
-  it("is offered for a round with a place to take, and not for a bracket or a round of match points", () => {
+  it("is offered for a round with a place to take and for every round robin, and not for a bracket or a cup session of match points", () => {
     expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" })).toBe(true);
     expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" })).toBe(false);
-    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross" })).toBe(false);
+    expect(closingTickShown({ type: "Team Session", format: "Match Play", scoringBasis: "gross" })).toBe(false);
+    // 18 Dec 2026: one match nobody will play holds an undated league on its round, and closing it is how it is let go.
+    for (const format of ["Match Play", "Nassau"]) {
+      expect(closingTickShown({ type: "Round Robin", format, scoringBasis: "gross" }), format).toBe(true);
+    }
+  });
+});
+
+/** The rulings of 18 Dec 2026, letter for letter: what holds the league on its round, and what lets it go. */
+describe("a league held on a round by a match still to finish, or by the next round's own day", () => {
+  const held = { round: "Round 1", finished: 5, total: 6, next: "Round 2", nextDay: "" };
+  it("says how many are in, and that the last one or closing the round opens the next", () => {
+    expect(heldRoundWords(held)).toBe("Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.");
+    expect(heldRoundWords({ ...held, finished: 4 })).toBe("Round 1: 4 of 6 matches finished. Round 2 opens when the last 2 are in, or when you close Round 1.");
+  });
+  it("names the day the next round opens by itself, where it has one", () => {
+    expect(heldRoundWords({ ...held, nextDay: "Thu 7 Jan" })).toBe("Round 1: 5 of 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+  });
+  it("with every match over, says so, and the day the next round opens", () => {
+    expect(heldRoundWords({ ...held, finished: 6, nextDay: "Thu 7 Jan" })).toBe("Round 1: all 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+    expect(heldRoundWords({ ...held, finished: 1, total: 1, nextDay: "Thu 7 Jan" })).toBe("Round 1: the match is finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
   });
 });
 
