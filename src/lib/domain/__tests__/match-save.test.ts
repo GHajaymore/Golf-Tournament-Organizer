@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
+import { keptCopy } from "../kept-typing";
 import {
-  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, matchAtStart, nextMatch, refusedOverOurOwn, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
+  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, keptOfMatch, matchAtStart, nextMatch, refusedOverOurOwn, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
   type MatchCard, type MatchEvent, type MatchNow, type MatchPress, type MatchStep, type OnScreen, type SaveAnswer, type SentMatch, type Slot,
 } from "../match-save";
 import { MAX_STARTING_CARDS, cardRevision, overwritesUnseenFromAll } from "../pending-card";
@@ -659,6 +660,63 @@ describe("the parts the runs above do not reach", () => {
     expect(refusedOverOurOwn(after(BLANK, ...run).next, "A", refused), "a person has to see the 7 first").toBe(false);
     const { next } = after(BLANK, ...run, { is: "side-refused", slot: "A", ...refused });
     expect(sideToSend(next, "A")).toEqual({ card: [4, 7, n, n], read: [5, 7, n, n], waits: true });
+  });
+
+  describe("what the device keeps after a Clear with no answer", () => {
+    const CLEAR: MatchEvent[] = [{ is: "shut" }, { is: "cleared", answer: "lost" }];
+    const NONE = [n, n, n, n];
+    const ANN = [4, 6, 4, n];
+    const BEN = [5, 5, 5, n];
+    const TAPS: HoleResult[] = ["A", "B", "A", n];
+    const worked = (a: (number | null)[], b: (number | null)[]): HoleResult[] => a.map((v, i) => (v === n || b[i] === n ? n : v < b[i]! ? "A" : v > b[i]! ? "B" : "H"));
+    const run = (start: Parameters<typeof matchAtStart>[0], ...events: MatchEvent[]) => events.reduce((now, event) => nextMatch(now, event, worked).next, matchAtStart(start));
+    const strokes = (...events: MatchEvent[]) => run({ holes: TAPS, result: null, A: ANN, B: BEN }, ...events);
+    /** Each part there is a copy of. */
+    const kept = (now: MatchNow) => Object.fromEntries(keptOfMatch(now).flatMap(({ part, ...card }) => { const copy = keptCopy(card); return copy ? [[part, copy]] : []; }));
+
+    it("strokes: none of the old ones, though they wait on the screen", () => {
+      const now = strokes(...CLEAR);
+      expect(SLOTS.map((slot) => sideToSend(now, slot).waits), "CONTROL").toEqual([true, true]);
+      expect(kept(now)).toEqual({});
+    });
+
+    it("strokes typed after it are kept: another hole, and the same score on the same hole", () => {
+      expect(kept(strokes(...CLEAR, { is: "strokes", slot: "A", card: [4, 6, 4, 7], at: [3] }))).toEqual({ A: { cells: [4, 6, 4, 7], read: ANN, maybe: [NONE], off: [0, 1, 2] } });
+      expect(kept(strokes(...CLEAR, { is: "strokes", slot: "A", card: ANN, at: [1] }))).toEqual({ A: { cells: ANN, read: [4, n, 4, n], maybe: [NONE], off: [0, 2, 3] } });
+    });
+
+    it("and not once a second Clear is pressed after them", () => {
+      const now = strokes(...CLEAR, { is: "strokes", slot: "A", card: ANN, at: [1] }, ...CLEAR);
+      expect(kept(now)).toEqual({});
+    });
+
+    it("holes tapped: the one tapped after it, and not the old ones", () => {
+      const taps = { holes: TAPS, result: null, A: NONE, B: NONE };
+      expect(kept(run(taps, ...CLEAR))).toEqual({});
+      expect(kept(run(taps, ...CLEAR, { is: "tap", hole: 3, value: "A" }))).toEqual({ holes: { cells: ["A", "B", "A", "A"], read: TAPS, maybe: [NONE], off: [0, 1, 2] } });
+    });
+
+    it("a hole tapped after it over the old strokes: the holes those made are old ones too", () => {
+      const now = strokes(...CLEAR, { is: "tap", hole: 3, value: "A" });
+      expect(now.shown).toEqual({ card: ["A", "B", "A", "A"], result: null, tapped: true, off: [0, 1, 2] });
+    });
+
+    it("a result the club had is not kept; one it never had is, to be said; one applied after it is, to be put back", () => {
+      const cells = ["A", 2, 1, n, n];
+      const result: MatchEvent = { is: "result", match: TWO_AND_ONE };
+      const none = { holes: NONE, result: null, A: NONE, B: NONE };
+      expect(kept(run({ ...none, holes: TWO_AND_ONE.card, result: TWO_AND_ONE.result }, ...CLEAR))).toEqual({});
+      const before = kept(run(none, result, { is: "answered", seq: 1, answer: "lost" }, ...CLEAR)).result;
+      expect([before.cells, before.off?.length]).toEqual([cells, 9]);
+      const since = kept(run(none, ...CLEAR, result)).result;
+      expect([since.cells, since.off]).toEqual([cells, undefined]);
+    });
+
+    it("refused over a 9 entered since: the old 6 and 4 come off the screen with it, and what was typed after stays", () => {
+      const refused = { sent: [4, 6, 4, 5], read: NONE, theirs: [9, n, n, n] };
+      const now = strokes(...CLEAR, { is: "strokes", slot: "A", card: [4, 6, 4, 5], at: [3] }, { is: "side-refused", slot: "A", ...refused });
+      expect(sideToSend(now, "A")).toEqual({ card: [9, n, n, 5], read: [9, n, n, n], waits: true });
+    });
   });
 
   it("two results pressed one after the other, and both refused: the match under them is back, not the first of them", () => {

@@ -25,10 +25,11 @@ import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { CANNOT_TELL_WHY, CLEAR_ANSWER_LOST, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
-import { leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
+import { leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, sinceTheClear, type KeptCell } from "@/lib/domain/kept-typing";
 import { RESULT_CELLS, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 import {
   goesAfterTheCards,
+  keptOfMatch,
   matchAtStart,
   nextMatch,
   refusedOverOurOwn,
@@ -528,19 +529,7 @@ export function ScoreEntryClient({
   const { notSaved, kept } = useKeptTyping<KeptCell>({
     stageId: "match",
     ids: matches.flatMap((m) => [`${m.id}:A`, `${m.id}:B`, `${m.id}:holes`, `${m.id}:result`]),
-    cards: matches.flatMap((m) => {
-      const now = drawn[m.id] ?? opened(m);
-      const { holes: taps, result } = waitingNow(now);
-      const sides = SLOTS.map((slot) => {
-        const { card, read } = sideToSend(now, slot);
-        return { id: `${m.id}:${slot}`, now: card, read };
-      });
-      return [
-        ...sides,
-        { id: `${m.id}:holes`, ...taps },
-        { id: `${m.id}:result`, ...result },
-      ];
-    }),
+    cards: matches.flatMap((m) => keptOfMatch(drawn[m.id] ?? opened(m)).map(({ part, ...card }) => ({ id: `${m.id}:${part}`, ...card }))),
     found: (copies) => {
       const said: string[] = [];
       for (const copy of copies) {
@@ -551,18 +540,25 @@ export function ScoreEntryClient({
         const from = firstHoleOf(m);
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
+        // Pressed after it was entered, so it is the last thing anybody asked for, whether or not it reached the club.
+        const asked = "Clear was pressed after that, so it is not put back.";
         if (part === "holes") {
           // Nobody played the holes a Final result is written out in: one tapped over it went without a word where the two agreed.
           const overResult = typedResultOf(m.holes, m.resultOnly) !== null;
-          const { won, holes } = holesWon(m, copy.kept.cells, overResult ? [] : m.holes);
-          const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
+          const club = overResult ? [] : m.holes;
+          const back = sinceTheClear<KeptCell>(copy.kept, club, m.holes.length);
+          const before = holesWon(m, copy.kept.cells, club);
+          const cleared = back.asked.filter((i) => before.won[i] != null);
+          if (cleared.length > 0) said.push(notPutBackWords(versusOf(m), cleared, before.won, from, `${asked} Tap again anything that is missing.`));
+          const { won, holes } = holesWon(m, back.cells, club);
+          const fate = recoveredMatchCard(back.cells as string[], m.holes, m.holes.length, back.read as string[]);
           if (overResult ? holes.length === 0 : fate === "drop") continue;
           if (settled || overResult || fate === "conflict") {
             const since = overResult ? "The club holds a final result for this match, so that is shown." : "The match was changed elsewhere since, so the club’s card is shown.";
             said.push(notPutBackWords(versusOf(m), holes, won, from, settled ? finished : `${since} Tap again anything that is missing.`));
             continue;
           }
-          const card = Array.from({ length: m.holes.length }, (_, i) => (copy.kept.cells[i] ?? null) as HoleResult);
+          const card = Array.from({ length: m.holes.length }, (_, i) => (back.cells[i] ?? null) as HoleResult);
           happened(m, { is: "kept-match", match: { card, result: null } });
           continue;
         }
@@ -570,8 +566,12 @@ export function ScoreEntryClient({
           const back = resultFromCells(copy.kept.cells, m.holes.length || 18);
           // Landed after all, its answer lost: the club's match is the one on the screen.
           if (!back || sameMatch(back, { card: m.holes, result: typedResultOf(m.holes, m.resultOnly) })) continue;
-          if (settled || notAtTheClub(copy.kept.read.slice(RESULT_CELLS), m.holes).length > 0) {
-            const why = settled ? finished : "The match was changed elsewhere since, so the club’s card is shown. Enter the result again if it still stands.";
+          // The match this device read, or one that a save of its own with no answer left there.
+          const known = [copy.kept.read, ...(copy.kept.maybe ?? [])].some((read) => notAtTheClub(read.slice(RESULT_CELLS), m.holes).length === 0);
+          const cleared = !!copy.kept.off;
+          if (settled || cleared || !known) {
+            const because = cleared ? asked : "The match was changed elsewhere since, so the club’s card is shown.";
+            const why = settled ? finished : `${because} Enter the result again if it still stands.`;
             said.push(`${versusOf(m)}: this device had a final result not saved (${resultSaid(m, back.result)}). ${why}`);
             continue;
           }
@@ -582,14 +582,16 @@ export function ScoreEntryClient({
         const size = m.holes.length || 18;
         const name = slot === "A" ? m.aName : m.bName;
         const club = slot === "A" ? m.aStrokes : m.bStrokes;
-        const back = putBack(copy.kept, club, size);
+        const since = sinceTheClear<KeptCell>(copy.kept, club, size);
+        if (since.asked.length > 0) said.push(notPutBackWords(name, since.asked, copy.kept.cells, from, `${asked} Type again anything that is missing.`));
+        const back = putBack(since, club, size);
         if (!back) continue;
         if (settled) {
           said.push(notPutBackWords(name, back.holes, back.cells, from, finished));
           continue;
         }
         const { cells, read, holes, left } = leaveChangedSince(back, club);
-        if (left.length > 0) said.push(notPutBackWords(name, left, back.cells, from, "The match was changed since, so the club’s card is shown there. Type again anything that is missing."));
+        if (left.length > 0) said.push(notPutBackWords(name, left, back.cells, from, "The club’s card is different there, so that is shown. Type again anything that is missing."));
         if (holes.length > 0) happened(m, { is: "kept-side", slot, now: cells as (number | null)[], read: read as (number | null)[] });
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
@@ -1352,8 +1354,8 @@ export function ScoreEntryClient({
     save(() => inTurn(run), { id: m.id, part: slot });
   };
   /** False where nothing was entered: the match is being changed, and `happened` has said so. */
-  const applyStrokes = (slot: Slot, next: (number | null)[]): boolean => {
-    if (happened(active, { is: "strokes", slot, card: next }).refused) return false;
+  const applyStrokes = (slot: Slot, next: (number | null)[], at: number[]): boolean => {
+    if (happened(active, { is: "strokes", slot, card: next, at }).refused) return false;
     setStatus(active.id, "pending");
     saveSide(active, slot);
     return true;
@@ -1371,7 +1373,7 @@ export function ScoreEntryClient({
   const applyStroke = (slot: Slot, i: number, value: number | null) => {
     const next = [...nowOf(active).sides[slot].now];
     next[i] = value;
-    applyStrokes(slot, next);
+    applyStrokes(slot, next, [i]);
   };
 
   /** Everything typed here that the club does not have, sent again: by a person's press, never by itself. */
@@ -1397,11 +1399,11 @@ export function ScoreEntryClient({
     }
   };
   const waitingWords = notSavedWords(
-    notSaved.map(({ id, holes: n }) => {
+    notSaved.map(({ id, holes: n, cleared }) => {
       const at = id.lastIndexOf(":");
       const m = matches.find((x) => x.id === id.slice(0, at));
       const part = id.slice(at + 1);
-      return { name: !m ? "A match" : part === "A" ? m.aName : part === "B" ? m.bName : `${m.aName} v ${m.bName}`, holes: n, what: part === "result" ? "the final result" : undefined };
+      return { name: !m ? "A match" : part === "A" ? m.aName : part === "B" ? m.bName : `${m.aName} v ${m.bName}`, holes: n, cleared, what: part === "result" ? "the final result" : undefined };
     }),
     kept,
     "",
@@ -1447,7 +1449,7 @@ export function ScoreEntryClient({
       if (parsed.length) {
         const next = [...strokes];
         parsed.forEach((v, i) => { next[startIndex + i] = v; });
-        if (!applyStrokes(slot, next)) {
+        if (!applyStrokes(slot, next, parsed.map((_, i) => startIndex + i))) {
           setListenHint(`Heard: “${transcript}” — not entered, because this match was being changed. Say it again.`);
           return;
         }
