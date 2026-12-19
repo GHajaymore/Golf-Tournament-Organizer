@@ -84,7 +84,7 @@ type Card = (number | null)[];
 type Answer = { ok: boolean; error?: string };
 /** The cards a desk names, last: both actions took none before this rule. */
 const saveStroke: (id: string, slot: "A" | "B", card: Card, read?: Card, startedFrom?: Won[][]) => Promise<Answer> = actions.saveMatchScorecard;
-const clear: (id: string, startedFrom?: Won[][], concession?: string) => Promise<Answer> = actions.clearMatch;
+const clear: (id: string, startedFrom?: Won[][], concession?: string, strokes?: { A: Card[]; B: Card[] }) => Promise<Answer> = actions.clearMatch;
 
 const NONE: Won[] = new Array(18).fill(null);
 const won = (...first: Won[]): Won[] => NONE.map((_, i) => first[i] ?? null);
@@ -800,6 +800,67 @@ describe("a Clear from an old picture", () => {
       expect(await held(open.match)).toMatchObject(FINAL);
       expect(await prisma.matchScorecard.count({ where: { eventId } })).toBe(1);
     });
+  });
+});
+
+/**
+ * THE SAME PRESS, SENT AGAIN AFTER ITS ANSWER WAS LOST (19 Dec 2026). The organizer clears a match and never hears back; somebody
+ * enters that match again; the organizer presses Clear once more. The press still names the match it took off, and the blank
+ * one that left, so whatever was entered since is neither and stands: a result, some holes, or strokes with no hole decided.
+ */
+describe("a match cleared, entered again by somebody else, and the first Clear pressed again", () => {
+  const OLD = won("A", "B", "A");
+  const taken = async (press: () => Promise<Answer>) => expect(await said(press), "CONTROL: the other person's entry is taken").toMatchObject({ ok: true });
+  const entries: Array<{ what: string; enter: () => Promise<unknown>; holes: Won[] | null; cards: number }> = [
+    { what: "a result", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchResult(open.match, "B", "3&2"))), holes: null, cards: 0 },
+    { what: "some holes", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchHoles(open.match, won("B", "B")))), holes: won("B", "B"), cards: 0 },
+    {
+      what: "both players' strokes",
+      enter: async () => {
+        asPlayer("ann");
+        await taken(() => actions.keepMyMatchCard(open.match, first(5, 5), EMPTY));
+        asPlayer("bea");
+        await taken(() => actions.keepMyMatchCard(open.match, first(4, 4), EMPTY));
+      },
+      holes: won("B", "B"),
+      cards: 2,
+    },
+    { what: "one player's strokes, which decide no hole", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchCard(open.match, first(4), EMPTY))), holes: NONE, cards: 1 },
+  ];
+  const cardsHeld = () => prisma.matchScorecard.findMany({ where: { matchId: open.match }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } });
+  const entered = async ({ enter, holes, cards }: (typeof entries)[number]) => {
+    await enter();
+    const row = await held(open.match);
+    if (holes) expect(JSON.parse(row.holes), "CONTROL: the match that was entered").toEqual(holes);
+    else expect(readResultOnly(row), "CONTROL: a Final result was entered").not.toBeNull();
+    const strokes = await cardsHeld();
+    expect(strokes, "CONTROL: the stroke cards that were entered").toHaveLength(cards);
+    return { row, strokes };
+  };
+
+  it.each(entries)("$what: refused, and it stands", async (entry) => {
+    desk();
+    await clubHolds(open.match, tapped(OLD));
+    expect(await said(() => clear(open.match, [OLD], "", { A: [EMPTY], B: [EMPTY] })), "CONTROL: the first press cleared it").toEqual({ ok: true, error: "" });
+    expect(JSON.parse((await held(open.match)).holes)).toEqual(NONE);
+    const { row, strokes } = await entered(entry);
+    desk();
+    const answer = await said(() => clear(open.match, [OLD, NONE], "", { A: [EMPTY], B: [EMPTY] }));
+    expect(await held(open.match)).toEqual(row);
+    expect(await cardsHeld()).toEqual(strokes);
+    expect(answer.ok).toBe(false);
+  });
+
+  it.each(entries)("CONTROL: $what, named by the press: cleared; pressed twice with nobody entering anything, it is still ok", async (entry) => {
+    await clubHolds(open.match, {});
+    const { row, strokes } = await entered(entry);
+    const of = (slot: string): Card[] => strokes.filter((c) => c.slot === slot).map((c) => JSON.parse(c.strokes) as Card);
+    desk();
+    for (const time of ["once", "twice"]) {
+      expect(await said(() => clear(open.match, [JSON.parse(row.holes) as Won[], NONE], "", { A: of("A"), B: of("B") })), time).toEqual({ ok: true, error: "" });
+      expect(await held(open.match), time).toMatchObject({ ...tapped(NONE), forfeitedBy: "" });
+      expect(await cardsHeld(), time).toEqual([]);
+    }
   });
 });
 
