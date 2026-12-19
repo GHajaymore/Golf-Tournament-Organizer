@@ -203,10 +203,10 @@ describe("nothing reads a skins pot without saying whose it is", () => {
   const ASKS_ONLY_WHICH_ROUNDS: Record<string, string> = {
     "src/lib/services/money-recorded.ts({ where: priced, ...one })":
       "which tournaments hold a priced pot, the club's or a group's: either one holds the currency. No pot is read from the answer.",
-    "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":
-      "which rounds a disqualified player has paid into the skins of, the club's or a group's: whether the record says they were worked again. No pot is read from the answer.",
     "src/lib/services/round-course-put-right.ts({ where, select: { stageId: true } })":
       "which rounds given a course hold a pot, the club's or a group's: whether the question says a side game there may move after a payment. No pot is read from the answer.",
+    "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":
+      "which rounds a disqualified player has paid into the skins of, the club's or a group's: whether the record says they were worked again. No pot is read from the answer.",
   };
 
   it("constrains groupKey on every skinsPot query that feeds money", () => {
