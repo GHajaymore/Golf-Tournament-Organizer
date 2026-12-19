@@ -1,4 +1,5 @@
 import { sameHole, takeInStored } from "@/lib/domain/card-write";
+import { cardToSend } from "@/lib/domain/club-card";
 import { notAtTheClub, readInDoubt, type KeptCell } from "@/lib/domain/kept-typing";
 import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { cardToTapFrom } from "@/lib/domain/result-only";
@@ -236,8 +237,8 @@ export function matchAtStart({ holes, result, A, B }: { holes: HoleResult[]; res
 /** One side's card to send: as it is now, and what it names as read, which is the club's card or, where an answer was lost, what it may be. */
 export function sideToSend(now: MatchNow, slot: Slot): { card: Strokes; read: Strokes; waits: boolean } {
   const side = now.sides[slot];
-  const read = readInDoubt(side.now, side.read, side.unanswered);
-  return { card: side.now, read, waits: notAtTheClub(side.now, read).length > 0 };
+  const { read, waits } = cardToSend<number>(side.now, side);
+  return { card: side.now, read, waits: waits.length > 0 };
 }
 const sidesAsHeld = (now: MatchNow) => SLOTS.every((slot) => !sideToSend(now, slot).waits);
 

@@ -17,6 +17,8 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import type { KeptCell } from "@/lib/domain/kept-typing";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 
 /**
@@ -173,6 +175,9 @@ export function usePendingCard<T>({
   // Through a ref: a caller's `cells` is a fresh arrow every render, and the send must not be rebuilt for it.
   const cellsOf = useRef(cells);
   cellsOf.current = cells;
+  const holesOf = useCallback((card: T) => cellsOf.current(card) as readonly (KeptCell | null)[], []);
+  /** The cards sent and not answered, with the club's: a hole put back over one is not "Sent" until the club has answered. */
+  const known = useRef<ClubCard<KeptCell>>(clubHolds<KeptCell>([]));
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
     setOnServer(card);
@@ -232,6 +237,8 @@ export function usePendingCard<T>({
     // (`SEND_PATIENCE_MS`): one at a time must not become none at all.
     if (!mayStartSend({ out: inFlight.current !== null, outForMs: Date.now() - lastAttempt.current })) return;
     const sent = value.current;
+    const went = holesOf(sent);
+    known.current = cardSent(known.current, went);
     let land: () => void = () => {};
     const done = new Promise<void>((resolve) => {
       land = resolve;
@@ -253,6 +260,7 @@ export function usePendingCard<T>({
        * said "Saved". Locking the phone lost them.
        */
       if (outcome === "held") {
+        known.current = cardAnswered(known.current, went, { is: "refused" });
         setHeld(true);
         return;
       }
@@ -260,6 +268,7 @@ export function usePendingCard<T>({
       // where the save can. Every "Sent" on the screen is measured against it.
       const holds = serverHoldsAfter(outcome, sent);
       if (holds !== null) holdsNow(holds);
+      known.current = cardAnswered(known.current, went, { is: "taken", stored: [] });
       /**
        * THE SEND RESOLVED AND THE ROW DOES NOT SAY WHAT WAS SENT. Not landed,
        * whatever the answer called itself: the device copy stays, the queue
@@ -315,6 +324,7 @@ export function usePendingCard<T>({
       const networkish =
         e instanceof TypeError ||
         (typeof navigator !== "undefined" && navigator.onLine === false);
+      known.current = cardAnswered(known.current, went, thrownAnswer(e));
       setRefused(!networkish);
       // The server's own sentence, said at the hole — when it gave one a golfer can act on.
       setRefusal(networkish ? "" : scoreRefusalWords(e));
@@ -335,7 +345,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, key, heldKey, forget, holdsNow, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
+  }, [enabled, holding, key, heldKey, forget, holdsNow, holesOf, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -472,7 +482,8 @@ export function usePendingCard<T>({
   const serverCells = onServer !== null ? cells(onServer) : null;
   const holes = holeSyncs({
     onPhone: phoneCells,
-    onServer: serverCells,
+    // Where the club may hold something else, against that: "On your phone", never "Sent".
+    onServer: serverCells && cardToSend(phoneCells as readonly (KeptCell | null)[], { read: serverCells as readonly (KeptCell | null)[], unanswered: known.current.unanswered }).read,
     refused,
     holes: Math.max(phoneCells.length, serverCells?.length ?? 0),
   });
@@ -495,7 +506,10 @@ export function usePendingCard<T>({
     push,
     recovered,
     recoveredOver,
-    heard: holdsNow,
+    heard: (serverHolds: T) => {
+      known.current = clubHolds<KeptCell>([]);
+      holdsNow(serverHolds);
+    },
     landed: () => inFlight.current ?? Promise.resolve(),
     clearRecovered: (open = false) => {
       setRecovered(null);
@@ -504,6 +518,7 @@ export function usePendingCard<T>({
     },
     settle: (serverHolds: T) => {
       value.current = null;
+      known.current = clubHolds<KeptCell>([]);
       setOnPhone(null);
       holdsNow(serverHolds);
       madeOver.current = null;

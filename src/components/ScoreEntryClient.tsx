@@ -687,7 +687,8 @@ export function ScoreEntryClient({
     setBulkPending(true);
     setBulkNotice("");
     const ids = shown.map((m) => m.id);
-    const res = await confirmMatches(ids);
+    // No answer: the button comes back and says so. Pressing it again approves only what is not signed off yet.
+    const res = await confirmMatches(ids).catch((err: unknown) => ({ ok: false as const, confirmed: 0, error: noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : refusedOnPurpose(err) || CANNOT_TELL_WHY }));
     setBulkPending(false);
     if (!res.ok) {
       setBulkNotice(res.error ?? "Couldn't approve those.");
