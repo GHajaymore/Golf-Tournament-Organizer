@@ -5,12 +5,13 @@ import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
 import { keepCardOf } from "./keep-on-play";
 import { makeCommitteeCorrection } from "./committee-correction";
+import { overflowing, pageSidewaysPx } from "./overflow";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
 /**
  * WHERE A MATCH IS PLAYED DECIDES WHICH HOLES ITS STROKES FALL ON (13 Dec 2026, H4).
  *
- * Six things the secretary does, each read back from the rows and from Score entry after a reload:
+ * Seven things the secretary does, each read back from the rows and, but for the last, from Score entry after a reload:
  *
  *   the round moves        a match with no course of its own goes with its round; one the secretary gave another course stays there
  *   the only venue         a net match is scored off the tournament's one venue, with no course chosen on the tournament
@@ -21,6 +22,9 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, open
  *   a second course        players choose their course and a match has been scored at the only one ticked: another is ticked, the
  *                          scored match keeps its course, strokes and result, and a pair still to play may name either
  *   a corrected card       the course's stroke index is put right with scores in: left for later nothing moves, re-scored it does
+ *   a long name            "Where was this played?" on a phone, 320 and 393 wide, with a course whose name is longer than the
+ *                          screen: nothing slides sideways, the boxes for another set of tees are drawn only when asked for, and
+ *                          "Use this course" stores the course and the set
  *
  * A PHONE OPENS A HOLE AT A TIME ("Hole by hole"), with the whole card one press away ("Full card"): there the par row is not
  * drawn until it is asked for. So the whole card is opened before it is read, as a person would (`openMatch`).
@@ -33,7 +37,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, open
  * WHAT IT CANNOT SEE: a casual round moved to another course. No screen of a casual round offers that press (`/stages` sends it
  * to Score entry), so it is held on rows in `casual-round-strokes-by-hand.audit.test.ts`.
  *
- * The fourth has rated tees, and is worked beside it. So are the last two, which run at all three screen sizes.
+ * The fourth has rated tees, and is worked beside it. So are the two about a course changed after the scores are in, which run
+ * at all three screen sizes.
  *
  * Memory: one light page a test. The service worker is blocked (a save it sends never meets the page's requests on WebKit).
  */
@@ -391,8 +396,8 @@ async function matchReads(page: Page, name: string, which: keyof typeof CARD, st
   if (result) await expect(page.getByText(result).locator("visible=true").first(), `${name}'s match does not read ${result}`).toBeVisible();
 }
 
-/** A match with no course yet: Score entry asks where it was played, and the secretary presses one of the club's courses. */
-async function saysWherePlayed(page: Page, name: string, which: keyof typeof CARD) {
+/** A match with no course yet, opened on Score entry: it asks where it was played. */
+async function askedWherePlayed(page: Page, name: string) {
   await page.goto(`/entry?bust=${Date.now()}`);
   const inList = page.locator("button.match-row").filter({ hasText: name });
   await expect(inList, `Score entry does not list ${name}'s match`).toBeVisible({ timeout: 20_000 });
@@ -400,6 +405,11 @@ async function saysWherePlayed(page: Page, name: string, which: keyof typeof CAR
   await inList.click();
   await expect(inList, `${name}'s match did not open`).toHaveAttribute("aria-current", "true");
   await expect(page.getByText("Where was this played?"), `${name}'s match, still to play, is not asked where`).toBeVisible({ timeout: 20_000 });
+}
+
+/** The question answered: the secretary presses one of the club's courses, then "Use this course". */
+async function saysWherePlayed(page: Page, name: string, which: keyof typeof CARD) {
+  await askedWherePlayed(page, name);
   const choice = page.getByRole("button", { name: new RegExp(CARD[which].name) });
   await centre(choice);
   await choice.click();
@@ -609,6 +619,75 @@ test("a course's card is corrected with scores in: left for later nothing moves 
       });
       await matchReads(page, "zzAnn", "home", 12, /zzBea 4&2(?!\d)/, CORRECTED_SI);
     });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * Both widths are set here, so one screen size runs it. Two matches still to play: the first is answered at 320, the second at
+ * 393. The width is read with the club's courses offered, with the long one chosen, and with the boxes for another set open.
+ */
+test("where was this played, on a phone: a long course name does not widen the page, and the tee boxes are drawn only for another set", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "a phone's question, asked here at 320 and at 393 wide");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("wide", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const [home, away] = [await course(club, "home"), await course(club, "away")];
+    await rate(home.id, "home", 70.1, 125);
+    const white = await rate(away.id, "away", 72.9, 131);
+    const longName = `${mark} Craigmore Links and Invented Bay Golf and Country Club, the Old Championship Course by the Northern Shore`;
+    await prisma.course.update({ where: { id: away.id }, data: { name: longName } });
+    const { event, matches } = await netMatches(club, 4, { course: "", courseMode: "open" }, PAIRS);
+    await prisma.eventCourse.createMany({ data: [home, away].map((c) => ({ eventId: event.id, courseId: c.id })) });
+    await signIn(context, baseURL!, club, event.id);
+
+    for (const { width, height, name, match } of [
+      { width: 320, height: 568, name: "zzAnn", match: matches[0] },
+      { width: 393, height: 851, name: "zzCat", match: matches[1] },
+    ]) {
+      await test.step(`${width} wide: ${name}'s match is given the long-named course`, async () => {
+        const fits = async (when: string) => {
+          const over = await pageSidewaysPx(page);
+          expect(over, `${width} wide, ${when}: the page slides sideways by ${over}px. Past the edge: ${JSON.stringify((await overflowing(page)).slice(0, 3))}`).toBeLessThanOrEqual(0);
+        };
+        await page.setViewportSize({ width, height });
+        await askedWherePlayed(page, name);
+        const question = page.locator(".card").filter({ has: page.getByLabel("Golf course", { exact: true }) }).last();
+        const offered = question.getByRole("button", { name: longName });
+        await expect(offered, "the long-named course is not offered").toBeVisible();
+        await fits("with the courses offered");
+
+        await centre(offered);
+        await offered.click();
+        await expect(question.getByText(`saved card for ${longName}`), "the question does not say whose card it uses").toBeVisible();
+        const set = question.getByLabel("This course’s tees");
+        await expect(set, "the course's own set is not the one chosen").toHaveValue(white.id);
+        const boxes = ["Tees", "Rating", "Slope"].map((label) => question.getByLabel(label, { exact: true }));
+        for (const box of boxes) await expect(box, "a box for another set is drawn under a set already chosen").toHaveCount(0);
+        await fits("with the long name chosen");
+
+        await set.selectOption({ label: "Another set — enter it below" });
+        for (const box of boxes) await expect(box, "another set is asked for and a box is missing").toBeVisible();
+        await fits("with the boxes for another set");
+        await boxes[0].fill("Red");
+        await set.selectOption({ label: "White" });
+        await expect(set).toHaveValue(white.id);
+        for (const box of boxes) await expect(box, "the boxes stay once the course's own set is chosen again").toHaveCount(0);
+
+        const use = question.getByRole("button", { name: "Use this course" });
+        await expect(use).toBeEnabled();
+        await centre(use);
+        await use.click();
+        await expect
+          .poll(() => prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { courseId: true, teeId: true } }), { message: "the course and its set were not stored on the match", timeout: 20_000 })
+          .toEqual({ courseId: away.id, teeId: white.id });
+        await expect(question, "the match is still asked where it was played").toHaveCount(0);
+      });
+    }
   } finally {
     await dropClub(mark);
   }

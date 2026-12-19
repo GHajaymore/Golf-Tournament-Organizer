@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
  * WHERE PLAYERS CHOOSE THEIR COURSE, NAMING A SECOND ONE LEAVES WHAT WAS PLAYED AT THE FIRST WHERE IT IS (19 Dec 2026), on real rows.
@@ -307,7 +308,15 @@ describe("a match that kept its course keeps the strokes its round froze", () =>
     const t = await tournament();
     await matchCards(t.matches.annBen);
     expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    // The tournament is live, so a round is cleared under a correction of the rounds and not before: refused, nothing moves.
+    expect(await clearRoundScores(t.singles)).toMatchObject({ ok: false });
+    expect(await keptAt(t.matches.annBen), "fixture: kept, with its strokes").toEqual({ courseId: f.first, courseKept: true });
+    expect(await frozenFor(t.singles, t.players.ann), "fixture: frozen off White").toBe(22);
+    await openCorrectionOn(prisma, t.event, "rounds");
     expect(await clearRoundScores(t.singles)).toMatchObject({ ok: true });
+    await endCorrectionOn(prisma, t.event);
+    expect(await frozenFor(t.singles, t.players.ann), "the round let its figures go").toBeNull();
+    expect(await keptAt(t.matches.annBen), "and the match no longer reads them").toEqual({ courseId: f.first, courseKept: false });
     await prisma.player.update({ where: { id: t.players.ann }, data: { handicap: 24 } });
     await matchCards(t.matches.annBen);
     expect(await bothOf(t, t.matches.annBen)).toEqual([26, 10]);
