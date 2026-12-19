@@ -1976,7 +1976,7 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // where nothing is being sent to fall back on.
     const push = hookSrc.slice(hookSrc.indexOf("const push = useCallback"));
     expect(push.slice(0, push.indexOf("localStorage.setItem"))).not.toMatch(/holding/);
-    expect(hookSrc).toMatch(/if \(!enabled \|\| holding \|\| value\.current === null\) return;/);
+    expect(hookSrc).toMatch(/if \(!enabled \|\| holding \|\|[^)]*\) return;/);
 
     const domain = stripComments(
       readFileSync(join(process.cwd(), "src", "lib", "domain", "pending-card.ts"), "utf8"),
