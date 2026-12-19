@@ -31,7 +31,7 @@ import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { blanksOverAReplacedResult, scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
@@ -82,6 +82,8 @@ export interface ClaimResult {
   theirs?: CardCell[];
   /** A match's holes as its row holds them, after a save or beside a refusal: another phone's hole is taken in from here. */
   holes?: Array<"A" | "B" | "H" | null>;
+  /** Refused, because the Final result this phone read has since been replaced: the match as it stands (`writeTappedHoles`). */
+  replaced?: Array<"A" | "B" | "H" | null>;
   /**
    * On a round kept by ONE SCORER PER GROUP: the epoch this phone now holds
    * as its group's scorer, to send with its next save (`keeperGate`). Absent
@@ -382,6 +384,8 @@ export async function savePlayMatchHoles(
     revalidatePath("/", "layout");
     return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
+
+  if (blanksOverAReplacedResult(match, clean)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
 
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever

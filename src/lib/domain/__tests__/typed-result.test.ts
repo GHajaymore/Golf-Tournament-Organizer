@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { marginToHoles } from "../match";
 import { NO_NINES } from "../result-only";
-import { RESULT_CELLS, resultCells, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "../typed-result";
+import { isResultWrittenOut, RESULT_CELLS, resultCells, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "../typed-result";
 import type { HoleResult } from "../types";
 
 /**
@@ -24,6 +24,20 @@ describe("a Final result read back from the club", () => {
     expect(typedResultOf(TWO_AND_ONE, null)).toBeNull();
     expect(typedResultOf(TWO_AND_ONE, undefined)).toBeNull();
     expect(typedResultOf([n, n, n, n], NO_NINES)).toBeNull();
+  });
+});
+
+describe("a card that is a Final result written out", () => {
+  it("is one hole for hole: every lead and margin, halved, and over eighteen", () => {
+    for (const card of [TWO_AND_ONE, ONE_UP_TO_B, ["H", "H", "H", "H"] as HoleResult[], marginToHoles("B", "3&2", 18), marginToHoles("A", "10&8", 18), marginToHoles("A", "2 UP", 18)]) {
+      expect(isResultWrittenOut(card), JSON.stringify(card)).toBe(true);
+    }
+  });
+
+  it("CONTROL: the same result won in another order, a match not over, and a blank card are not", () => {
+    for (const card of [["A", "H", "A", n], ["H", "H", "A", n], [n, n, n, n], ["H", "A", "A", "B"]] as HoleResult[][]) {
+      expect(isResultWrittenOut(card), JSON.stringify(card)).toBe(false);
+    }
   });
 });
 

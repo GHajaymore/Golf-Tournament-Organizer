@@ -1,6 +1,6 @@
 import { marginRefusal, marginToHoles, resolveMatch } from "@/lib/domain/match";
 import type { HoleResult } from "@/lib/domain/types";
-import { nineFrom, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, nineFrom, type ResultOnly } from "@/lib/domain/result-only";
 
 /**
  * A FINAL RESULT AS IT WAS TYPED: a winner, a margin, and the nines where a Nassau asks for them (19 Dec 2026).
@@ -23,6 +23,16 @@ export function typedResultOf(card: readonly HoleResult[], mark: ResultOnly | nu
   const said = resolveMatch([...card], 1);
   if (said.winner === null) return null;
   return { winner: said.winner, margin: said.winner === "H" ? "" : said.resultText, nines: mark };
+}
+
+/**
+ * IS THIS CARD A FINAL RESULT WRITTEN OUT, hole for hole as `marginToHoles` writes it (19 Dec 2026)? A phone that read one drew a
+ * blank card over it, so none of its blanks is a hole somebody took off. A match played to that very card says yes too: ask
+ * this only where the answer "yes" costs a question, never a hole.
+ */
+export function isResultWrittenOut(card: readonly HoleResult[]): boolean {
+  const said = typedResultOf(card, NO_NINES);
+  return said !== null && marginToHoles(said.winner, said.margin, card.length).every((h, i) => h === (card[i] ?? null));
 }
 
 /** Do two cards say one match: the same holes, and the same of whether anybody played them, with the same nines. */

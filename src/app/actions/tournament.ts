@@ -115,7 +115,7 @@ import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANG
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
-import { scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -3714,7 +3714,7 @@ export async function saveMatchHoles(
   startedFrom?: HoleResult[][],
   /** A phone's tap card (`keepMyMatchHoles`): what it READ, so only the holes it changed are written (`writeTappedHoles`). */
   read?: HoleResult[],
-): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] }> {
+): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
@@ -3724,7 +3724,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw await notInOpenEvent(eventId, "match");
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -3807,6 +3807,7 @@ export async function saveMatchHoles(
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
     if (verdict === "refuse") throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
     if (verdict === "same") return { ok: true };
+    if (blanksOverAReplacedResult(owner, clean)) throw new ScoreRefused(MATCH_CHANGED_ELSEWHERE);
   }
   const { startHole } = (await matchStartsFor(eventId))(owner, clean);
   // Where the organizer wants finished cards only, a player can't dribble
@@ -3963,7 +3964,7 @@ export async function keepMyMatchHoles(
   holes: HoleResult[],
   /** The holes this phone last heard the club hold: only what it changed against them is written (C2, 12 Dec 2026). */
   read?: HoleResult[],
-): Promise<{ ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[] }> {
+): Promise<{ ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[]; replaced?: HoleResult[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     // Inside the try: a closed round or a signed-off result is answered in words (B128).
