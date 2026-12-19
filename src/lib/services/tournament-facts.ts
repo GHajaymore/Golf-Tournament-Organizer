@@ -55,6 +55,9 @@ import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
 
+/** A pot or a side game with something to play for: a stake, or what is played for instead of one. One switched off keeps its row at 0. */
+export const SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
+
 /**
  * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
  * three different functions, and each used to read the whole batch for itself (25 reads a time). Remembered for one
@@ -427,13 +430,12 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
   // A net skins pot or a low net with something to play for uses a handicap on a gross round too (GP-2).
-  const somethingToPlayFor = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
   const netGameOn = new Set(
     opts.setupChecks
       ? (
           await Promise.all([
-            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...somethingToPlayFor }, select: { stageId: true } }),
-            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...somethingToPlayFor }, select: { stageId: true } }),
+            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } }),
+            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } }),
           ])
         )
           .flat()

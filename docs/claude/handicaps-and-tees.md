@@ -610,7 +610,8 @@ Player row in the app and allows exactly one to set tees.
   `round.scored-with-no-course`, written by `noteRoundsScoredWithNoCourse` before any door changes the tournament's courses, keeps it
   offered, at any course of the club. With neither line, one figure worked from no par is enough, so a late player priced at the
   course ends nothing. The press is refused where it would change a CLOSED round scored with no course, gross match play
-  too where it holds a game worked off the card (birdies, eagles, low net, net skins). The tournament's first course
+  too where it holds a game worked off the card (birdies, eagles, low net, net skins) with something to play for and somebody in it; the
+  refusal then names those games. The tournament's first course
   is also the card of every other scored round that names none (`otherRoundsGivenACard`), so the question names each of them, gross match
   play with a pot included, whose side games are already settled, and the prizes given are to be confirmed again. A completed tournament is not
   given its first course from the tick list either (`keepsItsCourse`). Held by

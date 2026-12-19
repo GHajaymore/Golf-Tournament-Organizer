@@ -10,6 +10,7 @@ import {
   matchWorkedAgainDetail,
   nothingToPutRightRefusal,
   otherRoundClosedRefusal,
+  otherRoundsSideGamesRefusal,
   ownCardRefusal,
   playedAtWords,
   roundCourseChosenDetail,
@@ -104,6 +105,13 @@ describe("a press that cannot be made", () => {
   it("says which round is in the way and what to do first", () => {
     expect(otherRoundClosedRefusal("Round 2", "Round 1")).toBe(
       "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.",
+    );
+    // Gross match play keeps its results at any course. What would change is its side-game money, so that is what is said.
+    expect(otherRoundsSideGamesRefusal("Round 2", "Round 1", ["Birdie pot"])).toBe(
+      "Round 2 is closed. Choosing Round 1's course would change Round 2's side-game money: Birdie pot. Untick “This round is finished” on Round 2 first.",
+    );
+    expect(otherRoundsSideGamesRefusal("Round 2", "Round 1", ["Birdie pot", "Low net", "Group 1 — Skins (Net)"])).toBe(
+      "Round 2 is closed. Choosing Round 1's course would change Round 2's side-game money: Birdie pot, Low net and Group 1 — Skins (Net). Untick “This round is finished” on Round 2 first.",
     );
     expect(alreadyChosenRefusal("Round 1")).toBe("Round 1 already has its course. To change it, clear Round 1's scores first.");
     expect(ownCardRefusal("Round 1")).toBe("Round 1 is scored on the tournament's own scorecard, so there is no course to choose for it.");

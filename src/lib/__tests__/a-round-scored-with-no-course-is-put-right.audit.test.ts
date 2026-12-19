@@ -714,6 +714,9 @@ describe("a round that reads a course nobody chose for it", () => {
 
   const ROUND_2_IS_CLOSED =
     "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.";
+  /** The same for gross match play, whose results stand at any course: its side games, named as the money screens name them. */
+  const roundTwoPays = (games: string) =>
+    `Round 2 is closed. Choosing Round 1's course would change Round 2's side-game money: ${games}. Untick “This round is finished” on Round 2 first.`;
   const closeRoundTwo = (t: Made) => prisma.stage.update({ where: { id: t.two }, data: { closedAt: new Date() } });
   const openRoundTwo = (t: Made) => prisma.stage.update({ where: { id: t.two }, data: { closedAt: null } });
 
@@ -784,11 +787,11 @@ describe("a round that reads a course nobody chose for it", () => {
    * every hole is the 18th hardest: 18 of Ann's 21 strokes reach her 90 and none of Ben's 10 his 77, so she is round in 72 and wins.
    * At the first links all of them do, and he is round in 67 to her 69.
    */
-  it.each<[kind: string, withNoCard: number, offTheFirstLinks: number]>([
-    ["birdies", 0, 500],
-    ["eagles", 0, 500],
-    ["low-net", -500, 500],
-  ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, withNoCard, offTheFirstLinks) => {
+  it.each<[kind: string, called: string, withNoCard: number, offTheFirstLinks: number]>([
+    ["birdies", "Birdie pot", 0, 500],
+    ["eagles", "Eagle pot", 0, 500],
+    ["low-net", "Low net", -500, 500],
+  ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, called, withNoCard, offTheFirstLinks) => {
     const t = await grossMatchToo();
     const game = await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
     const toBen = async () => {
@@ -798,8 +801,8 @@ describe("a round that reads a course nobody chose for it", () => {
     await closeRoundTwo(t);
     expect(await toBen(), "fixture: what it paid with no card to read").toBe(withNoCard);
 
-    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ROUND_2_IS_CLOSED);
-    expect(await offered(t), "the screen says so before the press").toMatchObject([{ stageId: t.one, blocked: ROUND_2_IS_CLOSED }]);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays(called));
+    expect(await offered(t), "the screen says so before the press").toMatchObject([{ stageId: t.one, blocked: roundTwoPays(called) }]);
     expect(await toBen(), "its money did not move").toBe(withNoCard);
 
     // Control: the same round OPEN takes the press, and the game is then worked off the card it was given.
@@ -814,11 +817,62 @@ describe("a round that reads a course nobody chose for it", () => {
     await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
     await closeRoundTwo(t);
     expect(await tenth(t), "fixture: halved").toBeNull();
-    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ROUND_2_IS_CLOSED);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Skins (Net)"));
     expect(await tenth(t), "its money did not move").toBeNull();
     await openRoundTwo(t);
     await choose(t, f.first);
     expect(await tenth(t)).toBe(t.ben);
+  });
+
+  it("a group's games and a pot on one nine are kept the same way, and every one of them is named", async () => {
+    const t = await grossMatchToo();
+    const pot = { eventId: t.event, stageId: t.two, net: true, buyInCents: 500 };
+    const { id } = await prisma.skinsPot.create({ data: { ...pot, groupKey: "Group 1", entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    expect(await refused(t, f.first, await teeOf(f.first)), "a group's pot alone").toBe(roundTwoPays("Group 1 — Skins (Net)"));
+
+    await prisma.skinsPot.delete({ where: { id } });
+    await prisma.skinsPot.create({ data: { ...pot, scope: "front", entrants: entrants(t) } });
+    expect(await refused(t, f.first, await teeOf(f.first)), "the front nine's pot alone").toBe(roundTwoPays("Front 9 Skins (Net)"));
+
+    await prisma.skinsPot.create({ data: { ...pot, scope: "back", entrants: entrants(t) } });
+    // Nobody has put a name down, and in a game everybody is in that means both of them are.
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 500, entryMode: "opt-out" } });
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Birdie pot, Front 9 Skins (Net) and Back 9 Skins (Net)"));
+    expect(await strokes(t), "nothing was written").toEqual([21, 10]);
+  });
+
+  it("a game played for something other than money is kept too", async () => {
+    const t = await grossMatchToo();
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 0, stakeNote: "a pint", entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Birdie pot"));
+  });
+
+  it("games switched off, or with nobody in them, do not stop the press", async () => {
+    const t = await grossMatchToo();
+    const here = { eventId: t.event, stageId: t.two };
+    const out = { create: [{ playerId: t.ann, excluded: true }, { playerId: t.ben, excluded: true }] };
+    await prisma.sideGame.create({ data: { ...here, kind: "birdies", buyInCents: 0, entrants: entrants(t) } });
+    await prisma.sideGame.create({ data: { ...here, kind: "eagles", buyInCents: 500 } });
+    await prisma.sideGame.create({ data: { ...here, kind: "low-net", buyInCents: 500, entryMode: "opt-out", entrants: out } });
+    await prisma.skinsPot.create({ data: { ...here, net: true, buyInCents: 0, entrants: entrants(t) } });
+    await prisma.skinsPot.create({ data: { ...here, net: true, scope: "front", buyInCents: 500 } });
+    await closeRoundTwo(t);
+    await choose(t, f.first);
+    expect(await strokes(t)).toEqual([22, 10]);
+  });
+
+  it.each(["nassau", "match"])("a %s alone, worked off the match's stored holes, does not stop the press", async (kind) => {
+    const t = await grossMatchToo();
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    const holes = async () => (await prisma.match.findFirstOrThrow({ where: { eventId: t.event, stageId: t.two }, select: { holes: true } })).holes;
+    const before = await holes();
+    expect(before, "fixture: the match has holes").not.toBe("[]");
+    await choose(t, f.first);
+    expect(await strokes(t)).toEqual([22, 10]);
+    expect(await holes()).toBe(before);
   });
 
   it("control: a closed round of gross match play with no game that reads the card does not stop the press, and pays what it paid", async () => {

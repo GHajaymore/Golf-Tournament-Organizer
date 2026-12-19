@@ -137,6 +137,12 @@ export const closedRefusal = (round: string): string =>
 /** The tournament's first course is read by every round that names none, so a closed one scored with none would change with it. */
 export const otherRoundClosedRefusal = (other: string, round: string): string =>
   `${other} is closed and was scored with no course too, so choosing ${round}'s course would change its results. Untick “This round is finished” on ${other} first.`;
+/**
+ * A closed round whose results stand whatever the card (gross match play), but whose side games are worked off it: the money is what
+ * would change, so the money is what is said, and the games are named as the money screens name them.
+ */
+export const otherRoundsSideGamesRefusal = (other: string, round: string, games: readonly string[]): string =>
+  `${other} is closed. Choosing ${round}'s course would change ${other}'s side-game money: ${listed(games)}. Untick “This round is finished” on ${other} first.`;
 export const completedRefusal = (round: string): string =>
   `The tournament is completed, so its results, prizes, side games and season points stay as they are. An Organizer can reopen it on the dashboard, then choose ${round}'s course.`;
 export const archivedRefusal = (round: string): string =>
