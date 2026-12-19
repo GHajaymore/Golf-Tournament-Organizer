@@ -5,9 +5,11 @@ import { myPlayerIds } from "@/lib/services/me";
 import { keeperGate } from "@/lib/services/group-keeping";
 import type { Session } from "@/lib/auth";
 import { playerEntryRefusal } from "@/lib/domain/round-scoring";
-import { cleanSettings } from "@/lib/tournament-settings";
+import { allowsAutoConfirm, cleanSettings } from "@/lib/tournament-settings";
+import { reviewsScores } from "@/lib/tournament-shape";
 import { roundClosedRefusal } from "@/lib/services/scorecard-write";
-import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { effectiveScoreStatus } from "@/lib/services/tournament";
+import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 
 /**
  * WHO IS IN A MATCH, and whether a player may write it — once (2026-11-04).
@@ -67,6 +69,8 @@ export async function playersInMatch(match: MatchSidesRow): Promise<string[]> {
  * signed-in player's through `assertOwnMatch`), so a CLOSED round and a
  * CONFIRMED result are refused once, for all of them, in the one sentence each
  * already has. A writer added later that asks "may I" gets the close for free.
+ * Since 18 Dec 2026 a result in DISPUTE, and one that has CONFIRMED ITSELF
+ * after a day where players approve, are refused here too: `settledRefusal`.
  * `a-closed-round-takes-no-taps.audit.test.ts` and
  * `every-player-match-write-asks-the-sink.test.ts` hold it.
  */
@@ -81,9 +85,36 @@ export async function mayWriteMatch(input: {
   const closed = await roundClosedRefusal(input.eventId, input.match.stageId);
   if (closed) return { ok: false, error: closed };
   // Read fresh: the caller's row may be older than a sign-off that has landed since.
-  const row = await prisma.match.findFirst({ where: { id: input.match.id, eventId: input.eventId }, select: { scoreStatus: true } });
+  const row = await prisma.match.findFirst({ where: { id: input.match.id, eventId: input.eventId }, select: { scoreStatus: true, scoredAt: true, forfeitedBy: true } });
   if (row?.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
-  return who;
+  const settled = row ? await settledRefusal(input.eventId, row) : null;
+  return settled ? { ok: false, error: settled } : who;
+}
+
+/**
+ * WHAT ELSE A PLAYER'S LATE SAVE MAY NOT UNDO (2026-12-18). Every save puts the
+ * result back to pending, so a phone resending an old card took a dispute off,
+ * and opened again a result that had stood for a day where players approve.
+ *
+ *   in dispute         the committee settles it (Score entry, Confirm or
+ *                      Reopen; the other side's Confirm is not asked here)
+ *   confirmed itself   as signed off, which is how `clearMatch` and
+ *                      `disputeMatch` already read it
+ *
+ * Not a casual round: nobody reviews one, and friends may correct a mis-tapped
+ * score at any time (`reviewsScores`). Nor does a day close a CONCESSION: it
+ * stands under a late hole until the card is won or a result is entered, by a
+ * rule of its own (`tapped-holes-write.ts`). One in dispute is refused like any
+ * other result, for the committee to settle.
+ */
+async function settledRefusal(eventId: string, row: { scoreStatus: string; scoredAt: Date | null; forfeitedBy: string }): Promise<string | null> {
+  // Most saves stop here: pending under any setting, so the event is not read.
+  if (effectiveScoreStatus(row, true) === "pending") return null;
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true, scoreApproval: true } });
+  if (!event || !reviewsScores(event.shape)) return null;
+  const status = effectiveScoreStatus(row, allowsAutoConfirm(cleanSettings(event)));
+  if (status === "disputed") return DISPUTED_MATCH_REFUSAL;
+  return status === "auto-confirmed" && !row.forfeitedBy ? SIGNED_OFF_MATCH_REFUSAL : null;
 }
 
 async function mayWriteMatchWho(input: {
