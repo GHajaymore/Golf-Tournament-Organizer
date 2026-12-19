@@ -16,6 +16,8 @@ import { keepCardOf } from "./keep-on-play";
  *   a result against a hole      the desk's 3&2 stands; the starter's tap, and a stroke, on a blank card are refused
  *   a result against Clear       the starter's Clear is refused, naming the result: one open since before it was entered,
  *                                one on its way while it was changed, and one over a concession
+ *   a Clear with no answer       the club cleared it and the desk never heard; the starter begins it again, on one player's
+ *                                strokes or on taps; the desk's second Clear is refused until it has reloaded and seen them
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
  *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
@@ -25,7 +27,7 @@ import { keepCardOf } from "./keep-on-play";
  *                                match. From the round code, and signed in at My match
  *
  * Each answer is read on the screen AND from the row. Nothing is stubbed: a save that is held goes on to the server as it
- * was sent (`holdPresses` counts it, so a hold that never fired fails the step).
+ * was sent (`holdPresses` counts it, so a hold that never fired fails the step), and an answer that is lost was given first.
  *
  * Its own club, tournaments and invented people with @example.invalid addresses, deleted afterwards. Memory: three signed-in
  * pages at most, about 450 MB.
@@ -380,6 +382,100 @@ test("Clear takes off only what its own screen shows: not a result, a changed re
       await clear(b).click();
       await says(b, /This match has a result you have not seen: Zz Ailsa won by concession\. Nothing was cleared\./);
       expect(await row(), "a Clear over a blank card took off a concession").toEqual(conceded);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(a.context(), b.context());
+  }
+});
+
+test("a Clear whose answer never came back, pressed again: what the other phone entered since stands, and is cleared only once it has been seen", async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const a = await staffPhone(browser, info, desk, errors, "the desk");
+  const b = await staffPhone(browser, info, starter, errors, "the starter");
+  /** A card as far as its last hole with anything on it. */
+  const played = <T>(json: string) => {
+    const holes = JSON.parse(json) as (T | null)[];
+    return holes.slice(0, holes.reduce<number>((n, h, i) => (h === null ? n : i + 1), 0));
+  };
+  /** Everything the club holds of the match: who won each hole, and each stroke card. */
+  const held = async () => {
+    const { holes } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true } });
+    const cards = await prisma.matchScorecard.findMany({ where: { matchId: ids.match }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } });
+    return { holes: played<Hole>(holes), cards: cards.map((c) => `${c.slot}: ${played<number>(c.strokes).join(" ")}`) };
+  };
+  const NOTHING = { holes: [], cards: [] };
+  const holeTo = (page: Page, n: number, who: string) => page.getByRole("button", { name: `Hole ${n} to ${who}`, exact: true });
+  try {
+    await test.step("the desk opens a match three holes old, on strokes, and presses Clear: it lands, and the answer is lost on its way back", async () => {
+      const strokes = (each: number) => JSON.stringify(Array.from({ length: 18 }, (_, i) => (i < 3 ? each : null)));
+      await prisma.matchScorecard.createMany({
+        data: [
+          { eventId: ids.event, matchId: ids.match, slot: "A", strokes: strokes(4) },
+          { eventId: ids.event, matchId: ids.match, slot: "B", strokes: strokes(5) },
+        ],
+      });
+      await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(card(3, 0, 18)) } });
+      await openEntry(a, ids.singles);
+      await says(a, /Holes won — .* 3 · .* 0(?!\d)/);
+      let lost = 0;
+      await a.route("**/*", async (route) => {
+        const req = route.request();
+        if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+        // The club has the press and has answered it in full; only then is the answer dropped.
+        await route.fetch();
+        lost += 1;
+        await route.abort();
+      });
+      await clear(a).click();
+      await says(a, "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.");
+      expect(lost, "CONTROL: no answer was lost, so this step did not run").toBeGreaterThan(0);
+      await a.unroute("**/*");
+      expect(await held(), "CONTROL: the Clear whose answer was lost did not land").toEqual(NOTHING);
+    });
+
+    await test.step("the starter enters one player's 6 on the 1st; Clear pressed again at the desk is refused, and the 6 stands", async () => {
+      await openEntry(b, ids.singles);
+      await b.getByRole("button", { name: /Enter it a different way/ }).click();
+      await b.getByRole("button", { name: /Full scorecard/ }).click();
+      await b.getByRole("button", { name: "Full card", exact: true }).click();
+      const first = b.locator("main input[data-score-cell]").first();
+      await first.fill("6");
+      await expect.poll(held, { timeout: 20_000, message: "CONTROL: the starter's 6 was not stored" }).toEqual({ holes: [], cards: ["A: 6"] });
+      await clear(a).click();
+      await says(a, "This match has scores you have not seen, on 1 hole. Nothing was cleared. Reload to see them, then clear it if that is right.");
+      expect(await held(), "a second Clear took off a stroke the desk had never seen").toEqual({ holes: [], cards: ["A: 6"] });
+      // The starter, who can see it, takes it off.
+      await clear(b).click();
+      await expect(first, "the starter's own Clear did not empty the card").toHaveValue("", { timeout: 20_000 });
+      expect(await held()).toEqual(NOTHING);
+    });
+
+    await test.step("the starter taps two holes to Bram; Clear pressed again at the desk is refused, and they stand", async () => {
+      await openEntry(b, ids.singles);
+      await holeTo(b, 1, "Zz Bram").click();
+      await holeTo(b, 2, "Zz Bram").click();
+      await expect.poll(held, { timeout: 20_000, message: "CONTROL: the starter's two holes were not stored" }).toEqual({ holes: ["B", "B"], cards: [] });
+      await clear(a).click();
+      await says(a, "This match has scores you have not seen, on 2 holes. Nothing was cleared. Reload to see them, then clear it if that is right.");
+      expect(await held(), "a second Clear emptied a match the starter had begun again").toEqual({ holes: ["B", "B"], cards: [] });
+    });
+
+    await test.step("reloaded, the desk reads the starter's two holes and nothing of the old card; a hole tapped changes that hole only", async () => {
+      await openEntry(a, ids.singles);
+      await says(a, /Holes won — .* 0 · .* 2(?!\d)/);
+      for (const n of [1, 2]) await expect(holeTo(a, n, "Zz Bram"), `the ${n} does not show who won it`).toHaveAttribute("aria-pressed", "true");
+      await expect(holeTo(a, 3, "Zz Ailsa"), "a hole of the old card came back").toHaveAttribute("aria-pressed", "false");
+      await expect(a.getByText(/Not saved yet/), "something of the old card is waiting to be sent").toHaveCount(0);
+      await holeTo(a, 3, "Zz Ailsa").click();
+      await expect.poll(held, { timeout: 20_000, message: "the desk's hole was not stored by itself" }).toEqual({ holes: ["B", "B", "A"], cards: [] });
+    });
+
+    await test.step("CONTROL: the desk has now seen it all, and Clear takes it off", async () => {
+      await clear(a).click();
+      await says(a, /Holes won — .* 0 · .* 0(?!\d)/);
+      expect(await held(), "a Clear of what the screen shows did not empty the match").toEqual(NOTHING);
     });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {

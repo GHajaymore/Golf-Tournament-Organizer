@@ -701,6 +701,19 @@ describe("the parts the runs above do not reach", () => {
       expect(now.shown).toEqual({ card: ["A", "B", "A", "A"], result: null, tapped: true, off: [0, 1, 2] });
     });
 
+    it("a stroke typed and a hole tapped after it: the two old cards made the other holes, so those are old ones too", () => {
+      const now = strokes(...CLEAR, { is: "strokes", slot: "A", card: [4, 6, 3, n], at: [2] }, { is: "tap", hole: 3, value: "B" });
+      expect(kept(now).holes).toEqual({ cells: ["A", "B", "A", "B"], read: TAPS, maybe: [NONE], off: [0, 1, 2] });
+    });
+
+    it("a result under a stroke never saved, and the stroke taken off after it: the result is on the screen, and is not kept", () => {
+      const result = { holes: TWO_AND_ONE.card, result: TWO_AND_ONE.result, A: NONE, B: NONE };
+      const five = [5, n, n, n];
+      const now = run(result, { is: "strokes", slot: "A", card: five, at: [0] }, { is: "side-lost", slot: "A", sent: five }, ...CLEAR, { is: "strokes", slot: "A", card: NONE, at: [0] });
+      expect(now.shown.result, "CONTROL: it is back on the screen").toEqual(TWO_AND_ONE.result);
+      expect(kept(now).result).toBeUndefined();
+    });
+
     it("a result the club had is not kept; one it never had is, to be said; one applied after it is, to be put back", () => {
       const cells = ["A", 2, 1, n, n];
       const result: MatchEvent = { is: "result", match: TWO_AND_ONE };

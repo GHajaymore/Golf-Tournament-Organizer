@@ -823,6 +823,37 @@ describe("a Clear from an old picture", () => {
       expect(await prisma.matchScorecard.findMany({ where: { eventId }, select: { strokes: true } })).toEqual([{ strokes: changed }]);
     });
 
+    // No card can begin between the two: a new card asks for its event's row, which the Clear holds from before its read until it is
+    // done (`lockEventFirst`). So the other player's first stroke lands after it, on a match with nothing on it, and stays.
+    it("a stroke card begun BETWEEN its read and its delete waits for the Clear, and stands", async () => {
+      await clubHolds(open.match, tapped(won("A")));
+      await prisma.matchScorecard.create({ data: { eventId, matchId: open.match, slot: "A", strokes: JSON.stringify(first(5)) } });
+      const begun = JSON.stringify(first(4));
+      let inIt = false;
+      let waits = false;
+      let insert: Promise<unknown> = Promise.resolve();
+      /** Asked of the database: is that insert stopped behind another's lock? */
+      const isStopped = async () => {
+        const [{ stopped }] = await prisma.$queryRaw<{ stopped: number }[]>`
+          SELECT count(*)::int AS stopped FROM pg_stat_activity
+          WHERE query LIKE '%zz-begun-during-a-clear%' AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0`;
+        return stopped > 0;
+      };
+      meanwhile.run = async () => {
+        // `then` sends it; nothing here waits for it to land.
+        insert = prisma.$executeRaw`INSERT INTO "MatchScorecard" ("id", "eventId", "matchId", "slot", "strokes")
+          VALUES (${`${TAG}-begun`}, ${eventId}, ${open.match}, 'B', ${begun}) /* zz-begun-during-a-clear */`.then(() => void (inIt = true));
+        const until = Date.now() + 5_000;
+        while (!inIt && !waits && Date.now() < until) waits = await isStopped();
+      };
+      expect(await said(() => clear(open.match, [won("A")], "", { A: [first(5)], B: [] }))).toEqual({ ok: true, error: "" });
+      landed();
+      expect(waits, "the card began while the Clear was between its read and its delete").toBe(true);
+      await insert;
+      expect(JSON.parse((await held(open.match)).holes)).toEqual(NONE);
+      expect(await prisma.matchScorecard.findMany({ where: { eventId }, select: { slot: true, strokes: true } })).toEqual([{ slot: "B", strokes: begun }]);
+    });
+
     it("a Final result landing BETWEEN its read and its write stands, and so do the strokes", async () => {
       await clubHolds(open.match, tapped(won("A")));
       await prisma.matchScorecard.create({ data: { eventId, matchId: open.match, slot: "B", strokes: JSON.stringify(first(5)) } });
