@@ -121,7 +121,8 @@ describe("the committee approved the card while this screen was open", () => {
     expect(phone.text()).not.toContain("Flagged as wrong");
     const reason = phone.find("the reason", (n) => n.getAttribute("role") === "alert");
     expect(reason.textContent).toContain(LOCKED_CARD_REFUSAL);
-    expect(reason.ownerDocument.activeElement === reason).toBe(true);
+    const on = reason.all().find((part) => part === reason.ownerDocument.activeElement);
+    expect(on?.textContent, "the keyboard is on the reason, and a reader says all of it").toBe(reason.textContent);
   });
 });
 

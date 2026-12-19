@@ -379,7 +379,7 @@ describe("a player's match card on stroke cards", () => {
       put("me", 1, 4);
       await wait(1_000);
       expect(club.held.ball).toEqual([6, n, n, n]);
-      expect(phone.text()).toContain("This card changed");
+      expect(phone.text()).toContain("This card was changed somewhere else");
       await press(answer);
       await wait(1_000);
       put("me", 2, 3);

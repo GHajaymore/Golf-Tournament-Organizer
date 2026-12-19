@@ -23,6 +23,7 @@ import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { parseStrokesTranscript } from "@/lib/domain/stroke";
 import { ConfirmButton } from "./ConfirmButton";
@@ -256,7 +257,7 @@ function OneCard({
    * approved. A reload draws theirs.
    */
   const [approvedSince, setApprovedSince] = useStateHere(false);
-  const errorRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLSpanElement>(null);
   /** Why a signature or a flag was not taken, said where it was pressed. */
   const sayRefused = (words: string) => {
     setError(words);
@@ -1219,9 +1220,11 @@ function OneCard({
             </p>
           )}
           {error && (
-            <p ref={errorRef} role="alert" tabIndex={-1} style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-danger)" }}>
-              <Icon name="warning-circle" /> {error}
-              {approvedSince && " Reload the screen to see the card they approved."}
+            <p ref={bringIntoView} role="alert" style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-danger)" }}>
+              <span ref={errorRef} tabIndex={-1}>
+                <Icon name="warning-circle" /> {error}
+                {approvedSince && " Reload the screen to see the card they approved."}
+              </span>
             </p>
           )}
         </>

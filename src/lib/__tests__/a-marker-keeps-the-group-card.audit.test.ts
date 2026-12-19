@@ -183,7 +183,7 @@ describe("a player keeping score for their group", () => {
     for (const status of ["certified", "disputed"]) {
       await prisma.scorecard.updateMany({ where: { stageId, playerId: ids.partner }, data: { status } });
       const changed = [5, ...NINE.slice(1)];
-      await expect(saveScorecard(stageId, ids.partner, changed), status).rejects.toThrow(/has signed this card/);
+      await expect(saveScorecard(stageId, ids.partner, changed), status).rejects.toThrow(/has already signed or flagged this card, so nothing was saved/);
       const card = (await cardOf(ids.partner))!;
       expect(card.status, `${status}: the signature was taken off`).toBe(status);
       expect(JSON.parse(card.strokes), `${status}: the score was changed`).toEqual(NINE);
