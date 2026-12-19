@@ -36,7 +36,7 @@ const FACTS: CourseQuestionFacts = {
   noIndex: [],
   matches: [],
   knockout: null,
-  money: false,
+  money: [],
   others: [],
 };
 const CHECK = "Check the course: to change it later you would have to clear Round 2's scores.";
@@ -66,14 +66,14 @@ describe("the question", () => {
       ...FACTS,
       noIndex: ["Cal", "Dee"],
       matches: [{ a: "Ann", b: "Ben", was: standingOf(holes({}), 1), now: standingOf(holes({ 12: "A" }), 1) }],
-      money: true,
+      money: ["Round 2", "Round 3"],
       others: [{ round: "Round 3", gross: false }, { round: "Round 4", gross: true }],
     });
     expect(lines).toEqual([
       expect.stringContaining("worked out again for that course"),
       "No index was kept for Cal and Dee, so today's index is used.",
       "1 match result changes and needs approving again: Ann v Ben was all square, now Ann 1 up.",
-      "Side games already settled are worked out again too, so what is left to pay can change.",
+      "Side games already settled in Round 2 and Round 3 are worked out again too, so what is left to pay can change.",
       "Round 3 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card and its strokes stay as they are.",
       "Round 4 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card.",
       CHECK,

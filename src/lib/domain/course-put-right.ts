@@ -75,8 +75,8 @@ export interface CourseQuestionFacts {
   matches: readonly MatchMoved[];
   /** A tie of a knockout after this round has a result. `matches`: the round is one of matches, which then keep theirs. */
   knockout: "matches" | "cards" | null;
-  /** The round has a side game, and somebody has paid something in this tournament. */
-  money: boolean;
+  /** The rounds the press changes that have a side game, where somebody has paid something in this tournament. */
+  money: readonly string[];
   /** Other rounds scored with no course, which will now be read at this one. */
   others: readonly { round: string; gross: boolean }[];
 }
@@ -113,7 +113,7 @@ export function courseQuestion(f: CourseQuestionFacts): CourseQuestion {
   if (f.noIndex.length > 0) lines.push(`No index was kept for ${listed(f.noIndex)}, so today's index is used.`);
   if (f.matches.length > 0) lines.push(matchesLine(f.matches));
   if (f.knockout === "cards" && !f.gross) lines.push("The knockout draw stays as it is, because a tie has already been played.");
-  if (f.money) lines.push("Side games already settled are worked out again too, so what is left to pay can change.");
+  if (f.money.length > 0) lines.push(`Side games already settled in ${listed(f.money)} are worked out again too, so what is left to pay can change.`);
   for (const other of f.others) lines.push(`${other.round} was scored with no course too. Until you choose the course it was played on, it uses ${f.course}'s card${other.gross ? "" : " and its strokes stay as they are"}.`);
   lines.push(`Check the course: to change it later you would have to clear ${f.round}'s scores.`);
   const n = f.strokes.length;

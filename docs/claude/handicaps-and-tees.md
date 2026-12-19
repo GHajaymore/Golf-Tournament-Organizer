@@ -609,7 +609,9 @@ Player row in the app and allows exactly one to set tees.
   one answer, from what was written down: `round.course-chosen`, the press's own line, finishes a round whatever its strokes say;
   `round.scored-with-no-course`, written by `noteRoundsScoredWithNoCourse` before any door changes the tournament's courses, keeps it
   offered, at any course of the club. With neither line, one figure worked from no par is enough, so a late player priced at the
-  course ends nothing. The press is refused where it would change a CLOSED round scored with no course. A completed tournament is not
+  course ends nothing. The press is refused where it would change a CLOSED round scored with no course. The tournament's first course
+  is also the card of every other scored round that names none (`otherRoundsGivenACard`), so the question names each of them, gross match
+  play with a pot included, whose side games are already settled, and the prizes given are to be confirmed again. A completed tournament is not
   given its first course from the tick list either (`keepsItsCourse`). Held by
   `may-a-scored-rounds-course-still-be-chosen.test.ts` (every state, against a table written by hand) and the same audit file.
 - **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).

@@ -259,6 +259,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
   and only the plan that was seen is written. Which rounds those are is `courseStanding` (`domain/round-without-a-course.ts`), its
   facts read by `courseStillToChoose`, for Home, Rounds & formats, Score entry, the question and the press alike; their words, the record's and the player's are `domain/course-put-right.ts`.
+  Which OTHER rounds the choice changes is `otherRoundsGivenACard`, asked for the closed rounds in the way, the side games already settled and the prizes to confirm.
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
   round that names no course stays at the one it was on; the tick list on Event

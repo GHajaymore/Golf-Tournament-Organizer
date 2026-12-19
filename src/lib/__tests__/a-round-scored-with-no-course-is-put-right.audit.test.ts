@@ -34,6 +34,7 @@ const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");
 const { courseChosenNotes, sideGamesWorkedAgain } = await import("../services/course-chosen-notes");
+const { skinsPotFor } = await import("../services/skins-pot");
 const { resolveMatch } = await import("../domain/match");
 const { ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT } = await import("../domain/course-put-right");
 const { openCorrectionOn } = await import("./correction-fixture");
@@ -521,7 +522,7 @@ describe("what has to be undone first, and what stays", () => {
     await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.one, net: true, buyInCents: 500, entrants } });
     const paid = await prisma.settlement.create({ data: { eventId: t.event, fromPlayerId: t.ben, toPlayerId: t.ann, cents: 500 } });
     const { question } = await choose(t, f.second);
-    expect(question.lines).toContain("Side games already settled are worked out again too, so what is left to pay can change.");
+    expect(question.lines).toContain("Side games already settled in Round 1 are worked out again too, so what is left to pay can change.");
     expect((await prisma.prize.findUniqueOrThrow({ where: { id: net.id } })).winnerId).toBeNull();
     expect((await prisma.prize.findUniqueOrThrow({ where: { id: pin.id } })).winnerId).toBe(t.ann);
     expect(await prisma.settlement.findMany({ where: { eventId: t.event } })).toEqual([paid]);
@@ -721,6 +722,61 @@ describe("a round that reads a course nobody chose for it", () => {
     expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [21, 10]]);
   });
 
+  const entrants = (t: Made) => ({ create: [{ playerId: t.ann }, { playerId: t.ben }] });
+  const pay = (t: Made) => prisma.settlement.create({ data: { eventId: t.event, fromPlayerId: t.ben, toPlayerId: t.ann, cents: 500 } });
+  /** What the question for Round 1 at the first links says of money. */
+  const ofMoney = async (t: Made) => (await ask(t, f.first, await teeOf(f.first))).question.lines.filter((l) => l.includes("Side games"));
+  const ROUND_2_MONEY = ["Side games already settled in Round 2 are worked out again too, so what is left to pay can change."];
+
+  it("side games settled in the OTHER round are asked about by its name, and their skins do move", async () => {
+    const t = await played();
+    await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
+    await pay(t);
+    expect(await ofMoney(t), "control: nobody has played Round 2").toEqual([]);
+
+    // Ben's 4 at the 10th. Read with no stroke index, every hole is the 18th hardest: Ann's 5 gets one and his 4 none, halved. At the first
+    // links it is stroke index 10, so his 10 strokes reach it too: 3 to her 4.
+    expect(await press(() => saveScorecard(t.two, t.ann, FIVES)), "fixture: her card").toEqual(DONE);
+    expect(await press(() => saveScorecard(t.two, t.ben, FIVES.map((s, i) => (i === 9 ? 4 : s)))), "fixture: his card").toEqual(DONE);
+    const tenth = async () => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
+    expect(await tenth(), "fixture: halved").toBeNull();
+    expect(await ofMoney(t)).toEqual(ROUND_2_MONEY);
+
+    await prisma.settlement.deleteMany({ where: { eventId: t.event } });
+    expect(await ofMoney(t), "control: nobody has paid").toEqual([]);
+    await pay(t);
+    expect((await choose(t, f.first)).question.lines).toEqual(expect.arrayContaining(ROUND_2_MONEY));
+    expect(await tenth()).toBe(t.ben);
+  });
+
+  it("and a birdie pot of gross match play, which needs no course itself, is asked about the same", async () => {
+    const t = await played({ two: { type: "Round Robin", format: "Match Play", scoringBasis: "gross" } });
+    const group = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} flight`, position: 0 } });
+    const { id } = await prisma.match.create({ data: { eventId: t.event, stageId: t.two, groupId: group.id, round: 1, playerAId: t.ann, playerBId: t.ben, holes: "[]" } });
+    for (const [side, card] of [["A", FIVES], ["B", BETTER_ON_11]] as const) expect(await press(() => saveMatchScorecard(id, side, card)), "fixture: their card").toEqual(DONE);
+    await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 500, entrants: entrants(t) } });
+    expect(await ofMoney(t), "control: nobody has paid").toEqual([]);
+    await pay(t);
+    const { question } = await choose(t, f.first);
+    expect(question.lines).toEqual(expect.arrayContaining(ROUND_2_MONEY));
+    expect(question.lines.filter((l) => l.startsWith("Round 2 was scored with no course")), "it is not one to put right").toEqual([]);
+    expect(await offered(t)).toEqual([]);
+  });
+
+  it("a prize is to be confirmed again where only the other round's card changes, and stands where nothing does", async () => {
+    for (const [bothRounds, stands] of [[false, true], [true, false]]) {
+      const t = await tournament({ two: { format: "Stableford" } });
+      // The committee's own figures, so no strokes of Round 1 move.
+      for (const p of [t.ann, t.ben]) expect(await press(() => setRoundHandicapOverride(t.one, p, 15)), "fixture: the committee's figure").toEqual(DONE);
+      await play(t);
+      if (bothRounds) await play(t, t.two);
+      const { id } = await prisma.prize.create({ data: { eventId: t.event, category: "Best net", position: 0, winnerId: t.ann } });
+      const { question } = await choose(t, f.first);
+      expect(question.strokes, "fixture: no strokes move").toBeNull();
+      expect((await prisma.prize.findUniqueOrThrow({ where: { id } })).winnerId, `Round 2 played: ${bothRounds}`).toBe(stands ? t.ann : null);
+    }
+  });
+
   it("a gross Stableford round still has its course asked for after Round 1 is put right, and its points are then read off that card", async () => {
     const t = await played({ two: { format: "Stableford", scoringBasis: "gross" } });
     await play(t, t.two);
@@ -795,6 +851,19 @@ describe("every way the tournament's courses change is written down for a round 
     const t = await played();
     await asItWasKeptThen(t);
     await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.first } });
+    expect(await offered(t)).toEqual([]);
+    expect(await refused(t, f.second, await teeOf(f.second))).toBe(HAS_ITS_COURSE);
+  });
+
+  it("a round cleared and scored afresh at the course is not offered for what was written about its first scores", async () => {
+    const t = await played();
+    expect(await press(() => setEventCourses([f.first]))).toEqual(DONE);
+    expect(await linesOf(t, ROUND_SCORED_WITHOUT)).toEqual([t.one]);
+    expect(await offeredFor(t), "control: before it is cleared").toEqual([t.one]);
+    expect(await press(() => openCorrection("rounds", REASON))).toEqual(DONE);
+    expect(await press(() => clearRoundScores(t.one))).toEqual(DONE);
+    await play(t);
+    expect(await strokes(t), "fixture: worked at the first White").toEqual([22, 10]);
     expect(await offered(t)).toEqual([]);
     expect(await refused(t, f.second, await teeOf(f.second))).toBe(HAS_ITS_COURSE);
   });

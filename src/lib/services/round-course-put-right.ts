@@ -29,7 +29,7 @@ import {
 } from "../domain/course-put-right";
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
-import { courseStillToChoose, roundWithNoCourse, type RoundToPutRight } from "./course-not-chosen";
+import { courseStillToChoose, otherRoundsGivenACard, type RoundToPutRight } from "./course-not-chosen";
 import { FIELD_PLAYER, TEE_CARD, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
 import { holesOf, matchAtTheChosenCourse, workAgainIfItsCardsMoved, type MatchAtTheChosenCourse } from "./match-from-cards";
 import { matchStartsFor } from "./match-start";
@@ -92,7 +92,7 @@ interface Plan {
   moved: MatchMove[];
   /** Matches that follow the round, or that only kept a course: their venue columns are cleared so they read what the round holds. */
   follow: { bare: string[]; kept: string[] };
-  /** Whether a figure or a result moves at all: only then can a prize have been given on something that has changed. */
+  /** Whether a figure or a result moves, in this round or another: only then can a prize have been given on something that has changed. */
   changes: boolean;
   question: CourseQuestion;
   seen: string;
@@ -119,22 +119,9 @@ async function inTheWay(eventId: string, stageId: string, round: string, db?: Lo
   const cut = cutsMadeAfter(stages);
   const closed = new Set(stages.filter((s) => s.closedAt !== null || cut.has(s.id)).map((s) => s.id));
   if (closed.has(stageId)) return closedRefusal(round);
-  const moved = (await othersWithNone(eventId, stageId, on)).find((r) => closed.has(r.stageId));
+  // Gross match play keeps its results whatever the card, so it is never in the way.
+  const moved = (await otherRoundsGivenACard(eventId, stageId, on)).find((r) => r.toPutRight && closed.has(r.stageId));
   return moved ? otherRoundClosedRefusal(moved.round, round) : null;
-}
-
-/**
- * THE OTHER ROUNDS SCORED WITH NO COURSE THAT WOULD READ THIS ONE'S, in playing order: the tournament's first course is read by every
- * round that names none. With a course on the tournament already, none is moved by this press.
- */
-async function othersWithNone(eventId: string, stageId: string, on: LockDb): Promise<{ stageId: string; round: string; gross: boolean }[]> {
-  if ((await on.eventCourse.count({ where: { eventId } })) > 0) return [];
-  const out: { stageId: string; round: string; gross: boolean }[] = [];
-  for (const s of await on.stage.findMany({ where: { eventId, id: { not: stageId } }, orderBy: { position: "asc" }, select: { id: true } })) {
-    const bare = await roundWithNoCourse(s.id, null, on);
-    if (bare?.scored) out.push({ stageId: s.id, round: bare.round, gross: bare.gross });
-  }
-  return out;
 }
 
 /** Each player who has a figure in this round, with it worked at the course being chosen. A committee's own figure stays as it is. */
@@ -251,6 +238,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   });
 
   const names = new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+  const movedToo = await otherRoundsGivenACard(eventId, stageId);
   const question = courseQuestion({
     round: round.round,
     course: course.name,
@@ -260,9 +248,9 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     noIndex: there.noIndex,
     matches: moved.map((m) => ({ a: namesIn(m.a, names), b: namesIn(m.b, names), was: m.was, now: m.now })),
     knockout: tiePlayed ? (ofMatches ? "matches" : "cards") : null,
-    money: await hasSettledGames(eventId, stageId),
+    money: await roundsWithSettledGames(eventId, [{ stageId, round: round.round }, ...movedToo]),
     // Each of them keeps its strokes, and is put right by a press of its own.
-    others: await othersWithNone(eventId, stageId, prisma),
+    others: movedToo.filter((r) => r.toPutRight),
   });
   const linked = (id: string | null) => id !== null && venues.includes(id);
   return {
@@ -278,7 +266,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
       bare: rows.filter((m) => !linked(m.courseId) && (m.courseId !== null || m.teeId !== null || m.courseKept)).map((m) => m.id),
       kept: rows.filter((m) => linked(m.courseId) && m.courseKept).map((m) => m.id),
     },
-    changes: moved.length > 0 || there.figures.some((f) => f.moves),
+    changes: moved.length > 0 || there.figures.some((f) => f.moves) || movedToo.some((r) => r.fromCards),
     question,
     seen: digestOf([courseId, tees?.id ?? null, there.figures, moved.map((m) => [m.match.id, m.match.holes, m.match.scoreStatus, m.at.next?.holes]), question]),
   };
@@ -301,14 +289,17 @@ function namesIn(ids: string, names: ReadonlyMap<string, string>): string {
   return ids.split(" & ").map((id) => names.get(id) ?? "a player").join(" & ");
 }
 
-/** The round holds a side game, and a payment between two players is on record in this tournament. */
-async function hasSettledGames(eventId: string, stageId: string): Promise<boolean> {
+/** Which of these rounds hold a side game, by name, where a payment between two players is on record in this tournament. */
+async function roundsWithSettledGames(eventId: string, rounds: readonly { stageId: string; round: string }[]): Promise<string[]> {
+  const where = { eventId, stageId: { in: rounds.map((r) => r.stageId) } };
   const [pots, games, paid] = await Promise.all([
-    prisma.skinsPot.count({ where: { eventId, stageId } }),
-    prisma.sideGame.count({ where: { eventId, stageId } }),
+    prisma.skinsPot.findMany({ where, select: { stageId: true } }),
+    prisma.sideGame.findMany({ where, select: { stageId: true } }),
     prisma.settlement.count({ where: { eventId } }),
   ]);
-  return pots + games > 0 && paid > 0;
+  if (paid === 0) return [];
+  const held = new Set([...pots, ...games].map((g) => g.stageId));
+  return rounds.filter((r) => held.has(r.stageId)).map((r) => r.round);
 }
 
 export type CourseChosenAnswer =

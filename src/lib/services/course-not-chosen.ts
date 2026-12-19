@@ -116,6 +116,43 @@ async function withNoCourse(stage: TheRound, matchId: string | null, db: LockDb)
   return { eventId, stageId, round, at: answer.at, scored, gross: stage.scoringBasis === "gross" };
 }
 
+/** Another round with scores that gets its card from the press that chooses one round's course. */
+export interface RoundGivenACard {
+  stageId: string;
+  round: string;
+  gross: boolean;
+  /** Scored with no course and needing one, so it is put right by a press of its own. */
+  toPutRight: boolean;
+  /** Its results are read off its cards each time. A match keeps the holes stored on it. */
+  fromCards: boolean;
+}
+
+/**
+ * THE ONE ANSWER TO WHICH OTHER ROUNDS CHOOSING A ROUND'S COURSE CHANGES, in playing order. The tournament's first course is read by
+ * every round that names none, so each of those with a score in it has its par and stroke index from then on. With a course, or a card
+ * of its own, on the tournament already, none is. The question, its money and the closed rounds in the way all ask here.
+ *
+ * WIDER THAN THE ROUNDS TO PUT RIGHT: gross match play needs no card, and where players choose each match is asked for its own course,
+ * so neither is offered. A birdie pot or net skins played off their cards reads that par and stroke index all the same.
+ */
+export async function otherRoundsGivenACard(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundGivenACard[]> {
+  const out: RoundGivenACard[] = [];
+  for (const s of await db.stage.findMany({ where: { eventId, id: { not: stageId } }, orderBy: { position: "asc" }, select: THE_ROUND })) {
+    if (answerFor(s).at !== "none") continue;
+    const bare = await withNoCourse(s, null, db);
+    const scored = bare?.scored || (await enteredCardCount(eventId, s.id, db)) > 0;
+    if (!scored) continue;
+    out.push({
+      stageId: s.id,
+      round: bare?.round ?? (await roundAsNamed(db, eventId, s.id, leagueOf(s.event), s.description)),
+      gross: s.scoringBasis === "gross",
+      toPutRight: bare?.scored === true,
+      fromCards: !filedOnMatches(s.type, s.format),
+    });
+  }
+  return out;
+}
+
 /** A round whose course may still be chosen though it has scores (`round-course-put-right.ts`). Any course of the club may be. */
 export interface RoundToPutRight {
   eventId: string;
