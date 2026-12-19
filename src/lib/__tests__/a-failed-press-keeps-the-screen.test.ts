@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { notFound, redirect } from "next/navigation";
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { bareActionCalls } from "./bare-action-presses";
 import { inWords, pressFailureWords, PRESS_CHECK, type PressFailure } from "@/lib/press-in-words";
@@ -38,8 +39,17 @@ const throws = (e: unknown) => async (): Promise<{ ok: boolean; error?: string }
 };
 
 describe("a press that throws is answered in words", () => {
-  beforeEach(() => online(true));
-  afterEach(() => vi.unstubAllGlobals());
+  const watchConsole = () => vi.spyOn(console, "error").mockImplementation(() => undefined);
+  let logged: ReturnType<typeof watchConsole>;
+  beforeEach(() => {
+    online(true);
+    logged = watchConsole();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    logged.mockRestore();
+  });
 
   it("an answer is handed back as it came, and the club is asked nothing", async () => {
     const ask = club({ signedIn: true, reaches: true });
@@ -64,9 +74,64 @@ describe("a press that throws is answered in words", () => {
     expect(ask, "a phone with no signal is made to wait for a question it cannot send").not.toHaveBeenCalled();
   });
 
-  it("a club that cannot be reached either is no signal, whatever the phone believes", async () => {
+  const NOT_DONE = /\bNot (?:created|saved|published)/;
+  it("the signal went while the press was on its way: the club may hold it, so nobody is told it was not done", async () => {
+    const ask = club("down");
+    const said = await inWords(
+      async (): Promise<{ ok: boolean; error?: string }> => {
+        online(false);
+        throw lostAnswer();
+      },
+      { not: "Not created" },
+    );
+    expect(said).toMatchObject({ ok: false, failed: "no-answer" });
+    expect((said as { error: string }).error).toContain("we cannot tell whether this went through");
+    expect((said as { error: string }).error).not.toMatch(NOT_DONE);
+    expect(ask, "a phone with no signal is made to wait for a question it cannot send").not.toHaveBeenCalled();
+  });
+
+  it("a club that cannot be reached either leaves it unknown whether the press was stored", async () => {
     club("down");
-    expect(await inWords(throws(lostAnswer()), { not: "Not created" })).toMatchObject({ failed: "no-signal", error: expect.stringMatching(/^Not created, because there is no signal\./) });
+    const said = await inWords(throws(lostAnswer()), { not: "Not published" });
+    expect(said).toMatchObject({ failed: "no-answer" });
+    expect((said as { error: string }).error).not.toMatch(NOT_DONE);
+  });
+
+  it("a club that never answers the question is waited for six seconds, then the press ends", async () => {
+    vi.useFakeTimers();
+    const ask = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")))));
+    vi.stubGlobal("fetch", ask);
+    let said: unknown;
+    void inWords(throws(lostAnswer()), { not: "Not created" }).then((r) => (said = r));
+    await vi.advanceTimersByTimeAsync(5_999);
+    expect(ask, "CONTROL: the club was asked").toHaveBeenCalledTimes(1);
+    expect(said, "CONTROL: it was still waiting").toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said, "the press waits for ever").toMatchObject({ ok: false, failed: "no-answer" });
+  });
+
+  it("a screen opened before the app was updated is told to copy, reload and do it again, never to press again", async () => {
+    const ask = club({ signedIn: true, reaches: true });
+    const said = await inWords(throws(new UnrecognizedActionError("Server Action was not found on the server.")));
+    expect(said).toMatchObject({ ok: false, failed: "old-screen" });
+    expect((said as { error: string }).error).toBe(
+      "Not saved. TourneyHQ was updated after you opened this screen. Copy anything you need from it, then reload it and do this again.",
+    );
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("a fault of our own leaves its trace in the browser, and an ordinary reason does not", async () => {
+    club({ signedIn: true, reaches: true });
+    const ours = new TypeError("x is not a function");
+    const other = blanked();
+    expect(await inWords(throws(ours))).toMatchObject({ failed: "lost" });
+    expect(await inWords(throws(other))).toMatchObject({ failed: "unknown" });
+    expect(logged.mock.calls).toEqual([[ours], [other]]);
+    club({ signedIn: false, reaches: false });
+    expect(await inWords(throws(blanked()))).toMatchObject({ failed: "signed-out" });
+    online(false);
+    expect(await inWords(throws(lostAnswer()))).toMatchObject({ failed: "no-signal" });
+    expect(logged).toHaveBeenCalledTimes(2);
   });
 
   it("an answer lost on the way back is never called Not saved: it may have gone through", async () => {
@@ -75,7 +140,7 @@ describe("a press that throws is answered in words", () => {
       const said = await inWords(throws(lostAnswer()), { not: "Not created" });
       expect(said).toMatchObject({ ok: false, failed: "lost" });
       expect((said as { error: string }).error).toContain("may already have gone through");
-      expect((said as { error: string }).error).not.toMatch(/Not (?:created|saved)/);
+      expect((said as { error: string }).error).not.toMatch(NOT_DONE);
     }
   });
 
@@ -88,11 +153,20 @@ describe("a press that throws is answered in words", () => {
     expect(ask.mock.calls[0][0]).toBe(`${PRESS_CHECK}?event=e%201`);
   });
 
-  it("an event no longer there says so", async () => {
+  it("signed out on an event's own screen: that event is opened again too, or the press is refused; Create and a row need only the sign-in", () => {
+    expect(pressFailureWords("signed-out")).toBe(
+      "Not saved, because you are signed out. What you entered is still on this screen. Sign in again in another tab and open this event there, then come back here and press it again.",
+    );
+    expect(pressFailureWords("signed-out", { not: "Not created", anyEventOpen: true })).toBe(
+      "Not created, because you are signed out. What you entered is still on this screen. Sign in again in another tab, then come back here and press it again.",
+    );
+  });
+
+  it("an event no longer there says so, with no Not deleted in front of it", async () => {
     club({ signedIn: true, reaches: false });
-    expect(await inWords(throws(blanked()), { not: "Not opened", nothingTyped: true, event: "e1" })).toMatchObject({
+    expect(await inWords(throws(blanked()), { not: "Not deleted", nothingTyped: true, event: "e1" })).toMatchObject({
       failed: "gone",
-      error: expect.stringMatching(/^Not opened\. The event has been deleted, or you can no longer open it\./),
+      error: "The event has already been deleted, or you can no longer open it. Reload the screen to see what is there now.",
     });
   });
 
@@ -115,14 +189,14 @@ describe("a press that throws is answered in words", () => {
   });
 
   it("every reason says what to do next, and only a press with something typed says it is kept", () => {
-    const all: PressFailure[] = ["no-signal", "signed-out", "gone", "lost", "unknown"];
+    const all: PressFailure[] = ["no-signal", "signed-out", "gone", "old-screen", "lost", "no-answer", "unknown"];
     for (const why of all) {
       const typed = pressFailureWords(why, { not: "Not saved" });
       const bare = pressFailureWords(why, { not: "Not saved", nothingTyped: true });
-      for (const words of [typed, bare]) expect(words, why).toMatch(/Reload|[Pp]ress it again/);
+      for (const words of [typed, bare]) expect(words, why).toMatch(/[Rr]eload|[Pp]ress it again/);
       expect(bare, why).not.toMatch(/you (?:entered|typed)/);
     }
-    for (const why of ["no-signal", "signed-out", "unknown"] as const) expect(pressFailureWords(why), why).toMatch(/still (?:on this screen|here)/);
+    for (const why of ["no-signal", "signed-out", "lost", "no-answer", "unknown"] as const) expect(pressFailureWords(why), why).toMatch(/still (?:on this screen|here)/);
   });
 });
 
@@ -132,7 +206,10 @@ describe("a press that throws is answered in words", () => {
  * THE PRESSES STILL TO DO: calls of a server action with nothing in their own file catching them. This list only shrinks. Wrap the
  * press in `inWords` (or use `useAction().run`), say the refusal where the screen says its others, then lower the number or take the
  * line off. A few are held by a keeper in another file (a score card's `useCardSave` catches what `write` throws): they stay counted,
- * because nothing here can see that, and a number that is too high is the safe mistake.
+ * because nothing here can see that, and counting one press too many is the safe mistake.
+ *
+ * EXACT, not a ceiling: a number left too high after its file was mended is room for a new bare press nobody sees. The total is pinned
+ * under the list, so raising a line is a second edit somebody reads.
  */
 const STILL_BARE: Record<string, number> = {
   "src/components/AbsentPair.tsx": 1,
@@ -283,6 +360,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
+const STILL_BARE_IN_ALL = 308;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];
@@ -297,7 +375,7 @@ function clientFiles(dir: string): string[] {
 }
 
 describe("no new press is left with nothing catching it", () => {
-  it("every client file holds at most the bare calls it is listed with", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+  it("every client file holds exactly the bare calls it is listed with", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const found: Record<string, number> = {};
     let calling = 0;
     for (const file of clientFiles(join(ROOT, "src"))) {
@@ -308,9 +386,13 @@ describe("no new press is left with nothing catching it", () => {
       if (n > 0) found[file] = n;
     }
     expect(calling, "CONTROL: the sweep reads the screens that press actions").toBeGreaterThan(150);
-    const more = Object.entries(found).filter(([f, n]) => n > (STILL_BARE[f] ?? 0)).map(([f, n]) => `${f}: ${n}, listed ${STILL_BARE[f] ?? 0}`);
-    expect(more, "a press that throws here takes the screen and what was typed: wrap it in inWords (src/lib/press-in-words.ts)").toEqual([]);
-    expect(Object.keys(STILL_BARE).filter((f) => !(f in found)), "done, moved or deleted: take it off the list").toEqual([]);
+    const differs = (is: (now: number, listed: number) => boolean) =>
+      [...new Set([...Object.keys(found), ...Object.keys(STILL_BARE)])]
+        .filter((f) => is(found[f] ?? 0, STILL_BARE[f] ?? 0))
+        .map((f) => `${f}: ${found[f] ?? 0}, listed ${STILL_BARE[f] ?? 0}`);
+    expect(differs((now, listed) => now > listed), "a press that throws here takes the screen and what was typed: wrap it in inWords (src/lib/press-in-words.ts)").toEqual([]);
+    expect(differs((now, listed) => now < listed), "fewer than listed: lower the number, or take a file at 0 off the list, and lower the total").toEqual([]);
+    expect(Object.values(STILL_BARE).reduce((sum, n) => sum + n, 0), "the total pinned under the list").toBe(STILL_BARE_IN_ALL);
     expect(DONE.filter((f) => f in found || f in STILL_BARE)).toEqual([]);
   });
 

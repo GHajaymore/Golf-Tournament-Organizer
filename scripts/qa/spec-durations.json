@@ -4,7 +4,7 @@
   "phone": {
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
-   "e2e/a-failed-press-keeps-the-screen.spec.ts": 45,
+   "e2e/a-failed-press-keeps-the-screen.spec.ts": 60,
    "e2e/a-finished-board-offers-the-report.spec.ts": 1.4,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 6.2,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 1,
@@ -332,7 +332,7 @@
   "desktop": {
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
-   "e2e/a-failed-press-keeps-the-screen.spec.ts": 50,
+   "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,
    "e2e/a-finished-board-offers-the-report.spec.ts": 1,
    "e2e/a-finished-cup-shows-its-points.spec.ts": 7.6,
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 2,

@@ -4,6 +4,7 @@ import { expectLaunched, statusCard } from "./end-early";
 import { live } from "./live";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
+import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 
 /**
  * A SET-UP PRESS THAT FAILS KEEPS THE SCREEN AND WHAT WAS TYPED, AND SAYS WHY (18 Dec 2026, from the break hunt's attempts 15, 18, 28 to
@@ -62,12 +63,24 @@ const publishIn = (box: Locator) => box.getByRole("button", { name: LAUNCH_WORDS
 const row = (page: Page, e: EventRef) => page.locator("tr").filter({ hasText: e.name });
 
 const formWords = (page: Page, says: string) => page.locator(".form-error").filter({ hasText: says });
-const boxWords = (box: Locator, says: string) => box.locator('p[role="alert"]').filter({ hasText: says });
+const boxWords = (box: Locator) => box.locator('p[role="alert"]');
 
 /** Said in words where it was pressed, and the screen it was pressed on is still there. */
 async function saidAndKept(page: Page, words: Locator, what: string) {
   await expect(words, `${what}: nothing was said where it was pressed`).toBeVisible({ timeout: 25_000 });
   await expect(page.getByRole("heading", { name: "This screen didn’t load" }), `${what}: the whole screen was lost`).toHaveCount(0);
+}
+
+/** The Publish box says exactly this: a part of it would pass over "Not published" said twice, or in front of words that deny it. */
+async function boxSaysExactly(page: Page, box: Locator, words: string) {
+  await saidAndKept(page, boxWords(box), "Publish to players");
+  await expect(boxWords(box)).toHaveText(words);
+}
+
+/** The phone has no signal from here: the app asks the browser, so the browser must say so too. */
+async function loseSignal(page: Page, context: BrowserContext) {
+  await context.setOffline(true);
+  expect(await page.evaluate(() => navigator.onLine), "CONTROL: the browser does not say it is offline").toBe(false);
 }
 
 async function openDetails(page: Page) {
@@ -114,7 +127,7 @@ walk("no signal: Save event, Publish and Create say so, keep what was typed, and
   const corrected = `${club.mark} Autumn Medal (corrected)`;
   await openDetails(page);
   await nameBox(page).fill(corrected);
-  await context.setOffline(true);
+  await loseSignal(page, context);
   await saveEvent(page).click();
   await saidAndKept(page, formWords(page, "Not saved, because there is no signal."), "Save event");
   await expect(nameBox(page), "the name typed was lost").toHaveValue(corrected);
@@ -125,9 +138,9 @@ walk("no signal: Save event, Publish and Create say so, keep what was typed, and
   expect(await keptName(a.id)).toBe(corrected);
 
   const box = await openLaunchBox(page, corrected);
-  await context.setOffline(true);
+  await loseSignal(page, context);
   await publishIn(box).click();
-  await saidAndKept(page, boxWords(box, "Not published, because there is no signal."), "Publish to players");
+  await boxSaysExactly(page, box, "Not published, because there is no signal. Press it again when the signal is back.");
   expect(await status(a.id)).toBe("draft");
   await context.setOffline(false);
   await publishIn(box).click();
@@ -136,7 +149,7 @@ walk("no signal: Save event, Publish and Create say so, keep what was typed, and
 
   const fresh = `${club.mark} Spring Medal`;
   await fillCreate(page, fresh);
-  await context.setOffline(true);
+  await loseSignal(page, context);
   await createButton(page).click();
   await saidAndKept(page, formWords(page, "Not created, because there is no signal."), "Create tournament");
   await expect(newName(page), "the name typed was lost").toHaveValue(fresh);
@@ -171,24 +184,70 @@ walk("the answer to Create is lost on the way back: it says it may have gone thr
   expect(await howMany(club, fresh), "pressing Create again made the event twice").toBe(1);
 });
 
-walk("signed out in another tab: Save event, Publish and Create say so, and the same Save works once signed in again", 42, async (w) => {
-  const { page, context, baseURL, club, a } = w;
-  const corrected = `${club.mark} Autumn Medal (corrected)`;
+walk("a publish on its way: nothing shuts the box, a lost answer is said in it, and pressing again says it is already published", 43, async (w) => {
+  const { page, context, a } = w;
+  const box = await openLaunchBox(page, a.name);
+
+  // The club publishes it and answers; the signal goes before the answer arrives. Once.
+  let stored = 0;
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/dashboard(?:\?.*)?$/, async (route) => {
+    if (route.request().method() !== "POST" || stored > 0) return route.fallback();
+    await route.fetch();
+    stored += 1;
+    await held;
+    await route.abort("connectionreset");
+  });
+  await publishIn(box).click();
+  await expect.poll(() => stored, { timeout: 30_000, message: "CONTROL: the publish never reached the club" }).toBe(1);
+  expect(await status(a.id), "CONTROL: the club did not store it, so nothing here was lost").toBe("live");
+
+  await expect(box.getByRole("button", { name: "Cancel", exact: true }), "Cancel shuts the box while it is being published").toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(box, "Escape shut the box while it was being published").toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(box, "a press beside the box shut it while it was being published").toBeVisible();
+  await box.locator(".launch-warnings a").first().click();
+  await expect(box, "a link out shut the box while it was being published").toBeVisible();
+  expect(new URL(page.url()).pathname, "a link out left while it was being published").toBe("/dashboard");
+
+  await loseSignal(page, context);
+  letGo();
+  await boxSaysExactly(page, box, "No answer came back, so we cannot tell whether this went through. When the signal is back, check in another tab before you press it again.");
+
+  await context.setOffline(false);
+  await publishIn(box).click();
+  await expect(boxWords(box)).toHaveText("This tournament has already been published to players, so there is nothing to publish.", { timeout: 25_000 });
+
+  // CONTROL: the same press beside the box shuts it once nothing is on its way.
+  await page.mouse.click(4, 4);
+  await expect(box, "a press beside the box no longer shuts it").toHaveCount(0);
+});
+
+walk("signed out in another tab: Save event, Publish and Create say so, and the same Save works once signed in and back in the event", 42, async (w) => {
+  // On the OLDER event: signing in forgets which event was open and lands on the newest, so this is the one that must be opened again.
+  const { page, context, baseURL, club, a, b } = w;
+  await signIn(context, baseURL, club, b.id);
+  const corrected = `${club.mark} Winter Cup (corrected)`;
   const fresh = `${club.mark} Spring Medal`;
   const creating = await context.newPage();
   await fillCreate(creating, fresh);
   const publishing = await context.newPage();
-  const box = await openLaunchBox(publishing, a.name);
+  const box = await openLaunchBox(publishing, b.name);
   await page.bringToFront();
   await openDetails(page);
   await nameBox(page).fill(corrected);
 
+  // As signing out does it (`destroySession`): the session, and which event was open.
   await context.clearCookies({ name: "ng_session" });
+  await context.clearCookies({ name: "ng_active_event" });
 
   await saveEvent(page).click();
   await saidAndKept(page, formWords(page, "Not saved, because you are signed out."), "Save event");
+  await expect(formWords(page, "signed out")).toContainText("Sign in again in another tab and open this event there, then come back here and press it again.");
   await expect(nameBox(page), "the name typed was lost").toHaveValue(corrected);
-  expect(await keptName(a.id)).toBe(a.name);
+  expect(await keptName(b.id)).toBe(b.name);
 
   await creating.bringToFront();
   await createButton(creating).click();
@@ -198,15 +257,33 @@ walk("signed out in another tab: Save event, Publish and Create say so, and the 
 
   await publishing.bringToFront();
   await publishIn(box).click();
-  await saidAndKept(publishing, boxWords(box, "Not published, because you are signed out."), "Publish to players");
-  expect(await status(a.id)).toBe("draft");
+  await boxSaysExactly(
+    publishing,
+    box,
+    "Not published, because you are signed out. Sign in again in another tab and open this event there, then come back here and press it again.",
+  );
+  expect(await status(b.id)).toBe("draft");
 
-  // What the words tell them to do: sign in again in another tab, come back, press again.
-  await signIn(context, baseURL, club, a.id);
+  // Signed in again and nothing more: no event is open, the app lands on the newer one, and this screen's press is refused.
+  await context.addCookies([{ name: "ng_session", value: club.session, url: baseURL }]);
   await page.bringToFront();
   await saveEvent(page).click();
-  await expect(saved(page), "signed in again, the same press did not save").toBeVisible({ timeout: 25_000 });
-  expect(await keptName(a.id)).toBe(corrected);
+  await saidAndKept(page, formWords(page, OTHER_EVENT_WORDS), "CONTROL: Save event with another event open");
+  await expect(nameBox(page), "the name typed was lost").toHaveValue(corrected);
+  expect(await keptName(b.id)).toBe(b.name);
+
+  // The rest of what the words tell them to do: open this event in the other tab, come back, press again.
+  const other = await context.newPage();
+  await other.goto("/tournaments");
+  const manage = visible(other.getByRole("button", { name: `Manage ${b.name}`, exact: true }));
+  await live(manage);
+  await manage.click();
+  await other.waitForURL(/\/dashboard/, { timeout: 60_000 });
+  await page.bringToFront();
+  await saveEvent(page).click();
+  await expect(saved(page), "signed in and back in this event, the same press did not save").toBeVisible({ timeout: 25_000 });
+  expect(await keptName(b.id)).toBe(corrected);
+  expect(await keptName(a.id), "the other event was changed").toBe(a.name);
 });
 
 walk("an event deleted on another device: Manage and Delete on its row say it has gone, and the list still works", 15, async (w) => {
@@ -218,12 +295,18 @@ walk("an event deleted on another device: Manage and Delete on its row say it ha
   await prisma.event.delete({ where: { id: b.id } });
 
   const said = (words: string) => row(page, b).locator('[role="alert"]').filter({ hasText: words });
+  const gone = "The event has already been deleted, or you can no longer open it. Reload the screen to see what is there now.";
   await manage.click();
-  await saidAndKept(page, said("Not opened. The event has been deleted"), "Manage");
+  await saidAndKept(page, said(gone), "Manage");
+  await expect(said(gone)).toHaveText(gone);
 
   await visible(page.getByRole("button", { name: `Delete ${b.name}`, exact: true })).click();
+  // The same words as Manage's, so this press's own question to the club is waited for.
+  const asked = page.waitForResponse((r) => r.url().includes("/api/press-check"), { timeout: 25_000 });
   await visible(page.getByRole("button", { name: `Delete ${b.name} for good`, exact: true })).click();
-  await saidAndKept(page, said("Not deleted. The event has been deleted"), "Delete");
+  await asked;
+  await saidAndKept(page, said(gone), "Delete");
+  await expect(said(gone)).toHaveText(gone);
 
   // A delete that works is still taken to the list by the server: the helper passes Next's own redirect on.
   await visible(page.getByRole("button", { name: `Delete ${c.name}`, exact: true })).click();
@@ -266,7 +349,13 @@ walk("Escape shuts the Publish box, the keyboard stays inside it, and Enter in t
   await expect(createButton(page)).toBeDisabled();
   await shape(page).selectOption({ label: "A single round" });
   expect(await howMany(club, fresh), "a half-filled form made an event").toBe(0);
+  // An Enter that only finishes a word being composed (an accent, Japanese) is the keyboard's, not a Create.
+  const half = `${club.mark} Spring Me`;
+  await newName(page).fill(half);
+  await newName(page).dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await newName(page).fill(fresh);
   await newName(page).press("Enter");
   await onItsEntries(page);
-  expect(await howMany(club, fresh)).toBe(1);
+  expect(await howMany(club, fresh), "the event was not made under the name finished").toBe(1);
+  expect(await howMany(club, half), "Enter that only finished a word made an event").toBe(0);
 });

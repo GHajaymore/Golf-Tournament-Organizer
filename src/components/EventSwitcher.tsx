@@ -151,7 +151,7 @@ export function EventSwitcher({
           await press();
           return { ok: true } as const;
         },
-        { not, nothingTyped: true, event: eventId },
+        { not, nothingTyped: true, event: eventId, anyEventOpen: true },
       );
       if (!res.ok) setRowRefused({ id: eventId, words: res.error });
     });
@@ -203,8 +203,8 @@ export function EventSwitcher({
     ? `Copies the settings, rounds, courses and side games from ${copyFrom.name || "that tournament"} — never its players, scores, money or access codes. Its entry window and rounds move with the day you pick, and everything stays editable.`
     : templateFor(source).blurb + " Every setting stays editable afterwards.";
 
-  const ready = !!name.trim() && (copyFrom ? !!startOn : !!shape);
-  /** Create, from the button or from Enter in the name box. */
+  const ready = !(!name.trim() || (!copyFrom && !shape) || (!!copyFrom && !startOn));
+  /** Create, from the button or from Enter in the name box (not the Enter that only finishes an accented or Japanese word). */
   const create = () => {
     if (pending || !ready) return;
     const copyId = copiedEventId(source);
@@ -215,7 +215,7 @@ export function EventSwitcher({
           copyId
             ? await cloneEvent(copyId, name, { startOn, endOn })
             : ((await createEvent(name, source, shape, undefined, organizationId || undefined)) ?? { ok: true }),
-        { not: "Not created", ...(copyId ? { event: copyId } : {}) },
+        { not: "Not created", anyEventOpen: true, ...(copyId ? { event: copyId } : {}) },
       );
       // Refused, or never answered: the name stays in the box (2026-11-01). A refused name offers a free one, and the organizer
       // edits what they typed rather than typing it all again.
@@ -433,7 +433,7 @@ export function EventSwitcher({
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-name`}>Create a new tournament</label>
-          <input id={`${fid}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} placeholder="e.g. Club Championship 2026" />
+          <input id={`${fid}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && create()} placeholder="e.g. Club Championship 2026" />
         </div>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-source`}>Start from</label>
