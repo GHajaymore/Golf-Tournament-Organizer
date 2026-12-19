@@ -1,5 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import type { SeenResult, ShownResult } from "@/lib/domain/match-started-from";
+import { asListed, asShown } from "./as-shown";
 
 /**
  * A SAVE NAMES THE MATCH IT STARTED FROM, ON REAL ROWS (19 Dec 2026).
@@ -34,6 +36,10 @@ vi.mock("@/lib/db", async () => {
             return query(args);
           },
           async updateMany({ args, query }) {
+            await first();
+            return query(args);
+          },
+          async updateManyAndReturn({ args, query }) {
             await first();
             return query(args);
           },
@@ -72,7 +78,7 @@ type Card = (number | null)[];
 type Answer = { ok: boolean; error?: string };
 /** The cards a desk names, last: both actions took none before this rule. */
 const saveStroke: (id: string, slot: "A" | "B", card: Card, read?: Card, startedFrom?: Won[][]) => Promise<Answer> = actions.saveMatchScorecard;
-const clear: (id: string, startedFrom?: Won[][]) => Promise<Answer> = actions.clearMatch;
+const clear: (id: string, startedFrom?: Won[][], concession?: string) => Promise<Answer> = actions.clearMatch;
 
 const NONE: Won[] = new Array(18).fill(null);
 const won = (...first: Won[]): Won[] => NONE.map((_, i) => first[i] ?? null);
@@ -335,6 +341,22 @@ describe("a Clear from an old picture", () => {
       expect(await said(() => clear(open.match, names))).toEqual({ ok: true, error: "" });
     });
 
+    it.each([
+      { what: "a match two holes old", holes: won("A", "B") },
+      { what: "a match with nothing played", holes: NONE },
+    ])("AFTER a concession over $what: refused with it, and it stands; naming it, it is cleared", async ({ holes }) => {
+      const conceded = { ...tapped(holes), forfeitedBy: p.bea };
+      await clubHolds(open.match, conceded);
+      for (const named of [undefined, "", p.ann]) {
+        const answer = await said(() => clear(open.match, [holes], named));
+        expect(answer.ok, String(named)).toBe(false);
+        expect(answer.error).toContain(`${TAG} ann won by concession`);
+      }
+      expect(await held(open.match)).toMatchObject(conceded);
+      expect(await said(() => clear(open.match, [holes], p.bea))).toEqual({ ok: true, error: "" });
+      expect(await held(open.match)).toMatchObject({ ...tapped(NONE), forfeitedBy: "" });
+    });
+
     it("CONTROL: a match still being tapped is cleared without a name, as before", async () => {
       await clubHolds(open.match, tapped(won("A")));
       expect(await said(() => clear(open.match))).toEqual({ ok: true, error: "" });
@@ -385,31 +407,73 @@ describe("taps from an older page, which says nothing of what it read", () => {
 });
 
 describe("an answer about a result is about the result that was read", () => {
-  type Judge = { name: string; match: () => string; be: () => void; press: () => Promise<Answer> };
+  /** `seen` is what the screen showed when its button was pressed, whatever was posted as that. */
+  type Judge = { name: string; match: () => string; be: () => void; press: (seen: unknown) => Promise<Answer> };
+  const as = (seen: unknown) => seen as SeenResult;
   const confirms: Judge[] = [
-    { name: "the desk approves", match: () => open.match, be: desk, press: () => actions.confirmMatch(open.match) },
-    { name: "the other player confirms", match: () => open.match, be: () => asPlayer("bea"), press: () => actions.confirmMatch(open.match) },
-    { name: "the other side confirms on a round code", match: () => checked.match, be: () => withCode("bea", checked.stage), press: () => confirmPlayMatch(checked.match) },
+    { name: "the desk approves", match: () => open.match, be: desk, press: (seen) => actions.confirmMatch(open.match, as(seen)) },
+    { name: "the other player confirms", match: () => open.match, be: () => asPlayer("bea"), press: (seen) => actions.confirmMatch(open.match, as(seen)) },
+    { name: "the other side confirms on a round code", match: () => checked.match, be: () => withCode("bea", checked.stage), press: (seen) => confirmPlayMatch(checked.match, as(seen)) },
   ];
   const disputes: Judge[] = [
-    { name: "the desk", match: () => open.match, be: desk, press: () => actions.disputeMatch(open.match) },
-    { name: "the other player", match: () => open.match, be: () => asPlayer("bea"), press: () => actions.disputeMatch(open.match) },
-    { name: "the other side on a round code", match: () => checked.match, be: () => withCode("bea", checked.stage), press: () => disputePlayMatch(checked.match) },
+    { name: "the desk", match: () => open.match, be: desk, press: (seen) => actions.disputeMatch(open.match, as(seen)) },
+    { name: "the other player", match: () => open.match, be: () => asPlayer("bea"), press: (seen) => actions.disputeMatch(open.match, as(seen)) },
+    { name: "the other side on a round code", match: () => checked.match, be: () => withCode("bea", checked.stage), press: (seen) => disputePlayMatch(checked.match, as(seen)) },
   ];
+
+  /** What no screen sends. The last is the right card with nothing said of a concession. */
+  const NOT_A_RESULT: unknown[] = [undefined, null, "A", {}, [TEN_AND_EIGHT], { card: "A", forfeitedBy: "" }, { card: TEN_AND_EIGHT }];
 
   describe.each(confirms)("$name", ({ match, be, press }) => {
     beforeEach(() => be());
+    const fresh = async () => press(await asShown(match()));
+
+    it.each(["pending", "confirmed"])("AFTER another result is in, %s: refused with that result, and it stands as it was", async (scoreStatus) => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      const seen = await asShown(match());
+      await clubHolds(match(), { ...FINAL, scoreStatus }, p.ann);
+      const answer = await said(() => press(seen));
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toContain("3&2");
+      expect(await held(match())).toMatchObject({ ...FINAL, scoreStatus });
+    });
+
+    it("AFTER a concession over the same holes: refused with who won", async () => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      const seen = await asShown(match());
+      await clubHolds(match(), { ...tapped(TEN_AND_EIGHT), forfeitedBy: p.ann }, p.ann);
+      const answer = await said(() => press(seen));
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toContain(`${TAG} bea won by concession`);
+      expect((await held(match())).scoreStatus).toBe("pending");
+    });
+
+    it("AFTER the match was opened again: refused, and it is said that it is not finished", async () => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      const seen = await asShown(match());
+      await clubHolds(match(), tapped(won("A")), p.ann);
+      const answer = await said(() => press(seen));
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toMatch(/(not|n't) finished/);
+      expect((await held(match())).scoreStatus).toBe("pending");
+    });
+
+    it("what it was shown is checked as data: anything else signs nothing off", async () => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      for (const wrong of NOT_A_RESULT) expect((await said(() => press(wrong))).ok, JSON.stringify(wrong)).toBe(false);
+      expect((await held(match())).scoreStatus).toBe("pending");
+    });
 
     it("CONTROL: a finished match is signed off", async () => {
       await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
-      expect((await said(press)).ok).toBe(true);
+      expect((await said(fresh)).ok).toBe(true);
       expect(await held(match())).toMatchObject({ ...tapped(TEN_AND_EIGHT), scoreStatus: "confirmed" });
     });
 
     it("another result landing BETWEEN is not signed off unseen", async () => {
       await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
       meanwhile.run = lands(match(), FINAL);
-      expect((await said(press)).ok).toBe(false);
+      expect((await said(fresh)).ok).toBe(false);
       landed();
       expect(await held(match())).toMatchObject({ ...FINAL, scoreStatus: "pending" });
     });
@@ -417,29 +481,86 @@ describe("an answer about a result is about the result that was read", () => {
     it("CONTROL: signed off by somebody else in the same moment is still signed off, and ok", async () => {
       await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
       meanwhile.run = lands(match(), tapped(TEN_AND_EIGHT), "confirmed");
-      expect((await said(press)).ok).toBe(true);
+      expect((await said(fresh)).ok).toBe(true);
       landed();
       expect((await held(match())).scoreStatus).toBe("confirmed");
     });
   });
 
-  it("several approved at once: one that changed BETWEEN is left waiting", async () => {
-    desk();
-    await clubHolds(open.match, tapped(TEN_AND_EIGHT));
-    await clubHolds(checked.match, tapped(TEN_AND_EIGHT));
-    meanwhile.run = lands(open.match, FINAL);
-    expect(await actions.confirmMatches([open.match, checked.match])).toMatchObject({ ok: true, confirmed: 1 });
-    landed();
-    expect((await held(open.match)).scoreStatus).toBe("pending");
-    expect((await held(checked.match)).scoreStatus).toBe("confirmed");
+  describe("several approved at once", () => {
+    beforeEach(async () => {
+      desk();
+      for (const id of [open.match, checked.match, four.match]) await clubHolds(id, tapped(TEN_AND_EIGHT));
+    });
+    const THREE_AND_TWO: unknown = expect.stringContaining("3&2");
+
+    it("one that changed BETWEEN is left waiting, and the answer says which and what it is now", async () => {
+      const shown = await asListed(open.match, checked.match);
+      meanwhile.run = lands(open.match, FINAL);
+      expect(await actions.confirmMatches(shown)).toEqual({
+        ok: true, confirmed: 1, approved: [checked.match], left: [{ id: open.match, is: "changed", standing: THREE_AND_TWO }],
+      });
+      landed();
+      expect((await held(open.match)).scoreStatus).toBe("pending");
+      expect((await held(checked.match)).scoreStatus).toBe("confirmed");
+    });
+
+    it("one signed off by somebody else BETWEEN is said to be, and is not counted as approved here", async () => {
+      const shown = await asListed(open.match, checked.match);
+      meanwhile.run = lands(open.match, tapped(TEN_AND_EIGHT), "confirmed");
+      expect(await actions.confirmMatches(shown)).toMatchObject({ confirmed: 1, approved: [checked.match], left: [{ id: open.match, is: "signed-off" }] });
+      landed();
+    });
+
+    it("AFTER another result, after a dispute, and one of no match here: each is left with why, and the rest are approved", async () => {
+      const shown = await asListed(open.match, checked.match, four.match);
+      await clubHolds(open.match, FINAL);
+      await clubHolds(four.match, { ...tapped(TEN_AND_EIGHT), scoreStatus: "disputed" });
+      expect(await actions.confirmMatches([...shown, { id: "zz-no-match", card: TEN_AND_EIGHT, forfeitedBy: "" }])).toEqual({
+        ok: true,
+        confirmed: 1,
+        approved: [checked.match],
+        left: [
+          { id: open.match, is: "changed", standing: THREE_AND_TWO },
+          { id: four.match, is: "disputed", standing: null },
+          { id: "zz-no-match", is: "not-here", standing: null },
+        ],
+      });
+      expect(await held(open.match)).toMatchObject({ ...FINAL, scoreStatus: "pending" });
+      expect((await held(four.match)).scoreStatus).toBe("disputed");
+    });
+
+    it("the list is checked as data: an id that says no result, and what is no list, approve nothing", async () => {
+      for (const wrong of [undefined, null, "A", {}, [null], [{}], [open.match], [{ id: open.match }], [{ id: open.match, card: TEN_AND_EIGHT }]] as unknown[]) {
+        expect(await actions.confirmMatches(wrong as ShownResult[]), JSON.stringify(wrong)).toMatchObject({ ok: true, confirmed: 0, approved: [] });
+      }
+      expect((await held(open.match)).scoreStatus).toBe("pending");
+    });
   });
 
   describe.each(disputes)("a dispute by $name", ({ match, be, press }) => {
     beforeEach(() => be());
+    const fresh = async () => press(await asShown(match()));
+
+    it("AFTER another result is in: refused with that result, and it is not disputed", async () => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      const seen = await asShown(match());
+      await clubHolds(match(), FINAL, p.ann);
+      const answer = await said(() => press(seen));
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toContain("3&2");
+      expect(await held(match())).toMatchObject({ ...FINAL, scoreStatus: "pending" });
+    });
+
+    it("what it was shown is checked as data: anything else disputes nothing", async () => {
+      await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
+      for (const wrong of NOT_A_RESULT) expect((await said(() => press(wrong))).ok, JSON.stringify(wrong)).toBe(false);
+      expect((await held(match())).scoreStatus).toBe("pending");
+    });
 
     it("CONTROL: a finished match is disputed", async () => {
       await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
-      expect(await said(press)).toEqual({ ok: true, error: "" });
+      expect(await said(fresh)).toEqual({ ok: true, error: "" });
       expect((await held(match())).scoreStatus).toBe("disputed");
     });
 
@@ -448,14 +569,14 @@ describe("an answer about a result is about the result that was read", () => {
       { what: "nothing played", holes: NONE },
     ])("a match not finished ($what) has no result to dispute", async ({ holes }) => {
       await clubHolds(match(), tapped(holes), p.ann);
-      expect((await said(press)).ok).toBe(false);
+      expect((await said(fresh)).ok).toBe(false);
       expect((await held(match())).scoreStatus).toBe("pending");
     });
 
     it("an approval landing BETWEEN is not undone", async () => {
       await clubHolds(match(), tapped(TEN_AND_EIGHT), p.ann);
       meanwhile.run = lands(match(), tapped(TEN_AND_EIGHT), "confirmed");
-      expect((await said(press)).ok).toBe(false);
+      expect((await said(fresh)).ok).toBe(false);
       landed();
       expect((await held(match())).scoreStatus).toBe("confirmed");
     });

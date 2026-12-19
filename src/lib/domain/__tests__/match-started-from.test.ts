@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { thirdPlaceCard } from "../knockout-ties";
 import {
+  approvedWords,
   asRead,
   enteredByHand,
+  leftOutWords,
   matchesStartedFrom,
   namesTheMatch,
   notClearedWords,
+  notJudgedWords,
   resultInWords,
+  sawThisResult,
+  shownMatches,
+  standingInWords,
   standsKey,
   strokesNotSavedWords,
   type CardsUnder,
+  type LeftOut,
 } from "../match-started-from";
 import { MAX_STARTING_CARDS } from "../pending-card";
 import { NO_NINES, resultOnlyColumn } from "../result-only";
@@ -79,6 +86,53 @@ describe("whether a save names the match that stands", () => {
   });
 });
 
+describe("whether a press on a result was shown this one", () => {
+  const row = { holes: J(TWO_AND_ONE), forfeitedBy: "" };
+  const seen = { card: TWO_AND_ONE, forfeitedBy: "" };
+
+  it("yes: the same card and the same concession", () => {
+    expect(sawThisResult(seen, row)).toBe(true);
+    expect(sawThisResult({ ...seen, forfeitedBy: "b" }, { ...row, forfeitedBy: "b" })).toBe(true);
+  });
+
+  it("a match nobody played a hole of is the same from either shape of an empty card", () => {
+    const blank: HoleResult[] = Array.from({ length: 18 }, () => n);
+    expect(sawThisResult({ card: blank, forfeitedBy: "b" }, { holes: "[]", forfeitedBy: "b" })).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ["another card", { ...seen, card: ONE_UP_AFTER_TWO }],
+    ["a concession it was not shown", { ...seen, forfeitedBy: "b" }],
+    ["nothing said of a concession", { card: TWO_AND_ONE }],
+    ["no card", { forfeitedBy: "" }],
+    ["a card that is none", { ...seen, card: ["won"] }],
+    ["nothing: an older page", undefined],
+    ["null", null],
+    ["a letter", "A"],
+    ["the card by itself", TWO_AND_ONE],
+  ])("no: %s", (_, sent) => {
+    expect(sawThisResult(sent, row)).toBe(false);
+  });
+
+  it("no: a match conceded since, over the same card", () => {
+    expect(sawThisResult(seen, { ...row, forfeitedBy: "a" })).toBe(false);
+  });
+});
+
+describe("the results a list was shown", () => {
+  it("by match, each as it was sent, whatever that is: it is judged beside its own row", () => {
+    const one = { id: " m1 ", card: TWO_AND_ONE, forfeitedBy: "" };
+    const shown = shownMatches([one, "m2", { id: "m3" }, { id: 4 }, null, "", { card: TWO_AND_ONE }]);
+    expect([...shown.keys()]).toEqual(["m1", "m2", "m3"]);
+    expect(sawThisResult(shown.get("m1"), { holes: J(TWO_AND_ONE), forfeitedBy: "" })).toBe(true);
+    expect(sawThisResult(shown.get("m2"), { holes: J(TWO_AND_ONE), forfeitedBy: "" })).toBe(false);
+  });
+
+  it.each([undefined, null, "m1", { id: "m1" }, 3])("%j is no list, and names nothing", (raw) => {
+    expect(shownMatches(raw).size).toBe(0);
+  });
+});
+
 describe("the row a write asks for again", () => {
   const row = { holes: J(TWO_AND_ONE), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", id: "m", attestedBy: "[]" };
 
@@ -113,6 +167,65 @@ describe("the result in words", () => {
     expect(notClearedWords("Ann Zz won 2&1")).toBe(
       "This match has a result you have not seen: Ann Zz won 2&1. Nothing was cleared. Reload to see it, then clear it if that is right.",
     );
+  });
+});
+
+describe("what stands at the club, for somebody who was shown something else", () => {
+  const names = { a: "Ann Zz", b: "Ben Yy" };
+  const singles = { playerAId: "a", playerBId: "b", teamAId: "", teamBId: "", forfeitedBy: "" };
+
+  it.each<[string, Parameters<typeof standingInWords>[0], string | null]>([
+    ["a result", { ...singles, holes: J(TWO_AND_ONE) }, "Ann Zz won 2&1"],
+    ["side A conceded, whatever the card says", { ...singles, holes: J(TWO_AND_ONE), forfeitedBy: "a" }, "Ben Yy won by concession"],
+    ["side B conceded before a hole was played", { ...singles, holes: J([n, n, n, n]), forfeitedBy: "b" }, "Ann Zz won by concession"],
+    ["a team conceded", { ...singles, playerAId: "", playerBId: "", teamAId: "t1", teamBId: "t2", holes: J([n, n, n, n]), forfeitedBy: "t1" }, "Ben Yy won by concession"],
+    ["conceded by somebody in neither side", { ...singles, holes: J(TWO_AND_ONE), forfeitedBy: "z" }, "a concession"],
+    ["no result: still being played", { ...singles, holes: J(ONE_UP_AFTER_TWO) }, null],
+  ])("%s", (_, row, said) => {
+    expect(standingInWords(row, 1, names)).toBe(said);
+  });
+
+  it("a refusal says the result, that nothing was done, and what to do", () => {
+    expect(notJudgedWords("Ben Yy won 2&1", "confirmed")).toBe(
+      "This match has a result you have not seen: Ben Yy won 2&1. Nothing was confirmed. Reload to see it, then confirm it if it is right.",
+    );
+    expect(notJudgedWords("Ben Yy won 2&1", "disputed")).toBe(
+      "This match has a result you have not seen: Ben Yy won 2&1. Nothing was disputed. Reload to see it, then dispute it if it is wrong.",
+    );
+    expect(notJudgedWords(null, "confirmed")).toBe(
+      "This match has changed since this page was opened, and is not finished now. Nothing was confirmed. Reload to see it.",
+    );
+  });
+});
+
+describe("what a press that approves says", () => {
+  const changed: LeftOut = { id: "m1", is: "changed", standing: "Ben Yy won 2&1" };
+  const reopened: LeftOut = { id: "m2", is: "changed", standing: null };
+  const disputed: LeftOut = { id: "m3", is: "disputed", standing: null };
+  const signed: LeftOut = { id: "m4", is: "signed-off", standing: null };
+  const gone: LeftOut = { id: "m5", is: "not-here", standing: null };
+
+  it("one match by itself", () => {
+    expect(leftOutWords(changed)).toBe(notJudgedWords("Ben Yy won 2&1", "confirmed"));
+    expect(leftOutWords(reopened)).toBe(notJudgedWords(null, "confirmed"));
+    expect(leftOutWords(disputed)).toBe("This result has been disputed since this page was opened, so it is not confirmed. Reload to see it.");
+    expect(leftOutWords(gone)).toBe("That match is no longer in this tournament.");
+  });
+
+  it("a list: how many, and each that was not, by name, with why", () => {
+    expect(approvedWords(2, [])).toBe("Approved 2 results.");
+    expect(approvedWords(1, [{ match: "Ann Zz v Ben Yy", left: changed }, { match: "Cy Xx v Di Ww", left: disputed }])).toBe(
+      "Approved 1 result. Not approved: Ann Zz v Ben Yy (the result is now: Ben Yy won 2&1); Cy Xx v Di Ww (disputed). Reload to see what changed.",
+    );
+    expect(approvedWords(1, [{ match: "Ann Zz v Ben Yy", left: signed }])).toBe("Approved 1 result. Not approved: Ann Zz v Ben Yy (already signed off).");
+    expect(approvedWords(0, [{ match: "Ann Zz v Ben Yy", left: reopened }, { match: "Cy Xx v Di Ww", left: gone }])).toBe(
+      "Nothing was approved. Not approved: Ann Zz v Ben Yy (not finished now); Cy Xx v Di Ww (no longer in this tournament). Reload to see what changed.",
+    );
+  });
+
+  it("a list that had all been signed off already says so", () => {
+    expect(approvedWords(0, [{ match: "Ann Zz v Ben Yy", left: signed }])).toBe("Nothing left to approve — those were already signed off.");
+    expect(approvedWords(0, [])).toBe("Nothing left to approve — those were already signed off.");
   });
 });
 
@@ -153,5 +266,10 @@ describe("the play-off for third place is cleared by name", () => {
     expect(playoff(won)).toMatchObject({ state: "decided", stands: won });
     expect(playoff(begun)).toMatchObject({ state: "under-way", stands: begun });
     expect(playoff(won.map(() => n))?.stands).toBeUndefined();
+  });
+
+  it("who conceded goes with it, and there is none to name where nobody did", () => {
+    expect(playoff(won, "b")).toMatchObject({ state: "decided", winnerId: "a", concededBy: "b" });
+    expect(playoff(won)).not.toHaveProperty("concededBy");
   });
 });
