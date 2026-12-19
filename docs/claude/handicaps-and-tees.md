@@ -574,6 +574,13 @@ Player row in the app and allows exactly one to set tees.
   (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
   the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
   (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+- **One venue and no course named is that venue** (H13-14, 2026-12-18). "Decide later" and then one course in the
+  venue list leaves `Event.courseId` null. `teeForPlay` took the first row there, so an unrated set listed first
+  priced the field off bare indexes (20.6 off White 70.1 / 125 / par 71 was 21; it is 22), and publishing did not
+  refuse it. With every set at one course it now asks `defaultTeeFor` for that course. Sets at two venues and
+  none named: the first row still stands, as before. It judges the SETS, so of two venues where only one has tees on
+  file, that one's are used. Held by `the-only-venue-prices-off-its-rated-set` (unit and audit) and a cell in
+  `matrix.test.ts`.
 - **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
   `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
   (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,
