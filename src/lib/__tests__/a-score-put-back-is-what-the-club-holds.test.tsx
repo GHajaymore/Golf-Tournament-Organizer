@@ -1,11 +1,12 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MatchKeeper } from "@/components/MatchKeeper";
+import { MatchKeeper, type MatchKeeperProps } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
 import type { HoleSync } from "@/lib/domain/pending-card";
+import type { KeptHole } from "@/lib/domain/phone-card";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -18,41 +19,57 @@ import { act, pressable } from "./pressable";
  * writes as the server does (`writeWhatChanged`). Every case first proves the 5 is AT the club.
  */
 type Cell = CardCell;
-type Hole = { cards: Record<string, (number | null)[]>; onSet: (id: string, hole: number, v: number | null) => void; sync?: HoleSync[] };
+type Hole = {
+  cards: Record<string, (number | null)[]>;
+  onSet: (id: string, hole: number, v: number | null) => void;
+  pickedUp?: Record<string, boolean[]>;
+  onPickUp?: (id: string, hole: number, on: boolean) => void;
+  sync?: HoleSync[];
+};
 type Taps = { holes: HoleResult[]; onPick: (hole: number, v: HoleResult) => void; sync: HoleSync[] };
 const drawn = vi.hoisted(() => ({ strokes: null as unknown, taps: null as unknown }));
 const club = vi.hoisted(() => ({
   signal: true,
   answers: true,
+  /** The card is stored, and working out what follows from it then fails: answered not ok, and that it may hold it. */
+  fails: false,
   held: {} as Record<string, unknown[]>,
   sends: [] as string[],
-  save: null as null | ((id: string, sent: unknown[], read: unknown[]) => { ok: boolean; stored: never[]; words: string }),
+  save: null as null | ((id: string, sent: unknown[], read: unknown[]) => { ok: boolean; stored: never[]; words: string; mayHold?: boolean }),
 }));
 vi.mock("@/components/HoleByHoleCard", () => ({ HoleByHoleCard: (p: unknown) => ((drawn.strokes = p), null) }));
 vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.taps = p), null) }));
 vi.mock("@/app/actions/tournament", () => {
-  type Sent = { teamId: string; playerId: string; matchId: string; strokes: unknown[]; read?: unknown[] };
+  type Marks = (boolean | null)[] | undefined;
+  type Sent = { teamId: string; playerId: string; matchId: string; strokes: unknown[]; pickedUp?: Marks; read?: unknown[] };
+  /** A card as its row holds it, "P" where a ball was picked up; and as a stroke card is answered, a pick-up's 6 and its mark. */
+  const cells = (strokes: unknown[], up: Marks) => strokes.map((v, i) => (up?.[i] ? "P" : v));
+  const figures = (card: unknown[]) => card.map((v) => (v === "P" ? 6 : v));
+  const marks = (card: unknown[]) => card.map((v) => (v === "P" ? true : null));
   const team = (c: Sent) => {
-    const res = club.save!(`${c.teamId}:${c.matchId}:${c.playerId}`, c.strokes, c.read!);
+    const res = club.save!(`${c.teamId}:${c.matchId}:${c.playerId}`, cells(c.strokes, c.pickedUp), c.read!);
+    if (res.mayHold) return { ok: false, error: res.words, mayHold: true };
     return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, theirs: res.stored };
   };
-  const none = (card: unknown[]) => card.map(() => null);
   return {
-    saveScorecard: async (_s: string, id: string, sent: unknown[], _r: unknown, read: unknown[]) => {
-      const res = club.save!(id, sent, read);
+    saveScorecard: async (_s: string, id: string, sent: unknown[], _r: unknown, read: unknown[], said?: { pickUps?: Marks; readPickUps?: Marks }) => {
+      const res = club.save!(id, cells(sent, said?.pickUps), cells(read, said?.readPickUps));
+      // This door does not answer such a failure: it throws it.
+      if (res.mayHold) throw new Error(res.words);
       return res.ok
-        ? { ok: true, stored: res.stored, storedPickUps: none(res.stored) }
-        : { ok: false, conflict: { strokes: res.stored, pickUps: none(res.stored), words: res.words } };
+        ? { ok: true, stored: figures(res.stored), storedPickUps: marks(res.stored) }
+        : { ok: false, conflict: { strokes: figures(res.stored), pickUps: marks(res.stored), words: res.words } };
     },
-    saveScorecards: async (_s: string, cards: { playerId: string; strokes: unknown[]; read: unknown[] }[]) =>
+    saveScorecards: async (_s: string, cards: { playerId: string; strokes: unknown[]; read: unknown[]; pickUps?: Marks; readPickUps?: Marks }[]) =>
       cards.map((c) => {
-        const res = club.save!(c.playerId, c.strokes, c.read);
+        const res = club.save!(c.playerId, cells(c.strokes, c.pickUps), cells(c.read, c.readPickUps));
+        if (res.mayHold) return { playerId: c.playerId, ok: false, error: res.words, mayHold: true };
         return res.ok
-          ? { playerId: c.playerId, ok: true, stored: res.stored, pickUps: none(res.stored) }
-          : { playerId: c.playerId, ok: false, theirs: res.stored, error: res.words };
+          ? { playerId: c.playerId, ok: true, stored: figures(res.stored), pickUps: marks(res.stored) }
+          : { playerId: c.playerId, ok: false, theirs: figures(res.stored), pickUps: marks(res.stored), error: res.words };
       }),
-    saveTeamScorecard: async (teamId: string, playerId: string, matchId: string, strokes: unknown[], _p: unknown, read: unknown[]) =>
-      team({ teamId, playerId, matchId, strokes, read }),
+    saveTeamScorecard: async (teamId: string, playerId: string, matchId: string, strokes: unknown[], pickedUp: Marks, read: unknown[]) =>
+      team({ teamId, playerId, matchId, strokes, pickedUp, read }),
     saveTeamScorecards: async (cards: Sent[]) => cards.map(team),
     readScorecardPhoto: vi.fn(),
     approveScorecard: vi.fn(),
@@ -68,6 +85,7 @@ const wait = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync
 const strokes = () => drawn.strokes as Hole;
 const taps = () => drawn.taps as Taps;
 const put = (id: string, hole: number, v: number | null) => act(() => strokes().onSet(id, hole - 1, v));
+const pickUp = (id: string, hole: number) => act(() => strokes().onPickUp!(id, hole - 1, true));
 const press = async (name: string | RegExp) => {
   phone.press(phone.button(name));
   await wait(10);
@@ -78,6 +96,8 @@ const open = async (screen: () => ReactElement) => {
   phone.show(screen());
   await wait(10);
 };
+/** What a door answers when the card is stored and what follows from it fails. */
+const failedAfter = (error: string) => ({ ok: false, error, mayHold: true });
 /** The page left with no signal, and opened again with it back. */
 const openAgain = async (screen: () => ReactElement) => {
   club.signal = false;
@@ -91,13 +111,14 @@ beforeEach(async () => {
   vi.useFakeTimers();
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  Object.assign(club, { signal: true, answers: true, held: {}, sends: [] });
+  Object.assign(club, { signal: true, answers: true, fails: false, held: {}, sends: [] });
   club.save = (id, sent, read) => {
     if (!club.signal) throw new TypeError("Failed to fetch");
     const verdict = writeWhatChanged<Cell>({ read: read as Cell[], sent: sent as Cell[], stored: (club.held[id] ?? [n, n, n, n]) as Cell[] });
     club.sends.push(`${id} sent ${JSON.stringify(sent)} read ${JSON.stringify(read)}`);
     if (verdict.ok) club.held[id] = verdict.card;
     if (!club.answers) throw new TypeError("Failed to fetch");
+    if (verdict.ok && club.fails) return { ok: false, stored: [], words: "There is no course card for this round.", mayHold: true };
     return { ok: verdict.ok, stored: (club.held[id] ?? [n, n, n, n]) as never[], words: verdict.ok ? "" : cardConflictWords(verdict.conflicts) };
   };
 });
@@ -107,18 +128,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const of = (id: string) => (club.held[id] ?? [n, n, n, n]) as (number | null)[];
-const annsCard = (casual: boolean) =>
+const of = (id: string) => (club.held[id] ?? [n, n, n, n]) as Cell[];
+/** `basis`: a round won on points is one where a ball can be picked up. */
+const annsCard = (casual: boolean, basis?: string) =>
   function AnnsCard() {
-    return <StrokePlayEntry {...four} casual={casual} yards={[]} stageId="r1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never} cardsByPlayer={{ ann: of("ann") }} />;
+    const card = of("ann").map((v): KeptHole => (v === "P" ? "P6" : v));
+    return <StrokePlayEntry {...four} casual={casual} scoringBasis={basis} yards={[]} stageId="r1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never} cardsByPlayer={{ ann: card }} />;
   };
 type Member = { teamId: string; playerId: string; name: string };
 const ANN: Member = { teamId: "t1", playerId: "ann", name: "Ann Zz" };
 const BEA: Member = { teamId: "t2", playerId: "bea", name: "Bea Zz" };
 const keyOf = (m: Member) => `${m.teamId}:m1:${m.playerId}`;
-const sides = (casual: boolean, members: Member[]) => function Sides() { return (
-  <TeamEntryClient {...four} casual={casual} stageId="r1" round="Four-Ball" note=""
-    teams={members.map((m) => ({ teamId: m.teamId, teamName: `${m.name} side`, matchId: "m1", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0, cards: [{ playerId: m.playerId, playerName: m.name, handicap: 0, strokes: of(keyOf(m)) }] })) as never}
+const sides = (casual: boolean, members: Member[], picksUp = false) => function Sides() { return (
+  <TeamEntryClient {...four} casual={casual} pickUp={picksUp} stageId="r1" round="Four-Ball" note=""
+    teams={members.map((m) => ({ teamId: m.teamId, teamName: `${m.name} side`, matchId: "m1", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0, cards: [{ playerId: m.playerId, playerName: m.name, handicap: 0, strokes: of(keyOf(m)).map((v) => (v === "P" ? null : v)), pickedUp: of(keyOf(m)).map((v) => v === "P") }] })) as never}
   />
 ); };
 
@@ -134,6 +157,7 @@ const cards = [
       <MatchStrokeKeeper {...four} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz"
         save={async (_id, sent, read) => {
           const res = club.save!("ball", sent, read);
+          if (res.mayHold) return failedAfter(res.words);
           return res.ok ? { ok: true, card: res.stored, cells: res.stored } : { ok: false, error: res.words, card: res.stored, theirs: res.stored };
         }}
         match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
@@ -204,6 +228,39 @@ describe.each(cards)("$name: a 4 at the club, a 5 whose answer was lost, the 4 p
     expect(club.held[id], club.sends.join("\n")).toEqual([4, n, n, n]);
   });
 
+  it("stored, and answered not ok because what followed failed: the 4 put back goes all the same", async () => {
+    club.held[id] = [4, n, n, n];
+    await open(screen);
+    club.fails = true;
+    put(set, 1, 5);
+    await send();
+    expect(club.held[id], "CONTROL: the 5 was stored").toEqual([5, n, n, n]);
+    club.fails = false;
+    put(set, 1, 4);
+    await send();
+    expect(club.held[id], club.sends.join("\n")).toEqual([4, n, n, n]);
+  });
+
+  it("the only score on the card, its answer lost, then taken off: the club's card is blank", async () => {
+    await open(screen);
+    club.answers = false;
+    put(set, 1, 5);
+    await send();
+    expect(club.held[id], "CONTROL: the 5 reached the club").toEqual([5, n, n, n]);
+    club.answers = true;
+    put(set, 1, n);
+    await send();
+    expect(club.held[id], club.sends.join("\n")).toEqual([n, n, n, n]);
+  });
+
+  it("the only score the club holds, taken off: the club's card is blank", async () => {
+    club.held[id] = [4, n, n, n];
+    await open(screen);
+    put(set, 1, n);
+    await send();
+    expect(club.held[id], club.sends.join("\n")).toEqual([n, n, n, n]);
+  });
+
   it.runIf(keeps)("until it has gone, the screen says it is not saved", async () => {
     await lost();
     club.signal = false;
@@ -225,16 +282,75 @@ describe.each(cards)("$name: a 4 at the club, a 5 whose answer was lost, the 4 p
   });
 });
 
+/** A ball picked up is an answer like a score: stored as one, read as one, and put back as one. */
+describe.each([
+  { name: "the console's stroke card", screen: annsCard(false, "stableford"), id: "ann", send: () => press(/Save scorecard/) },
+  { name: "a casual round's stroke card", screen: annsCard(true, "stableford"), id: "ann", send: () => wait(1_000) },
+  { name: "the console's side card", screen: sides(false, [ANN], true), id: keyOf(ANN), send: () => press(/Save scores/) },
+  { name: "a casual round's side card", screen: sides(true, [ANN], true), id: keyOf(ANN), send: () => wait(1_000) },
+])("$name: a ball picked up at the club, a 6 whose answer was lost, picked up again", ({ screen, id, send }) => {
+  it("picked up is what the club holds", async () => {
+    club.held[id] = ["P", n, n, n];
+    await open(screen);
+    expect(strokes().pickedUp![id][0], "CONTROL: the card opens with the ball picked up").toBe(true);
+    club.answers = false;
+    put(id, 1, 6);
+    await send();
+    expect(club.held[id], "CONTROL: the 6 reached the club").toEqual([6, n, n, n]);
+    club.answers = true;
+    pickUp(id, 1);
+    await send();
+    expect(club.held[id], club.sends.join("\n")).toEqual(["P", n, n, n]);
+  });
+});
+
+describe("a player's phone, on strokes: what the club has settled is not put back in doubt", () => {
+  const { screen, send } = cards.find((c) => !c.keeps)!;
+
+  it("a 4 put back with no signal and the page opened again: the next score on the hole goes", async () => {
+    club.held.ball = [4, n, n, n];
+    await open(screen);
+    club.signal = false;
+    put("me", 1, 5);
+    await send();
+    put("me", 1, 4);
+    await send();
+    expect(club.held.ball, "CONTROL: neither reached the club").toEqual([4, n, n, n]);
+    await openAgain(screen);
+    put("me", 1, 5);
+    await send();
+    expect(club.held.ball, club.sends.join("\n")).toEqual([5, n, n, n]);
+  });
+
+  it("the club's card taken: a score of this phone's lost before that is not named over it", async () => {
+    club.held.ball = [4, n, n, n];
+    await open(screen);
+    club.signal = false;
+    put("me", 2, 3);
+    await send();
+    club.held.ball = [4, 6, n, n]; // the desk
+    club.signal = true;
+    await wait(40_000);
+    expect(phone.button("Use theirs"), "CONTROL: the 3 and the 6 are put to the person").toBeTruthy();
+    club.held.ball = [4, 3, n, n]; // and the desk puts its own right
+    await press("Use theirs");
+    await send();
+    expect(club.held.ball, club.sends.join("\n")).toEqual([4, 3, n, n]);
+    expect(strokes().cards.me).toEqual([4, 3, n, n]);
+  });
+});
+
 describe("a player's phone, on who won each hole", () => {
   type SaveHoles = (id: string, sent: HoleResult[], read: HoleResult[]) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }>;
   const atOnce: SaveHoles = async (_id, sent, read) => {
     const res = club.save!("match", sent, read);
+    if (res.mayHold) return failedAfter(res.words);
     return { ok: res.ok, error: res.words, holes: res.stored };
   };
-  const drawnWith = (saveHoles: SaveHoles) => function TapCard() { return (
+  const drawnWith = (saveHoles: SaveHoles, saveResult: MatchKeeperProps["saveResult"] = async () => ({ ok: true })) => function TapCard() { return (
     <MatchKeeper
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: (club.held.match ?? [n, n, n, n]) as HoleResult[] }}
-      holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveResult={async () => ({ ok: true })} saveHoles={saveHoles}
+      holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveResult={saveResult} saveHoles={saveHoles}
     />
   ); };
   const screen = drawnWith(atOnce);
@@ -319,6 +435,76 @@ describe("a player's phone, on who won each hole", () => {
     expect(club.held.match).toEqual(["H", n, n, n]);
     expect(phone.text()).toContain("Somebody else has a different result");
   });
+
+  it("stored, and answered not ok because what followed failed: the hole put back goes all the same", async () => {
+    club.held.match = ["A", n, n, n];
+    await open(screen);
+    club.fails = true;
+    await tap(1, "B");
+    expect(club.held.match, "CONTROL: Ben's hole was stored").toEqual(["B", n, n, n]);
+    club.fails = false;
+    await tap(1, "A");
+    expect(club.held.match, club.sends.join("\n")).toEqual(["A", n, n, n]);
+  });
+
+  it("the other phone's hole taken: a tap of this phone's lost before that is not named over it", async () => {
+    club.held.match = ["A", n, n, n];
+    await open(screen);
+    club.signal = false;
+    await tap(2, "A");
+    club.held.match = ["A", "B", n, n]; // the other phone
+    club.signal = true;
+    await wait(40_000);
+    expect(phone.text(), "CONTROL: the two are put to the person").toContain("Somebody else has a different result");
+    club.held.match = ["A", "A", n, n]; // and it puts its own right
+    await press("Use theirs");
+    await wait(1_000);
+    expect(club.held.match, club.sends.join("\n")).toEqual(["A", "A", n, n]);
+    expect(taps().holes).toEqual(["A", "A", n, n]);
+  });
+
+  /** A Final result is typed here over a match the club holds holes of. Yes to replacing this phone's; no to replacing theirs. */
+  const overHoles: MatchKeeperProps["saveResult"] = async () => ({ ok: false, error: "Changed.", changed: { holes: club.held.match as HoleResult[], result: false } });
+  const resultRefused = async () => {
+    const [, asResult] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playmode");
+    act(() => (asResult.props.onChange as () => void)());
+    const [margin] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.inputMode === "text");
+    act(() => (margin.props.onChange as (e: unknown) => void)({ target: { value: "2&1" } }));
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (words: string) => (asked.push(words), words.startsWith("This replaces")));
+    await press("Save result");
+    await wait(1_000);
+    expect(asked.at(-1), "CONTROL: asked about the club's holes, and the answer was no").toContain("entered somewhere else");
+  };
+
+  it("a Final result not saved over the club's holes: a hole put back here and not heard of still goes", async () => {
+    club.held.match = ["A", n, n, n];
+    await open(drawnWith(atOnce, overHoles));
+    club.answers = false;
+    await tap(1, "B");
+    expect(club.held.match, "CONTROL: Ben's hole reached the club").toEqual(["B", n, n, n]);
+    club.signal = false;
+    await tap(1, "A");
+    Object.assign(club, { signal: true, answers: true });
+    await resultRefused();
+    expect(club.held.match, club.sends.join("\n")).toEqual(["A", n, n, n]);
+  });
+
+  it("a Final result not saved over the club's holes: once they are on this card, a tap lost before that is not named over them", async () => {
+    await open(drawnWith(atOnce, overHoles));
+    club.signal = false;
+    await tap(2, "A");
+    await tap(2, "A");
+    expect(taps().holes, "CONTROL: tapped and taken off").toEqual([n, n, n, n]);
+    club.held.match = [n, n, "B", n]; // the other phone
+    club.signal = true;
+    await resultRefused();
+    expect(club.held.match, "CONTROL: its 3rd stands").toEqual([n, n, "B", n]);
+    club.held.match = [n, "A", "B", n]; // and it taps the 2nd
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playmode")[0], "onChange");
+    await tap(4, "A");
+    expect(club.held.match, club.sends.join("\n")).toEqual([n, "A", "B", "A"]);
+  });
 });
 
 describe("a casual round's side card with one score on it", () => {
@@ -378,6 +564,28 @@ describe.each([
     expect(strokes().cards[late]).toEqual(FOUR);
     await send();
     expect(club.held[late], club.sends.join("\n")).toEqual(FOUR);
+  });
+
+  it("its balls picked up are read with its scores: one more picked up, and a score typed over the first", async () => {
+    await open(sides(casual, [ANN], true));
+    club.held[late] = ["P", 5, 4, 3];
+    phone.show(sides(casual, [ANN, BEA], true)());
+    await wait(10);
+    expect(strokes().cards[late], "CONTROL: the late side is drawn").toEqual([n, 5, 4, 3]);
+    expect(strokes().pickedUp![late]).toEqual([true, false, false, false]);
+    pickUp(late, 2);
+    await send();
+    expect(club.held[late], club.sends.join("\n")).toEqual(["P", "P", 4, 3]);
+  });
+
+  it("a score typed over a ball picked up on it is the score, and the rest stand", async () => {
+    await open(sides(casual, [ANN], true));
+    club.held[late] = ["P", 5, 4, 3];
+    phone.show(sides(casual, [ANN, BEA], true)());
+    await wait(10);
+    put(late, 1, 6);
+    await send();
+    expect(club.held[late], club.sends.join("\n")).toEqual([6, 5, 4, 3]);
   });
 
   it("a hole on it cleared by hand is cleared, and that one alone", async () => {

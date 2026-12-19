@@ -87,6 +87,18 @@ describe("which cards stay in doubt", () => {
   it("one that is lost answers for nothing", () => {
     expect(cardAnswered(out, second, { is: "lost" })).toEqual(out);
   });
+  it("two lost one after the other, and the 4 put back: the LATER is the one named, and the club has the 4", () => {
+    const club = [first, second].reduce((c, sent) => cardAnswered(cardSent(c, sent), sent, { is: "lost" }), clubHolds<number>([4]));
+    const { read, waits } = cardToSend<number>([4], club);
+    expect({ read, waits }).toEqual({ read: [6], waits: [0] });
+    expect(writeWhatChanged<Hole>({ read, sent: [4], stored: [6] })).toMatchObject({ ok: true, card: [4] });
+  });
+  it("one card sent twice, its first answer lost and the second a refusal: the club may hold the first still", () => {
+    const card: Hole[] = [5];
+    const lost = cardAnswered(cardSent(clubHolds<number>([4]), card), card, { is: "lost" });
+    const refused = cardAnswered(cardSent(lost, card), card, { is: "refused" });
+    expect(cardToSend<number>([4], refused)).toEqual({ read: [5], waits: [0] });
+  });
   it("the newest are kept, and no more than a match names", () => {
     const many = Array.from({ length: MAX_STARTING_CARDS + 3 }, (_, i): Hole[] => [i + 1]);
     expect(many.reduce((c, sent) => cardSent(c, sent), clubHolds<number>([null])).unanswered).toEqual(many.slice(3));

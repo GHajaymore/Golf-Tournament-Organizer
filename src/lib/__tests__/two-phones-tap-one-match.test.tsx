@@ -178,10 +178,10 @@ describe("a match entered as a final result", () => {
     const radio = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.type === "radio" && x.props.name === "playmode")[0];
     act(() => (radio.props.onChange as () => void)());
   };
-  const result = (resultOnly: ResultOnly | null): ReactElement => (
+  const result = (resultOnly: ResultOnly | null, saveHoles = save): ReactElement => (
     <MatchKeeper
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes, resultOnly }}
-      holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+      holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={saveHoles}
       saveResult={async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true })}
     />
   );
@@ -199,6 +199,30 @@ describe("a match entered as a final result", () => {
     await tap(2, "B");
     expect(club.holes).toEqual([n, "B", n, n, n, n]);
     expect(shown()).toEqual([n, "B", n, n, n, n]);
+    expect(phone.text()).not.toContain("different result");
+  });
+
+  it("a tap over it lost, and the hole then tapped as the result has it: it has read the result, and the club takes it", async () => {
+    club.holes = TWO_AND_ONE;
+    expect(TWO_AND_ONE[1], "CONTROL: the result is written out with the 2nd halved").toBe("H");
+    let isResult = true;
+    // The club takes holes over a result from a card that has read that result, and no other (`writeTappedHoles`).
+    const overIt: typeof save = async (id, holes, read) => {
+      if (club.signal && isResult && club.holes.some((h, i) => h !== read[i])) return { ok: false, error: "A final result is in for this match.", holes: club.holes };
+      const answer = await save(id, holes, read);
+      isResult = false;
+      return answer;
+    };
+    phone.show(<i />);
+    phone.show(result(NO_NINES, overIt));
+    await wait(10);
+    hole();
+    club.signal = false;
+    await tap(2, "B");
+    expect(club.holes, "CONTROL: it did not reach the club").toEqual(TWO_AND_ONE);
+    club.signal = true;
+    await tap(2, "H");
+    expect(club.holes).toEqual([n, "H", n, n, n, n]);
     expect(phone.text()).not.toContain("different result");
   });
 

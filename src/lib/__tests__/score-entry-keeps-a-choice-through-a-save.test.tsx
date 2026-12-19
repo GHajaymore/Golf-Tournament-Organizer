@@ -50,8 +50,8 @@ describe("the tees chosen for a course typed by name", () => {
     id: `${courseId}-${name}`, courseId, name, courseRating: 70.1, slopeRating: 121, par: 72, position, rated: true,
   });
   /** A new list every time it is drawn, as a refreshed page hands over. */
-  const courses = (): VenueCourse[] => ["North", "South"].map((name) => ({ id: name, name, hasCard: true, pars: [], tees: [tee(name, "White", 1), tee(name, "Red", 2)] }));
-  const draw = () => phone.show(<VenuePrompt matchId="m1" holes={18} library={courses()} aName="Ann Zz" bName="Ben Yy" />);
+  const courses = (sets: string[]): VenueCourse[] => ["North", "South"].map((name) => ({ id: name, name, hasCard: true, pars: [], tees: sets.map((set, i) => tee(name, set, i + 1)) }));
+  const draw = (sets = ["White", "Red"]) => phone.show(<VenuePrompt matchId="m1" holes={18} library={courses(sets)} aName="Ann Zz" bName="Ben Yy" />);
   const list = () => phone.find("the tees", (x) => x.nodeName === "SELECT");
   const type = (name: string) => phone.fire(phone.find("the course", (x) => x.nodeName === "INPUT" && /Start typing/.test(String(x.props.placeholder))), "onChange", { target: { value: name } });
   const choose = (id: string) => phone.fire(list(), "onChange", { target: { value: id } });
@@ -63,6 +63,14 @@ describe("the tees chosen for a course typed by name", () => {
     choose("North-Red");
     draw();
     expect(list().props.value).toBe("North-Red");
+  });
+
+  it("taken off the course meanwhile, the usual set is chosen again: never a set that is not there", () => {
+    draw();
+    type("North");
+    choose("North-Red");
+    draw(["White"]);
+    expect(list().props.value).toBe("North-White");
   });
 
   it("another set, typed by hand, stays chosen too", () => {
