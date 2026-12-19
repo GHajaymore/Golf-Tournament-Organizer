@@ -1,7 +1,9 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import { absentPairChanged } from "@/lib/domain/absent-pair";
+import type { CardCell } from "@/lib/domain/card-write";
 import type { SeenResult, ShownResult } from "@/lib/domain/match-started-from";
+import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { asListed, asShown } from "./as-shown";
 
 /**
@@ -106,6 +108,30 @@ async function scrub() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 
+/** A round of one singles match, ann against bea, over the round's own holes. */
+async function singles(position: number, data: Record<string, unknown>, holes = 18): Promise<{ stage: string; match: string }> {
+  const stage = await prisma.stage.create({
+    data: { eventId, position, type: "Round Robin", format: "Match Play", holes, scoringBasis: "gross", lineupPublished: true, ...data },
+  });
+  const match = await prisma.match.create({
+    data: { eventId, stageId: stage.id, groupId, round: 1, playerAId: p.ann, playerBId: p.bea, holes: JSON.stringify(NONE.slice(0, holes)) },
+  });
+  return { stage: stage.id, match: match.id };
+}
+/** A cup session of one match: cal and dee, the blues, against eve and fay, the whites. */
+async function pairs(position: number, format: string, data: Record<string, unknown> = {}): Promise<{ stage: string; match: string; blues: string; whites: string }> {
+  const stage = (await prisma.stage.create({ data: { eventId, position, type: "Team Session", format, holes: 18, scoringBasis: "gross", lineupPublished: true, ...data } })).id;
+  const carrier = await prisma.group.create({ data: { eventId, name: `${format} ${position}`, position, stageId: stage, isCarrier: true } });
+  const side = async (name: string, members: string[]) =>
+    (await prisma.team.create({ data: { eventId, stageId: stage, name, clubGroupId: groupId, members: { create: members.map((playerId, i) => ({ playerId, position: i })) } } })).id;
+  const blues = await side(`${TAG} blues`, [p.cal, p.dee]);
+  const whites = await side(`${TAG} whites`, [p.eve, p.fay]);
+  const match = await prisma.match.create({
+    data: { eventId, stageId: stage, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: blues, teamBId: whites, holes: JSON.stringify(NONE) },
+  });
+  return { stage, match: match.id, blues, whites };
+}
+
 beforeAll(async () => {
   await scrub();
   const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
@@ -124,28 +150,10 @@ beforeAll(async () => {
     p[who] = (await prisma.player.create({ data: { eventId, groupId, name: `${TAG} ${who}`, email: at(who), handicap: 0, seed: i + 1, status: "confirmed" } })).id;
     await prisma.account.create({ data: { eventId, email: at(who), name: who, role: "player" } });
   }
-  const singles = async (position: number, data: Record<string, unknown>) => {
-    const stage = await prisma.stage.create({
-      data: { eventId, position, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", lineupPublished: true, ...data },
-    });
-    const match = await prisma.match.create({
-      data: { eventId, stageId: stage.id, groupId, round: 1, playerAId: p.ann, playerBId: p.bea, holes: JSON.stringify(NONE) },
-    });
-    return { stage: stage.id, match: match.id };
-  };
   // A round nobody has said how to keep: it takes the taps, the result and the strokes.
   open = await singles(0, {});
   checked = await singles(1, { scoreKeeping: "group", endCheck: "on" });
-  const fourBall = (await prisma.stage.create({ data: { eventId, position: 2, type: "Team Session", format: "Four-Ball", holes: 18, scoringBasis: "gross", lineupPublished: true } })).id;
-  const carrier = await prisma.group.create({ data: { eventId, name: "Four-Ball", position: 1, stageId: fourBall, isCarrier: true } });
-  const side = async (name: string, members: string[]) =>
-    (await prisma.team.create({ data: { eventId, stageId: fourBall, name, clubGroupId: groupId, members: { create: members.map((playerId, position) => ({ playerId, position })) } } })).id;
-  const blues = await side(`${TAG} blues`, [p.cal, p.dee]);
-  const whites = await side(`${TAG} whites`, [p.eve, p.fay]);
-  const pairs = await prisma.match.create({
-    data: { eventId, stageId: fourBall, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: blues, teamBId: whites, holes: JSON.stringify(NONE) },
-  });
-  four = { stage: fourBall, match: pairs.id, blues, whites };
+  four = await pairs(2, "Four-Ball");
   medal = (await prisma.stage.create({ data: { eventId, position: 3, type: "Stroke Play Round", format: "Stroke Play", holes: 18, lineupPublished: true } })).id;
 
   desk();
@@ -398,6 +406,79 @@ describe("a side whose partners have all left the field", () => {
     expect(await holesNow(), "the result the withdrawal made is gone with it").toEqual(HALVED_FIVE);
     const cal = await prisma.teamScorecard.findFirstOrThrow({ where: { eventId, matchId: four.match, playerId: p.cal }, select: { strokes: true } });
     expect(JSON.parse(cal.strokes)).toEqual(fours(8));
+  });
+});
+
+/**
+ * A HOLE BOTH SIDES PICKED UP ON is halved with no score under it, and the cards made it. By hand: the 1st halved by four balls in
+ * pockets, then nine fours against nine fives is nine up with eight to play.
+ */
+describe("a match its cards finished over a hole both sides picked up on", () => {
+  const OUT_OF_THE_FIRST = NO_PICKS.map((_, i): boolean => i === 0);
+  const NINE_AND_EIGHT = won("H", ...new Array<Won>(9).fill("A"));
+  const after = (strokes: number): Card => first(...new Array<number>(10).fill(strokes)).map((s, i) => (i === 0 ? null : s));
+  const EVES: CardCell[] = after(5).map((s, i) => (i === 0 ? "P" : s));
+
+  it.each([
+    { row: "marked as the cards'", mark: {} },
+    { row: "stored before there was a mark", mark: { resultOnly: "" } },
+  ])("a correcting stroke is taken, and the match is open again: $row", async ({ mark }) => {
+    await clubHolds(four.match, {});
+    desk();
+    for (const [team, player, card] of [[four.blues, p.dee, EMPTY], [four.whites, p.fay, EMPTY], [four.blues, p.cal, after(4)], [four.whites, p.eve, after(5)]] as Array<[string, string, Card]>) {
+      expect(await said(() => actions.saveTeamScorecard(team, player, four.match, card, OUT_OF_THE_FIRST, EMPTY))).toEqual({ ok: true, error: "" });
+    }
+    expect(JSON.parse((await held(four.match)).holes), "CONTROL: the cards finished it").toEqual(NINE_AND_EIGHT);
+    await prisma.match.update({ where: { id: four.match }, data: mark });
+
+    const corrected = after(5).map((s, i) => (i === 9 ? 4 : s));
+    expect(await said(() => actions.saveTeamScorecard(four.whites, p.eve, four.match, corrected, OUT_OF_THE_FIRST, EVES))).toEqual({ ok: true, error: "" });
+    expect(JSON.parse((await held(four.match)).holes), "the 10th is halved: eight up with eight to play").toEqual(won("H", ...new Array<Won>(8).fill("A"), "H"));
+  });
+});
+
+/** ONE CARD A SIDE. A foursomes side plays one ball, so its card names no player: at the desk, and on a partner's round code. */
+describe("foursomes", () => {
+  let pair = { stage: "", match: "", blues: "", whites: "" };
+  beforeAll(async () => {
+    pair = await pairs(5, "Foursomes");
+  });
+  const doors: Array<{ name: string; save: (side: "blues" | "whites", card: Card, read: Card) => Promise<Answer> }> = [
+    {
+      name: "team entry",
+      save: (side, card, read) => {
+        desk();
+        return actions.saveTeamScorecard(pair[side], "", pair.match, card, undefined, read);
+      },
+    },
+    {
+      name: "a partner's round code",
+      save: (side, card, read) => {
+        withCode(side === "blues" ? "cal" : "eve", pair.stage);
+        return savePlayMatchCard(pair.match, card, { read });
+      },
+    },
+  ];
+
+  describe.each(doors)("through $name", ({ save }) => {
+    it("a stroke over a Final result is refused with it, and no card is kept", async () => {
+      await clubHolds(pair.match, FINAL);
+      const answer = await said(() => save("blues", fours(1), EMPTY));
+      expect(answer.ok).toBe(false);
+      expect(answer.error).toContain("3&2");
+      expect(await held(pair.match)).toMatchObject(FINAL);
+      expect(await prisma.teamScorecard.count({ where: { eventId } })).toBe(0);
+    });
+
+    it("a stroke over a match its two cards finished is taken, and the match is open again", async () => {
+      await clubHolds(pair.match, {});
+      const fives = first(...new Array<number>(10).fill(5));
+      expect(await said(() => save("blues", fours(10), EMPTY))).toEqual({ ok: true, error: "" });
+      expect(await said(() => save("whites", fives, EMPTY))).toEqual({ ok: true, error: "" });
+      expect(JSON.parse((await held(pair.match)).holes), "CONTROL: the cards finished it").toEqual(TEN_AND_EIGHT);
+      expect(await said(() => save("whites", fives.map((s, i) => (i === 9 ? 4 : s)), fives))).toEqual({ ok: true, error: "" });
+      expect(JSON.parse((await held(pair.match)).holes)).toEqual(won(...new Array<Won>(9).fill("A"), "H"));
+    });
   });
 });
 
@@ -780,6 +861,110 @@ describe("an answer about a result is about the result that was read", () => {
       expect((await said(fresh)).ok).toBe(false);
       landed();
       expect((await held(match())).scoreStatus).toBe("confirmed");
+    });
+  });
+
+  /**
+   * OVER THE ROUND'S OWN HOLES, FROM THE HOLE IT WENT OFF. By hand: five up with four to play, over nine holes; and off the 10th,
+   * ten up with eight to play once the 10th to the 18th and the 1st are won. Read from the 1st, that match is not over.
+   */
+  describe("a round of nine holes, and one played off the 10th", () => {
+    const offTheTenth = (winner: "A" | "B"): Won[] => NONE.map((_, i) => (i === 0 || i >= 9 ? winner : null));
+    const ofNine = (winner: "A" | "B"): Won[] => NONE.slice(0, 9).map((_, i) => (i < 5 ? winner : null));
+    const rounds = [
+      { name: "nine holes", position: 6, holes: 9, startHole: 1, card: ofNine, margin: "5&4" },
+      { name: "off the 10th", position: 7, holes: 18, startHole: 10, card: offTheTenth, margin: "10&8" },
+    ];
+
+    describe.each(rounds)("$name", ({ position, holes, startHole, card, margin }) => {
+      let id = "";
+      beforeAll(async () => {
+        const teeSheet = JSON.stringify({ savedAt: "2026-12-10T18:00:00.000Z", startType: "shotgun", groups: [{ name: "Group 1", startHole, time: "9:00 AM", half: "", playerIds: [p.ann, p.bea] }] });
+        id = (await singles(position, { teeSheet }, holes)).match;
+      });
+      beforeEach(async () => {
+        desk();
+        await clubHolds(id, tapped(card("A")));
+      });
+
+      it("shown as it stands, it is confirmed, disputed and approved at the desk", async () => {
+        expect((await said(async () => actions.confirmMatch(id, await asShown(id)))).ok).toBe(true);
+        expect((await held(id)).scoreStatus).toBe("confirmed");
+        await clubHolds(id, tapped(card("A")));
+        expect(await said(async () => actions.disputeMatch(id, await asShown(id)))).toEqual({ ok: true, error: "" });
+        expect((await held(id)).scoreStatus).toBe("disputed");
+        await clubHolds(id, tapped(card("A")));
+        expect(await actions.confirmMatches(await asListed(id))).toEqual({ ok: true, confirmed: 1, approved: [id], left: [] });
+        expect((await held(id)).scoreStatus).toBe("confirmed");
+      });
+
+      it("AFTER another result is in: none of the three judges it, and each says what it is now", async () => {
+        const shown = await asListed(id);
+        await clubHolds(id, tapped(card("B")));
+        const now = `${TAG} bea won ${margin}`;
+        const presses: Array<() => Promise<Answer>> = [() => actions.confirmMatch(id, shown[0]), () => actions.disputeMatch(id, shown[0])];
+        for (const press of presses) {
+          const answer = await said(press);
+          expect(answer.ok).toBe(false);
+          expect(answer.error).toContain(now);
+        }
+        expect(await actions.confirmMatches(shown)).toEqual({ ok: true, confirmed: 0, approved: [], left: [{ id, is: "changed", standing: now }] });
+        expect(await held(id)).toMatchObject({ ...tapped(card("B")), scoreStatus: "pending" });
+      });
+    });
+  });
+
+  /**
+   * EVERYONE IN THE MATCH SIGNS, AND TWO SIGN AT ONCE. Cal entered it; dee, eve and fay each sign. Fay's whole press lands between
+   * eve's read and eve's write: written over, fay's signature was lost and nobody was told.
+   */
+  describe("two players signing in the same moment, where everybody signs", () => {
+    let pair = { stage: "", match: "", blues: "", whites: "" };
+    beforeAll(async () => {
+      pair = await pairs(8, "Four-Ball", { scoreKeeping: "group", endCheck: "on" });
+      await prisma.event.update({ where: { id: eventId }, data: { attestBy: "all" } });
+    });
+    afterAll(() => prisma.event.update({ where: { id: eventId }, data: { attestBy: "marker" } }));
+
+    const doors: Array<{ name: string; sign: (who: string) => Promise<Answer> }> = [
+      {
+        name: "in the player app",
+        sign: async (who) => {
+          const seen = await asShown(pair.match);
+          asPlayer(who);
+          return actions.confirmMatch(pair.match, seen);
+        },
+      },
+      {
+        name: "on the round code",
+        sign: async (who) => {
+          const seen = await asShown(pair.match);
+          withCode(who, pair.stage);
+          return confirmPlayMatch(pair.match, seen);
+        },
+      },
+    ];
+    const signatures = async () => {
+      const row = await prisma.match.findUniqueOrThrow({ where: { id: pair.match }, select: { attestedBy: true, scoreStatus: true } });
+      return { by: (JSON.parse(row.attestedBy) as string[]).sort(), status: row.scoreStatus };
+    };
+
+    it.each(doors)("$name: the first stands, the second is told, and after a reload both count", async ({ sign }) => {
+      await clubHolds(pair.match, tapped(TEN_AND_EIGHT), p.cal);
+      let fay: Answer = { ok: false };
+      meanwhile.run = async () => {
+        fay = await said(() => sign("fay"));
+      };
+      const eve = await said(() => sign("eve"));
+      landed();
+      expect(fay, "CONTROL: fay's was taken").toEqual({ ok: true, error: "" });
+      expect(eve).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+      expect(await signatures()).toEqual({ by: [p.fay], status: "pending" });
+
+      expect(await said(() => sign("eve")), "after a reload").toEqual({ ok: true, error: "" });
+      expect(await signatures()).toEqual({ by: [p.eve, p.fay].sort(), status: "pending" });
+      expect((await said(() => sign("dee"))).ok).toBe(true);
+      expect(await signatures()).toEqual({ by: [p.dee, p.eve, p.fay].sort(), status: "confirmed" });
     });
   });
 
