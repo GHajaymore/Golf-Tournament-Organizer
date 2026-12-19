@@ -66,6 +66,9 @@ async function cleanup() {
 
 const total = (pars: readonly number[]) => pars.reduce((a, b) => a + b, 0);
 
+const tee = async (courseId: string, name: string, position: number, courseRating: number, slopeRating: number, par: number) =>
+  (await prisma.tee.create({ data: { courseId, name: `${TAG} ${name}`, position, courseRating, slopeRating, par } })).id;
+
 /** A course whose first set nobody has rated, then White, then whatever else a case adds. */
 async function course(name: string, pars: number[], rating: number, slope: number): Promise<string> {
   const c = await prisma.course.create({
@@ -75,8 +78,6 @@ async function course(name: string, pars: number[], rating: number, slope: numbe
   await tee(c.id, "White", 1, rating, slope, total(pars));
   return c.id;
 }
-const tee = async (courseId: string, name: string, position: number, courseRating: number, slopeRating: number, par: number) =>
-  (await prisma.tee.create({ data: { courseId, name: `${TAG} ${name}`, position, courseRating, slopeRating, par } })).id;
 /** A course of one case's own, so deleting or correcting it touches no other. */
 const fresh = (name: string) => course(`${name} ${made}`, PAR_71, 70.1, 125);
 
@@ -303,6 +304,8 @@ describe("(f) a round on the wrong card with scores in", () => {
   it("the long way out does work: scores cleared, the course chosen, the cards typed again", async () => {
     const t = await tournament({ venues: [f.first, f.second], one: { courseId: f.second } });
     await play(t, t.two);
+    // Live, so clearing is a committee correction of the rounds: opened first, as Rounds & formats asks.
+    expect(await correction("rounds")).toEqual({ ok: true, error: "" });
     expect(await press(() => clearRoundScores(t.two))).toEqual({ ok: true, error: "" });
     expect(await press(() => setStageCourse(t.two, f.first))).toEqual({ ok: true, error: "" });
     await play(t, t.two);
