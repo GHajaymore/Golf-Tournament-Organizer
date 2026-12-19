@@ -115,6 +115,7 @@ export const LINKS: ReadonlyArray<{ kind: TieKind; model: string; delegate: stri
   { kind: "stakes", model: "ExpenseShare", delegate: "expenseShare", fields: ["playerId"] },
   { kind: "stakes", model: "ExpensePayment", delegate: "expensePayment", fields: ["playerId"] },
   { kind: "stakes", model: "Settlement", delegate: "settlement", fields: ["fromPlayerId", "toPlayerId"] },
+  { kind: "stakes", model: "PaymentRecord", delegate: "paymentRecord", fields: ["fromPlayerId", "toPlayerId"] },
   { kind: "stakes", model: "ContestEntry", delegate: "contestEntry", fields: ["playerId"] },
   { kind: "stakes", model: "SideGameEntry", delegate: "sideGameEntry", fields: ["playerId"] },
   { kind: "team", model: "TeamMember", delegate: "teamMember", fields: ["playerId"] },
