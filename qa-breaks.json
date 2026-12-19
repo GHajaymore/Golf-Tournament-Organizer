@@ -1,0 +1,12 @@
+[
+ {
+  "what": "a division of the draw undone or made again leaves its prize lines behind",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);",
+  "to": "const prizes = await Promise.resolve<Awaited<ReturnType<typeof carryPrizeLines>>>({ lines: [], awarded: [], left: [] });",
+  "unit": [
+   "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+  ],
+  "spec": "e2e/knockout-flights-adjust.spec.ts"
+ }
+]
