@@ -79,9 +79,9 @@ import {
  *       where the secretary would add one, is answered where the press was: refused in words with the field still eight,
  *       or taken as a late entry (a stroke medal's window) with the published sheet untouched
  *   Q9  nothing threw on any page, and nothing was refused (no alert) in the counted stretch
- * A low count on a wrong event FAILS. A finding the proof already knows (`STANDARD_SETUP_KNOWN`: today Q5, the closing
- * date the OLD create leaves empty, so it is known on the screens as they are only; the redesign's create stores one)
- * passes only on EXACTLY its listed words, prints `PROOF-CHECK Q5 KNOWN`, fails on anything else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
+ * A low count on a wrong event FAILS. A finding the proof already knows (`STANDARD_SETUP_KNOWN`: none today; Q5, the closing
+ * date the old create left empty, is kept by the Save that gives the event its first day)
+ * passes only on EXACTLY its listed words, prints `PROOF-CHECK Qn KNOWN`, fails on anything else, fails when it is fixed and still listed, and the list expires (QA gate of #1577, C3).
  *
  * THE RATCHET (QA gate of #1577, C1 and C2): per project, `ceilingOf(...)` in `journey-budgets.ts`. A project CI has
  * measured is held both ways (over fails; under fails, lower it in the same PR). A project not yet measured prints
