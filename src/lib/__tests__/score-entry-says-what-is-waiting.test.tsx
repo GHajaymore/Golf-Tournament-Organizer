@@ -819,12 +819,14 @@ describe("a Final result on the desk", () => {
       expect(thereIs(SAVE)).toBe(false);
     });
 
-    it("a result cleared with a hole waiting over it: that hole tapped on and off again does not bring it back", async () => {
+    // A hole the club takes ends the match under it by itself, so only a tap that did not arrive asks whether Clear did.
+    it.each(["ok", "nosignal"] as const)("a result cleared with a hole waiting over it: that hole tapped on (%s) and off again does not bring it back", async (tapped) => {
       await open("hole-results", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
       says("nosignal");
       await press(ben(1));
       await press("Clear");
       expect(club.held.m1.holes, "CONTROL: cleared").toEqual(BLANK);
+      says(tapped);
       await press(ben(1));
       await press(ben(1));
       expect(sent("result")).toEqual([]);
