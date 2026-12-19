@@ -1,0 +1,766 @@
+[
+ {
+  "what": "1 casual round, the fault itself: the handicap typed is compared with the one on the screen, so the old one put back is not sent",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {",
+  "to": "                  if (indexFigure(read.value) === p.handicap) return;\n                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "2 the same, seen by the guard that reads the source",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {",
+  "to": "                  if (indexFigure(read.value) === p.handicap) return;\n                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {",
+  "unit": [
+   "src/lib/__tests__/a-box-never-decides-nothing-changed.test.ts"
+  ]
+ },
+ {
+  "what": "3 casual round: a handicap that is not saved is said nowhere",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "{handicaps.notSaved(p.id) && (",
+  "to": "{handicaps.notSaved(\"\") && (",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "4 casual round: Saved is said while a player's handicap is not saved",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "error || handicapRefusal || handicaps.anyNotSaved)",
+  "to": "error || handicapRefusal)",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "5 casual round: after a lost answer an emptied box says the handicap was left as it was",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "now === p.handicap ? \"left as it was\"",
+  "to": "now !== \"\" ? \"left as it was\"",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "6 casual round: every box is shut while one saves, so what is typed in the next one is lost",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "ref={handicaps.box(p.id)}",
+  "to": "ref={handicaps.box(p.id)} disabled={pending}",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "7 casual round: the round is not worked out again on a stored handicap",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "if (res?.ok) router.refresh();",
+  "to": "if (res?.ok) void router;",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "8 knockout, the fault itself: the margin typed is compared with the one on the screen",
+  "file": "src/components/BracketClient.tsx",
+  "from": "      const sent = boxes.leave(row, typed, async () => {",
+  "to": "      if (typed === cleanMargin(results[m.key])) return;\n      const sent = boxes.leave(row, typed, async () => {",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "9 knockout: a margin typed for one winner is shown as the next winner's",
+  "file": "src/components/BracketClient.tsx",
+  "from": "=> `${m.key}/${m.winnerId ?? \"\"}`;",
+  "to": "=> m.key;",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "10 knockout: a margin that is not saved is said nowhere above the draw",
+  "file": "src/components/BracketClient.tsx",
+  "from": "{margins.notSaved.map(",
+  "to": "{margins.notSaved.slice(9).map(",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "11 knockout: nothing beside the box of a margin that is not saved",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (boxes.notSaved(row)) return \"not saved\";",
+  "to": "if (boxes.notSaved(row)) return null;",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "12 knockout: two margins are sent at once, so an answer can go to the wrong one",
+  "file": "src/components/BracketClient.tsx",
+  "from": "write: (margin) => margin, queue }",
+  "to": "write: (margin) => margin, queue: { ...queue, run: (work) => void work() } }",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "13 knockout: a name pressed does not wait for the margin on its way",
+  "file": "src/components/BracketClient.tsx",
+  "from": "queue.run(() => work().then(done, failed))",
+  "to": "void work().then(done, failed)",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "14 knockout: with no signal a name is told to be pressed again, which takes the result back",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (error === NO_SIGNAL_PRESS_AGAIN)",
+  "to": "if (error === \"\")",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "15 knockout: the winner is not sent with the margin",
+  "file": "src/components/BracketClient.tsx",
+  "from": "await setBracketResult(m.key, typed, m.winnerId ?? \"\")",
+  "to": "await setBracketResult(m.key, typed, \"\")",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "16 the margin answers yes though no row was written",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (moved.count === 0)\n    return { ok: false, error: \"That tie's winner was changed",
+  "to": "  if (moved.count < 0)\n    return { ok: false, error: \"That tie's winner was changed",
+  "audit": [
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "17 the margin is written over another winner's result",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    where: { eventId, key: tie, winnerId: winner },",
+  "to": "    where: { eventId, key: tie },",
+  "audit": [
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "18 who qualifies: a refused choice stays on the screen",
+  "file": "src/components/QualControl.tsx",
+  "from": "if (!res.ok) setPf(before);",
+  "to": "if (!res.ok) setPf(n);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "19 who qualifies: Saved is said over a refusal",
+  "file": "src/components/QualControl.tsx",
+  "from": "useSaveStatus(saving, refused)",
+  "to": "useSaveStatus(saving)",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "20 the same, read in the source",
+  "file": "src/components/QualControl.tsx",
+  "from": "useSaveStatus(saving, refused)",
+  "to": "useSaveStatus(saving)",
+  "unit": [
+   "src/lib/__tests__/save-status-never-says-saved-after-a-refusal.test.ts"
+  ]
+ },
+ {
+  "what": "21 who qualifies: a choice stored with its answer lost goes on showing the old one",
+  "file": "src/components/QualControl.tsx",
+  "from": "if (held.perFlight !== perFlight) setPf(perFlight);",
+  "to": "if (held.perFlight !== perFlight) setPf(pf);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "22 who qualifies: with no signal the number typed is thrown away",
+  "file": "src/components/QualControl.tsx",
+  "from": "if (res.error !== NO_SIGNAL_PRESS_AGAIN) setOv(overall);",
+  "to": "setOv(overall);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "23 shared piece: an answer with nothing in it is taken for a yes",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!answer) return keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));",
+  "to": "if (!answer) return keep(row, answeredYes(now(row), shownFor(row)));",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "24 shared piece: a box shut while it is typed in keeps a figure nothing will send",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "(el.disabled || el.ownerDocument.activeElement !== el)",
+  "to": "el.ownerDocument.activeElement !== el",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "25 shared piece: the words go as the finger comes down, and the press under it is lost",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      keep(row, left.box, saidAfterPress);",
+  "to": "      keep(row, left.box);",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "26 shared piece: the box being typed in is written over (22 of the prize list, on the new text)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "(el.disabled || el.ownerDocument.activeElement !== el) && read(el)",
+  "to": "read(el)",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "27 shared piece: a save that failed in a way nobody can read says nothing (19 of the prize list, on the new text)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));",
+  "to": "      keep(row, NOTHING_SENT);",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "28 shared piece: the error is kept back, so a sign-in redirect never reaches the router (20 of the prize list, on the new text)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      answer = await inWords(asked);",
+  "to": "      answer = await inWords(asked).catch((): Answer => ({ ok: false, error: MAY_NOT_HAVE_SAVED }));",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "29 shared piece: a lock's refusal does not draw the screen again (25 of the prize list, on the new text)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "    caughtUp(answer);",
+  "to": "    void caughtUp;",
+  "unit": [
+   "src/lib/__tests__/the-scoped-locks-return.test.ts"
+  ]
+ },
+ {
+  "what": "30 the same, pressed: the money lock refuses an amount and no banner comes",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "    caughtUp(answer);",
+  "to": "    void caughtUp;",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "31 casual round: the box goes on showing 2,40 for the 2.4 the club stored",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "e.target.value = indexFigure(read.value);",
+  "to": "void e.target;",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "32 who qualifies: a refusal with no words is said nowhere",
+  "file": "src/components/QualControl.tsx",
+  "from": "return error || \"That didn't save.\";",
+  "to": "return error || \"\";",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "33 knockout: the names stay open while a winner is on its way, so a second press takes it back",
+  "file": "src/components/BracketClient.tsx",
+  "from": "disabled={!clickable || pending}",
+  "to": "disabled={!clickable}",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "34 knockout: after a refusal the names never open again",
+  "file": "src/components/BracketClient.tsx",
+  "from": "queue.run(() => work().then(done, failed))",
+  "to": "queue.run(() => work().then(() => void done, failed))",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "35 knockout M1 (a): the box is the tie's, not its winner's, so a margin being typed for one player stands as the other's win",
+  "file": "src/components/BracketClient.tsx",
+  "from": "key={marginRow(m)}",
+  "to": "key={m.key}",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "36 knockout M1 (b): the tie's box stays open while its own winner press is on its way",
+  "file": "src/components/BracketClient.tsx",
+  "from": "disabled={recording}",
+  "to": "disabled={m.key === \"\"}",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "37 knockout: one winner press shuts every result box on the draw",
+  "file": "src/components/BracketClient.tsx",
+  "from": "disabled={recording}",
+  "to": "disabled={margins.recording !== \"\"}",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "38 knockout: a shut box does not say why to a screen reader",
+  "file": "src/components/BracketClient.tsx",
+  "from": "aria-describedby={recording ? recordingId(m) : says",
+  "to": "aria-describedby={says",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "39 shared piece: what was typed in a box that went is dropped without a word",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!there.has(el)) neverSent(row, typed);",
+  "to": "if (!there.has(el) && row === \"\") neverSent(row, typed);",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "40 the same, when a part of the screen takes the box away",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!there.has(el)) neverSent(row, typed);",
+  "to": "if (!there.has(el) && row === \"\") neverSent(row, typed);",
+  "unit": [
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "41 shared piece: every screen drawn again around an open box says its letters were not kept",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!there.has(el)) neverSent(row, typed);",
+  "to": "if (!there.has(el) || unsent.size === 0) neverSent(row, typed);",
+  "unit": [
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "42 shared piece: a refusal whose row has gone is said nowhere",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!stored.has(row) && box.notSaved &&",
+  "to": "if (row === \"\" && !stored.has(row) && box.notSaved &&",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "43 shared piece: what was typed in a box shut under the person is dropped without a word",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (el.ownerDocument.activeElement === el) neverSent(row, read(el));",
+  "to": "if (row === \"\") neverSent(row, read(el));",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "44 knockout: a winner taken back elsewhere, and what was typed for him is said nowhere",
+  "file": "src/components/BracketClient.tsx",
+  "from": "notSaved: ties.flatMap(",
+  "to": "notSaved: decided.flatMap(",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "45 knockout: nothing beside the box of a margin that was not kept",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (notKept(m).length > 0) return \"not kept\";",
+  "to": "if (notKept(m).length > 0) return null;",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "46 knockout: a changed winner is said as a box that closed, so nobody is told the winner changed",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (row === marginRow(tie)) return",
+  "to": "if (row !== \"\") return",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "47 knockout: the notice never goes, though the box was left",
+  "file": "src/components/BracketClient.tsx",
+  "from": "saidAfterPress(() => answered(read));",
+  "to": "saidAfterPress(() => answered([]));",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "48 knockout: the notice stays when the tie's name is pressed",
+  "file": "src/components/BracketClient.tsx",
+  "from": "answered(notKept(m));",
+  "to": "answered([]);",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "49 shared piece: a refusal that was read is said again for ever",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (!onScreen.current.has(row)) keep(row, withoutWords(now(row)));",
+  "to": "if (row === \"\") keep(row, withoutWords(now(row)));",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "50 knockout: Saved stands beside an empty box when the first winner is back",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (savedRow && !decided.some(",
+  "to": "if (savedRow === \"nobody\" && !decided.some(",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "51 shared piece: a margin stored for a winner who was changed comes back with him, though the club holds none",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "keep(row, rowGone(now(row)));",
+  "to": "keep(row, now(row));",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "52 shared piece: a box put back by a part of the screen shows the stored figure beside Not saved",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (el.ownerDocument.activeElement !== el && read(el) !== shows) el.value = write(shows);",
+  "to": "if (row === \"\") el.value = write(shows);",
+  "unit": [
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "53 who qualifies: a newer screen's mode is not followed",
+  "file": "src/components/QualControl.tsx",
+  "from": "setM(mode === \"overall\" ? \"overall\" : \"perFlight\");",
+  "to": "setM(m);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "54 who qualifies: a newer screen's number is not followed, and the old one is sent with Overall",
+  "file": "src/components/QualControl.tsx",
+  "from": "if (held.overall !== overall) setOv(overall);",
+  "to": "if (held.overall !== overall) setOv(ov);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "55 who qualifies: a refused Overall stays marked",
+  "file": "src/components/QualControl.tsx",
+  "from": "if (!res.ok) setM(before);",
+  "to": "if (!res.ok) setM(next);",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "56 who qualifies: with no signal nobody is told that a reload shows what the club holds",
+  "file": "src/components/QualControl.tsx",
+  "from": ", or reload to see what the club holds.`",
+  "to": ".`",
+  "unit": [
+   "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+  ]
+ },
+ {
+  "what": "57 casual round: a screen reader is not told that the handicap in the box is not saved",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "aria-invalid={handicaps.notSaved(p.id) !== null || undefined}",
+  "to": "aria-invalid={undefined}",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "58 casual round: the box does not point at the words that say why",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "aria-describedby={handicaps.notSaved(p.id) !== null ? `not-saved-${p.id}` : undefined}",
+  "to": "aria-describedby={undefined}",
+  "unit": [
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "59 shared piece: a box typed in once never follows the stored figure again (21 of the prize list, on the new text)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "ownerDocument.activeElement !== el) && read(el) !== shows) {",
+  "to": "ownerDocument.activeElement !== el) && read(el) !== read(el)) {",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "60 shared piece: a part of the screen drawn again writes over the box being typed in",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "if (el.ownerDocument.activeElement !== el && read(el) !== shows) el.value",
+  "to": "if (read(el) !== shows) el.value",
+  "unit": [
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "61 knockout: a box shut while its winner is recorded says nothing beside it",
+  "file": "src/components/BracketClient.tsx",
+  "from": "{recording && (",
+  "to": "{recording && m.key === \"\" && (",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "62 knockout: a screen reader in the new box is not told that the result typed was not kept",
+  "file": "src/components/BracketClient.tsx",
+  "from": "says === \"not saved\" || says === \"not kept\" ? notSavedId(m)",
+  "to": "says === \"not saved\" ? notSavedId(m)",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "63 knockout: a box that closed is said as a winner who changed, which is not true yet",
+  "file": "src/components/BracketClient.tsx",
+  "from": "if (row === marginRow(tie)) return",
+  "to": "if (row === \"\") return",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "64 knockout: the words name the other player's win",
+  "file": "src/components/BracketClient.tsx",
+  "from": "row === marginRow({ ...tie, winnerId: slot.playerId })",
+  "to": "row !== marginRow({ ...tie, winnerId: slot.playerId })",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "65 the rule: a figure that was not stored is forgotten when its row leaves the screen",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "return box.held ? { onWay: box.onWay, ...(box.notSaved ? { notSaved: box.notSaved } : {}) } : box;",
+  "to": "return box.held ? { onWay: box.onWay } : box;",
+  "unit": [
+   "src/lib/domain/__tests__/typed-box.test.ts"
+  ]
+ },
+ {
+  "what": "66 the margin: a winner that is not a name is read as any winner",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const [tie, winner] = [String(key), String(winnerId)];",
+  "to": "const [tie, winner] = [String(key), winnerId];",
+  "audit": [
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "67 prize list 1 the fault itself: what was sent is let go while the screen is being drawn, not once it is up",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "  useLayoutEffect(() => {",
+  "to": "  for (const [row, value] of stored) rows.current.set(row, screenIsUp(now(row), value));\n  useLayoutEffect(() => {",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "68 prize list 2 the same, read in the source",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "  useLayoutEffect(() => {",
+  "to": "  for (const [row, value] of stored) rows.current.set(row, screenIsUp(now(row), value));\n  useLayoutEffect(() => {",
+  "unit": [
+   "src/lib/__tests__/prize-amounts-are-sent-in-order.test.ts"
+  ]
+ },
+ {
+  "what": "69 prize list 3 what was sent is never let go: a refused figure puts an old amount in the box",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;",
+  "to": "  return box;",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "70 prize list 4 an amount is compared with the first one waiting, not the last: 60, 50, 60 sends two",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "typed === box.onWay[box.onWay.length - 1] ?",
+  "to": "typed === box.onWay[0] ?",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "71 prize list 5 a typed amount is compared with the amount on the screen alone once the save is answered",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (typed !== stored || (box.held && typed !== box.held.value)) return sent;",
+  "to": "  if (typed !== stored) return sent;",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "72 prize list 6 a typed amount is compared with the amount on the screen alone while the save is on its way (before WA-4), in a browser with the save held",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0) return typed ===",
+  "to": "  if (box.onWay.length > 0 && typed === stored) return { box, send: false };\n  if (box.onWay.length > 0) return typed ===",
+  "spec": "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  "grep": "an amount put back while the change saves is the one stored"
+ },
+ {
+  "what": "73 prize list 8 a refused amount is taken for a stored one",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  return { ...box, onWay, notSaved:",
+  "to": "  return { ...answeredYes(box, value), notSaved:",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "74 prize list 9 no signal is said nowhere and the list says Saved",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));",
+  "to": "else if (lost) keep(row, NOTHING_SENT);",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "75 prize list 11 must-fix 1: a lost answer is taken for a no, so the old amount put back is not sent",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "words, unsure: true }",
+  "to": "words, unsure: false }",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "76 prize list 13 must-fix 1: a figure nobody can pay takes the words of a lost answer away and puts the old amount in the box",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "box.onWay.length > 0 || box.notSaved?.unsure ? box",
+  "to": "box.onWay.length > 0 ? box",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "77 prize list 15 must-fix 2: one message for the whole list, so the second line wipes the first one's",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "notSavedWords(drawn.get(row) ?? NOTHING_SENT)",
+  "to": "notSavedWords([...drawn.keys()].at(-1) === row ? drawn.get(row)! : NOTHING_SENT)",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "78 prize list 16 must-fix 2: the list says Saved over a line that is not saved",
+  "file": "src/components/PrizesClient.tsx",
+  "from": " || rowRefused || amounts.anyNotSaved);",
+  "to": " || rowRefused);",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "79 prize list 17 must-fix 2: the same, read in the source",
+  "file": "src/components/PrizesClient.tsx",
+  "from": " || rowRefused || amounts.anyNotSaved);",
+  "to": " || rowRefused);",
+  "unit": [
+   "src/lib/__tests__/save-status-never-says-saved-after-a-refusal.test.ts"
+  ]
+ },
+ {
+  "what": "80 prize list 18 must-fix 2: the words stay beside an amount that was stored after all",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  return { onWay, held: { value, over: shown } };",
+  "to": "  return { ...box, onWay, held: { value, over: shown } };",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "81 prize list 23 must-fix 4: the screen of the first save puts its amount over the one still on its way",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0) return box.onWay[box.onWay.length - 1];",
+  "to": "  if (box.onWay.length > 99) return box.onWay[box.onWay.length - 1];",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "82 prize list 24 a new screen takes a refused amount and its words away",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;",
+  "to": "  return NOTHING_SENT;",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "83 prize list 27 another event open in this browser is taken for a lost answer, so the stored amount is sent",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "lost = !isOtherEventError(e);",
+  "to": "lost = typeof isOtherEventError(e) === \"boolean\";",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "84 prize list 28 somebody else's newer amount is not shown after a save of ours",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (stored !== box.held.value && stored === box.held.over) return box;",
+  "to": "  if (stored !== box.held.value) return box;",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "85 prize list 29 a line taken off the list keeps the list from saying Saved",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "anyNotSaved: [...stored.keys()].some(",
+  "to": "anyNotSaved: [...drawn.keys()].some(",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+  ]
+ }
+]
