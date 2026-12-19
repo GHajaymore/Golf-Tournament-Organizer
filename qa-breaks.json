@@ -1,0 +1,368 @@
+[
+  {
+    "what": "Next's own redirect is turned into a failure",
+    "file": "src/lib/press-in-words.ts",
+    "from": "    unstable_rethrow(e);",
+    "to": "    void unstable_rethrow;",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "deleted on another device"
+  },
+  {
+    "what": "An answer lost on the way back is said to be not done",
+    "file": "src/lib/press-in-words.ts",
+    "from": "return club === null ? \"no-answer\" : \"lost\";",
+    "to": "return club === null ? \"no-answer\" : \"no-signal\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "the answer to Create is lost"
+  },
+  {
+    "what": "Signed out is said as something went wrong",
+    "file": "src/lib/press-in-words.ts",
+    "from": "if (!club.signedIn) return \"signed-out\";",
+    "to": "if (!club.signedIn) return \"unknown\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "signed out in another tab"
+  },
+  {
+    "what": "An event that is gone is said as something went wrong",
+    "file": "src/lib/press-in-words.ts",
+    "from": "if (event && !club.reaches) return \"gone\";",
+    "to": "if (event && !club.reaches) return \"unknown\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "deleted on another device"
+  },
+  {
+    "what": "Save event is bare again: a throw takes the screen",
+    "file": "src/components/EventSetupClient.tsx",
+    "from": "await inWords(async () => caughtUp(await saveEvent({",
+    "to": "await (async () => caughtUp(await saveEvent({",
+    "also": [
+      {
+        "from": "                })));\n                if (!result.ok) {",
+        "to": "                })))();\n                if (!result.ok) {"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "no signal: Save event"
+  },
+  {
+    "what": "Create throws to the error page",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "      if (!res.ok) setError(res.error ?? \"Could not create the tournament.\");",
+    "to": "      if (\"failed\" in res) throw new Error(res.error);\n      if (!res.ok) setError(res.error ?? \"Could not create the tournament.\");",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "the answer to Create is lost"
+  },
+  {
+    "what": "Manage and Delete on a row throw to the error page",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "      if (!res.ok) setRowRefused({ id: eventId, words: res.error });",
+    "to": "      if (!res.ok) throw new Error(res.error);",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "deleted on another device"
+  },
+  {
+    "what": "Publish throws to the error page",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "                  const saysItAll = \"failed\" in res || why === ALREADY_LAUNCHED;",
+    "to": "                  if (\"failed\" in res) throw new Error(why);\n                  const saysItAll = why === ALREADY_LAUNCHED;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "signed out in another tab"
+  },
+  {
+    "what": "Enter in the name box does nothing",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "onKeyDown={(e) => e.key === \"Enter\" && !e.nativeEvent.isComposing && create()}",
+    "to": "onKeyDown={() => undefined}",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Enter creates from a half-filled form",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "    if (pending || !ready) return;",
+    "to": "    if (pending) return;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Escape leaves the Publish box open",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (!latest.current.pending) latest.current.onClose();",
+    "to": "void latest.current.pending;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Tab leaves the Publish box for the screen behind it",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (e.key !== \"Tab\" || !node) return;",
+    "to": "if (e.key !== \"F13\" || !node) return;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "The keyboard is not given back to the press that opened the box",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });",
+    "to": "void opener;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "The check says another club's event can be opened",
+    "file": "src/app/api/press-check/route.ts",
+    "from": "reaches: access !== null }",
+    "to": "reaches: access !== null || !!event }",
+    "audit": [
+      "src/lib/__tests__/api-routes-club-scope.audit.test.ts"
+    ]
+  },
+  {
+    "what": "The check says somebody signed out is signed in",
+    "file": "src/app/api/press-check/route.ts",
+    "from": "{ signedIn: false, reaches: false }",
+    "to": "{ signedIn: true, reaches: false }",
+    "audit": [
+      "src/lib/__tests__/api-routes-club-scope.audit.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "signed out in another tab"
+  },
+  {
+    "what": "The guard stops seeing a try that only starts a press",
+    "file": "src/lib/__tests__/bare-action-presses.ts",
+    "from": "if (LATER.test(name.split(\".\").pop() ?? \"\")) now = false;",
+    "to": "if (LATER.test(name.split(\".\").pop() ?? \"\")) now = now && true;",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "Save dates is bare again",
+    "file": "src/components/EventSetupClient.tsx",
+    "from": "await inWords(() =>\n                setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative),\n              );",
+    "to": "await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "Delete for good is bare again",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "style={{ color: \"var(--color-danger)\" }} onClick={() => onRow(e.id, \"Not deleted\", () => deleteEvent(e.id))}",
+    "to": "style={{ color: \"var(--color-danger)\" }} onClick={() => startTransition(() => deleteEvent(e.id))}",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "A phone with no signal waits for a question it cannot send",
+    "file": "src/lib/press-in-words.ts",
+    "from": "const club = offlineNow() ? null : await askTheClub(event);",
+    "to": "const club = await askTheClub(event);",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "A Delete or a Manage says what you entered is still here",
+    "file": "src/lib/press-in-words.ts",
+    "from": "const kept = nothingTyped ? \"\" : STILL_HERE;",
+    "to": "const kept = nothingTyped ? STILL_HERE : STILL_HERE;",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "A check that never answers leaves the press waiting for ever",
+    "file": "src/lib/press-in-words.ts",
+    "from": "const timer = setTimeout(() => stop.abort(), PRESS_CHECK_PATIENCE_MS);",
+    "to": "const timer = setTimeout(() => void stop, PRESS_CHECK_PATIENCE_MS);",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "Publish says Not published twice, or over an answer that was lost",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "const saysItAll = \"failed\" in res || why === ALREADY_LAUNCHED;",
+    "to": "const saysItAll = why === ALREADY_LAUNCHED;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "signed out in another tab"
+  },
+  {
+    "what": "A listed number is left one too high, and the total with it, so a new bare press fits in unseen",
+    "file": "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts",
+    "from": "  \"src/components/rounds/RoundsCard.tsx\": 8,",
+    "to": "  \"src/components/rounds/RoundsCard.tsx\": 9,",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "also": [
+      {
+        "from": "const STILL_BARE_IN_ALL = 308;",
+        "to": "const STILL_BARE_IN_ALL = 309;"
+      }
+    ]
+  },
+  {
+    "what": "The signal goes while the press is on its way, and it is said to be not done",
+    "file": "src/lib/press-in-words.ts",
+    "from": "if (offlineWhenPressed && noSignal(e)) return \"no-signal\";",
+    "to": "if ((offlineWhenPressed || offlineNow()) && noSignal(e)) return \"no-signal\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "A club that cannot be reached is taken as never sent",
+    "file": "src/lib/press-in-words.ts",
+    "from": "return club === null ? \"no-answer\" : \"lost\";",
+    "to": "return club === null ? \"no-signal\" : \"lost\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "A screen from before an update is told to press again",
+    "file": "src/lib/press-in-words.ts",
+    "from": "if (unstable_isUnrecognizedActionError(e)) return \"old-screen\";",
+    "to": "if (unstable_isUnrecognizedActionError(e)) return \"unknown\";",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "Signed out no longer says to open this event again in the other tab",
+    "file": "src/lib/press-in-words.ts",
+    "from": "${anyEventOpen ? \"\" : \" and open this event there\"}",
+    "to": "${anyEventOpen ? \"\" : \"\"}",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ],
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "signed out in another tab"
+  },
+  {
+    "what": "A fault of our own leaves no trace in the browser",
+    "file": "src/lib/press-in-words.ts",
+    "from": "if (failed === \"unknown\" || failed === \"lost\") console.error(e);",
+    "to": "void failed;",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "Cancel can be pressed while a publish is on its way",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "className=\"btn btn-secondary\" disabled={pending} onClick",
+    "to": "className=\"btn btn-secondary\" onClick",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "A press beside the box shuts it while a publish is on its way",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "    if (!pending) onClose();",
+    "to": "    onClose();",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "Escape shuts the box while a publish is on its way",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (!latest.current.pending) latest.current.onClose();",
+    "to": "latest.current.onClose();",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "A link out shuts the box while a publish is on its way",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "    if (pending) e.preventDefault();\n    else onClose();",
+    "to": "    if (!pending || !!e) onClose();",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way",
+    "unit": [
+      "src/lib/__tests__/launch-is-mounted-once.test.tsx"
+    ]
+  },
+  {
+    "what": "Publish pressed again after a lost answer says Not published over an event that is",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "\"failed\" in res || why === ALREADY_LAUNCHED;",
+    "to": "\"failed\" in res || why === `${ALREADY_LAUNCHED} `;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "a publish on its way"
+  },
+  {
+    "what": "The Enter that only finishes a word being composed makes an event",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": " && !e.nativeEvent.isComposing && create()",
+    "to": " && create()",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Another event open says reload it and try again, which drops what was typed",
+    "file": "src/lib/domain/shown-event.ts",
+    "from": "Open this event again in another tab, then come back here and press it again. If you can no longer open it, copy anything you need from this screen, then reload it.",
+    "to": "Reload it and try again.",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  },
+  {
+    "what": "The error page, with no screen left, sends people back to a screen that is gone",
+    "file": "src/app/error.tsx",
+    "from": "{OTHER_EVENT_SCREEN_GONE_WORDS}",
+    "to": "{OTHER_EVENT_SCREEN_GONE_WORDS.replace(\"Reload this screen to see the event that is open.\", \"Press it again.\")}",
+    "unit": [
+      "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+    ]
+  }
+]
