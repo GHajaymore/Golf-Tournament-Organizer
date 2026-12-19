@@ -1,0 +1,220 @@
+import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
+import { statusCard } from "./end-early";
+import { clubZoneFor } from "./club-zone";
+import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberSession, openRound, prisma, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
+
+/**
+ * A ROUND NOBODY CHOSE A COURSE FOR, as the secretary meets it (the golf ruling, 19 Dec 2026). The tournament has two courses.
+ *
+ *   before a score   Score entry says why scores cannot go in, and draws no card. One press leads to the round; she chooses its
+ *                    course there; Score entry then takes a score.
+ *   after a score    Home says the strokes may be wrong. FOUR PRESSES, TWO SCREENS: Choose the course, the course and tees, See what
+ *                    changes, Yes. Nothing is written before Yes. A player who was given other strokes is then told on his card.
+ *
+ * BY HAND (Rules of Handicapping 6.1a), White 72.1 / 128 on a par of 71: index x 128 / 113 + 1.1, rounded once.
+ *   6.0  7.896  8      9.4  11.748  12      12.8  15.599  16      16.2  19.450  19
+ * Scored with no course they had their bare index: 6, 9, 13 and 16.
+ *
+ * Fixture: one club per test and screen size, marked `zz-nocourse-`, invented names, `@example.invalid`, dropped in a `finally`.
+ * Service workers blocked. Memory: at most two contexts, about 250 MB. WHAT IT CANNOT SEE: the other doors a score comes through, the
+ * matches, and every refusal (`a-round-with-no-course-is-not-scored.audit.test.ts`, `a-round-scored-with-no-course-is-put-right.audit.test.ts`).
+ */
+const ZONE = clubZoneFor(undefined);
+const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
+const PAR = CARD_PARS.reduce((a, b) => a + b, 0);
+const BARE = [6, 9, 13, 16];
+const AT_WHITE = [8, 12, 16, 19];
+
+const markFor = (what: string, info: TestInfo) => `zz-nocourse-${what}-${info.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+
+async function courseWith(club: Club, name: string, courseRating: number, slopeRating: number) {
+  const course = await prisma.course.create({
+    data: {
+      organizationId: club.orgId, name: `${club.mark} ${name}`, city: "", pars: JSON.stringify(CARD_PARS),
+      yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: JSON.stringify(SI),
+    },
+  });
+  await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating, slopeRating, par: PAR } });
+  return course;
+}
+
+/** A live net medal of one round today, on two courses, with neither chosen and no card typed on the tournament. */
+async function medalOnTwoCourses(mark: string) {
+  const club = await makeClub(mark);
+  const day = dayIn(ZONE);
+  const ardmore = await courseWith(club, "Ardmore", 72.1, 128);
+  const brae = await courseWith(club, "Brae", 69.4, 117);
+  const { event, stages, players } = await makeEvent(club, "Two Course Medal", {
+    status: "live",
+    stages: [{ playedOn: day }],
+    players: 4,
+    event: { dates: "Today", startOn: day, endOn: day, moneyMode: "none", customPars: "", customStrokeIndex: "" },
+  });
+  for (const c of [ardmore, brae]) await prisma.eventCourse.create({ data: { eventId: event.id, courseId: c.id } });
+  await prisma.stage.update({ where: { id: stages[0].id }, data: { handicapAllowance: 100 } });
+  return { club, ardmore, brae, eventId: event.id, stageId: stages[0].id, players };
+}
+
+const contextFor = (browser: Browser, baseURL: string | undefined, info: TestInfo) =>
+  browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+
+/** Where hole 1's score is typed: the hole view's box on a phone, the full card's box on a wide screen. */
+const holeOneBox = (page: Page): Locator =>
+  page
+    .getByLabel("Strokes on hole 1", { exact: true })
+    .or(page.getByLabel(`Hole 1, par ${CARD_PARS[0]}`, { exact: true }))
+    .first();
+
+test.describe.configure({ timeout: 180_000 });
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+test("Score entry says a round has no course, and the press beside it leads to choosing one", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("first", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    const courseNow = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true } })).courseId;
+    ctx = await contextFor(browser, baseURL, testInfo);
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const owed = page.getByText("Round 1 has no course yet, so scores can't go in. Choose its course on Rounds & formats first.");
+
+    await test.step("no card is drawn, and the reason is", async () => {
+      await page.goto(`/entry?bust=${Date.now()}`);
+      await expect(owed, "Score entry does not say the round has no course").toBeVisible({ timeout: 30_000 });
+      await expect(holeOneBox(page), "a card was drawn that no score can be kept on").toHaveCount(0);
+    });
+
+    await test.step("the press beside it opens the round; she chooses its course", async () => {
+      const way = page.getByRole("link", { name: "Choose Round 1's course" });
+      await live(way);
+      await way.click();
+      await page.waitForURL(new RegExp(`/stages\\?.*round=${t.stageId}`), { timeout: 30_000 });
+      const card = await openRound(page, t.stageId);
+      const picker = card.locator('input[role="combobox"][aria-label="Course"]');
+      await expect(picker, "the round does not ask which course").toHaveCount(1);
+      await centre(picker);
+      await expect(picker).toBeEnabled();
+      await live(picker, "the round's Course");
+      await picker.click();
+      await picker.fill(t.ardmore.name);
+      const option = card.getByRole("option", { name: new RegExp(t.ardmore.name) }).first();
+      await expect(option, "the course is not offered").toBeVisible();
+      await option.click();
+      await expect.poll(courseNow, { timeout: 20_000, message: "the round's course was not stored" }).toBe(t.ardmore.id);
+    });
+
+    await test.step("Score entry takes a score now", async () => {
+      await page.goto(`/entry?bust=${Date.now()}`);
+      const box = holeOneBox(page);
+      await expect(box, "there is still no card to score on").toBeVisible({ timeout: 30_000 });
+      await expect(owed, "the round has its course and is still said to have none").toHaveCount(0);
+      await live(box);
+      await box.fill(String(CARD_PARS[0] + 1));
+      await page.getByRole("button", { name: /^Save scorecard/ }).click();
+      await expect
+        .poll(async () => (await prisma.scorecard.findMany({ where: { stageId: t.stageId }, select: { strokes: true } })).map((c) => JSON.parse(c.strokes)[0]), {
+          timeout: 20_000,
+          message: "the score was not kept",
+        })
+        .toEqual([CARD_PARS[0] + 1]);
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("a round scored with no course is put right from Home in four presses, and the player is told on his card", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("after", testInfo);
+  const errors: string[] = [];
+  const open: BrowserContext[] = [];
+  try {
+    const t = await medalOnTwoCourses(mark);
+    // The round as it was scored before its course was asked for: every card in, and each player's strokes his bare index.
+    for (const [i, p] of t.players.entries()) {
+      await returnCard(t.eventId, t.stageId, p.id);
+      await prisma.roundHandicap.create({
+        data: {
+          eventId: t.eventId, stageId: t.stageId, playerId: p.id, frozen: BARE[i], frozenExact: p.handicap, frozenParStrokes: 0, frozenPar: 0,
+          frozenIndex: p.handicap, frozenAt: new Date(),
+        },
+      });
+    }
+    const strokesNow = async () => {
+      const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.stageId }, select: { playerId: true, frozen: true } });
+      return t.players.map((p) => rows.find((r) => r.playerId === p.id)?.frozen);
+    };
+    const ctx = await contextFor(browser, baseURL, testInfo);
+    open.push(ctx);
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const wrong = "Round 1 was scored with no course chosen, so its handicap strokes may be wrong. Choose the course it was played on.";
+    const ask = page.getByRole("region", { name: "The course Round 1 was played on" });
+
+    await test.step("press 1: Home says it, and leads to where it is chosen", async () => {
+      await page.goto(`/dashboard?bust=${Date.now()}`);
+      const needs = page.getByRole("region", { name: "Needs you now" });
+      await expect(needs.getByText(wrong), "Home does not say the round's strokes may be wrong").toBeVisible({ timeout: 30_000 });
+      const way = needs.getByRole("link", { name: "Choose the course" });
+      await live(way);
+      await way.click();
+      await page.waitForURL(/\/stages/, { timeout: 30_000 });
+      await expect(ask, "the press leads to a screen with nothing to choose").toBeInViewport({ timeout: 30_000 });
+      await expect(ask.getByText(wrong)).toBeVisible();
+    });
+
+    await test.step("presses 2 and 3: the course with its tees, and what it changes, with nothing written", async () => {
+      const which = ask.getByLabel("Course and tees Round 1 was played from");
+      await live(which);
+      await which.selectOption({ label: `${t.ardmore.name}, White tees` });
+      await ask.getByRole("button", { name: "See what changes" }).click();
+      await expect(ask.getByText(`Was Round 1 played at ${t.ardmore.name}, White tees?`), "nothing was asked").toBeVisible({ timeout: 20_000 });
+      const list = ask.getByText(`4 players' strokes change: ${NAMES[0]} ${BARE[0]}, now ${AT_WHITE[0]}.`);
+      await expect(list, "the question does not say whose strokes change").toBeVisible();
+      await list.click();
+      await expect(ask.getByRole("listitem")).toHaveText(NAMES.slice(0, 4).map((name, i) => `${name} ${BARE[i]}, now ${AT_WHITE[i]}`));
+      expect(await strokesNow(), "strokes were changed before anybody said yes").toEqual(BARE);
+    });
+
+    await test.step("press 4: yes, and the strokes are the ones she was shown", async () => {
+      await ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` }).click();
+      await expect(page.getByText(`Round 1 is now scored at ${t.ardmore.name}, White tees. 4 players' strokes changed.`), "nothing says it is done").toBeVisible({ timeout: 20_000 });
+      await expect(ask, "the round is still asked for its course").toHaveCount(0, { timeout: 20_000 });
+      expect(await strokesNow()).toEqual(AT_WHITE);
+      const cards = await prisma.scorecard.findMany({ where: { stageId: t.stageId }, select: { strokes: true } });
+      expect(new Set(cards.map((c) => c.strokes)), "a score was changed").toEqual(new Set([JSON.stringify(CARD_PARS.map((p) => p + 1))]));
+    });
+
+    await test.step("Home has nothing left to say about it", async () => {
+      await page.goto(`/dashboard?bust=${Date.now()}`);
+      await expect(statusCard(page).locator(".tag").first(), "Home has not drawn").toHaveText(/\S/, { timeout: 30_000 });
+      await expect(page.getByText(wrong), "Home still says the course is owed").toHaveCount(0);
+    });
+
+    await test.step("a player opens his card and is told his strokes were worked out again", async () => {
+      const his = await contextFor(browser, baseURL, testInfo);
+      open.push(his);
+      await signInWith(his, baseURL!, (await memberSession(t.eventId, t.players[0].email, t.players[0].name)).session, t.eventId);
+      const card = await his.newPage();
+      watchPageErrors(card, errors, "player");
+      await card.goto(`/me/card?round=${t.stageId}&bust=${Date.now()}`);
+      await expect(
+        card.getByText(`has now chosen the course for Round 1, so your handicap strokes were worked out again: ${AT_WHITE[0]}, not ${BARE[0]}.`),
+        "his strokes moved and his card does not say so",
+      ).toBeVisible({ timeout: 30_000 });
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    for (const c of open) await c.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});

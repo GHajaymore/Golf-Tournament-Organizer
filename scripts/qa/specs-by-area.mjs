@@ -444,6 +444,8 @@ export const FULL_ONLY = [
   "e2e/standing-tees.spec.ts",
   // RD-39: publishing refused while nobody chose the tees (the event's, then a round's at another course), chosen from the way out, published.
   "e2e/publish-needs-tees.spec.ts",
+  // The golf ruling of 19 Dec: a round with no course takes no first score and says where to choose one; one scored with none is put right from Home.
+  "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
