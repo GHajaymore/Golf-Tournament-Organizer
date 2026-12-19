@@ -99,7 +99,7 @@ test.beforeAll(async () => {
       shape: "single",
       format: "stroke",
       // A day, so the list files it under a season and not under "No dates yet". Late in December that season is the
-      // next one, which is folded shut: `cardOnClubList` opens it as the member would.
+      // next one: a member who can enter it, or is in it, still sees it with no line to open, and `cardOnClubList` presses none.
       dates: "",
       startOn: day(14),
       course: home.course,

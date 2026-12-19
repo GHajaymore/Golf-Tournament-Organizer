@@ -9,6 +9,7 @@ import { inViewOnceSettled, wholeOnceItGrows } from "./refusal-in-view";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 import { consoleUrl } from "../src/lib/console-url";
+import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 import { openStaffAndAccess, openAccessSection } from "./console/clubSettings";
 
 /**
@@ -441,7 +442,7 @@ test.describe("@redesign", () => {
       const page = await ctx.newPage();
       watchPageErrors(page, errors, "removed admin");
       const newcomer = `${mark}-newcomer@example.invalid`;
-      const WORDS = "This screen is out of date. Reload it and try again.";
+      const WORDS = OTHER_EVENT_WORDS;
       const written = (eventId: string) => prisma.account.count({ where: { eventId, email: newcomer } });
 
       await openStaffAndAccess(page);

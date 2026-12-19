@@ -15,6 +15,7 @@ import { signedInNow } from "../../../scripts/session-cookie.mjs";
  *                         caller-influenced input is the active-event cookie, so it is aimed at club B here.
  *  - logo/[org]           club id from the URL; PUBLIC BY DESIGN (the logo is on every public board). Only the image
  *                         leaves, and an id with no uploaded logo is a 404 that says nothing about the club.
+ *  - press-check          event id from the query; answers whether the SIGNED-IN person may open it, and nothing about the event.
  *  - sms/inbound, email-events, stripe/webhook  ids from the body, behind a signature check (nobody signed in).
  *  - cron/*, canary, deploy-window, health      bearer-gated, no id.
  *
@@ -40,6 +41,7 @@ const TAG = "zz-api-scope";
 const { sign } = await import("@/lib/auth");
 const playStatus = await import("@/app/api/console-play-status/route");
 const logo = await import("@/app/api/logo/[org]/route");
+const pressCheck = await import("@/app/api/press-check/route");
 
 // A one-pixel PNG: a valid data URL the logo route will serve.
 const PNG =
@@ -134,6 +136,44 @@ describe("the console's play-status route keeps one club to its own tournament",
     jar.set("ng_session", signedInNow(club.b.user));
     const res = await playStatus.GET();
     expect(res.status).toBe(401);
+  });
+});
+
+describe("the press-check route tells a person about their own access and nothing about the event", () => {
+  const ask = async (event?: string) => {
+    const res = await pressCheck.GET(new Request(`http://localhost/api/press-check${event === undefined ? "" : `?event=${event}`}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    return res.json();
+  };
+
+  it("CONTROL: club A's staff reach club A's own event", async () => {
+    signInAs("a");
+    expect(await ask(club.a.event)).toEqual({ signedIn: true, reaches: true });
+  });
+
+  it("club B's event and an id that never existed get club A's staff the same answer", async () => {
+    signInAs("a");
+    const theirs = await ask(club.b.event);
+    expect(theirs).toEqual({ signedIn: true, reaches: false });
+    expect(await ask(`${TAG}-never-existed`)).toEqual(theirs);
+  });
+
+  it("the active-event cookie aimed at club B's event changes nothing", async () => {
+    signInAs("a");
+    aimAt(club.b.event);
+    expect(await ask(club.b.event)).toEqual({ signedIn: true, reaches: false });
+  });
+
+  it("nobody signed in, or a forged cookie, is told only that", async () => {
+    expect(await ask(club.a.event)).toEqual({ signedIn: false, reaches: false });
+    jar.set("ng_session", signedInNow(club.b.user));
+    expect(await ask(club.b.event)).toEqual({ signedIn: false, reaches: false });
+  });
+
+  it("asked about no event, it answers the session alone", async () => {
+    signInAs("a");
+    expect(await ask()).toEqual({ signedIn: true, reaches: false });
   });
 });
 
