@@ -6,10 +6,14 @@ import {
   enteredByHand,
   namesTheMatch,
   notClearedWords,
+  notJudgedWords,
   resultInWords,
+  sawThisResult,
+  standingInWords,
   standsKey,
   strokesNotSavedWords,
   type CardsUnder,
+  type LeftOut,
   type MatchStands,
 } from "@/lib/domain/match-started-from";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
@@ -18,7 +22,8 @@ import { matchSideNames } from "@/lib/services/side-names";
 
 /**
  * THE MATCH A SAVE STARTED FROM, ASKED OF THE DATABASE. The rule, and why, is in `domain/match-started-from.ts`; here are the
- * cards it needs, and the three questions the writers ask: strokes, a Clear, and a result worked again from its cards.
+ * cards it needs, and the questions the writers ask: strokes, a Clear, a press that judges a result, and a result worked again
+ * from its cards.
  */
 type Db = Prisma.TransactionClient;
 /** The match as the caller read it: its sides, and how it stood. */
@@ -81,10 +86,39 @@ export async function strokesOverTheMatch<C>(input: {
   return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing) };
 }
 
-/** Why a Clear is refused, or null. Asked inside its own transaction, of the row it is about to empty. */
-export async function whyNotCleared(match: StandingMatch, total: number, startedFrom: unknown, db: Db): Promise<string | null> {
-  const standing = await unnamedResult(match, total, startedFrom, db);
+/** What stands for this match now, in words, or null where it has no result. */
+const standingOf = async (match: StandingMatch, db: Db = prisma): Promise<string | null> =>
+  standingInWords(match, (await matchStartsFor(match.eventId, db))(match).startHole, await matchSideNames(match, db));
+
+/**
+ * Why a Clear is refused, or null. Asked inside its own transaction, of the row it is about to empty. A concession is named by
+ * itself (`concession`): it leaves the card as it was, so a card named says nothing of it.
+ */
+export async function whyNotCleared(match: StandingMatch, total: number, startedFrom: unknown, concession: unknown, db: Db): Promise<string | null> {
+  const unseen = match.forfeitedBy !== "" && concession !== match.forfeitedBy;
+  const standing = unseen ? await standingOf(match, db) : await unnamedResult(match, total, startedFrom, db);
   return standing === null ? null : notClearedWords(standing);
+}
+
+/** Why a Confirm or a Dispute is refused, or null: the result it was shown (`seen`, whatever was posted) is not the one that stands. */
+export async function whyNotJudged(match: StandingMatch, seen: unknown, done: "confirmed" | "disputed"): Promise<string | null> {
+  return sawThisResult(seen, match) ? null : notJudgedWords(await standingOf(match), done);
+}
+
+/** Why each of these was left out of an approval, asked of the club as it stands after it. */
+export async function whyLeftOut(eventId: string, ids: readonly string[], shown: ReadonlyMap<string, unknown>): Promise<LeftOut[]> {
+  if (ids.length === 0) return [];
+  const rows = await prisma.match.findMany({ where: { id: { in: [...ids] }, eventId } });
+  const left: LeftOut[] = [];
+  for (const id of ids) {
+    const row = rows.find((r) => r.id === id);
+    if (!row) left.push({ id, is: "not-here", standing: null });
+    else if (!sawThisResult(shown.get(id), row)) left.push({ id, is: "changed", standing: await standingOf(row) });
+    else if (row.scoreStatus === "disputed") left.push({ id, is: "disputed", standing: null });
+    else if (row.scoreStatus === "confirmed" || row.scoreStatus === "auto-confirmed") left.push({ id, is: "signed-off", standing: null });
+    else left.push({ id, is: "changed", standing: await standingOf(row) });
+  }
+  return left;
 }
 
 /**

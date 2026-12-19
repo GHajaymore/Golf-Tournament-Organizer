@@ -45,7 +45,7 @@ import {
   type Slot,
   type Works,
 } from "@/lib/domain/match-save";
-import { matchesStartedFrom } from "@/lib/domain/match-started-from";
+import { approvedWords, matchesStartedFrom, type SeenResult } from "@/lib/domain/match-started-from";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
 import { ScoreCell } from "@/components/ScorecardTable";
@@ -458,6 +458,8 @@ export function ScoreEntryClient({
   const [drawn, setDrawn] = useState<Record<string, MatchNow>>(() => Object.fromEntries(matches.map((m) => [m.id, opened(m)])));
   const latest = useRef(drawn);
   const nowOf = (m: EntryMatch): MatchNow => latest.current[m.id] ?? opened(m);
+  /** The result on this screen, for a press that judges it: what is signed, or disputed, is that one (`match-started-from.ts`). */
+  const resultShown = (m: EntryMatch): SeenResult => ({ card: nowOf(m).shown.card, forfeitedBy: m.forfeitedBy ?? "" });
   const versusOf = (m: EntryMatch) => `${m.aName} v ${m.bName}`;
   const firstHoleOf = (m: EntryMatch) => (m.pars?.length ? m.firstHole ?? 1 : firstHoleProp);
   const resultSaid = (m: EntryMatch, { winner: by, margin: score }: TypedResult) => (by === "H" ? "halved" : `${by === "A" ? m.aName : m.bName} won ${score}`);
@@ -687,8 +689,8 @@ export function ScoreEntryClient({
   const approveShown = async () => {
     setBulkPending(true);
     setBulkNotice("");
-    const ids = shown.map((m) => m.id);
-    const res = await confirmMatches(ids);
+    const listed = shown.map((m) => ({ id: m.id, ...resultShown(m) }));
+    const res = await inTurn(() => confirmMatches(listed));
     setBulkPending(false);
     if (!res.ok) {
       setBulkNotice(res.error ?? "Couldn't approve those.");
@@ -696,16 +698,21 @@ export function ScoreEntryClient({
     }
     // Reflect it locally too. The server revalidates, but the list is driven
     // by this component's own edit state, which a revalidate does not reset.
+    // Only the ones the club signed off: one left waiting stays in the list.
     setStatusById((prev) => {
       const next = { ...prev };
-      for (const id of ids) next[id] = "confirmed";
+      for (const id of res.approved) next[id] = "confirmed";
+      for (const left of res.left) {
+        if (left.is === "signed-off") next[left.id] = "confirmed";
+        if (left.is === "disputed") next[left.id] = "disputed";
+      }
       return next;
     });
-    setBulkNotice(
-      res.confirmed === 0
-        ? "Nothing left to approve — those were already signed off."
-        : `Approved ${res.confirmed} result${res.confirmed === 1 ? "" : "s"}.`,
-    );
+    const named = (id: string) => {
+      const m = matches.find((x) => x.id === id);
+      return m ? versusOf(m) : "A match";
+    };
+    setBulkNotice(approvedWords(res.approved.length, res.left.map((left) => ({ match: named(left.id), left }))));
   };
 
   const allowed = useMemo(() => entryModesFor(format), [format]);
@@ -1065,10 +1072,11 @@ export function ScoreEntryClient({
      * match" a VALID signature leaves the result pending, so even the happy
      * path is not necessarily a confirmation. The server says which it was.
      */
+    const seen = resultShown(active);
     signOffStarts("review", id);
     startTransition(async () => {
       try {
-        const res = await confirmMatch(id);
+        const res = await inTurn(() => confirmMatch(id, seen));
         if (!res.ok) {
           pressRefused(id, res.error);
           return;
@@ -1093,10 +1101,11 @@ export function ScoreEntryClient({
     // committee confirmed the result a moment ago, on a screen that had not
     // yet heard — and "disputed" painted over a result that is not would be
     // the same lie in the other direction.
+    const seen = resultShown(active);
     signOffStarts("review", id);
     startTransition(async () => {
       try {
-        const res = await disputeMatch(id);
+        const res = await inTurn(() => disputeMatch(id, seen));
         if (!res.ok) {
           pressRefused(id, res.error ?? "That result could not be disputed.");
           return;
@@ -1213,7 +1222,7 @@ export function ScoreEntryClient({
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
     save(
-      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)))),
+      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "")),
       { id: m.id, part: "clear" },
       (answer) => {
         // Its two stroke cards go with it: kept here, the next stroke would send the old card back. With no answer it may

@@ -15,7 +15,7 @@ import { readSource } from "./source";
  * refuses one whose first `tx.match.<write>` / `tx.team.<write>` comes before any call to the helper.
  */
 
-const WRITE = /\btx\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/;
+const WRITE = /\btx\.(match|team)\.(create|createMany|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)\b/;
 const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
 
 /** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
@@ -125,7 +125,7 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     for (const f of [...files("src/app/actions"), ...files("src/lib/services")]) {
       let src = readSource(f);
       for (const body of [...transactionBodies(src), ...writesHandedOver(src)]) src = src.replace(body, "");
-      for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/g)) {
+      for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)\b/g)) {
         if (m[1] !== "prisma" && !HANDED_THE_LOCK[f]) found.push(`${f}: ${m[0]}`);
       }
     }

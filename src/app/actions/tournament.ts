@@ -113,8 +113,18 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchSideCardHeld, writeMatchSideCard } from "@/lib/services/match-side-card";
-import { MATCH_STANDS, NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead } from "@/lib/domain/match-started-from";
-import { judgedMeanwhile, strokesOverTheMatch, whyNotCleared, type StandingMatch } from "@/lib/services/match-started-from";
+import {
+  MATCH_STANDS,
+  NOT_FINISHED_TO_DISPUTE,
+  RESULT_STANDS_MEANWHILE,
+  asRead,
+  sawThisResult,
+  shownMatches,
+  type LeftOut,
+  type SeenResult,
+  type ShownResult,
+} from "@/lib/domain/match-started-from";
+import { judgedMeanwhile, strokesOverTheMatch, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, teamCardHeld, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
@@ -4218,9 +4228,10 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
  *
  * AND ONLY A MATCH THE PRESS HAD SEEN (19 Dec 2026). A phone drawn before another entered 3&2 could empty it, and say
  * "cleared" of the half-played match on its own screen. A result somebody entered goes only where `startedFrom` names it
- * (`match-started-from.ts`); one still being played, or worked from its cards, needs no name.
+ * (`match-started-from.ts`); one still being played, or worked from its cards, needs no name. A concession goes only where
+ * `concession` is the side the screen said had conceded: the card is the same with it and without it.
  */
-export async function clearMatch(matchId: string, startedFrom?: HoleResult[][]): Promise<{ ok: boolean; error?: string }> {
+export async function clearMatch(matchId: string, startedFrom?: HoleResult[][], concession?: string): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, matchId);
@@ -4255,7 +4266,7 @@ export async function clearMatch(matchId: string, startedFrom?: HoleResult[][]):
           const now = await tx.match.findFirst({ where: { id: matchId, eventId } });
           if (!now || now.scoreStatus === "confirmed") return { ok: false, error: signedOff };
           const length = matchHoleCount(now.holes);
-          const unseen = await whyNotCleared(now, length, startedFrom, tx);
+          const unseen = await whyNotCleared(now, length, startedFrom, concession, tx);
           if (unseen) return { ok: false, error: unseen };
           // Asked again in the write itself: a sign-off or a result is one bare UPDATE, which waits for no Event lock.
           const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asRead(now) }, data: noResult(length) });
@@ -4933,7 +4944,8 @@ export type ConfirmResult =
   | { ok: true; status: "confirmed" | "pending"; outstanding: number }
   | { ok: false; error: string };
 
-export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
+/** `seen` is the result the screen showed: what is signed is that one, or nothing (`match-started-from.ts`). */
+export async function confirmMatch(matchId: string, seen: SeenResult): Promise<ConfirmResult> {
   const session = await getSession();
   if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
@@ -4991,6 +5003,8 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
           )?.playerId
         : undefined);
     if (!signer) return { ok: false, error: "You can only confirm a match you played in." };
+    const unseen = await whyNotJudged(match, seen, "confirmed");
+    if (unseen) return { ok: false, error: unseen };
 
     /**
      * THE CLUB'S ATTESTATION RULE, WHICH USED TO BE IGNORED.
@@ -5045,6 +5059,8 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
     return { ok: true, status: outcome.status, outstanding: outcome.outstanding.length };
   }
 
+  const unseen = await whyNotJudged(match, seen, "confirmed");
+  if (unseen) return { ok: false, error: unseen };
   const approved = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asRead(match) },
     data: { scoreStatus: "confirmed", confirmedById: session.accountId || null, confirmedBy: session.name },
@@ -5058,6 +5074,16 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
   if (match.scoreStatus === "disputed") await drawAgainIfClosed(eventId, match.stageId);
   await refresh();
   return { ok: true, status: "confirmed", outstanding: 0 };
+}
+
+export interface BatchApproval {
+  ok: boolean;
+  confirmed: number;
+  /** The matches this press signed off. */
+  approved: string[];
+  /** The rest of the ones sent, each with why. */
+  left: LeftOut[];
+  error?: string;
 }
 
 /**
@@ -5078,35 +5104,31 @@ export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
  * card that was confirmed while the organizer was reading the screen is not an
  * error worth failing the batch over — and a disputed one is precisely what
  * must not be swept up by a bulk approve.
+ *
+ * AND EACH IS APPROVED AS THE LIST SHOWED IT (19 Dec 2026). Each comes with the result on the screen; one whose result has
+ * changed since is left waiting. The answer says which were approved and why each of the others was not: the screen marked
+ * every match it had sent as signed off, whatever had become of it here.
  */
-export async function confirmMatches(
-  matchIds: string[],
-): Promise<{ ok: boolean; confirmed: number; error?: string }> {
+export async function confirmMatches(shown: ShownResult[]): Promise<BatchApproval> {
+  const refused = (error: string): BatchApproval => ({ ok: false, confirmed: 0, approved: [], left: [], error });
   const press = await sessionOrRefusal();
-  if ("refused" in press) return { ok: false, confirmed: 0, error: press.refused };
+  if ("refused" in press) return refused(press.refused);
   const { session } = press;
-  if (!session) return { ok: false, confirmed: 0, error: "Not authenticated." };
-  if (session.role !== "admin" && session.role !== "assistant") {
-    return { ok: false, confirmed: 0, error: "An organizer approves scores." };
-  }
+  if (!session) return refused("Not authenticated.");
+  if (session.role !== "admin" && session.role !== "assistant") return refused("An organizer approves scores.");
   const eventId = session.eventId;
   const archived = await archiveRefusalFor(eventId);
-  if (archived) return { ok: false, confirmed: 0, error: archived };
+  if (archived) return refused(archived);
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve results");
-  if (resultsClosed) return { ok: false, confirmed: 0, error: resultsClosed };
+  if (resultsClosed) return refused(resultsClosed);
 
-  const waiting = await prisma.match.findMany({
-    where: { id: { in: [...new Set((matchIds ?? []).map((id) => (id ?? "").trim()).filter(Boolean))] }, eventId },
-    select: { id: true, ...MATCH_STANDS },
-  });
-  const result = await prisma.match.updateMany({
+  const sent = shownMatches(shown);
+  const here = await prisma.match.findMany({ where: { id: { in: [...sent.keys()] }, eventId }, select: { id: true, ...MATCH_STANDS } });
+  const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m));
+  const signed = await prisma.match.updateManyAndReturn({
     where: {
-      // Cleaned inline rather than through a local, so the ids and the
-      // eventId that bounds them are visibly one clause — audit-idor.test.ts
-      // reads these where clauses, and a local would have hidden the scoping
-      // from it as effectively as omitting it. An empty list matches nothing
-      // and updates nothing, which is the right answer for an empty selection.
-      id: { in: [...new Set((matchIds ?? []).map((id) => (id ?? "").trim()).filter(Boolean))] },
+      // Beside the eventId that bounds them, so `audit-idor.test.ts` reads both in one clause. An empty list updates nothing.
+      id: { in: waiting.map((m) => m.id) },
       eventId,
       // Not "everything selected": only what is genuinely awaiting a decision.
       scoreStatus: { notIn: ["confirmed", "auto-confirmed", "disputed"] },
@@ -5114,16 +5136,19 @@ export async function confirmMatches(
       OR: waiting.map((m) => ({ id: m.id, ...asRead(m) })),
     },
     data: { scoreStatus: "confirmed", confirmedById: session.accountId || null, confirmedBy: session.name },
+    select: { id: true },
   });
+  const approved = signed.map((m) => m.id);
 
-  if (result.count > 0) {
+  if (approved.length > 0) {
     // One audit line for the batch, not one per match. The question this log
     // answers is "who signed these off and when", and 48 identical rows a
     // second apart buries that rather than recording it.
-    await logAudit(eventId, "confirm-batch", `Approved ${result.count} results by organizer`);
+    await logAudit(eventId, "confirm-batch", `Approved ${approved.length} results by organizer`);
     await refresh();
   }
-  return { ok: true, confirmed: result.count };
+  const left = await whyLeftOut(eventId, [...sent.keys()].filter((id) => !approved.includes(id)), sent);
+  return { ok: true, confirmed: approved.length, approved, left };
 }
 
 /**
@@ -5147,8 +5172,10 @@ export async function confirmMatches(
  *
  * A match still being played has no result to dispute (19 Dec 2026): marked disputed, it held the round open and took no
  * more holes from either phone.
+ *
+ * `seen` is the result the screen showed: one entered since is not the one being called wrong (`match-started-from.ts`).
  */
-export async function disputeMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
+export async function disputeMatch(matchId: string, seen: SeenResult): Promise<{ ok: boolean; error?: string }> {
   const session = await getSession();
   if (!session) throw new SignedOutOfScoring();
   const eventId = session.eventId;
@@ -5178,6 +5205,8 @@ export async function disputeMatch(matchId: string): Promise<{ ok: boolean; erro
     }
   }
   if (!storedMatchIsOver(match, (await matchStartsFor(eventId))(match).startHole)) return { ok: false, error: NOT_FINISHED_TO_DISPUTE };
+  const unseen = await whyNotJudged(match, seen, "disputed");
+  if (unseen) return { ok: false, error: unseen };
   const moved = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asRead(match) },
     data: { scoreStatus: "disputed" },

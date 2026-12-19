@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -188,7 +189,7 @@ describe("confirmMatch applies the club's attestation rule", () => {
      */
     await resetMatch("all");
     signIn("bob");
-    const res = await confirmMatch(matchId);
+    const res = await confirmMatch(matchId, await asShown(matchId));
 
     /**
      * A SUCCESS that is not a confirmation, which is the case the screen got
@@ -215,7 +216,7 @@ describe("confirmMatch applies the club's attestation rule", () => {
     await resetMatch("all");
     for (const who of ["bob", "cat", "dan"]) {
       signIn(who);
-      await confirmMatch(matchId);
+      await confirmMatch(matchId, await asShown(matchId));
     }
 
     expect(await statusOf()).toBe("confirmed");
@@ -233,7 +234,7 @@ describe("confirmMatch applies the club's attestation rule", () => {
      */
     await resetMatch("marker");
     signIn("bob");
-    await confirmMatch(matchId);
+    await confirmMatch(matchId, await asShown(matchId));
     expect(await statusOf()).toBe("confirmed");
   });
 
@@ -242,7 +243,7 @@ describe("confirmMatch applies the club's attestation rule", () => {
     // match, which she did, so she could sign her own result off.
     await resetMatch("marker");
     signIn("ann");
-    const res = await confirmMatch(matchId);
+    const res = await confirmMatch(matchId, await asShown(matchId));
     // Returned, not thrown: the entry screen renders this wording, and a throw
     // reaches it as an unhandled server-action failure with nothing to show.
     expect(res.ok).toBe(false);
@@ -253,13 +254,13 @@ describe("confirmMatch applies the club's attestation rule", () => {
   it("under 'opponent', a partner is refused and an opponent confirms", async () => {
     await resetMatch("opponent");
     signIn("bob"); // Ann's partner — same side as the author
-    const partner = await confirmMatch(matchId);
+    const partner = await confirmMatch(matchId, await asShown(matchId));
     expect(partner.ok).toBe(false);
     expect(!partner.ok && partner.error).toMatch(/other side/i);
     expect(await statusOf()).toBe("pending");
 
     signIn("cat"); // the other side
-    await confirmMatch(matchId);
+    await confirmMatch(matchId, await asShown(matchId));
     expect(await statusOf()).toBe("confirmed");
   });
 
@@ -275,7 +276,7 @@ describe("confirmMatch applies the club's attestation rule", () => {
       role: "admin",
       viewRole: "admin",
     };
-    await confirmMatch(matchId);
+    await confirmMatch(matchId, await asShown(matchId));
     expect(await statusOf()).toBe("confirmed");
   });
 });
@@ -318,11 +319,11 @@ describe("a phoned-in result has an author, and supersedes old signatures", () =
 
   it("and so its author cannot confirm it — somebody else in the match must", async () => {
     signIn("ann");
-    const own = await confirmMatch(matchId);
+    const own = await confirmMatch(matchId, await asShown(matchId));
     expect(own.ok).toBe(false);
     expect(!own.ok && own.error).toMatch(/somebody else/i);
     signIn("cat");
-    expect((await confirmMatch(matchId)).ok).toBe(true);
+    expect((await confirmMatch(matchId, await asShown(matchId))).ok).toBe(true);
     expect(await statusOf()).toBe("confirmed");
   });
 });
@@ -337,13 +338,13 @@ describe("a scorer keeping a match they are not playing in", () => {
   it("under 'opponent', either side may confirm — nobody in the match wrote it down", async () => {
     await enteredByEve("opponent");
     signIn("cat");
-    const res = await confirmMatch(matchId);
+    const res = await confirmMatch(matchId, await asShown(matchId));
     expect(res.ok, !res.ok ? res.error : "").toBe(true);
     expect(await statusOf()).toBe("confirmed");
 
     await enteredByEve("opponent");
     signIn("bob");
-    expect((await confirmMatch(matchId)).ok).toBe(true);
+    expect((await confirmMatch(matchId, await asShown(matchId))).ok).toBe(true);
     expect(await statusOf()).toBe("confirmed");
   });
 
@@ -351,11 +352,11 @@ describe("a scorer keeping a match they are not playing in", () => {
     await enteredByEve("all");
     for (const who of ["ann", "bob", "cat"]) {
       signIn(who);
-      expect((await confirmMatch(matchId)).ok).toBe(true);
+      expect((await confirmMatch(matchId, await asShown(matchId))).ok).toBe(true);
     }
     expect(await statusOf(), "three of four is not everyone").toBe("pending");
     signIn("dan");
-    await confirmMatch(matchId);
+    await confirmMatch(matchId, await asShown(matchId));
     expect(await statusOf()).toBe("confirmed");
   });
 

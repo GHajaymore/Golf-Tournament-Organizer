@@ -178,6 +178,8 @@ async function phone(browser: import("@playwright/test").Browser, baseURL: strin
 
 const matchRow = () => prisma.match.findUniqueOrThrow({ where: { id: ids.match } });
 const won = (n: number): Array<"A" | null> => Array.from({ length: 9 }, (_, i) => (i < n ? "A" : null));
+/** The result Ailsa enters, as each phone shows it: a Confirm and a Dispute send it with the press. */
+const FIVE_AND_FOUR = { card: won(5), forfeitedBy: "" };
 
 test("one phone keeps the group's card, and the other side checks the result", async ({ browser, baseURL }) => {
   test.setTimeout(180_000);
@@ -219,10 +221,10 @@ test("one phone keeps the group's card, and the other side checks the result", a
     });
 
     await test.step("the author cannot confirm her own result; the other side disputes it", async () => {
-      const own = await press(ailsa.page, "confirmPlayMatch", [ids.match]);
+      const own = await press(ailsa.page, "confirmPlayMatch", [ids.match, FIVE_AND_FOUR]);
       expect(own.ok).toBe(false);
       expect(own.error).toMatch(/somebody else/i);
-      const disputed = await press(bram.page, "disputePlayMatch", [ids.match]);
+      const disputed = await press(bram.page, "disputePlayMatch", [ids.match, FIVE_AND_FOUR]);
       expect(disputed.ok, disputed.error).toBe(true);
       expect((await matchRow()).scoreStatus).toBe("disputed");
     });
@@ -230,7 +232,7 @@ test("one phone keeps the group's card, and the other side checks the result", a
     await test.step("once the committee reopens it, the other side confirms", async () => {
       // The committee's reopen is `reopenMatch` on Score entry; written here as its row.
       await prisma.match.update({ where: { id: ids.match }, data: { scoreStatus: "pending" } });
-      const r = await press(bram.page, "confirmPlayMatch", [ids.match]);
+      const r = await press(bram.page, "confirmPlayMatch", [ids.match, FIVE_AND_FOUR]);
       expect(r.ok, r.error).toBe(true);
       expect(r.status).toBe("confirmed");
       expect((await matchRow()).scoreStatus).toBe("confirmed");

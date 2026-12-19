@@ -69,7 +69,7 @@ function body(file: string, name: string): string {
   return src.slice(at, next === -1 ? undefined : next);
 }
 const exportsOf = (file: string) => [...sources[file].matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);
-const FIRST_WRITE = /prisma\.\w+\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\(|\$transaction\(/;
+const FIRST_WRITE = /prisma\.\w+\.(create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany|upsert)\(|\$transaction\(/;
 
 describe("every lock scope is asked by something", () => {
   it("CONTROL: the sweep sees an asked scope, and misses one nothing asks", () => {

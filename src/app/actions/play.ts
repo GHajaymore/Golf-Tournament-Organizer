@@ -32,8 +32,8 @@ import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut"
 import { matchSideCardHeld, writeMatchSideCard } from "@/lib/services/match-side-card";
 import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, teamCardHeld, writeTeamCard } from "@/lib/services/team-card-write";
-import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead } from "@/lib/domain/match-started-from";
-import { judgedMeanwhile, strokesOverTheMatch } from "@/lib/services/match-started-from";
+import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead, type SeenResult } from "@/lib/domain/match-started-from";
+import { judgedMeanwhile, strokesOverTheMatch, whyNotJudged } from "@/lib/services/match-started-from";
 import { readResultOnly } from "@/lib/domain/result-only";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
@@ -1059,8 +1059,10 @@ async function endCheckRound(session: { eventId: string; stageId: string }): Pro
  * RECORDED and the result stays pending: the committee's queue then says both
  * sides agree. A player's signature never approves a result the committee was
  * given to approve.
+ *
+ * `seen` is the result the phone showed: what is confirmed is that one, or nothing (`match-started-from.ts`).
  */
-export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult> {
+export async function confirmPlayMatch(matchId: string, seen: SeenResult): Promise<PlayCheckResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
@@ -1086,6 +1088,8 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
   }
   const { startHole } = (await matchStartsFor(session.eventId))(match);
   if (!matchIsOver(Array.isArray(holes) ? holes : [], startHole)) return { ok: false, error: "This match isn't finished yet, so there's no result to confirm." };
+  const unseen = await whyNotJudged(match, seen, "confirmed");
+  if (unseen) return { ok: false, error: unseen };
 
   const settings = settingsOf(event);
   const status = effectiveScoreStatus(match, allowsAutoConfirm(settings));
@@ -1096,7 +1100,8 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
   const outcome = attestMatch(await matchSidesOf(match), match, session.playerId, endCheckRule(settings.attestBy), mode);
   if (!outcome.ok) return { ok: false, error: outcome.error };
 
-  // The result this player looked at, and the signatures beside it: one that changed since is not their word.
+  // The row as it was read above, which is the one this player was shown (`whyNotJudged`), and the signatures beside it. One
+  // that changed in between is not their word.
   const signed = await prisma.match.updateMany({
     where: { id: match.id, eventId: session.eventId, ...asRead(match), attestedBy: match.attestedBy },
     data: {
@@ -1129,9 +1134,10 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
  * code. The result is then held off every board (`heldFromBoard`) until the
  * committee settles it (Rule 20.1b: a result is the two sides' business, then
  * the committee's). A confirmed result is not disputed from a phone: the
- * player asks the committee to reopen it, as `disputeMatch` says.
+ * player asks the committee to reopen it, as `disputeMatch` says. `seen` as in
+ * `confirmPlayMatch`: the result called wrong is the one the phone showed.
  */
-export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult> {
+export async function disputePlayMatch(matchId: string, seen: SeenResult): Promise<PlayCheckResult> {
   const session = await getPlaySession();
   if (!session) return { ok: false, error: await playEndedWords() };
   const archived = await archiveRefusalFor(session.eventId, "player");
@@ -1157,9 +1163,11 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
   if (status === "confirmed" || status === "auto-confirmed") {
     return { ok: false, error: "That result has been confirmed. Ask the organizer to reopen it." };
   }
-  if (status === "disputed") return { ok: true, status: "disputed", outstanding: 0, agreed: false };
   const { startHole } = (await matchStartsFor(session.eventId))(match);
   if (!storedMatchIsOver(match, startHole)) return { ok: false, error: NOT_FINISHED_TO_DISPUTE };
+  const unseen = await whyNotJudged(match, seen, "disputed");
+  if (unseen) return { ok: false, error: unseen };
+  if (status === "disputed") return { ok: true, status: "disputed", outstanding: 0, agreed: false };
   const moved = await prisma.match.updateMany({ where: { id: match.id, eventId: session.eventId, ...asRead(match) }, data: { scoreStatus: "disputed" } });
   if (moved.count === 0) {
     if (!(await judgedMeanwhile(match, "disputed"))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };

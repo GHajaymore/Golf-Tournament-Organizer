@@ -1,4 +1,4 @@
-import { matchIsOver, resolveMatch } from "./match";
+import { matchIsOver, resolveMatch, sideThatConceded } from "./match";
 import { cardRevision, MAX_STARTING_CARDS } from "./pending-card";
 import { readResultOnly } from "./result-only";
 import { cleanHoleResults, cleanStartingCards } from "./score-payload";
@@ -15,6 +15,10 @@ import type { HoleResult } from "./types";
  *     (`namesTheMatch`). Otherwise nothing is written, and the answer says what the club holds.
  *  2. The same question is asked again by the UPDATE, of the row that was read (`asRead`), so a result or a sign-off landing
  *     in between stands.
+ *  3. A press that JUDGES a result (Confirm, Dispute, Approve) sends the result its screen showed (`SeenResult`), and is
+ *     about that one or about none (`sawThisResult`). Read first by the server, the row was always the one the server saw, and
+ *     a result changed an hour ago was signed off by somebody who had never seen it.
+ *  4. A Clear names the concession its screen showed as well. The card of a conceded match says nothing of it.
  *
  * A match worked from its stroke cards, or still being played, needs no name: the next stroke, and a Clear, are how it goes on.
  */
@@ -78,11 +82,89 @@ export function resultInWords(holesJson: string, startHole: number, names: { a: 
   return winner === "A" || winner === "B" ? `${winner === "A" ? names.a : names.b} won ${resultText}` : "all square";
 }
 
+/** The result a screen showed when its button was pressed: the card as drawn, and the side it said had conceded, or "". */
+export interface SeenResult {
+  card: HoleResult[];
+  forfeitedBy: string;
+}
+/** The same, in a list of matches. */
+export interface ShownResult extends SeenResult {
+  id: string;
+}
+
+/** Whether a press was shown the result that stands. Whatever was posted: what is no result was shown nothing. */
+export function sawThisResult(seen: unknown, row: Pick<MatchStands, "holes" | "forfeitedBy">): boolean {
+  if (typeof seen !== "object" || seen === null) return false;
+  const { card, forfeitedBy } = seen as { card?: unknown; forfeitedBy?: unknown };
+  return forfeitedBy === row.forfeitedBy && namesTheMatch([card], row.holes, holesIn(row.holes).length || 18);
+}
+
+/** What a list of matches was shown, by match, each as it was posted. An id by itself was shown nothing. */
+export function shownMatches(raw: unknown): Map<string, unknown> {
+  const shown = new Map<string, unknown>();
+  for (const one of Array.isArray(raw) ? (raw as unknown[]) : []) {
+    const id = typeof one === "object" && one !== null ? (one as { id?: unknown }).id : one;
+    if (typeof id === "string" && id.trim() !== "") shown.set(id.trim(), one);
+  }
+  return shown;
+}
+
+/** What stands at the club, in words: who won, and by concession where it was. Null where there is no result now. */
+export function standingInWords(
+  row: Parameters<typeof sideThatConceded>[0] & { holes: string; forfeitedBy: string },
+  startHole: number,
+  names: { a: string; b: string },
+): string | null {
+  if (row.forfeitedBy !== "") {
+    const gone = sideThatConceded(row);
+    return gone === null ? "a concession" : `${gone === "A" ? names.b : names.a} won by concession`;
+  }
+  return matchIsOver(holesIn(row.holes), startHole) ? resultInWords(row.holes, startHole, names) : null;
+}
+
 /** Short sentences: a player reads them on a phone. */
 export const strokesNotSavedWords = (standing: string): string =>
   `This match already has a result: ${standing}. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears the match first.`;
-export const notClearedWords = (standing: string): string =>
-  `This match has a result you have not seen: ${standing}. Nothing was cleared. Reload to see it, then clear it if that is right.`;
+/** Each press on a result nobody there had seen, and what to do once it is seen. */
+const ONCE_SEEN = { cleared: "clear it if that is right", confirmed: "confirm it if it is right", disputed: "dispute it if it is wrong" } as const;
+const notSeenWords = (standing: string, done: keyof typeof ONCE_SEEN): string =>
+  `This match has a result you have not seen: ${standing}. Nothing was ${done}. Reload to see it, then ${ONCE_SEEN[done]}.`;
+export const notClearedWords = (standing: string): string => notSeenWords(standing, "cleared");
+/** `standing` null: the match was opened again, or a hole taken off it, and there is no result now. */
+export const notJudgedWords = (standing: string | null, done: "confirmed" | "disputed"): string =>
+  standing === null
+    ? `This match has changed since this page was opened, and is not finished now. Nothing was ${done}. Reload to see it.`
+    : notSeenWords(standing, done);
+
+/** A match an approval left as it was, and why. `standing`: what the club holds now, where the result had changed. */
+export interface LeftOut {
+  id: string;
+  is: "signed-off" | "disputed" | "changed" | "not-here";
+  standing: string | null;
+}
+
+/** For one match approved by itself. */
+export function leftOutWords(left: LeftOut): string {
+  if (left.is === "disputed") return "This result has been disputed since this page was opened, so it is not confirmed. Reload to see it.";
+  if (left.is === "not-here") return "That match is no longer in this tournament.";
+  if (left.is === "signed-off") return "This result has already been signed off.";
+  return notJudgedWords(left.standing, "confirmed");
+}
+
+/** For a list: how many were approved, and each that was not, by name, with why. */
+export function approvedWords(approved: number, left: readonly { match: string; left: LeftOut }[]): string {
+  if (approved === 0 && left.every((l) => l.left.is === "signed-off")) return "Nothing left to approve — those were already signed off.";
+  const why = ({ is, standing }: LeftOut): string => {
+    if (is === "signed-off") return "already signed off";
+    if (is === "disputed") return "disputed";
+    if (is === "not-here") return "no longer in this tournament";
+    return standing === null ? "not finished now" : `the result is now: ${standing}`;
+  };
+  const done = approved === 0 ? "Nothing was approved." : `Approved ${approved} result${approved === 1 ? "" : "s"}.`;
+  if (left.length === 0) return done;
+  const changed = left.some((l) => l.left.is === "changed") ? " Reload to see what changed." : "";
+  return `${done} Not approved: ${left.map((l) => `${l.match} (${why(l.left)})`).join("; ")}.${changed}`;
+}
 /** The card is kept and the result is not worked from it: another result, a sign-off or a dispute landed while it was being saved. */
 export const RESULT_STANDS_MEANWHILE = "A result was entered or signed off for this match while you were saving. It stands. Reload to see it.";
 export const NOT_FINISHED_TO_DISPUTE = "This match isn't finished yet, so there's no result to dispute.";

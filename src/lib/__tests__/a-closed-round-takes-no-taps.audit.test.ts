@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -454,7 +455,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     expect((await snapshot(m.id)).scoreStatus).toBe("pending");
 
     await put(m.id, "disputed", new Date(), WON);
-    expect((await confirmMatch(m.id)).ok, "Confirm").toBe(true);
+    expect((await confirmMatch(m.id, await asShown(m.id))).ok, "Confirm").toBe(true);
     expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
 
     await put(m.id, "disputed", new Date(), WON);
@@ -480,7 +481,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     expect(await savePlayMatchResult(m.id, "A", "3&2")).toMatchObject({ ok: true });
     await put(m.id, "disputed", new Date());
     await signIn("b1");
-    expect((await confirmMatch(m.id)).ok).toBe(true);
+    expect((await confirmMatch(m.id, await asShown(m.id))).ok).toBe(true);
     expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
   });
 });

@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { asListed } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 import type { HoleResult } from "@/lib/domain";
 
@@ -129,7 +130,7 @@ describe("a hole saved on Score entry, sent again after the committee signed off
     // The committee's correction, written as the spec writes it, and signed off on the reloaded page.
     const fiveAndFour = card("A", "A", "A", "A", "A");
     await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(fiveAndFour), scoreStatus: "pending", scoredAt: new Date() } });
-    expect((await confirmMatches([ids.match])).confirmed).toBe(1);
+    expect((await confirmMatches(await asListed(ids.match))).confirmed).toBe(1);
     expect((await stored()).status, "CONTROL: the result was signed off").toBe("confirmed");
 
     // The same save again, byte for byte.
@@ -170,7 +171,7 @@ describe("one screen's own taps", () => {
   it("a save that says what is already stored changes nothing — a signed-off match stays signed off", async () => {
     const won = card("A", "A", "A", "A", "A");
     expect(await saveMatchHoles(ids.match, won, [blank()])).toEqual({ ok: true });
-    expect((await confirmMatches([ids.match])).confirmed).toBe(1);
+    expect((await confirmMatches(await asListed(ids.match))).confirmed).toBe(1);
     // The same card sent twice (a retry that had already landed).
     expect(await saveMatchHoles(ids.match, won, [blank()])).toEqual({ ok: true });
     const after = await stored();
@@ -244,7 +245,7 @@ describe("patchy signal on the course: a scorer taps on after a failed save", ()
     await old.tap(0, "A", "reply-lost");
     const fiveAndFour = card("A", "A", "A", "A", "A");
     await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(fiveAndFour), scoreStatus: "pending", scoredAt: new Date() } });
-    expect((await confirmMatches([ids.match])).confirmed).toBe(1);
+    expect((await confirmMatches(await asListed(ids.match))).confirmed).toBe(1);
     // Every card the old page could name is from before the committee's correction.
     expect(old.list).toEqual([blank(), card("A")]);
     expect(await old.tap(1, "B")).toEqual({ ok: false, error: expect.stringMatching(/changed elsewhere/) });
@@ -285,7 +286,7 @@ describe("the tap card's save, as the browser posted it (no starting card)", () 
     expect(await keepMyMatchHoles(ids.match, card("A")), "CONTROL: the tap itself is taken").toMatchObject({ ok: true });
     const fiveAndFour = card("A", "A", "A", "A", "A");
     await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(fiveAndFour), scoreStatus: "pending", scoredAt: new Date() } });
-    expect((await confirmMatches([ids.match])).confirmed).toBe(1);
+    expect((await confirmMatches(await asListed(ids.match))).confirmed).toBe(1);
     return fiveAndFour;
   }
 

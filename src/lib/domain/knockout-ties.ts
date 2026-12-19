@@ -194,6 +194,8 @@ export interface ThirdPlaceCard {
   winnerId: string;
   /** Its card as it was drawn, where it has one: "Clear the result" names it, so a result nobody here saw is never cleared. */
   stands?: HoleResult[];
+  /** Who conceded it, where somebody did: the card says nothing of that, so "Clear the result" names it as well. */
+  concededBy?: string;
 }
 
 /** The card a match holds, for the press that takes it off. */
@@ -228,7 +230,7 @@ export function thirdPlaceCard(
       winnerId = "";
     }
   }
-  return { matchId: p.id, a, b, state: "decided", winnerId, stands: cardOf(p.holes) };
+  return { matchId: p.id, a, b, state: "decided", winnerId, stands: cardOf(p.holes), ...(p.forfeitedBy ? { concededBy: p.forfeitedBy } : {}) };
 }
 
 export interface TieSide {

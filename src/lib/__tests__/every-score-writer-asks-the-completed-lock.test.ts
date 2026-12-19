@@ -24,7 +24,7 @@ import { readSource } from "./source";
  * venue or its holes change (`writeRoundVenue`, `roundHolesOn`), which a round's one save calls on its own transaction.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
 
@@ -101,6 +101,7 @@ describe("every result writer asks the one completed-tournament check", () => {
       "tournament.ts reportBracketResult",
       "knockout-results.ts undoTieResult",
       "tournament.ts disputeMatch",
+      "tournament.ts confirmMatches",
       "tournament.ts reopenMatch",
       "tournament.ts approveScorecard",
       "tournament.ts approveRound",
@@ -126,6 +127,8 @@ describe("every result writer asks the one completed-tournament check", () => {
     });
     expect(planted.map((w) => w.name)).toEqual(["zzSave", "zzWin", "zzDq"]);
     for (const w of planted) expect(asksBeforeWriting(w.body), w.name).toBe(false);
+    // A batch that answers which rows it wrote is a write like any other.
+    expect(scoreWriters({ "zz4.ts": "\nexport async function zzSign(ids: string[]) {\n  await prisma.match.updateManyAndReturn({ where: { id: { in: ids } }, data: { scoreStatus: \"confirmed\" } });\n}\n" })).toHaveLength(1);
     // An ask AFTER the write has already changed the result.
     expect(asksBeforeWriting("zz() {\n await prisma.bracketWinner.deleteMany({});\n await refuseScoreWriteIfCompleted(e);\n}")).toBe(false);
     expect(asksBeforeWriting("zz() {\n await refuseScoreWriteIfCompleted(e);\n await prisma.bracketWinner.deleteMany({});\n}")).toBe(true);

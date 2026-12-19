@@ -432,6 +432,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
             signedOff: r.scoreStatus === "confirmed",
             result: resolved.resultText,
+            seen: { card: holes, forfeitedBy: r.forfeitedBy },
           },
         ] as const;
       }),
@@ -479,7 +480,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             for good at 320px. It is also where somebody sent here by the
             Dashboard's "Review" looks first. */}
         {isStaff && row && rowSignOff?.waiting && (
-          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} />
+          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
         )}
         {session.viewRole === "admin" && row && rowSignOff?.signedOff && (
           <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
