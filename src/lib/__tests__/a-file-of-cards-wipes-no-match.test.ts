@@ -12,6 +12,7 @@ import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
  */
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({ stage: {} as Record<string, unknown>, match: {} as Record<string, unknown>, cards: [] as Record<string, unknown>[], sides: [] as Record<string, unknown>[], writes: 0 }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => {
   const people = ["ann", "ben", "cat", "dee"].map((id) => ({ id, name: `${id[0].toUpperCase()}${id.slice(1)} Zz`, status: "confirmed", handicap: 0, handicapType: "", teeId: null, gender: "", groupId: null }));
   const teams = () => [{ id: "t1", name: "Oaks", of: ["ann", "cat"] }, { id: "t2", name: "Pines", of: ["ben", "dee"] }].map((t) => ({ ...t, eventId: "e", stageId: "s", rounds: [], members: t.of.map((playerId) => ({ playerId, teamId: t.id, player: people.find((p) => p.id === playerId) })) }));

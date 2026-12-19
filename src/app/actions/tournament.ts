@@ -187,6 +187,7 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
+import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
@@ -3715,6 +3716,8 @@ export async function saveMatchHoles(
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
   if (keptOnCards) throw new Error(keptOnCards);
@@ -3883,6 +3886,8 @@ export async function applyMatchResult(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -4022,6 +4027,9 @@ export async function keepMyMatchCard(
   }
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
   if (!match) return { ok: false, error: "Match not found." };
+  // Asked here too, and answered with no card: a refusal carrying the club's card is taken in and sent again.
+  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player");
+  if (noCourse) return { ok: false, error: noCourse };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
     where: { id: match.stageId },
@@ -4514,10 +4522,9 @@ export async function saveScorecards(
           : {
               playerId,
               ok: false,
-              error: r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
-              // The newer card, so the screen can put both in front of the person.
-              theirs: r.conflict.strokes,
-              pickUps: r.conflict.pickUps,
+              error: r.refused ?? r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
+              // The newer card, so the screen can put both in front of the person. A refusal in words has nothing to choose between.
+              ...(r.refused ? {} : { theirs: r.conflict.strokes, pickUps: r.conflict.pickUps }),
             },
       );
     } catch (e) {
@@ -4547,6 +4554,15 @@ export async function saveMatchScorecard(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) {
+    // With the side's card as it stands, which is nearly always empty: what was typed stays typed on the screen.
+    const [row, round] = await Promise.all([
+      prisma.matchScorecard.findFirst({ where: { matchId, slot: slot === "B" ? "B" : "A" }, select: { strokes: true } }),
+      prisma.stage.findFirst({ where: { id: match.stageId, eventId }, select: { holes: true } }),
+    ]);
+    return { ok: false, error: noCourse, theirs: storedCard(row?.strokes ?? "[]", holesPlayed(round?.holes)) };
+  }
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) throw new Error(keptByHoles);
@@ -4669,6 +4685,8 @@ export async function saveTeamScorecard(
     if (keptByHoles) return { ok: false, error: keptByHoles };
   }
   if (!stageId) return { ok: false, error: "This card has no round to belong to." };
+  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
 
   const stage = await prisma.stage.findUnique({
     where: { id: stageId },
@@ -8083,6 +8101,8 @@ export async function importScores(
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
+  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  if (noCourse) return { ok: false, written: 0, error: noCourse };
 
   if (!Array.isArray(rows) || rows.length === 0) {
     return { ok: false, written: 0, error: "Nothing to import." };
@@ -8531,6 +8551,8 @@ export async function importTeamScores(
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
+  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  if (noCourse) return { ok: false, written: 0, error: noCourse };
   if (!needsTeams(stage.format)) {
     return { ok: false, written: 0, error: "This round isn't played in sides." };
   }

@@ -10,6 +10,7 @@ import type { CardBrand } from "@/components/ScorecardTable";
 import { RoundApproval } from "@/components/RoundApproval";
 import { cardsForReview } from "@/lib/domain/card-approval";
 import { RoundVenue } from "@/components/RoundVenue";
+import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
@@ -101,6 +102,8 @@ export interface EntryRound {
   venue: { name: string; courseId: string; hasCard: boolean } | null;
   /** The course, its card and its tees are all decided, so the block may sit under the card on a phone. Absent is no. */
   venueSettled?: boolean;
+  /** No course has been chosen for it (`roundWithNoCourse`), or null. Before its first score a round of cards shows this and no card. */
+  needsCourse?: RoundNeedingCourse | null;
   /**
    * The card THIS round is scored against, already narrowed to its holes.
    *
@@ -553,6 +556,8 @@ export function EntryModes({
 
       {!cardFirst && extras}
 
+      <RoundNeedsCourse needs={round.needsCourse ?? null} isStaff={isStaff} />
+
       {/* With no course the venue block blocks scoring, so it stays above the card at every width. */}
       {!(cardFirst && venueAfterCard) && venueBlock}
 
@@ -602,7 +607,8 @@ export function EntryModes({
           courseLibrary={courseLibrary}
         />
         </DistanceUnitProvider>
-      ) : (
+      ) : round.needsCourse && !round.needsCourse.scored ? null : (
+        // No card before the round has a course: every score typed into one would be refused where it is stored.
         <DistanceUnitProvider unit={round.card.distanceUnit}>
         <StrokePlayEntry
           key={round.stageId}

@@ -16,6 +16,7 @@ const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standI
 const who = vi.hoisted(() => ({ role: "admin" }));
 /** What somebody else does between a door's read of the match and its write. */
 const race = vi.hoisted(() => ({ lands: null as (() => void) | null }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({
   prisma: new Proxy(fake.prisma, {
     get: (db, model) =>

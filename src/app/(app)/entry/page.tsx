@@ -57,6 +57,8 @@ import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
+import { RoundNeedsCourse } from "@/components/entry/RoundNeedsCourse";
+import { roundWithNoCourse } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -238,6 +240,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;
+  /**
+   * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
+   * prompt. A tournament with no course at all was answered above, so before a first score only "not chosen" is said here.
+   */
+  const courseOwed = async (stageId: string) => {
+    const bare = casualRound ? null : await roundWithNoCourse(stageId, null);
+    return bare && (bare.scored || bare.at === "not-chosen") ? { stageId, round: bare.round, scored: bare.scored, gross: bare.gross } : null;
+  };
 
   /**
    * CLOSING THE ROUND AND ITS SCORING WINDOW, where the cards are (R12) — drawn only while this key is shown, for staff, on a
@@ -442,6 +452,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         <p className="kicker">Manage</p>
         <h1 className="page-title">Score entry</h1>
         {cupNav}
+        <RoundNeedsCourse needs={await courseOwed(stage.id)} isStaff={isStaff} />
         <div className="card elev-sm" style={{ marginTop: 8 }}>
           <span className="card-title" style={{ fontSize: 15 }}>Kept by tapping who won each hole</span>
           <p className="text-muted" style={{ fontSize: 14, margin: "6px 0 0" }}>
@@ -854,11 +865,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         </CasualRoundScreen>
       );
     }
+    // No card for a side before the round has a course: every score in it would be refused where it is stored.
+    const owed = await courseOwed(activeStage.id);
     return (
       <>
         <p className="kicker">Manage</p>
         <h1 className="page-title">Score entry</h1>
         {cupNav}
+        <RoundNeedsCourse needs={owed} isStaff={isStaff} />
         {/* A team round comes back as a spreadsheet as often as a medal does. */}
         {isStaff && teams.length > 0 && (
           <TeamScoreImport
@@ -886,7 +900,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
         )}
-        {teamEntry}
+        {owed && !owed.scored ? null : teamEntry}
         {await closingFor([])}
       </>
     );
@@ -1301,6 +1315,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         cup: stage.type === TEAM_SESSION,
         // The knockout is recorded on the Bracket, and the screen says so.
         bracket: isKnockoutRound(stage.type),
+        needsCourse: await courseOwed(stage.id),
         ties: isKnockoutRound(stage.type) ? knockoutTies : undefined,
         matches: stageMatches,
         netMode,

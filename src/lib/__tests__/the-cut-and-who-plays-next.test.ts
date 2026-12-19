@@ -11,6 +11,7 @@ import { cutFixture, PARS, round, SECRETARY, through } from "./cut-fixture";
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 const who = vi.hoisted(() => ({ session: null as unknown }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => who.session, setActiveEvent: async () => {} }));
