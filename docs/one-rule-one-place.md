@@ -250,7 +250,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
   round that names no course stays at the one it was on; the tick list on Event
-  details asks the same function. `a-second-course-is-added-one-way.test.ts` names every writer.
+  details asks the same function. Where players choose, it writes only what was played.
+  `a-second-course-is-added-one-way.test.ts` names every writer.
+- **Which matches have been played** (19 Dec 2026): `playedOf` in `services/round-cards.ts`: a hole decided, a card with a
+  stroke, or a side's card filed under the match. A bare concession is not one. Asked by `keepsItsCourse` and by the second
+  course's rule above.
 - **The tees a tournament was played off, kept when it can no longer be told which they were** (19 Dec 2026):
   `keepTheSetInUse` in `services/round-venue.ts`, for a second course beside a card of the tournament's own and for "Keep
   those results". Written once, on the tournament, with `Event.defaultTeeKept` (tees somebody chose at another course go on the

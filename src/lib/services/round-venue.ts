@@ -3,11 +3,12 @@ import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isWholeCard } from "../courses";
+import { isHeadToHead } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
 import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
-import { EVENT_BUSY_REFUSAL } from "./round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -62,8 +63,8 @@ interface VenueAnswer {
  * is added, the only one is written on every round that was reading it. Nothing about those rounds changes: same card, same
  * tees, whether or not they have been played. Their matches inherit it from them.
  *
- * NOT WRITTEN where the round has another answer: the tournament names its course, or players choose, and each match says where it
- * was played.
+ * NOT WRITTEN where the round has another answer: the tournament names its course. Where players choose, only what has been
+ * PLAYED is written (`whatWasPlayedKeeps`): the rest is still to be asked where it was played.
  *
  * A CARD OF THE TOURNAMENT'S OWN is read before the only venue, so there the course is not written: it would change the card. Only
  * the tees came from the venue, and those are what a second course takes away, so the set in use is kept instead (`keepTheSetInUse`).
@@ -75,14 +76,43 @@ interface VenueAnswer {
  */
 export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, adding: readonly string[], moving: string | null): Promise<void> {
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, customPars: true, customStrokeIndex: true, courseMode: true } });
-  if (!event || event.courseId || courseModeOf(event.courseMode) === "open") return;
+  if (!event || event.courseId) return;
   const venues = await tx.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
   if (venues.length !== 1) return;
   const only = venues[0].courseId;
   if (adding.every((id) => id === only)) return;
   if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);
+  if (courseModeOf(event.courseMode) === "open") return whatWasPlayedKeeps(tx, eventId, only, moving);
   const following = { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) };
   await tx.stage.updateMany({ where: following, data: { courseId: only } });
+}
+
+/**
+ * WHERE PLAYERS CHOOSE THEIR COURSE, WHAT HAS BEEN PLAYED KEEPS THE ONE IT WAS PLAYED ON (19 Dec 2026).
+ *
+ * A second course named for one match took the card off every match and medal already played at the only one: a 20.6 off White had
+ * 22 strokes on a par 71, and was left with no par, no stroke index and 21. A player could do it to another pair.
+ *
+ * A round returned on cards keeps it on the round, once a card has a score on it. A round of MATCHES never does: each match played
+ * keeps it on itself, and a pair still to play is asked where they played, as before. The strokes are the same either way, worked
+ * at the same course from the index the round froze (`rowForMatch`), and no stored result is touched.
+ *
+ * The match being given its course in this press is kept too: its result is then worked again FROM the card it was played on
+ * (`moveMatchTo`). With no card to read, a result from cards looked like one somebody tapped, and stayed as it was.
+ */
+async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, moving: string | null): Promise<void> {
+  const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true } });
+  for (const round of unnamed) {
+    if (isHeadToHead(round.type) || round.id === moving) continue;
+    if ((await enteredCardCount(eventId, round.id, tx)) > 0) await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
+  }
+  const ofMatches = unnamed.filter((r) => isHeadToHead(r.type)).map((r) => r.id);
+  const matches = await tx.match.findMany({
+    where: { eventId, courseId: null, stageId: { in: ofMatches } },
+    select: { id: true, holes: true, matchScorecards: { select: { strokes: true } } },
+  });
+  const played = (await playedOf(tx, matches)).map((m) => m.id);
+  if (played.length > 0) await tx.match.updateMany({ where: { id: { in: played }, eventId }, data: { courseId: only } });
 }
 
 /**

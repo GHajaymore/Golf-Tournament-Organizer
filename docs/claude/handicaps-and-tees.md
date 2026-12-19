@@ -594,8 +594,12 @@ Player row in the app and allows exactly one to set tees.
   Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
   the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
   `roundsKeepTheOnlyCourse` (`services/round-venue.ts`) now writes the only venue on every unnamed round before another is
-  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course,
-  nor where players choose. Where the tournament has a card of its own (par AND stroke index, `isWholeCard`), writing the course
+  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course.
+  Where players choose, only what was PLAYED is written (`whatWasPlayedKeeps`, 19 Dec 2026): a match with a hole decided or a
+  card on the match itself, never on its round, so the pairs still to play are asked; a round returned on cards once a card has
+  a stroke. Before it, one match named at a second course, by a player too, took the card and the strokes off every match and
+  medal already played (22 went to 21). Held by `what-was-played-keeps-its-course-where-players-choose.audit.test.ts`.
+  Where the tournament has a card of its own (par AND stroke index, `isWholeCard`), writing the course
   would change that card, so the SET in use is kept instead (`keepTheSetInUse`): the same 21 for 22 came back there too.
   It is written once, on the TOURNAMENT, and marked as kept and not chosen (`Event.defaultTeeKept`). Written on each round, as
   it first was, it stood in front of the tees chosen afterwards on Event details: Blue stored, the field still off White, 22

@@ -1,0 +1,272 @@
+import "dotenv/config";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
+
+/**
+ * WHERE PLAYERS CHOOSE THEIR COURSE, NAMING A SECOND ONE LEAVES WHAT WAS PLAYED AT THE FIRST WHERE IT IS (19 Dec 2026), on real rows.
+ *
+ * The tournament names no course and has one venue, so everything is read at it. One match is then said to have been played
+ * somewhere else: two venues, and every match and medal already played read neither. No par, no stroke index, and the bare index for
+ * its strokes. A player could do it to another pair. Every door is pressed here, and what was played is read as the board reads it.
+ *
+ * BY HAND, Rules of Handicapping 6.1a: index x Slope / 113 + (Course Rating - par), rounded once.
+ *   first links   White 70.1 / 125, par 71    20.6: 22.788 - 0.9 = 21.888, 22.   10.2: 11.283 - 0.9 = 10.383, 10.   Ann gets 12
+ *   second links  White 72.9 / 131, par 72    20.6: 23.881 + 0.9 = 24.781, 25.   10.2: 11.825 + 0.9 = 12.725, 13.   Ann gets 12
+ *   no course                                 20.6: 21.                          10.2: 10.                          Ann gets 11
+ *   the index gone up to 24.0 afterwards, at the first   26.549 - 0.9 = 25.649, 26: what the match must NOT be worked from
+ * The cards: Ann 5 at every hole, Ben 4 at the first eleven and 5 after. At the first links, stroke index 1 to 18 in order, her
+ * twelve fall on holes 1 to 12: eleven halved, the 12th hers, the rest halved, 1 up. At the second the index runs the other way,
+ * so they fall on 18 back to 7: Ben has the first six, 7 to 11 are halved, and Ann has the last seven.
+ *
+ * The rows are this file's own, under `zz-playedthere`, deleted in a `finally`.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts
+ */
+type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
+const session: { current: Session | null } = { current: null };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+
+const { nameMatchVenue, setEventCourses, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
+const { saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { loadEventState } = await import("../services/tournament");
+
+const prisma = new PrismaClient();
+const TAG = "zz-playedthere";
+const RUN = randomBytes(4).toString("hex");
+const EMAIL = `${TAG}-sec-${RUN}@example.invalid`;
+
+const PAR_71 = [...new Array<number>(17).fill(4), 3];
+const PAR_72 = new Array<number>(18).fill(4);
+const ONE_TO_18 = Array.from({ length: 18 }, (_, i) => i + 1);
+const TURNED = [...ONE_TO_18].reverse();
+const YARDS = JSON.stringify(new Array(18).fill(380));
+const FIVES = new Array<number>(18).fill(5);
+const BENS = [...new Array<number>(11).fill(4), ...new Array<number>(7).fill(5)];
+const AT_THE_FIRST = [...new Array(11).fill("H"), "A", ...new Array(6).fill("H")];
+const AT_THE_SECOND = [...new Array(6).fill("B"), ...new Array(5).fill("H"), ...new Array(7).fill("A")];
+const NOTHING_ON_IT = JSON.stringify(new Array(18).fill(null));
+
+const total = (pars: readonly number[]) => pars.reduce((a, b) => a + b, 0);
+const f = {} as { org: string; first: string; second: string };
+let made = 0;
+
+async function cleanup() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.user.deleteMany({ where: { email: { startsWith: TAG } } });
+}
+
+/** A course whose first set nobody has rated and whose second is rated. */
+async function course(name: string, pars: number[], index: number[], rating: number, slope: number): Promise<string> {
+  const { id } = await prisma.course.create({
+    data: { organizationId: f.org, name: `${TAG} ${name} ${RUN}`, city: "", pars: JSON.stringify(pars), yards: YARDS, strokeIndex: JSON.stringify(index) },
+  });
+  await prisma.tee.create({ data: { courseId: id, name: `${TAG} Gold`, position: 0, courseRating: 0, slopeRating: 0, par: total(pars) } });
+  await prisma.tee.create({ data: { courseId: id, name: `${TAG} White`, position: 1, courseRating: rating, slopeRating: slope, par: total(pars) } });
+  return id;
+}
+
+/** Round 1 a medal, Round 2 singles: Ann v Ben, Cal v Dee, Eve v Fay. Players choose the course, and there is one so far. */
+async function tournament(over: Record<string, unknown> = {}) {
+  made += 1;
+  const { id: event } = await prisma.event.create({
+    data: {
+      organizationId: f.org, name: `${TAG} outing ${made} ${RUN}`, status: "live", shape: "single", format: "stroke", formationRule: "balanced",
+      dates: "3 May 2031", course: "", city: "", address: "", regDeadline: "", capacity: 40, courseMode: "open",
+      shareToken: randomBytes(10).toString("hex"), ...over,
+    },
+  });
+  await prisma.eventCourse.create({ data: { eventId: event, courseId: f.first } });
+  const round = async (position: number, type: string, format: string) =>
+    (await prisma.stage.create({
+      data: { eventId: event, position, type, format, holes: 18, scoringBasis: "net", handicapAllowance: 100, playedOn: `2031-05-0${position + 3}`, nine: "full" },
+    })).id;
+  const medal = await round(0, "Stroke Play Round", "Stroke Play");
+  const singles = await round(1, "Round Robin", "Match Play");
+  const names = ["ann", "ben", "cal", "dee", "eve", "fay"] as const;
+  const players = {} as Record<(typeof names)[number], string>;
+  for (const [i, who] of names.entries()) {
+    const p = await prisma.player.create({
+      data: {
+        eventId: event, name: `${TAG} ${who}`, email: `${TAG}-${who}-${made}-${RUN}@example.invalid`, seed: i + 1, status: "confirmed",
+        handicap: i % 2 === 0 ? 20.6 : 10.2,
+      },
+    });
+    players[who] = p.id;
+  }
+  const { id: groupId } = await prisma.group.create({ data: { eventId: event, name: `${TAG} flight`, position: 0 } });
+  const pair = async (n: number, a: string, b: string) =>
+    (await prisma.match.create({ data: { eventId: event, stageId: singles, groupId, round: n, playerAId: a, playerBId: b, holes: "[]" } })).id;
+  const matches = {
+    annBen: await pair(1, players.ann, players.ben),
+    calDee: await pair(2, players.cal, players.dee),
+    eveFay: await pair(3, players.eve, players.fay),
+  };
+  await prisma.account.create({ data: { eventId: event, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
+  const asStaff = () => { session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: event, role: "admin", viewRole: "admin" }; };
+  const asPlayer = (who: (typeof names)[number]) => {
+    session.current = { email: `${TAG}-${who}-${made}-${RUN}@example.invalid`, name: `${TAG} ${who}`, eventId: event, role: "player", viewRole: "player" };
+  };
+  asStaff();
+  return { event, medal, singles, players, matches, asStaff, asPlayer };
+}
+type Made = Awaited<ReturnType<typeof tournament>>;
+
+const matchCards = async (matchId: string) => {
+  expect(await saveMatchScorecard(matchId, "A", FIVES), "fixture: the cards are taken").toEqual({ ok: true });
+  expect(await saveMatchScorecard(matchId, "B", BENS), "fixture: the cards are taken").toEqual({ ok: true });
+};
+const medalCard = async (t: Made) => expect(await saveScorecard(t.medal, t.players.ann, FIVES), "fixture: the card is taken").toMatchObject({ ok: true });
+
+/** What the board reads the medal off: the par of its card, and Ann's strokes. */
+async function medalNow(t: Made) {
+  const state = (await loadEventState(t.event))!;
+  return { par: total(state.strokeCourseFor(t.medal).pars), strokes: state.strokeHandicapFor(t.players.ann, t.medal) };
+}
+/** What it reads one match off: side A's strokes, where they fall, and what is stored. */
+async function matchNow(t: Made, id: string) {
+  const state = (await loadEventState(t.event))!;
+  const m = await prisma.match.findUniqueOrThrow({ where: { id } });
+  const { holes, scoreStatus, confirmedBy } = m;
+  return { strokes: state.matchHandicapFor(m.playerAId, id), index: state.countbackCardFor({ id }), holes: JSON.parse(holes) as unknown[], scoreStatus, confirmedBy };
+}
+const roundAt = async (id: string) => (await prisma.stage.findUniqueOrThrow({ where: { id } })).courseId;
+const matchAt = async (id: string) => (await prisma.match.findUniqueOrThrow({ where: { id } })).courseId;
+const venues = async (t: Made) => (await prisma.eventCourse.findMany({ where: { eventId: t.event } })).map((v) => v.courseId).sort();
+const both = () => [f.first, f.second].sort();
+
+beforeAll(async () => {
+  await cleanup();
+  f.org = (await prisma.organization.create({ data: { name: `${TAG} club ${RUN}`, kind: "club" } })).id;
+  await prisma.user.create({ data: { email: EMAIL, name: `${TAG} secretary`, password: "x", emailVerifiedAt: new Date() } });
+  f.first = await course("first links", PAR_71, ONE_TO_18, 70.1, 125);
+  f.second = await course("second links", PAR_72, TURNED, 72.9, 131);
+});
+afterAll(async () => {
+  try {
+    await cleanup();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/** Each way a second course comes to a tournament where players choose. None of them is a press on the medal or on Ann's match. */
+const DOORS: [string, (t: Made) => Promise<{ ok: boolean; error?: string }>][] = [
+  ["staff put a match at it", (t) => setMatchCourse(t.matches.calDee, f.second)],
+  ["a player says he played there", async (t) => {
+    t.asPlayer("cal");
+    const said = await nameMatchVenue(t.matches.calDee, { courseId: f.second });
+    t.asStaff();
+    return said;
+  }],
+  ["it is ticked on Event details", () => setEventCourses([f.first, f.second])],
+];
+
+describe("a second course is named, and what was played at the first stays there", () => {
+  it.each(DOORS)("a medal with a card in (%s)", async (_door, press) => {
+    const t = await tournament();
+    await medalCard(t);
+    expect(await medalNow(t), "fixture: played at the only course").toEqual({ par: 71, strokes: 22 });
+    expect(await press(t)).toMatchObject({ ok: true });
+    expect(await venues(t), "the press did what it was for").toEqual(both());
+    expect(await medalNow(t)).toEqual({ par: 71, strokes: 22 });
+    expect(await roundAt(t.medal)).toBe(f.first);
+  });
+
+  it.each(DOORS)("another pair's match, its result signed off (%s)", async (_door, press) => {
+    const t = await tournament();
+    await matchCards(t.matches.annBen);
+    await prisma.match.update({ where: { id: t.matches.annBen }, data: { scoreStatus: "confirmed", confirmedBy: "zz committee" } });
+    const before = { strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST, scoreStatus: "confirmed", confirmedBy: "zz committee" };
+    expect(await matchNow(t, t.matches.annBen), "fixture: played at the only course, Ann 1 up").toEqual(before);
+    expect(await press(t)).toMatchObject({ ok: true });
+    expect(await venues(t), "the press did what it was for").toEqual(both());
+    expect(await matchNow(t, t.matches.annBen)).toEqual(before);
+    expect(await matchAt(t.matches.annBen)).toBe(f.first);
+    // Never on the round: the pair still to play would stop being asked where they played.
+    expect([await roundAt(t.singles), await matchAt(t.matches.eveFay)]).toEqual([null, null]);
+  });
+
+  it("the round that takes the second course moves, and the medal played stays", async () => {
+    const t = await tournament();
+    await medalCard(t);
+    const { id: later } = await prisma.stage.create({
+      data: { eventId: t.event, position: 2, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, playedOn: "2031-05-05", nine: "full" },
+    });
+    expect(await setStageCourse(later, f.second)).toMatchObject({ ok: true });
+    expect([await roundAt(t.medal), await roundAt(later)]).toEqual([f.first, f.second]);
+    expect(await medalNow(t)).toEqual({ par: 71, strokes: 22 });
+  });
+
+  it("the match that was named is played at the course named", async () => {
+    const t = await tournament();
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await matchNow(t, t.matches.calDee)).toMatchObject({ strokes: 25, index: TURNED });
+  });
+
+  it("a match whose index has gone up since keeps the strokes of the index it was played off", async () => {
+    const t = await tournament();
+    await matchCards(t.matches.annBen);
+    await prisma.player.update({ where: { id: t.players.ann }, data: { handicap: 24 } });
+    expect(await matchNow(t, t.matches.annBen), "fixture: the round kept her 22").toMatchObject({ strokes: 22 });
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await matchNow(t, t.matches.annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+  });
+
+  it("a tournament with a card of its own keeps that card and its tees", async () => {
+    const t = await tournament({ course: "zz typed links", customPars: JSON.stringify(PAR_71), customYards: YARDS, customStrokeIndex: JSON.stringify(ONE_TO_18) });
+    await medalCard(t);
+    expect(await medalNow(t), "fixture").toEqual({ par: 71, strokes: 22 });
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await medalNow(t)).toEqual({ par: 71, strokes: 22 });
+    expect(await roundAt(t.medal), "the course would stand in front of that card").toBeNull();
+  });
+});
+
+describe("what counts as played", () => {
+  const PLAYED: [string, (t: Made) => Promise<unknown>][] = [
+    ["a hole tapped and no card", (t) => prisma.match.update({ where: { id: t.matches.annBen }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } })],
+    ["one side's card and no hole decided", (t) =>
+      prisma.matchScorecard.create({ data: { eventId: t.event, matchId: t.matches.annBen, slot: "A", strokes: JSON.stringify([5, ...new Array(17).fill(null)]) } })],
+  ];
+  it.each(PLAYED)("%s: the match keeps the course", async (_what, play) => {
+    const t = await tournament();
+    await play(t);
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect([await matchAt(t.matches.annBen), await matchAt(t.matches.eveFay)]).toEqual([f.first, null]);
+  });
+
+  it("a side's card, filed under its match: the match keeps the course", async () => {
+    const t = await tournament();
+    const side = async (name: string) => (await prisma.team.create({ data: { eventId: t.event, stageId: t.singles, name: `${TAG} ${name}` } })).id;
+    const [a, b] = [await side("pair one"), await side("pair two")];
+    await prisma.match.update({ where: { id: t.matches.annBen }, data: { teamAId: a, teamBId: b, playerAId: "", playerBId: "" } });
+    await prisma.teamScorecard.create({ data: { eventId: t.event, stageId: t.singles, teamId: a, matchId: t.matches.annBen, strokes: JSON.stringify(FIVES) } });
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect([await matchAt(t.matches.annBen), await roundAt(t.singles)]).toEqual([f.first, null]);
+  });
+
+  it("CONTROL: an empty card, a match conceded before a ball was struck, and one nobody has played are still asked", async () => {
+    const t = await tournament();
+    await prisma.scorecard.create({ data: { eventId: t.event, stageId: t.medal, playerId: t.players.ann, strokes: NOTHING_ON_IT } });
+    await prisma.match.update({ where: { id: t.matches.annBen }, data: { forfeitedBy: t.players.ben } });
+    expect(await setMatchCourse(t.matches.calDee, f.second)).toMatchObject({ ok: true });
+    expect(await venues(t)).toEqual(both());
+    expect([await roundAt(t.medal), await matchAt(t.matches.annBen), await matchAt(t.matches.eveFay)]).toEqual([null, null, null]);
+  });
+});
+
+describe("a player puts right where his OWN match was played, the cards already in", () => {
+  it("the result is worked again from those cards at the course he names", async () => {
+    const t = await tournament();
+    await matchCards(t.matches.calDee);
+    expect(await matchNow(t, t.matches.calDee), "fixture: worked at the only course").toMatchObject({ strokes: 22, holes: AT_THE_FIRST });
+    t.asPlayer("cal");
+    expect(await nameMatchVenue(t.matches.calDee, { courseId: f.second })).toMatchObject({ ok: true });
+    expect(await matchNow(t, t.matches.calDee)).toMatchObject({ strokes: 25, index: TURNED, holes: AT_THE_SECOND });
+    expect(await matchAt(t.matches.calDee)).toBe(f.second);
+  });
+});

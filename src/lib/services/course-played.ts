@@ -3,7 +3,7 @@ import { isWholeCard } from "@/lib/courses";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
-import { enteredCardCount, hasAResult, hasAStroke } from "./round-cards";
+import { enteredCardCount, hasAResult, hasAStroke, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -110,11 +110,7 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     const course = await named(r.courseId);
     return `${label(r.id)} was played at ${course}, and its scores are worked out from that card. Keep ${course} ticked, or clear that round’s scores on Score entry first.`;
   }
-  // A side's card is filed under its match; one saved and no hole decided yet is play all the same.
-  const sideCards = matches.length ? await db.teamScorecard.findMany({ where: { matchId: { in: matches.map((m) => m.id) } }, select: { matchId: true, strokes: true } }) : [];
-  const played = matches.find(
-    (m) => hasAResult(m.holes) || m.matchScorecards.some((c) => hasAStroke(c.strokes)) || sideCards.some((c) => c.matchId === m.id && hasAStroke(c.strokes)),
-  );
+  const [played] = await playedOf(db, matches);
   if (!played) {
     if (!own) return null;
     const home = await named(own);
