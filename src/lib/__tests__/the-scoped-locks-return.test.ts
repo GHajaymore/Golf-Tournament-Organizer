@@ -295,6 +295,10 @@ describe("the screens draw the lock their actions ask", () => {
     // Refreshed, and the press ends at the banner's way out (PR 9b, design §4f; test plan B20).
     expect(hook).toMatch(/if \(!res\.ok && res\.lock\) \{\s*router\.refresh\(\);\s*focusScopeLockBanner\(\);/);
     expect(hook).toMatch(/const res = caughtUp\(await inWords\(fn\)\);/);
+    // The boxes that save when they are left (the prize amounts) have one door of their own, and each answer is caught up there.
+    const typed = readSource("src", "components", "useTypedBoxes.ts");
+    expect(typed).toMatch(/const caughtUp = useCaughtUp\(\);/);
+    expect(typed, "a box the money lock refused stays open, with no banner").toMatch(/answer = await inWords\(asked\);[\s\S]*?^ *caughtUp\(answer\);/m);
     // The 5a client's own copy is gone (PR 9b): it takes the one catch-up.
     const teams = readSource("src", "components", "TeamsClient.tsx");
     expect(teams).toMatch(/const caughtUp = useCaughtUp\(\);/);

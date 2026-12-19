@@ -166,6 +166,25 @@ describe("a prize amount put back is sent", () => {
     expect(club.sent, "the box shows 50 and the club holds 60").toEqual([60, 70, 50]);
   });
 
+  it("60 stored and its screen up, then 70 refused: the 70 stays in the box with the club's words, and nothing says Saved", async () => {
+    await leaveWith("60");
+    await leaveWith("70");
+    await answer({ ok: true });
+    await show(60);
+    expect(club.sent).toEqual([60, 70]);
+    await answer({ ok: false, error: "Not now." });
+    expect(box().value, "the refused 70 was taken out of the box").toBe("70");
+    expect(said(), "the 70 is not stored and nothing says so").toContain("Not now.");
+    expect(saysSaved()).toBe(false);
+    // The same screen again, for another line's sake, takes nothing away either.
+    await show(60, 30);
+    expect(box().value).toBe("70");
+    expect(said()).toContain("Not now.");
+    await leaveWith("60");
+    expect(club.sent, "60 is what the club holds").toEqual([60, 70]);
+    expect(said()).not.toContain("Not now.");
+  });
+
   it("after the club said no to one of two with the same figure", async () => {
     for (const typed of ["60", "50", "60"]) await leaveWith(typed);
     await answer({ ok: false, error: "Not now." });

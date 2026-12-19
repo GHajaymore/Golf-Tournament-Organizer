@@ -17,12 +17,14 @@ interface World {
   /** What the screen that is up says is stored, and what the one on its way says. */
   screen: number;
   coming: number | null;
+  /** The figure last answered no or lost, until it is answered yes or the box is left again: the person is owed the words. */
+  owed: number | null;
   /** Both boxes of the row, and which one is being used. */
   boxes: readonly [number, number];
   used: 0 | 1;
   others: number;
 }
-const OPENED: World = { row: NOTHING_SENT, sent: [], club: 50, screen: 50, coming: null, boxes: [50, 50], used: 0, others: 100 };
+const OPENED: World = { row: NOTHING_SENT, sent: [], club: 50, screen: 50, coming: null, owed: null, boxes: [50, 50], used: 0, others: 100 };
 
 /** A draw of the screen: what the hook's layout effect does. */
 const drawn = (w: World): World => {
@@ -33,20 +35,20 @@ const drawn = (w: World): World => {
 /** The box in use is left with `typed` in it. It keeps what was typed, so a rule that shows anything else is seen as two boxes that differ. */
 const leaveWith = (w: World, typed: number): World => {
   const left = boxLeft(w.row, typed, w.screen);
-  const next = drawn({ ...w, row: left.box, sent: left.send ? [...w.sent, typed] : w.sent });
+  const next = drawn({ ...w, owed: null, row: left.box, sent: left.send ? [...w.sent, typed] : w.sent });
   return { ...next, boxes: w.used === 0 ? [typed, next.boxes[1]] : [next.boxes[0], typed] };
 };
 const waits = (w: World) => w.sent.length > 0;
 /** The oldest save is answered: what the rule then knows, and what the club holds if it was stored. */
-const answered = (w: World, row: TypedBox<number>, storedIt: boolean): World => drawn({ ...w, row, sent: w.sent.slice(1), club: storedIt ? w.sent[0] : w.club });
+const answered = (w: World, row: TypedBox<number>, storedIt: boolean): World => drawn({ ...w, row, sent: w.sent.slice(1), club: storedIt ? w.sent[0] : w.club, owed: w.sent[0] });
 
 /** Each thing that can happen. Null: it cannot happen now. */
 const EVENTS: Record<string, (w: World) => World | null> = {
   "types 50 and leaves": (w) => leaveWith(w, 50),
   "types 60 and leaves": (w) => leaveWith(w, 60),
   "leaves it as it is": (w) => leaveWith(w, w.boxes[w.used]),
-  "types what it does not take": (w) => drawn({ ...w, row: boxPutBack(w.row, w.screen).box }),
-  "the answer is yes": (w) => (waits(w) ? { ...answered(w, answeredYes(w.row, w.screen), true), coming: w.sent[0] } : null),
+  "types what it does not take": (w) => drawn({ ...w, owed: null, row: boxPutBack(w.row, w.screen).box }),
+  "the answer is yes": (w) => (waits(w) ? { ...answered(w, answeredYes(w.row, w.screen), true), coming: w.sent[0], owed: null } : null),
   "the answer is no": (w) => (waits(w) ? answered(w, answeredNo(w.row, "no"), false) : null),
   "the answer is lost, and it was stored": (w) => (waits(w) ? answered(w, answerLost(w.row, "lost"), true) : null),
   "the answer is lost, and it was not stored": (w) => (waits(w) ? answered(w, answerLost(w.row, "lost"), false) : null),
@@ -62,6 +64,7 @@ function wrong(w: World): string | null {
   if (w.boxes[0] !== w.boxes[1]) return "the phone's box and the desk's box differ";
   if (waits(w)) return notSavedWords(w.row) === null ? null : "it says not saved while it is still being sent";
   if (w.boxes[0] !== w.club && notSavedWords(w.row) === null) return `the box shows ${w.boxes[0]}, the club holds ${w.club}, and nothing is said`;
+  if (w.owed !== null && (w.boxes[0] !== w.owed || notSavedWords(w.row) === null)) return `${w.owed} was not stored, and it went from the box without a word`;
   return null;
 }
 /** And from here the person can always get it stored: the signal is back, the box is left as it is, and everything is answered yes. */
@@ -109,6 +112,14 @@ describe("a box that saves when it is left", () => {
     const lost = EVENTS["the answer is lost, and it was stored"](leaveWith(OPENED, 60))!;
     expect(lost.club).toBe(60);
     expect(wrong(drawn({ ...lost, row: NOTHING_SENT }))).toMatch(/shows 50, the club holds 60, and nothing is said/);
+  });
+
+  it("CONTROL: the walk sees a refusal's words taken away by a new screen (60 yes, 70 no, with the screen of the 60 up)", () => {
+    const sent = leaveWith(leaveWith(OPENED, 60), 70);
+    const up = EVENTS["the screen on its way goes up"](EVENTS["the answer is yes"](sent)!)!;
+    const no = EVENTS["the answer is no"](up)!;
+    expect([no.club, no.screen, no.boxes[0], wrong(no)]).toEqual([60, 60, 70, null]);
+    expect(wrong(drawn({ ...no, row: NOTHING_SENT }))).toMatch(/70 was not stored, and it went from the box without a word/);
   });
 
   it("what was typed stays in the box when it is left", () => {
