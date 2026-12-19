@@ -1,4 +1,4 @@
-import { STATE_WORD } from "./domain/lifecycle-words";
+import { STATE_WORD, stopWord } from "./domain/lifecycle-words";
 import type { LifecycleTrack, TrackState, TrackStep } from "./domain/lifecycle-track";
 import type { NavItem, NavSection } from "./nav";
 import { pathOf } from "./shell-here";
@@ -117,7 +117,7 @@ export function shellNav(
   const stopOf = (s: TrackStep): ShellStop => {
     const state: ShellState = s === now && !jobEnabled ? "held" : s.state;
     const word = STATE_WORD[state];
-    return { state, word, reason: s === now ? "" : reasonBeside(word, s.reason), now: s === now, required: !s.optional };
+    return { state, word: stopWord(state, s.optional), reason: s === now ? "" : reasonBeside(word, s.reason), now: s === now, required: !s.optional };
   };
 
   const rounds = steps.filter((s) => s.roundId);

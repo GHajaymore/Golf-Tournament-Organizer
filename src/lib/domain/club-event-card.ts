@@ -150,6 +150,21 @@ export function whenOf(eventStatus: string, play: PlayPhase | null): "upcoming" 
   return play === "live" ? "now" : "upcoming";
 }
 
+/**
+ * WHETHER A MEMBER HAS SOMETHING TO DO WITH IT NOW: he can enter it, is in it or waiting, or it is being played today. Such a
+ * card is never behind a season line (`seasonSections` in `club-season.ts`; the Golf Product Lead, 18 Dec 2026). "Opens soon",
+ * "Entries closed" and "Finished" do not count. One he withdrew from on this visit does, so the answer to his press stays on
+ * the screen.
+ */
+export function needsMember(
+  e: { when: string; band: EventBand; canEnter: boolean; entered: boolean; waiting: boolean },
+  withdrewNow: boolean,
+): boolean {
+  if (withdrewNow) return true;
+  if (e.when === "finished") return false;
+  return e.canEnter || e.entered || e.waiting || e.band === "live";
+}
+
 /** The play answer a card reads from the machine's step: null unless the event is launched (or being played before launch) and not over. */
 export function playOfRow(step: Pick<TournamentStep, "journey" | "play"> | null | undefined): PlayPhase | null {
   return step?.journey === "play" ? step.play : null;

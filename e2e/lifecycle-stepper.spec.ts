@@ -207,7 +207,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
  * A KNOCKOUT ROUND UNDER WAY WAITS FOR ITS LAST MATCH, NOT A CARD (B139, B143).
  *
  * `lifecycle-track.test.ts` holds the sentence for a round's kind; no browser read it. A knockout has no scorecard, so
- * "Close Round 2 when the last card is in" under it is a promise nobody can keep. Two bracket rounds and one recorded
+ * "It can be closed once the last card is in" under it is a promise nobody can keep. Two bracket rounds and one recorded
  * winner (`BracketWinner` is keyed by slot, not stage, and any one puts every knockout round under way, so no bracket
  * need be drawn): Round 1 holds the current stop, Round 2 (tomorrow's, so part played and not under way today) is a stop the track words itself, and "Every step,
  * with its reason" lists it. Read as the organizer reads it: open that list, find Round 2's row.
@@ -236,7 +236,7 @@ test("a knockout round under way says it closes when the last match is finished,
     await d.stepper.getByText("Every step, with its reason").click();
     const row = d.stepper.locator(".ls-row").filter({ hasText: "Round 2" });
     await expect(row).toBeVisible();
-    await expect(row).toContainText("Part played. Close Round 2 when the last match is finished.");
+    await expect(row).toContainText("Part played. It can be closed once the last match is finished.");
     await expect(row, "a knockout has no card to wait for").not.toContainText("card");
     expect(errors).toEqual([]);
   } finally {

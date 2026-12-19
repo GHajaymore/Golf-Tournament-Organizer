@@ -56,7 +56,8 @@ export function nowOn(
     // A way out to the screen it is drawn on is no way out, nor is one to a screen that refuses this person (`shutTo`).
     wayOut: job.wayOut && pathOf(job.wayOut.href) !== here && !press.shut.includes(pathOf(job.wayOut.href)) ? job.wayOut : null,
     // The line is still said to somebody the room refuses (an assistant, Event details); only the button goes.
-    drawn: nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }) && !(job.door.kind === "go" && press.shut.includes(pathOf(job.door.href))),
+    // A wait has no press in a room: "See entries" is the status card's way in (it holds Home's link), not a job to carry about.
+    drawn: job.key !== "waiting" && nowPressDrawn({ door: job.door, here, homeShown: press.homeShown }) && !(job.door.kind === "go" && press.shut.includes(pathOf(job.door.href))),
     offer: !complete && !jobPublishes && !!press.publish && press.mayPress && !press.archived && (here !== "/dashboard" || press.homeShown),
   };
 }
