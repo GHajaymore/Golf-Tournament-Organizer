@@ -1,0 +1,75 @@
+[
+  {
+    "what": "the tournament's own course is unticked and it is still scored on (the defect: 22 for 25)",
+    "file": "src/lib/services/course-played.ts",
+    "from": "const own = event && off(event.courseId) ? event.courseId : null;",
+    "to": "const own = null as string | null;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "a round scored on the own course is not seen to have been played there",
+    "file": "src/lib/services/course-played.ts",
+    "from": "const followed = event?.courseId ?? only;",
+    "to": "const followed = only;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "a tournament with no round yet loses its own course from the list",
+    "file": "src/lib/services/course-played.ts",
+    "from": " && matches.length === 0 && !own) return null;",
+    "to": " && matches.length === 0) return null;",
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "pars with no stroke index are taken for a card, and the only course played on comes off",
+    "file": "src/lib/services/course-played.ts",
+    "from": "!isWholeCard(event.customPars, event.customStrokeIndex)",
+    "to": "event.customPars === \"\"",
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "the refusal is worked out and the list is written all the same",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (stays) return { ok: false as const, error: stays };",
+    "to": "void stays;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ],
+    "spec": "e2e/club-course.spec.ts",
+    "grep": "is refused in words on the screen and ticked again"
+  },
+  {
+    "what": "the press is refused and the list goes on showing the course as off",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setSelected(selected);",
+    "to": "void selected;",
+    "spec": "e2e/club-course.spec.ts",
+    "grep": "is refused in words on the screen and ticked again"
+  },
+  {
+    "what": "QA: the refused untick is answered below the screen on a phone",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "<p role=\"alert\" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\" }}>",
+    "to": "<p role=\"alert\" ref={() => void bringIntoView} style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\" }}>",
+    "spec": "e2e/club-course.spec.ts",
+    "project": "phone",
+    "grep": "is refused in words on the screen"
+  }
+]
