@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
+import { noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
@@ -806,6 +807,8 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
             if (scored === 0) continue;
             await tx.event.update({ where: { id: e.id }, data: card });
           }
+          // One of two courses with none chosen: the rounds scored with neither read the one that is left.
+          for (const { eventId } of await tx.eventCourse.findMany({ where: { courseId }, select: { eventId: true } })) await noteRoundsScoredWithNoCourse(tx, eventId, null);
           await tx.course.delete({ where: { id: courseId } });
           return null;
         },
@@ -870,6 +873,7 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     await lockEventFirst(tx, eventId);
     const stays = await keepsItsCourse(eventId, [...keep], tx);
     if (stays) return { ok: false as const, error: stays };
+    await noteRoundsScoredWithNoCourse(tx, eventId, null);
     // Asked of the venues as they ARE, before any comes off. Where the only course is itself being taken off, the rounds it
     // was written on are cleared with it just below, and follow the organizer's new choice.
     await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);

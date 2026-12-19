@@ -160,6 +160,22 @@ it("the only course stays where the tournament has pars typed on it and no strok
   await stays(/^Round 1 was played at zz Away/);
 });
 
+describe("a completed tournament with no course", () => {
+  const given = async (stage: Row) => {
+    Object.assign(db.t.event[0], { status: "completed", courseId: null, courses: [] });
+    db.t.eventCourse = [];
+    db.t.stage = [round("r1", "Round 1", stage)];
+    return setEventCourses(["home"]);
+  };
+  it("is not given its first one here: every round would then be scored on it", async () => {
+    expect(await given({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net" })).toMatchObject({ ok: false, error: expect.stringMatching(/^The tournament is completed, so its rounds are final/) });
+    expect(db.writes).toEqual([]);
+  });
+  it("CONTROL: where no round needs a card it may be", async () => {
+    expect(await given({ format: "Match Play", scoringBasis: "gross" })).toEqual({ ok: true });
+  });
+});
+
 it("a completed tournament's rounds are final, played there or not", async () => {
   db.t.event[0].status = "completed";
   db.t.match = [match()];

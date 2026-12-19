@@ -410,7 +410,7 @@ argument required, asked once in `memberHandicapRecord`:
   course deleted) off ANOTHER tournament's, because the record loads the venues of every event the member entered.
   The course is now asked first (the round's, the tournament's, its only venue, the course of a set the committee
   named) and only its sets are offered; none, or nobody can say which course, and the round is counted out as
-  `unrated-tee` (Rule 5.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
+  `unrated-tee` (Rule 2.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
   worked on each open, so old rounds are right at the next one, and a figure already accepted stays until accepted
   again. Held by `matrix-handicap-tees-card.test.ts` (by hand, then every tenth plus 5.0 to 36.0 on four sets) and
   `a-handicap-cap-is-the-played-tees-card.audit.test.ts`.
@@ -603,6 +603,15 @@ Player row in the app and allows exactly one to set tees.
   conceded stay. A match from cards whose result moves needs approving again. Refused while the round is closed or the tournament completed or
   archived. Where a later knockout tie has a result, a round of matches keeps its results and strokes. Held by
   `a-round-scored-with-no-course-is-put-right.audit.test.ts`.
+- **Whether it may still be chosen is never judged by the course on the round** (19 Dec 2026, the golf ruling on a course the app
+  wrote). Choosing Round 1's course, ticking one for the tournament or giving another round its own all leave Round 2 READING a course
+  nobody chose for it, and its row looks the same as one that was chosen. `courseStanding` (`domain/round-without-a-course.ts`) is the
+  one answer, from what was written down: `round.course-chosen`, the press's own line, finishes a round whatever its strokes say;
+  `round.scored-with-no-course`, written by `noteRoundsScoredWithNoCourse` before any door changes the tournament's courses, keeps it
+  offered, at any course of the club. With neither line, one figure worked from no par is enough, so a late player priced at the
+  course ends nothing. The press is refused where it would change a CLOSED round scored with no course. A completed tournament is not
+  given its first course from the tick list either (`keepsItsCourse`). Held by
+  `may-a-scored-rounds-course-still-be-chosen.test.ts` (every state, against a table written by hand) and the same audit file.
 - **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).
   Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
   the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.

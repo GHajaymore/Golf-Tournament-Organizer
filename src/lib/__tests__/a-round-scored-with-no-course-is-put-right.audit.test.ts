@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
  *   first links, Red 68.0 / 118, par 71        18.511   19
  *   second links, White 72.9 / 131, par 72     24.781   25        12.725   13         Ann gets 12
  *   second links, Blue 74.4 / 137, par 72      27.375   27        14.766   15
- * Off 24.0, an index she is given after the round, Ann would be 26 at the first White.
+ * Off 24.0, an index she is given after the round, Ann would be 26 at the first White. Cat 15.0: 15.693 is 16 there, 18.289 is 18 at the second.
  *
  * THE MATCH. Ben is one better than Ann on the holes of stroke index 1 to 11 and level on the rest. Given 11 she halves all
  * eighteen. Given 12 she also wins the hole of stroke index 12: 1 up.
@@ -26,15 +26,17 @@ const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { chooseCoursePlayed, setStageCourse } = await import("@/app/actions/courses");
+const { chooseCoursePlayed, deleteClubCourse, setEventCourses, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { clearRoundScores, confirmMatch, openCorrection, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundHandicapOverride } =
+const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundHandicapOverride } =
   await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");
 const { courseChosenNotes, sideGamesWorkedAgain } = await import("../services/course-chosen-notes");
 const { resolveMatch } = await import("../domain/match");
+const { ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT } = await import("../domain/course-put-right");
+const { openCorrectionOn } = await import("./correction-fixture");
 
 const prisma = new PrismaClient();
 const TAG = "zz-putright";
@@ -51,6 +53,7 @@ const FIVES = new Array<number>(18).fill(5);
 const BETTER_ON_11 = FIVES.map((s, i) => (i < 11 ? s - 1 : s));
 const DONE = { ok: true, error: "" };
 const REASON = "The course was set wrongly by the committee";
+const HAS_ITS_COURSE = "Round 1 already has its course. To change it, clear Round 1's scores first.";
 
 const f = {} as { org: string; first: string; second: string; theirs: string };
 let made = 0;
@@ -89,6 +92,7 @@ interface Wanted {
   venues?: string[];
   event?: Record<string, unknown>;
   one?: Record<string, unknown>;
+  two?: Record<string, unknown>;
 }
 
 async function tournament(want: Wanted = {}): Promise<Made> {
@@ -108,7 +112,7 @@ async function tournament(want: Wanted = {}): Promise<Made> {
       },
     });
   const one = await round(0, want.one);
-  const two = await round(1);
+  const two = await round(1, want.two);
   const ann = await golfer(event.id, ANN, 1, 20.6);
   const ben = await golfer(event.id, BEN, 2, 10.2);
   await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
@@ -121,11 +125,12 @@ async function golfer(eventId: string, name: string, seed: number, handicap: num
 }
 
 type Answer = { ok: boolean; error: string };
-/** An action's answer, a thrown refusal being a refusal too. */
-async function press(act: () => Promise<{ ok?: boolean; error?: string }>): Promise<Answer> {
+/** An action's answer, a thrown refusal being a refusal too. One card saved on its own is refused in `refused`. */
+async function press(act: () => Promise<{ ok?: boolean; error?: string; refused?: string }>): Promise<Answer> {
   try {
     const r = await act();
-    return { ok: r.ok ?? !r.error, error: r.error ?? "" };
+    const error = r.error ?? r.refused ?? "";
+    return { ok: r.ok ?? !error, error };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -142,13 +147,16 @@ async function played(want: Wanted = {}): Promise<Made> {
   return t;
 }
 
-/** What the board gives Ann and Ben in Round 1. */
-async function strokes(t: Made) {
+/** What the board gives Ann and Ben in a round, Round 1 unless another is named. */
+async function strokes(t: Made, stageId = t.one) {
   const state = (await loadEventState(t.event))!;
-  return [t.ann, t.ben].map((p) => state.strokeHandicapFor(p, t.one));
+  return [t.ann, t.ben].map((p) => state.strokeHandicapFor(p, stageId));
 }
-const parOf = async (t: Made) => total((await loadEventState(t.event))!.strokeCourseFor(t.one).pars);
-const roundOf = (t: Made) => prisma.stage.findUniqueOrThrow({ where: { id: t.one }, select: { courseId: true, teeId: true } });
+const parOf = async (t: Made, stageId = t.one) => total((await loadEventState(t.event))!.strokeCourseFor(stageId).pars);
+const roundOf = (t: Made, stageId = t.one) => prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { courseId: true, teeId: true } });
+/** The rounds a line of this kind was written for, in the order they were written. */
+const linesOf = async (t: Made, action: string) =>
+  (await prisma.auditLog.findMany({ where: { eventId: t.event, action }, orderBy: { createdAt: "asc" }, select: { matchId: true } })).map((l) => l.matchId);
 
 /**
  * A round of matches whose only course has no rated tees, so a match in it is scored off the bare indexes. `rate` then rates them
@@ -199,18 +207,18 @@ async function everything(t: Made): Promise<string> {
 }
 
 /** "See what changes": the question, with nothing written. */
-async function ask(t: Made, courseId: string, teeId: string) {
+async function ask(t: Made, courseId: string, teeId: string, stageId = t.one) {
   const before = await everything(t);
-  const r = await chooseCoursePlayed(t.one, courseId, teeId, null);
+  const r = await chooseCoursePlayed(stageId, courseId, teeId, null);
   expect(await everything(t), "asking wrote something").toBe(before);
   if (r.ok || !r.needsConfirm) throw new Error(`no question was asked: ${JSON.stringify(r)}`);
   return r;
 }
 /** And then "Yes". */
-async function choose(t: Made, courseId: string, set = "White") {
+async function choose(t: Made, courseId: string, set = "White", stageId = t.one) {
   const teeId = await teeOf(courseId, set);
-  const asked = await ask(t, courseId, teeId);
-  const done = await chooseCoursePlayed(t.one, courseId, teeId, asked.seen);
+  const asked = await ask(t, courseId, teeId, stageId);
+  const done = await chooseCoursePlayed(stageId, courseId, teeId, asked.seen);
   expect(done).toMatchObject({ ok: true });
   return { question: asked.question, said: done.ok ? done.said : "" };
 }
@@ -229,6 +237,26 @@ async function refused(t: Made, courseId: string, teeId: string | null, stageId 
 async function offered(t: Made) {
   const state = (await loadEventState(t.event))!;
   return coursesToChoose(t.event, f.org, await roundsToPutRight(state));
+}
+/** The rounds it is offered for. */
+const offeredFor = async (t: Made) => (await offered(t)).map((r) => r.stageId);
+
+/** A knockout after the round, with one tie decided. */
+async function tieDecided(t: Made) {
+  await prisma.stage.create({
+    data: { eventId: t.event, position: 2, type: "Bracket Stage", format: "Match Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, nine: "full" },
+  });
+  await prisma.bracketWinner.create({ data: { eventId: t.event, key: "zz-tie", winnerId: t.ben, result: "3&2" } });
+}
+/** Round 3, nobody scored in it yet, given its course in the ordinary way. */
+async function roundThreeAt(t: Made, courseId: string) {
+  const { id } = await prisma.stage.create({
+    data: {
+      eventId: t.event, position: 2, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100,
+      playedOn: "2031-05-05", nine: "full",
+    },
+  });
+  expect(await press(() => setStageCourse(id, courseId)), "fixture: Round 3 has its course").toEqual(DONE);
 }
 
 beforeAll(async () => {
@@ -289,13 +317,22 @@ describe("a round of cards scored with no course", () => {
     expect({ par: await parOf(t), strokes: await strokes(t) }).toEqual({ par: 71, strokes: [22, 10] });
   });
 
-  it("where the tournament was given its course afterwards, the round is put right at that course and no other", async () => {
+  it("where the tournament was given its course afterwards, any course of the club may be the one it was played on", async () => {
     const t = await played();
-    await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.first } });
-    expect((await offered(t)).map((r) => r.courses.map((c) => c.id))).toEqual([[f.first]]);
-    expect(await refused(t, f.second, await teeOf(f.second))).toContain("already has its course");
-    await choose(t, f.first);
-    expect(await strokes(t)).toEqual([22, 10]);
+    expect(await press(() => setEventCourses([f.first]))).toEqual(DONE);
+    const [round] = await offered(t);
+    expect(round).toMatchObject({
+      stageId: t.one,
+      blocked: null,
+      said: "Round 1 was scored before its course and tees were known, so its handicap strokes may be wrong. Choose the course it was played on.",
+    });
+    const listed = round.courses.map((c) => c.id);
+    expect(listed[0], "the tournament's own is listed first").toBe(f.first);
+    expect(listed).toContain(f.second);
+    expect(listed).not.toContain(f.theirs);
+    await choose(t, f.second);
+    expect({ par: await parOf(t), strokes: await strokes(t) }).toEqual({ par: 72, strokes: [25, 13] });
+    expect(await offered(t)).toEqual([]);
   });
 
   it("uses the index a player started the round on, not the one she has now", async () => {
@@ -398,12 +435,12 @@ describe("a match scored with no course", () => {
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "-1 after 18", gets: [22, 10] });
   });
 
-  it("is asked about again when a card lands between the question and the answer", async () => {
+  it("is asked about again when its holes are saved between the question and the answer", async () => {
     const { t, id, home } = await scoredMatch();
     const white = await teeOf(home);
     const { seen } = await ask(t, home, white);
-    const corrected = BETTER_ON_11.map((s, i) => (i === 17 ? s - 1 : s));
-    expect(await press(() => saveMatchScorecard(id, "B", corrected))).toEqual(DONE);
+    const tapped = Array.from({ length: 18 }, (_, i) => (i === 17 ? ("B" as const) : ("H" as const)));
+    expect(await press(() => saveMatchHoles(id, tapped))).toEqual(DONE);
     expect(await chooseCoursePlayed(t.one, home, white, seen)).toMatchObject({ ok: false, needsConfirm: true });
     expect(await roundOf(t)).toEqual({ courseId: null, teeId: null });
   });
@@ -427,6 +464,8 @@ describe("a match scored with no course", () => {
     expect(await press(() => saveTeamScorecard(m.teamBId, "", m.id, BETTER_ON_11)), "fixture: their card").toEqual(DONE);
     expect(await result(m.id), "fixture: all square with no tees rated").toBe("0 after 18");
     await prisma.tee.updateMany({ where: { courseId: home, name: "White" }, data: { courseRating: 70.1, slopeRating: 125 } });
+    // And a second course on the tournament, so the round is at neither until somebody chooses.
+    await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.second } });
     await choose(t, home);
     expect(await result(m.id)).toBe("1 after 18");
   });
@@ -454,14 +493,6 @@ describe("what has to be undone first, and what stays", () => {
     await choose(t, f.second);
     expect(await strokes(t)).toEqual([25, 13]);
   });
-
-  /** A knockout after the round, with one tie decided. */
-  const tieDecided = async (t: Made) => {
-    await prisma.stage.create({
-      data: { eventId: t.event, position: 2, type: "Bracket Stage", format: "Match Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, nine: "full" },
-    });
-    await prisma.bracketWinner.create({ data: { eventId: t.event, key: "zz-tie", winnerId: t.ben, result: "3&2" } });
-  };
 
   it("a round of matches whose knockout has started keeps its results and its strokes", async () => {
     const { t, id, home } = await scoredMatch();
@@ -507,7 +538,7 @@ describe("what it will not do", () => {
     const t = await tournament({ venues: [f.first, f.second], one: { courseId: f.first } });
     await play(t);
     expect(await strokes(t)).toEqual([22, 10]);
-    expect(await refused(t, f.second, await teeOf(f.second))).toContain("already has its course");
+    expect(await refused(t, f.second, await teeOf(f.second))).toBe(HAS_ITS_COURSE);
     expect(await offered(t)).toEqual([]);
   });
 
@@ -547,6 +578,260 @@ describe("what it will not do", () => {
     await refused(t, f.first, white);
     session.current = null;
     await refused(t, f.first, white);
+  });
+});
+
+/**
+ * THE APP PUTS A COURSE ON A ROUND NOBODY CHOSE ONE FOR (the golf ruling on a course written by the app, 19 Dec 2026). Where another
+ * round is given its course, or the tournament is, a round scored with none comes to read it. It is offered until somebody chooses,
+ * with every course of the club, and no more once somebody has.
+ */
+describe("a round that reads a course nobody chose for it", () => {
+  const BEFORE_ITS_COURSE = "Round 2 was scored before its course and tees were known, so its handicap strokes may be wrong. Choose the course it was played on.";
+  /** Both rounds played with no course on the tournament at all. */
+  async function bothPlayed(): Promise<Made> {
+    const t = await tournament();
+    await play(t);
+    await play(t, t.two);
+    expect([await strokes(t), await strokes(t, t.two)], "fixture: the bare indexes in both").toEqual([[21, 10], [21, 10]]);
+    return t;
+  }
+  const figureOf = (stageId: string, playerId: string) =>
+    prisma.roundHandicap.findFirstOrThrow({ where: { stageId, playerId }, select: { frozen: true, frozenPar: true, frozenParStrokes: true } });
+
+  it("two rounds played at two courses are each put right at their own, and the question says what the first press does to the other", async () => {
+    const t = await bothPlayed();
+    const { question } = await choose(t, f.first);
+    expect(question.lines).toContain(`Round 2 was scored with no course too. Until you choose the course it was played on, it uses ${TAG} first links's card and its strokes stay as they are.`);
+    expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [21, 10]]);
+
+    const left = await offered(t);
+    expect(left).toMatchObject([{ stageId: t.two, round: "Round 2", blocked: null, said: BEFORE_ITS_COURSE }]);
+    expect(left[0].courses.map((c) => c.id)).toEqual(expect.arrayContaining([f.first, f.second]));
+
+    await choose(t, f.second, "White", t.two);
+    expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [25, 13]]);
+    expect([await parOf(t), await parOf(t, t.two)]).toEqual([71, 72]);
+    expect(await offered(t)).toEqual([]);
+    expect(await linesOf(t, ROUND_COURSE_CHOSEN)).toEqual([t.one, t.two]);
+  });
+
+  it("and in the other order the same: Round 2 first, then Round 1", async () => {
+    const t = await bothPlayed();
+    await choose(t, f.second, "White", t.two);
+    expect(await offeredFor(t)).toEqual([t.one]);
+    await choose(t, f.first);
+    expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [25, 13]]);
+    expect(await offered(t)).toEqual([]);
+  });
+
+  for (const [at, par, given] of [["first", 71, [22, 10]], ["second", 72, [25, 13]]] as const) {
+    it(`Round 3 is given another course, which writes the first on Round 2: it is still put right at the ${at} links, ${given.join(" and ")}`, async () => {
+      const t = await bothPlayed();
+      await choose(t, f.first);
+      await roundThreeAt(t, f.second);
+      expect((await roundOf(t, t.two)).courseId, "fixture: the app wrote the only course there was").toBe(f.first);
+      expect(await offeredFor(t)).toEqual([t.two]);
+      await choose(t, f[at], "White", t.two);
+      expect({ par: await parOf(t, t.two), strokes: await strokes(t, t.two) }).toEqual({ par, strokes: given });
+      expect(await strokes(t), "Round 1 is not moved").toEqual([22, 10]);
+      expect(await offered(t)).toEqual([]);
+    });
+  }
+
+  it("one late player, given his strokes at the course it reads, does not end the offer for the others", async () => {
+    const t = await bothPlayed();
+    await choose(t, f.first);
+    await roundThreeAt(t, f.second);
+    const cat = await golfer(t.event, `${TAG} Cat`, 3, 15);
+    expect(await press(() => saveScorecard(t.two, cat, FIVES))).toEqual(DONE);
+    expect(await figureOf(t.two, cat), "fixture: priced at the first White").toMatchObject({ frozen: 16, frozenPar: 71 });
+    expect(await offeredFor(t)).toEqual([t.two]);
+    await choose(t, f.second, "White", t.two);
+    expect(await strokes(t, t.two)).toEqual([25, 13]);
+    expect((await loadEventState(t.event))!.strokeHandicapFor(cat, t.two)).toBe(18);
+  });
+
+  it("with nothing on the record, one figure worked from no par is enough to say so", async () => {
+    const t = await played();
+    // The course arrives by no door that writes it down, as it did before there was a line to write.
+    await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.first } });
+    const cat = await golfer(t.event, `${TAG} Cat`, 3, 15);
+    expect(await press(() => saveScorecard(t.one, cat, FIVES))).toEqual(DONE);
+    expect([await figureOf(t.one, t.ann), await figureOf(t.one, cat)], "fixture: one from no par, one at the first White").toMatchObject([
+      { frozen: 21, frozenPar: 0 },
+      { frozen: 16, frozenPar: 71 },
+    ]);
+    expect(await linesOf(t, ROUND_SCORED_WITHOUT)).toEqual([]);
+    expect(await offeredFor(t)).toEqual([t.one]);
+    await choose(t, f.second);
+    expect(await strokes(t)).toEqual([25, 13]);
+    expect((await loadEventState(t.event))!.strokeHandicapFor(cat, t.one)).toBe(18);
+  });
+
+  it("a round whose strokes were worked out at the tournament's course is not offered when another round moves", async () => {
+    const t = await tournament({ venues: [f.first] });
+    await play(t);
+    expect(await strokes(t)).toEqual([22, 10]);
+    expect(await press(() => setStageCourse(t.two, f.second))).toEqual(DONE);
+    expect((await roundOf(t)).courseId, "fixture: the app wrote it here too").toBe(f.first);
+    expect(await offered(t)).toEqual([]);
+    expect(await refused(t, f.second, await teeOf(f.second))).toBe(HAS_ITS_COURSE);
+    expect(await linesOf(t, ROUND_SCORED_WITHOUT)).toEqual([]);
+  });
+
+  it("matches held by a knockout keep their strokes, and once the course is chosen they are asked about no more", async () => {
+    const { t, id, home } = await matchRound();
+    await prisma.tee.deleteMany({ where: { courseId: home } });
+    for (const [side, card] of [["A", FIVES], ["B", BETTER_ON_11]] as const) expect(await press(() => saveMatchScorecard(id, side, card)), "fixture: their card").toEqual(DONE);
+    expect(await figureOf(t.one, t.ann), "fixture: from no par").toMatchObject({ frozen: 21, frozenPar: 0 });
+    await prisma.tee.create({ data: { courseId: home, name: "White", position: 1, courseRating: 70.1, slopeRating: 125, par: 71 } });
+    await tieDecided(t);
+    expect(await offeredFor(t)).toEqual([t.one]);
+
+    const { question } = await choose(t, home);
+    expect(question.strokes).toBeNull();
+    expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "0 after 18", gets: [21, 10] });
+    expect((await figureOf(t.one, t.ann)).frozenPar, "still worked from no par").toBe(0);
+    expect(await linesOf(t, ROUND_COURSE_CHOSEN)).toEqual([t.one]);
+    expect(await offered(t)).toEqual([]);
+    expect(await refused(t, home, await teeOf(home))).toBe(HAS_ITS_COURSE);
+  });
+
+  it("of two presses of Yes at once, one is written", async () => {
+    const t = await played();
+    const white = await teeOf(f.second);
+    const { seen } = await ask(t, f.second, white);
+    const yes = () => press(() => chooseCoursePlayed(t.one, f.second, white, seen));
+    const both = await Promise.all([yes(), yes()]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect(await strokes(t)).toEqual([25, 13]);
+    expect(await linesOf(t, ROUND_COURSE_CHOSEN)).toEqual([t.one]);
+    expect(await press(() => chooseCoursePlayed(t.one, f.second, white, seen))).toEqual({ ok: false, error: HAS_ITS_COURSE });
+  });
+
+  it("a closed round that would come to read this one's course stops the press, until it is opened", async () => {
+    const t = await bothPlayed();
+    await prisma.stage.update({ where: { id: t.two }, data: { closedAt: new Date() } });
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(
+      "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.",
+    );
+    await prisma.stage.update({ where: { id: t.two }, data: { closedAt: null } });
+    await choose(t, f.first);
+    expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [21, 10]]);
+  });
+
+  it("a gross Stableford round still has its course asked for after Round 1 is put right, and its points are then read off that card", async () => {
+    const t = await played({ two: { format: "Stableford", scoringBasis: "gross" } });
+    await play(t, t.two);
+    const { question } = await choose(t, f.first);
+    expect(question.lines).toContain(`Round 2 was scored with no course too. Until you choose the course it was played on, it uses ${TAG} first links's card.`);
+    expect(await offered(t)).toMatchObject([{ stageId: t.two, said: "Round 2 was scored before its course and tees were known. Choose the course it was played on." }]);
+    await choose(t, f.second, "White", t.two);
+    expect(await parOf(t, t.two)).toBe(72);
+    expect(await offered(t)).toEqual([]);
+  });
+});
+
+describe("every way the tournament's courses change is written down for a round scored with none", () => {
+  /** Offered with the line written once, then put right at the second links. */
+  async function stillPutRight(t: Made) {
+    expect(await linesOf(t, ROUND_SCORED_WITHOUT)).toEqual([t.one]);
+    expect(await offeredFor(t)).toEqual([t.one]);
+    await choose(t, f.second);
+    expect(await strokes(t)).toEqual([25, 13]);
+    expect(await offered(t)).toEqual([]);
+  }
+
+  it("one of two courses is unticked", async () => {
+    const t = await played();
+    for (const courseId of [f.first, f.second]) await prisma.eventCourse.create({ data: { eventId: t.event, courseId } });
+    expect(await press(() => setEventCourses([f.second]))).toEqual(DONE);
+    await stillPutRight(t);
+  });
+
+  it("one of two courses is deleted from the club's list", async () => {
+    const gone = await course(`short-lived links ${made}`, PAR_72, [["White", 72.9, 131]]);
+    const t = await played();
+    for (const courseId of [f.first, gone]) await prisma.eventCourse.create({ data: { eventId: t.event, courseId } });
+    expect(await press(() => deleteClubCourse(gone))).toEqual(DONE);
+    await stillPutRight(t);
+  });
+
+  it("a course is chosen for the tournament on Event details", async () => {
+    const t = await played();
+    const { name } = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
+    await openCorrectionOn(prisma, t.event, "details");
+    const details = { name, format: "stroke", course: `${TAG} first links`, courseId: f.first, city: "", address: "", playerCountMode: "registration", courseMode: "fixed" };
+    expect(await press(() => saveEvent(details))).toEqual(DONE);
+    await stillPutRight(t);
+  });
+
+  it("another round is given its course", async () => {
+    const t = await played();
+    expect(await press(() => setStageCourse(t.two, f.first))).toEqual(DONE);
+    await stillPutRight(t);
+  });
+
+  it("and it is written once, however often they change", async () => {
+    const third = await course(`third links ${made}`, PAR_72, [["White", 72.9, 131]]);
+    const t = await played();
+    for (const courseId of [f.first, f.second, third]) await prisma.eventCourse.create({ data: { eventId: t.event, courseId } });
+    for (const ticked of [[f.first, f.second], [f.second]]) expect(await press(() => setEventCourses(ticked)), `fixture: ${ticked.length} ticked`).toEqual(DONE);
+    expect(await linesOf(t, ROUND_SCORED_WITHOUT)).toEqual([t.one]);
+  });
+
+  /** Scored before the app kept the par each figure was worked from: the rows alone cannot say whether there was one. */
+  const asItWasKeptThen = (t: Made) => prisma.roundHandicap.updateMany({ where: { eventId: t.event }, data: { frozenPar: null } });
+
+  it("so a round whose figures do not say what par they were worked from is put right too", async () => {
+    const t = await played();
+    await asItWasKeptThen(t);
+    expect(await press(() => setEventCourses([f.first]))).toEqual(DONE);
+    await stillPutRight(t);
+  });
+
+  it("but with no line either, its figures are taken to be right", async () => {
+    const t = await played();
+    await asItWasKeptThen(t);
+    await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.first } });
+    expect(await offered(t)).toEqual([]);
+    expect(await refused(t, f.second, await teeOf(f.second))).toBe(HAS_ITS_COURSE);
+  });
+
+  it("a completed tournament scored with no course is not given its first one there", async () => {
+    const t = await played();
+    await prisma.event.update({ where: { id: t.event }, data: { status: "completed" } });
+    const before = await everything(t);
+    expect(await press(() => setEventCourses([f.first]))).toEqual({
+      ok: false,
+      error: "The tournament is completed, so its rounds are final. An Organizer can reopen it on the dashboard.",
+    });
+    expect(await everything(t), "a refusal wrote something").toBe(before);
+  });
+});
+
+describe("the figures are worked from what the Rules say they are worked from", () => {
+  it("an allowance is taken of the exact figure at the course, never of the rounded one", async () => {
+    // 95 per cent: 19.57 and 9.69 of the bare indexes. Off Blue 24.364 of 25.646 and 12.736 of 13.406; of the rounded 26 it would be 25.
+    const t = await tournament({ one: { handicapAllowance: 95 } });
+    await play(t);
+    expect(await strokes(t)).toEqual([20, 10]);
+    await choose(t, f.first, "Blue");
+    expect(await strokes(t)).toEqual([24, 13]);
+  });
+
+  it("a player on tees of a higher par is given the difference", async () => {
+    // Ladies 73.1 / 127, par 72 on a course of par 71. Ann: 20.6 x 127 / 113 + 1.1 = 24.252, 24, and 1 more stroke for par.
+    const mixed = await course(`mixed links ${made}`, PAR_71, [["White", 70.1, 125]]);
+    const ladies = await prisma.tee.create({ data: { courseId: mixed, name: "Ladies", position: 2, courseRating: 73.1, slopeRating: 127, par: 72, pars: JSON.stringify(PAR_72) } });
+    const t = await played({ event: { teePolicy: "flight" } });
+    const flight = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} flight`, position: 0, teeId: ladies.id } });
+    await prisma.player.update({ where: { id: t.ann }, data: { groupId: flight.id } });
+    await choose(t, mixed);
+    const row = await prisma.roundHandicap.findFirstOrThrow({ where: { stageId: t.one, playerId: t.ann }, select: { frozen: true, frozenParStrokes: true } });
+    expect(row).toEqual({ frozen: 24, frozenParStrokes: 1 });
+    expect(await strokes(t)).toEqual([25, 10]);
   });
 });
 

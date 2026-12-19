@@ -1409,11 +1409,11 @@
 {"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47},
 {"k":"help:enter:next season's shows too, once you","t":"next season's shows too, once you can enter.","w":8},
 {"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263},
-{"k":"guide:rounds:steps:a round scored before anybody chose its course.","t":"a round scored before anybody chose its course. its handicap strokes were each player's index as it stands, so","w":253},
+{"k":"guide:rounds:steps:a round scored before anybody chose its course.","t":"a round scored before anybody chose its course. its handicap strokes were each player's index as it stands, so","w":279},
 {"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~3be2e99dc7","t":"check the member's index, the round's course and tees, and the round's allowance. a round scored before anybod","w":298},
 {"k":"help:card:no course chosen for the round?","t":"no course chosen for the round? write your scores down and ask your {organizer}.","w":14},
 {"k":"help:strokes:round scored before its course was","t":"round scored before its course was chosen? strokes are worked out again.","w":12},
 {"k":"help:strokes:your card then says the old","t":"your card then says the old figure and the new one.","w":11},
 {"k":"help:strokes:the scores you entered do not","t":"the scores you entered do not change.","w":7},
-{"k":"redesign:rounds:rounds:p:a round that needs a course and has","t":"a round that needs a course and has none takes no scores: score entry says so and leads here. if a round was s","w":87}
+{"k":"redesign:rounds:rounds:p:a round that needs a course and has","t":"a round that needs a course and has none takes no scores: score entry says so and leads here. if a round was s","w":98}
 ]

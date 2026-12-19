@@ -187,7 +187,7 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
-import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
+import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
@@ -1776,8 +1776,9 @@ export async function saveEvent(data: {
   const clearedCard = movedVenue
     ? { customPars: "", customYards: "", customStrokeIndex: "" }
     : {};
-  const write = (db: Prisma.TransactionClient) =>
-      db.event.update({
+  const write = async (db: Prisma.TransactionClient) => {
+    if (courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);
+    return db.event.update({
     where: { id: eventId },
     data: {
       name,
@@ -1806,7 +1807,8 @@ export async function saveEvent(data: {
       // two things it decided are now read from the rounds themselves. The
       // column stays as it is; nothing reads it.
     },
-      });
+    });
+  };
   // The database's backstop for two renames in the same instant, turned into the same words. The event's rounds move in the same
   // transaction as its days (`keep`).
   const saved = await withNameBackstop(

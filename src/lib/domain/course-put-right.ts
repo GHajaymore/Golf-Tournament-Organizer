@@ -13,6 +13,8 @@ import type { HoleResult } from "./types";
 
 /** The audit actions: the round's line (its `matchId` is the round), and one for each match whose result moved. */
 export const ROUND_COURSE_CHOSEN = "round.course-chosen";
+/** A round scored with no course, when the tournament's courses changed under it (`courseStanding` reads both; `matchId` is the round). */
+export const ROUND_SCORED_WITHOUT = "round.scored-with-no-course";
 export const MATCH_WORKED_AGAIN = "match.course-chosen";
 
 /** Where a round is put right, on Rounds & formats: the sentences on Home and on Score entry lead straight to it. */
@@ -76,7 +78,7 @@ export interface CourseQuestionFacts {
   /** The round has a side game, and somebody has paid something in this tournament. */
   money: boolean;
   /** Other rounds scored with no course, which will now be read at this one. */
-  others: readonly string[];
+  others: readonly { round: string; gross: boolean }[];
 }
 
 export interface CourseQuestion {
@@ -112,7 +114,7 @@ export function courseQuestion(f: CourseQuestionFacts): CourseQuestion {
   if (f.matches.length > 0) lines.push(matchesLine(f.matches));
   if (f.knockout === "cards" && !f.gross) lines.push("The knockout draw stays as it is, because a tie has already been played.");
   if (f.money) lines.push("Side games already settled are worked out again too, so what is left to pay can change.");
-  for (const other of f.others) lines.push(`${other} was scored with no course either. It will read ${f.course} too, and its strokes stay as they are until you choose it there.`);
+  for (const other of f.others) lines.push(`${other.round} was scored with no course too. Until you choose the course it was played on, it uses ${f.course}'s card${other.gross ? "" : " and its strokes stay as they are"}.`);
   lines.push(`Check the course: to change it later you would have to clear ${f.round}'s scores.`);
   const n = f.strokes.length;
   return {
@@ -132,6 +134,9 @@ export function courseChosenWords(round: string, course: string, tees: string | 
 /* The refusals. Each says what is in the way and what to press first; nothing has been written. */
 export const closedRefusal = (round: string): string =>
   `${round} is closed, so its results stand. Untick “This round is finished” on ${round} first, then choose its course.`;
+/** The tournament's first course is read by every round that names none, so a closed one scored with none would change with it. */
+export const otherRoundClosedRefusal = (other: string, round: string): string =>
+  `${other} is closed and was scored with no course too, so choosing ${round}'s course would change its results. Untick “This round is finished” on ${other} first.`;
 export const completedRefusal = (round: string): string =>
   `The tournament is completed, so its results, prizes, side games and season points stay as they are. An Organizer can reopen it on the dashboard, then choose ${round}'s course.`;
 export const archivedRefusal = (round: string): string =>
@@ -142,6 +147,8 @@ export const courseNotReadyRefusal = (course: string, round: string, gross: bool
     : `${course} needs its par, stroke index and tee ratings before ${round} can be scored there. Add them on its course card first.`;
 export const TEES_NOT_CHOSEN = "Choose the tees it was played from too. They decide the handicap strokes.";
 export const alreadyChosenRefusal = (round: string): string => `${round} already has its course. To change it, clear ${round}'s scores first.`;
+export const ownCardRefusal = (round: string): string => `${round} is scored on the tournament's own scorecard, so there is no course to choose for it.`;
+export const nothingToPutRightRefusal = (round: string): string => `${round} has no scores waiting for a course. Choose its course on Rounds & formats as usual.`;
 
 /* THE RECORD. A player is his id, as on every line of the log: `recentChanges` gives the name when it is read. */
 const SCORED = " was scored with no course";
@@ -155,6 +162,9 @@ export function roundCourseChosenDetail(round: string, course: string, tees: str
   const list = strokes.map((s) => `${s.playerId} ${s.was} to ${s.now}`).join("; ");
   return `${round}${SCORED}. Its course was chosen: ${playedAtWords(course, tees)}.${list ? `${STROKES}${list}.` : " No player's strokes changed."}`;
 }
+
+/** Written when the tournament's courses change and the round was scored with none. */
+export const scoredWithoutDetail = (round: string): string => `${round}${SCORED}, and its course was still to be chosen when the tournament's courses changed.`;
 
 /** The round's name off its line. */
 export const roundOnRecord = (detail: string): string => detail.split(SCORED)[0];

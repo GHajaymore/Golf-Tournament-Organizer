@@ -6,6 +6,7 @@ import { isWholeCard } from "../courses";
 import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine, courseAnswer } from "./course-resolution";
+import { noteRoundsScoredWithNoCourse } from "./course-not-chosen";
 import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, hasAResult, playedOf } from "./round-cards";
@@ -182,8 +183,12 @@ export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: str
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
 }
 
-/** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */
+/**
+ * One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent.
+ * A round scored with no course has that written down first: it may read this one from here on, and nobody chose it for that round.
+ */
 export async function addVenue(tx: LockDb, eventId: string, courseId: string, moving: string | null): Promise<void> {
+  await noteRoundsScoredWithNoCourse(tx, eventId, moving);
   await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);
   await tx.eventCourse.upsert({
     where: { eventId_courseId: { eventId, courseId } },

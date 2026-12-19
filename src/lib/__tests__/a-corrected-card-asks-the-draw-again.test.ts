@@ -192,7 +192,7 @@ describe("a score corrected after its round is closed asks the knockout draw aga
 
   it("a course chosen for a round already scored is refused on a closed round, and writes only with the prizes taken back", () => {
     const service = readSource("src/lib/services/round-course-put-right.ts");
-    expect(service.split("async function inTheWay(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return closed \|\| cutsMadeAfter\(stages\)\.has\(stageId\) \? closedRefusal\(round\) : null;/);
+    expect(service.split("async function inTheWay(")[1].split(/\n\}\r?\n/)[0]).toMatch(/const cut = cutsMadeAfter\(stages\);\s*const closed = new Set\(stages\.filter\(\(s\) => s\.closedAt !== null \|\| cut\.has\(s\.id\)\)[^;]*;\s*if \(closed\.has\(stageId\)\) return closedRefusal\(round\);/);
     const press = service.split("export async function chooseTheCourseItWasPlayedOn(")[1].split(/\n\}\r?\n/)[0];
     expect(press).toMatch(/takeBackAwardsWith\(eventId, [^,]+, async \(tx\) => \{[\s\S]*inTheWay\(eventId, stageId, label, tx\);\s*if \(shut\) return no\(shut\);[\s\S]*tx\.match\.updateMany\(/);
     expect(press.slice(0, press.indexOf("takeBackAwardsWith("))).not.toMatch(WRITES);

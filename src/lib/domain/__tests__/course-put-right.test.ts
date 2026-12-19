@@ -3,12 +3,18 @@ import { changeKind } from "../change-kind";
 import {
   MATCH_WORKED_AGAIN,
   ROUND_COURSE_CHOSEN,
+  ROUND_SCORED_WITHOUT,
+  alreadyChosenRefusal,
   courseQuestion,
   matchOnRecord,
   matchWorkedAgainDetail,
+  nothingToPutRightRefusal,
+  otherRoundClosedRefusal,
+  ownCardRefusal,
   playedAtWords,
   roundCourseChosenDetail,
   roundOnRecord,
+  scoredWithoutDetail,
   standingOf,
   strokesOnRecord,
   yourMatchWords,
@@ -61,14 +67,15 @@ describe("the question", () => {
       noIndex: ["Cal", "Dee"],
       matches: [{ a: "Ann", b: "Ben", was: standingOf(holes({}), 1), now: standingOf(holes({ 12: "A" }), 1) }],
       money: true,
-      others: ["Round 3"],
+      others: [{ round: "Round 3", gross: false }, { round: "Round 4", gross: true }],
     });
     expect(lines).toEqual([
       expect.stringContaining("worked out again for that course"),
       "No index was kept for Cal and Dee, so today's index is used.",
       "1 match result changes and needs approving again: Ann v Ben was all square, now Ann 1 up.",
       "Side games already settled are worked out again too, so what is left to pay can change.",
-      "Round 3 was scored with no course either. It will read zz Ardmore too, and its strokes stay as they are until you choose it there.",
+      "Round 3 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card and its strokes stay as they are.",
+      "Round 4 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card.",
       CHECK,
     ]);
   });
@@ -93,6 +100,17 @@ describe("the question", () => {
   });
 });
 
+describe("a press that cannot be made", () => {
+  it("says which round is in the way and what to do first", () => {
+    expect(otherRoundClosedRefusal("Round 2", "Round 1")).toBe(
+      "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.",
+    );
+    expect(alreadyChosenRefusal("Round 1")).toBe("Round 1 already has its course. To change it, clear Round 1's scores first.");
+    expect(ownCardRefusal("Round 1")).toBe("Round 1 is scored on the tournament's own scorecard, so there is no course to choose for it.");
+    expect(nothingToPutRightRefusal("Round 1")).toBe("Round 1 has no scores waiting for a course. Choose its course on Rounds & formats as usual.");
+  });
+});
+
 describe("how a match stands", () => {
   it("is said as a scorecard says it", () => {
     expect(standingOf(holes({}), 1)).toEqual({ ahead: null, text: "all square" });
@@ -110,6 +128,7 @@ describe("the record", () => {
     expect(roundOnRecord(line)).toBe("Round 2");
     expect([...strokesOnRecord(line)]).toEqual([["p1", { was: 21, now: 25 }], ["p2", { was: -1, now: -2 }]]);
     expect([...strokesOnRecord(roundCourseChosenDetail("Round 2", "zz Ardmore", "White", []))]).toEqual([]);
+    expect(roundOnRecord(scoredWithoutDetail("Round 2"))).toBe("Round 2");
   });
 
   it("gives back a match, its two sides and how it stood, for two players and for two pairs", () => {
@@ -121,7 +140,7 @@ describe("the record", () => {
   });
 
   it("is listed under a heading of its own kind, never Other", () => {
-    expect([changeKind(ROUND_COURSE_CHOSEN), changeKind(MATCH_WORKED_AGAIN)]).toEqual(["Rounds", "Scores & results"]);
+    expect([ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT, MATCH_WORKED_AGAIN].map(changeKind)).toEqual(["Rounds", "Rounds", "Scores & results"]);
   });
 });
 

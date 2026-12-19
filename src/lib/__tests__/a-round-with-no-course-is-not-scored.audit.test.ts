@@ -21,12 +21,19 @@ import { randomBytes } from "node:crypto";
 type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
 const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
+/** The round code's session on a player's phone. */
+interface Phone { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string }
+const phone: { current: Phone | null } = { current: null };
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => phone.current, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { setStageCourse } = await import("@/app/actions/courses");
-const { applyMatchResult, publishToPlayers, saveMatchHoles, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
+const { applyMatchResult, importScores, importTeamScores, keepMyMatchCard, publishToPlayers, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard } =
+  await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { roundCardLines } = await import("../services/round-card-lines");
+const { roundsStillToGetACourse } = await import("../services/course-not-chosen");
 
 const prisma = new PrismaClient();
 const TAG = "zz-nocourse";
@@ -41,6 +48,11 @@ const FIVES = new Array<number>(18).fill(5);
 const OWN_CARD = { course: "zz typed links", customPars: JSON.stringify(PAR_71), customYards: YARDS, customStrokeIndex: INDEX };
 const DONE = { ok: true, error: "" };
 const REFUSED = { ok: false, error: "Round 1 has no course yet, so scores can't go in. Choose its course on Rounds & formats first." };
+const PLAYER_REFUSED = {
+  ok: false,
+  error: "Scores can't go in yet, because no course has been chosen for Round 1. Ask the organizer to choose it. Write your scores down until then.",
+};
+const HALVED = new Array<"H">(18).fill("H");
 
 const f = {} as { org: string; first: string; second: string };
 let made = 0;
@@ -129,11 +141,12 @@ async function match(t: Made, more: Record<string, unknown> = {}): Promise<strin
 }
 
 type Answer = { ok: boolean; error: string };
-/** An action's answer, a thrown refusal being a refusal too. */
-async function press(act: () => Promise<{ ok?: boolean; error?: string }>): Promise<Answer> {
+/** An action's answer, a thrown refusal being a refusal too. One card saved on its own is refused in `refused`, beside no conflict. */
+async function press(act: () => Promise<{ ok?: boolean; error?: string; refused?: string }>): Promise<Answer> {
   try {
     const r = await act();
-    return { ok: r.ok ?? !r.error, error: r.error ?? "" };
+    const error = r.error ?? r.refused ?? "";
+    return { ok: r.ok ?? !error, error };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -149,12 +162,13 @@ const statusOf = async (t: Made) => (await roundCardLines(t.event)).find((l) => 
 /** Every score the tournament holds, wherever one is kept. */
 async function scores(t: Made): Promise<number> {
   const where = { eventId: t.event };
-  const [cards, matchCards, played] = await Promise.all([
+  const [cards, sideCards, matchCards, played] = await Promise.all([
     prisma.scorecard.count({ where }),
+    prisma.teamScorecard.count({ where }),
     prisma.matchScorecard.count({ where }),
     prisma.match.count({ where: { ...where, holes: { not: "[]" } } }),
   ]);
-  return cards + matchCards + played;
+  return cards + sideCards + matchCards + played;
 }
 
 beforeAll(async () => {
@@ -214,6 +228,16 @@ describe("a match reads its own course, then its round's", () => {
 });
 
 describe("two courses, and nobody has said which", () => {
+  it("Home says so before the day, for that round and no other, until its course is chosen", async () => {
+    const t = await tournament();
+    const said = async () => roundsStillToGetACourse((await loadEventState(t.event))!);
+    expect(await said()).toEqual([{ stageId: t.one, said: REFUSED.error, unscored: true }]);
+    expect(await press(() => setStageCourse(t.one, f.second))).toEqual(DONE);
+    expect(await said()).toEqual([]);
+    const gross = await tournament({ one: { ...MATCHES, scoringBasis: "gross" } });
+    expect(await roundsStillToGetACourse((await loadEventState(gross.event))!), "a round that needs no card").toEqual([]);
+  });
+
   it("a round of cards takes none from the secretary, and takes them once the course is chosen", async () => {
     const t = await tournament();
     expect(await statusOf(t)).toBe("missing");
@@ -228,11 +252,7 @@ describe("two courses, and nobody has said which", () => {
   it("a player saving his own card is told who can choose it, and to keep his scores", async () => {
     const t = await tournament();
     asAnn(t);
-    const said = await press(() => saveScorecard(t.one, t.ann, FIVES));
-    expect(said).toEqual({
-      ok: false,
-      error: "Scores can't go in yet, because no course has been chosen for Round 1. Ask the organizer to choose it. Write your scores down until then.",
-    });
+    expect(await press(() => saveScorecard(t.one, t.ann, FIVES))).toEqual(PLAYER_REFUSED);
     expect(await scores(t)).toBe(0);
   });
 
@@ -247,10 +267,9 @@ describe("two courses, and nobody has said which", () => {
   it("a round of matches takes no card, no tapped hole and no typed result", async () => {
     const t = await tournament({ one: MATCHES });
     const id = await match(t);
-    const tapped = new Array<"H">(18).fill("H");
     const tried = [
       await press(() => saveMatchScorecard(id, "A", FIVES)),
-      await press(() => saveMatchHoles(id, tapped)),
+      await press(() => saveMatchHoles(id, HALVED)),
       await press(() => applyMatchResult(id, "A", "2&1")),
     ];
     expect(tried).toEqual([REFUSED, REFUSED, REFUSED]);
@@ -277,7 +296,7 @@ describe("two courses, and nobody has said which", () => {
     expect(await gets(league, id)).toBe(22);
     const unasked = await tournament({ event: { courseMode: "open" }, one: MATCHES });
     const bare = await match(unasked);
-    expect(await press(() => saveMatchHoles(bare, new Array<"H">(18).fill("H"))), "a match is not stopped by its round").toEqual(DONE);
+    expect(await press(() => saveMatchHoles(bare, HALVED)), "a match is not stopped by its round").toEqual(DONE);
   });
 
   it("a round already being scored goes on taking its cards when the course goes missing", async () => {
@@ -288,6 +307,52 @@ describe("two courses, and nobody has said which", () => {
     // Both are given what the round froze with at its first card: 22, at the only course there was.
     expect((await read(t)).strokes).toEqual([22, 22]);
   });
+});
+
+describe("every other way a score comes in is refused the same, and takes it once the course is chosen", () => {
+  /** What a press is given: the match between the two, or their side. */
+  interface On { t: Made; match: string; side: string }
+  interface Door {
+    name: string;
+    one: Record<string, unknown>;
+    words: Answer;
+    /** Signs in as whoever presses it, then presses it. */
+    act: (on: On) => Promise<{ ok: boolean; error?: string }>;
+  }
+  const onHisPhone = (t: Made) => {
+    phone.current = { eventId: t.event, stageId: t.one, playerId: t.ann, playerName: `${TAG} Ann`, roundLabel: "Round 1" };
+  };
+  const SIDES = { format: "Four-Ball" };
+  const sideOf = async (t: Made) =>
+    (await prisma.team.create({ data: { eventId: t.event, stageId: t.one, name: `${TAG} side`, members: { create: [{ playerId: t.ann }, { playerId: t.ben }] } } })).id;
+  const doors: Door[] = [
+    { name: "a round code's tapped holes", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchHoles(id, HALVED)) },
+    { name: "a round code's typed result", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchResult(id, "A", "2&1")) },
+    { name: "a round code's card for a match", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchCard(id, FIVES)) },
+    { name: "a signed-in player's card for a match", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (asAnn(t), keepMyMatchCard(id, FIVES)) },
+    { name: "a player's card for his side", one: SIDES, words: PLAYER_REFUSED, act: async ({ t, side }) => (asAnn(t), saveTeamScorecard(side, t.ann, "", FIVES)) },
+    { name: "a file of cards", one: {}, words: REFUSED, act: async ({ t }) => importScores(t.one, "strokes", [{ playerId: t.ann, strokes: FIVES }]) },
+    { name: "a file of cards for sides", one: SIDES, words: REFUSED, act: async ({ t, side }) => importTeamScores(t.one, [{ teamId: side, playerId: t.ann, strokes: FIVES }]) },
+  ];
+  for (const door of doors) {
+    it(door.name, async () => {
+      const t = await tournament({ one: door.one });
+      const on: On = { t, side: door.one === SIDES ? await sideOf(t) : "", match: door.one === MATCHES ? await match(t) : "" };
+      try {
+        const { ok, error, ...rest } = await door.act(on);
+        expect({ ok, error }).toEqual(door.words);
+        // No card comes back beside it: a phone takes in the card it is handed, and sends its own again.
+        expect(Object.keys(rest).filter((k) => ["card", "cells", "theirs", "holes"].includes(k))).toEqual([]);
+        expect(await scores(t)).toBe(0);
+        asSecretary(t);
+        expect(await press(() => setStageCourse(t.one, f.second))).toEqual(DONE);
+        expect(await press(() => door.act(on)), "refused with its course chosen").toEqual(DONE);
+        expect(await scores(t)).toBeGreaterThan(0);
+      } finally {
+        phone.current = null;
+      }
+    });
+  }
 });
 
 describe("and it is not published", () => {

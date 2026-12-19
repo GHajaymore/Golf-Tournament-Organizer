@@ -13,7 +13,6 @@ import {
   MATCH_WORKED_AGAIN,
   ROUND_COURSE_CHOSEN,
   TEES_NOT_CHOSEN,
-  alreadyChosenRefusal,
   archivedRefusal,
   closedRefusal,
   completedRefusal,
@@ -22,15 +21,15 @@ import {
   courseNotReadyRefusal,
   courseQuestion,
   matchWorkedAgainDetail,
+  otherRoundClosedRefusal,
   roundCourseChosenDetail,
   standingOf,
   type CourseQuestion,
   type Standing,
 } from "../domain/course-put-right";
-
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
-import { roundToPutRight, type RoundToPutRight } from "./course-not-chosen";
+import { courseStillToChoose, roundWithNoCourse, type RoundToPutRight } from "./course-not-chosen";
 import { FIELD_PLAYER, TEE_CARD, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
 import { holesOf, matchAtTheChosenCourse, workAgainIfItsCardsMoved, type MatchAtTheChosenCourse } from "./match-from-cards";
 import { matchStartsFor } from "./match-start";
@@ -51,7 +50,9 @@ import { completionLockFor, refuseIfCompleted } from "./tournament-status";
  * writes it only if it is the one the question described (`seen`). A card that landed, or a round closed in between, asks again.
  * Under the event's lock every row is written over the value the plan read and no other, so a save in between ends the whole press.
  *
- * ONLY FOR A ROUND THAT NEVER HAD A COURSE. One that has its own is refused, as it was: its way is to clear the round's scores.
+ * ONLY FOR A ROUND NOBODY HAS CHOSEN A COURSE FOR (`courseStillToChoose`). One that only reads the course another round was given is
+ * still one of these, and any course of the club may be chosen for it. One whose course was chosen, or whose strokes were worked out
+ * at a course, is refused: its way is to clear the round's scores.
  */
 
 const ROUND = {
@@ -83,6 +84,8 @@ interface Plan {
   course: { id: string; name: string };
   tees: { id: string; name: string } | null;
   figures: Figure[];
+  /** How many players' figures the round had frozen, or null where they are kept as they are. One more under the lock asks again. */
+  frozen: number | null;
   strokes: { playerId: string; name: string; was: number; now: number }[];
   /** Every match of the round that holds cards, moved or not: each is asked again for a card that landed. */
   matches: { id: string; cards: string }[];
@@ -100,11 +103,11 @@ const no = (error: string): Refused => ({ ok: false, error });
 
 /**
  * WHAT STANDS IN THE WAY, in the order it has to be undone: the archive, the completed tournament, the closed round (a cut made out
- * of it is made by closing it, and undone by opening it). Null where the course can be chosen. Asked by the screen, by the question
- * and again under the lock.
+ * of it is made by closing it, and undone by opening it), then any OTHER closed round this press would move. Null where the course can
+ * be chosen. Asked by the screen, by the question and again under the lock.
  */
 async function inTheWay(eventId: string, stageId: string, round: string, db?: LockDb): Promise<string | null> {
-  const on = db ?? prisma;
+  const on: LockDb = db ?? prisma;
   const event = await on.event.findUnique({ where: { id: eventId }, select: { archivedAt: true } });
   if (event?.archivedAt) return archivedRefusal(round);
   const completed = db ? await refuseIfCompleted(eventId, "rounds", "choose its course", db) : await completionLockFor(eventId, "rounds");
@@ -113,8 +116,25 @@ async function inTheWay(eventId: string, stageId: string, round: string, db?: Lo
     where: { eventId },
     select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
   });
-  const closed = stages.find((s) => s.id === stageId)?.closedAt;
-  return closed || cutsMadeAfter(stages).has(stageId) ? closedRefusal(round) : null;
+  const cut = cutsMadeAfter(stages);
+  const closed = new Set(stages.filter((s) => s.closedAt !== null || cut.has(s.id)).map((s) => s.id));
+  if (closed.has(stageId)) return closedRefusal(round);
+  const moved = (await othersWithNone(eventId, stageId, on)).find((r) => closed.has(r.stageId));
+  return moved ? otherRoundClosedRefusal(moved.round, round) : null;
+}
+
+/**
+ * THE OTHER ROUNDS SCORED WITH NO COURSE THAT WOULD READ THIS ONE'S, in playing order: the tournament's first course is read by every
+ * round that names none. With a course on the tournament already, none is moved by this press.
+ */
+async function othersWithNone(eventId: string, stageId: string, on: LockDb): Promise<{ stageId: string; round: string; gross: boolean }[]> {
+  if ((await on.eventCourse.count({ where: { eventId } })) > 0) return [];
+  const out: { stageId: string; round: string; gross: boolean }[] = [];
+  for (const s of await on.stage.findMany({ where: { eventId, id: { not: stageId } }, orderBy: { position: "asc" }, select: { id: true } })) {
+    const bare = await roundWithNoCourse(s.id, null, on);
+    if (bare?.scored) out.push({ stageId: s.id, round: bare.round, gross: bare.gross });
+  }
+  return out;
 }
 
 /** Each player who has a figure in this round, with it worked at the course being chosen. A committee's own figure stays as it is. */
@@ -122,7 +142,7 @@ async function figuresThere(
   eventId: string,
   stage: Prisma.StageGetPayload<{ select: typeof ROUND }>,
   at: { courseId: string; teeId: string | null },
-): Promise<{ figures: Figure[]; strokes: Plan["strokes"]; noIndex: string[]; rows: RoundHandicapRows }> {
+): Promise<{ figures: Figure[]; frozen: number; strokes: Plan["strokes"]; noIndex: string[]; rows: RoundHandicapRows }> {
   const [stored, players, tees, flightTeeOf, rows] = await Promise.all([
     prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id, frozen: { not: null }, override: null } }),
     prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" }, select: { ...FIELD_PLAYER, name: true, status: true } }),
@@ -169,13 +189,13 @@ async function figuresThere(
     figures.push({ id: row.id, playerId: p.id, was: row.frozen, data, moves });
     // The figure a player was told: what his ball plays off, or his course handicap where a side shares one ball.
     const told = (r: NonNullable<typeof before>) => {
-      const parts = playingHandicapPartsInRound(pricing, r, { whole: data.frozen, exact: data.frozen, parStrokes: 0 });
+      const parts = playingHandicapPartsInRound(pricing, r, { whole: data.frozen, exact: data.frozenExact ?? data.frozen, parStrokes: 0 });
       return ownBall ? parts.playing : parts.resolved.handicap;
     };
     const [was, now] = [told(before), told(after)];
     if (was !== now) strokes.push({ playerId: p.id, name: p.name, was, now });
   }
-  return { figures, strokes, noIndex, rows: next };
+  return { figures, frozen: stored.length, strokes, noIndex, rows: next };
 }
 
 /** A few at a time: a round robin is sixty matches, each read from a dozen tables. */
@@ -190,11 +210,12 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   const { eventId } = at;
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: ROUND });
   if (!stage) return no("That round isn’t in this tournament.");
-  const round = await roundToPutRight(stageId);
-  if (!round) return no(alreadyChosenRefusal("This round"));
+  const still = await courseStillToChoose(stageId);
+  if (!still) return no("That round isn’t in this tournament.");
+  if ("refused" in still) return no(still.refused);
+  const round = still.offered;
   const shut = await inTheWay(eventId, stageId, round.round);
   if (shut) return no(shut);
-  if (round.only !== null && round.only !== courseId) return no(alreadyChosenRefusal(round.round));
 
   const course = await prisma.course.findFirst({
     where: { id: courseId, organizationId: at.organizationId },
@@ -214,7 +235,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   const held = tiePlayed && ofMatches;
 
   const there = held
-    ? { figures: [], strokes: [], noIndex: [], rows: new Map() as RoundHandicapRows }
+    ? { figures: [], frozen: 0, strokes: [], noIndex: [], rows: new Map() as RoundHandicapRows }
     : await figuresThere(eventId, stage, { courseId, teeId: tees?.id ?? null });
   const rows = ofMatches && !held ? await prisma.match.findMany({ where: { eventId, stageId }, orderBy: [{ round: "asc" }, { id: "asc" }] }) : [];
   const asked = { courseId, teeId: tees?.id ?? null, venues, rows: there.rows };
@@ -230,9 +251,6 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   });
 
   const names = new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  // The tournament's first course is read by every other round that names none, and one scored before it keeps its strokes.
-  const elsewhere = venues.length === 0 ? await prisma.stage.findMany({ where: { eventId, id: { not: stageId } }, orderBy: { position: "asc" }, select: { id: true } }) : [];
-  const others = (await inTurn(elsewhere, (s) => roundToPutRight(s.id))).flatMap((r) => (r ? [r.round] : []));
   const question = courseQuestion({
     round: round.round,
     course: course.name,
@@ -243,7 +261,8 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     matches: moved.map((m) => ({ a: namesIn(m.a, names), b: namesIn(m.b, names), was: m.was, now: m.now })),
     knockout: tiePlayed ? (ofMatches ? "matches" : "cards") : null,
     money: await hasSettledGames(eventId, stageId),
-    others,
+    // Each of them keeps its strokes, and is put right by a press of its own.
+    others: await othersWithNone(eventId, stageId, prisma),
   });
   const linked = (id: string | null) => id !== null && venues.includes(id);
   return {
@@ -251,6 +270,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     course: { id: course.id, name: course.name },
     tees: tees ? { id: tees.id, name: tees.name } : null,
     figures: there.figures,
+    frozen: held ? null : there.frozen,
     strokes: there.strokes,
     matches: worked.flatMap((w) => (w.at.cards === null ? [] : [{ id: w.match.id, cards: w.at.cards }])),
     moved,
@@ -323,9 +343,13 @@ export async function chooseTheCourseItWasPlayedOn(
   const actor = await actorName();
 
   const done = await takeBackAwardsWith(eventId, plan.changes ? courseChosenCause(label) : null, async (tx) => {
-    if (!(await roundToPutRight(stageId, tx))) return no(alreadyChosenRefusal(label));
+    const still = await courseStillToChoose(stageId, tx);
+    if (!still || "refused" in still) return no(still ? still.refused : EVENT_BUSY_REFUSAL);
     const shut = await inTheWay(eventId, stageId, label, tx);
     if (shut) return no(shut);
+    // A player's first card that landed since the plan was made froze a figure the plan does not hold.
+    const frozen = { eventId, stageId, frozen: { not: null }, override: null };
+    if (plan.frozen !== null && (await tx.roundHandicap.count({ where: frozen })) !== plan.frozen) return no(EVENT_BUSY_REFUSAL);
     const refused = await writeRoundVenue(tx, eventId, stageId, venue);
     if (refused) return refused;
     for (const f of plan.figures) {
@@ -366,8 +390,8 @@ export interface CourseToChoose {
 }
 
 /**
- * WHAT CAN BE CHOSEN for every round of this tournament scored with no course (`roundsToPutRight`). The club's courses, the
- * tournament's own first; one it cannot be scored on is still listed, and choosing it says what its card is missing.
+ * WHAT CAN BE CHOSEN for every round of this tournament scored with no course (`roundsToPutRight`). All the club's courses, the
+ * tournament's own first and none of them picked; one it cannot be scored on is still listed, and choosing it says what its card is missing.
  */
 export async function coursesToChoose(eventId: string, organizationId: string, rounds: readonly RoundToPutRight[]): Promise<CourseToChoose[]> {
   if (rounds.length === 0) return [];
@@ -388,7 +412,7 @@ export async function coursesToChoose(eventId: string, organizationId: string, r
       round: r.round,
       said: r.said,
       blocked: await inTheWay(eventId, r.stageId, r.round),
-      courses: listed.filter((c) => r.only === null || c.id === r.only),
+      courses: listed,
     });
   }
   return out;

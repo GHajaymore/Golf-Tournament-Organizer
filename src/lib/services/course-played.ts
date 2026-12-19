@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 
+import { needsCourseData } from "@/lib/courses";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
@@ -79,6 +80,10 @@ export const canKeepHistory = (e: PlayedOnCourse) => e.routes.every((r) => r ===
  * chosen in one place (`saveEvent`, which takes its name, its city and the old card with it and asks the details lock), so this
  * names that place and writes nothing. Event details saves the new course before it sends the list, and so is never refused here.
  *
+ * A COMPLETED TOURNAMENT IS NOT GIVEN ITS COURSE EITHER. One completed with no course, or with several and none chosen, has rounds
+ * that name none; the list leaving it exactly one would have them all read from that card, and its final results with them. An
+ * Organizer reopens it first.
+ *
  * `keep` is every course left on the tournament. Asked on the transaction that takes them off, under the Event lock.
  */
 export async function keepsItsCourse(eventId: string, keep: readonly string[], db: LockDb): Promise<string | null> {
@@ -87,7 +92,7 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     where: { id: eventId },
     select: { status: true, courseId: true, customPars: true, customStrokeIndex: true, courses: { select: { courseId: true } } },
   });
-  const rounds = await db.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, description: true, type: true }, orderBy: { position: "asc" } });
+  const rounds = await db.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, description: true, type: true, format: true, scoringBasis: true }, orderBy: { position: "asc" } });
   const matches = await db.match.findMany({
     where: { eventId, courseId: gone },
     select: { id: true, stageId: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
@@ -98,6 +103,10 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
   const followed = answer?.at === "course" ? answer.courseId : null;
   const atThem = rounds.flatMap((r) => (off(r.courseId ?? followed) ? [{ ...r, courseId: (r.courseId ?? followed)! }] : []));
   const own = event && off(event.courseId) ? event.courseId : null;
+  if (event && isFinished(event.status) && (answer?.at === "none" || answer?.at === "not-chosen")) {
+    const gains = courseAnswer({ match: null, round: null, event, venues: keep }).at === "course";
+    if (gains && rounds.some((r) => (r.courseId === null || off(r.courseId)) && needsCourseData([r]))) return COMPLETED_ROUNDS;
+  }
   if (atThem.length === 0 && matches.length === 0 && !own) return null;
   if (event && isFinished(event.status)) return COMPLETED_ROUNDS;
 

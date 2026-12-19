@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { statusCard } from "./end-early";
 import { clubZoneFor } from "./club-zone";
+import { keepCardOf } from "./keep-on-play";
 import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberSession, openRound, prisma, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
 
 /**
@@ -12,6 +13,8 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    course there; Score entry then takes a score.
  *   after a score    Home says the strokes may be wrong. FOUR PRESSES, TWO SCREENS: Choose the course, the course and tees, See what
  *                    changes, Yes. Nothing is written before Yes. A player who was given other strokes is then told on his card.
+ *   on a phone       a player in by the Round Code types three holes before the course is chosen: refused in words, kept on the phone,
+ *                    none on the club's card. She chooses the course, and the same three go in with nothing pressed on the phone.
  *
  * BY HAND (Rules of Handicapping 6.1a), White 72.1 / 128 on a par of 71: index x 128 / 113 + 1.1, rounded once.
  *   6.0  7.896  8      9.4  11.748  12      12.8  15.599  16      16.2  19.450  19
@@ -19,7 +22,7 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *
  * Fixture: one club per test and screen size, marked `zz-nocourse-`, invented names, `@example.invalid`, dropped in a `finally`.
  * Service workers blocked. Memory: at most two contexts, about 250 MB. WHAT IT CANNOT SEE: the other doors a score comes through, the
- * matches, and every refusal (`a-round-with-no-course-is-not-scored.audit.test.ts`, `a-round-scored-with-no-course-is-put-right.audit.test.ts`).
+ * matches, a phone closed and opened again in between, and every refusal (`a-round-with-no-course-is-not-scored.audit.test.ts`, `a-round-scored-with-no-course-is-put-right.audit.test.ts`).
  */
 const ZONE = clubZoneFor(undefined);
 const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
@@ -57,6 +60,27 @@ async function medalOnTwoCourses(mark: string) {
   return { club, ardmore, brae, eventId: event.id, stageId: stages[0].id, players };
 }
 
+/** She opens the round on Rounds & formats and chooses its course there. */
+async function chooseRoundsCourse(page: Page, t: { stageId: string; ardmore: { id: string; name: string } }) {
+  const card = await openRound(page, t.stageId);
+  const picker = card.locator('input[role="combobox"][aria-label="Course"]');
+  await expect(picker, "the round does not ask which course").toHaveCount(1);
+  await centre(picker);
+  await expect(picker).toBeEnabled();
+  await live(picker, "the round's Course");
+  await picker.click();
+  await picker.fill(t.ardmore.name);
+  const option = card.getByRole("option", { name: new RegExp(t.ardmore.name) }).first();
+  await expect(option, "the course is not offered").toBeVisible();
+  await option.click();
+  await expect
+    .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true } })).courseId, {
+      timeout: 20_000,
+      message: "the round's course was not stored",
+    })
+    .toBe(t.ardmore.id);
+}
+
 const contextFor = (browser: Browser, baseURL: string | undefined, info: TestInfo) =>
   browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
 
@@ -78,7 +102,6 @@ test("Score entry says a round has no course, and the press beside it leads to c
   let ctx: BrowserContext | null = null;
   try {
     const t = await medalOnTwoCourses(mark);
-    const courseNow = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true } })).courseId;
     ctx = await contextFor(browser, baseURL, testInfo);
     await signIn(ctx, baseURL!, t.club, t.eventId);
     const page = await ctx.newPage();
@@ -96,18 +119,7 @@ test("Score entry says a round has no course, and the press beside it leads to c
       await live(way);
       await way.click();
       await page.waitForURL(new RegExp(`/stages\\?.*round=${t.stageId}`), { timeout: 30_000 });
-      const card = await openRound(page, t.stageId);
-      const picker = card.locator('input[role="combobox"][aria-label="Course"]');
-      await expect(picker, "the round does not ask which course").toHaveCount(1);
-      await centre(picker);
-      await expect(picker).toBeEnabled();
-      await live(picker, "the round's Course");
-      await picker.click();
-      await picker.fill(t.ardmore.name);
-      const option = card.getByRole("option", { name: new RegExp(t.ardmore.name) }).first();
-      await expect(option, "the course is not offered").toBeVisible();
-      await option.click();
-      await expect.poll(courseNow, { timeout: 20_000, message: "the round's course was not stored" }).toBe(t.ardmore.id);
+      await chooseRoundsCourse(page, t);
     });
 
     await test.step("Score entry takes a score now", async () => {
@@ -211,6 +223,79 @@ test("a round scored with no course is put right from Home in four presses, and 
         card.getByText(`has now chosen the course for Round 1, so your handicap strokes were worked out again: ${AT_WHITE[0]}, not ${BARE[0]}.`),
         "his strokes moved and his card does not say so",
       ).toBeVisible({ timeout: 30_000 });
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    for (const c of open) await c.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("a phone's card refused for want of a course is kept on it, and goes in by itself once the course is chosen", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("phone", testInfo);
+  const errors: string[] = [];
+  const open: BrowserContext[] = [];
+  try {
+    const t = await medalOnTwoCourses(mark);
+    const letters = "ABCDEFGHJKMNPQRTWXYZ2346789";
+    const code = "ZZ" + Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+    await prisma.event.update({ where: { id: t.eventId }, data: { playerAccess: "code", scoreEntryBy: "players", scoreEntryWindow: "during" } });
+    await prisma.stage.update({ where: { id: t.stageId }, data: { accessCode: code } });
+    const typed = [5, 6, 4];
+    /** Holes 1 to 3 as the club holds them, or null with no card at all. */
+    const clubHolds = async () => {
+      const card = await prisma.scorecard.findFirst({ where: { stageId: t.stageId, playerId: t.players[0].id }, select: { strokes: true } });
+      return card ? (JSON.parse(card.strokes) as (number | null)[]).slice(0, 3) : null;
+    };
+
+    const his = await contextFor(browser, baseURL, testInfo);
+    open.push(his);
+    const phone = await his.newPage();
+    watchPageErrors(phone, errors, "the player's phone");
+    const hole = (n: number) => phone.locator(".hole-nav-btn").nth(n - 1);
+    const box = (n: number) => phone.getByLabel(`Strokes on hole ${n}`, { exact: true });
+
+    await test.step("he is in by the Round Code and types three holes", async () => {
+      await phone.goto("/play");
+      await expect(phone.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
+      await phone.getByLabel("Your code").fill(code);
+      await phone.getByRole("button", { name: "Continue" }).click();
+      await keepCardOf(phone, NAMES[0]);
+      await expect(box(1), "his card did not open").toBeEnabled({ timeout: 30_000 });
+      for (const [i, strokes] of typed.entries()) {
+        await hole(i + 1).click();
+        await expect(box(i + 1)).toBeEnabled();
+        await box(i + 1).fill(String(strokes));
+        await expect(box(i + 1)).toHaveValue(String(strokes));
+      }
+    });
+
+    await test.step("refused in words, kept on the phone, and no card at the club", async () => {
+      const said = phone.getByRole("status").filter({ hasText: "no course has been chosen for Round 1" });
+      await expect(said, "his phone does not say why the scores did not go in").toBeVisible({ timeout: 20_000 });
+      await expect(said).toContainText("Your holes are kept on this phone");
+      for (const n of [1, 2, 3]) await expect(hole(n), `hole ${n} does not read as not sent`).toHaveAttribute("data-sync", "refused", { timeout: 20_000 });
+      expect(await clubHolds(), "a card was written on a round with no course").toBeNull();
+    });
+
+    await test.step("the secretary chooses the course", async () => {
+      const hers = await contextFor(browser, baseURL, testInfo);
+      open.push(hers);
+      await signIn(hers, baseURL!, t.club, t.eventId);
+      const page = await hers.newPage();
+      watchPageErrors(page, errors, "secretary");
+      await page.goto(`/stages?round=${t.stageId}&bust=${Date.now()}`);
+      await chooseRoundsCourse(page, t);
+    });
+
+    await test.step("the same three holes go in, with nothing pressed on the phone", async () => {
+      // The phone sends what it kept again every 15 seconds (`RETRY_EVERY_MS`).
+      await expect.poll(clubHolds, { timeout: 45_000, message: "the scores kept on the phone never reached the club" }).toEqual(typed);
+      await expect(phone.getByRole("status").filter({ hasText: "Sent — 3 of 18 holes in" }), "his phone does not say they are in").toBeVisible({ timeout: 20_000 });
+      for (const [i, strokes] of typed.entries()) {
+        await hole(i + 1).click();
+        await expect(box(i + 1), `hole ${i + 1} changed on his phone`).toHaveValue(String(strokes));
+      }
     });
     expect(errors).toEqual([]);
   } finally {

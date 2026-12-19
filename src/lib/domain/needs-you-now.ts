@@ -42,8 +42,11 @@ export function needsYouNow(input: {
    * next: Sunday's singles are not Saturday morning's problem.
    */
   cup?: { sessions: { id?: string; name: string; published: boolean; matches: number }[] };
-  /** Rounds scored with no course, in playing order (`roundsToPutRight`): the sentence, and the place it is put right. */
-  noCourse?: readonly { stageId: string; said: string }[];
+  /**
+   * Rounds with no course, in playing order: scored (`roundsToPutRight`), put right above the rounds, or a published one still to be
+   * scored (`roundsStillToGetACourse`), where the course is chosen on the round itself.
+   */
+  noCourse?: readonly { stageId: string; said: string; unscored?: boolean }[];
 }): NeedsYouItem[] {
   const q = input.reviewing;
   const items: NeedsYouItem[] = [];
@@ -53,7 +56,7 @@ export function needsYouNow(input: {
   }
 
   // Before the approvals: choosing the course works the results again, and one that changes is approved again.
-  for (const r of input.noCourse ?? []) items.push({ key: "course", text: r.said, href: putRightHref(r.stageId), action: "Choose the course", roundId: r.stageId });
+  for (const r of input.noCourse ?? []) items.push({ key: "course", text: r.said, href: r.unscored ? `/stages?round=${encodeURIComponent(r.stageId)}` : putRightHref(r.stageId), action: "Choose the course", roundId: r.stageId });
 
   const toApprove = [
     q.cards > 0 ? n(q.cards, "card", "cards") : "",

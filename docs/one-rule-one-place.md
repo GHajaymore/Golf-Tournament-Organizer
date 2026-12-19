@@ -257,8 +257,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   draws a box. `every-score-writer-asks-for-the-course.test.ts` finds the writers from source. A round that already has scores goes on.
 - **A round scored with no course is put right by one writer** (19 Dec 2026): `chooseTheCourseItWasPlayedOn` in
   `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
-  and only the plan that was seen is written. Which rounds those are is `roundToPutRight`, for Home, Rounds & formats and
-  Score entry alike; their words, the record's and the player's are `domain/course-put-right.ts`.
+  and only the plan that was seen is written. Which rounds those are is `courseStanding` (`domain/round-without-a-course.ts`), its
+  facts read by `courseStillToChoose`, for Home, Rounds & formats, Score entry, the question and the press alike; their words, the record's and the player's are `domain/course-put-right.ts`.
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
   round that names no course stays at the one it was on; the tick list on Event

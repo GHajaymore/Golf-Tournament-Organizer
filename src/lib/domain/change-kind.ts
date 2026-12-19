@@ -87,6 +87,8 @@ const ROUND_ACTIONS = [
   "strokes-corrected",
   // The course of a round scored with none, chosen afterwards, with every player's strokes before and after.
   "round.course-chosen",
+  // And the note that a round was scored with none, when the tournament's courses changed under it.
+  "round.scored-with-no-course",
   // A published tee sheet changed (or taken back): by count, never by name (J12, state machine PR 7c).
   "tee-sheet.changed",
 ];

@@ -64,6 +64,12 @@ describe("the organizer's to-do list on the day", () => {
       roundId: "s1",
     });
   });
+
+  it("a round still to be scored with no course is sent to that round, where its course is chosen in the ordinary way", () => {
+    expect(needsYouNow({ reviewing: quiet, noCourse: [{ stageId: "s2", said: "Round 2 has no course yet.", unscored: true }] })).toEqual([
+      { key: "course", text: "Round 2 has no course yet.", href: "/stages?round=s2", action: "Choose the course", roundId: "s2" },
+    ]);
+  });
 });
 
 /**
