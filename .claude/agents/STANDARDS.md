@@ -122,3 +122,14 @@ leaves and the rest get one fresh full round. Only the QA Director makes an exce
 *Why:* Ajay, 18 Dec 2026: "go with the QA director recommendation", "no compromise on quality". Measured that day: 18 of 45
 CI runs were cancelled, 2,520 job-minutes, mostly by a push to a branch whose checks were still running.
 *Enforced:* the train tool refuses more than 8 and refuses arithmetic; the single push is on you.
+
+**s. Impact first, in writing.** Before the first edit, search for everything that reads, writes or shows what you are about to
+change, and list it in the pull request under "Impact": other screens and devices; each person affected (organizer, member,
+guest, club staff, family watching); the step before and after in the process; messages, prints and exports; figures and money;
+help and guide; events already running or finished; and other open pull requests. For each say changed too, checked and
+unaffected, or a follow-up with an owner. "None" names the search that shows it. The Principal Engineer checks the list against
+the code, the QA Director checks that each affected screen has a test that visits it, and a process or navigation change goes to
+the Golf Product Lead and the Service Designer before it is built. No Impact section, no GO at gate 1.
+*Why:* Ajay, 18 Dec 2026, asked whether the team assesses the impact on other screens and processes before a change. Reviews
+did look, but no rule asked for it and none of six finished pull requests had a section saying what else it touched.
+*Enforced:* by the Principal Engineer's review and gate 1; no hook checks it.
