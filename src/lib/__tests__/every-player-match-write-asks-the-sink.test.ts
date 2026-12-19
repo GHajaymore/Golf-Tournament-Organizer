@@ -135,6 +135,15 @@ describe("the sink holds the close and the sign-off", () => {
     expect(body).toMatch(/SIGNED_OFF_MATCH_REFUSAL/);
   });
 
+  it("mayWriteMatch refuses a disputed result, and one that has confirmed itself, by the effective status", () => {
+    expect(body).toMatch(/await settledRefusal\(/);
+    const settled = sink.slice(sink.indexOf("async function settledRefusal("), sink.indexOf("async function mayWriteMatchWho("));
+    expect(settled).toMatch(/effectiveScoreStatus\(row, allowsAutoConfirm\(/);
+    expect(settled).toMatch(/DISPUTED_MATCH_REFUSAL/);
+    expect(settled).toMatch(/SIGNED_OFF_MATCH_REFUSAL/);
+    expect(settled, "a casual round is corrected at any time").toMatch(/!reviewsScores\(event\.shape\)/);
+  });
+
   it("assertRoundOpen and the sink share ONE sentence (no second copy)", () => {
     const write = readSource("src/lib/services/scorecard-write.ts");
     expect(write.match(/no more scores can be entered for it/g)?.length).toBe(1);
