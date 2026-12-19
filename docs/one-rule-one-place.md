@@ -153,12 +153,14 @@ handicap readers became one (counted off the diff, not the inventory). The four
   the next round's own day comes or more than half of the next round is out: a drawn
   round robin whose own club day has come counts as out (`drawnRoundRobinOfItsDay`), so
   a match postponed from Week 1 stays open and holds nobody; with every round finished it
-  is the last one with a match begun. A tournament completed before
+  is the last one with a match begun. A round with every match over and not closed keeps
+  the league while the next drawn round's own day is still to come (the second ruling of
+  18 Dec 2026): `currentRoundIndex` holds it, and nothing else asks. A tournament completed before
   `ROUND_ROBIN_MOVES_ON_DAY` (`domain/rule-dates.ts`, a day of its own) keeps the round
   it was read out on (`roundIndexAsPublished`). The board, the table, Score entry and
   What's next name that one round: the loader answers it once, and `services/event-next.ts`
-  hands it to `eventNext` as `league.on`, never worked out there. Where one match out
-  holds the league, `heldRoundWords` (`domain/closing-words.ts`) is the one sentence,
+  hands it to `eventNext` as `league.on`, never worked out there. Where a match out
+  or the next round's day holds the league, `heldRoundWords` (`domain/closing-words.ts`) is the one sentence,
   `eventNext`'s `held` the one answer to which round, and the job marks itself
   `holdsTheNext` so the status card offers no second press. Every round robin has the
   "This round is finished" tick (`closingTickShown`), and closing one over an unfinished

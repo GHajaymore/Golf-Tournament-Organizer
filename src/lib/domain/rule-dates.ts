@@ -69,10 +69,10 @@ export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
 
 /**
  * THE ONE CORRECTION WITH A DAY OF ITS OWN (the ruling of 18 Dec 2026): `RULES_CORRECTED_ON` had already passed. 00:00 UTC on
- * the day it reaches the clubs, or the day after, and never earlier: it ships no earlier than 23 Dec 2026. If the release is
+ * the day it reaches the clubs, or later, and never earlier: it ships after 24 Dec 2026, when it was first due. If the release is
  * held past this day, move THIS LINE, and the day the guide names under League with it.
  */
-export const ROUND_ROBIN_MOVES_ON_DAY = "2026-12-24T00:00:00Z";
+export const ROUND_ROBIN_MOVES_ON_DAY = "2027-01-04T00:00:00Z";
 
 /** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
 export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_MOVES_ON_DAY);

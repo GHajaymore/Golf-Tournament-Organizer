@@ -294,7 +294,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         new Set(markedOut),
       );
     }
-    // The sentence What's next says, word for word (`eventNext`): what a match still out holds, over the tick that lets it go.
+    // The sentence What's next says, word for word (`eventNext`): what holds the league on this round, over the tick that lets it go.
     const held = activeStage.type === "Round Robin" ? (await eventNextFor(session.eventId, state.today))?.held : null;
     return (
       <CloseThisRound

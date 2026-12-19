@@ -217,7 +217,7 @@ export interface EventNext {
   launchOffered: boolean;
   /** Where the machine sends a person whose publishing it refuses (a round's own tees, say), whichever job is the Now; null when nothing is refused. */
   launchWayOut: WayOut | null;
-  /** The round a match still out holds the league on, and the one sentence that says so: Score entry draws it over the close. Null when none is. */
+  /** The round the league is held on, by a match still out or by the next round's own day, and the one sentence that says so: Score entry draws it over the close. Null when none is. */
   held: { roundId: string; text: string } | null;
 }
 
@@ -308,13 +308,17 @@ export function eventNext(input: EventNextInput): EventNext | null {
   const leagueOn = weekOf(facts.league?.on) ? openRound(facts.league?.on) : null;
   const held = heldRound();
 
-  /** One match still out holds the league: said only where a later round is drawn to wait, and a match of this one is over. */
+  /**
+   * The league is held on this round: by a match still out, or, with every match over, by the next round's own day. Said only
+   * where a later round is drawn to wait, and a match of this one is over.
+   */
   function heldRound(): EventNext["held"] {
     const on = weekOf(leagueOn?.id);
-    if (!leagueOn || !on || on.over === 0 || on.over >= on.matches) return null;
+    if (!leagueOn || !on || on.over === 0) return null;
     const after = weeks.slice(weeks.indexOf(on) + 1).find((w) => openRound(w.id));
     if (!after) return null;
     const opens = dayOf(after.id, roundIndex(after.id));
+    if (on.over >= on.matches && !(opens > today)) return null;
     return {
       roundId: on.id,
       text: heldRoundWords({
@@ -566,9 +570,8 @@ export function eventNext(input: EventNextInput): EventNext | null {
     const behind = weekOf(found?.id);
     if (found && behind && leagueOn && leagueOn.id !== found.id) {
       // THE LEAGUE HAS MOVED ON, and this names the round the board, the table and Score entry are on (the ruling of 18 Dec 2026):
-      // the match left behind is still open and counts in its own round. Between weeks, a round with every match over is closed first.
-      const waits = leagueOn.today === "upcoming" && dayOf(leagueOn.id, roundIndex(leagueOn.id)) > today;
-      if (behind.over < behind.matches || !waits) at = idx(`round-${leagueOn.id}`);
+      // a match left behind is still open and counts in its own round.
+      at = idx(`round-${leagueOn.id}`);
     } else if (found && (found.today === "part-played" || found.today === "upcoming")) {
       // Never to a later round of the same league: two who play their match early move nobody.
       const playing = st.rounds.find((r) => r.today === "live" && !(behind && weekOf(r.id)));
@@ -651,6 +654,14 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (next && (next.kind === "draw" || next.kind === "schedule") && (next.roundId === s.roundId || !next.roundId)) {
       return { ...base, key: next.kind, text: next.kind === "draw" ? "The next round is not drawn yet" : "The next week has no day or deadline yet", action: next.label, door: go(next.href), roundId: next.roundId, stop };
     }
+    /** The sentence that holds the league on this round, or "". */
+    const heldHere = r && held?.roundId === r.id && !suspended ? held.text : "";
+    const week = weekOf(r?.id);
+    const allOver = !!week && week.over >= week.matches;
+    // Every match is over and the next round has a day of its own still to come: the one thing left here is to close it.
+    if (r && heldHere && allOver) {
+      return { ...base, key: "close", text: heldHere, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, holdsTheNext: true, stop };
+    }
     const sheet = facts.nextSheet;
     // A round that owes its own date (an event of two rounds or more) is asked for the day first (2b): the event's day is only lent to it.
     const dateOwed = !!r && r.needs.some((n) => n.key === "date");
@@ -663,6 +674,11 @@ export function eventNext(input: EventNextInput): EventNext | null {
     if (sheetFirst) {
       return { ...base, key: "tee-sheet", text: `${sheet!.round} tee sheet for ${day(sheet!.day)} is not published`, action: publishTimesAct(sheet!.round), door: go("/foursomes"), roundId: s.roundId, stop };
     }
+    // Over the overdue round's own close too: one match out on a night gone by is still a match to finish or award.
+    if (r && heldHere && !allOver && (r.today === "part-played" || r.today === "live" || r.today === "to-close")) {
+      // One match out may hold an undated league for weeks: say what opens the next round, with the way to both answers.
+      return { ...base, key: "cards", text: heldHere, action: ACT_WORDS.openRoundScores(label), door: go(`/entry?round=${r.id}`), roundId: s.roundId, holdsTheNext: true, stop };
+    }
     const b = facts.board;
     const here = !b || !s.roundId || !b.roundId || b.roundId === s.roundId;
     if (r?.today === "to-close") {
@@ -670,10 +686,6 @@ export function eventNext(input: EventNextInput): EventNext | null {
       const unit = b && here && !b.closed && b.total > 0 && (b.unit === "cards" || b.unit === "sides") ? b.unit : null;
       const text = !unit || !b ? `${label} is not closed yet` : b.certified >= b.total ? `${label} · all ${b.total} ${unit} in` : `${label} · ${b.certified} of ${b.total} ${unit} in`;
       return { ...base, key: "close", text, action: ACT_WORDS.closeRound(label), door: go(roundHref(r.id)), roundId: s.roundId, stop };
-    }
-    if (r && held?.roundId === r.id && !suspended && (r.today === "part-played" || r.today === "live")) {
-      // One match out may hold an undated league for weeks: say what opens the next round, with the way to both answers.
-      return { ...base, key: "cards", text: held.text, action: ACT_WORDS.openRoundScores(label), door: go(`/entry?round=${r.id}`), roundId: s.roundId, holdsTheNext: true, stop };
     }
     if (r?.today === "part-played") {
       const text = suspended

@@ -34,12 +34,12 @@ describe("the one day", () => {
 
   /**
    * A LEAGUE MOVES ON BY THE NEW RULE FROM ITS OWN DAY (the ruling of 18 Dec 2026): the day it reaches the clubs or the day
-   * after, never before, and it ships no earlier than 23 December. Moved in one line, with the guide's sentence beside it.
+   * after, never before, and it ships after 24 December. Moved in one line, with the guide's sentence beside it.
    */
   it("except a league's round, which begins later, on a day the guide names once", () => {
     const at = dates.ROUND_ROBIN_MOVES_ON_FROM;
     expect(dates.ROUND_ROBIN_MOVES_ON_DAY.endsWith("T00:00:00Z")).toBe(true);
-    expect(at.getTime()).toBeGreaterThan(Date.parse("2026-12-23T00:00:00Z"));
+    expect(at.getTime()).toBeGreaterThan(Date.parse("2026-12-24T00:00:00Z"));
     expect(named.filter((d) => d === inTheGuide(at))).toEqual([inTheGuide(at)]);
   });
 

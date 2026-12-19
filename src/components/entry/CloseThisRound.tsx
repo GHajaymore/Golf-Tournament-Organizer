@@ -41,7 +41,7 @@ export function CloseThisRound({
   held = "",
   lockedBecause = "",
 }: {
-  /** A league held here by a match still out (`eventNext`'s `held`): what opens the next round, over the tick that does it. "" for none. */
+  /** A league held here by a match still out or by the next round's own day (`eventNext`'s `held`): what opens the next round, over the tick that does it. "" for none. */
   held?: string;
   /** The tournament is completed (WA-7): why the tick is shut, "" while it is open. */
   lockedBecause?: string;

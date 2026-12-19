@@ -125,8 +125,10 @@ describe("A7: the folded strip fits at 320 and 393", () => {
       ["results-final", ACT_WORDS.award],
       ["complete", ACT_WORDS.reopen],
       ["live", ACT_WORDS.closeRound("Session 12")],
-      // Between rounds and before the first tee the act is the next sheet (Close is only pressed while a round is live).
+      // Between rounds and before the first tee the act is the next sheet.
       ["between-rounds", publishTimesAct("Round 12")],
+      // …or, every match of a league's round over and the next round's day still to come, the round's close (18 Dec 2026).
+      ["between-rounds", ACT_WORDS.closeRound("Round 12")],
       // A league held on a round by one match still out (18 Dec 2026): while it is live, and between its evenings.
       ["live", ACT_WORDS.openRoundScores("Round 12")],
       ["between-rounds", ACT_WORDS.openRoundScores("Round 12")],

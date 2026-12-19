@@ -87,8 +87,8 @@ describe("what the tick says about itself", () => {
   });
 });
 
-/** The ruling of 18 Dec 2026, (c), letter for letter: what a match still out is holding, and what lets it go. */
-describe("a league held on a round by a match still to finish", () => {
+/** The rulings of 18 Dec 2026, letter for letter: what holds the league on its round, and what lets it go. */
+describe("a league held on a round by a match still to finish, or by the next round's own day", () => {
   const held = { round: "Round 1", finished: 5, total: 6, next: "Round 2", nextDay: "" };
   it("says how many are in, and that the last one or closing the round opens the next", () => {
     expect(heldRoundWords(held)).toBe("Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.");
@@ -96,6 +96,10 @@ describe("a league held on a round by a match still to finish", () => {
   });
   it("names the day the next round opens by itself, where it has one", () => {
     expect(heldRoundWords({ ...held, nextDay: "Thu 7 Jan" })).toBe("Round 1: 5 of 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+  });
+  it("with every match over, says so, and the day the next round opens", () => {
+    expect(heldRoundWords({ ...held, finished: 6, nextDay: "Thu 7 Jan" })).toBe("Round 1: all 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+    expect(heldRoundWords({ ...held, finished: 1, total: 1, nextDay: "Thu 7 Jan" })).toBe("Round 1: the match is finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
   });
 });
 

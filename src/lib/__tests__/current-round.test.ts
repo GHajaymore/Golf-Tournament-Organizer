@@ -25,9 +25,11 @@ const played = JSON.stringify([...new Array(17).fill(null), "A"]);
 const over = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
 
 const m = (stageId: string, holes: string, more: { forfeitedBy?: string; absentSide?: string; startHole?: number } = {}) => ({ stageId, holes, startHole: 1, ...more });
-const stages = (...ids: string[]) => ids.map((id) => ({ id, closedAt: null as Date | null }));
+const stages = (...ids: string[]) => ids.map((id) => ({ id, closedAt: null as Date | null, playedOn: "" }));
+/** The club's day in every one of these but the ones that name another. */
+const TODAY = "2027-01-04";
 /** The round it is on, for a series nobody dated unless `day` names the round whose own day came last. */
-const roundOf = (rr: ReturnType<typeof stages>, matches: ReturnType<typeof m>[], day: string | null = null) => currentRoundIndex(rr, matches, day);
+const roundOf = (rr: ReturnType<typeof stages>, matches: ReturnType<typeof m>[], day: string | null = null, today = TODAY) => currentRoundIndex(rr, matches, day, today);
 
 describe("hasAnyHole", () => {
   it("is true once a single hole is recorded", () => {
@@ -175,6 +177,69 @@ describe("a round robin whose own day has come", () => {
   });
 });
 
+/**
+ * The second ruling of 18 Dec 2026: with every match of Round 1 over and the round not closed, the league stays on it until
+ * Round 2's own day, the close, or more than half of Round 2 begun. Round 1 was Thu 31 Dec, Round 2 is Thu 7 Jan.
+ */
+describe("a round with every match over, and the next round's day still to come", () => {
+  const dated = (...days: string[]) => days.map((playedOn, i) => ({ id: `r${i + 1}`, closedAt: null as Date | null, playedOn }));
+  const CLOSED = new Date("2027-01-01T09:00:00Z");
+  const all = [m("r1", over), m("r1", over)];
+  const blank = (id: string) => [m(id, empty), m(id, empty), m(id, empty), m(id, empty)];
+  const out = (n: number) => blank("r2").map((x, i) => (i < n ? { ...x, holes: played } : x));
+
+  it("stays on Round 1, on the night itself and in the days after", () => {
+    const week = dated("2026-12-31", "2027-01-07");
+    for (const today of ["2026-12-31", "2027-01-01", "2027-01-06"]) {
+      expect(roundOf(week, [...all, ...blank("r2")], "r1", today), today).toBe(0);
+    }
+  });
+
+  it("goes to Round 2 on Round 2's own day, and not a day before", () => {
+    const week = dated("2026-12-31", "2027-01-07");
+    expect(roundOf(week, [...all, ...blank("r2")], "r1", "2027-01-06")).toBe(0);
+    expect(roundOf(week, [...all, ...blank("r2")], "r2", "2027-01-07")).toBe(1);
+    // That day may hold another round too, and then it names no round of its own: every match of Round 1 is over all the same.
+    expect(roundOf(week, [...all, ...blank("r2")], null, "2027-01-07")).toBe(1);
+  });
+
+  it("goes to Round 2 when the committee closes Round 1, and comes back when it is opened again", () => {
+    const week = dated("2026-12-31", "2027-01-07");
+    week[0].closedAt = CLOSED;
+    expect(roundOf(week, [...all, ...blank("r2")], "r1")).toBe(1);
+    week[0].closedAt = null;
+    expect(roundOf(week, [...all, ...blank("r2")], "r1")).toBe(0);
+  });
+
+  it("goes to Round 2 before its day once more than half of it has begun, and not at exactly half", () => {
+    const week = dated("2026-12-31", "2027-01-07");
+    expect(roundOf(week, [...all, ...out(2)], "r1"), "two of four").toBe(0);
+    expect(roundOf(week, [...all, ...out(3)], "r1"), "three of four").toBe(1);
+  });
+
+  it("waits for no day nobody has set", () => {
+    expect(roundOf(dated("2026-12-31", ""), [...all, ...blank("r2")], "r1")).toBe(1);
+  });
+
+  it("asks the next round that is drawn and not closed for its day", () => {
+    // Round 2 called off before its day and closed, and Round 3 the week after.
+    const week = dated("2026-12-31", "2027-01-07", "2027-01-14");
+    week[1].closedAt = CLOSED;
+    expect(roundOf(week, [...all, ...blank("r2"), ...blank("r3")], "r1", "2027-01-08")).toBe(0);
+    week[2].playedOn = "";
+    expect(roundOf(week, [...all, ...blank("r2"), ...blank("r3")], "r1"), "Round 3 with no day").toBe(2);
+    // Round 2 not drawn is no round to wait for, and Round 3 not drawn either: Round 1 is the one there is.
+    expect(roundOf(dated("2026-12-31", "2027-01-07"), all, "r1")).toBe(0);
+  });
+
+  it("holds each round in turn, and never one behind the round it is on", () => {
+    const week = dated("2026-12-24", "2026-12-31", "2027-01-07");
+    const two = blank("r2").map((x) => ({ ...x, holes: over }));
+    expect(roundOf(week, [...all, ...two, ...blank("r3")], "r2"), "both over, Round 3 to come").toBe(1);
+    expect(roundOf(week, [...all, ...out(1), ...blank("r3")], "r2"), "Round 2 under way on its own day").toBe(1);
+  });
+});
+
 describe("a series with nothing left to play", () => {
   const closed = (...ids: string[]) => stages(...ids).map((s) => ({ ...s, closedAt: new Date("2026-06-13T18:00:00Z") }));
 
@@ -191,7 +256,7 @@ describe("a series with nothing left to play", () => {
  * A tournament completed before the rule began keeps the round its table was read out on: the first holding a match nobody
  * had touched, else the last drawn. One hole was enough to let a round go, which is what the ruling corrected.
  */
-describe("the round a tournament completed before 24 Dec 2026 finished on", () => {
+describe("the round a tournament completed before 4 Jan 2027 finished on", () => {
   it.each([
     ["a match of Round 1 never touched, and Round 2 played", [m("r1", over), m("r1", empty), m("r2", over)], 1],
     ["a match of Round 1 one hole old, and Round 2 not begun", [m("r1", over), m("r1", played), m("r2", empty)], 2],

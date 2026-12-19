@@ -277,8 +277,9 @@ export function matchSettled(m: { holes: string; forfeitedBy?: string | null }):
  * The earliest generated round that is not over, every match of it decided
  * (`matchIsDone`), or closed; and the next one once more than half its matches
  * have begun, so a match never finished holds nobody. It is the rule a day with
- * several rounds is read by (`roundTheFieldIsOn`). -1 when no round has been
- * generated at all.
+ * several rounds is read by (`roundTheFieldIsOn`). With every match over and the
+ * round not closed, it waits for the next round's own day, if that is still to
+ * come. -1 when no round has been generated at all.
  *
  * It left Round 1 when the last of its matches had ONE HOLE in (F-RR-NEXT): the
  * table went to Round 2's zeroes, and Score entry to Round 2, with everybody
@@ -404,14 +405,19 @@ export function currentPlayedRoundIndex(
  * - `dayRound`, the drawn round robin whose own day came last (`drawnRoundRobinOfItsDay`), counts as out from that day, with
  *   nothing scored on it: league night is the calendar, and a Week 1 match postponed for illness holds nobody else. So the
  *   answer is never before it again, and goes past it once it is finished.
+ * - A ROUND WITH EVERY MATCH OVER AND NOT CLOSED KEEPS THE LEAGUE while the next drawn round's own day is still to come: the
+ *   night's table stays up, not next week's zeroes. The committee closes it to go sooner. With no day on the next round there
+ *   is nothing to wait for.
  * - WITH EVERY ROUND FINISHED it is the last one with a match begun: completing a tournament closes every round it has, and a
  *   league stopped after Round 2 finished on Round 2, not on a Round 3 nobody played.
  */
 export function currentRoundIndex(
-  rrStages: Array<{ id: string; closedAt: Date | null }>,
+  rrStages: Array<{ id: string; closedAt: Date | null; playedOn: string }>,
   matches: Array<{ stageId: string; holes: string; forfeitedBy?: string | null; absentSide?: string | null; startHole: number }>,
   /** The id of the drawn round robin whose own day came last, or null: undated, or that day held another round too. */
   dayRound: string | null,
+  /** The club's day, yyyy-mm-dd. */
+  today: string,
 ): number {
   const generated = rrStages.flatMap((s, i) => (matches.some((m) => m.stageId === s.id) ? [i] : []));
   const standing = (i: number) => {
@@ -433,7 +439,15 @@ export function currentRoundIndex(
     const begun = generated.filter((i) => matches.some((m) => m.stageId === rrStages[i].id && matchSettled(m)));
     if (begun.length > 0) return begun[begun.length - 1];
   }
-  return roundTheFieldIsOn(generated, standing);
+  /** Not closed, and the next drawn round the committee has not closed has a day still to come. */
+  const waitsForTheNextDay = (i: number): boolean => {
+    const next = generated.find((j) => j > i && rrStages[j].closedAt === null);
+    return rrStages[i].closedAt === null && next !== undefined && cleanIsoDate(rrStages[next].playedOn) > today;
+  };
+  return roundTheFieldIsOn(generated, (i) => {
+    const at = standing(i);
+    return { finished: at.finished && !waitsForTheNextDay(i), underWay: at.underWay };
+  });
 }
 
 /**
@@ -1834,7 +1848,7 @@ export async function loadEventStateUncached(
   );
   const activeRrIdx = asPublished
     ? roundIndexAsPublished(rrStages, matches)
-    : currentRoundIndex(rrStages, matches, playRounds[dayRoundRobin]?.id ?? null);
+    : currentRoundIndex(rrStages, matches, playRounds[dayRoundRobin]?.id ?? null, clubToday(timeZone));
   /**
    * WITH NO GROUP MATCHES DRAWN ANYWHERE, the round being played is the
    * calendar's or the cards' answer, not the LAST round robin (2026-10-16).

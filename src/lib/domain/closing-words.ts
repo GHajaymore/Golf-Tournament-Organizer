@@ -48,16 +48,18 @@ export function matchesState(closed: boolean, finished: number, total: number, r
 }
 
 /**
- * A LEAGUE HELD ON A ROUND BY A MATCH STILL TO FINISH (the ruling of 18 Dec 2026): how many are in, and what opens the next
- * round. The one sentence the event home, the status card, the step bar and Score entry say; staff only.
- * `nextDay` is the next round's own day in the club's words, or "" where nobody dated it.
+ * A LEAGUE HELD ON ITS ROUND (the rulings of 18 Dec 2026), by a match still to finish, or by the next round's own day once
+ * every match is over: how many are in, and what opens the next round. The one sentence the event home, the status card, the
+ * step bar and Score entry say; staff only.
+ * `nextDay` is the next round's own day in the club's words, or "" where nobody dated it: only a match out holds it then.
  */
 export function heldRoundWords(r: { round: string; finished: number; total: number; next: string; nextDay: string }): string {
   const left = r.total - r.finished;
   const opens = r.nextDay
     ? `on ${r.nextDay}, or sooner if you close ${r.round}`
     : `when ${left === 1 ? "the last one is in" : `the last ${left} are in`}, or when you close ${r.round}`;
-  return `${r.round}: ${matchesState(false, r.finished, r.total, r.round)}. ${r.next} opens ${opens}.`;
+  const state = matchesState(false, r.finished, r.total, r.round);
+  return `${r.round}: ${state[0].toLowerCase()}${state.slice(1)}. ${r.next} opens ${opens}.`;
 }
 
 /** What a round waits for before it can be closed: a card round its last card, a match round (knockout too) its last match (B132, B139). */
