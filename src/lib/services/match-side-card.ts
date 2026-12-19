@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cleanStrokes } from "@/lib/domain/score-payload";
+import { ScoreRefused } from "@/lib/domain/score-refusal";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
@@ -54,7 +55,7 @@ export async function writeMatchSideCard(input: {
     wrote = { ok: true, stored: storedCard(row.strokes, holes) };
   } else {
     const read = cleanStrokes(readCard, holes);
-    if (!read) throw new Error("The card you started from is not a scorecard. Reload the page and try again.");
+    if (!read) throw new ScoreRefused("The card you started from is not a scorecard. Reload the page and try again.");
     const existing = await prisma.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
     const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
     const verdict = writeWhatChanged({ read, sent: strokes, stored: base });

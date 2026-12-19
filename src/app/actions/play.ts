@@ -25,6 +25,7 @@ import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { notTaken } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
@@ -64,6 +65,8 @@ import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/pl
 export interface ClaimResult {
   ok: boolean;
   error?: string;
+  /** Not ok, and the club may hold the card all the same: it failed once the card was in (`notTaken`). */
+  mayHold?: boolean;
   /**
    * What a save left on the server, read back from the row it wrote — the
    * honest card's "Sent" is measured against this, never against the card
@@ -701,7 +704,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     // not allowed and a locked card, exactly as it did inside the console
     // action. This surface reports rather than crashes: the message is written
     // for a player standing on the 18th green, not for a stack trace.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
+    return notTaken(e, "Couldn't save that card.");
   }
   await takeBackAwardsIfChanged(session.eventId, session.stageId, stood, SCORE_CORRECTED, session.playerName);
 
@@ -913,8 +916,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });
     }
   } catch (e) {
-    // A net round with no course card, said by the deriver in words.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
+    // A net round with no course card, said by the deriver in words. The card itself is in by then, and the answer says so.
+    return notTaken(e, "Couldn't save that card.");
   }
 
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);

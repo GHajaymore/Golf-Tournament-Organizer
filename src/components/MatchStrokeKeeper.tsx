@@ -124,8 +124,9 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     push({ strokes: back, read });
   }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
 
-  /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
+  /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
+    sender.holds(next.read);
     setTheirs(null);
     setScreen({ cells: next.strokes, base: next.read });
     push(next);

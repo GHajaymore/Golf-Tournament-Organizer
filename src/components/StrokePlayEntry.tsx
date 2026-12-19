@@ -21,7 +21,7 @@ import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-points";
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
-import { cardAnswered, cardSent, cardToSend, clubHolds, thrownAnswer, type CardAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type CardAnswer, type ClubCard } from "@/lib/domain/club-card";
 import { notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -584,7 +584,7 @@ export function StrokePlayEntry({
               heardStored(r.playerId, cardOf(r.playerId), stored);
             }
           } else {
-            came(r.playerId, sentFor(r.playerId), { is: "refused" });
+            came(r.playerId, sentFor(r.playerId), notOkAnswer(r));
             if (r.theirs) setConflict({ id: r.playerId, theirs: keptCard(r.theirs, r.pickUps, holes) });
             failed.push({ id: r.playerId, why: r.error ?? "It didn't save — try again." });
           }

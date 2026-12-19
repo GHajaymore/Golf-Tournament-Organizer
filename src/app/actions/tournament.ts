@@ -34,7 +34,7 @@ import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
 import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
-import { leftTheFieldWords, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
+import { leftTheFieldWords, notTaken, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { linkLeftTheField } from "@/lib/guest-auth";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -3963,7 +3963,7 @@ export async function keepMyMatchHoles(
   holes: HoleResult[],
   /** The holes this phone last heard the club hold: only what it changed against them is written (C2, 12 Dec 2026). */
   read?: HoleResult[],
-): Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }> {
+): Promise<{ ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     // Inside the try: a closed round or a signed-off result is answered in words (B128).
@@ -3985,7 +3985,7 @@ export async function keepMyMatchHoles(
     };
   } catch (err) {
     unstable_rethrow(err);
-    return { ok: false, error: err instanceof Error ? err.message : "Couldn't save." };
+    return notTaken(err, "Couldn't save.");
   }
 }
 
@@ -4023,7 +4023,7 @@ export async function keepMyMatchCard(
   strokes: CardCell[],
   /** The card this phone READ, as the round code's twin names it: an older phone writes over nothing saved since. */
   read?: CardCell[],
-): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[] }> {
+): Promise<{ ok: boolean; error?: string; mayHold?: boolean; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[] }> {
   const { eventId, session } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, String(matchId));
@@ -4067,7 +4067,7 @@ export async function keepMyMatchCard(
     return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount), cells: cellsOfRow(row, holeCount) };
   } catch (err) {
     unstable_rethrow(err);
-    return { ok: false, error: err instanceof Error ? err.message : "Couldn't save." };
+    return notTaken(err, "Couldn't save.");
   }
 }
 
@@ -4473,6 +4473,8 @@ export type SavedCardAnswer = {
   playerId: string;
   ok: boolean;
   error?: string;
+  /** Not ok, and the club may hold the card all the same (`notTaken`). */
+  mayHold?: boolean;
   stored?: (number | null)[];
   theirs?: (number | null)[];
   pickUps?: PickUpMark[];
@@ -4532,7 +4534,7 @@ export async function saveScorecards(
             },
       );
     } catch (e) {
-      out.push({ playerId, ok: false, error: e instanceof Error && e.message ? e.message : "It didn't save — try again." });
+      out.push({ playerId, ...notTaken(e, "It didn't save — try again.") });
     }
   }
   return out;
@@ -4808,8 +4810,8 @@ export async function saveTeamScorecard(
   return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
 }
 
-/** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. */
-type TeamSaveAnswer = { ok: boolean; error?: string; stored?: CardCell[]; theirs?: CardCell[] };
+/** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). */
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -4848,7 +4850,7 @@ export async function saveTeamScorecards(
         ),
       );
     } catch (e) {
-      out.push({ ok: false, error: e instanceof Error && e.message ? e.message : "not saved" });
+      out.push(notTaken(e, "not saved"));
     }
   }
   return out;

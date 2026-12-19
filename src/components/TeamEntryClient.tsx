@@ -10,7 +10,7 @@ import { useKeptTyping } from "@/components/useKeptTyping";
 import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
 import { adoptStored, twoAnswers, type CardCell } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubHolds, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
 import { notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -269,10 +269,10 @@ export function TeamEntryClient({
     setDraft((d) => ({ ...d, [key]: latest.current.draft[key] }));
     setPicks((p) => ({ ...p, [key]: latest.current.picks[key] }));
   };
-  /** A refused save: whose card, and what the server holds now. Nothing was written. */
+  /** A save refused over somebody else's change: whose card, and what the server holds now. Nothing was written. */
   const [conflict, setConflict] = useState<{ key: string; theirs: CardCell[] } | null>(null);
   /** What a save's answer does here: the holes another phone saved appear, and a hole both changed is asked about. */
-  const heard = (key: string, sent: CardCell[], res: { ok: boolean; stored?: CardCell[]; theirs?: CardCell[] }) => {
+  const heard = (key: string, sent: CardCell[], res: { ok: boolean; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] }) => {
     if (res.ok) {
       const held = res.stored ?? sent;
       const stored: CardCell[] = Array.from({ length: holes }, (_, h) => (held[h] === "P" && !pickUp ? null : (held[h] ?? null)));
@@ -281,7 +281,7 @@ export function TeamEntryClient({
       // Its question was answered by what was typed since.
       setConflict((asked) => (asked?.key === key ? null : asked));
     } else {
-      clubRef.current[key] = cardAnswered<CardCell>(clubOf(key), sent, { is: "refused" });
+      clubRef.current[key] = cardAnswered<CardCell>(clubOf(key), sent, notOkAnswer(res));
       if (res.theirs) setConflict({ key, theirs: res.theirs });
     }
   };

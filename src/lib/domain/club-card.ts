@@ -11,7 +11,8 @@ import { refusedOnPurpose } from "@/lib/domain/score-refusal";
  *
  *   clubHolds     the club's card is known: drawn with the page, read back after a save, or the one a person chose
  *   cardSent      a save goes. From here until it is answered the club may hold it
- *   cardAnswered  taken (the card it read back), refused (nothing was written), or lost (it may hold it still)
+ *   cardAnswered  taken (the card it read back), refused (nothing was written), or lost (it may hold it still). An answer that
+ *                 was not ok is one of the last two, and the server says which (`notOkAnswer`)
  *
  * and asks `cardToSend` what is waiting and what a save names as read. A hole the club may have changed is always waiting,
  * so it is always sent, and the screen never calls it saved. One the club says somebody else changed is put to the person.
@@ -34,12 +35,21 @@ export const cardSent = <C extends KeptCell>(club: ClubCard<C>, sent: readonly (
   unanswered: [...club.unanswered, sent].slice(-MAX_STARTING_CARDS),
 });
 
-/** Taken, it answers for every card sent before it too. Refused, that one is not at the club; an older one may be. Lost, nothing is known. */
+/**
+ * Taken, it answers for every card sent before it too. Refused, that ONE SENDING is not at the club; an older one may be, the same
+ * card sent before it and never answered among them. Lost, nothing is known.
+ */
 export function cardAnswered<C extends KeptCell>(club: ClubCard<C>, sent: readonly (C | null)[], answer: CardAnswer<C>): ClubCard<C> {
   if (answer.is === "lost") return club;
-  if (answer.is === "refused") return { read: club.read, unanswered: club.unanswered.filter((card) => card !== sent) };
+  if (answer.is === "refused") {
+    const last = club.unanswered.lastIndexOf(sent);
+    return { read: club.read, unanswered: club.unanswered.filter((_, i) => i !== last) };
+  }
   return { read: answer.stored, unanswered: club.unanswered.slice(club.unanswered.lastIndexOf(sent) + 1) };
 }
+
+/** A save answered "not ok": nothing was written; or the club may hold it, where the server says it failed once the card was in (`notTaken`). */
+export const notOkAnswer = (res: { mayHold?: boolean }): { is: "refused" } | { is: "lost" } => ({ is: res.mayHold === true ? "lost" : "refused" });
 
 /** A save that threw: refused in words, nothing was written; anything else is an answer that never came. */
 export const thrownAnswer = (e: unknown): { is: "refused" } | { is: "lost" } => ({ is: refusedOnPurpose(e) ? "refused" : "lost" });

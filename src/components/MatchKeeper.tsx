@@ -23,8 +23,8 @@ import { NassauNinesField } from "./NassauNinesField";
 import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 
-/** A save's answer: its refusal in words, and the holes the row holds now (A-relative), after the save or beside a refusal. */
-type Saved = { ok: boolean; error?: string; holes?: HoleResult[] };
+/** A save's answer: its refusal in words, whether the club may hold the holes all the same (`notTaken`), and the holes the row holds now (A-relative), after the save or beside a refusal. */
+type Saved = { ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[] };
 /** The holes as they were tapped, and what this phone had heard the club hold when they were. */
 type QueuedTaps = QueuedMatchCard<HoleResult>;
 
@@ -211,6 +211,7 @@ function TapCard(props: MatchKeeperProps) {
         const held = fitCard<HoleResult>(back.changed.holes, holeCount);
         if (now.current.cells.every((h) => h === null)) {
           under.current = null;
+          sender.holds(held);
           take({ cells: held, base: held });
           setError(RECOVERED_MATCH_SUPERSEDED);
         }
@@ -224,8 +225,8 @@ function TapCard(props: MatchKeeperProps) {
         value,
         overResult: over,
         save: async (id, cells, read) => {
-          const { ok, error: why, holes: held } = await props.saveHoles(id, cells, read);
-          return ok ? { ok, card: held } : { ok, error: why, theirs: held };
+          const { ok, error: why, mayHold, holes: held } = await props.saveHoles(id, cells, read);
+          return ok ? { ok, card: held } : { ok, error: why, mayHold, theirs: held };
         },
       });
       if (!res.ok && res.theirs) {
@@ -233,7 +234,7 @@ function TapCard(props: MatchKeeperProps) {
         const base = readFor(cells, now.current.base);
         if (twoAnswers<HoleResult>({ shown: cells, base, stored: res.theirs })) setTheirs(res.theirs);
         // Tapped to agree while it was out: there is nothing to ask, and the rest goes on from the match as it stands.
-        else goOn(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);
+        else goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);
         return "held";
       }
       if (!res.ok) throw new Error(res.error);
@@ -290,6 +291,11 @@ function TapCard(props: MatchKeeperProps) {
     take({ cells, base: read });
     push({ strokes: cells, read });
   }
+  /** The same from the club's own match, which this person has now seen: nothing sent before it is in doubt any more. */
+  function goOnFrom(cells: HoleResult[], held: HoleResult[]) {
+    sender.holds(held);
+    goOn(cells, held);
+  }
   const question = theirs && twoAnswers<HoleResult>({ shown: holes, base: readFor(holes, screen.base), stored: theirs });
 
   const filled = holes.filter((h) => h !== null).length;
@@ -326,7 +332,8 @@ function TapCard(props: MatchKeeperProps) {
     const base = readFor(cells, now.current.base);
     if (twoAnswers<HoleResult>({ shown: cells, base, stored: held })) return setTheirs(held);
     const next = adoptStored<HoleResult>(cells, base, held);
-    if (next.some((h, i) => h !== held[i])) return goOn(next, held);
+    if (next.some((h, i) => h !== held[i])) return goOnFrom(next, held);
+    sender.holds(held);
     take({ cells: next, base: held });
     matchQueue.settle({ strokes: held, read: held });
   };
@@ -535,8 +542,8 @@ function TapCard(props: MatchKeeperProps) {
             theirs={question.theirs}
             pars={props.pars ?? []}
             firstHole={props.firstHole ?? 1}
-            onKeepMine={() => goOn(question.mine, theirs)}
-            onTakeTheirs={() => goOn(question.theirs, theirs)}
+            onKeepMine={() => goOnFrom(question.mine, theirs)}
+            onTakeTheirs={() => goOnFrom(question.theirs, theirs)}
           />
         )}
         <div style={{ display: "flex", gap: 14, fontSize: 13 }}>

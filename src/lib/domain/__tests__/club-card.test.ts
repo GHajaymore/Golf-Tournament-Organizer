@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
-import { cardAnswered, cardSent, cardToSend, clubHolds, thrownAnswer, type ClubCard } from "../club-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type ClubCard } from "../club-card";
 import { MAX_STARTING_CARDS } from "../pending-card";
-import { ScoreRefused } from "../score-refusal";
+import { notTaken, ScoreRefused } from "../score-refusal";
 
 /**
  * WHAT A CARD KNOWS THE CLUB HAS, EVERY WAY ROUND (19 Dec 2026).
@@ -107,5 +107,14 @@ describe("which cards stay in doubt", () => {
     expect(thrownAnswer(new ScoreRefused("The round is closed."))).toEqual({ is: "refused" });
     expect(thrownAnswer(new TypeError("Failed to fetch"))).toEqual({ is: "lost" });
     expect(thrownAnswer(new Error("An error occurred in the Server Components render."))).toEqual({ is: "lost" });
+  });
+  it("an answer of not ok: refused on purpose wrote nothing; thrown once the card was in, the club may hold it, and both keep their words", () => {
+    const refused = notTaken(new ScoreRefused("The round is closed."), "Couldn't save.");
+    expect(refused).toStrictEqual({ ok: false, error: "The round is closed." });
+    expect(notOkAnswer(refused)).toEqual({ is: "refused" });
+    const after = notTaken(new Error("There is no course card for this round."), "Couldn't save.");
+    expect(after).toStrictEqual({ ok: false, error: "There is no course card for this round.", mayHold: true });
+    expect(notOkAnswer(after)).toEqual({ is: "lost" });
+    for (const said of [new Error(""), "no", null]) expect(notTaken(said, "Couldn't save.")).toStrictEqual({ ok: false, error: "Couldn't save.", mayHold: true });
   });
 });

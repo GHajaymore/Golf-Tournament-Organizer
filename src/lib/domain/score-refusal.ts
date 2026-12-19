@@ -98,6 +98,19 @@ export function refusedOnPurpose(e: unknown): string {
   return digest.startsWith(REFUSED_DIGEST) ? withoutNextsCode(digest.slice(REFUSED_DIGEST.length)).trim() : "";
 }
 
+/**
+ * WHAT A SAVE ANSWERS WHEN ITS WRITE THREW (19 Dec 2026): the sentence, and whether the club may hold the card all the same.
+ *
+ * A match card is stored first and the match worked out from it after, so "there is no course card for this round" came back as a
+ * plain no with the card IN. The screen took it for a refusal, and a score put back was never sent. Only a refusal made on purpose is
+ * thrown before anything is written; anything else may have come after, and the screen then counts the card as one the club may hold
+ * (`notOkAnswer`, `domain/club-card.ts`).
+ */
+export function notTaken(e: unknown, otherwise: string): { ok: false; error: string; mayHold?: true } {
+  const error = (e instanceof Error && e.message) || otherwise;
+  return refusedOnPurpose(e) ? { ok: false, error } : { ok: false, error, mayHold: true };
+}
+
 /** What to say at the score for any thrown value: the refusal's words, its own sentence when it survived, or "". */
 export function scoreRefusalWords(e: unknown): string {
   return refusedOnPurpose(e) || refusalWords(e instanceof Error ? e.message : "");
