@@ -35,7 +35,7 @@ export interface PressSays {
   /**
    * The press is accepted whichever event this browser has open (Create, and a row of the Events list). Left out, the person signed
    * out is told to open this event again too: signing in forgets which event was open, and a press from a screen showing another one
-   * is refused with "Reload it", which would lose what was typed.
+   * is refused.
    */
   anyEventOpen?: boolean;
 }

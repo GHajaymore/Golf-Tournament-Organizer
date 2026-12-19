@@ -7,7 +7,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { bareActionCalls } from "./bare-action-presses";
 import { inWords, pressFailureWords, PRESS_CHECK, type PressFailure } from "@/lib/press-in-words";
 import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
-import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { OTHER_EVENT_DIGEST, OTHER_EVENT_SCREEN_GONE_WORDS, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 
 /**
  * A PRESS THAT FAILS KEEPS THE SCREEN, AND SAYS WHY (the break hunt's set-up attempts 28 to 31, 42 and 43, 18 Dec 2026).
@@ -186,6 +186,17 @@ describe("a press that throws is answered in words", () => {
     club({ signedIn: true, reaches: true });
     expect(await inWords(throws(blanked(OTHER_EVENT_DIGEST)))).toMatchObject({ failed: "other-event", error: OTHER_EVENT_WORDS });
     expect(await inWords(throws(blanked(OTHER_EVENT_DIGEST)), { event: "e1" })).toMatchObject({ failed: "other-event", error: OTHER_EVENT_WORDS });
+  });
+
+  it("another event open: a press on a screen still there is never told to reload it and try again, which drops what was typed", () => {
+    expect(OTHER_EVENT_WORDS).toBe(
+      "Another event is open in this browser now, so nothing was changed. Open this event again in another tab, then come back here and press it again. If you can no longer open it, copy anything you need from this screen, then reload it.",
+    );
+    // The app's error page has no screen left to keep: there, reload is the one way on, and its button.
+    expect(OTHER_EVENT_SCREEN_GONE_WORDS).toBe("Another event is open in this browser now, so nothing was changed. Reload this screen to see the event that is open.");
+    const page = readSource("src/app/error.tsx");
+    expect(page).toContain("{OTHER_EVENT_SCREEN_GONE_WORDS}");
+    expect(page).not.toContain("OTHER_EVENT_WORDS");
   });
 
   it("every reason says what to do next, and only a press with something typed says it is kept", () => {

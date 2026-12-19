@@ -25,9 +25,19 @@ const ACTION_HEADER = "next-action";
 /** The refusal's fixed digest: Next blanks a thrown message in production and keeps this, so the error screen can still say why. */
 export const OTHER_EVENT_DIGEST = "shown-event-is-not-open";
 
-/** The refusal, the same words at every press. Names no event: the person may have lost access to the one now open or the one shown. */
+/**
+ * The refusal, the same words at every press. Names no event: the person may have lost access to the one now open or the one shown.
+ *
+ * NEVER "RELOAD IT AND TRY AGAIN" (19 Dec 2026): the screen still holds what was typed, a reload drops that and draws the OTHER event, so
+ * trying again was not possible either. Opening this event again in another tab makes the same press good. Reload is for an event nobody
+ * can go back to (deleted, or no longer theirs), after copying.
+ */
 export const OTHER_EVENT_WORDS =
-  "This screen is out of date. Reload it and try again. Another event is open in this browser now, so nothing was changed.";
+  "Another event is open in this browser now, so nothing was changed. Open this event again in another tab, then come back here and press it again. If you can no longer open it, copy anything you need from this screen, then reload it.";
+
+/** The same refusal where the press took the whole screen with it (the app's error page): nothing is left to copy, so reload is the way on. */
+export const OTHER_EVENT_SCREEN_GONE_WORDS =
+  "Another event is open in this browser now, so nothing was changed. Reload this screen to see the event that is open.";
 
 /** Is this thrown value that refusal? By its digest, which is all the browser is given. Next may add its own code after it. */
 export function isOtherEventError(e: unknown): boolean {
