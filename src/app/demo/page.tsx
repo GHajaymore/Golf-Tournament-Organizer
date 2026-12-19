@@ -10,6 +10,7 @@ import { editionNote, iconSprite, landingFooter, landingNav } from "@/components
 import { NOINDEX } from "@/lib/site";
 import { DEMO_CLUB, DEMO_EVENTS, DEMO_LABEL, DEMO_LABEL_NOTE, DEMO_WATCH_LINE, demoDoorHref } from "@/lib/domain/demo-club";
 import { demoMark, demoStatus } from "@/lib/services/demo-club";
+import { catchUpDemoAfterResponse } from "@/lib/services/demo-catch-up";
 
 export const metadata: Metadata = { title: "A demo club's day", robots: NOINDEX };
 export const dynamic = "force-dynamic";
@@ -39,6 +40,8 @@ export default async function DemoPage() {
   const [h, jar] = await Promise.all([headers(), cookies()]);
   const { local, shown, overridden } = landingEdition(h.get("x-vercel-ip-country"), jar.get(US_OVERRIDE_COOKIE)?.value === "1");
   const status = await demoStatus(demoMark()).catch(() => null);
+  // Somebody is looking: play the demo's day up to now, after this page is sent (at most every few minutes).
+  if (status?.built) catchUpDemoAfterResponse();
 
   const page = (
     <div className="thq" lang={shown.locale}>
@@ -66,8 +69,8 @@ export default async function DemoPage() {
                 <span className="dm-kick">Playing now</span>
                 <h2 id="dm-today">{DEMO_EVENTS.today}</h2>
                 <p>
-                  Groups go off from eight o&rsquo;clock at the club, and the board fills in hole by hole through the day
-                  by the club&rsquo;s own clock. It starts again each morning.
+                  Eight groups of three, on the course whenever you look: the board fills in hole by hole through the
+                  club&rsquo;s whole day, slower than a real round, and starts again at midnight.
                 </p>
                 <div className="dm-links">
                   <a href={demoDoorHref("board")}>The board</a>
@@ -79,7 +82,10 @@ export default async function DemoPage() {
               <section className="dm-card" aria-labelledby="dm-finished">
                 <span className="dm-kick">Finished</span>
                 <h2 id="dm-finished">{DEMO_EVENTS.finished}</h2>
-                <p>Two rounds, played earlier in the week. What the club sends round afterwards: the result first, then the whole report.</p>
+                <p>
+                  Two rounds, played earlier in the week. What the club sends round afterwards: the result first, then the whole
+                  report, with its skins, contests, side games, shared costs and who pays whom.
+                </p>
                 <div className="dm-links">
                   <a href={demoDoorHref("finished")}>The event page</a>
                   <a href={demoDoorHref("report")}>The final report</a>
