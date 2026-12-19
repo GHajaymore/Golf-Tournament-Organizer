@@ -1,0 +1,388 @@
+import { startTransition, use } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** Every amount the screen sent, in order, and the answer to each, given by the test when it chooses. */
+type Answer = { ok: boolean; error?: string };
+const club = vi.hoisted(() => {
+  const reported: unknown[] = [];
+  // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
+  (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
+  return { sent: [] as number[], to: [] as string[], waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[], reported };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }), usePathname: () => "/prizes" }));
+vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
+vi.mock("@/app/actions/tournament", () => {
+  const done = async () => ({ ok: true });
+  const updatePrize = (id: string, data: { amount: number }) => {
+    club.sent.push(data.amount);
+    club.to.push(id);
+    return new Promise<Answer>((answer, fail) => void club.waiting.push({ answer, fail }));
+  };
+  return { addPrize: done, updatePrize, setPrizeWinner: done, removePrize: done, applyPrizeStructure: done, setOnePrizePerPlayer: done, setPrizeCounts: done };
+});
+
+import { PrizesClient } from "@/components/PrizesClient";
+import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { prizeAmountRefusal } from "@/lib/domain/prize-amount";
+import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { act, pressable, type Pressable } from "./pressable";
+
+/**
+ * THE AMOUNT IN THE BOX IS THE AMOUNT THE CLUB HOLDS, OR ITS LINE SAYS IT IS NOT SAVED (19 Dec 2026).
+ *
+ * A nightly on the iPhone engine: an amount was saved, the box was put back to 50 and left as the answer came in, and nothing was
+ * sent. The screen showed 50 and the club held the other amount. React draws a new screen first and puts it up after, and the rest
+ * of the page can keep it waiting in between; the list forgot what it had sent while it was only DRAWN, so the box still on the
+ * page compared 50 with the old 50.
+ *
+ * That moment is held open here, with real React and the real list: `Rest` is the rest of the page, and while it waits the new
+ * screen is drawn and not put up. So it is the same on every run, and no race. The rule itself is walked through every order of
+ * events in `domain/__tests__/typed-box.test.ts`; here the list is seen to keep it.
+ */
+function Rest({ until, drawn }: { until: Promise<void> | null; drawn: () => void }) {
+  if (until) {
+    drawn(); // the list is before this on the page, so it has been drawn by now
+    use(until);
+  }
+  return null;
+}
+const WINNER = "Winner";
+const SECOND = "Runner-up";
+const line = (id: string, category: string, amount: number) => ({ id, category, detail: "", amount, winnerId: null, counts: false });
+/** `second` null: the runner-up's prize has been taken off the list. */
+const page = (winner: number, second: number | null = 20, until: Promise<void> | null = null, drawn: () => void = () => {}) => (
+  <>
+    <PrizesClient
+      part="offer"
+      prizes={[line("p1", WINNER, winner), ...(second === null ? [] : [line("p2", SECOND, second)])]}
+      players={[]}
+    />
+    <Rest until={until} drawn={drawn} />
+  </>
+);
+
+let screen: Awaited<ReturnType<typeof pressable>>;
+/** A prize's boxes. The list is drawn twice, for a phone and for a desk, and the style sheet shows one of the two. */
+const boxes = (prize = WINNER) => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("aria-label") === `Amount for ${prize}`);
+const box = (prize = WINNER, layout = 0) => {
+  expect(boxes(prize), "the list is not drawn once for a phone and once for a desk").toHaveLength(2);
+  return boxes(prize)[layout];
+};
+/** What the line says beside a box: the box's own cell, or its row on a phone. */
+const said = (prize = WINNER, layout = 0) => box(prize, layout).parentNode!.textContent;
+/** The badge, never a word on a button. */
+const saysSaved = () => screen.box.all().some((n) => n.nodeType === 1 && n.getAttribute("aria-live") === "polite" && n.textContent.trim() === "Saved");
+const aMoment = () => new Promise<void>((r) => void setTimeout(r, 0));
+const settled = () => act(aMoment);
+/** Types an amount into the box on the page and leaves it. Hands back that box. */
+const leaveWith = async (value: string, prize = WINNER, layout = 0): Promise<Pressable> => {
+  const el = box(prize, layout);
+  el.value = value;
+  // The handler React holds for the box that is ON THE PAGE, not for the one being drawn.
+  const leave = el.props.onBlur as (e: unknown) => void;
+  await act(async () => {
+    leave({ target: el });
+    await aMoment();
+  });
+  return el;
+};
+/** Leaves it with what is in it, as Tab does. */
+const tabThrough = (prize = WINNER, layout = 0) => leaveWith(box(prize, layout).value, prize, layout);
+const answer = async (a: Answer) => {
+  club.waiting.shift()!.answer(a);
+  await settled();
+};
+const fail = async (e: unknown) => {
+  club.waiting.shift()!.fail(e);
+  await settled();
+};
+const noSignal = () => fail(new TypeError("Failed to fetch"));
+const show = async (winner: number, second: number | null = 20) => {
+  screen.show(page(winner, second));
+  await settled();
+};
+
+beforeEach(async () => {
+  for (const list of [club.sent, club.to, club.waiting, club.reported]) list.length = 0;
+  screen = await pressable(page(50));
+});
+afterEach(() => screen.close());
+
+describe("a prize amount put back is sent", () => {
+  it("while the screen with the last amount is drawn and not put up yet", async () => {
+    await leaveWith("60");
+    await answer({ ok: true });
+    expect(club.sent).toEqual([60]);
+
+    let putUp = () => {};
+    const rest = new Promise<void>((done) => (putUp = done));
+    let drawn = false;
+    await act(async () => {
+      startTransition(() => void screen.show(page(60, 20, rest, () => void (drawn = true))));
+    });
+    expect(drawn, "the new screen was never drawn, so this proves nothing").toBe(true);
+    expect(box().props.defaultValue, "the new screen is up already, so this proves nothing").toBe("50");
+
+    await leaveWith("50");
+    expect(club.sent, "the box shows 50 and the club was left holding 60").toEqual([60, 50]);
+
+    // The rest of the page arrives, and then the 50: what was sent is forgotten, and 50 left alone is not sent again.
+    await act(async () => void putUp());
+    await answer({ ok: true });
+    await show(50);
+    await leaveWith("50");
+    expect(club.sent).toEqual([60, 50]);
+  });
+
+  it("after the last one is stored, though the screen has not been told", async () => {
+    await leaveWith("60");
+    await answer({ ok: true });
+    expect(saysSaved(), "CONTROL: a stored amount says Saved").toBe(true);
+    await leaveWith("50");
+    expect(club.sent).toEqual([60, 50]);
+  });
+
+  it("while the last one is still saving: it waits its turn, and goes", async () => {
+    await leaveWith("60");
+    await leaveWith("50");
+    expect(club.sent, "two saves of one line were on their way at once").toEqual([60]);
+    await answer({ ok: true });
+    expect(club.sent).toEqual([60, 50]);
+    // The first answer's screen says 60 while the 50 is still on its way: 60 typed now is a change, and is sent.
+    await show(60);
+    expect(box().value, "the screen of the first save put 60 over the 50 still on its way").toBe("50");
+    await leaveWith("60");
+    await answer({ ok: true });
+    expect(club.sent).toEqual([60, 50, 60]);
+  });
+
+  it("after the club said no to another one: 60 stored, 70 refused, and the screen still says 50", async () => {
+    await leaveWith("60");
+    await answer({ ok: true });
+    await leaveWith("70");
+    await answer({ ok: false, error: "Not now." });
+    await leaveWith("50");
+    expect(club.sent, "the box shows 50 and the club holds 60").toEqual([60, 70, 50]);
+  });
+
+  it("60 stored and its screen up, then 70 refused: the 70 stays in the box with the club's words, and nothing says Saved", async () => {
+    await leaveWith("60");
+    await leaveWith("70");
+    await answer({ ok: true });
+    await show(60);
+    expect(club.sent).toEqual([60, 70]);
+    await answer({ ok: false, error: "Not now." });
+    expect(box().value, "the refused 70 was taken out of the box").toBe("70");
+    expect(said(), "the 70 is not stored and nothing says so").toContain("Not now.");
+    expect(saysSaved()).toBe(false);
+    // The same screen again, for another line's sake, takes nothing away either.
+    await show(60, 30);
+    expect(box().value).toBe("70");
+    expect(said()).toContain("Not now.");
+    await leaveWith("60");
+    expect(club.sent, "60 is what the club holds").toEqual([60, 70]);
+    expect(said()).not.toContain("Not now.");
+  });
+
+  it("after the club said no to one of two with the same figure", async () => {
+    for (const typed of ["60", "50", "60"]) await leaveWith(typed);
+    await answer({ ok: false, error: "Not now." });
+    await leaveWith("50");
+    for (let i = 0; i < 3; i++) await answer({ ok: true });
+    expect(club.sent).toEqual([60, 50, 60, 50]);
+  });
+});
+
+describe("an amount that was not stored can be sent again from its box", () => {
+  it("refused by the club: the stored amount is left alone, and the refused one is sent again", async () => {
+    await leaveWith("60");
+    await answer({ ok: false, error: "Not now." });
+    expect(said()).toContain("Not now.");
+    await leaveWith("50");
+    expect(club.sent, "50 is what the club holds").toEqual([60]);
+    expect(said(), "the box shows what is stored and still says it is not saved").not.toContain("Not now.");
+    await leaveWith("60");
+    expect(club.sent).toEqual([60, 60]);
+  });
+
+  it("no signal: it says so and never says Saved", async () => {
+    await leaveWith("60");
+    await noSignal();
+    expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(saysSaved()).toBe(false);
+    await leaveWith("60");
+    expect(club.sent).toEqual([60, 60]);
+  });
+
+  it("another event is open in this browser: nothing was changed, so it says that and the stored amount is left alone", async () => {
+    await leaveWith("60");
+    await fail(Object.assign(new Error("blanked"), { digest: OTHER_EVENT_DIGEST }));
+    expect(said()).toContain(OTHER_EVENT_WORDS);
+    expect(saysSaved()).toBe(false);
+    await leaveWith("50");
+    expect(club.sent).toEqual([60]);
+  });
+});
+
+describe("an answer that was lost: the club may hold the amount or not", () => {
+  it("the old amount put back is sent", async () => {
+    await leaveWith("60");
+    await noSignal(); // and the club stored the 60 before the signal went
+    await leaveWith("50");
+    expect(club.sent, "the box shows 50, the club holds 60, and nothing was sent").toEqual([60, 50]);
+    await answer({ ok: true });
+    expect(said()).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(saysSaved()).toBe(true);
+    await show(50);
+    await tabThrough();
+    expect(club.sent, "a stored amount left alone was sent again").toEqual([60, 50]);
+  });
+
+  it("a figure nobody can pay puts back the amount that was sent, and the line still says it is not saved", async () => {
+    await leaveWith("60");
+    await noSignal();
+    const left = await leaveWith("-1");
+    expect(left.value).toBe("60");
+    expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said()).toContain(prizeAmountRefusal(-1));
+    expect(club.sent).toEqual([60]);
+  });
+
+  it("a server error, or a page from before a deploy: said, never Saved, reported, and the next leave sends", async () => {
+    const error = new Error("An unexpected response was received from the server.");
+    await leaveWith("60");
+    await fail(error);
+    expect(said()).toContain(MAY_NOT_HAVE_SAVED);
+    expect(saysSaved()).toBe(false);
+    expect(club.reported, "the error was swallowed, so nobody is told of it").toEqual([error]);
+    await leaveWith("50");
+    expect(club.sent).toEqual([60, 50]);
+  });
+
+  it("a sign-in redirect is thrown on, as it came, so the router gets it", async () => {
+    const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login;307;" });
+    await leaveWith("60");
+    await fail(redirect);
+    expect(club.reported).toHaveLength(1);
+    expect(club.reported[0]).toBe(redirect);
+    expect(saysSaved()).toBe(false);
+  });
+});
+
+describe("each line says its own", () => {
+  it("both lost, and the second sent again and stored: the first still says it is not saved, and nothing says Saved", async () => {
+    await leaveWith("60", WINNER);
+    await noSignal();
+    await leaveWith("30", SECOND);
+    await noSignal();
+    expect(said(WINNER)).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said(SECOND)).toContain(NO_SIGNAL_PRESS_AGAIN);
+    await tabThrough(SECOND);
+    await answer({ ok: true });
+    await show(50, 30);
+    expect(club.to).toEqual(["p1", "p2", "p2"]);
+    expect(said(SECOND)).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said(WINNER), "the winner's box shows 60, the club holds 50, and nothing says so").toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(box(WINNER).value).toBe("60");
+    expect(saysSaved()).toBe(false);
+  });
+
+  it("another line's box left as it is, or with a figure nobody can pay, takes no words away", async () => {
+    await leaveWith("60", WINNER);
+    await answer({ ok: false, error: "Not now." });
+    await tabThrough(SECOND);
+    expect(said(WINNER)).toContain("Not now.");
+    await leaveWith("-1", SECOND);
+    expect(said(WINNER)).toContain("Not now.");
+    expect(said(SECOND)).toContain(prizeAmountRefusal(-1));
+    expect(club.sent).toEqual([60]);
+  });
+
+  it("another press on the screen takes no words away, and does not say Saved over them", async () => {
+    await leaveWith("60", WINNER);
+    await answer({ ok: false, error: "Not now." });
+    screen.press(screen.button(/Top 3 overall/));
+    await settled();
+    expect(said(WINNER)).toContain("Not now.");
+    expect(saysSaved()).toBe(false);
+    // CONTROL: the same press, once the line has nothing to say, does say Saved.
+    await leaveWith("50", WINNER);
+    screen.press(screen.button(/Top 3 overall/));
+    await settled();
+    expect(saysSaved()).toBe(true);
+  });
+
+  it("one lost and the next one, already waiting, stored: nothing is left to say", async () => {
+    await leaveWith("60");
+    await leaveWith("50");
+    await noSignal();
+    await answer({ ok: true });
+    expect(club.sent).toEqual([60, 50]);
+    expect(said()).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(saysSaved()).toBe(true);
+  });
+
+  it("a line taken off the list takes its words with it", async () => {
+    await leaveWith("30", SECOND);
+    await noSignal();
+    await show(50, null);
+    expect(boxes(SECOND)).toHaveLength(0);
+    await leaveWith("60", WINNER);
+    await answer({ ok: true });
+    expect(saysSaved(), "a line nobody can see keeps the list from saying Saved").toBe(true);
+  });
+});
+
+describe("the phone's box and the desk's box of one prize are the same", () => {
+  const both = () => boxes().map((b) => b.value);
+
+  it("turned sideways and back: each follows what is stored, though both were typed in", async () => {
+    await leaveWith("60", WINNER, 0);
+    await answer({ ok: true });
+    await show(60);
+    expect(both()).toEqual(["60", "60"]);
+    await leaveWith("50", WINNER, 1);
+    await answer({ ok: true });
+    await show(50);
+    expect(both(), "the phone's box shows 60 and the club holds 50").toEqual(["50", "50"]);
+    await tabThrough(WINNER, 0);
+    expect(club.sent, "tapping through the phone's box put the 60 back").toEqual([60, 50]);
+  });
+
+  it("an amount that is not saved is in both, with its words beside both", async () => {
+    await leaveWith("60", WINNER, 0);
+    await noSignal();
+    expect(both()).toEqual(["60", "60"]);
+    for (const layout of [0, 1]) expect(said(WINNER, layout)).toContain(NO_SIGNAL_PRESS_AGAIN);
+  });
+
+  it("somebody else's change is shown, and never put over what is being typed", async () => {
+    await leaveWith("60", WINNER, 0);
+    await answer({ ok: true });
+    await show(60);
+    const typing = box(WINNER, 0);
+    typing.focus();
+    typing.value = "6";
+    await show(70);
+    expect(both(), "the box being typed in was written over, or the other one was not brought up to date").toEqual(["6", "70"]);
+  });
+});
+
+it("a figure nobody can pay puts the box back to what the club holds now, not to what was sent before", async () => {
+  await leaveWith("60");
+  await answer({ ok: true });
+  await show(60);
+  await show(70); // somebody else's change
+  const left = await leaveWith("-1");
+  expect(left.value).toBe("70");
+  expect(club.sent).toEqual([60]);
+});
+
+it("the same, when somebody else's change is the first screen after the save", async () => {
+  await leaveWith("60");
+  await answer({ ok: true });
+  await show(70);
+  expect(box().value).toBe("70");
+  expect((await leaveWith("-1")).value).toBe("70");
+});
