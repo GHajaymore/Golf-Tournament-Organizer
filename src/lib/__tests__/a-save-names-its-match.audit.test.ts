@@ -2,7 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import { absentPairChanged } from "@/lib/domain/absent-pair";
 import type { CardCell } from "@/lib/domain/card-write";
-import type { SeenResult, ShownResult } from "@/lib/domain/match-started-from";
+import { RESULT_STANDS_MEANWHILE, type SeenResult, type ShownResult } from "@/lib/domain/match-started-from";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { asListed, asShown } from "./as-shown";
 
@@ -215,14 +215,27 @@ const held = async (id: string): Promise<Row> =>
 const lands = (id: string, row: Pick<Row, "holes" | "resultOnly">, scoreStatus = "pending") => () =>
   prisma.$executeRaw`UPDATE "Match" SET "holes" = ${row.holes}, "resultOnly" = ${row.resultOnly}, "scoreStatus" = ${scoreStatus} WHERE "id" = ${id}`;
 const landed = () => expect(meanwhile.ran, "the other phone's write never landed: this step did not run").toBe(1);
+/** The desk's own Confirm or Dispute, pressed on the result as it stands while somebody else's save is on its way. */
+type Judged = "confirmed" | "disputed";
+const JUDGED: Judged[] = ["confirmed", "disputed"];
+const judgedAtTheDesk = (id: string, done: Judged) => async () => {
+  const saving = { ...session };
+  desk();
+  try {
+    const press = done === "confirmed" ? actions.confirmMatch : actions.disputeMatch;
+    expect(await said(async () => press(id, await asShown(id))), `the desk's press: ${done}`).toEqual({ ok: true, error: "" });
+  } finally {
+    Object.assign(session, saving);
+  }
+};
 
-type StrokeDoor = { name: string; match: () => string; be: () => void; save: (card: Card) => Promise<Answer>; cards: () => Promise<number> };
+type StrokeDoor = { name: string; match: () => string; be: () => void; save: (card: Card, read?: Card) => Promise<Answer>; cards: () => Promise<number> };
 const strokeDoors: StrokeDoor[] = [
-  { name: "the desk", match: () => open.match, be: desk, save: (card) => saveStroke(open.match, "A", card, EMPTY), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
-  { name: "the player app", match: () => open.match, be: () => asPlayer("ann"), save: (card) => actions.keepMyMatchCard(open.match, card, EMPTY), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
-  { name: "the round code", match: () => open.match, be: () => withCode("ann", open.stage), save: (card) => savePlayMatchCard(open.match, card, { read: EMPTY }), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
-  { name: "team entry", match: () => four.match, be: desk, save: (card) => actions.saveTeamScorecard(four.blues, p.cal, four.match, card, NO_PICKS, EMPTY), cards: () => prisma.teamScorecard.count({ where: { eventId } }) },
-  { name: "a partner's round code", match: () => four.match, be: () => withCode("cal", four.stage), save: (card) => savePlayMatchCard(four.match, card, { read: EMPTY }), cards: () => prisma.teamScorecard.count({ where: { eventId } }) },
+  { name: "the desk", match: () => open.match, be: desk, save: (card, read = EMPTY) => saveStroke(open.match, "A", card, read), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
+  { name: "the player app", match: () => open.match, be: () => asPlayer("ann"), save: (card, read = EMPTY) => actions.keepMyMatchCard(open.match, card, read), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
+  { name: "the round code", match: () => open.match, be: () => withCode("ann", open.stage), save: (card, read = EMPTY) => savePlayMatchCard(open.match, card, { read }), cards: () => prisma.matchScorecard.count({ where: { eventId } }) },
+  { name: "team entry", match: () => four.match, be: desk, save: (card, read = EMPTY) => actions.saveTeamScorecard(four.blues, p.cal, four.match, card, NO_PICKS, read), cards: () => prisma.teamScorecard.count({ where: { eventId } }) },
+  { name: "a partner's round code", match: () => four.match, be: () => withCode("cal", four.stage), save: (card, read = EMPTY) => savePlayMatchCard(four.match, card, { read }), cards: () => prisma.teamScorecard.count({ where: { eventId } }) },
 ];
 
 describe.each(strokeDoors)("a stroke from an old picture, through $name", ({ match, be, save, cards }) => {
@@ -535,6 +548,19 @@ describe("a match halved because a pair did not turn up", () => {
     expect(await held(week.match)).toMatchObject({ holes: JSON.stringify(NONE), absentSide: "" });
   });
 
+  /** The strokes may go over the league's halves only while nobody has answered for them. The rows above are the control. */
+  it.each(partnerDoors.flatMap((door) => JUDGED.map((done) => ({ ...door, done }))))(
+    "$done BETWEEN the read and the write of a stroke through $name: the halves stand, and the one saving is told",
+    async ({ save, done }) => {
+      const absent = await pairTwoIsAbsent();
+      meanwhile.run = judgedAtTheDesk(week.match, done);
+      const answer = await said(() => save(week, fours(1), EMPTY));
+      landed();
+      expect(await held(week.match)).toEqual({ ...absent, scoreStatus: done });
+      expect(answer).toEqual({ ok: false, error: RESULT_STANDS_MEANWHILE });
+    },
+  );
+
   it("a Clear that had not seen it is still refused: it says nothing of who came", async () => {
     const absent = await pairTwoIsAbsent();
     const answer = await said(() => clear(week.match));
@@ -670,6 +696,48 @@ describe("a stroke taken off in the moment the other card finishes the match", (
 
     expect(await said(() => saveStroke(open.match, "A", fours(10), without5)), "her 5th put back").toEqual({ ok: true, error: "" });
     expect(await held(open.match)).toMatchObject(finished);
+  });
+});
+
+/**
+ * THE CARDS' OWN RESULT, SIGNED OFF OR DISPUTED WHILE A STROKE IS BEING SAVED. Nobody entered it, so nothing but the sign-off or
+ * the dispute says it may not be worked again; a TAPPED result, as in the rows above, stands without either.
+ *
+ * Ten fours against ten fives is ten up with eight to play, 10&8. The 10th is put right, a five and not a four, so it is halved:
+ * nine up with eight to play, 9&8 (Rule 3.2a(3)).
+ */
+describe.each(strokeDoors)("a result its cards made, and a stroke put right through $name", ({ match, be, save }) => {
+  const NINE_AND_EIGHT = won(...new Array<Won>(9).fill("A"), "H");
+  const madeByCards = (holes: Won[]) => ({ holes: JSON.stringify(holes), resultOnly: workedFromCardsColumn(holes) });
+  const tenthPutRight: Card = fours(10).map((s, i) => (i === 9 ? 5 : s));
+
+  beforeEach(async () => {
+    desk();
+    await clubHolds(match(), {});
+    const fives = first(...new Array<number>(10).fill(5));
+    const bothCards: Array<() => Promise<Answer>> =
+      match() === four.match
+        ? [
+            () => actions.saveTeamScorecard(four.blues, p.cal, four.match, fours(10), NO_PICKS, EMPTY),
+            () => actions.saveTeamScorecard(four.whites, p.eve, four.match, fives, NO_PICKS, EMPTY),
+          ]
+        : [() => saveStroke(open.match, "A", fours(10), EMPTY), () => saveStroke(open.match, "B", fives, EMPTY)];
+    for (const card of bothCards) expect((await said(card)).ok).toBe(true);
+    expect(await held(match()), "CONTROL: the cards made it, and it waits").toMatchObject({ ...madeByCards(TEN_AND_EIGHT), scoreStatus: "pending" });
+    be();
+  });
+
+  it.each(JUDGED)("%s BETWEEN the read and the write: it stands as it was, and the one saving is told", async (done) => {
+    meanwhile.run = judgedAtTheDesk(match(), done);
+    const answer = await said(() => save(tenthPutRight, fours(10)));
+    landed();
+    expect(await held(match())).toMatchObject({ ...madeByCards(TEN_AND_EIGHT), scoreStatus: done });
+    expect(answer).toEqual({ ok: false, error: RESULT_STANDS_MEANWHILE });
+  });
+
+  it("CONTROL: with no sign-off and no dispute, the cards move it", async () => {
+    expect(await said(() => save(tenthPutRight, fours(10)))).toEqual({ ok: true, error: "" });
+    expect(await held(match())).toMatchObject({ ...madeByCards(NINE_AND_EIGHT), scoreStatus: "pending" });
   });
 });
 
