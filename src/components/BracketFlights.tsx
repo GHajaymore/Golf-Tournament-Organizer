@@ -84,7 +84,7 @@ export function BracketFlights({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  /** What dividing the field, or undoing it, did to the prize lines named after a flight, as the server says it. */
+  /** What dividing the field, undoing it or renaming a flight did to the prize lines named after one, as the server says it. */
   const [said, setSaid] = useState("");
   const firstOpen = criteria.find((c) => !c.unavailable)?.key ?? "handicap";
   const [by, setBy] = useState<FlightCriterion>(firstOpen);

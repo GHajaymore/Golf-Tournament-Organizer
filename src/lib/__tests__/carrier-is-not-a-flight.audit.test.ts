@@ -258,7 +258,7 @@ describe("regenerating flights over a match carrier", () => {
 
     const made = await regenerateGroupsAndSchedule(eventId);
 
-    expect(made).toEqual({ prizes: { lines: [{ id: expect.any(String), from: "Seniors — Winner", to: "Flight B — Winner" }], awarded: [] } });
+    expect(made).toEqual({ prizes: { lines: [{ id: expect.any(String), from: "Seniors — Winner", to: "Flight B — Winner" }], awarded: [], left: [] } });
     expect((await prisma.prize.findMany({ where: { eventId }, orderBy: { position: "asc" } })).map((p) => p.category)).toEqual(["Flight A — Winner", "Flight B — Winner", "Colts — Winner"]);
     expect((await prisma.group.findUnique({ where: { id: third.id } }))?.name, "the flight is there still, by its name").toBe("Colts");
   });

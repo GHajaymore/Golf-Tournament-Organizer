@@ -28,7 +28,8 @@ import { openScreen } from "./console";
  *                                        and nothing is drawn
  *   the same, after a flight was called
  *   "Seniors" with a prize of its own  → its prize line is the First flight's again, said on
- *                                        the screen and stored
+ *                                        the screen and stored; a prize already won takes the new
+ *                                        name at the rename, said there, and keeps it at Start again
  *
  * Its own club, tournament, bracket round and six invented players, deleted
  * afterwards. WHAT IT CANNOT SEE: a field fed by a qualifying round (straight
@@ -218,6 +219,7 @@ test("Start again after a flight was renamed gives its prize line the plain name
   watchPageErrors(page, errors, "secretary");
   await divided(page);
   const prize = await prisma.prize.create({ data: { eventId: ids.event, category: "First flight — Winner", amount: 20 } });
+  const won = await prisma.prize.create({ data: { eventId: ids.event, position: 1, category: "First flight — Best net", amount: 20, winnerId: ids.players.Briar } });
   const category = async () => (await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).category;
 
   const first = flightCard(page, "First flight");
@@ -227,11 +229,19 @@ test("Start again after a flight was renamed gives its prize line the plain name
   await page.getByRole("button", { name: "Save name" }).click();
   await expect.poll(category, { timeout: 20_000, message: "CONTROL: the line did not take the flight's new name" }).toBe("Seniors — Winner");
   await expect(flightCard(page, "Seniors").locator("summary"), "the screen does not show the new name").toBeVisible({ timeout: 20_000 });
+  const said = page.locator("[data-prizes-said]");
+  await expect(said, "the rename did not say that a prize already won has a new name").toHaveText(
+    "The prize “First flight — Best net” is now “Seniors — Best net”. Its winner and amount have not changed.",
+    { timeout: 20_000 },
+  );
 
   await page.getByRole("button", { name: "Start again" }).click();
   await page.getByRole("button", { name: "Undo the flights" }).click();
   await expect(page.getByRole("heading", { name: "Divide the field of 6" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("[data-prizes-said]"), "the press did not say what it did to the prize").toHaveText("The prize “Seniors — Winner” is now “First flight — Winner”.");
+  await expect(said, "the press did not say what it did to the prizes").toHaveText(
+    "The prize “Seniors — Winner” is now “First flight — Winner”. The prize “Seniors — Best net” already has a winner, so it keeps its name.",
+  );
+  expect(await prisma.prize.findUniqueOrThrow({ where: { id: won.id }, select: { category: true, winnerId: true, amount: true } })).toEqual({ category: "Seniors — Best net", winnerId: ids.players.Briar, amount: 20 });
   expect(await category()).toBe("First flight — Winner");
   expect(errors, errors.join("\n")).toEqual([]);
 });

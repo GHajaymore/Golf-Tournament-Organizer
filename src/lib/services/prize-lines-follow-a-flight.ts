@@ -3,7 +3,7 @@ import { flightNames, parseFlightPlan, type FlightPlan } from "@/lib/domain/brac
 import { flightLabel } from "@/lib/domain/flight-label";
 import { flightName } from "@/lib/domain/grouping";
 import { PRIZE_CATEGORY_MAX } from "@/lib/domain/prize-amount";
-import { prizeLineRenamed, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { prizeLineOf, prizeLineRenamed, type PrizeLineRenamed, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import { refuseIfCompleted, type LockRefusal } from "@/lib/services/tournament-status";
 import type { LockDb } from "@/lib/services/tournament-facts";
 
@@ -36,13 +36,16 @@ async function flightsNow(db: LockDb, eventId: string) {
  * A NAME THE FIELD AND THE DRAW SHARE IS THE DRAW'S, as `prizeFieldFor` reads it: renaming the field's flight leaves the lines
  * with the draw, and they go with the draw's flight when that is renamed, to the field's new name if that is what it is given.
  * One flight alone is the whole field, with no line of its own to carry.
+ *
+ * A LINE SOMEBODY HAS WON FOLLOWS TOO, and carries `won`, so the caller can say it (`wonPrizesRenamedSaid`): it is the same flight
+ * with the same players. Making the flights again can change the players, so `carryPrizeLines` leaves a won line as it is.
  */
 export async function prizeLinesToRename(
   db: LockDb,
   eventId: string,
   flight: RenamedFlight,
   name: string,
-): Promise<{ was: string; now: string; lines: { id: string; from: string; to: string }[] }> {
+): Promise<{ was: string; now: string; lines: ({ id: string } & PrizeLineRenamed)[] }> {
   const { groups, ofTheField, ofTheDraw, labels } = await flightsNow(db, eventId);
   const inTheDraw = "draw" in flight;
   const own = inTheDraw ? ofTheDraw : ofTheField;
@@ -52,13 +55,13 @@ export async function prizeLinesToRename(
   const others = own.filter((_, i) => i !== at);
   const notItsOwn = inTheDraw ? others : [...others, ...ofTheDraw];
   if (!was || was === now || own.length < 2 || notItsOwn.some(same(was)) || notItsOwn.some(same(now))) return { was, now, lines: [] };
-  const prizes = await db.prize.findMany({ where: { eventId }, select: { id: true, category: true } });
+  const prizes = await db.prize.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, category: true, winnerId: true } });
   return {
     was,
     now,
     lines: prizes.flatMap((p) => {
       const to = prizeLineRenamed(p.category, labels, was, now, PRIZE_CATEGORY_MAX);
-      return to === null ? [] : [{ id: p.id, from: p.category, to }];
+      return to === null ? [] : [{ id: p.id, from: p.category, to, won: Boolean(p.winnerId) }];
     }),
   };
 }
@@ -74,9 +77,12 @@ export type FlightsMadeAgain = { staying: readonly string[] } | { draw: FlightPl
  * place, which is how the flights themselves are kept, and all of them at once, so two that changed names cannot be mixed up.
  * A place that is not made again gives its line its plain name too, and the line is right if that flight ever comes back.
  *
- * A LINE SOMEBODY HAS WON IS LEFT: it was won in the flight it names, and the caller says so (`prizeLinesSaid`). Two flights
- * of one name, and a name the draw shares, are decided as the rename above decides them. Refused, and nothing written, where
- * the tournament was completed while this waited its turn. The caller holds the event's lock.
+ * A LINE SOMEBODY HAS WON IS LEFT: it was won in the flight it names, and the caller says so (`prizeLinesSaid`). SO IS A LINE THE
+ * RENAME WILL NOT WRITE OVER: "Seniors best net" is read as the Seniors' prize, and its words are the club's own, so it stays as
+ * typed and is named in `left`. Which flight a line is for is asked of `prizeLineOf`, never of whether it could be reworded.
+ *
+ * Two flights of one name, and a name the draw shares, are decided as the rename above decides them. Refused, and nothing written,
+ * where the tournament was completed while this waited its turn. The caller holds the event's lock.
  */
 export async function carryPrizeLines(tx: LockDb, eventId: string, made: FlightsMadeAgain, what: string): Promise<PrizeLinesMoved | LockRefusal> {
   const now = await flightsNow(tx, eventId);
@@ -92,20 +98,24 @@ export async function carryPrizeLines(tx: LockDb, eventId: string, made: Flights
     return was !== to && its(before, was) && its(after, to) ? [{ was, to }] : [];
   });
   // One flight alone is the whole field, with no line of its own to carry.
-  if (before.length < 2 || changes.length === 0) return { lines: [], awarded: [] };
+  if (before.length < 2 || changes.length === 0) return { lines: [], awarded: [], left: [] };
 
   const prizes = await tx.prize.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, category: true, winnerId: true } });
   const named = prizes.flatMap((p) => {
-    const to = changes.map((c) => prizeLineRenamed(p.category, now.labels, c.was, c.to, PRIZE_CATEGORY_MAX)).find((l) => l !== null);
-    return to ? [{ id: p.id, from: p.category, to, won: p.winnerId !== null }] : [];
+    const its = prizeLineOf(p.category, now.labels, []).flight;
+    const change = changes.find((c) => c.was === its);
+    if (!change) return [];
+    const to = prizeLineRenamed(p.category, now.labels, change.was, change.to, PRIZE_CATEGORY_MAX);
+    return [{ id: p.id, from: p.category, to, won: p.winnerId !== null }];
   });
-  const lines = named.filter((l) => !l.won).map(({ id, from, to }) => ({ id, from, to }));
+  const lines = named.flatMap(({ id, from, to, won }) => (won || to === null ? [] : [{ id, from, to }]));
   if (lines.length > 0) {
     const completed = await refuseIfCompleted(eventId, "money", what, tx);
     if (completed) return completed;
   }
   for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from, winnerId: null }, data: { category: l.to } });
-  return { lines, awarded: named.filter((l) => l.won).map((l) => l.from) };
+  const left = named.filter((l) => !l.won && l.to === null);
+  return { lines, awarded: named.filter((l) => l.won).map((l) => l.from), left: left.map((l) => l.from) };
 }
 
 /**

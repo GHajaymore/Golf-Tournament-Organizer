@@ -215,11 +215,27 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     expect(fake.db.AuditLog.find((a: Row) => a.action === "flight.rename")).toMatchObject({ eventId: "e", actor: "zz Sec" });
   });
 
-  it("a line already awarded keeps its winner and its amount", async () => {
+  it("a line already awarded takes the new name and nothing else of it changes, which is said beside the press and recorded in full", async () => {
     await draft();
     Object.assign(lines()[2], { winnerId: "c1", amount: 40 });
-    await T.renameGroup("C", "Seniors");
-    expect(lines()[2]).toMatchObject({ category: "Seniors — Winner", winnerId: "c1", amount: 40 });
+    const before = { ...lines()[2] };
+    expect(await T.renameGroup("C", "Seniors")).toEqual({
+      ok: true,
+      said: "The prize “Flight C — Winner” is now “Seniors — Winner”. Its winner and amount have not changed.",
+    });
+    expect(lines()[2]).toEqual({ ...before, category: "Seniors — Winner" });
+    expect(audit("flight.rename")).toEqual(["Flight C renamed Seniors, with 1 prize line reworded (already won: “Flight C — Winner” is now “Seniors — Winner”)"]);
+  });
+
+  it("two lines won and one not: each won line is named, old and new, and the one nobody has won is only counted", async () => {
+    await draft();
+    for (const l of ["Flight C — Best net", "Flight C — Best gross"]) await T.addPrize(l, 50);
+    Object.assign(lines()[2], { winnerId: "c1" });
+    Object.assign(lines()[3], { winnerId: "c2" });
+    const both = "“Flight C — Winner” is now “Seniors — Winner”, “Flight C — Best net” is now “Seniors — Best net”";
+    expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true, said: `2 prizes already won have new names: ${both}. Their winners and amounts have not changed.` });
+    expect(audit("flight.rename")).toEqual([`Flight C renamed Seniors, with 3 prize lines reworded (already won: ${both})`]);
+    expect(lines().map((p) => p.winnerId)).toEqual([null, null, "c1", "c2", null]);
   });
 
   it("completed while the rename waited its turn: refused for the prizes, and neither name has changed", async () => {
@@ -262,6 +278,17 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
     expect(audit("knockout.flights").at(-1)).toBe("First flight renamed Seniors, with 1 prize line");
     await playTheDraw("b4");
     expect((await list("Seniors — Winner"))[0]).toContain("1. zz b4");
+  });
+
+  it("a flight of the draw renamed when its prize is already won: the same is said and recorded", async () => {
+    await knockout();
+    Object.assign(lines()[1], { winnerId: "b4", amount: 40 });
+    expect(await T.renameFlight(1, "Seniors")).toEqual({
+      ok: true,
+      said: "The prize “First flight — Winner” is now “Seniors — Winner”. Its winner and amount have not changed.",
+    });
+    expect(lines()[1]).toMatchObject({ category: "Seniors — Winner", winnerId: "b4", amount: 40 });
+    expect(audit("knockout.flights").at(-1)).toBe("First flight renamed Seniors, with 1 prize line reworded (already won: “First flight — Winner” is now “Seniors — Winner”)");
   });
 
   it("two flights, top half and bottom half: Flight B's line opens on the winner of the bottom half", async () => {
@@ -347,6 +374,29 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
       expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded, and 1 prize line already won left as typed"]);
     });
 
+    /* Typed with no dash, the line follows the rename and then cannot be told from the club's own words, so it is never written over. */
+    const noDash = async () => {
+      await uncarded("");
+      await T.addPrize("Flight C best net", 25);
+      expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true });
+      expect(names(), "CONTROL: the rename took both lines with it").toEqual([...THREE.slice(0, 2), "Seniors — Winner", "Seniors best net"]);
+    };
+
+    it("a line typed with no dash is left as it is, and that is said and recorded, once", async () => {
+      await noDash();
+      expect(await again(3)).toEqual({ ok: true, said: `${IS_NOW} The prize “Seniors best net” was left as typed. Check its name on Prizes.` });
+      expect(names()).toEqual([...THREE, "Seniors best net"]);
+      expect(audit("regenerate-flights")).toEqual(["Made the flights again, with 1 prize line reworded, and 1 prize line not won left as typed"]);
+      expect(await again(3)).toEqual({ ok: true });
+    });
+
+    it("the same line, already won, is said to be won and is not asked about twice", async () => {
+      await noDash();
+      Object.assign(lines()[3], { winnerId: "c1" });
+      expect(await again(3)).toEqual({ ok: true, said: `${IS_NOW} The prize “Seniors best net” already has a winner, so it keeps its name.` });
+      expect(lines()[3]).toMatchObject({ category: "Seniors best net", winnerId: "c1", amount: 25 });
+    });
+
     it("completed while it waited its turn: refused for the prizes, and the flights are as they were", async () => {
       await uncarded();
       fake.hooks.onLock = () => void Object.assign(fake.db.Event[0], { status: "completed", completedAt: new Date("2026-12-12T19:00:00Z") });
@@ -409,6 +459,17 @@ describe("H12-2: a flight's prize is offered to the flight", () => {
       expect(await press()).toEqual({ ok: true, said: "The prize “Seniors — Winner” is now “First flight — Winner”." });
       expect(names()).toEqual(OF_THE_DRAW);
       expect(recorded()).toMatch(/, with 1 prize line reworded$/);
+    });
+
+    it("a division undone leaves two lines typed with no dash, and says how many", async () => {
+      await seniorsOfTheDraw(1);
+      for (const l of ["Seniors best net", "Seniors best gross"]) await T.addPrize(l, 25);
+      expect(await T.clearFlights()).toEqual({
+        ok: true,
+        said: "The prize “Seniors — Winner” is now “First flight — Winner”. 2 prize lines named after a flight were left as typed. Check their names on Prizes.",
+      });
+      expect(names()).toEqual([...OF_THE_DRAW, "Seniors best net", "Seniors best gross"]);
+      expect(recorded()).toMatch(/, with 1 prize line reworded, and 2 prize lines not won left as typed$/);
     });
 
     it("divided again into two, the third flight's line takes its plain name back", async () => {
@@ -492,12 +553,12 @@ describe("what a line's name says", () => {
 
   it("what happened to the prize lines is said with the number, and nothing is said of nothing", () => {
     const line = (from: string, to: string) => ({ id: from, from, to });
-    const none = { lines: [], awarded: [] };
-    const both = { lines: [line("X — Winner", "Flight C — Winner"), line("X — Best net", "Flight C — Best net")], awarded: ["Y — Winner", "Y — Best net"] };
+    const none = { lines: [], awarded: [], left: [] };
+    const both = { lines: [line("X — Winner", "Flight C — Winner"), line("X — Best net", "Flight C — Best net")], awarded: ["Y — Winner", "Y — Best net"], left: [] };
     expect([prizeLinesSaid(none), prizeLinesRecorded(none)]).toEqual(["", ""]);
     expect(prizeLinesSaid(both)).toBe("2 prize lines now carry the new flight names. Check them on Prizes. 2 prize lines named after a flight already have a winner, so they keep their names.");
     expect(prizeLinesRecorded(both)).toBe(", with 2 prize lines reworded, and 2 prize lines already won left as typed");
-    expect(prizeLinesRecorded({ lines: [], awarded: ["Y — Winner"] })).toBe(", and 1 prize line already won left as typed");
+    expect(prizeLinesRecorded({ lines: [], awarded: ["Y — Winner"], left: [] })).toBe(", and 1 prize line already won left as typed");
   });
 
   it.each([
