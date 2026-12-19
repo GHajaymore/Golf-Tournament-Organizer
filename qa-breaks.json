@@ -1,0 +1,12 @@
+[
+ {
+  "what": "27 the rename's action says yes to the old name put back, though no game has it",
+  "file": "src/app/actions/bet-name.ts",
+  "from": "if (pots.length + games.length === 0) {",
+  "to": "if (from !== to && pots.length + games.length === 0) {",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/bet-rename.audit.test.ts"
+  ]
+ }
+]
