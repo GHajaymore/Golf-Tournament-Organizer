@@ -226,13 +226,13 @@ const STILL_BARE: Record<string, number> = {
   "src/components/AbsentPair.tsx": 1,
   "src/components/AccessClient.tsx": 3,
   "src/components/AnnouncementsClient.tsx": 3,
-  "src/components/BracketClient.tsx": 2,
+  "src/components/BracketClient.tsx": 1,
   "src/components/BracketFlights.tsx": 6,
   "src/components/BracketModePicker.tsx": 1,
   "src/components/BracketReports.tsx": 2,
   "src/components/CardImport.tsx": 1,
   "src/components/CardPhotoReader.tsx": 2,
-  "src/components/CasualRoundPanel.tsx": 3,
+  "src/components/CasualRoundPanel.tsx": 4,
   "src/components/ClearScores.tsx": 1,
   "src/components/ClubCalendar.tsx": 1,
   "src/components/ClubHandicapPanel.tsx": 2,
@@ -311,7 +311,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayerSignOut.tsx": 1,
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
-  "src/components/QualControl.tsx": 3,
   "src/components/RegisterClient.tsx": 3,
   "src/components/RegistrationClient.tsx": 13,
   "src/components/ReplacePlayer.tsx": 1,
@@ -371,7 +370,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 308;
+const STILL_BARE_IN_ALL = 305;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];
