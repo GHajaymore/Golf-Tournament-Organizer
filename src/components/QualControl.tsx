@@ -11,10 +11,11 @@ import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 
 /**
  * Why an answer here was not kept: always words, also where the club sent none. With no signal nobody knows whether it was kept,
- * and a choice cannot be "pressed again" while it is marked, so it says what to do.
+ * and a choice cannot be "pressed again" while it is marked, so it says what to do. The club may hold the new one while the old one
+ * is marked again here, and only a reload shows which.
  */
 function notKept(error: string | undefined, again: "Choose it" | "Leave the box"): string {
-  if (error === NO_SIGNAL_PRESS_AGAIN) return `There is no signal, so that may not have been saved. ${again} again when the signal is back.`;
+  if (error === NO_SIGNAL_PRESS_AGAIN) return `There is no signal, so that may not have been saved. ${again} again when the signal is back, or reload to see what the club holds.`;
   return error || "That didn't save.";
 }
 

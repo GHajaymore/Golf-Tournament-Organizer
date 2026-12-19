@@ -20,6 +20,7 @@ import { BracketPrint } from "./BracketPrint";
 import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
+import { saidAfterPress } from "@/lib/after-the-press";
 import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { formatDayAt } from "@/lib/domain/locale";
@@ -48,8 +49,19 @@ function toPlayWords(n: number): string {
 /** A result box is its tie's AND its winner's: "3&2" was the other player's, so a changed winner's box starts from what is stored. */
 const marginRow = (m: BracketMatch) => `${m.key}/${m.winnerId ?? ""}`;
 const notSavedId = (m: BracketMatch) => `not-saved-${m.key}`;
+const recordingId = (m: BracketMatch) => `recording-${m.key}`;
 /** As the club keeps it, so what is typed and what is stored are compared in one spelling. */
 const marginIn = (box: HTMLInputElement) => cleanMargin(box.value);
+
+/**
+ * A margin somebody typed that nobody will store. It is quoted, because its box is gone or starts again: the winner of the tie changed
+ * (here, or on another phone) before it was left or stored, or the box closed under the person.
+ */
+function marginNotKept(tie: BracketMatch, row: string, margin: string): string {
+  if (row === marginRow(tie)) return `“${margin}” was not sent, because its box closed first. Type it again.`;
+  const typedFor = [tie.a, tie.b].find((slot) => row === marginRow({ ...tie, winnerId: slot.playerId }));
+  return `“${margin}” was typed for ${typedFor ? `${typedFor.name}'s win` : "another winner"}, and the winner has changed, so it was not kept. Check the winner, then type it again if it is still right.`;
+}
 
 /**
  * WHY A WINNER PRESSED WAS NOT RECORDED. With no signal nobody knows whether it was, and pressing a recorded winner again takes
@@ -71,23 +83,43 @@ function winnerRefusal(error = "That result could not be recorded."): string {
 interface Margins {
   box: (m: BracketMatch) => (el: HTMLInputElement | null) => void | (() => void);
   leave: (m: BracketMatch, el: HTMLInputElement) => void;
-  says: (m: BracketMatch) => "saved" | "not saved" | null;
-  /** Every tie whose margin is not saved, on whichever draw, with the words that say so. */
+  says: (m: BracketMatch) => "saved" | "not saved" | "not kept" | null;
+  /** Every tie with a margin that is not stored, on whichever draw, with the words that say so. */
   notSaved: { tie: BracketMatch; words: string }[];
+  /**
+   * The tie whose winner was pressed, until the draw that shows it is up; "" when none is. Its own box is shut meanwhile, and no other:
+   * a margin typed there would be for the winner being replaced. Kept here, so another draw looked at and come back from is still shut.
+   */
+  recording: string;
   /** A winner pressed waits behind the margins already on their way, so a margin never lands on the other player's win. */
-  inTurn: (work: () => Promise<void>) => Promise<void>;
+  press: (m: BracketMatch, work: () => Promise<void>) => void;
 }
 
 function useMargins(views: BracketView[], results: Record<string, string>): Margins {
-  const decided = views.flatMap((v) => v.rounds.flatMap((r) => r.matches)).filter((m) => m.winnerId !== null && !tieNotReady(m));
+  const ties = views.flatMap((v) => v.rounds.flatMap((r) => r.matches));
+  const decided = ties.filter((m) => m.winnerId !== null && !tieNotReady(m));
   const queue = useSaveQueue();
   const boxes = useTypedBoxes(new Map(decided.map((m) => [marginRow(m), cleanMargin(results[m.key])] as const)), { read: marginIn, write: (margin) => margin, queue });
   const [savedRow, setSavedRow] = useState("");
+  // "Saved" goes with the winner it was said of: come back to, that winner starts with no margin.
+  if (savedRow && !decided.some((m) => marginRow(m) === savedRow)) setSavedRow("");
+  /** A name pressed, until the draw that shows it is up. A margin on its way shuts nothing: the name pressed waits its turn. */
+  const [pressing, startPress] = useTransition();
+  const [pressed, setPressed] = useState("");
+  /** The margins of a tie that were not kept, the last one last. An emptied box had nothing in it to lose. */
+  const notKept = (m: BracketMatch) => [...boxes.notKept].filter(([row, margin]) => margin !== "" && row.startsWith(`${m.key}/`));
+  const answered = (rows: [string, string][]) => rows.forEach(([row]) => boxes.forget(row));
+  const wordsFor = (m: BracketMatch): string | null => {
+    const last = notKept(m).at(-1);
+    return boxes.notSaved(marginRow(m)) ?? (last ? marginNotKept(m, ...last) : null);
+  };
   return {
     box: (m) => boxes.box(marginRow(m)),
     leave: (m, el) => {
       const row = marginRow(m);
       const typed = marginIn(el);
+      const read = notKept(m);
+      saidAfterPress(() => answered(read));
       const sent = boxes.leave(row, typed, async () => {
         const res = await setBracketResult(m.key, typed, m.winnerId ?? "");
         if (res?.ok) setSavedRow(row);
@@ -98,14 +130,21 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
     says: (m) => {
       const row = marginRow(m);
       if (boxes.notSaved(row)) return "not saved";
+      if (notKept(m).length > 0) return "not kept";
       return savedRow === row && !queue.saving.has(row) ? "saved" : null;
     },
-    notSaved: decided.flatMap((tie) => {
-      const words = boxes.notSaved(marginRow(tie));
+    // Every tie, not only the decided ones: a winner taken back leaves a tie with no box.
+    notSaved: ties.flatMap((tie) => {
+      const words = wordsFor(tie);
       return words ? [{ tie, words }] : [];
     }),
-    // The press's own transition waits for it, so the names stay shut until the draw that shows it is up, and what it throws reaches that transition.
-    inTurn: (work) => new Promise<void>((done, failed) => queue.run(() => work().then(done, failed))),
+    recording: pressing ? pressed : "",
+    press: (m, work) => {
+      answered(notKept(m));
+      setPressed(m.key);
+      // The press's own transition waits for it, so the names stay shut until the draw that shows it is up, and what it throws reaches that transition.
+      startPress(() => new Promise<void>((done, failed) => queue.run(() => work().then(done, failed))));
+    },
   };
 }
 
@@ -169,8 +208,8 @@ export function BracketDrawing({
   /** The draw's name ("Plate", "Championship flight"), for the tabs' label; "" for the only draw. */
   name?: string;
 }) {
-  /** A name pressed, until the draw that shows it is up. A margin on its way shuts nothing: the name pressed waits its turn. */
-  const [pending, startTransition] = useTransition();
+  /** Every name is shut while one that was pressed is on its way. */
+  const pending = margins !== null && margins.recording !== "";
   /**
    * What the server said no with, shown. A press here names one of the tie's
    * own two players, so it is not refused — unless the draw moved underneath
@@ -405,13 +444,10 @@ export function BracketDrawing({
         disabled={!clickable || pending}
         onClick={() =>
           clickable &&
-          margins &&
-          startTransition(() =>
-            margins.inTurn(async () => {
-              const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!));
-              setRefused(result.ok ? "" : winnerRefusal(result.error));
-            }),
-          )
+          margins?.press(m, async () => {
+            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!));
+            setRefused(result.ok ? "" : winnerRefusal(result.error));
+          })
         }
         style={style}
       >
@@ -620,6 +656,8 @@ export function BracketDrawing({
                   {col.ties.map((t) => {
                     const m = t.match;
                     const onPath = path.has(m.key);
+                    const says = margins?.says(m) ?? null;
+                    const recording = margins?.recording === m.key && m.winnerId !== null;
                     return (
                       <div
                         key={m.key}
@@ -648,8 +686,11 @@ export function BracketDrawing({
                           {/* No margin for a bye: nobody played it. */}
                           {margins && m.winnerId && !readOnly && !tieNotReady(m) && (
                             <input
+                              // Another winner, another box: the one being typed in is never carried over to the other player's win.
+                              key={marginRow(m)}
                               ref={margins.box(m)}
                               className="input"
+                              disabled={recording}
                               defaultValue={results[m.key] ?? ""}
                               // The server's own limit (`cleanMargin`), so nothing typed is cut where nobody sees.
                               maxLength={MAX_MARGIN}
@@ -659,20 +700,26 @@ export function BracketDrawing({
                               aria-label={`Result of ${m.a?.name ?? "TBD"} v ${m.b?.name ?? "TBD"}, ${col.label}`}
                               onKeyDown={leaveOnEnter}
                               onBlur={(e) => margins.leave(m, e.target)}
-                              aria-invalid={margins.says(m) === "not saved" || undefined}
-                              aria-describedby={margins.says(m) === "not saved" ? notSavedId(m) : undefined}
+                              aria-invalid={says === "not saved" || undefined}
+                              aria-describedby={recording ? recordingId(m) : says === "not saved" || says === "not kept" ? notSavedId(m) : undefined}
                               style={{ marginTop: 4, fontSize: 13, minHeight: "var(--tap-min, 30px)", padding: "2px 8px", flex: 1, minWidth: 0 }}
                             />
                           )}
-                          {margins?.says(m) === "saved" && (
+                          {recording && (
+                            <span id={recordingId(m)} role="status" className="text-muted" style={{ fontSize: 13, marginTop: 4, flex: "none" }}>
+                              Recording…
+                              <span className="sr-only"> This result box opens again once the winner just pressed is recorded.</span>
+                            </span>
+                          )}
+                          {!recording && says === "saved" && (
                             <span role="status" className="text-muted" style={{ fontSize: 13, marginTop: 4, display: "flex", alignItems: "center", gap: 4, flex: "none" }}>
                               <Icon name="check" /> Saved
                             </span>
                           )}
                           {/* Why, in full, is above the draw: a tie has one line of room before the next one. */}
-                          {margins?.says(m) === "not saved" && (
+                          {!recording && (says === "not saved" || says === "not kept") && (
                             <span style={{ fontSize: 13, marginTop: 4, display: "flex", alignItems: "center", gap: 4, flex: "none", color: "var(--color-danger)" }}>
-                              <Icon name="warning-circle" /> Not saved
+                              <Icon name="warning-circle" /> {says === "not saved" ? "Not saved" : "Not kept"}
                             </span>
                           )}
                         </div>

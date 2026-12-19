@@ -282,6 +282,8 @@ export function CasualRoundPanel({
                 style={{ width: 82, minHeight: 44 }}
                 inputMode="text"
                 aria-label={`${p.name}'s handicap`}
+                aria-invalid={handicaps.notSaved(p.id) !== null || undefined}
+                aria-describedby={handicaps.notSaved(p.id) !== null ? `not-saved-${p.id}` : undefined}
                 ref={handicaps.box(p.id)}
                 defaultValue={p.handicap}
                 onKeyDown={leaveOnEnter}
@@ -330,7 +332,7 @@ export function CasualRoundPanel({
                 />
               )}
               {handicaps.notSaved(p.id) && (
-                <p role="alert" ref={bringIntoView} style={{ flexBasis: "100%", fontSize: 13.5, margin: 0, lineHeight: 1.5, color: "var(--color-danger)" }}>
+                <p id={`not-saved-${p.id}`} role="alert" ref={bringIntoView} style={{ flexBasis: "100%", fontSize: 13.5, margin: 0, lineHeight: 1.5, color: "var(--color-danger)" }}>
                   <Icon name="warning-circle" /> {handicaps.notSaved(p.id)}
                 </p>
               )}
