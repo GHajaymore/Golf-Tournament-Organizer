@@ -643,6 +643,10 @@ export const ROUND_WORDS = {
   /** A lost answer to adding a round: pressed again it could be added twice. */
   addedOrNot: "We don't know if that was added. Reload the page and look before adding it again.",
   notSaved: "That didn't save.",
+  /** After a lost answer, where what is chosen would send nothing: the round to choose, or why it cannot be chosen. */
+  doubtElsewhere: (label: string) => `${label} may not have saved. Choose ${label} under “Which rounds?”, then press Save.`,
+  doubtFixed: (label: string) => `${label} may not have saved, and it can't be changed here now. Reload the page to see what is stored.`,
+  doubtNotHere: "Your last change may not have saved, and it can't be sent again from here. Reload the page to see what is stored.",
   daySaved: (label: string) => `${label} saved.`,
   scoringSaved: "Scoring saved.",
   allowanceSaved: "Allowance saved.",

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { settleFirstPlace } from "@/app/actions/first-place";
 import { cleanEndedAt, ENDED_AT_MAX, firstPlaceLine, SAY_AGAIN, type FirstPlace, type PlayoffAnswer } from "@/lib/domain/first-place";
 import { pressFailure } from "@/lib/domain/shown-event";
-import { FORM_MAY_NOT_HAVE_SAVED, LEFT_UNSURE } from "@/lib/domain/typed-box";
+import { CHOOSE_AGAIN, FORM_MAY_NOT_HAVE_SAVED, LEFT_UNSURE } from "@/lib/domain/typed-box";
 import { Icon } from "./Icon";
 import { useStoredFacts, type StoredFacts } from "./useStoredFacts";
 
@@ -72,7 +72,10 @@ export function FirstPlaceSettle({
     setRefused("");
     onAsking(false);
   };
-  const winnerOf = (p: FirstPlace) => chosen[p.groupId] ?? p.playoff?.winner.id ?? (unsure(p) ? COUNTBACK : "");
+  const winnerOf = (p: FirstPlace) => chosen[p.groupId] ?? p.playoff?.winner.id ?? "";
+  /** A lost answer, opened again with no play-off on the screen: a winner or the countback may be what was sent, so neither is chosen for her. */
+  const mustChoose = (p: FirstPlace) => unsure(p) && winnerOf(p) === "";
+  const waits = places.some(mustChoose);
   const endedOf = (p: FirstPlace) => ended[p.groupId] ?? p.playoff?.endedAt ?? "";
 
   const save = () => {
@@ -153,6 +156,11 @@ export function FirstPlaceSettle({
                   }}
                 />
               </label>
+              {mustChoose(p) && (
+                <p id={`${id}-again-${p.groupId}`} style={{ margin: "4px 0 0", fontWeight: 600 }}>
+                  {CHOOSE_AGAIN}
+                </p>
+              )}
             </fieldset>
           ))}
           {refused && (
@@ -161,7 +169,7 @@ export function FirstPlaceSettle({
             </p>
           )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={save}>
+            <button type="button" className="btn btn-primary" disabled={busy || waits} aria-describedby={places.filter(mustChoose).map((p) => `${id}-again-${p.groupId}`).join(" ") || undefined} onClick={save}>
               Save
             </button>
             <button type="button" className="btn btn-secondary" disabled={busy} onClick={close}>

@@ -207,13 +207,15 @@ export interface RoundsCardExtras {
 
 export type RoundsCardProps = ComponentProps<typeof StagesClient> & RoundsCardExtras;
 
-type Sent = { ok: boolean; error?: string; said?: string; needsConfirm?: boolean; matches?: number; says?: string; headline?: string; confirmLabel?: string };
+/** `nothing`: no step had anything to send, so a yes here is nobody's answer. */
+type Sent = { ok: boolean; nothing?: boolean; error?: string; said?: string; needsConfirm?: boolean; matches?: number; says?: string; headline?: string; confirmLabel?: string };
 type Across = { of: { label: string; face: Face; round: CardRound }[]; face: Face };
 /** "Use the standard": what it sends, and what is said. */
 type Way = { send: () => Promise<Sent>; words: string; reset: () => void } | null;
 
 const HERE = "/stages";
 const FINE: Sent = { ok: true };
+const NONE_SENT: Sent = { ok: true, nothing: true };
 const same = (values: readonly string[]): string => (values.length > 0 && values.every((v) => v === values[0]) ? values[0] : "");
 const no = (answer: Sent): string => answer.error ?? answer.says ?? ROUND_WORDS.notSaved;
 
@@ -259,18 +261,21 @@ async function eachRound(rounds: readonly CardRound[], send: (r: CardRound) => P
     if (!answer.ok) return { ok: false, error: rounds.length === 1 ? no(answer) : `${r.label}: ${no(answer)}${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} changed.` : ""}` };
     kept.push(r.label);
   }
-  return FINE;
+  return rounds.length > 0 ? FINE : NONE_SENT;
 }
 
 /** The steps of one line, in turn. A refusal stops them. */
 async function inTurn(steps: readonly (false | (() => Promise<Sent>))[]): Promise<Sent> {
   const said: string[] = [];
+  let sent = false;
   for (const step of steps) {
     if (!step) continue;
+    sent = true;
     const answer = await step();
     if (!answer.ok) return answer;
     if (answer.said) said.push(answer.said);
   }
+  if (!sent) return NONE_SENT;
   return said.length > 0 ? { ok: true, said: said.join(" ") } : FINE;
 }
 
@@ -502,6 +507,8 @@ export function RoundsCard(p: RoundsCardProps) {
   };
   for (const s of stages) factsOf[`round-${s.id}`] = ROUND_FACTS.map((fact) => `${s.id} ${fact}`);
   const rowUnsure = (row: string): boolean => facts.unsure(...(factsOf[row] ?? []));
+  /** Each line whose lost answer is about a round that what is chosen does not reach: what to do about it, in words. */
+  const elsewhere: Record<string, string> = {};
   /** What is chosen in each line now, for an answer that comes back after it was changed again. */
   const chosen: Record<string, string> = {};
   const chosenNow = useRef(chosen);
@@ -510,7 +517,7 @@ export function RoundsCard(p: RoundsCardProps) {
   });
   /**
    * Sends one line. What is refused stays chosen, its line stays open, and the screen is read again: what changed elsewhere shows.
-   * `lost` is what is said where no answer came.
+   * `lost` is what is said where no answer came. Where nothing was sent while an answer is in doubt, there is no yes to say.
    */
   const keep = async (row: string, room: Room, reset: () => void, send: () => Promise<Sent>, words: string, lost: string) => {
     const sent = chosenNow.current[row];
@@ -518,7 +525,8 @@ export function RoundsCard(p: RoundsCardProps) {
     setRefused(null);
     let answer: Sent;
     try {
-      answer = await send();
+      const given = await send();
+      answer = given.nothing && rowUnsure(row) ? { ok: false, error: elsewhere[row] ?? ROUND_WORDS.doubtNotHere } : given;
     } catch (thrown) {
       setSaving(null);
       setRefused({ row, says: pressFailure(thrown, lost) });
@@ -562,7 +570,7 @@ export function RoundsCard(p: RoundsCardProps) {
       dirty: draft.dirty || unsure,
       unsure,
       busy: saving === row ? "Saving…" : null,
-      problem: says ?? (unsure ? FORM_MAY_NOT_HAVE_SAVED : null),
+      problem: says ?? (unsure ? (elsewhere[row] ?? FORM_MAY_NOT_HAVE_SAVED) : null),
       onSave: (room) => {
         const missing = check?.() ?? null;
         if (missing) setRefused({ row, says: missing });
@@ -581,10 +589,19 @@ export function RoundsCard(p: RoundsCardProps) {
   /** Every round's share is one figure of its own: one box answers them. A side's is today's own control, with its split. */
   const singles = allowed.length > 0 && allowed.every((r) => r.allowance !== null);
   const aim = (row: "scoring" | "allowance", rounds: readonly CardRound[]) => {
+    const factOf = (id: string) => `${id} ${row === "scoring" ? "basis" : "share"}`;
     const options = reachOf(rounds, isAdmin);
     const own = term?.row === row ? term : null;
-    const which = options.find((o) => o.value === own?.which)?.value ?? options[0]?.value ?? "";
-    return { options, which, pick: own?.pick ?? null, typed: own?.typed ?? "", ...reached(rounds, which, isAdmin) };
+    // With no round chosen, the one whose last answer was lost is the one to settle, and it stays the one while it is sent again.
+    const inDoubt = rounds.filter((r) => facts.owes(factOf(r.id), known(factOf(r.id))));
+    const which = (options.find((o) => o.value === own?.which) ?? options.find((o) => inDoubt.some((r) => r.id === o.value)) ?? options[0])?.value ?? "";
+    const to = reached(rounds, which, isAdmin);
+    const unsure = rounds.filter((r) => facts.unsure(factOf(r.id)));
+    if (unsure.length > 0 && !unsure.some((r) => to.changes.includes(r))) {
+      const open = unsure.find((r) => options.some((o) => o.value === r.id));
+      elsewhere[row] = open ? ROUND_WORDS.doubtElsewhere(open.label) : ROUND_WORDS.doubtFixed(unsure[0].label);
+    }
+    return { options, which, pick: own?.pick ?? null, typed: own?.typed ?? "", ...to };
   };
   const cardsIn = (rounds: readonly CardRound[]) => rounds.reduce((n, r) => n + r.cards, 0);
   const consequenceOf = (rounds: readonly CardRound[]) => (cardsIn(rounds) > 0 ? rescoreWords(rounds.map((r) => r.label), cardsIn(rounds)) : "");

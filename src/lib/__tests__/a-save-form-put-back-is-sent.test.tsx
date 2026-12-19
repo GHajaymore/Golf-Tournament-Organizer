@@ -88,6 +88,7 @@ import { round, roundsProps, type Seed } from "./rounds-card-fixture";
 
 const LOST = "That may not have saved. Press Save to send it again.";
 const LEFT_UNSURE = "Your last change may not have saved. Save it again.";
+const CHOOSE_AGAIN = "Your last answer may not have saved. Choose again, then press Save.";
 const STILL_TO_SAVE = "What you changed while it was saving is not saved yet.";
 
 const NBSP = String.fromCharCode(160);
@@ -210,6 +211,25 @@ describe("the winner of a tied first place", () => {
     press("Change");
     await save("Sam Oake");
     expect(winners()).toEqual(["Kit Rowan", "Sam Oake"]);
+    expect(said()).not.toContain(LEFT_UNSURE);
+  });
+
+  it.each(["Kit Rowan", "Use countback"])("opened again after a lost answer, with no play-off on the screen, nothing is chosen for her: she chooses %s", async (name) => {
+    await open(null);
+    expect(button("Save").props.disabled, "CONTROL: the first time, Save is not shut").toBe(false);
+    club.answers.settleFirstPlace = [lost()];
+    await save("Kit Rowan");
+    expect(choice("Kit Rowan").props.checked, "still open, it holds what she chose").toBe(true);
+    expect(said()).not.toContain(CHOOSE_AGAIN);
+    press("Cancel");
+    press("Change");
+    for (const each of ["Kit Rowan", "Sam Oake", "Use countback"]) expect.soft(choice(each).props.checked, each).toBe(false);
+    expect.soft(said(), "and it says why").toContain(CHOOSE_AGAIN);
+    expect(button("Save").props.disabled, "nothing can be sent that she did not choose").toBe(true);
+    const why = button("Save").getAttribute("aria-describedby");
+    expect(card.find("the reason Save is shut", (n) => why !== null && n.getAttribute("id") === why).textContent).toBe(CHOOSE_AGAIN);
+    await save(name);
+    expect(winners()).toEqual(["Kit Rowan", name === "Use countback" ? "" : name]);
     expect(said()).not.toContain(LEFT_UNSURE);
   });
 
@@ -718,6 +738,91 @@ describe("rounds and formats", () => {
     await save("scoring");
     expect(sentOf("setStageScoringBasis").map(([, basis]) => basis)).toEqual(["gross", "net"]);
     expect(said()).not.toContain(LEFT_UNSURE);
+  });
+
+  describe("the answer lost is about one round, and the line can speak for others", () => {
+    /** Round 1 has scores, so "Every round" is the other two. */
+    const THREE = [round(1, { cards: 12 }), round(2), round(3)];
+    const IN_DOUBT = "Round 1 may not have saved. Choose Round 1 under “Which rounds?”, then press Save.";
+    const LINES = [
+      { label: "Scoring", action: "setStageScoringBasis", to: "gross", sent: "gross", was: "net", saved: "Scoring saved.", button: "Save scoring" },
+      { label: "Allowance", action: "setStageAllowance", to: "100", sent: 100, was: 0, saved: "Allowance saved.", button: "Save allowance" },
+    ];
+    type Line = (typeof LINES)[number];
+    const correct = async () => {
+      press("Change it for 12 cards");
+      await answered();
+    };
+    /** Round 1 is put right, and the answer is lost. */
+    const loseRoundOne = async (line: Line) => {
+      await open(THREE);
+      press(`Change ${line.label}`);
+      pick("r1");
+      pick(line.to);
+      club.answers[line.action] = [lost()];
+      await correct();
+      expect(sentOf(line.action)).toEqual([["r1", line.sent, true]]);
+      expect(said(), "a lost answer is said").toContain(LOST);
+    };
+
+    it.each(LINES)("$label: opened again it starts at that round, and Save sends it", async (line) => {
+      await loseRoundOne(line);
+      press("Cancel");
+      press(`Change ${line.label}`);
+      expect(answer("r1").props.checked, "the round in doubt, not every round").toBe(true);
+      expect(said()).not.toContain(line.saved);
+      await correct();
+      expect(sentOf(line.action)).toEqual([["r1", line.sent, true], ["r1", line.was, true]]);
+      expect(said()).toContain(line.saved);
+      expect(said()).not.toContain(LEFT_UNSURE);
+    });
+
+    it.each(LINES)("$label: with other rounds chosen nothing is sent, so nothing is called saved, and it says which to choose", async (line) => {
+      await loseRoundOne(line);
+      for (const others of ["r2", "every"]) {
+        pick(others);
+        expect.soft(said(), "said before the press too: that Save would not send it again").not.toContain(LOST);
+        press(line.button);
+        await answered();
+        expect(sentOf(line.action), others).toHaveLength(1);
+        expect(said(), others).not.toContain(line.saved);
+        expect(said(), others).toContain(IN_DOUBT);
+      }
+      pick("r1");
+      await correct();
+      expect(sentOf(line.action)).toHaveLength(2);
+      expect(said()).toContain(line.saved);
+    });
+
+    it.each(LINES)("$label: a round that can no longer be changed here is looked at again, never called saved", async (line) => {
+      await loseRoundOne(line);
+      press("Cancel");
+      card.show(<RoundsCard {...roundsProps([round(1, { cards: 12, shut: "Round 1 is finished." }), round(2), round(3)])} />);
+      press(`Change ${line.label}`);
+      press(line.button);
+      await answered();
+      expect(sentOf(line.action)).toHaveLength(1);
+      expect(said()).not.toContain(line.saved);
+      expect(said()).toContain("Round 1 may not have saved, and it can't be changed here now. Reload the page to see what is stored.");
+    });
+
+    it("and the draw: who goes through was lost, and the knockout is now the first round, so nothing here can send it", async () => {
+      const arrangement: RoundsCardProps["arrangement"] = { mode: "single", secondLabel: "", canChange: true };
+      const knockout = round(2, { type: "Bracket Stage", format: "Match Play" });
+      await open([round(1), knockout], { arrangement });
+      press("Change Draw");
+      pick("overall");
+      club.answers.setQualifyMode = [lost()];
+      await save("the draw");
+      expect(said(), "a lost answer is said").toContain(LOST);
+      press("Cancel");
+      card.show(<RoundsCard {...roundsProps([knockout], { arrangement })} />);
+      press("Change Draw");
+      await save("the draw");
+      expect([sentOf("setQualifyMode").length, sentOf("setBracketMode").length, sentOf("setQualifyPerGroup").length]).toEqual([1, 0, 0]);
+      expect(said()).not.toContain("The draw is saved.");
+      expect(said()).toContain("Your last change may not have saved, and it can't be sent again from here. Reload the page to see what is stored.");
+    });
   });
 
   it("a round whose adding was not answered is not asked for a second time", async () => {

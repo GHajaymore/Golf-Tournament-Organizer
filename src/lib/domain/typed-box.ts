@@ -126,5 +126,7 @@ export const FORM_MAY_NOT_HAVE_SAVED = "That may not have saved. Press Save to s
 export const PRESS_MAY_NOT_HAVE_SAVED = "That may not have saved. Press it again to send it.";
 /** Where the form was left after that, and the answer it was about is read again. */
 export const LEFT_UNSURE = "Your last change may not have saved. Save it again.";
+/** The same, where the screen does not show what that answer was: nothing is chosen for the person, so it is asked again. */
+export const CHOOSE_AGAIN = "Your last answer may not have saved. Choose again, then press Save.";
 /** A yes came for what was sent, and the form has been changed since. */
 export const STILL_TO_SAVE = "What you changed while it was saving is not saved yet.";
