@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
  * THE DEMO REPLAY CRON IS SHUT TO ANYBODY WITHOUT ITS SECRET (2026-10-24; docs/claude/demo-club.md).
- * Either secret opens it — DEMO_REPLAY_TOKEN (the quarter-hourly GitHub schedule) or CRON_SECRET
+ * Either secret opens it — DEMO_REPLAY_TOKEN (GitHub's schedule, the backstop since 2026-12-08) or CRON_SECRET
  * (Vercel's daily cron) — and nothing else does, including no secret set at all.
  */
 const replay = vi.hoisted(() => ({ calls: 0 }));

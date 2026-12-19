@@ -5,7 +5,7 @@ import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { E2E_OWNER_EMAIL } from "./owner-email.mjs";
-import { demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub } from "./demo-fixture.mjs";
+import { cardsReachTheClock, demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub } from "./demo-fixture.mjs";
 
 /**
  * THE DEMO CLUB, AS THE PEOPLE WHO USE IT USE IT (2026-10-24; docs/claude/demo-club.md).
@@ -20,6 +20,8 @@ import { demoTestClubName, demoTestMark, E2E_DEMO_REPLAY_TOKEN, removeDemoClub }
  *                                      every one of them tells a crawler to keep out
  *   the replay (the scheduler)         is refused without its token; with it, it plays the
  *                                      cards up to the club's present minute
+ *   a visitor's view (the heartbeat)   opening the board, signed out, with no token, plays the
+ *                                      cards up to the club's present minute (2026-12-08)
  *
  * THIS SERVER'S DEMO IS THIS WORKTREE'S OWN: playwright.config.ts gives the server
  * `DEMO_CLUB_MARK`, so the owner's press builds a `zz-demo` club, which the `finally`
@@ -175,17 +177,59 @@ test("the replay is shut without its token, and with it plays the cards up to th
   const body = await res.json();
   expect(body.ok, JSON.stringify(body)).toBe(true);
 
-  // What the club's clock says is due now, worked out here by the rule (threes, 30 minutes apart from
-  // 8:00, a hole every 14 minutes), not by asking the app.
+  const expected = holesDueNow();
+  // Since 2026-12-08 the round is under way at every hour (`demoRoundMinute`), so something is always due.
+  expect(expected).toBeGreaterThan(0);
+  const holes = await holesOn(today.id);
+  // Something written, and within one minute's turn of the clock between the reading here and the server's.
+  expect(cardsReachTheClock(holes, expected), `holes written ${holes}, due by the club's clock ${expected}`).toBe(true);
+});
+
+/**
+ * What the club's clock says is due now, worked out here by the rule, not by asking the app: the club's
+ * day is stretched over the round (midnight = 8:14, the first group's first hole; 23:59 = 15:41, a minute
+ * before the 11:30 group's last), threes 30 minutes apart from 8:00, a hole every 14 minutes.
+ */
+function holesDueNow(): number {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", hour: "numeric", minute: "numeric" }).formatToParts(new Date());
-  const minute = Number(parts.find((p) => p.type === "hour")?.value) * 60 + Number(parts.find((p) => p.type === "minute")?.value);
-  const due = Array.from({ length: 8 }, (_, g) => Math.max(0, Math.min(18, Math.floor((minute - (480 + 30 * g)) / 14))));
-  const expected = due.reduce((n, d) => n + d * 3, 0);
-  if (expected === 0) {
-    console.log("NOT WALKED: it is before the first group has finished a hole at the demo club; nothing was due.");
+  const clubMinute = Number(parts.find((p) => p.type === "hour")?.value) * 60 + Number(parts.find((p) => p.type === "minute")?.value);
+  const round = 494 + Math.floor((clubMinute * 448) / 1440);
+  const due = Array.from({ length: 8 }, (_, g) => Math.max(0, Math.min(18, Math.floor((round - (480 + 30 * g)) / 14))));
+  return due.reduce((n, d) => n + d * 3, 0);
+}
+
+async function holesOn(eventId: string): Promise<number> {
+  const cards = await prisma.scorecard.findMany({ where: { eventId }, select: { strokes: true } });
+  return cards.reduce((n, c) => n + (JSON.parse(c.strokes) as (number | null)[]).filter((s) => typeof s === "number").length, 0);
+}
+
+test("a signed-out visitor's view of the demo's board plays the day up to the club's minute, with no token", async ({ browser, baseURL }, testInfo) => {
+  // 2026-12-08: GitHub ran the quarter-hourly schedule every 6-14 hours, so the demo's board read Live with
+  // all 24 "not started". A view of the board itself now catches it up (services/demo-catch-up.ts), after
+  // the page is sent, and the round is under way at every hour.
+  const [club] = await demoClubs();
+  const today = await prisma.event.findFirstOrThrow({ where: { organizationId: club.id, status: "live" }, select: { id: true } });
+  await prisma.scorecard.deleteMany({ where: { eventId: today.id } });
+  // The visitor above took this demo's claim for the next two minutes; this view is the first of a fresh one.
+  await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: `demo-replay-catch-up:${MARK}` } } });
+
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+  const page = await ctx.newPage();
+  try {
+    // The board's own address, as a visitor who kept the link opens it (not through /demo).
+    await page.goto(`/live/${MARK}-quillstone-demo-today?bust=${Date.now()}`);
+    await isLabelledDemo(page, "the board");
+    const expected = holesDueNow();
+    expect(expected, "the rule says nobody has played: the round should be under way at every hour").toBeGreaterThan(0);
+    // The catch-up runs after the page has been sent, so the cards arrive a moment later. A write must have
+    // happened: the cards were emptied above, and "within 3 of due" alone passes on none just after midnight.
+    await expect
+      .poll(async () => cardsReachTheClock(await holesOn(today.id), expected), {
+        message: `the view did not play the demo up to the club's clock (${expected} holes due)`,
+        timeout: 30_000,
+      })
+      .toBe(true);
+  } finally {
+    await ctx.close();
   }
-  const cards = await prisma.scorecard.findMany({ where: { eventId: today.id }, select: { strokes: true } });
-  const holes = cards.reduce((n, c) => n + (JSON.parse(c.strokes) as (number | null)[]).filter((s) => typeof s === "number").length, 0);
-  // Within one minute's turn of the clock between the reading here and the server's.
-  expect(Math.abs(holes - expected), `holes written ${holes}, due by the club's clock ${expected}`).toBeLessThanOrEqual(3);
 });
