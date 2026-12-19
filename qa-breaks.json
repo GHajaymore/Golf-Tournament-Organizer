@@ -1,0 +1,11 @@
+[
+ {
+  "what": "with both courses ticked, nobody is asked for tees the app only kept",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "(event.defaultTeeKept ? (teeRows.sets.find(",
+  "to": "(event.defaultTeeKept && id === \"\" ? (teeRows.sets.find(",
+  "audit": [
+   "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+  ]
+ }
+]
