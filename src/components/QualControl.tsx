@@ -7,17 +7,20 @@ import { inWords, useCaughtUp } from "./useAction";
 import { Icon } from "./Icon";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
-import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 
 /**
- * Why an answer here was not kept: always words, also where the club sent none. With no signal nobody knows whether it was kept,
- * and a choice cannot be "pressed again" while it is marked, so it says what to do. The club may hold the new one while the old one
- * is marked again here, and only a reload shows which.
+ * Why an answer here was not kept: always words, also where the club sent none. Where its answer was lost nobody knows whether it was
+ * kept, and a choice cannot be "pressed again" while it is marked, so it says what to do. The club may hold the new one while the old
+ * one is marked again here, and only a reload shows which.
  */
-function notKept(error: string | undefined, again: "Choose it" | "Leave the box"): string {
-  if (error === NO_SIGNAL_PRESS_AGAIN) return `There is no signal, so that may not have been saved. ${again} again when the signal is back, or reload to see what the club holds.`;
+function notKept({ error, failed }: { error?: string; failed?: PressFailure }, again: "Choose it" | "Leave the box"): string {
+  if (failed === "no-signal") return `There is no signal, so that may not have been saved. ${again} again when the signal is back, or reload to see what the club holds.`;
+  if (mayHaveGoneThrough(failed)) return `No answer came back that we can read, so that may or may not have been saved. ${again} again, or reload to see what the club holds.`;
   return error || "That didn't save.";
 }
+/** A choice is put back when it is not kept, so nothing is said of it being "still on this screen". */
+const A_CHOICE = { nothingTyped: true };
 
 export function QualControl({
   mode,
@@ -76,9 +79,9 @@ export function QualControl({
     const before = m;
     setM(next);
     startTransition(async () => {
-      const res = await inWords(async () => caughtUp(await setQualifyMode(next, ov)));
+      const res = await inWords(async () => caughtUp(await setQualifyMode(next, ov)), A_CHOICE);
       if (!res.ok) setM(before);
-      setRefused(res.ok ? "" : notKept(res.error, "Choose it"));
+      setRefused(res.ok ? "" : notKept(res, "Choose it"));
     });
   };
 
@@ -86,9 +89,9 @@ export function QualControl({
     const before = pf;
     setPf(n);
     startTransition(async () => {
-      const res = await inWords(async () => caughtUp(await setQualifyPerGroup(n)));
+      const res = await inWords(async () => caughtUp(await setQualifyPerGroup(n)), A_CHOICE);
       if (!res.ok) setPf(before);
-      setRefused(res.ok ? "" : notKept(res.error, "Choose it"));
+      setRefused(res.ok ? "" : notKept(res, "Choose it"));
     });
   };
 
@@ -96,10 +99,10 @@ export function QualControl({
   const leaveOverall = () =>
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await setQualifyMode("overall", ov)));
-      setRefused(res.ok ? "" : notKept(res.error, "Leave the box"));
+      setRefused(res.ok ? "" : notKept(res, "Leave the box"));
       if (res.ok) return;
-      // Refused: the stored number is back. With no signal the one typed stays, to be left again.
-      if (res.error !== NO_SIGNAL_PRESS_AGAIN) setOv(overall);
+      // Refused by the club: the stored number is back. A press that failed leaves the one typed, to be left again.
+      if (!("failed" in res)) setOv(overall);
     });
 
   return (
