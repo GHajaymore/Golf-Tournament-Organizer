@@ -108,18 +108,19 @@ afterEach(() => {
 });
 
 const of = (id: string) => (club.held[id] ?? [n, n, n, n]) as (number | null)[];
-const annsCard = (casual: boolean) => () => (
-  <StrokePlayEntry {...four} casual={casual} yards={[]} stageId="r1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never} cardsByPlayer={{ ann: of("ann") }} />
-);
+const annsCard = (casual: boolean) =>
+  function AnnsCard() {
+    return <StrokePlayEntry {...four} casual={casual} yards={[]} stageId="r1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never} cardsByPlayer={{ ann: of("ann") }} />;
+  };
 type Member = { teamId: string; playerId: string; name: string };
 const ANN: Member = { teamId: "t1", playerId: "ann", name: "Ann Zz" };
 const BEA: Member = { teamId: "t2", playerId: "bea", name: "Bea Zz" };
 const keyOf = (m: Member) => `${m.teamId}:m1:${m.playerId}`;
-const sides = (casual: boolean, members: Member[]) => () => (
+const sides = (casual: boolean, members: Member[]) => function Sides() { return (
   <TeamEntryClient {...four} casual={casual} stageId="r1" round="Four-Ball" note=""
     teams={members.map((m) => ({ teamId: m.teamId, teamName: `${m.name} side`, matchId: "m1", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0, cards: [{ playerId: m.playerId, playerName: m.name, handicap: 0, strokes: of(keyOf(m)) }] })) as never}
   />
-);
+); };
 
 /** Every card of strokes: how it is drawn, which card at the club is its own, and how a score on it is sent. */
 const cards = [
@@ -230,12 +231,12 @@ describe("a player's phone, on who won each hole", () => {
     const res = club.save!("match", sent, read);
     return { ok: res.ok, error: res.words, holes: res.stored };
   };
-  const drawnWith = (saveHoles: SaveHoles) => () => (
+  const drawnWith = (saveHoles: SaveHoles) => function TapCard() { return (
     <MatchKeeper
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: (club.held.match ?? [n, n, n, n]) as HoleResult[] }}
       holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveResult={async () => ({ ok: true })} saveHoles={saveHoles}
     />
-  );
+  ); };
   const screen = drawnWith(atOnce);
   const tap = async (hole: number, v: HoleResult) => {
     act(() => taps().onPick(hole - 1, v));
