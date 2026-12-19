@@ -30,6 +30,7 @@ import {
   goesAfterTheCards,
   matchAtStart,
   nextMatch,
+  refusedOverOurOwn,
   sideToSend,
   SLOTS,
   standsOver,
@@ -1294,34 +1295,42 @@ export function ScoreEntryClient({
       </div>
     );
 
+  /** One side's card to the club, once. `ours`: refused over this screen's own earlier saves and nothing else. */
+  const sendSide = async (m: EntryMatch, slot: Slot, matchToo: boolean) => {
+    // A stroke typed over a match entered by hand, and taken off before the club had it: any save of a card works the match
+    // out again from the two cards, and would take that match with it. The match is all there may be to send.
+    if (standsOver(nowOf(m), slot)) {
+      if (!matchToo) sendAgain(m);
+      return { res: { ok: true as const }, ours: false };
+    }
+    // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
+    // captured at the press would put the refused score over the club's.
+    const { card, read } = sideToSend(nowOf(m), slot);
+    const res = await saveMatchScorecard(m.id, slot, card, read).catch((err: unknown) => {
+      if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
+      throw err;
+    });
+    if (res.ok) {
+      happened(m, { is: "side-taken", slot, sent: card });
+      // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and
+      // is sent it again.
+      if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);
+      return { res, ours: false };
+    }
+    const refused = { sent: card, read, theirs: res.theirs };
+    const ours = refusedOverOurOwn(nowOf(m), slot, refused);
+    // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is
+    // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so. Strokes nobody here
+    // knew of are on it: a match waiting here is not sent over the one they make, and is said.
+    happened(m, { is: "side-refused", slot, ...refused });
+    return { res, ours };
+  };
   /** One side's card to the club. `matchToo`: what is shown of the match is waiting as well, and goes after it. */
   const saveSide = (m: EntryMatch, slot: Slot, matchToo = false) => {
     const run = async () => {
-      // A stroke typed over a match entered by hand, and taken off before the club had it: any save of a card works the match
-      // out again from the two cards, and would take that match with it. The match is all there may be to send.
-      if (standsOver(nowOf(m), slot)) {
-        if (!matchToo) sendAgain(m);
-        return { ok: true as const };
-      }
-      // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
-      // captured at the press would put the refused score over the club's.
-      const { card, read } = sideToSend(nowOf(m), slot);
-      const res = await saveMatchScorecard(m.id, slot, card, read).catch((err: unknown) => {
-        if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
-        throw err;
-      });
-      if (res.ok) {
-        happened(m, { is: "side-taken", slot, sent: card });
-        // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and
-        // is sent it again.
-        if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);
-      } else {
-        // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is
-        // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so. Strokes nobody here
-        // knew of are on it: a match waiting here is not sent over the one they make, and is said.
-        happened(m, { is: "side-refused", slot, sent: card, read, theirs: res.theirs });
-      }
-      return res;
+      const first = await sendSide(m, slot, matchToo);
+      // Once more, at the same press, and not refused for that again: no answer is in doubt now.
+      return first.ours ? (await sendSide(m, slot, matchToo)).res : first.res;
     };
     save(() => inTurn(run), { id: m.id, part: slot });
   };

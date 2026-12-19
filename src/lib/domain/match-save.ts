@@ -1,4 +1,4 @@
-import { takeInStored } from "@/lib/domain/card-write";
+import { sameHole, takeInStored } from "@/lib/domain/card-write";
 import { notAtTheClub, readInDoubt, type KeptCell } from "@/lib/domain/kept-typing";
 import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { cardToTapFrom } from "@/lib/domain/result-only";
@@ -333,32 +333,54 @@ function answered(now: MatchNow, seq: number, answer: SaveAnswer, works: Works):
   );
 }
 
+/** Does the club's card have on this hole what this screen already had there: what it last heard, or what a save with its answer lost left? */
+const ownDoing = ({ read, unanswered }: SideNow, theirs: Strokes, hole: number) => [read, ...unanswered].some((card) => sameHole(card[hole] ?? null, theirs[hole] ?? null));
+
+/**
+ * REFUSED FOR THIS SCREEN'S OWN EARLIER SAVES, AND NOTHING ELSE. A save names one card as read, and after a lost answer the club
+ * may have another: 5 on the card, Clear with its answer lost, and 4 typed is refused because the 5 has gone. Nobody else scored
+ * anything, so there is nothing to ask: it goes again at the same press, naming the card that came with the refusal.
+ */
+export const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
+  notAtTheClub(sent, read).every((i) => sameHole(sent[i], theirs[i]) || ownDoing(now.sides[slot], theirs, i));
+
 /**
  * A side's card refused, with the club's. Strokes nobody here had sent are on it, or ones whose answer was lost.
  *
  * The refusal names the holes that were SENT. A stroke typed since stays where it was typed, against what it was typed over: its
- * own save is then refused if the club has another, and names it. Taken off with the rest, it went without a word.
+ * own save is then refused if the club has another, and names it. Taken off with the rest, it went without a word. One typed over
+ * this screen's own doing (`ownDoing`) stays as well: it is the latest anybody has entered there.
  */
 function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchEvent, { is: "side-refused" }>, works: Works): MatchStep {
   const was = now.sides[slot];
   const { card } = takeInStored({ shown: was.now, base: read, stored: theirs });
   const typed = notAtTheClub(was.now, read);
-  const since = notAtTheClub(was.now, sent).filter((i) => typed.includes(i));
+  const later = notAtTheClub(was.now, sent);
+  // Put back since to what was there before it, too: taken off while the save was out, it is to come off at the club.
+  const own = [...typed, ...later].filter((i) => ownDoing(was, theirs, i));
+  const since = later.filter((i) => typed.includes(i));
   const put = withSide(now, slot, {
-    now: card.map((v, i) => (since.includes(i) ? (was.now[i] ?? null) : v)),
-    read: theirs.map((v, i) => (since.includes(i) ? (read[i] ?? null) : v)),
+    now: card.map((v, i) => (since.includes(i) || own.includes(i) ? (was.now[i] ?? null) : v)),
+    read: theirs.map((v, i) => (since.includes(i) && !own.includes(i) ? (read[i] ?? null) : v)),
     unanswered: [],
   });
   if (notAtTheClub(theirs, was.read).length === 0) return settled(redraw(put, works), works);
   const ours = was.unanswered.some((card) => notAtTheClub(theirs, card).length === 0);
-  const next = redraw({ ...workedAtTheClub(put, works), covered: null, unseen: now.unseen || !ours }, works);
+  // Ours, it is a card the club had taken, heard of now: as when it is taken, only what it went over is in its place.
+  const stays = ours && now.covered && !strokeOver({ now: theirs, covered: now.covered[slot], held: was.read });
+  const next = redraw({ ...workedAtTheClub(put, works), covered: stays ? now.covered : null, unseen: now.unseen || !ours }, works);
   // What was under the strokes is at the club no more, and was not taken off by anybody here.
   const gone = !ours && now.covered && !byHand(next.shown) ? { match: onScreen(now.covered), why: "elsewhere" as const } : null;
   const step = settled(next, works);
   return { ...step, gone: step.gone ?? gone };
 }
 
-/** Cleared: nothing is left of it. No answer: it may be, so what is on the screen waits, as the strokes or as the match. */
+/**
+ * Cleared: nothing is left of it. No answer: it may be, so what is on the screen waits, as the strokes or as the match.
+ *
+ * Clear empties BOTH cards at the club, whatever this screen has on them. It was counted only for a card with a stroke on the
+ * screen, so a stroke taken off before it and typed again after it read as the club's own, and the club could have none.
+ */
 function cleared(now: MatchNow, answer: SaveAnswer, works: Works): MatchStep {
   if (answer === "refused") return settled(now, works);
   const none = now.held.card.map(() => null);
@@ -368,9 +390,10 @@ function cleared(now: MatchNow, answer: SaveAnswer, works: Works): MatchStep {
   }
   const seq = now.seq + 1;
   const club = clubAfter({ ...now, sent: { card: none, result: null, tapped: true, seq }, answer });
-  const strokes = SLOTS.filter((slot) => !blank(now.sides[slot].now));
-  const next = strokes.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none] }), { ...now, ...club, seq });
-  return settled(strokes.length > 0 ? next : { ...next, shown: { ...next.shown, tapped: true } }, works);
+  const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none] }), { ...now, ...club, seq });
+  // With no stroke here, and none the club has or may have, the match is all there is to wait.
+  const strokes = SLOTS.some((slot) => [now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card) => !blank(card)));
+  return settled(strokes ? next : { ...next, shown: { ...next.shown, tapped: true } }, works);
 }
 
 /** Where it was played changed. Worked again from the stored cards, it is a match nobody here has seen. */
