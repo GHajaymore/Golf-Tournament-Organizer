@@ -1,0 +1,11 @@
+[
+ {
+  "what": "a course a match was played on is deleted",
+  "file": "src/app/actions/courses.ts",
+  "from": "  if (ofMatch) {",
+  "to": "  if (ofMatch && courseId === \"\") {",
+  "audit": [
+   "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+  ]
+ }
+]
