@@ -389,6 +389,15 @@ describe("a match scored with no course", () => {
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "-1 after 18", gets: [22, 10] });
   });
 
+  it("and the holes the committee tapped over two cards: those cards do not give that result", async () => {
+    const { t, id, home } = await scoredMatch();
+    const tapped = Array.from({ length: 18 }, (_, i) => (i === 17 ? ("B" as const) : ("H" as const)));
+    expect(await press(() => saveMatchHoles(id, tapped))).toEqual(DONE);
+    const { question } = await choose(t, home);
+    expect(question.lines.join(" ")).not.toContain("approving again");
+    expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "-1 after 18", gets: [22, 10] });
+  });
+
   it("is asked about again when a card lands between the question and the answer", async () => {
     const { t, id, home } = await scoredMatch();
     const white = await teeOf(home);

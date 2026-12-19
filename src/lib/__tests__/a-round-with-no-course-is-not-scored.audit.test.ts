@@ -274,6 +274,9 @@ describe("two courses, and nobody has said which", () => {
     expect(await statusOf(league)).toBe("ready");
     expect(await press(() => saveMatchScorecard(id, "A", FIVES))).toEqual(DONE);
     expect(await gets(league, id)).toBe(22);
+    const unasked = await tournament({ event: { courseMode: "open" }, one: MATCHES });
+    const bare = await match(unasked);
+    expect(await press(() => saveMatchHoles(bare, new Array<"H">(18).fill("H"))), "a match is not stopped by its round").toEqual(DONE);
   });
 
   it("a round already being scored goes on taking its cards when the course goes missing", async () => {
