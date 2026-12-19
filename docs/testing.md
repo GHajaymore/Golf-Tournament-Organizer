@@ -513,8 +513,8 @@ Firefox phone (49 and 51 minutes wall) and small phone (36 and 41) are the next 
 4. **A deliberate break is proven on a machine of its own, not one after another on a desk.**
    A browser test is only worth its green if the app, broken, turns it red, and that takes a
    build per break. Eighteen of them run one at a time on the machine the app is written on took
-   eighty-five minutes and held its working tree the whole time. `breaks.yml` gives each break a
-   machine: push the list to a `breaks/**` branch (see "Proving a test by breaking the app").
+   eighty-five minutes and held its working tree the whole time. `breaks.yml` runs them on
+   GitHub, a few to a machine: push the list to a `breaks/**` branch (see "Proving a test by breaking the app").
 
 What decides the time of THREE rounds pushed together is machine time over the machines the
 account may use at once: about 1,400 minutes over forty is 35 minutes of queue-free running, so
@@ -573,9 +573,25 @@ new test can fail"). For a browser test that is a build per break, so it is not 
    notice (a browser spec, unit tests, database tests).
 3. `node scripts/qa/breaks.mjs --check <list>` says whether every break would apply, before any
    machine is spent. Then, on a branch named `breaks/<anything>`, on top of that commit, commit the list as
-   `qa-breaks.json` at the root, and push. The **Breaks** workflow gives every break a machine and
-   a database. The branch is thrown away afterwards; the list is never merged.
-4. Read the verdict. A job is GREEN when a test went red, so a red job is a break the tests missed.
+   `qa-breaks.json` at the root, and push. The **Breaks** workflow cuts the list into batches, one
+   machine and one database each. The branch is thrown away afterwards; the list is never merged.
+4. Read the verdict, which names every break in the list. A job is GREEN when a test went red for
+   every break in it, so a red job holds a break the tests missed; its summary says which.
+
+**Several breaks share a machine, and none is lost or helped by it** (18 Dec 2026; a machine for each
+break spent over half its time being made ready). A batch holds at most eight breaks of unit and
+database tests, or three once a browser test is among them, in list order; a spec file run whole that
+takes over five minutes has a machine to itself. They are applied ONE AT A TIME. Before each later
+one the leftover processes are stopped, every uncommitted file and build folder is deleted, the
+database is replaced by a copy taken at the start, and then `git status` and the row count of every
+table are checked against the start: a break that cannot have a clean machine is DID NOT RUN, with the
+reason. Only the type checker's cache is kept, because its answer is worked from each file's
+contents. A break has 12 minutes (35 when it is alone). One that hangs or stops the tool is DID NOT
+RUN and the next still has its turn. A break that repeats an earlier one exactly, the same edit and
+the same tests, is run once and reported under both names ("same as break 3"). The verdict is red
+unless every break in the list was reported, under its own name, and CAUGHT.
+`node scripts/qa/breaks.mjs --plan qa-breaks.json` shows the batches and runs nothing.
+`--run-batch` refuses to run anywhere but GitHub, because it deletes uncommitted files.
 
 | Result | What it means |
 |---|---|
@@ -583,7 +599,7 @@ new test can fail"). For a browser test that is a build per break, so it is not 
 | NOT CAUGHT | They all passed. Either the tests cannot see that fault, or the break changes nothing anybody would notice. Work out which and write it in the pull request; do not assume. |
 | NOT APPLIED | The line was not found exactly once, so nothing was broken. Never read this as "not caught". |
 | DOES NOT COMPILE | The type checker refused the break, so nothing ran. Rewrite the break. |
-| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026): run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
+| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026), or it ran out of time, or the machine could not be put back as it started, or its machine stopped before its turn: the detail says which, and it is never a pass. Run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
 
 One break on a desk, to see it work before pushing a list: `node scripts/qa/breaks.mjs --run=1
 qa-breaks.json`. Quote the count in the pull request, with every break that was not caught explained.
