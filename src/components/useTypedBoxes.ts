@@ -14,7 +14,9 @@ import {
   MAY_NOT_HAVE_SAVED,
   NOTHING_SENT,
   notSavedWords,
+  rowGone,
   screenIsUp,
+  withoutWords,
   type TypedBox,
 } from "@/lib/domain/typed-box";
 
@@ -58,6 +60,14 @@ export interface TypedBoxes<V> {
   notSaved: (row: string) => string | null;
   /** Some row on the screen is not saved, so the screen may not say Saved. */
   anyNotSaved: boolean;
+  /**
+   * What was typed, is not stored, and has no box to stand in any more, by row: the row left the screen (a tie's winner changed)
+   * before it was sent or stored, or its box was shut or taken off the page while somebody was typing. A screen whose rows can go
+   * like that says these, or a figure vanishes without a word.
+   */
+  notKept: ReadonlyMap<string, V>;
+  /** The person has answered what `notKept` said of this row. */
+  forget: (row: string) => void;
 }
 
 export function useTypedBoxes<V extends string | number>(
@@ -71,6 +81,8 @@ export function useTypedBoxes<V extends string | number>(
   /** What the screen that is UP says is stored. A screen being drawn is not up yet, and the boxes on the page are the old one's. */
   const onScreen = useRef(stored);
   const boxes = useRef(new Map<string, Set<HTMLInputElement>>());
+  /** Typed in a box that was shut, or went, before it was left: nothing will ever send it. */
+  const [unsent, setUnsent] = useState<ReadonlyMap<string, V>>(() => new Map());
   const caughtUp = useCaughtUp();
 
   const now = (row: string): TypedBox<V> => rows.current.get(row) ?? NOTHING_SENT;
@@ -81,21 +93,29 @@ export function useTypedBoxes<V extends string | number>(
     draw(() => setDrawn(new Map(rows.current)));
   };
   const shownFor = (row: string) => onScreen.current.get(row) as V;
+  const neverSent = (row: string, typed: V) => setUnsent((were) => new Map(were).set(row, typed));
 
   // No list of what it depends on: every screen that goes up is a chance for a box to differ from what it says is stored.
   useLayoutEffect(() => {
     onScreen.current = stored;
+    for (const row of rows.current.keys()) if (!stored.has(row)) keep(row, rowGone(now(row)));
     for (const [row, value] of stored) {
       keep(row, screenIsUp(now(row), value));
       const shows = boxShows(now(row), value);
       for (const el of boxes.current.get(row) ?? []) {
         // The one being typed in is left alone, unless it has been shut under the person: a shut box is not left, so nothing would send it.
-        if ((el.disabled || el.ownerDocument.activeElement !== el) && read(el) !== shows) el.value = write(shows);
+        if ((el.disabled || el.ownerDocument.activeElement !== el) && read(el) !== shows) {
+          if (el.ownerDocument.activeElement === el) neverSent(row, read(el));
+          el.value = write(shows);
+        }
       }
     }
   });
 
   const words = (row: string) => notSavedWords(drawn.get(row) ?? NOTHING_SENT);
+  const notKept = new Map<string, V>();
+  for (const [row, box] of drawn) if (!stored.has(row) && box.notSaved && words(row) !== null) notKept.set(row, box.notSaved.value);
+  for (const [row, typed] of unsent) notKept.set(row, typed);
 
   /** Sends it and keeps the answer. What cannot be read as an answer is said, and thrown on: a sign-in redirect arrives that way. */
   const save = async (row: string, send: () => Promise<Answer>) => {
@@ -128,7 +148,20 @@ export function useTypedBoxes<V extends string | number>(
       if (!el) return;
       const there = boxes.current.get(row) ?? new Set<HTMLInputElement>();
       boxes.current.set(row, there.add(el));
-      return () => void there.delete(el);
+      // A part of the screen can put a box up by itself (another section of a draw). It starts from what the row shows, as the rest do.
+      if (onScreen.current.has(row)) {
+        const shows = boxShows(now(row), shownFor(row));
+        if (el.ownerDocument.activeElement !== el && read(el) !== shows) el.value = write(shows);
+      }
+      return () => {
+        there.delete(el);
+        const typed = read(el);
+        if (!onScreen.current.has(row) || typed === boxShows(now(row), shownFor(row))) return;
+        // React lets go of every box at every screen and takes back, in the same breath, the ones still on it.
+        queueMicrotask(() => {
+          if (!there.has(el)) neverSent(row, typed);
+        });
+      };
     },
     // A box is often left by pressing something else. Words that go as the finger comes down move the page under it, and that
     // press is lost (B165), so they wait until it has been delivered.
@@ -144,7 +177,12 @@ export function useTypedBoxes<V extends string | number>(
       el.value = write(back.shows);
       return back.shows;
     },
+    forget: (row) => {
+      setUnsent((were) => (were.has(row) ? new Map([...were].filter(([other]) => other !== row)) : were));
+      if (!onScreen.current.has(row)) keep(row, withoutWords(now(row)));
+    },
     notSaved: words,
     anyNotSaved: [...stored.keys()].some((row) => words(row) !== null),
+    notKept,
   };
 }

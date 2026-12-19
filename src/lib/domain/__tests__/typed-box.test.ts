@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeredNo, answeredYes, answerLost, boxKnown, boxLeft, boxPutBack, boxShows, boxUnsure, NOTHING_SENT, notSavedWords, screenIsUp, type TypedBox } from "../typed-box";
+import { answeredNo, answeredYes, answerLost, boxKnown, boxLeft, boxPutBack, boxShows, boxUnsure, NOTHING_SENT, notSavedWords, rowGone, screenIsUp, withoutWords, type TypedBox } from "../typed-box";
 
 /**
  * A BOX SHOWS WHAT IS STORED, OR ITS ROW SAYS IT IS NOT SAVED: every order of the things that can happen to one row, six deep.
@@ -176,6 +176,22 @@ it("a figure the club tidied is never shown as stored, so a box has to read it a
   expect(boxShows(screenIsUp(sent, "3 & 2"), "3 & 2")).toBe("3 & 2 ");
   // Read as the club keeps it, nothing is sent at all.
   expect(boxLeft<string>(NOTHING_SENT, "3 & 2", "3 & 2")).toEqual({ box: NOTHING_SENT, send: false });
+});
+
+describe("a row that left the screen", () => {
+  it("what the club said yes to is let go: the row comes back with another figure under it", () => {
+    const yes = answeredYes<string>({ onWay: ["2 up"] }, "");
+    expect(boxShows(screenIsUp(yes, ""), ""), "CONTROL: while the row stays, an old screen does not take it away").toBe("2 up");
+    expect(boxShows(screenIsUp(rowGone(yes), ""), "")).toBe("");
+  });
+  it("what is on its way, and what was not stored, are kept until they are answered or read", () => {
+    const no = answeredNo<string>({ onWay: ["2 up"] }, "no");
+    expect(rowGone(no)).toBe(no);
+    const both = answeredNo(boxLeft(answeredYes<string>({ onWay: ["1 up"] }, ""), "2 up", "").box, "no");
+    expect([notSavedWords(rowGone(both)), rowGone(both).held]).toEqual(["no", undefined]);
+    expect(rowGone<string>({ onWay: ["3 up"], held: { value: "1 up", over: "" } })).toEqual({ onWay: ["3 up"] });
+    expect(notSavedWords(withoutWords(no))).toBeNull();
+  });
 });
 
 describe("after a no", () => {

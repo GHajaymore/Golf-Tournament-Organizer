@@ -85,7 +85,16 @@ export function screenIsUp<V>(box: TypedBox<V>, stored: V): TypedBox<V> {
   return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;
 }
 
-function withoutWords<V>(box: TypedBox<V>): TypedBox<V> {
+/**
+ * The row is not on the screen any more. What the club said yes to was shown over a figure that has gone with it, so it says
+ * nothing if the row comes back. What was NOT stored is still not stored.
+ */
+export function rowGone<V>(box: TypedBox<V>): TypedBox<V> {
+  return box.held ? { onWay: box.onWay, ...(box.notSaved ? { notSaved: box.notSaved } : {}) } : box;
+}
+
+/** The words have been read and answered: nothing is left to say. */
+export function withoutWords<V>(box: TypedBox<V>): TypedBox<V> {
   return box.notSaved ? { onWay: box.onWay, ...(box.held ? { held: box.held } : {}) } : box;
 }
 

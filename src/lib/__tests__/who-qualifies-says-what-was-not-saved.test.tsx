@@ -113,7 +113,7 @@ describe("who qualifies shows what is stored, or says it is not saved", () => {
     await choose("Top 3");
     await noSignal();
     expect(saysSaved()).toBe(false);
-    expect(alerts()).toEqual(["There is no signal, so that may not have been saved. Choose it again when the signal is back."]);
+    expect(alerts()).toEqual(["There is no signal, so that may not have been saved. Choose it again when the signal is back, or reload to see what the club holds."]);
     expect(option("Top 3").props.checked, "a choice still marked takes no second press").toBe(false);
     await choose("Top 3");
     await answer({ ok: true });
@@ -133,7 +133,7 @@ describe("who qualifies shows what is stored, or says it is not saved", () => {
     await leave();
     await noSignal();
     expect(box().props.value).toBe(8);
-    expect(alerts()).toEqual(["There is no signal, so that may not have been saved. Leave the box again when the signal is back."]);
+    expect(alerts()).toEqual(["There is no signal, so that may not have been saved. Leave the box again when the signal is back, or reload to see what the club holds."]);
     await leave();
     await answer({ ok: true });
     expect(club.sent).toEqual([["overall", 8], ["overall", 8], ["overall", 8]]);
@@ -145,5 +145,22 @@ describe("who qualifies shows what is stored, or says it is not saved", () => {
     await noSignal(); // and the club stored the 3 before the signal went
     screen.show(control({ perFlight: 3 }));
     expect(chosen()).toEqual(["Per flight", "Top 3"]);
+  });
+
+  it("Overall chosen, its answer lost: Per flight is marked again, the words say how to find out, and a screen that says Overall shows it", async () => {
+    await choose("Overall");
+    await noSignal(); // and the club stored it before the signal went
+    expect(chosen()).toEqual(["Per flight", "Top 2"]);
+    expect(alerts()[0]).toContain("or reload to see what the club holds");
+    screen.show(control({ mode: "overall" }));
+    expect(chosen()).toEqual(["Overall"]);
+  });
+
+  it("a newer number is followed, and it is the one sent when Overall is chosen: the old one would change who qualifies", async () => {
+    screen.show(control({ overall: 8 }));
+    await choose("Overall");
+    expect(club.sent).toEqual([["overall", 8]]);
+    expect(box().props.value).toBe(8);
+    await answer({ ok: true }); // React ends no press until every save begun beside it is answered
   });
 });
