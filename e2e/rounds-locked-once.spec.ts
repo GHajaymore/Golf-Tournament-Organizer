@@ -91,7 +91,7 @@ test("a launched league's undated week: the dashboard's button opens its line, a
     await returnCard(event.id, stages[0].id, players[0].id);
     await signIn(context, baseURL!, club, event.id);
     const statusCard = page.locator(".card").filter({ has: page.locator(".card-kicker", { hasText: "Tournament status" }) });
-    const setRound2 = statusCard.getByRole("link", { name: "Set Round 2’s day" });
+    const setRound2 = statusCard.getByRole("link", { name: "Set Week 2’s day" });
 
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await expect(setRound2, "a launched league's next undated week has no button on the dashboard").toBeVisible();
