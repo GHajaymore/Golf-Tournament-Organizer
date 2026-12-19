@@ -463,6 +463,29 @@ describe("a player's phone, on who won each hole", () => {
     expect(taps().holes).toEqual(["A", "A", n, n]);
   });
 
+  it("the other phone's hole tapped here too while a save was out: the tap lost before that is not named over it", async () => {
+    club.held.match = ["A", n, n, n];
+    let refusals = 0;
+    await open(
+      drawnWith(async (id, sent, read) => {
+        const answer = await atOnce(id, sent, read);
+        if (!answer.ok && (refusals += 1) === 1) {
+          taps().onPick(1, "B"); // tapped to agree, the refusal not here yet
+          club.held.match = ["A", "A", n, n]; // and the other phone puts its own right
+        }
+        return answer;
+      }),
+    );
+    club.signal = false;
+    await tap(2, "A");
+    club.held.match = ["A", "B", n, n]; // the other phone
+    club.signal = true;
+    await wait(40_000);
+    expect(refusals, "CONTROL: the club refused the tap once").toBe(1);
+    expect(club.held.match, club.sends.join("\n")).toEqual(["A", "A", n, n]);
+    expect(taps().holes).toEqual(["A", "A", n, n]);
+  });
+
   /** A Final result is typed here over a match the club holds holes of. Yes to replacing this phone's; no to replacing theirs. */
   const overHoles: MatchKeeperProps["saveResult"] = async () => ({ ok: false, error: "Changed.", changed: { holes: club.held.match as HoleResult[], result: false } });
   const resultRefused = async () => {

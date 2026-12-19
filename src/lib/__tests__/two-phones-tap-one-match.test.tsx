@@ -226,6 +226,31 @@ describe("a match entered as a final result", () => {
     expect(phone.text()).not.toContain("different result");
   });
 
+  it("a tap over it lost and taken off, and the club has holes by then: once they are on this card, the lost tap is not named over them", async () => {
+    club.holes = TWO_AND_ONE;
+    phone.show(<i />);
+    phone.show(
+      <MatchKeeper
+        match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: NO_NINES }}
+        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+        saveResult={async () => ({ ok: false, error: "Changed.", changed: { holes: club.holes, result: false } })}
+      />,
+    );
+    await wait(10);
+    hole();
+    club.signal = false;
+    await tap(2, "B");
+    await tap(2, "B", 0);
+    expect(shown(), "CONTROL: tapped off").toEqual([n, n, n, n, n, n]);
+    club.holes = [n, n, "B", n, n, n]; // the other phone, over the result
+    club.signal = true;
+    await wait(40_000);
+    expect(shown(), "CONTROL: the other phone's 3rd is on this card").toEqual([n, n, "B", n, n, n]);
+    club.holes = [n, "B", "B", n, n, n]; // and it taps the 2nd
+    await tap(4, "A");
+    expect(club.holes).toEqual([n, "B", "B", "A", n, n]);
+  });
+
   it("typed here over holes already tapped, the next tap starts a card of its own", async () => {
     vi.stubGlobal("confirm", () => true);
     try {
