@@ -2510,6 +2510,10 @@ model Match {
    * is still the card it names: entering the card hole by hole replaces
    * `holes` and so clears it. Read through `readResultOnly`
    * (domain/result-only.ts), never parsed by hand.
+   *
+   * Or, since 19 Dec 2026, a JSON object saying that `holes` is what the
+   * match's own stroke cards made (`isWorkedFromCards`), so a later stroke is
+   * not refused as if somebody had entered it. That is no Final result.
    */
   resultOnly  String @default("")
   /**

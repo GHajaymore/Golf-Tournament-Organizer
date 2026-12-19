@@ -434,6 +434,23 @@ describe("a match halved because a pair did not turn up", () => {
   });
 });
 
+describe("a match its cards finished, cleared and then tapped to the same end", () => {
+  beforeEach(() => desk());
+
+  it("is a result somebody entered: a stroke that names nothing is refused", async () => {
+    await clubHolds(open.match, {});
+    expect((await said(() => saveStroke(open.match, "A", fours(10), EMPTY))).ok).toBe(true);
+    expect((await said(() => saveStroke(open.match, "B", first(...new Array<number>(10).fill(5)), EMPTY))).ok).toBe(true);
+    expect(JSON.parse((await held(open.match)).holes), "CONTROL: the cards finished it").toEqual(TEN_AND_EIGHT);
+    expect(await said(() => clear(open.match))).toEqual({ ok: true, error: "" });
+    expect((await said(() => actions.saveMatchHoles(open.match, TEN_AND_EIGHT))).ok).toBe(true);
+    const answer = await said(() => saveStroke(open.match, "A", first(4), EMPTY));
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain("10&8");
+    expect(JSON.parse((await held(open.match)).holes)).toEqual(TEN_AND_EIGHT);
+  });
+});
+
 describe("a Clear from an old picture", () => {
   const doors = [
     { name: "the desk", be: desk },

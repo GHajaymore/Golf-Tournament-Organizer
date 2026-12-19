@@ -114,11 +114,13 @@ import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFau
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchSideCardHeld, writeMatchSideCard } from "@/lib/services/match-side-card";
 import {
+  APPROVED_FROM_AN_OLDER_PAGE,
   MATCH_STANDS,
   NOT_FINISHED_TO_DISPUTE,
   RESULT_STANDS_MEANWHILE,
   asRead,
   sawThisResult,
+  saysWhatItWasShown,
   shownMatches,
   type LeftOut,
   type SeenResult,
@@ -5107,7 +5109,8 @@ export interface BatchApproval {
  *
  * AND EACH IS APPROVED AS THE LIST SHOWED IT (19 Dec 2026). Each comes with the result on the screen; one whose result has
  * changed since is left waiting. The answer says which were approved and why each of the others was not: the screen marked
- * every match it had sent as signed off, whatever had become of it here.
+ * every match it had sent as signed off, whatever had become of it here. A list that says of none what it showed comes from a
+ * page drawn before this, which would have said they were all signed off already: refused, and told to reload.
  */
 export async function confirmMatches(shown: ShownResult[]): Promise<BatchApproval> {
   const refused = (error: string): BatchApproval => ({ ok: false, confirmed: 0, approved: [], left: [], error });
@@ -5123,6 +5126,7 @@ export async function confirmMatches(shown: ShownResult[]): Promise<BatchApprova
   if (resultsClosed) return refused(resultsClosed);
 
   const sent = shownMatches(shown);
+  if (sent.size > 0 && ![...sent.values()].some(saysWhatItWasShown)) return refused(APPROVED_FROM_AN_OLDER_PAGE);
   const here = await prisma.match.findMany({ where: { id: { in: [...sent.keys()] }, eventId }, select: { id: true, ...MATCH_STANDS } });
   const waiting = here.filter((m) => sawThisResult(sent.get(m.id), m));
   const signed = await prisma.match.updateManyAndReturn({
@@ -5188,7 +5192,7 @@ export async function disputeMatch(matchId: string, seen: SeenResult): Promise<{
   if (resultsClosed) return { ok: false, error: resultsClosed };
   const match = await prisma.match.findFirst({
     where: { id: matchId, eventId },
-    select: { id: true, eventId: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, scoredAt: true, ...MATCH_STANDS },
+    select: { id: true, eventId: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, absentSide: true, scoredAt: true, ...MATCH_STANDS },
   });
   if (!match) return { ok: false, error: "That match isn't in this tournament." };
   if (session.role === "player") {

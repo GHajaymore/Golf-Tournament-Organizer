@@ -10,6 +10,7 @@ import {
   absentPairChanged,
   absentPairNow,
   bothPairsAbsent,
+  halvedByAbsence,
   holesWerePlayed,
   matchIsDone,
   weeksUpToTheLastOver,
@@ -106,6 +107,18 @@ describe("what is read back off the match", () => {
     expect(holesWerePlayed(stored("a", "loses"))).toBe(false);
     expect(holesWerePlayed({ ...stored("a", "loses"), holes: JSON.stringify(["B", null, null]) })).toBe(true);
     expect(holesWerePlayed({ ...stored("a", "halve"), absentSide: "" })).toBe(true);
+  });
+  it("only the league's own halves are the absence's: a result typed, tapped or conceded is not", () => {
+    expect(halvedByAbsence(stored("a", "halve"))).toBe(true);
+    expect(halvedByAbsence(stored("b", "halve"))).toBe(true);
+    const others = {
+      "the pair loses": stored("a", "loses"),
+      "to be played later": stored("a", "later"),
+      "neither pair came": stored(BOTH_ABSENT, "halve"),
+      "halved by the two pairs, and typed": { ...stored("a", "halve"), absentSide: "" },
+      "played since": { ...stored("a", "halve"), holes: JSON.stringify(["A", "H", "H"]) },
+    };
+    for (const [what, row] of Object.entries(others)) expect(halvedByAbsence(row), what).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { matchIsOver, resolveMatch, sideThatConceded } from "./match";
 import { cardRevision, MAX_STARTING_CARDS } from "./pending-card";
-import { readResultOnly } from "./result-only";
+import { isWorkedFromCards, readResultOnly } from "./result-only";
 import { cleanHoleResults, cleanStartingCards } from "./score-payload";
 import type { HoleResult } from "./types";
 
@@ -55,9 +55,10 @@ function holesIn(json: string): HoleResult[] {
 }
 
 /**
- * WHETHER SOMEBODY ENTERED THIS RESULT, rather than the cards making it: a Final result, or a match that is over with a hole
- * won or halved that its stroke cards cannot have given. A concession is not asked about: it is an organizer's, and has its
- * own rule (`scoreOverConcession`).
+ * WHETHER SOMEBODY ENTERED THIS RESULT, rather than the cards making it: a Final result; never one the cards' own writer marked
+ * as theirs (`isWorkedFromCards`); and of a row with neither mark, a match that is over with a hole won or halved that its
+ * stroke cards cannot have given. A concession is not asked about: it is an organizer's, and has its own rule
+ * (`scoreOverConcession`). Nor is a match halved by absence, which its askers know by `halvedByAbsence`.
  *
  * A finished match tapped over two FULL cards cannot be told from one those cards made, and is read as theirs.
  */
@@ -65,6 +66,7 @@ export function enteredByHand(row: Pick<MatchStands, "holes" | "resultOnly">, ca
   if (readResultOnly(row) !== null) return true;
   const holes = holesIn(row.holes);
   if (!matchIsOver(holes, startHole)) return false;
+  if (isWorkedFromCards(row)) return false;
   const fromTheCards = (i: number): boolean => (cards.between === "players" ? cards.a[i] === true && cards.b[i] === true : cards.a[i] === true || cards.b[i] === true);
   return holes.some((h, i) => h !== null && !fromTheCards(i));
 }
@@ -108,6 +110,11 @@ export function shownMatches(raw: unknown): Map<string, unknown> {
   }
   return shown;
 }
+
+/** Whether an entry says what it was shown, right or wrong. One from a page before this rule is an id by itself. */
+export const saysWhatItWasShown = (one: unknown): boolean => typeof one === "object" && one !== null && "card" in one;
+/** An approval of results that says of none of them what its page showed. Nothing can be judged by it, so the page is the answer. */
+export const APPROVED_FROM_AN_OLDER_PAGE = "Nothing was approved. This page is from before an update: reload it, then approve again.";
 
 /** What stands at the club, in words: who won, and by concession where it was. Null where there is no result now. */
 export function standingInWords(

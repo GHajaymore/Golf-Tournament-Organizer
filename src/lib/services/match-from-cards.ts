@@ -24,7 +24,8 @@ import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { deriveNetHoles, type HoleResult } from "@/lib/domain";
-import { readResultOnly } from "@/lib/domain/result-only";
+import { matchIsOver } from "@/lib/domain/match";
+import { readResultOnly, workedFromCardsColumn } from "@/lib/domain/result-only";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { parseHoleArray } from "@/lib/courses";
@@ -136,17 +137,18 @@ async function storeFromCards(
 ): Promise<boolean> {
   const also = await clearsConcession(match.id);
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, holes);
+  const worked = workedFromCards(holes, startHole, enteredBy);
   for (let i = 0; i < 8; i += 1) {
-    const row = await prisma.match.findUnique({ where: { id: match.id }, select: MATCH_STANDS });
+    const row = await prisma.match.findUnique({ where: { id: match.id }, select: { ...MATCH_STANDS, absentSide: true } });
     if (!row) break;
     if (judged && !(await mayBeWorkedAgain({ id: match.id, teamAId: match.teamAId ?? "", teamBId: match.teamBId ?? "" }, row, judged, holes.length, startHole))) return false;
     const { count } = await prisma.match.updateMany({
       where: { id: match.id, ...asRead(row) },
-      data: { ...workedFromCards(holes, enteredBy), ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }) },
+      data: { ...worked, ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }) },
     });
     if (count > 0) {
       // Its own result: a card that landed meanwhile is worked over it.
-      judged?.add(standsKey({ holes: JSON.stringify(holes), resultOnly: row.resultOnly, scoreStatus: "pending" }));
+      judged?.add(standsKey(worked));
       return true;
     }
   }
@@ -154,9 +156,11 @@ async function storeFromCards(
 }
 
 /** The columns a result worked from cards is made of, but for the concession and the day it was scored (`scoreOverConcession`). */
-function workedFromCards(holes: HoleResult[], enteredBy: { name: string; playerId: string }) {
+function workedFromCards(holes: HoleResult[], startHole: number, enteredBy: { name: string; playerId: string }) {
   return {
     holes: JSON.stringify(holes),
+    // A match these cards have finished says so, or the next stroke could take it for a result somebody entered.
+    resultOnly: matchIsOver(holes, startHole) ? workedFromCardsColumn(holes) : "",
     scoreStatus: "pending",
     confirmedById: null,
     confirmedBy: "",
@@ -641,7 +645,7 @@ export async function moveMatchTo(
     const startHole = next && changed ? (await matchStartsFor(eventId))({ ...match, holes: "" }, next).startHole : 1;
     const worked =
       next && changed
-        ? { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also: await clearsConcession(matchId) }) }
+        ? { ...workedFromCards(next, startHole, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also: await clearsConcession(matchId) }) }
         : {};
     const { count } = await prisma.match.updateMany({
       where: { id: matchId, eventId, ...asRead(match), courseId: match.courseId },

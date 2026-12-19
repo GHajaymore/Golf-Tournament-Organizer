@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { halvedByAbsence } from "@/lib/domain/absent-pair";
 import {
   MATCH_STANDS,
   enteredByHand,
@@ -30,7 +31,7 @@ import { allowsAutoConfirm } from "@/lib/tournament-settings";
 type Db = Prisma.TransactionClient;
 /** The match as the caller read it: its sides, and how it stood. */
 export type StandingMatch = MatchOfTheSheet &
-  MatchStands & { id: string; eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
+  MatchStands & { id: string; eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; absentSide: string };
 
 const list = (json: string): unknown[] => {
   try {
@@ -72,6 +73,8 @@ async function unnamedResult(match: StandingMatch, total: number, startedFrom: u
  *
  * `already`: the club holds every stroke this save brings, so it is the same save sent again after its answer was lost. It
  * succeeds, writes nothing, and the result entered since stands.
+ *
+ * Over a match halved because a pair did not turn up they may: that is the league's answer, and here the pair is playing.
  */
 export type StrokesOver<C> = { may: "write"; over: string } | { may: "already"; held: C } | { may: "no"; error: string };
 export async function strokesOverTheMatch<C>(input: {
@@ -82,7 +85,7 @@ export async function strokesOverTheMatch<C>(input: {
   held: () => Promise<C | null>;
 }): Promise<StrokesOver<C>> {
   const { match, total, startedFrom, held } = input;
-  const standing = await unnamedResult(match, total, startedFrom, prisma);
+  const standing = halvedByAbsence(match) ? null : await unnamedResult(match, total, startedFrom, prisma);
   if (standing === null) return { may: "write", over: standsKey(match) };
   const already = await held();
   return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing) };
@@ -133,17 +136,19 @@ export async function whyLeftOut(eventId: string, ids: readonly string[], shown:
 
 /**
  * MAY A RESULT WORKED FROM THE CARDS BE STORED OVER THIS ROW? Yes over the match the save was let write on, and over what it
- * stored itself (`judged`); yes over one other cards made. A result entered, signed off or disputed since stands.
+ * stored itself (`judged`); yes over one other cards made, and over a match halved by absence, as the save was let write on.
+ * A result entered, signed off or disputed since stands.
  */
 export async function mayBeWorkedAgain(
   match: { id: string; teamAId: string; teamBId: string },
-  row: MatchStands,
+  row: MatchStands & { absentSide: string },
   judged: ReadonlySet<string>,
   total: number,
   startHole: number,
 ): Promise<boolean> {
   if (judged.has(standsKey(row))) return true;
   if (row.scoreStatus === "confirmed" || row.scoreStatus === "disputed") return false;
+  if (halvedByAbsence({ ...row, teamAId: match.teamAId, teamBId: match.teamBId })) return true;
   return !enteredByHand(row, await cardsUnder(match, total), startHole);
 }
 

@@ -11,6 +11,7 @@ import {
   notJudgedWords,
   resultInWords,
   sawThisResult,
+  saysWhatItWasShown,
   shownMatches,
   standingInWords,
   standsKey,
@@ -19,7 +20,7 @@ import {
   type LeftOut,
 } from "../match-started-from";
 import { MAX_STARTING_CARDS } from "../pending-card";
-import { NO_NINES, resultOnlyColumn } from "../result-only";
+import { isWorkedFromCards, NO_NINES, readResultOnly, resultOnlyColumn, workedFromCardsColumn } from "../result-only";
 import type { HoleResult } from "../types";
 
 /**
@@ -39,6 +40,7 @@ const FULL = players(yes(1, 2, 3, 4), yes(1, 2, 3, 4));
 describe("whether somebody entered this result, or the cards made it", () => {
   const card = (holes: HoleResult[]) => ({ holes: J(holes), resultOnly: "" });
   const final = (holes: HoleResult[]) => ({ holes: J(holes), resultOnly: resultOnlyColumn(holes, NO_NINES) });
+  const worked = (holes: HoleResult[]) => ({ holes: J(holes), resultOnly: workedFromCardsColumn(holes) });
 
   it.each<[string, { holes: string; resultOnly: string }, CardsUnder, number, boolean]>([
     ["a Final result, with no cards", final(TWO_AND_ONE), NONE, 1, true],
@@ -48,6 +50,8 @@ describe("whether somebody entered this result, or the cards made it", () => {
     ["tapped to the end, with one side's card", card(TWO_AND_ONE), players(yes(1, 2, 3), yes()), 1, true],
     ["tapped to the end, with one hole the cards do not have", card(TWO_AND_ONE), players(yes(1, 2, 3), yes(1, 2)), 1, true],
     ["worked from both cards", card(TWO_AND_ONE), players(yes(1, 2, 3), yes(1, 2, 3)), 1, false],
+    ["worked from the cards, over holes a side that has left the field gave away", worked(TWO_AND_ONE), sides(yes(1), yes(1)), 1, false],
+    ["the cards' mark, over holes that are not the ones it names", { holes: J(TWO_AND_ONE), resultOnly: workedFromCardsColumn(ONE_UP_AFTER_TWO) }, NONE, 1, true],
     ["still being played, tapped", card(ONE_UP_AFTER_TWO), NONE, 1, false],
     ["nothing yet", card([n, n, n, n]), NONE, 1, false],
     ["sides: one side's ball alone may win a hole", card(TWO_AND_ONE), sides(yes(1, 2, 3), yes(1)), 1, false],
@@ -55,6 +59,15 @@ describe("whether somebody entered this result, or the cards made it", () => {
     ["holes that cannot be read are no result", { holes: "not a card", resultOnly: "" }, NONE, 1, false],
   ])("%s", (_, row, under, startHole, hand) => {
     expect(enteredByHand(row, under, startHole)).toBe(hand);
+  });
+
+  it("the cards' mark is no Final result, and holds only while the card is the one it names", () => {
+    expect(readResultOnly(worked(TWO_AND_ONE)), "a hole reader still reads these holes").toBeNull();
+    expect(isWorkedFromCards(worked(TWO_AND_ONE))).toBe(true);
+    for (const resultOnly of ["", "not a mark", "null", "{}", J({ worked: [] }), workedFromCardsColumn(ONE_UP_AFTER_TWO), final(TWO_AND_ONE).resultOnly]) {
+      expect(isWorkedFromCards({ holes: J(TWO_AND_ONE), resultOnly }), resultOnly).toBe(false);
+    }
+    expect(isWorkedFromCards({ holes: "not a card", resultOnly: workedFromCardsColumn(TWO_AND_ONE) })).toBe(false);
   });
 
   // By hand: off the 3rd the order is 3, 4, 1, 2, so this is won, won, halved: two up with the 2nd to play. Off the 1st nobody knows past the 2nd.
@@ -126,6 +139,11 @@ describe("the results a list was shown", () => {
     expect([...shown.keys()]).toEqual(["m1", "m2", "m3"]);
     expect(sawThisResult(shown.get("m1"), { holes: J(TWO_AND_ONE), forfeitedBy: "" })).toBe(true);
     expect(sawThisResult(shown.get("m2"), { holes: J(TWO_AND_ONE), forfeitedBy: "" })).toBe(false);
+  });
+
+  it("an entry says what it was shown by its card, right or wrong; an id by itself, from an older page, says nothing", () => {
+    expect([{ id: "m1", card: TWO_AND_ONE, forfeitedBy: "" }, { id: "m1", card: "A" }].map(saysWhatItWasShown)).toEqual([true, true]);
+    expect(["m1", { id: "m1" }, null, undefined, 4].map(saysWhatItWasShown)).toEqual([false, false, false, false, false]);
   });
 
   it.each([undefined, null, "m1", { id: "m1" }, 3])("%j is no list, and names nothing", (raw) => {
