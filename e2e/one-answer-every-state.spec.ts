@@ -10,9 +10,10 @@ import { addDays } from "../src/lib/domain/round-dates";
  *
  * WRITTEN FROM THE DECIDED SEQUENCE AND AJAY'S ACCEPTANCE, NOT FROM THE BUILD. The pure half is
  * `one-answer-in-every-state.test.ts` (cells over `eventNext`); this is the half a person sees: the redesigned
- * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at six states of one medal —
+ * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at seven states of one medal —
  *
  *   S1 set up        entries open, closing in the future
+ *   S1b no sheet     entries closed, no tee sheet saved: a sheet nobody made holds nothing, so the job is Publish
  *   S2 ready         entries closed, the draw saved, nothing published
  *   S3 upcoming      published, the round's day six days ahead in the CLUB's zone
  *   S4 live          the round's day today: 2 of 8 cards in, then all 8 in
@@ -33,26 +34,10 @@ import { addDays } from "../src/lib/domain/round-dates";
  * is a finding too (the table is the oracle; extend it, never loosen a check). The expected job at each state is written down
  * from the decided order (Tee times & draw before Publish; Upcoming until the day; Make results final then Winners & money).
  *
- * KNOWN RED ON MAIN (read 9 Dec 2026, 439e0bf1c). Ajay's two screens show it: What's next lists Launch AND "Publish the tee sheet"
- * (S2), "3 of 4 done" over six drawn stops, Flights "To do" after the launch, "Live" and "Suspend play" a week early,
- * "Nothing is waiting on you" beside "Now: Round 1". So the walk carries `KNOWN_RED`: only the collected one-answer FINDINGS are the
- * expected red (a crash, a missing element, a fixture failure or a page error still FAILS the test), and once #1692 slice B (the screen
- * words) and the navigation slices leave no findings the test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`. It is not in
- * `e2e/quarantine.json`: that list is for tests wrong about THEMSELVES, and this one is right about the app.
- *
  * Every finding of the whole walk is collected and asserted at the end, so one red run names every state's disagreement.
  * Fixtures: `zz-status-oneanswer-<size>`, invented names, `@example.invalid`, removed in a `finally`. The club's zone is
  * `E2E_TZ`, so the day is the club's, not the server's.
  */
-
-/**
- * KNOWN RED on main 439e0bf1c. Delete this constant (and the branch at the end of the test) when #1692 slice B and the navigation
- * slices (event-next, track, home, publish, finish) merge. On KNOWN_RED_UNTIL the red must be the APP's: the oracle cannot make a
- * finding of its own (What's next is not counted for the open event, the card is read without its lock summary, a consistent read
- * is one the app can produce). If the slices are late, extend the date with an owner; never delete the check. It stops counting on KNOWN_RED_UNTIL, so a stale expected-red cannot hide a regression.
- */
-const KNOWN_RED = true;
-const KNOWN_RED_UNTIL = "2026-12-20";
 
 test("one answer at every state: set up, ready, upcoming, live, round closed, final", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(420_000);
@@ -62,7 +47,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
   const today = clubToday(ZONE);
   const f = await statusFixture(browser, baseURL, testInfo, {
     family: "oneanswer",
-    event: { dates: "A medal", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3) },
+    event: { dates: "A medal", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3), registrationOpen: true },
     rounds: [{ type: "Stroke Play Round", format: "Stroke Play", playedOn: addDays(today, 6) }],
     players: 8,
   });
@@ -86,8 +71,12 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     // S1 SET UP: entries open, closing in the future. The job is Entries (or waiting for the closing date).
     await check("S1 set up", ["entries", "wait"]);
 
-    // S2 READY: entries closed, the draw saved, nothing published. The one job is Publish.
+    // S1b: the closing day gone by and no tee sheet saved. A sheet nobody made holds nothing (the Golf Product Lead, 10 Dec: A4 for
+    // Tee times & draw), so the draw stop reads Done and the one job is Publish. `READY_NO_TEE_TIMES` is the same state in the unit sweep.
     await prisma.event.update({ where: { id: f.eventId }, data: { regDeadline: addDays(today, -1) } });
+    await check("S1b set up, entries closed, no tee sheet", ["publish"]);
+
+    // S2 READY: the draw saved too, nothing published. The one job is still Publish.
     await prisma.stage.update({
       where: { id: r1 },
       data: {
@@ -120,7 +109,9 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     await expect(page.getByRole("region", { name: "Where this tournament is" })).toBeVisible();
     const suspend = await page.getByRole("button", { name: /Suspend play/i }).count();
     if (suspend > 0) findings.push("S3 upcoming: Suspend play is offered before the club's day");
-    const liveWord = await page.locator(".tag, .ls-chip, .ls-kick, .ls-title, .ls-focus").filter({ hasText: /^\s*Live\b/i }).count();
+    // An absence counts only where the places it could stand in are drawn.
+    await expect(page.locator(".ls .ls-now-text, .ls .ls-now-kick").first()).toBeVisible();
+    const liveWord = await page.locator(".tag, .ls-chip, .ls-now-kick, .ls-title, .ls-now-text").filter({ hasText: /^\s*Live\b/i }).count();
     if (liveWord > 0) findings.push(`S3 upcoming: ${liveWord} chip(s) read "Live" before the club's day`);
 
     // S4 LIVE: the round's day is today, 2 of 8 cards in; then every card in.
@@ -161,15 +152,10 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     });
 
     expect(errors).toEqual([]);
-    // The walk REACHED the last state: S1, S2, S3, S4 x2, S5, S6a, S6b. A short walk cannot pass.
-    expect(statesRead, "the walk stopped before S6b").toBe(8);
+    // The walk REACHED the last state: S1, S1b, S2, S3, S4 x2, S5, S6a, S6b. A short walk cannot pass.
+    expect(statesRead, "the walk stopped before S6b").toBe(9);
     const report = `the four surfaces disagree, or a rule of the sequence is broken:\n${findings.join("\n")}`;
-    if (KNOWN_RED && clubToday(ZONE) <= KNOWN_RED_UNTIL) {
-      expect(findings.length, "NO findings: #1692 slice B and the navigation slices have landed. Delete KNOWN_RED and this branch (docs/testing.md, known-red specs).").toBeGreaterThan(0);
-      console.log(`[known red] ${findings.length} findings:\n${report}`);
-    } else {
-      expect(findings, report).toEqual([]);
-    }
+    expect(findings, report).toEqual([]);
   } finally {
     await f.done();
     await prisma.$disconnect();
