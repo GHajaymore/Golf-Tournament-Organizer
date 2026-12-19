@@ -589,8 +589,13 @@ describe("a match entered as a final result", () => {
         const [, asResult] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playmode");
         act(() => (asResult.props.onChange as () => void)());
         phone.press(phone.button("Save result"));
-        await wait(2_000);
+        // Cancel, and the card is drawn again at once, as a browser draws it. React draws nothing until a wait is over, so in one
+        // wait the hole's 0.6 seconds ran out on a card still drawn as sending the result, which lets no hole go.
+        await wait(10);
         expect(asked.at(-1), "CONTROL: asked about theirs").toContain("entered somewhere else");
+        const waiting = phone.kept.get(pendingKey("s1", "match-a:m1"));
+        expect(waiting ? JSON.parse(waiting) : null, "what waits on the phone, and the match it says it read").toEqual(tappedHere ? { strokes: after, read: THEIRS, over: false } : null);
+        await wait(2_000);
         expect(club.holes).toEqual(after);
         hole();
         expect(shown()).toEqual(after);
