@@ -544,6 +544,19 @@ describe("every kind of round gives its result back", () => {
     });
   });
 
+  it("a four-ball with one partner's ball picked up and the other's score on: the score off alone does not bring it back", async () => {
+    const m = await pairs("Four-Ball");
+    const ball: Cell[] = NONE.map((_, i) => (i === 4 ? "P" : null));
+    expect(await phoneTaps("eve", m, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(m.match);
+    expect(await phoneSaves("cal", m, ball, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("dee", m, FIVE, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("dee", m, EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(m.match), "the two holes came back with a ball picked up over them").toBe(true);
+    expect(await phoneSaves("cal", m, EMPTY, ball)).toEqual(OK);
+    expect(await standing(m.match), TWO_HOLES_BACK).toEqual(entered);
+  });
+
   it("a match halved because a pair did not turn up: the halves and the reason both come back", async () => {
     await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes-and-match", leagueAbsentPair: absentPairChanged("", "halve", []) } });
     try {
@@ -717,6 +730,32 @@ describe("what somebody else did in between stands", () => {
       await prisma.match.update({ where: { id: one.match }, data: { courseId: null, teeId: null, nine: "full" } });
     }
   });
+
+  it("a course corrected that changes who won the hole: what was written over the result moves with it, and the result is kept", async () => {
+    const { match } = await singles({ scoringBasis: "net" });
+    const course = await prisma.course.create({
+      data: {
+        organizationId: orgId, name: `${TAG} turned round`, city: "", pars: JSON.stringify(new Array(18).fill(4)), yards: "",
+        strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => 18 - i)), source: "imported",
+      },
+    });
+    const FOUR = on({ 5: 4 });
+    // Nine shots to ann: one on the 5th where it is index 5, none where it is index 14.
+    await prisma.player.update({ where: { id: p.ann }, data: { handicap: 9 } });
+    try {
+      const entered = await twoAndOne(match);
+      expect(await deskSaves(match, "A", FIVE, EMPTY)).toEqual(OK);
+      expect(await deskSaves(match, "B", FOUR, EMPTY, cardOf(entered))).toEqual(OK);
+      expect(await holesOf(match), "CONTROL: 5 less a shot halves with 4").toEqual(won(null, null, null, null, "H"));
+      expect(await said(() => setMatchCourse(match, course.id))).toEqual(OK);
+      expect(await holesOf(match), "CONTROL: no shot there, so the hole is bea's").toEqual(won(null, null, null, null, "B"));
+      expect(await deskSaves(match, "B", EMPTY, FOUR)).toEqual(OK);
+      expect(await deskSaves(match, "A", EMPTY, FIVE)).toEqual(OK);
+      expect(await standing(match), BACK).toEqual(entered);
+    } finally {
+      await prisma.player.update({ where: { id: p.ann }, data: { handicap: 0 } });
+    }
+  });
 });
 
 /* ------------------------------------------------------------------ holes over a result */
@@ -843,6 +882,17 @@ describe("the score is stored, and the match is not worked yet", () => {
     expect(now.holes, "CONTROL: it is not 2&1").not.toBe(entered.holes);
     expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await standing(one.match), NEWER_ENTRY).toEqual(now);
+  });
+
+  it("the same result is entered again in that moment: it is the newest entry, and the score is not worked over it", async () => {
+    const entered = await twoAndOne(one.match);
+    let again: Said = { ok: false, error: "never pressed" };
+    gap.run = async () => {
+      again = await said(() => actions.applyMatchResult(one.match, "A", "2&1", null, [cardOf(entered)]));
+    };
+    expect((await deskSaves(one.match, "A", FIVE, EMPTY)).ok, "its own score did not go over it").toBe(false);
+    expect([gap.ran, again]).toEqual([1, OK]);
+    expect([await standing(one.match), await underOf(one.match)], NEWER_ENTRY).toEqual([entered, ""]);
   });
 
   it("the app stops there: the same card sent again finishes the match, and the score off brings the result back", async () => {
