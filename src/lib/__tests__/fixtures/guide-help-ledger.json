@@ -236,7 +236,7 @@
 {"k":"guide:draw:steps:change a saved sheet without a re-draw: under","t":"change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g","w":270},
 {"k":"guide:draw:steps:replace a player who will not play (a","t":"replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t","w":504},
 {"k":"guide:draw:steps:a late entry or a reserve who moved","t":"a late entry or a reserve who moved in has no group yet: not in a group yet lists them over the saved sheet. c","w":92},
-{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":76},
+{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":93},
 {"k":"guide:draw:h:print kit","t":"print kit","w":2},
 {"k":"guide:draw:where:the round in play → print kit (or","t":"the round in play → print kit (or print… on the tee sheet and the team cup)","w":18},
 {"k":"guide:draw:steps:choose the round, and paper: a4 or us","t":"choose the round, and paper: a4 or us letter (it starts on your club's country). every card is the normal scor","w":43},
@@ -1406,5 +1406,7 @@
 {"k":"redesign:home:homerail:p:the top bar is your club: its name,","t":"the top bar is your club: its name, events, members, courses, seasons & honours and the club's settings, then ","w":42},
 {"k":"redesign:home:homerail:p:the rail is the event. it opens with","t":"the rail is the event. it opens with the event's name, where it is (for example setting up or live) and switch","w":98},
 {"k":"redesign:home:homerail:p:under that is every screen of the event","t":"under that is every screen of the event in the order you work through it: set up, play and finish, then more f","w":122},
-{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47}
+{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47},
+{"k":"help:suspended:tap the alert. it opens the","t":"tap the alert. it opens the event it is about.","w":10},
+{"k":"help:suspended:not in that event any more?","t":"not in that event any more? it says so.","w":9}
 ]

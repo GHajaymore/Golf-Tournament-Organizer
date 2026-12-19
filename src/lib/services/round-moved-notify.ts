@@ -15,7 +15,7 @@ import { noticesOffAmong, sendPushTo } from "@/lib/services/push";
  * tell nobody. This is the plumbing: every confirmed entry, by who-key (a
  * guest's link included), ONE notice per press however many rounds it moved,
  * one tag per round (the event's own when several moved together) so a quick
- * correction replaces the first notice, a tap opens Today. It runs after the day is saved and NEVER
+ * correction replaces the first notice, a tap opens the event. It runs after the day is saved and NEVER
  * THROWS: the move is already true, and a push that fails must not turn it into
  * an error the organizer sees (the `tee-time-notify` contract).
  *
@@ -45,7 +45,7 @@ export async function notifyRoundsMoved(eventId: string, moves: ReadonlyArray<{ 
     });
     await sendPushTo(
       field.flatMap((p) => whoKeysForEntry(p)),
-      { title: words.title, body: words.body, url: "/me", tag: `moved-${moves.length === 1 ? moves[0].stageId : eventId}` },
+      { title: words.title, body: words.body, tag: `moved-${moves.length === 1 ? moves[0].stageId : eventId}` },
       { eventId },
     );
     return noticesOffWords(await noticesOffAmong(eventId, field.map((p) => p.id)));

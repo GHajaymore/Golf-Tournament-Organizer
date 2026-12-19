@@ -87,7 +87,8 @@ describe("a guest acts only through GUEST_ACTIONS", () => {
   it("the guest machinery is called from nowhere else", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const allowed: Record<string, string[]> = {
       // guest-auth.ts DEFINES it (`getGuestSession = cache(`), so is not a caller.
-      "getGuestSession(": ["src/lib/player-viewer.ts", "src/app/actions/player-link.ts"],
+      // and where a tapped alert lands (W4): a link opens its own event there, and acts as nobody.
+      "getGuestSession(": ["src/lib/player-viewer.ts", "src/app/actions/player-link.ts", "src/app/open/[eventId]/route.ts"],
       "guestActorFor(": ["src/lib/player-viewer.ts", "src/app/actions/tournament.ts", "src/lib/messaging-viewer.ts"],
       "guestViewer(": ["src/lib/player-viewer.ts"],
       // The player screens' door, and the one resolver the siren's poll asks through (G1: the siren
