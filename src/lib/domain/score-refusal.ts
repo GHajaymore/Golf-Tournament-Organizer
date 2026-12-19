@@ -54,9 +54,12 @@ export function isNotPublishedError(e: unknown): boolean {
  */
 export const NOT_PUBLISHED_WORDS = "This tournament hasn’t been published to players yet, so play hasn’t started. An organizer can publish it from the dashboard.";
 
-/** A guest has no account to sign in to: their player link is their way back. */
+/**
+ * True for a guest too, who has no account to sign in to, and for a guest whose link has ended (turned off, replaced, or their entry
+ * gone): they were told to open it again, and it does not open. One withdrawn while the phone held the card hears that instead.
+ */
 export const SIGNED_OUT_WORDS =
-  "You are signed out on this device, so nothing was saved. Sign in again, or open your player link again.";
+  "You are signed out on this device, or your player link has ended, so nothing was saved. Sign in, or open your player link. If it does not open, speak to the committee.";
 
 /**
  * The match or side a score names is not in the open event, and the screen shows that event (or did not say). Hedged, because
@@ -99,6 +102,23 @@ export function refusedOnPurpose(e: unknown): string {
 export function scoreRefusalWords(e: unknown): string {
   return refusedOnPurpose(e) || refusalWords(e instanceof Error ? e.message : "");
 }
+
+/** The button under a Score entry card that sends everything on it the club does not hold (`NotSavedYet`). */
+export const SAVE_THEM_NOW = "Save them now";
+/** The button under a match kept on a phone, drawn while the last send was refused (`MatchKeeper`). */
+export const TRY_SAVING_AGAIN = "Try saving again";
+/** Said of a press that failed for no reason the app knows. */
+export const CANNOT_TELL_WHY = "Not saved, and the app cannot tell why. Press it again.";
+
+/**
+ * A REFUSAL'S WORDS WITH WHAT TO DO NAMED, where "press it again" is the wrong advice (19 Dec 2026).
+ *
+ * A tapped match hole is a SWITCH: the refused hole is still pressed on the screen, so pressing it again took it OFF, the card went to
+ * the club with that hole blank, and the screen said Saved. A scorer lost the hole by doing what the sentence said. So a hole names the
+ * button that sends the whole card, and a list that has gone back to the club's answer says to choose again.
+ */
+export const doing = (words: string, what: string): string =>
+  words.replace(/press it again/gi, (said) => (said[0] === "P" ? what[0].toUpperCase() + what.slice(1) : what));
 
 /** The cards a save did not take, each reason said ONCE for everybody it holds of ("Ann, Bea: …"), in the order they were met. */
 export function reasonsNotSaved(failed: readonly { who: string; why: string }[]): string[] {

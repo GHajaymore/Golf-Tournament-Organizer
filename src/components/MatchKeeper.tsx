@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
 import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
-import { refusedOnPurpose } from "@/lib/domain/score-refusal";
+import { doing, refusedOnPurpose, TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched, fitCard, matchCardSender, type QueuedMatchCard } from "@/lib/domain/match-card-base";
@@ -562,7 +562,7 @@ function TapCard(props: MatchKeeperProps) {
           marks={marks}
           // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
           sync={matchQueue.holes}
-          refusal={matchQueue.refusal}
+          refusal={doing(matchQueue.refusal, `press ${TRY_SAVING_AGAIN}`)}
           noteFor={
             m.sideShots
               ? (h) => {
@@ -590,7 +590,8 @@ function TapCard(props: MatchKeeperProps) {
         {/* Where the holes are — saved as they are tapped, so there is no
             button to forget. Only a refusal offers one, to try by hand. */}
         <p role="status" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-          {matchQueue.status.label}
+          {/* A tapped hole is a switch: "press it again" took it off. The button below sends the card as it stands. */}
+          {doing(matchQueue.status.label, `press ${TRY_SAVING_AGAIN}`)}
         </p>
         {/* Counted out of the ROUND's holes — render.test pins nine for a nine. */}
         {props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom) && (
@@ -600,7 +601,7 @@ function TapCard(props: MatchKeeperProps) {
         )}
         {matchQueue.status.tone === "warn" && (
           <button type="button" className="btn btn-secondary btn-block" disabled={pending} onClick={save}>
-            Try saving again
+            {TRY_SAVING_AGAIN}
           </button>
         )}
       </div>

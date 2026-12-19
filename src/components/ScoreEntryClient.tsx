@@ -22,8 +22,8 @@ import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/dom
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
-import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
-import { refusedOnPurpose } from "@/lib/domain/score-refusal";
+import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { CANNOT_TELL_WHY, doing, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
 import { takeInStored } from "@/lib/domain/card-write";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
 import { useKeptTyping } from "./useKeptTyping";
@@ -729,8 +729,10 @@ export function ScoreEntryClient({
         }
         setSaveState("saved");
       } catch (err) {
+        // The old venue is back in the list, so nothing chosen is still there to press.
         undo();
-        failedBecause(err);
+        setSaveState("failed");
+        setSaveNote(noSignal(err) ? NO_SIGNAL_CHOOSE_AGAIN : doing(refusedOnPurpose(err) || CANNOT_TELL_WHY, "choose it again"));
       }
     });
   };
@@ -750,17 +752,20 @@ export function ScoreEntryClient({
   const failedInBatch = useRef(false);
 
   /** A press whose answer was thrown: the server's reason, no signal, or that nobody can tell which. Never "check your connection" over a refusal. */
-  const failedBecause = (err: unknown) => {
+  const failedBecause = (err: unknown, fault = "") => {
     setSaveState("failed");
-    setSaveNote(refusedOnPurpose(err) || (noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : ""));
+    setSaveNote(refusedOnPurpose(err) || (noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : fault));
   };
 
   /**
    * Run a write and report how it went. `onOutcome` hears whether the server
    * took it ("ok"), refused it in words ("refused": not stored), or the answer
    * never came back ("unknown": no signal, a lost reply — it may be stored).
+   *
+   * `again` is the press that sends it again, named in every failure (`doing`): a tapped hole is a switch, and its own "press it
+   * again" took the hole off.
    */
-  const save = (run: () => Promise<unknown>, onOutcome?: (outcome: "ok" | "refused" | "unknown") => void) => {
+  const save = (run: () => Promise<unknown>, onOutcome?: (outcome: "ok" | "refused" | "unknown") => void, again: string = SAVE_THEM_NOW) => {
     if (outstanding.current === 0) failedInBatch.current = false;
     outstanding.current += 1;
     setNoteAt("card");
@@ -774,7 +779,7 @@ export function ScoreEntryClient({
         if (res && typeof res === "object" && "ok" in res && res.ok === false) {
           failedInBatch.current = true;
           const error = "error" in res && typeof res.error === "string" ? res.error : "";
-          if (error) setSaveNote(error);
+          setSaveNote(doing(error || CANNOT_TELL_WHY, `press ${again}`));
           onOutcome?.("refused");
         } else {
           onOutcome?.("ok");
@@ -783,10 +788,10 @@ export function ScoreEntryClient({
         // Deliberately sticky: the entered value is still on screen and is
         // *not* stored, and clearing that warning on a timer would hide it.
         failedInBatch.current = true;
-        if (noSignal(err)) setSaveNote(`That score is ${NO_SIGNAL_WORDS}`);
+        setSaveNote(noSignal(err) ? `That score is ${NO_SIGNAL_WORDS} Press ${again} when the signal is back.` : doing(CANNOT_TELL_WHY, `press ${again}`));
         // Refused on purpose, and said so: another event open in this browser, a match that is gone, a sign-off. Not stored, for certain.
         const refusal = refusedOnPurpose(err);
-        if (refusal) setSaveNote(refusal);
+        if (refusal) setSaveNote(doing(refusal, `press ${again}`));
         onOutcome?.(refusal ? "refused" : "unknown");
       } finally {
         outstanding.current -= 1;
@@ -1043,7 +1048,7 @@ export function ScoreEntryClient({
         setStatus(id, "pending");
         setSaveState("saved");
       } catch (err) {
-        failedBecause(err);
+        failedBecause(err, "That result could not be reopened.");
       }
     });
   };
@@ -1132,7 +1137,7 @@ export function ScoreEntryClient({
       }
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && outcome === "ok") setSaveNote(savedWithNinesWords(sent));
-    });
+    }, "Apply result again");
   };
 
   const doClear = () => {
@@ -1203,7 +1208,7 @@ export function ScoreEntryClient({
         {saveState === "failed" && (
           <>
             <Icon name="warning-circle" />{" "}
-            {saveNote || "Not saved, and the app cannot tell why. Press it again."}
+            {saveNote || CANNOT_TELL_WHY}
           </>
         )}
       </div>
@@ -1664,7 +1669,7 @@ export function ScoreEntryClient({
               {noteAt === "card" && statusLine}
               <NotSavedYet words={saveState === "saving" ? "" : waitingWords} notes={notPutBack}>
                 <button type="button" className="btn btn-secondary touch-target" onClick={saveWaiting}>
-                  Save them now
+                  {SAVE_THEM_NOW}
                 </button>
               </NotSavedYet>
             </div>

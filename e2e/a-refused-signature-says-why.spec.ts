@@ -168,7 +168,10 @@ walk(4, "the player is withdrawn at the desk while scoring: the next hole is not
   await openCard(page);
   await score(page, 1, 5);
   await reaches(w, 1, 5, "the control: the 1st never reached the club");
+  // As Withdraw does it (`removeSignup`): the entry is withdrawn AND their way into this event goes, so nothing but the entry says why.
   await prisma.player.update({ where: { id: w.me }, data: { status: "withdrawn" } });
+  const gone = await prisma.account.deleteMany({ where: { eventId: w.eventId, email: `${w.mark}-p0@example.invalid`, role: "player" } });
+  expect(gone.count, "CONTROL: the player had an account in this event, and it went with the entry").toBe(1);
   await score(page, 2, 6);
   await notSent(page, 2);
   await expect(reads(page, /withdrawn/i), "the hole was not taken and nothing says it is because they were withdrawn").toBeVisible();

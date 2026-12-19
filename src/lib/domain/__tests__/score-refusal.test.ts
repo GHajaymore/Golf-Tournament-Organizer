@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, reasonsNotSaved, refusedOnPurpose, ROUND_NOT_OPEN_WORDS, ScoreRefused, scoreRefusalWords,
+  doing, NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_DIGEST, NOT_PUBLISHED_WORDS, reasonsNotSaved, refusedOnPurpose, ROUND_NOT_OPEN_WORDS, ScoreRefused, scoreRefusalWords,
   SIGNED_OUT_DIGEST, SIGNED_OUT_WORDS,
 } from "../score-refusal";
 import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "../shown-event";
@@ -53,6 +53,16 @@ describe("why a score was not taken", () => {
   it("signed out: said as that, and how a guest without an account comes back", () => {
     expect(refusedOnPurpose(blanked(SIGNED_OUT_DIGEST))).toBe(SIGNED_OUT_WORDS);
     expect(SIGNED_OUT_WORDS).toMatch(/signed out.*nothing was saved.*player link/i);
+    // The same answer is given to a link that has been turned off or replaced: told to open it again, its holder went round in a circle.
+    expect(SIGNED_OUT_WORDS).toMatch(/your player link has ended.*if it does not open, speak to the committee/i);
+  });
+
+  it("what to press is named where pressing the same thing again would undo it, and the rest of the sentence is untouched", () => {
+    expect(doing(OTHER_EVENT_WORDS, "press Save them now")).toBe(
+      "Another event is open in this browser now, so nothing was changed. Open this event again in another tab, then come back here and press Save them now. If you can no longer open it, copy anything you need from this screen, then reload it.",
+    );
+    expect(doing("Not saved. Press it again.", "press Try saving again")).toBe("Not saved. Press Try saving again.");
+    for (const none of ["", NOT_PUBLISHED_WORDS, SIGNED_OUT_WORDS]) expect(doing(none, "press Save them now")).toBe(none);
   });
 
   it("CONTROL: a fault, a lost answer and a digest that is only a number are never a refusal, whatever they say", () => {

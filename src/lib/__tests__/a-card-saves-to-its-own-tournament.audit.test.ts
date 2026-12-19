@@ -27,7 +27,8 @@ const email = `${TAG}.player@example.invalid`.toLowerCase();
 
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
+// Only who is signed in is made up: the guest half of the guard reads the link's cookie with the app's own `verify`.
+vi.mock("@/lib/auth", async (original) => ({ ...(await original<typeof import("@/lib/auth")>()), getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { saveScorecard, certifyScorecard, disputeScorecard } = await import("@/app/actions/tournament");

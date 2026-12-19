@@ -135,6 +135,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "No signal? Keep playing. Your scores stay on the phone. Closing the app keeps them.",
       "Three holes stuck on your phone? The card tells you.",
       "Not sent means the club refused it. The card says why.",
+      "Keeping a match? Put right what it says, then tap [[Try saving again]].",
+      "Don't tap the hole again. That clears it.",
       "Changed a hole the club changed too? Nothing is overwritten. The card names the hole and what is there now.",
       "Then show your card to the committee.",
       "Did the committee correct a hole? Your card shows the new score and names the hole.",

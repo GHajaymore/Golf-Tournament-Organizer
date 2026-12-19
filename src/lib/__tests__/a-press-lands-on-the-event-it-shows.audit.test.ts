@@ -38,7 +38,7 @@ vi.mock("next/navigation", () => ({
 import { getSession, sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
 import { NO_EVENT_ON_PAGE, OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
-import { NOT_IN_OPEN_EVENT_WORDS, refusedOnPurpose, SIGNED_OUT_WORDS } from "@/lib/domain/score-refusal";
+import { NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_WORDS, refusedOnPurpose, SIGNED_OUT_WORDS } from "@/lib/domain/score-refusal";
 import { requireEventSession, requireScreen } from "@/lib/page-helpers";
 import {
   addSignup, addStage, applyMatchResult, certifyScorecard, clearMatch, confirmMatch, disputeMatch, disputeScorecard, keepMyMatchCard, keepMyMatchHoles,
@@ -408,6 +408,16 @@ describe("a score pressed on X's card while Y is the open event", () => {
         expect(await reason(press)).toBe(SIGNED_OUT_WORDS);
       });
     }
+
+    it("from a screen showing Y, Y's own reason is said: not published, and never that another event is open", async () => {
+      screen.shows = event.y;
+      await prisma.event.update({ where: { id: event.y }, data: { status: "draft" } });
+      try {
+        expect(await reason(ON_A_MATCH.saveMatchHoles)).toBe(NOT_PUBLISHED_WORDS);
+      } finally {
+        await prisma.event.update({ where: { id: event.y }, data: { status: "live" } });
+      }
+    });
 
     it("CONTROL: with X open again the same hole lands, so each refusal above was the rule and not a broken row", async () => {
       jar.set("ng_active_event", sign(event.x));

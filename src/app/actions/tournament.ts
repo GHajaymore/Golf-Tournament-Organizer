@@ -34,7 +34,8 @@ import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
 import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
-import { ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
+import { leftTheFieldWords, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
+import { linkLeftTheField } from "@/lib/guest-auth";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
@@ -487,6 +488,9 @@ async function requireScoreEntryForStage(
    */
   const guest = stage ? await guestActorFor(stage.eventId, session) : null;
   if (guest) return requireScoreEntry(guest);
+  // A guest withdrawn while the phone held the card: the link ended with the entry, so "signed out, open your link again" was a circle.
+  const throughLink = stage ? await linkLeftTheField(stage.eventId) : null;
+  if (throughLink) throw new ScoreRefused(leftTheFieldWords(throughLink));
   if (!session) throw new SignedOutOfScoring();
   // Told apart only for the person it happened to: their own entry there was withdrawn, or disqualified.
   throw new ScoreRefused((stage ? await leftTheFieldRefusal(session, stage.eventId) : null) ?? ROUND_NOT_OPEN_WORDS);

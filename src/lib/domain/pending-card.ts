@@ -209,6 +209,10 @@ export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 export const NO_SIGNAL_PRESS_AGAIN =
   "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
 
+/** The same for a choice in a list that went back to the club's: what was chosen is NOT still on the screen. */
+export const NO_SIGNAL_CHOOSE_AGAIN =
+  "Not changed, because there is no signal. This shows what it was before. Choose it again when the signal is back.";
+
 /** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
 export const NOT_SIGNED_NO_SIGNAL =
   "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
