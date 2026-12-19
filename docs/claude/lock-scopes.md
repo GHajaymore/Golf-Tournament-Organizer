@@ -131,6 +131,11 @@ offline replay say it where the press was (the queue keeps the copy on the phone
 `a-closed-round-takes-no-taps.audit.test.ts` (each path against real rows), `every-player-match-write-asks-the-sink.test.ts`
 (a new writer that skips the sink is red) and `e2e/closed-round-refuses-a-tap.spec.ts`.
 
+**Since 18 Dec 2026** it also refuses a result in DISPUTE (`DISPUTED_MATCH_REFUSAL`) and one that has confirmed itself after a
+day where players approve (the signed-off sentence), read through `effectiveScoreStatus`: a phone's late resend put both back
+to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
+players approve. Let off: a casual round (`reviewsScores`), and a concession, which a late hole already leaves standing.
+
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)
 
 `drawLeagueWeek`, `generateTeamMatches` and `autoDrawTeams` re-ask the redraw rule inside their transaction through ONE function,

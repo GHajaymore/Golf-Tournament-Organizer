@@ -167,6 +167,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Nassau? Say who won each nine, if you know.",
       "Not sure? Leave them. The nines wait until you add them.",
       "Result signed off? Ask your {organizer} to reopen it to change it.",
+      "Result in dispute? Only your {organizer} can change it now.",
       "Changed elsewhere? Only the holes you tapped are sent. Two results for one hole? The card asks you which is right.",
       "The board shows your match as you play.",
       "With a round code? Tap [[Leaderboard]] at the top.",
