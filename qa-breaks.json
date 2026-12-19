@@ -1,0 +1,125 @@
+[
+  {
+    "what": "A: players choose and nothing is kept: the scored match names no course after the tick",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "if (courseModeOf(event.courseMode) === \"open\") return only === \"\" ? whatWasPlayedKeeps(tx, eventId, only, moving) : undefined;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "A: the second course is ticked and the matches are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "    await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "to": "    if ([...keep].length > 99) await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "A: the scored match keeps its course and loses its result",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only } });",
+    "to": "where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only, holes: \"[]\" } });",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "A: a pair still to play is given the first course and never asked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const played = await playedOf(tx, matches);",
+    "to": "const played = (await playedOf(tx, matches)).length > 99 ? [] : matches;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "A: the second course gives the strokes frozen at the first: 12 for 13",
+    "file": "src/lib/domain/round-handicap.ts",
+    "from": "return row && workedAgainForMatch(row, match) ? { ...row, frozen: null, frozenExact: null, frozenParStrokes: null } : row;",
+    "to": "return match === null ? row : row;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "B: a card with scores on it is changed without asking",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (mode === \"ask\") {",
+    "to": "  if (mode === \"ask\" && scoredOn.length > 99) {",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "B: leaving the question re-scores all the same",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "onCancel={() => setScored(null)}",
+    "to": "onCancel={() => save(\"rescore\")}",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "B: Re-score stores the card and leaves the old result, 4&3 for 4&2",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "to": "if (Date.now() > 0 || !(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "B: Re-score says nothing once it is done",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setNotice([saved, left].filter(Boolean).join(\" \"));",
+    "to": "setNotice(saved ? left : left);",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "C: the course's name on the last line does not wrap, and the page is wider than the phone",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "const NAME_LINE = { ...WRAPS, alignSelf",
+    "to": "const NAME_LINE = { ...WRAPS, whiteSpace: \"nowrap\", maxWidth: \"none\", alignSelf",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  },
+  {
+    "what": "C: the buttons that offer the courses do not wrap, and the page is wider than the phone",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "const NAME_BUTTON = { ...WRAPS, paddingTop",
+    "to": "const NAME_BUTTON = { ...WRAPS, whiteSpace: \"nowrap\", maxWidth: \"none\", paddingTop",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  },
+  {
+    "what": "C: the three tee boxes are drawn when a saved set is chosen",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "{!(knownTees.length > 0 && teeId !== \"\") && (",
+    "to": "{knownTees.length >= 0 && (",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  }
+]
