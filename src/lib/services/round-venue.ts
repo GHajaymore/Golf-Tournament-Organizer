@@ -66,7 +66,7 @@ interface VenueAnswer {
  * was played.
  *
  * A CARD OF THE TOURNAMENT'S OWN is read before the only venue, so there the course is not written: it would change the card. Only
- * the tees came from the venue, and those are what a second course takes away, so the SET each round was using is written instead.
+ * the tees came from the venue, and those are what a second course takes away, so the set in use is kept instead (`keepTheSetInUse`).
  * A card is par AND stroke index (`isWholeCard`), as the reader has it: pars alone are no card, and such a round reads the venue.
  *
  * `adding` is every course the press puts on the tournament, those it already has among them. `moving` is the round that is
@@ -74,24 +74,33 @@ interface VenueAnswer {
  * added at once cannot both read one venue.
  */
 export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, adding: readonly string[], moving: string | null): Promise<void> {
-  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, defaultTeeId: true, customPars: true, customStrokeIndex: true, courseMode: true } });
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, customPars: true, customStrokeIndex: true, courseMode: true } });
   if (!event || event.courseId || courseModeOf(event.courseMode) === "open") return;
   const venues = await tx.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
   if (venues.length !== 1) return;
   const only = venues[0].courseId;
   if (adding.every((id) => id === only)) return;
+  if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);
   const following = { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) };
-  if (isWholeCard(event.customPars, event.customStrokeIndex)) {
-    const sets = await tx.tee.findMany({ where: { courseId: only }, orderBy: [{ position: "asc" }, { name: "asc" }] });
-    for (const round of await tx.stage.findMany({ where: following, select: { id: true, teeId: true } })) {
-      const using = teeForPlay(sets, { stageTeeId: round.teeId, eventDefaultTeeId: event.defaultTeeId }, null);
-      // A set somebody chose is found with any number of courses; only the one nobody chose is lost.
-      if (using === null || using === (round.teeId ?? event.defaultTeeId)) continue;
-      await tx.stage.update({ where: { id: round.id }, data: { teeId: using } });
-    }
-    return;
-  }
   await tx.stage.updateMany({ where: following, data: { courseId: only } });
+}
+
+/**
+ * THE TEES A TOURNAMENT IS PLAYED OFF AT THIS COURSE, WRITTEN DOWN before the course stops being the only place to find them.
+ *
+ * ONCE, ON THE TOURNAMENT, and never on its rounds. A round's own set is read first, so a set written there stood in front of the
+ * tees chosen on Event details afterwards: Blue was stored, and the field went on playing off White, 22 strokes for 26. On the
+ * tournament it is the last one asked: a choice made later takes its place, a round added later has it, and a round whose own tees
+ * somebody chose keeps them. Marked as kept (`defaultTeeKept`), since nobody chose it: publishing still asks (`chosenEventTee`).
+ * Nothing is written where a set somebody chose is at this course, or where the course has none.
+ */
+export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string): Promise<void> {
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true } });
+  if (!event) return;
+  const sets = await db.tee.findMany({ where: { courseId }, orderBy: [{ position: "asc" }, { name: "asc" }] });
+  const using = teeForPlay(sets, { eventDefaultTeeId: event.defaultTeeId }, courseId);
+  if (using === null || using === event.defaultTeeId) return;
+  await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
 }
 
 /** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */

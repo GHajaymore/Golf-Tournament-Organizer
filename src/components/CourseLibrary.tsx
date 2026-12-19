@@ -3,6 +3,7 @@ import { useOrgProfile, leadingNoun } from "@/components/OrgProfileProvider";
 import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { screenName } from "@/lib/nav";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { Fragment, useState, useTransition } from "react";
 import { TeeEditor, PlaysExplainer } from "./TeeEditor";
 import {
@@ -833,7 +834,8 @@ export function CourseLibrary({
           refusal of the CARD is said in the editor, beside its own button: see
           the note there. */}
       {error && !(adding || editing) && (
-        <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
+        // Under the whole table, its notes and the home course: on a phone a refused tick was answered below the screen.
+        <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
         </p>
       )}

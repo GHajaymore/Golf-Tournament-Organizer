@@ -249,9 +249,12 @@ handicap readers became one (counted off the diff, not the inventory). The four
   is the card's" in `docs/claude/handicaps-and-tees.md`.
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
-  round that names no course stays at the one it was on (its tees, where the
-  tournament's own card is what it is scored on); the tick list on Event
+  round that names no course stays at the one it was on; the tick list on Event
   details asks the same function. `a-second-course-is-added-one-way.test.ts` names every writer.
+- **The tees a tournament was played off, kept when it can no longer be told which they were** (19 Dec 2026):
+  `keepTheSetInUse` in `services/round-venue.ts`, for a second course beside a card of the tournament's own and for "Keep
+  those results". Written once, on the tournament, with `Event.defaultTeeKept`: strokes are worked from the set, and whoever
+  asks whether somebody CHOSE the tees asks `chosenEventTee` (`domain/venue.ts`), never `defaultTeeId`.
 - **What is said when a round cannot be scored** (19 Dec 2026): `missingCardsNotice`
   (`domain/round-card-status.ts`) words both notices on Rounds & formats, and says
   whether the cure is in the course library (a card) or on that screen (a course).

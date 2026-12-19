@@ -1553,6 +1553,9 @@ model Event {
    * wrong about as often as it was right.
    */
   defaultTeeId          String?
+  /// True where nobody chose that set: the app kept the one in use when a second course was added (`keepTheSetInUse`).
+  /// Strokes are worked from it like any other; whoever asks "did somebody choose?" reads `chosenEventTee`.
+  defaultTeeKept        Boolean @default(false)
   /// Declared because migration 53 creates `Event_defaultTeeId_fkey` for real.
   /// The column was added here without the relation, so schema.prisma and the
   /// migrations disagreed and every CI run stopped at the drift check.

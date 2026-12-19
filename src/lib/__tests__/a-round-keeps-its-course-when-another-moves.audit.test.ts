@@ -22,10 +22,11 @@ const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { deleteClubCourse, nameMatchVenue, setEventCourses, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
+const { deleteClubCourse, nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
 const { saveRound } = await import("@/app/actions/rounds");
 const { addStage, cloneEvent, publishToPlayers, saveEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
+const { setupRailFor } = await import("../services/tournament-status");
 const { roundCardLines, roundsMissingCards } = await import("../services/round-card-lines");
 const { missingCardsRefusal } = await import("../domain/round-card-status");
 const { venueAsked, writeRoundVenue } = await import("../services/round-venue");
@@ -116,6 +117,11 @@ const strokes = async (t: Made, round = t.two) => (await loadEventState(t.event)
 const at = async (stageId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { courseId: true } })).courseId;
 const teesOf = async (stageId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeId: true } })).teeId;
 const set = async (courseId: string, name: string) => (await prisma.tee.findFirstOrThrow({ where: { courseId, name: `${TAG} ${name}` } })).id;
+/** The tees on the tournament itself, and whether the app kept them (true) or a person chose them (false). */
+const teesNow = async (t: Made) => {
+  const e = await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { defaultTeeId: true, defaultTeeKept: true } });
+  return [e.defaultTeeId, e.defaultTeeKept];
+};
 const ownCard = (eventId: string) => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { customPars: true, customStrokeIndex: true } });
 const fives = (t: Made, stageId: string) =>
   prisma.scorecard.create({ data: { eventId: t.event, stageId, playerId: t.player, strokes: JSON.stringify(new Array(18).fill(5)) } });
@@ -229,14 +235,15 @@ describe("a second course is added, and Round 2 stays where it was", () => {
 
   it.each(doors)("with a card typed onto the tournament: %s", async (_door, { firstIsMatches, moves }, press) => {
     // That card is read before the only course, so the course is not written: it would change the card. The tees came from the
-    // course, and with sets at two of them the first in the list was taken: the bare index again.
+    // course, and with sets at two of them the first in the list was taken: the bare index again. They are kept once, on the
+    // tournament, and on no round: a round's own set is read first, and would stand in front of the tees chosen next.
     const t = await tournament({ firstIsMatches, event: OWN_CARD });
     expect(await strokes(t)).toBe(BY_THE_RULE);
     expect(await press(t)).toMatchObject({ ok: true });
     expect(await venues(t.event)).toEqual(both());
-    const white = await set(f.first, "White");
-    expect([await at(t.two), await teesOf(t.two)]).toEqual([null, white]);
-    expect([await at(t.one), await teesOf(t.one)]).toEqual(moves ? [f.second, null] : [null, white]);
+    expect([await at(t.two), await teesOf(t.two)]).toEqual([null, null]);
+    expect([await at(t.one), await teesOf(t.one)]).toEqual([moves ? f.second : null, null]);
+    expect(await teesNow(t)).toEqual([await set(f.first, "White"), true]);
     expect(await strokes(t)).toBe(BY_THE_RULE);
     expect(await statusOf(t)).toBe("ready");
   });
@@ -270,9 +277,9 @@ describe("a second course is added, and Round 2 stays where it was", () => {
 
 describe("a save that was waiting does not take the course or the tees off again", () => {
   /** Round 2's nine is being saved; before it has the lock, a colleague moves Round 1 to the second course. */
-  const waited = async (t: Made, between: () => Promise<unknown>) => {
+  const waited = async (t: Made, between: () => Promise<unknown>, courseId: string | null = null) => {
     const round = await prisma.stage.findUniqueOrThrow({ where: { id: t.two } });
-    const venue = await venueAsked(prisma, { eventId: t.event, organizationId: f.org }, round, { courseId: null, nine: "back" });
+    const venue = await venueAsked(prisma, { eventId: t.event, organizationId: f.org }, round, { courseId, nine: "back" });
     if (!venue.ok) throw new Error(venue.error);
     await between();
     return prisma.$transaction((tx) => writeRoundVenue(tx, t.event, t.two, venue));
@@ -285,10 +292,13 @@ describe("a save that was waiting does not take the course or the tees off again
     expect(await strokes(t)).toBe(BY_THE_RULE);
   });
 
-  it("the tees, where the tournament has its own card", async () => {
-    const t = await tournament({ event: OWN_CARD });
-    expect(await waited(t, () => setStageCourse(t.one, f.second))).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
-    expect(await teesOf(t.two)).toBe(await set(f.first, "White"));
+  it("the tees: a colleague chose the round's own while the save of its nine waited", async () => {
+    const t = await tournament();
+    expect(await setStageCourse(t.two, f.first)).toMatchObject({ ok: true });
+    const white = await set(f.first, "White");
+    const chosen = () => setStageCourse(t.two, f.first, undefined, false, white);
+    expect(await waited(t, chosen, f.first)).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+    expect(await prisma.stage.findUniqueOrThrow({ where: { id: t.two }, select: { teeId: true, nine: true } })).toEqual({ teeId: white, nine: "full" });
     expect(await strokes(t)).toBe(BY_THE_RULE);
   });
 
@@ -309,10 +319,12 @@ describe("CONTROLS: a round that has another answer is not written on", () => {
 
   it("a card typed onto the tournament, and its tees chosen: nothing is written on the round, which finds them as it did", async () => {
     // Gold is nobody's rating, so the committee that chose it plays off the bare index, with one course or with two.
-    const t = await tournament({ event: { ...OWN_CARD, defaultTeeId: await set(f.first, "Gold") } });
+    const gold = await set(f.first, "Gold");
+    const t = await tournament({ event: { ...OWN_CARD, defaultTeeId: gold } });
     expect(await strokes(t)).toBe(BARE_INDEX);
     expect(await setStageCourse(t.one, f.second)).toMatchObject({ ok: true });
     expect([await at(t.two), await teesOf(t.two)]).toEqual([null, null]);
+    expect(await teesNow(t)).toEqual([gold, false]);
     expect(await strokes(t)).toBe(BARE_INDEX);
   });
 
@@ -320,6 +332,8 @@ describe("CONTROLS: a round that has another answer is not written on", () => {
     const t = await tournament({ event: OWN_CARD });
     expect(await setEventCourses([f.second])).toMatchObject({ ok: true });
     expect([await venues(t.event), await teesOf(t.one), await teesOf(t.two)]).toEqual([[f.second], null, null]);
+    // The second course's White, 72.9 / 131, against the tournament's own par 71: 23.881 + 1.9 = 25.781, and 26.
+    expect(await strokes(t)).toBe(26);
   });
 
   it("players choose the course: each match says where it was played", async () => {
@@ -338,6 +352,113 @@ describe("CONTROLS: a round that has another answer is not written on", () => {
     const t = await tournament();
     expect(await setStageCourse(t.one, f.first)).toMatchObject({ ok: true });
     expect(await at(t.two)).toBeNull();
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+  });
+});
+
+/**
+ * THE SET THE APP KEPT IS NOBODY'S CHOICE, AND A CHOICE MADE LATER TAKES ITS PLACE (19 Dec 2026, QA's condition 1). It was written
+ * on each round, and a round's own set is read first: Blue chosen afterwards on Event details was stored, and the field played off
+ * White. By hand at a par 71: Blue 72.4 / 133 is 20.6 x 133 / 113 = 24.246, and 72.4 - 71 = 1.4, so 25.646 and 26; White is 22.
+ */
+describe("the tees of a tournament with its own card, once it has a second course", () => {
+  const BLUE = Math.floor((2 * (206 * 133 + (724 - 710) * 113) + 1130) / (2 * 1130));
+  const CHOOSE = "Choose the tees first. Handicaps are worked from the tees played.";
+  /** A course with Gold, White and a second rated set, so there is a choice of tees to make. */
+  const withBlue = async (name: string) => {
+    const id = await course(name, PAR_71, 70.1, 125);
+    const blue = await prisma.tee.create({ data: { courseId: id, name: `${TAG} Blue`, position: 2, courseRating: 72.4, slopeRating: 133, par: 71 } });
+    return { id, blue: blue.id, white: await set(id, "White") };
+  };
+  const refusal = async (t: Made) => (await setupRailFor(t.event))!.launch.refusal;
+
+  it("Blue chosen on Event details after the second course was ticked: every round is played off Blue", async () => {
+    expect(BLUE).toBe(26);
+    const home = await withBlue("condition links");
+    const t = await tournament({ venues: [home.id], event: OWN_CARD });
+    expect(await setEventCourses([home.id, f.second])).toEqual({ ok: true });
+    expect(await teesNow(t)).toEqual([home.white, true]);
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BY_THE_RULE, BY_THE_RULE]);
+    expect(await setEventDefaultTee(home.blue)).toEqual({ ok: true });
+    expect(await teesNow(t)).toEqual([home.blue, false]);
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BLUE, BLUE]);
+  });
+
+  it("a round whose own tees somebody chose keeps them, and the rest take the new choice", async () => {
+    const home = await withBlue("round tees links");
+    const t = await tournament({ venues: [home.id], event: OWN_CARD });
+    expect(await setStageCourse(t.two, home.id, undefined, false, home.white)).toMatchObject({ ok: true });
+    expect(await setEventCourses([home.id, f.second])).toEqual({ ok: true });
+    expect(await setEventDefaultTee(home.blue)).toEqual({ ok: true });
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BLUE, BY_THE_RULE]);
+  });
+
+  it("a round ADDED after the second course is played off the same set as the others, then off the one chosen", async () => {
+    const home = await withBlue("later links");
+    const t = await tournament({ venues: [home.id], event: OWN_CARD });
+    expect(await setEventCourses([home.id, f.second])).toEqual({ ok: true });
+    const added = await addStage("Stroke Play Round", { count: 1, format: "Stroke Play" });
+    expect(added.error).toBeUndefined();
+    const three = added.id!;
+    // The worked example is at 100%, as the other two rounds are.
+    await prisma.stage.update({ where: { id: three }, data: { handicapAllowance: 100, scoringBasis: "net" } });
+    expect(await teesOf(three)).toBeNull();
+    expect(await strokes(t, three)).toBe(BY_THE_RULE);
+    expect(await setEventDefaultTee(home.blue)).toEqual({ ok: true });
+    expect(await strokes(t, three)).toBe(BLUE);
+  });
+
+  it("ticked, and unticked again: nobody has chosen the tees yet, so publishing still asks, and the strokes have not moved", async () => {
+    const home = await withBlue("publish links");
+    const t = await tournament({ venues: [home.id], event: { ...OWN_CARD, dates: "3 May 2031" } });
+    // Before, with both ticked, and after it comes off: one answer.
+    expect(await refusal(t)).toBe(CHOOSE);
+    for (const ticked of [[home.id, f.second], [home.id]]) {
+      expect(await setEventCourses(ticked)).toEqual({ ok: true });
+      expect(await refusal(t)).toBe(CHOOSE);
+      expect(await publishToPlayers(t.event)).toEqual({ ok: false, error: CHOOSE });
+      expect([await strokes(t, t.one), await strokes(t)]).toEqual([BY_THE_RULE, BY_THE_RULE]);
+    }
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: t.event } })).status).toBe("draft");
+    // The very set the app had kept, now chosen: that is an answer.
+    expect(await setEventDefaultTee(home.white)).toEqual({ ok: true });
+    expect(await teesNow(t)).toEqual([home.white, false]);
+    expect(await refusal(t)).toBeNull();
+  });
+
+  it("tees somebody DID choose are not asked for again by the tick and the untick", async () => {
+    const home = await withBlue("chosen links");
+    const t = await tournament({ venues: [home.id], event: { ...OWN_CARD, dates: "3 May 2031", defaultTeeId: home.white } });
+    for (const ticked of [[home.id, f.second], [home.id]]) {
+      expect(await setEventCourses(ticked)).toEqual({ ok: true });
+      expect(await teesNow(t)).toEqual([home.white, false]);
+      expect(await refusal(t)).toBeNull();
+    }
+  });
+
+  it("'none chosen' said of a set nobody chose changes nothing: it is still the one played off", async () => {
+    const home = await withBlue("none links");
+    const t = await tournament({ venues: [home.id], event: OWN_CARD });
+    expect(await setEventCourses([home.id, f.second])).toEqual({ ok: true });
+    expect(await setEventDefaultTee(null)).toEqual({ ok: true });
+    expect(await teesNow(t)).toEqual([home.white, true]);
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+  });
+
+  it("'Keep those results' takes the course off a tournament with a second one: the round still to play keeps its strokes", async () => {
+    // The old card is typed onto the tournament and the course it named is let go, so the tees had two courses to be looked for at.
+    const home = await withBlue("corrected links");
+    const t = await tournament({ venues: [home.id, f.second], event: { courseId: home.id } });
+    await fives(t, t.one);
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+    // The same par, the first two holes put right: a card that scores differently, and no change to any course handicap.
+    const corrected = [5, 3, ...PAR_71.slice(2)];
+    const saved = await saveClubCourse({
+      id: home.id, name: `${TAG} corrected links`, city: "", pars: corrected, yards: new Array(18).fill(380), strokeIndex: JSON.parse(INDEX) as number[], played: "keep-history",
+    });
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+    expect(await teesNow(t)).toEqual([home.white, true]);
     expect(await strokes(t)).toBe(BY_THE_RULE);
   });
 });
@@ -431,6 +552,44 @@ describe("the other ways a course leaves or is copied", () => {
     expect(await setEventCourses([f.second])).toMatchObject({ ok: true });
     expect((await roundCardLines(t.event)).map((l) => [l.course, l.status])).toEqual(new Array(2).fill([`${TAG} second links`, "ready"]));
     expect(await strokes(t)).toBe(25);
+  });
+
+  it("the course it NAMES deleted with nobody played: no card is left behind, and the next course gives its own strokes", async () => {
+    const gone = await course("named links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [gone], event: { courseId: gone } });
+    expect(await strokes(t)).toBe(BY_THE_RULE);
+    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
+    expect(await setEventCourses([f.second])).toMatchObject({ ok: true });
+    expect(await strokes(t)).toBe(25);
+  });
+
+  it("the course it NAMES deleted with a card in: the tournament keeps the card it was scored on", async () => {
+    const gone = await course("named and played links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [gone], event: { courseId: gone } });
+    await fives(t, t.one);
+    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+  });
+
+  it("only a round at ANOTHER course has been played: the deleted one scored nothing, so its card is not kept", async () => {
+    const gone = await course("unused links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [gone, f.second], event: { courseId: gone } });
+    expect(await setStageCourse(t.one, f.second)).toMatchObject({ ok: true });
+    await fives(t, t.one);
+    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
+    expect(await strokes(t)).toBe(25);
+  });
+
+  it("a played tournament with a card of its OWN keeps that card, not the deleted course's", async () => {
+    // The typed card is read before the only course, so it is the one the fives were scored on: a different par and index.
+    const typed = { customPars: JSON.stringify(PAR_72), customYards: YARDS, customStrokeIndex: JSON.stringify((JSON.parse(INDEX) as number[]).reverse()) };
+    const gone = await course("linked links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [gone], event: typed });
+    await fives(t, t.one);
+    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: typed.customPars, customStrokeIndex: typed.customStrokeIndex });
   });
 
   it.each(["nothing played", "a card in"])("players choose: no card is put on the tournament, so each match is still asked (%s)", async (played) => {

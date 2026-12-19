@@ -354,6 +354,15 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
 }
 
 /**
+ * THE TOURNAMENT'S TEES, ONLY WHERE SOMEBODY CHOSE THEM (19 Dec 2026): for publishing's question, and the screens that show a
+ * choice. A set the app kept when a second course was added (`keepTheSetInUse`) is played off and is nobody's choice. Never for
+ * strokes: those are worked from `defaultTeeId` as it stands.
+ */
+export function chosenEventTee(event: { defaultTeeId: string | null; defaultTeeKept: boolean }): string | null {
+  return event.defaultTeeKept ? null : event.defaultTeeId;
+}
+
+/**
  * THE SET A ROUND OR A MATCH IS PLAYED FROM, ONCE ITS VENUE HAS BEEN WRITTEN.
  *
  * A tee belongs to ONE course, so the rule is one sentence: keep the set while

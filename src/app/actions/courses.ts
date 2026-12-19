@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
-import { addVenue, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { addVenue, keepTheSetInUse, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -383,7 +383,11 @@ async function settlePlayedCards(
      * An event that ALSO holds a card of its own is scored on the course's, because
      * the link is read first; so the course's card replaces that custom card, which
      * was never the one in use.
+     *
+     * AND ITS TEES, kept before the link is cut: with a second course on the tournament, a round not yet played had no course
+     * to find them at and fell to the first set in the list (21 strokes for 22, 19 Dec).
      */
+    for (const e of scoredOn) await keepTheSetInUse(prisma, e.id, course.id);
     await prisma.event.updateMany({
       where: { id: { in: scoredOn.map((e) => e.id) } },
       data: {
@@ -667,6 +671,10 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
  * Only events with no card of their own are touched — a deliberate custom
  * card outranks the club's, and overwriting it would be this function
  * deciding it knows better.
+ *
+ * AND ONLY WHERE SOMETHING WAS SCORED ON IT (19 Dec 2026), whether the tournament names the course or only has it. A tournament's
+ * own card is read before its courses, so on one nobody has played the deleted card stood in front of the next course: B's tees
+ * against A's par, 26 strokes for 25.
  */
 export async function deleteClubCourse(courseId: string): Promise<CourseResult> {
   const gate = await requireCourseKeeper("change");
@@ -735,24 +743,24 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
       prisma.$transaction(
         async (tx) => {
           /**
-           * AND THE TOURNAMENT THAT NAMES NO COURSE, where this is its ONLY one: its rounds were read off this card too (19 Dec).
-           * ONLY WITH A SCORE IN IT. A tournament's own card is read before its venues, so on one nobody has played it would
-           * stand in front of the next course chosen. Never where players choose: each match says where it was played, and a
-           * card on the tournament would stop the question being asked.
+           * EVERY TOURNAMENT READ OFF THIS CARD: the one that names the course, and the one that names none and has only this.
+           * ONLY WITH A SCORE ON IT: a round at another course has its own card, so its scores are not counted. Never where
+           * players choose: each match says where it was played, and a card here would stop the question being asked.
            */
-          const onlyHere = await tx.event.findMany({
-            where: { courseId: null, courses: { some: { courseId }, every: { courseId } } },
-            select: { id: true, courseMode: true, customPars: true, customStrokeIndex: true },
+          const readHere = await tx.event.findMany({
+            where: { OR: [{ courseId }, { courseId: null, courses: { some: { courseId }, every: { courseId } } }] },
+            select: { id: true, courseMode: true, customPars: true, customStrokeIndex: true, stages: { where: { courseId: { not: null } }, select: { id: true } } },
             orderBy: { id: "asc" },
           });
-          for (const e of isWholeCard(course.pars, course.strokeIndex) ? onlyHere : []) {
+          for (const e of isWholeCard(course.pars, course.strokeIndex) ? readHere : []) {
             if (courseModeOf(e.courseMode) === "open") continue;
             if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;
             await lockEventFirst(tx, e.id);
-            if ((await enteredCardCount(e.id, undefined, tx)) === 0) continue;
+            let scored = await enteredCardCount(e.id, undefined, tx);
+            for (const s of e.stages) scored -= await enteredCardCount(e.id, s.id, tx);
+            if (scored === 0) continue;
             await tx.event.update({ where: { id: e.id }, data: card });
           }
-          await tx.event.updateMany({ where: { courseId, customPars: "" }, data: card });
           await tx.course.delete({ where: { id: courseId } });
           return null;
         },
@@ -832,11 +840,6 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     await tx.match.updateMany({
       where: { eventId, courseId: { not: null, notIn: [...keep] } },
       data: { courseId: null, teeId: null },
-    });
-    // And a set at a course taken off, on a round that names no course: it follows the new choice, and so do its tees.
-    await tx.stage.updateMany({
-      where: { eventId, courseId: null, teeId: { not: null }, teeRef: { courseId: { notIn: [...keep] } } },
-      data: { teeId: null },
     });
     await tx.eventCourse.deleteMany({ where: { eventId, courseId: { notIn: [...keep] } } });
     for (const id of keep) {
@@ -1111,10 +1114,12 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
     if (!tee) return { ok: false, error: "Those tees aren't on this tournament's course." };
   }
   // The tournament's tees reach every round (J12, PR 7b): refused while a scored round of cards would be reached (option C, 8 Nov).
-  const was = await prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true } });
+  const was = await prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
+  // "None chosen", said of tees the app kept and nobody chose, is what is stored already. The set stays in use.
+  if (!teeId && was?.defaultTeeKept) return { ok: true };
   const refused = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (refused) return { ok: false, error: refused };
-  await prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId } });
+  await prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
   await refresh();
   return { ok: true };
 }

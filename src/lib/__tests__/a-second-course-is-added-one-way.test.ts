@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { chosenEventTee } from "@/lib/domain/venue";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -39,6 +40,18 @@ describe("every place that puts a course on a tournament", () => {
     expect(links("prisma.eventCourse.createMany({ data })")).toBe(1);
     expect(links("data: { courses: { create: [{ courseId }] } }")).toBe(1);
     expect(links("prisma.eventCourse.findMany({})")).toBe(0);
+  });
+
+  /** The app keeps a set when a second course comes (`keepTheSetInUse`); a person chooses one. Written without saying which, a kept set would pass for a choice. */
+  it("every write of a tournament's tees says whether somebody chose them", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const writes = sources("src").flatMap((f) => [...readSource(f).matchAll(/data:\s*\{\s*defaultTeeId\b[^}]*\}/g)].map((m) => [f, m[0].includes("defaultTeeKept:")]));
+    expect(writes.sort()).toEqual([
+      ["src/app/actions/courses.ts", true],
+      ["src/lib/services/round-venue.ts", true],
+    ]);
+    expect(chosenEventTee({ defaultTeeId: "white", defaultTeeKept: true })).toBeNull();
+    expect(chosenEventTee({ defaultTeeId: "white", defaultTeeKept: false })).toBe("white");
+    expect(chosenEventTee({ defaultTeeId: null, defaultTeeKept: false })).toBeNull();
   });
 
   it("the rounds are asked before the course is linked, at both doors to a tournament that exists", () => {

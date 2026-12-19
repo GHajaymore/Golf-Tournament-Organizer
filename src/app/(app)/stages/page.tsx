@@ -45,6 +45,7 @@ import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities, signsCards } from "@/lib/tournament-shape";
 import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundTeesView } from "@/lib/domain/round-tees-view";
+import { chosenEventTee } from "@/lib/domain/venue";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { matchesAndCards, roundNotices } from "@/lib/domain/overall-rounds";
@@ -373,7 +374,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     nine: s.nine,
     tees: roundTeesView({
       round: s,
-      event: { courseId: state.event.courseId, teeId: state.event.defaultTeeId },
+      event: { courseId: state.event.courseId, teeId: chosenEventTee(state.event) },
       sets: eventSets,
       owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
     }),
