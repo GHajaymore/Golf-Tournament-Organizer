@@ -1,0 +1,262 @@
+[
+  {
+    "what": "1 the fault itself: what was sent is let go while the screen is being drawn, not once it is up",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "  useLayoutEffect(() => {",
+    "to": "  for (const [row, value] of stored) rows.current.set(row, screenIsUp(now(row), value));\n  useLayoutEffect(() => {",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "2 the same, read in the source",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "  useLayoutEffect(() => {",
+    "to": "  for (const [row, value] of stored) rows.current.set(row, screenIsUp(now(row), value));\n  useLayoutEffect(() => {",
+    "unit": [
+      "src/lib/__tests__/prize-amounts-are-sent-in-order.test.ts"
+    ]
+  },
+  {
+    "what": "3 what was sent is never let go: a refused figure puts an old amount in the box",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;",
+    "to": "  return box;",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "4 an amount is compared with the first one waiting, not the last: 60, 50, 60 sends two",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "typed === box.onWay[box.onWay.length - 1] ?",
+    "to": "typed === box.onWay[0] ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "5 a typed amount is compared with the amount on the screen alone once the save is answered",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  if (typed !== stored || (box.held && typed !== box.held.value)) return sent;",
+    "to": "  if (typed !== stored) return sent;",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "6 a typed amount is compared with the amount on the screen alone while the save is on its way (before WA-4), in a browser with the save held",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  if (box.onWay.length > 0) return typed ===",
+    "to": "  if (box.onWay.length > 0 && typed === stored) return { box, send: false };\n  if (box.onWay.length > 0) return typed ===",
+    "spec": "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+    "grep": "an amount put back while the change saves is the one stored"
+  },
+  {
+    "what": "7 an amount somebody else has changed since is taken for the one sent here",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  if (typed !== stored || (box.held && typed !== box.held.value)) return sent;",
+    "to": "  if (typed !== (box.held ? box.held.value : stored)) return sent;",
+    "unit": [
+      "src/lib/domain/__tests__/prize-amount-needs-saving.test.ts"
+    ]
+  },
+  {
+    "what": "8 a refused amount is taken for a stored one",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return { ...box, onWay, notSaved:",
+    "to": "  return { ...answeredYes(box, value), notSaved:",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "9 no signal is said nowhere and the list says Saved",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));",
+    "to": "else if (lost) keep(row, NOTHING_SENT);",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "10 an amount already on its way is sent again when its box is left again",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "typed === box.onWay[box.onWay.length - 1] ?",
+    "to": "typed === box.onWay[box.onWay.length - 1] && typeof typed === \"string\" ?",
+    "unit": [
+      "src/lib/domain/__tests__/prize-amount-needs-saving.test.ts"
+    ]
+  },
+  {
+    "what": "11 must-fix 1: a lost answer is taken for a no, so the old amount put back is not sent",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "words, unsure: true }",
+    "to": "words, unsure: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "12 must-fix 1: the same, in the walk through every order of events",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "words, unsure: true }",
+    "to": "words, unsure: false }",
+    "unit": [
+      "src/lib/domain/__tests__/typed-box.test.ts"
+    ]
+  },
+  {
+    "what": "13 must-fix 1: a figure nobody can pay takes the words of a lost answer away and puts the old amount in the box",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "box.onWay.length > 0 || box.notSaved?.unsure ? box",
+    "to": "box.onWay.length > 0 ? box",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "14 must-fix 1: after a lost answer, a no to the next one counts as knowing what is stored",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "unsure: box.notSaved?.unsure ?? false",
+    "to": "unsure: false",
+    "unit": [
+      "src/lib/domain/__tests__/typed-box.test.ts"
+    ]
+  },
+  {
+    "what": "15 must-fix 2: one message for the whole list, so the second line wipes the first one's",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "notSavedWords(drawn.get(row) ?? NOTHING_SENT)",
+    "to": "notSavedWords([...drawn.keys()].at(-1) === row ? drawn.get(row)! : NOTHING_SENT)",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "16 must-fix 2: the list says Saved over a line that is not saved",
+    "file": "src/components/PrizesClient.tsx",
+    "from": " || rowRefused || amounts.anyNotSaved);",
+    "to": " || rowRefused);",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "17 must-fix 2: the same, read in the source",
+    "file": "src/components/PrizesClient.tsx",
+    "from": " || rowRefused || amounts.anyNotSaved);",
+    "to": " || rowRefused);",
+    "unit": [
+      "src/lib/__tests__/save-status-never-says-saved-after-a-refusal.test.ts"
+    ]
+  },
+  {
+    "what": "18 must-fix 2: the words stay beside an amount that was stored after all",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return { onWay, held: { value, over: shown } };",
+    "to": "  return { ...box, onWay, held: { value, over: shown } };",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "19 must-fix 3: a save that failed in a way nobody can read says nothing",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));",
+    "to": "keep(row, NOTHING_SENT);",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "20 must-fix 3: the error is kept back, so a sign-in redirect never reaches the router",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "MAY_NOT_HAVE_SAVED));\n        throw e;",
+    "to": "MAY_NOT_HAVE_SAVED));\n        return;",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "21 must-fix 4: a box typed in once never follows the stored amount again",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "&& read(el) !== shows) el.value",
+    "to": "&& read(el) !== read(el)) el.value",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "22 must-fix 4: the box being typed in is written over",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "if (el.ownerDocument.activeElement !== el && read(el)",
+    "to": "if (read(el)",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "23 must-fix 4: the screen of the first save puts its amount over the one still on its way",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  if (box.onWay.length > 0) return box.onWay[box.onWay.length - 1];",
+    "to": "  if (box.onWay.length > 99) return box.onWay[box.onWay.length - 1];",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "24 a new screen takes a refused amount and its words away",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;",
+    "to": "  return NOTHING_SENT;",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "25 the money lock's refusal does not redraw the screen, so the boxes stay open and no banner comes",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "      caughtUp(answer);",
+    "to": "      void caughtUp;",
+    "unit": [
+      "src/lib/__tests__/the-scoped-locks-return.test.ts"
+    ]
+  },
+  {
+    "what": "26 the same as 24, seen by the walk on its own",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return box.notSaved ? { onWay: box.onWay, notSaved: box.notSaved } : NOTHING_SENT;",
+    "to": "  return NOTHING_SENT;",
+    "unit": [
+      "src/lib/domain/__tests__/typed-box.test.ts"
+    ]
+  },
+  {
+    "what": "27 another event open in this browser is taken for a lost answer, so the stored amount is sent",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "lost = !isOtherEventError(e);",
+    "to": "lost = typeof isOtherEventError(e) === \"boolean\";",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "28 somebody else's newer amount is not shown after a save of ours",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  if (stored !== box.held.value && stored === box.held.over) return box;",
+    "to": "  if (stored !== box.held.value) return box;",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "29 a line taken off the list keeps the list from saying Saved",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "anyNotSaved: [...stored.keys()].some(",
+    "to": "anyNotSaved: [...drawn.keys()].some(",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  }
+]
