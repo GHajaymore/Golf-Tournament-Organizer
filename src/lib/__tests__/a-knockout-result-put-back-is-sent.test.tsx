@@ -67,9 +67,9 @@ const leaveWith = async (value: string, tie = first): Promise<Pressable> => {
   });
   return el;
 };
+const within = (n: Pressable, key: string): boolean => n.getAttribute("data-tie") === key || (n.parentNode !== null && within(n.parentNode, key));
 const seat = (tie: typeof first, slot: "a" | "b") =>
   screen.find(`the seat of ${tie[slot].name}`, (n) => n.nodeName === "BUTTON" && n.getAttribute("class") === "bracket-seat" && n.textContent.startsWith(tie[slot].name) && within(n, tie.key));
-const within = (n: Pressable, key: string): boolean => n.getAttribute("data-tie") === key || (n.parentNode !== null && within(n.parentNode, key));
 const pressSeat = async (tie: typeof first, slot: "a" | "b") => {
   screen.press(seat(tie, slot));
   await settled();
@@ -93,7 +93,11 @@ beforeEach(async () => {
   for (const list of [club.sent, club.waiting, club.reported]) list.length = 0;
   screen = await pressable(draw(A, { [first.key]: "3&2" }));
 });
-afterEach(() => screen.close());
+/** React ends no press until every save begun beside it is answered, an earlier test's too: one left waiting would keep the names shut. */
+afterEach(async () => {
+  while (club.waiting.length > 0) await answer({ ok: true });
+  screen.close();
+});
 
 describe("the margin in the box is the one the club holds, or its tie says it is not saved", () => {
   it("stored, and the screen not told yet: the old margin put back is sent", async () => {
