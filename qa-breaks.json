@@ -1,0 +1,56 @@
+[
+  {
+    "what": "Enter in the name box does nothing",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "onKeyDown={(e) => e.key === \"Enter\" && !e.nativeEvent.isComposing && create()}",
+    "to": "onKeyDown={() => undefined}",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Enter creates from a half-filled form",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "    if (pending || !ready) return;",
+    "to": "    if (pending) return;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Escape leaves the Publish box open",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (!latest.current.pending) latest.current.onClose();",
+    "to": "void latest.current.pending;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "Tab leaves the Publish box for the screen behind it",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (e.key !== \"Tab\" || !node) return;",
+    "to": "if (e.key !== \"F13\" || !node) return;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "The keyboard is not given back to the press that opened the box",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });",
+    "to": "void opener;",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  },
+  {
+    "what": "The Enter that only finishes a word being composed makes an event",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": " && !e.nativeEvent.isComposing && create()",
+    "to": " && create()",
+    "spec": "e2e/a-failed-press-keeps-the-screen.spec.ts",
+    "project": "desktop",
+    "grep": "Escape shuts the Publish box"
+  }
+]
