@@ -4,7 +4,8 @@ import { prisma } from "../db";
 import { hasUsableIndex, parseHoleArray } from "../courses";
 import { roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
-import { isHeadToHead, isPlayingRound } from "../stage-types";
+import { filedOnMatches, isPlayingRound } from "../stage-types";
+import { courseAnswer } from "./course-resolution";
 import { roundLabel, roundKicker } from "../domain/round-label";
 
 /** One playing round's card, for Rounds & formats and for launch. */
@@ -40,11 +41,11 @@ export interface RoundMoved {
  * (`writeRoundVenue`), so the course it would move to is read as one of the tournament's.
  */
 export async function roundCardLines(eventId: string, moved?: RoundMoved): Promise<RoundCardLine[]> {
-  const [event, stored, venues] = await Promise.all([
+  const [event, stored, venues, matches] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
       select: {
-        course: true, courseMode: true, customPars: true, customStrokeIndex: true,
+        course: true, courseId: true, courseMode: true, customPars: true, customStrokeIndex: true,
         courseRef: { select: { name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true } },
       },
     }),
@@ -57,6 +58,7 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
       where: moved?.courseId ? { OR: [playedOnBy(eventId), { id: moved.courseId }] } : { ...playedOnBy(eventId) },
       select: { id: true, name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true },
     }),
+    prisma.match.findMany({ where: { eventId }, select: { stageId: true, courseId: true } }),
   ]);
   if (!event) return [];
   const stages = stored.map((s) =>
@@ -70,8 +72,6 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
     unchecked: c.source === "imported" && c.verifiedAt === null,
   });
   const venueById = new Map(venues.map((v) => [v.id, sourceOf(v)]));
-  const cardedVenues = [...venueById.values()].filter((v) => v.hasCard).length;
-  const indexedVenues = [...venueById.values()].filter((v) => v.hasCard && v.hasIndex).length;
 
   // The tournament's own answer, in the order `fromEvent` walks it: the course
   // it points at, then a card typed onto it, then its only venue.
@@ -90,13 +90,17 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
       // A round naming a venue this tournament is not attached to names
       // nothing — the same scoping `roundCardFor` applies.
       const roundVenue = s.courseId ? venueById.get(s.courseId) ?? null : null;
+      const unchosen = courseAnswer({ match: null, round: roundVenue ? s.courseId : null, event, venues: [...venueById.keys()] }).at === "not-chosen";
+      const matchVenues = filedOnMatches(s.type, s.format)
+        ? matches.filter((m) => m.stageId === s.id).map((m) => venueById.get(m.courseId ?? "") ?? null)
+        : null;
       return {
         stageId: s.id,
         // A name, never the type's blurb every round is added with — `roundKicker`.
         label: roundKicker(s.description, roundLabel(stages, s.id)),
         course: (roundVenue ?? eventCard)?.name ?? "",
-        status: roundCardStatus({ round: s, roundVenue, eventCard, cardedVenues, indexedVenues, playedInMatches: isHeadToHead(s.type), openCourse }),
-        unchosen: !roundVenue && !eventCard && venues.length > 1,
+        status: roundCardStatus({ round: s, roundVenue, eventCard, matchVenues, unchosen, openCourse }),
+        unchosen,
       };
     });
 }

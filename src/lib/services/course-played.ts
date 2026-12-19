@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/db";
-import { isWholeCard } from "@/lib/courses";
+
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
+import { courseAnswer } from "./course-resolution";
 import { enteredCardCount, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
 
@@ -92,9 +93,9 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     select: { id: true, stageId: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
   });
   const off = (id: string | null): id is string => id !== null && !keep.includes(id);
-  // A tournament that names no course and has no card of its own is scored on its only venue (the "venue" route above).
-  const only = event && !event.courseId && !isWholeCard(event.customPars, event.customStrokeIndex) && event.courses.length === 1 ? event.courses[0].courseId : null;
-  const followed = event?.courseId ?? only;
+  // What a round that names no course is scored on: the tournament's course, or its only venue (the "venue" route above).
+  const answer = event ? courseAnswer({ match: null, round: null, event, venues: event.courses.map((c) => c.courseId) }) : null;
+  const followed = answer?.at === "course" ? answer.courseId : null;
   const atThem = rounds.flatMap((r) => (off(r.courseId ?? followed) ? [{ ...r, courseId: (r.courseId ?? followed)! }] : []));
   const own = event && off(event.courseId) ? event.courseId : null;
   if (atThem.length === 0 && matches.length === 0 && !own) return null;
@@ -146,13 +147,14 @@ export async function playedOnCourse(
     wholeEvent.add(e.id);
   }
 
-  // venue: no course and no card of its own, and this is the ONLY venue.
+  // venue: no course and no card of its own, and this is the ONLY venue. A card is par AND stroke index: pars typed alone are none,
+  // and that tournament is scored on this course (19 Dec 2026, it was left out here).
   const byVenue = await db.event.findMany({
-    where: { organizationId, courseId: null, customPars: "", courses: { some: { courseId } } },
-    select: { id: true, name: true, courses: { select: { courseId: true } } },
+    where: { organizationId, courseId: null, courses: { some: { courseId } } },
+    select: { id: true, name: true, courseId: true, customPars: true, customStrokeIndex: true, courses: { select: { courseId: true } } },
   });
   for (const e of byVenue) {
-    if (e.courses.length !== 1) continue;
+    if (courseAnswer({ match: null, round: null, event: e, venues: e.courses.map((c) => c.courseId) }).at !== "course") continue;
     touch(e.id, e.name, "venue");
     wholeEvent.add(e.id);
   }

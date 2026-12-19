@@ -12,7 +12,7 @@ const card = (over: Partial<CardSource> = {}): CardSource => ({ name: "zz-Links"
 const medal = { format: "Stroke Play", scoringBasis: "net" };
 const grossMatch = { format: "Match Play", scoringBasis: "gross" };
 const netMatch = { format: "Match Play", scoringBasis: "net" };
-const base = { roundVenue: null, eventCard: null, cardedVenues: 0, indexedVenues: 0, playedInMatches: false, openCourse: false };
+const base = { roundVenue: null, eventCard: null, matchVenues: null, unchosen: false, openCourse: false };
 
 describe("a round that needs a card", () => {
   it("is ready when the tournament has one", () => {
@@ -33,7 +33,19 @@ describe("a round that needs a card", () => {
 
   it("is missing when it is returned on cards, the tournament has two carded courses and names neither, and the round names none", () => {
     // Called ready until 19 Dec 2026. It has no match to say where it was played, so it had no card and took the first set of tees in the list.
-    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 2 })).toBe("missing");
+    expect(roundCardStatus({ ...base, round: medal, unchosen: true })).toBe("missing");
+  });
+
+  it("is missing when it is a round of matches and one of them names no course, or none is drawn yet", () => {
+    // Called ready until 19 Dec 2026 because the tournament HAD courses: it was published, and scored off the first set in the list.
+    const matches = { ...base, round: netMatch, unchosen: true };
+    expect(roundCardStatus({ ...matches, matchVenues: [] })).toBe("missing");
+    expect(roundCardStatus({ ...matches, matchVenues: [null, null] })).toBe("missing");
+    expect(roundCardStatus({ ...matches, matchVenues: [card(), null] })).toBe("missing");
+  });
+
+  it("is missing when players choose, it is returned on cards and the tournament has several courses: no match will name one", () => {
+    expect(roundCardStatus({ ...base, round: medal, openCourse: true, unchosen: true })).toBe("missing");
   });
 
   it("is unchecked — a warning, not a stop — on an imported card nobody confirmed", () => {
@@ -48,10 +60,11 @@ describe("CONTROLS — a round that must never be refused", () => {
 
   it("a tournament where players choose the course names it per match", () => {
     expect(roundCardStatus({ ...base, round: medal, openCourse: true })).toBe("ready");
+    expect(roundCardStatus({ ...base, round: netMatch, openCourse: true, matchVenues: [null, null], unchosen: true })).toBe("ready");
   });
 
-  it("a round of matches with no venue of its own, in a tournament with carded venues, is scored per match", () => {
-    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 2 })).toBe("ready");
+  it("a round of matches with no venue of its own is scored per match, where every match names its course", () => {
+    expect(roundCardStatus({ ...base, round: netMatch, matchVenues: [card(), card({ name: "zz-Ardmore" })], unchosen: true })).toBe("ready");
   });
 
   it("a round at its own carded venue is ready whatever the tournament holds", () => {
@@ -72,9 +85,9 @@ describe("a card with pars and no stroke index (an import without one)", () => {
     expect(roundCardStatus({ ...base, round: { format: "Stroke Play", scoringBasis: "gross" }, eventCard: noIndex })).toBe("ready");
   });
 
-  it("a carded venue without an index does not excuse a net round, one with an index does", () => {
-    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 0 })).toBe("missing");
-    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 1 })).toBe("ready");
+  it("a match's own course without an index does not excuse a net round, one with an index does", () => {
+    expect(roundCardStatus({ ...base, round: netMatch, matchVenues: [card(), noIndex], unchosen: true })).toBe("missing");
+    expect(roundCardStatus({ ...base, round: netMatch, matchVenues: [card(), card()], unchosen: true })).toBe("ready");
   });
 });
 

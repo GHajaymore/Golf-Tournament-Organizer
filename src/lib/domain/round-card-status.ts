@@ -57,23 +57,22 @@ export function roundCardStatus(input: {
   /** What the tournament resolves to when the round names no venue. */
   eventCard: CardSource | null;
   /**
-   * Venues attached to the tournament that carry a card. A round OF MATCHES with
-   * no venue of its own in a multi-venue tournament is scored per match against
-   * one of these, exactly as score entry allows — so it is not refused for them.
+   * The course each match drawn in this round names for itself, null where a match names none. NULL for a round returned on cards
+   * (`filedOnMatches`): it has no match to name a course for it.
+   *
+   * EVERY match has to name one (19 Dec 2026). That the tournament HAS courses with a card was enough, so a round of matches was
+   * published with nobody saying which of two it was at, and each match was then scored off the first set of tees in the list.
    */
-  cardedVenues: number;
-  /** Of those, the venues whose stroke index is real: what a net or Stableford round can use. */
-  indexedVenues: number;
-  /**
-   * Somebody is drawn against somebody (`isHeadToHead`), so a match can name its own course. A round returned on cards has no
-   * match to name one: with two courses on the tournament and neither chosen for it, it was called ready and had no card at all.
-   */
-  playedInMatches: boolean;
+  matchVenues: readonly (CardSource | null)[] | null;
+  /** Several courses on the tournament, none of them its own, and this round names none (`courseAnswer`). */
+  unchosen: boolean;
   /** "Players choose" — the venue is named per match at scoring time. */
   openCourse: boolean;
 }): RoundCardStatus {
   if (!needsCourseData([input.round])) return "not-needed";
-  if (input.openCourse) return "ready";
+  // Where players choose, each match names its course as it is scored. A round of cards has no match to ask, so once the tournament
+  // has several courses somebody has to say which: it was called ready, and its first card was taken with no course at all.
+  if (input.openCourse) return input.matchVenues === null && input.unchosen ? "missing" : "ready";
 
   // A gross round needs par only; every other basis allocates strokes by stroke index.
   const needsIndex = input.round.scoringBasis !== "gross";
@@ -83,7 +82,8 @@ export function roundCardStatus(input: {
   if (input.roundVenue) {
     if (!usable(input.roundVenue)) return "missing";
   } else if (!usable(input.eventCard)) {
-    return input.playedInMatches && (needsIndex ? input.indexedVenues : input.cardedVenues) > 0 ? "ready" : "missing";
+    const matches = input.matchVenues ?? [];
+    return matches.length > 0 && matches.every(usable) ? "ready" : "missing";
   }
   return source?.unchecked ? "unchecked" : "ready";
 }

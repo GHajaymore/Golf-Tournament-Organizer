@@ -17,7 +17,7 @@ import {
 } from "../domain/handicap";
 import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
-import { defaultTeeFor, type TeeLike } from "../domain/venue";
+import { courseOfSets, defaultTeeFor, type TeeLike } from "../domain/venue";
 import { scoredCardPar, teeCard, frozenParWords } from "../domain/tee-par";
 import { courseForMatch, type StoredCourse } from "./course-resolution";
 
@@ -94,14 +94,22 @@ export function courseIdPlayed(at: PlayedAt): string | null {
  *
  * Left exactly as loaded where the walk finds no card, or where the tournament's course has no set here
  * to read its card from.
+ *
+ * NO COURSE NAMED (19 Dec 2026): the sets at the course of the first set somebody chose (`chosen`, the most particular first), else
+ * the only course there are any at, else NONE. With two courses and nothing chosen every set came back, so one field could be priced
+ * at two clubs and the rest off the first set in the list. None chosen is an answer: the index itself, until the course is.
  */
-export function teesForRound<T extends TeeWithCard>(tees: readonly T[], at: PlayedAt): T[] {
+export function teesForRound<T extends TeeWithCard>(tees: readonly T[], at: PlayedAt, chosen: readonly (string | null | undefined)[]): T[] {
+  const played = courseIdPlayed(at) ?? courseOfSets(tees, chosen);
+  return onItsCard(tees.filter((t) => t.courseId === played), tees, at);
+}
+
+/** These sets, each carrying the card it is scored on there. `all` is every set loaded: a course's card is read off one of its own. */
+function onItsCard<T extends TeeWithCard>(here: T[], all: readonly T[], at: PlayedAt): T[] {
   const stored = (id: string | null | undefined): StoredCourse | null => {
-    const tee = id ? tees.find((t) => t.courseId === id) : undefined;
+    const tee = id ? all.find((t) => t.courseId === id) : undefined;
     return tee ? { id: tee.courseId, name: "", city: "", yards: "", pars: tee.course.pars, strokeIndex: tee.course.strokeIndex } : null;
   };
-  const played = courseIdPlayed(at);
-  const here = played ? tees.filter((t) => t.courseId === played) : [...tees];
   const home = stored(at.event?.courseId);
   const unread = !!at.event?.courseId && !home;
   const card = courseForMatch(stored(at.match?.courseId), stored(at.stage?.courseId), {
@@ -122,7 +130,9 @@ export function teesForRound<T extends TeeWithCard>(tees: readonly T[], at: Play
  * is at the wrong course, and those at the tournament's own course carry the card the tournament is scored on.
  */
 export function teesForRoster<T extends TeeWithCard>(tees: readonly T[], event: PlayedAt["event"]): T[] {
-  const atHome = new Map(teesForRound(tees, { stage: null, event }).map((t) => [t.id, t]));
+  const home = event?.courseId ?? null;
+  const scored = onItsCard(tees.filter((t) => home === null || t.courseId === home), tees, { stage: null, event });
+  const atHome = new Map(scored.map((t) => [t.id, t]));
   return tees.map((t) => atHome.get(t.id) ?? t);
 }
 
@@ -203,7 +213,7 @@ export async function handicapsForRound(
   });
   const policy = event?.teePolicy ?? "own";
   const at: PlayedAt = { ...round, event };
-  const teeById = new Map(teesForRound(everySet, at).map((t) => [t.id, t]));
+  const teeById = new Map(teesForRound(everySet, at, [defaultTeeId]).map((t) => [t.id, t]));
 
   // Which tees each flight claims. Read once for the round, not per player.
   const flights = await prisma.group.findMany({
@@ -261,7 +271,7 @@ export async function handicapsForRound(
 }
 
 /**
- * The tees a round is played from.
+ * The tees a ROSTER is shown on, with no round in hand.
  *
  * The tournament's own choice, falling back to the club's first tee by
  * position. That fallback was previously the ONLY rule, written out as
@@ -281,7 +291,8 @@ export function roundTeeId(
   // holds only an id names no course either, so `defaultTeeFor` returns before
   // it reads a name or a rating and the first row stands. Whole rows that are
   // all at one course are answered by that course (H13-14).
-  return teeForPlay(tees as TeeLike[], { eventDefaultTeeId: configured }, null);
+  // THE FIRST ROW IS THIS QUESTION'S ONLY (19 Dec 2026): a round at no chosen course is never priced off it (`teeForPlay`).
+  return teeForPlay(tees as TeeLike[], { eventDefaultTeeId: configured }, null) ?? tees[0]?.id ?? null;
 }
 
 /**
@@ -310,9 +321,9 @@ export function roundTeeId(
  * a set that is at least AT the course being played; the old one could not
  * promise that.
  *
- * `courseId` null means "no round in hand" — the event-level screens, pricing
- * a roster rather than a card — and then the whole-event fallback is the
- * honest answer rather than a guess at which venue is meant.
+ * `courseId` null means no course is named. A set somebody chose still answers, and so do the sets of an only course. Past those the
+ * answer is null, NOT CHOSEN (19 Dec 2026): the first set in the list was a course nobody picked, and a net round was published and
+ * scored off it. A roster with no round in hand keeps that last step for itself (`roundTeeId`).
  */
 export function teeForPlay(
   /**
@@ -402,14 +413,12 @@ export function teeForPlay(
    * conversion at all, so falling back to one silently prices the whole field
    * off raw indexes when a rated set was sitting behind it.
    *
-   * `tees[0]` across every venue is only for the event-level callers that
-   * genuinely have no round in hand, and the null course is what selects it. A
-   * course that IS named and has no set answers null (H13-1): this said so and
+   * A course that IS named and has no set answers null (H13-1): this said so and
    * still reached for another course's first set, so a round moved to a course
-   * with no tees was played off the home club's slope and rating.
+   * with no tees was played off the home club's slope and rating. No course
+   * named, and several here, is null for the same reason.
    */
-  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? null;
-  return tees[0]?.id ?? null;
+  return defaultTeeFor(courseId, tees)?.id ?? null;
 }
 
 /**
@@ -530,7 +539,7 @@ export function roundCourseHandicaps(args: {
 }): CourseHandicaps {
   const { players, field, flightTeeOf, stage, event, match } = args;
   const at: PlayedAt = { match, stage, event };
-  const tees = teesForRound(args.tees, at);
+  const tees = teesForRound(args.tees, at, [match?.teeId, stage?.teeId, event?.defaultTeeId]);
   const roundTee = teeForPlay(
     tees,
     { matchTeeId: match?.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId },
@@ -747,7 +756,7 @@ export async function teesInPlayFor(
     const like: TeeLike[] = views;
     // Not a round's price: a course with no sets of its own still lists the tournament's others, as it always has.
     const defaultTeeId =
-      teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse) ?? teeForPlay(like, {}, null);
+      teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse) ?? roundTeeId(like, null);
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
     const onThisCourse = (id: string) => (playingAt ? byId.get(id)?.courseId === playingAt : true);
     const ladies = ladiesTeeOn(

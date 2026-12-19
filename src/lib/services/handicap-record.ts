@@ -223,7 +223,7 @@ export async function memberHandicapRecord(
     const namedTee = teeById.get(stage.teeId ?? "") ?? teeById.get(event.defaultTeeId ?? "");
     const playedAt = stage.courseId ?? event.courseId ?? soleVenueCourse(event)?.id ?? namedTee?.courseId ?? null;
     // Carrying the card the round was scored on, as the board's did (`teesForRound`).
-    const teesThere = playedAt ? teesForRound(tees.filter((t) => t.courseId === playedAt), { stage, event }) : [];
+    const teesThere = playedAt ? teesForRound(tees.filter((t) => t.courseId === playedAt), { stage, event }, [stage.teeId, event.defaultTeeId]) : [];
     const thereById = new Map(teesThere.map((t) => [t.id, t]));
     const roundTee = teeForPlay(teesThere, { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId }, playedAt);
     const tee =

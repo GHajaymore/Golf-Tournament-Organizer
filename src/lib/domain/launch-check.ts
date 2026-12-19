@@ -29,7 +29,7 @@ import type { SetupFacts, SetupStep } from "./setup-flow";
 import type { RoundWithoutCard } from "./round-card-status";
 import { isRated, isRatedSet, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
 import { standingChoices } from "./standard-tees";
-import { defaultTeeFor, type TeeLike } from "./venue";
+import { courseOfSets, defaultTeeFor, type TeeLike } from "./venue";
 import { isManualFormat } from "@/lib/formats";
 import { GIVE_STROKES, SINK_LIVE, needsFigureSaid, type NeedsStrokes } from "./committee-figure";
 
@@ -102,6 +102,8 @@ export interface TeesRound {
  *
  *   a gross round with no net side game, or a committee's own format   asks nothing: no handicap is used
  *   no course, or the players choose theirs   asks nothing here: there is nowhere to choose tees at
+ *   a card typed onto the tournament, and     is owed until a set is chosen (19 Dec 2026): the card is the tournament's, and the
+ *   sets at several courses                   first set in the list, of a course nobody named, was being played off
  *   no tees, or none rated, on the course     never blocks (ruling H16.6): nothing there can be chosen that would price
  *                                             anybody, and the unrated warning already says so
  *   one set on the card                       is the answer (RD-01), where it is also the set the round would be priced off
@@ -118,6 +120,8 @@ export function teesOwedFact(input: {
   eventTeeId: string | null;
   /** The course the event is played at: its own, else its one venue; null when there is none. */
   eventCourseId: string | null;
+  /** The tournament is scored on a card typed onto it (`courseAnswer`), so no course is named and its tees still have to be. */
+  typedCard: boolean;
   /** The players arrange their own course. */
   open: boolean;
   /** The event's tees may no longer be changed (the rounds rule's "field-tees"). */
@@ -134,11 +138,13 @@ export function teesOwedFact(input: {
   const field = input.field.length > 0 ? input.field : [{ teeId: null, flightTeeId: null, gender: null }];
   const setsAt = (courseId: string) => input.sets.filter((t) => t.courseId === courseId);
   const played = input.rounds.map((round) => {
-    const courseId = round.courseId ?? input.eventCourseId;
+    const typedAt = input.typedCard ? courseOfSets(input.sets, [round.teeId, input.eventTeeId]) : null;
+    const courseId = round.courseId ?? input.eventCourseId ?? typedAt;
     return { round, courseId, here: courseId ? setsAt(courseId) : [] };
   });
   const owed = played.filter(({ round, courseId, here }) => {
     if ((round.scoringBasis === "gross" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;
+    if (!courseId && input.typedCard) return input.sets.some(isRatedSet);
     const rated = here.filter(isRatedSet);
     if (!courseId || rated.length === 0) return false;
     const onThisCourse = (id: string) => here.some((t) => t.id === id);

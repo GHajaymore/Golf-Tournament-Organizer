@@ -354,6 +354,19 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
 }
 
 /**
+ * WHICH COURSE A LIST OF TEES IS AT, where nobody named a course (19 Dec 2026): the course of the first chosen set still in the list,
+ * else the only course they are all at, else null. Null is an answer: several courses and nothing chosen, so none of these sets is
+ * the round's. Asked for a card typed onto the tournament, and for a round whose course is not chosen yet.
+ */
+export function courseOfSets(sets: readonly { id: string; courseId: string }[], chosen: readonly (string | null | undefined)[]): string | null {
+  for (const id of chosen) {
+    const set = id ? sets.find((t) => t.id === id) : undefined;
+    if (set) return set.courseId;
+  }
+  return new Set(sets.map((t) => t.courseId)).size === 1 ? sets[0].courseId : null;
+}
+
+/**
  * THE TOURNAMENT'S TEES, ONLY WHERE SOMEBODY CHOSE THEM (19 Dec 2026): for publishing's question, and the screens that show a
  * choice. A set the app kept when a second course was added (`keepTheSetInUse`) is played off and is nobody's choice. Never for
  * strokes: those are worked from `defaultTeeId` as it stands.

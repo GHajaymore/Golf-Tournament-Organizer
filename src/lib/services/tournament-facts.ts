@@ -43,6 +43,7 @@ import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
 import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
+import { isWholeCard } from "../courses";
 import { roundsMissingCards } from "./round-card-lines";
 import { teesInPlayFor } from "./handicaps";
 import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
@@ -320,6 +321,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       endOn: true,
       course: true,
       customPars: true,
+      customStrokeIndex: true,
       shape: true,
       status: true,
       completedAt: true,
@@ -537,6 +539,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           eventTeeId: chosenEventTee(event),
           // With two courses and none named the event is at neither; a set kept for it still says where it is played from.
           eventCourseId: teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null),
+          typedCard: !teeRows.courseId && isWholeCard(event.customPars, event.customStrokeIndex),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
