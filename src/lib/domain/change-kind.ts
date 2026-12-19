@@ -63,7 +63,7 @@ const SCORE_ACTIONS = [
 ];
 const ROUND_ACTIONS = [
   // "cut-waits": a round finished, and why its cut was not made.
-  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "play-suspended", "play-resumed",
+  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "flight.rename", "play-suspended", "play-resumed",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.
