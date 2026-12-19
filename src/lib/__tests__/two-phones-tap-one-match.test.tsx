@@ -779,7 +779,8 @@ describe("a match entered as a final result", () => {
       expect(phone.text()).not.toContain("different result");
     });
 
-    it("two holes tapped, both taken off before the club answers for the second, and the first one's answer lost: the result stands", async () => {
+    /** Two holes tapped, the first one's answer lost, and both taken off before the club answers for the second. */
+    const bothTakenOff = async (saveResult = typedHere) => {
       let asked = 0;
       await openOver(async (id, holes, read) => {
         asked += 1;
@@ -787,7 +788,7 @@ describe("a match entered as a final result", () => {
         if (asked === 1) throw new TypeError("Failed to fetch");
         if (asked === 2) await new Promise((r) => setTimeout(r, 3_000));
         return answer;
-      });
+      }, saveResult);
       await tap(1, "B");
       await tap(2, "A");
       expect([asked, club.holes], "CONTROL: the first is at the club, and the second is not answered").toEqual([2, ["B", n, n, n, n, n]]);
@@ -795,8 +796,20 @@ describe("a match entered as a final result", () => {
       await tap(1, "B");
       expect([asked, shown()], "CONTROL: both taken off, and still not answered").toEqual([2, [n, n, n, n, n, n]]);
       await wait(5_000);
+    };
+
+    it("two holes tapped, both taken off before the club answers for the second, and the first one's answer lost: the result stands", async () => {
+      await bothTakenOff();
       expect([club.holes, shown()]).toEqual([TWO_AND_ONE, [n, n, n, n, n, n]]);
       expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
+    });
+
+    it("the same, and the result finds no signal on its way back: nobody is told to choose, and it goes again by itself", async () => {
+      await bothTakenOff(lostOnce(false));
+      expect([club.holes, phone.kept.size > 0], "CONTROL: the result has not reached the club, and waits on the phone").toEqual([["B", n, n, n, n, n], true]);
+      expect(phone.text()).not.toContain("choose which to keep");
+      await wait(25_000);
+      expect([club.holes, shown(), phone.kept.size]).toEqual([TWO_AND_ONE, [n, n, n, n, n, n], 0]);
     });
 
     it("a second hole tapped while the first is on its way, as the result had it: both go in, and theirs stands", async () => {
