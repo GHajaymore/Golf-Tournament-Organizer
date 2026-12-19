@@ -1,0 +1,23 @@
+[
+ {
+  "what": "A sign-off that landed while the cards were worked is written over",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (row.scoreStatus === \"confirmed\" || row.scoreStatus === \"disputed\") return false;",
+  "to": "if (row.scoreStatus === \"disputed\") return false;",
+  "audit": ["src/lib/__tests__/a-save-names-its-match.audit.test.ts"]
+ },
+ {
+  "what": "A dispute that landed while the cards were worked is written over",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (row.scoreStatus === \"confirmed\" || row.scoreStatus === \"disputed\") return false;",
+  "to": "if (row.scoreStatus === \"confirmed\") return false;",
+  "audit": ["src/lib/__tests__/a-save-names-its-match.audit.test.ts"]
+ },
+ {
+  "what": "Neither a sign-off nor a dispute that landed while the cards were worked is asked about",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (row.scoreStatus === \"confirmed\" || row.scoreStatus === \"disputed\") return false;",
+  "to": "if (row.scoreStatus === \"\") return false;",
+  "audit": ["src/lib/__tests__/a-save-names-its-match.audit.test.ts"]
+ }
+]
