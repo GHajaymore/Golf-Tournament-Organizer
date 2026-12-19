@@ -21,6 +21,7 @@ import {
 } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
+import { prizeOrder, type PrizeRound } from "@/lib/domain/prize-line";
 import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { disqualifiedWinnerWords, scoresDecideThePrize } from "@/lib/domain/confirm-again";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -61,6 +62,7 @@ export function PrizesClient({
   flights = [],
   disqualified = [],
   byScore,
+  rounds = [],
   onePrizePerPlayer = false,
   locked = false,
   awardRefusal = null,
@@ -115,19 +117,14 @@ export function PrizesClient({
     gross: Array<{ id: string; name: string; place?: number | null }> | null;
     net: Array<{ id: string; name: string; place?: number | null }> | null;
   };
+  /** Each round's own result, for a prize named for a round ("Round 1 — Best gross"). Empty for an event of one round. */
+  rounds?: readonly PrizeRound[];
 }) {
   const offerHere = part !== "settle";
   const settleHere = part !== "offer";
   const flightOf = new Map(flights.flatMap((f) => f.players.map((pl) => [pl.id, f.label] as const)));
-  /** The options for one prize: in the order its own name asks for. */
-  const optionsFor = (category: string) => {
-    if (/\bgross\b/i.test(category) && byScore?.gross) return byScore.gross;
-    if (/\bnet\b/i.test(category) && byScore?.net) return byScore.net;
-    const flight = flights.find((f) => category.startsWith(`${f.label} — `));
-    if (!flight) return players;
-    const inFlight = new Set(flight.players.map((pl) => pl.id));
-    return [...flight.players, ...players.filter((pl) => !inFlight.has(pl.id)).map((pl) => ({ ...pl, place: null }))];
-  };
+  /** The options for one prize: in the order its own name asks for (`prizeOrder`, the one reader of a line's name). */
+  const optionsFor = (category: string) => prizeOrder(category, { players, flights, byScore, rounds });
   const money = usePrizeMoney();
   const { symbol } = useMoney();
   const fid = useId();

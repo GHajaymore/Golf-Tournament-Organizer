@@ -468,6 +468,7 @@ export function EventSetupClient({
                 onClick={() =>
                   startTransition(async () => {
                     const res = caughtUp(await applyManualCount(manualTarget));
+                    setSaveSaid(res.ok ? (res.said ?? "") : "");
                     if (res.needsConfirm) setResizeScored(res.scoredMatches ?? 0);
                     else if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                   })
@@ -506,6 +507,7 @@ export function EventSetupClient({
                       startTransition(async () => {
                         const res = caughtUp(await applyManualCount(manualTarget, true));
                         setResizeScored(null);
+                        setSaveSaid(res.ok ? (res.said ?? "") : "");
                         if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                       })
                     }
