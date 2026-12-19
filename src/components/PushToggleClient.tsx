@@ -9,7 +9,8 @@ import {
   subscribeThisBrowser,
   subscriptionOf,
   thisBrowsersSubscription,
-  unsubscribeWithinLimit,
+  TURN_OFF_FAILED,
+  turnOffThisBrowser,
 } from "@/lib/push-client";
 
 /**
@@ -155,19 +156,20 @@ export function PushToggleClient({
     try {
       const sub = await thisBrowsersSubscription();
       // The server removes the caller's own row on this endpoint (the #1133 security review F-3), then
-      // the browser's own subscription goes: the push service answers 410 for it from then on, so any
-      // other identity's row on this phone is deleted at the next notice. THIS PHONE stops.
+      // the browser's own subscription goes, EVEN WHEN THE SERVER REFUSED (B58 R-3): the push service
+      // answers 410 for it from then on, so every row on this phone is deleted at the next notice.
+      // THIS PHONE stops, and a refusal is said after.
       if (sub) {
-        const res = await removePushSubscription(sub.endpoint);
-        if (!res.ok) {
-          setError(res.error ?? "Couldn't turn off alerts.");
+        const { stopped, error: refused } = await turnOffThisBrowser(sub, removePushSubscription);
+        if (!stopped) {
+          setError(refused || TURN_OFF_FAILED);
           return;
         }
-        await unsubscribeWithinLimit(sub);
+        if (refused) setError(`Alerts are off on this phone. ${refused}`);
       }
       setState("off");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't turn off alerts.");
+      setError(e instanceof Error ? e.message : TURN_OFF_FAILED);
     } finally {
       setBusy(false);
     }
@@ -193,7 +195,7 @@ export function PushToggleClient({
 
   if (state === "on") {
     return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--color-text-muted)" }}>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, fontSize: 13, color: "var(--color-text-muted)" }}>
         <Icon name="megaphone" style={{ color: "var(--color-accent-200)" }} />
         {guestEvent && <span>{guestEvent}:</span>}
         <span>Tee-time alerts are on.</span>
@@ -206,6 +208,11 @@ export function PushToggleClient({
         >
           {busy ? "…" : "Turn off"}
         </button>
+        {error && (
+          <span className="form-error" style={{ fontSize: 13 }}>
+            {error}
+          </span>
+        )}
       </div>
     );
   }

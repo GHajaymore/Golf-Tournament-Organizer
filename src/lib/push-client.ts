@@ -82,6 +82,44 @@ export function unsubscribeWithinLimit(sub: PushSubscription): Promise<boolean> 
   return withinLimit(() => sub.unsubscribe(), false);
 }
 
+/** What Turn off says when the server could not be asked or gave no words of its own. */
+export const TURN_OFF_FAILED = "Couldn't turn off alerts.";
+
+/**
+ * TURN OFF STOPS THIS PHONE EVEN WHEN THE SERVER SAYS NO (B58 R-3, the #1157
+ * security review).
+ *
+ * The server is asked to forget the caller's own row for this endpoint
+ * (`removePushSubscription`), and then the browser lets go of its subscription
+ * WHATEVER the server answered. It used to return on a refusal (the alert
+ * budget spent, perhaps by somebody else holding the same forwarded link, or
+ * the limiter's database down) and leave the phone getting alerts for up to a
+ * quarter-hour. Once the browser has let go the push service answers 410 for
+ * the endpoint, and the sender deletes the row at the next notice.
+ *
+ *   stopped  this viewer's alerts no longer reach this phone: the server forgot
+ *            the row, or the browser let go (the switch then reads "off")
+ *   error    the server's refusal, to be shown after; "" when it agreed
+ *
+ * Never throws and never waits on the browser longer than `PUSH_WAIT_MS`.
+ */
+export async function turnOffThisBrowser(
+  sub: PushSubscription,
+  forget: (endpoint: string) => Promise<{ ok: boolean; error?: string }>,
+): Promise<{ stopped: boolean; error: string }> {
+  let forgotten = false;
+  let error = "";
+  try {
+    const res = await forget(sub.endpoint);
+    forgotten = res.ok;
+    if (!res.ok) error = res.error || TURN_OFF_FAILED;
+  } catch {
+    error = TURN_OFF_FAILED;
+  }
+  const letGo = await unsubscribeWithinLimit(sub);
+  return { stopped: forgotten || letGo, error };
+}
+
 /**
  * Subscribe this browser with the app's key (the Turn on alerts button). Throws
  * when the service worker or the push service does not answer, so the button
