@@ -329,7 +329,7 @@ export function RegisterClient({
               value={handicap}
               onChange={(e) => setHandicap(e.target.value)}
               placeholder="e.g. 12.4"
-              inputMode="decimal"
+              inputMode="text"
             />
           </div>
           <div className="field">

@@ -4,7 +4,7 @@ import { readSource } from "./source";
 import { decimalPoint, figureOr, plainFigure, readDecimal, readWhole } from "../domain/decimal-text";
 import { INDEX_MAX, INDEX_MIN, indexRefusal, parseStrokesInput, readHandicapIndex } from "../domain/handicap-label";
 import { parseHandicapInput } from "../domain/registration-intake";
-import { HANDICAP_MAX, HANDICAP_MIN, parseHandicap } from "../domain/quick-match";
+import { HANDICAP_MAX, HANDICAP_MIN, parseHandicap, typedHandicapRefusal } from "../domain/quick-match";
 
 /**
  * A NUMBER SOMEBODY TYPED IS READ ONE WAY, IN EVERY BOX.
@@ -220,7 +220,12 @@ describe("a handicap index, as a golfer writes one", () => {
       if (kind === "unreadable") expect(form).toMatchObject({ ok: false, why: "not-a-number" });
       if (kind === "out-of-range") expect(form).toMatchObject({ ok: false, why: "out-of-range" });
 
-      // A quick match: nothing typed, or a typo, plays level; an impossible figure is brought into range.
+      // A quick match: a blank plays level; a typo and an impossible figure are refused before the round is planned.
+      const refusal = typedHandicapRefusal({ name: "Ann", handicap: text });
+      if (kind === "blank" || kind === "index") expect(refusal).toBeNull();
+      if (kind === "unreadable") expect(refusal).toMatch(/^Ann: Enter the handicap as a number/);
+      if (kind === "out-of-range") expect(refusal).toBe("Ann: A handicap index runs from +10 to 54.");
+      // And what stands behind that refusal still never puts anybody outside the range.
       const match = parseHandicap(text);
       if (kind === "blank" || kind === "unreadable") expect(match).toBe(0);
       if (kind === "index") expect(match).toBeCloseTo(value!, 9);

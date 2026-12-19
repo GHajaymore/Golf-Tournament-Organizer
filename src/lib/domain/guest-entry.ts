@@ -86,6 +86,8 @@ export const GUEST_WORDS = {
   declineAlready: "Decline: already entered",
   figureBoxLabel: "Handicap for today",
   theyGave: (n: string) => `They gave ${n}. Change it if the committee gives a different figure.`,
+  /** Staff emptied the box in a net event: what was given, and what Approve is waiting for. */
+  figureNeeded: (n: string) => `They gave ${n}. Type the figure the committee allows them today.`,
   noFigure: "No handicap given. Type the figure the committee allows them today.",
   grossOnly: "No handicap given. Not needed: every round is gross.",
   inTheField: "In the field · no tee time yet",

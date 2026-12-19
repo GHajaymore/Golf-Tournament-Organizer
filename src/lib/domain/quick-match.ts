@@ -2,7 +2,7 @@ import { holesPlayed } from "./handicap";
 import { perPlayerPotRefusal } from "./shared-ball";
 import { PLANS } from "../plans";
 import { isCurrencyCode } from "./money-format";
-import { INDEX_MAX, INDEX_MIN, readHandicapIndex } from "./handicap-label";
+import { INDEX_MAX, INDEX_MIN, indexRefusal, readHandicapIndex } from "./handicap-label";
 /**
  * A match between two people, planned from the little the two of them know.
  *
@@ -40,7 +40,7 @@ export const HANDICAP_MAX = INDEX_MAX;
 
 export interface MatchPlayerInput {
   name: string;
-  /** As typed. A blank, a stray "+2" or nonsense all mean "not stated". */
+  /** As typed. A blank means "not stated"; nonsense is refused (`typedHandicapRefusal`). */
   handicap?: string | number | null;
   /** Optional, and optional on purpose — see the note at the top of the file. */
   email?: string | null;
@@ -635,13 +635,41 @@ export interface MatchPlan {
 export type MatchPlanResult = { ok: true; plan: MatchPlan } | { ok: false; error: string };
 
 /**
- * A handicap as a number, or 0 for anything that isn't one.
+ * WHY THIS PLAYER'S HANDICAP STOPS THE ROUND, or null when it does not.
  *
- * Zero rather than a refusal: "I don't know my handicap" is the normal state
- * of half the people who play a Sunday match, and stopping the whole setup to
- * demand one would be the same species of obstacle this module exists to
- * remove. A match played off zeros is a match played level, which is what
- * happens on the tee anyway.
+ * Something typed that is not a handicap is refused, never turned into one:
+ * "abc" started a player on 0 and "124", typed for 12.4, on 54, and neither was
+ * said (2026-12-18). An EMPTY box is not refused: it is scratch, and the screen
+ * says so (`scratchNote`). The reading, the range and the words are the app's
+ * own (`readHandicapIndex`, `indexRefusal`).
+ *
+ * The screen asks this for the line beside the box and `planMatch` asks it for
+ * the server, so the two cannot differ. A row with no name is not a player.
+ */
+export function typedHandicapRefusal(player: Pick<MatchPlayerInput, "name" | "handicap">): string | null {
+  const name = (player.name ?? "").trim().slice(0, PLAYER_NAME_MAX);
+  if (!name) return null;
+  const raw = player.handicap;
+  if (typeof raw === "number") {
+    const refusal = indexRefusal(raw);
+    return refusal && `${name}: ${refusal}`;
+  }
+  const read = readHandicapIndex(raw);
+  if (read.kind === "blank" || read.kind === "index") return null;
+  return `${name}: ${indexRefusal(read.kind === "out-of-range" ? read.value : Number.NaN)}`;
+}
+
+/**
+ * A handicap as a number, and 0 for an empty box.
+ *
+ * Zero rather than a refusal for a box left EMPTY: "I don't know my handicap"
+ * is the normal state of half the people who play a Sunday match, and stopping
+ * the whole setup to demand one would be the same species of obstacle this
+ * module exists to remove. A match played off zeros is a match played level,
+ * which is what happens on the tee anyway.
+ *
+ * It refuses nothing itself, so a round is never planned on it alone: `planMatch`
+ * asks `typedHandicapRefusal` first, and a typo or an impossible figure stops there.
  *
  * Plus-handicaps arrive as "+2" from a player writing what is on their card,
  * and a plus-handicap is BETTER than scratch — it is negative in every
@@ -650,9 +678,8 @@ export type MatchPlanResult = { ok: true; plan: MatchPlan } | { ok: false; error
  */
 export function parseHandicap(raw: string | number | null | undefined): number {
   if (typeof raw === "number") return clampHandicap(raw);
-  // The one reading of a typed index (`readHandicapIndex`). THIS box's
-  // decisions, for the reason above: nothing typed, or a typo, plays level;
-  // an impossible figure is brought to the nearest possible one.
+  // The one reading of a typed index (`readHandicapIndex`). Nothing typed plays
+  // level. A typo and an impossible figure never reach a round (above).
   const read = readHandicapIndex(raw);
   if (read.kind === "blank" || read.kind === "unreadable") return 0;
   return clampHandicap(read.value);
@@ -804,6 +831,18 @@ export function planMatch(input: MatchSetupInput): MatchPlanResult {
       };
     }
     seen.set(key, p.name);
+  }
+
+  /**
+   * A HANDICAP THAT CANNOT BE READ, OR THAT NO GOLFER HAS.
+   *
+   * Asked whether or not strokes are being given: the figure is stored on the
+   * player either way, and a round can be switched to net after it has started.
+   * The screen sends 0 for a round played level, so it is never refused there.
+   */
+  for (const p of input.players ?? []) {
+    const refusal = typedHandicapRefusal(p);
+    if (refusal) return { ok: false, error: refusal };
   }
 
   const holes = planHoles(input.holes);
