@@ -184,6 +184,36 @@ export function holesDueAt(teeMinute: number, nowMinute: number, holes = 18): nu
   return Math.min(holes, Math.floor((nowMinute - teeMinute) / DEMO_MINUTES_PER_HOLE));
 }
 
+const MINUTES_IN_A_DAY = 24 * 60;
+
+/**
+ * THE DEMO'S ROUND IS UNDER WAY AT EVERY HOUR (2026-12-08). On 7 Dec at 19:37
+ * and 20:15 ET the demo's board read "Live", "updated just now", with all
+ * twenty-four "not started". The demo is watched from everywhere, at every
+ * hour of New York's day, so its medal no longer runs on the club's wall
+ * clock. It runs on the club's DAY: the whole of the day, midnight to
+ * midnight, is stretched over the stretch of the round when somebody has
+ * played a hole and somebody is still out. That stretch runs from the first
+ * group's first hole (8:14) to a minute before the last group's last hole
+ * (15:41). The first minute after the club's midnight is the first group's
+ * first hole; the last minute of the day has the last group on its 18th tee.
+ * So the board is never "Live with nobody started" and never "All in": a
+ * group's hole comes about every three-quarters of an hour, and with eight
+ * groups out, the board moves every few minutes. Tee times on the sheet
+ * still read 8:00 to 11:30, as a club's would.
+ *
+ * Told the club's wall-clock minute (`minuteAtClub`); answers the minute of
+ * the ROUND that `holesDueAt` is asked at.
+ */
+export function demoRoundMinute(clubMinute: number, fieldSize: number = DEMO_FIELD.length, holes = 18): number {
+  const groups = demoGroups(fieldSize);
+  const lastTee = groups.length > 0 ? groups[groups.length - 1].teeMinute : DEMO_FIRST_TEE;
+  const first = DEMO_FIRST_TEE + DEMO_MINUTES_PER_HOLE;
+  const last = lastTee + holes * DEMO_MINUTES_PER_HOLE - 1;
+  const m = Math.min(Math.max(Math.floor(clubMinute), 0), MINUTES_IN_A_DAY - 1);
+  return first + Math.floor((m * (last - first + 1)) / MINUTES_IN_A_DAY);
+}
+
 /** Minutes since midnight on the club's wall clock at an instant, or null for a zone the platform refuses. */
 export function minuteAtClub(timeZone: string, at: Date): number | null {
   const f = fieldsAt(at, timeZone);
@@ -258,4 +288,47 @@ export function demoCard(roundKey: string, playerIndex: number, handicapIndex: n
  */
 export function demoStrokesDue(script: readonly number[], due: number, stored: ReadonlyArray<number | null>): (number | null)[] {
   return script.map((s, h) => (h < due ? s : (stored[h] ?? null)));
+}
+
+/** One card the replay has to write: the whole card as it should read, and how many holes change. */
+export interface DemoReplayWrite {
+  playerId: string;
+  strokes: (number | null)[];
+  holesChanged: number;
+}
+
+/**
+ * WHAT THE REPLAY WRITES AT A MINUTE OF THE ROUND (2026-12-08; `demoRoundMinute`), and
+ * nothing else. Every group's card up to the holes it has played by the clock
+ * (`holesDueAt`), from its script (`demoCard`, seeded by `roundKey`). A card
+ * that already reads the script on every played hole is left out, so this is
+ * IDEMPOTENT: write what it answers, ask again at the same minute, and it
+ * answers nothing. That is what lets a visitor's view of a demo page catch the
+ * replay up (`services/demo-catch-up.ts`) as often as it likes without ever
+ * writing a card twice.
+ */
+export function demoReplayWrites(input: {
+  /** The field in seed order: index i is DEMO_FIELD[i]. */
+  players: ReadonlyArray<{ id: string; handicap: number }>;
+  roundKey: string;
+  minute: number;
+  holes: number;
+  stored: ReadonlyMap<string, ReadonlyArray<number | null>>;
+}): DemoReplayWrite[] {
+  const writes: DemoReplayWrite[] = [];
+  for (const group of demoGroups(input.players.length)) {
+    const due = holesDueAt(group.teeMinute, input.minute, input.holes);
+    if (due === 0) continue;
+    for (const i of group.players) {
+      const player = input.players[i];
+      if (!player) continue;
+      const before = input.stored.get(player.id) ?? [];
+      const next = demoStrokesDue(demoCard(input.roundKey, i, player.handicap), due, before);
+      const holesChanged = next.filter((s, h) => s !== (before[h] ?? null)).length;
+      // Nothing to write when every played hole already reads the script.
+      if (holesChanged === 0) continue;
+      writes.push({ playerId: player.id, strokes: next, holesChanged });
+    }
+  }
+  return writes;
 }

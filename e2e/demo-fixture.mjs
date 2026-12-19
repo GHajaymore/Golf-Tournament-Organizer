@@ -22,8 +22,20 @@ export function demoTestClubName(mark) {
   return `${mark} Quillstone Golf Club`;
 }
 
+/**
+ * Did the replay bring the demo's cards to the club's clock? Some hole must be written AND the count must be
+ * within one minute's turn (3 holes) of what the rule says is due. The first half is not optional: in the
+ * first 45 minutes after the club's midnight three holes are due, so "within 3" alone passes with nothing
+ * written (QA gate 1 on #1551, 8 Dec). Held by `demo-catch-up.test.ts`.
+ */
+export function cardsReachTheClock(holes, expected) {
+  return holes > 0 && Math.abs(holes - expected) <= 3;
+}
+
 export async function removeDemoClub(prisma, mark) {
   if (!String(mark).startsWith("zz-")) throw new Error("Only a test's own demo (a zz- mark) is ever removed.");
+  // The demo's catch-up claim (`demoCatchUpKey(mark)` in src/lib/domain/demo-catch-up.ts, written out here).
+  await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: `demo-replay-catch-up:${mark}` } } });
   const clubs = await prisma.organization.findMany({
     where: { name: { startsWith: mark }, isDemo: true },
     select: { id: true },
