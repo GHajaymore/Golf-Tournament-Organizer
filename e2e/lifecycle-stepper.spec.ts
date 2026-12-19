@@ -102,7 +102,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await noCompleteButMore(page);
 
     // DAY 1: four of six cards in — Open score entry, never Complete.
-    await prisma.stage.update({ where: { id: r1 }, data: { playedOn: today } });
+    await prisma.stage.update({ where: { id: r1 }, data: { playedOn: clubToday(ZONE) } });
     for (const playerId of f.playerIds.slice(0, 4)) {
       await prisma.scorecard.create({
         data: {
@@ -178,7 +178,7 @@ test("the stepper, the dashboard's button and the folded line agree at every ste
     await expect(page.getByRole("button", { name: "Make results final" })).toHaveCount(0);
 
     // DAY 2, THEN PLAY OVER: every card in and closed — now, and only now, Make results final.
-    await prisma.stage.update({ where: { id: r2 }, data: { playedOn: today, teeSheetPublished: true } });
+    await prisma.stage.update({ where: { id: r2 }, data: { playedOn: clubToday(ZONE), teeSheetPublished: true } });
     for (const playerId of f.playerIds) {
       await prisma.scorecard.create({
         data: {
