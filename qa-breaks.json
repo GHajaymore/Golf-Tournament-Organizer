@@ -1,0 +1,65 @@
+[
+ {
+  "what": "QA: a Nassau round its cards finished 5&4 is final money with the back nine still open",
+  "file": "src/lib/services/expenses.ts",
+  "from": "if (readResultOnly(m)) return matchIsOver(holes, 1);",
+  "to": "if (m.resultOnly) return matchIsOver(holes, 1);",
+  "unit": [
+   "src/lib/__tests__/a-waiting-nine-keeps-the-round-money-open.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: a Final result typed over a cards' result is told it is a Final result",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "return { holes: stored, result: readResultOnly(row) !== null };",
+  "to": "return { holes: stored, result: !!row.resultOnly };",
+  "unit": [
+   "src/lib/__tests__/a-final-result-replaces-nothing-unseen.test.tsx"
+  ]
+ },
+ {
+  "what": "QA: a tap over a match its cards finished is refused as a Final result",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "if (readResultOnly(row) && stored.some((h, n) => h !== read[n]))",
+  "to": "if (row.resultOnly !== \"\" && stored.some((h, n) => h !== read[n]))",
+  "audit": [
+   "src/lib/__tests__/two-phones-one-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: an older page's taps by round code meet the cards' mark as a Final result",
+  "file": "src/app/actions/play.ts",
+  "from": "const finalResult = readResultOnly(match) !== null;",
+  "to": "const finalResult = match.resultOnly !== \"\";",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: an older page's taps at the desk meet the cards' mark as a Final result",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (readResultOnly(owner)) throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);",
+  "to": "    if (owner.resultOnly !== \"\") throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a file of holes wipes the holes the cards made",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const tapped = !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];",
+  "to": "const tapped = now.resultOnly === \"\" ? storedHoles(now.holes, fileHoles.length) : [];",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6: the table takes the cards' mark for a Final result, so it counts none of the match's holes",
+  "file": "src/lib/services/tournament.ts",
+  "from": "    resultOnly: readResultOnly(m),",
+  "to": "    resultOnly: readResultOnly(m) ?? (m.resultOnly ? { front: null, back: null } : null),",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ }
+]
