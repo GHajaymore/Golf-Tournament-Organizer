@@ -35,6 +35,7 @@ const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");
 const { courseChosenNotes, sideGamesWorkedAgain } = await import("../services/course-chosen-notes");
 const { skinsPotFor } = await import("../services/skins-pot");
+const { sidePotOutcomes } = await import("../services/expenses");
 const { resolveMatch } = await import("../domain/match");
 const { ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT } = await import("../domain/course-put-right");
 const { openCorrectionOn } = await import("./correction-fixture");
@@ -711,13 +712,16 @@ describe("a round that reads a course nobody chose for it", () => {
     expect(await press(() => chooseCoursePlayed(t.one, f.second, white, seen))).toEqual({ ok: false, error: HAS_ITS_COURSE });
   });
 
+  const ROUND_2_IS_CLOSED =
+    "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.";
+  const closeRoundTwo = (t: Made) => prisma.stage.update({ where: { id: t.two }, data: { closedAt: new Date() } });
+  const openRoundTwo = (t: Made) => prisma.stage.update({ where: { id: t.two }, data: { closedAt: null } });
+
   it("a closed round that would come to read this one's course stops the press, until it is opened", async () => {
     const t = await bothPlayed();
-    await prisma.stage.update({ where: { id: t.two }, data: { closedAt: new Date() } });
-    expect(await refused(t, f.first, await teeOf(f.first))).toBe(
-      "Round 2 is closed and was scored with no course too, so choosing Round 1's course would change its results. Untick “This round is finished” on Round 2 first.",
-    );
-    await prisma.stage.update({ where: { id: t.two }, data: { closedAt: null } });
+    await closeRoundTwo(t);
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ROUND_2_IS_CLOSED);
+    await openRoundTwo(t);
     await choose(t, f.first);
     expect([await strokes(t), await strokes(t, t.two)]).toEqual([[22, 10], [21, 10]]);
   });
@@ -727,6 +731,9 @@ describe("a round that reads a course nobody chose for it", () => {
   /** What the question for Round 1 at the first links says of money. */
   const ofMoney = async (t: Made) => (await ask(t, f.first, await teeOf(f.first))).question.lines.filter((l) => l.includes("Side games"));
   const ROUND_2_MONEY = ["Side games already settled in Round 2 are worked out again too, so what is left to pay can change."];
+
+  /** Who won the 10th in Round 2's net skins, or null where nobody did. */
+  const tenth = async (t: Made) => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
 
   it("side games settled in the OTHER round are asked about by its name, and their skins do move", async () => {
     const t = await played();
@@ -738,22 +745,31 @@ describe("a round that reads a course nobody chose for it", () => {
     // links it is stroke index 10, so his 10 strokes reach it too: 3 to her 4.
     expect(await press(() => saveScorecard(t.two, t.ann, FIVES)), "fixture: her card").toEqual(DONE);
     expect(await press(() => saveScorecard(t.two, t.ben, FIVES.map((s, i) => (i === 9 ? 4 : s)))), "fixture: his card").toEqual(DONE);
-    const tenth = async () => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
-    expect(await tenth(), "fixture: halved").toBeNull();
+    expect(await tenth(t), "fixture: halved").toBeNull();
     expect(await ofMoney(t)).toEqual(ROUND_2_MONEY);
 
     await prisma.settlement.deleteMany({ where: { eventId: t.event } });
     expect(await ofMoney(t), "control: nobody has paid").toEqual([]);
     await pay(t);
     expect((await choose(t, f.first)).question.lines).toEqual(expect.arrayContaining(ROUND_2_MONEY));
-    expect(await tenth()).toBe(t.ben);
+    expect(await tenth(t)).toBe(t.ben);
   });
 
-  it("and a birdie pot of gross match play, which needs no course itself, is asked about the same", async () => {
+  /**
+   * Round 1 played with no course, and Round 2 a match played gross, which needs none. Ann is round in 90. Ben is round in 77: a 2 at
+   * the 1st, a par 4 of the first links, then 4s to the 11th and 5s home.
+   */
+  async function grossMatchToo(): Promise<Made> {
     const t = await played({ two: { type: "Round Robin", format: "Match Play", scoringBasis: "gross" } });
     const group = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} flight`, position: 0 } });
     const { id } = await prisma.match.create({ data: { eventId: t.event, stageId: t.two, groupId: group.id, round: 1, playerAId: t.ann, playerBId: t.ben, holes: "[]" } });
-    for (const [side, card] of [["A", FIVES], ["B", BETTER_ON_11]] as const) expect(await press(() => saveMatchScorecard(id, side, card)), "fixture: their card").toEqual(DONE);
+    const bens = BETTER_ON_11.map((s, i) => (i === 0 ? 2 : s));
+    for (const [side, card] of [["A", FIVES], ["B", bens]] as const) expect(await press(() => saveMatchScorecard(id, side, card)), "fixture: their card").toEqual(DONE);
+    return t;
+  }
+
+  it("and a birdie pot of gross match play, which needs no course itself, is asked about the same", async () => {
+    const t = await grossMatchToo();
     await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind: "birdies", buyInCents: 500, entrants: entrants(t) } });
     expect(await ofMoney(t), "control: nobody has paid").toEqual([]);
     await pay(t);
@@ -761,6 +777,61 @@ describe("a round that reads a course nobody chose for it", () => {
     expect(question.lines).toEqual(expect.arrayContaining(ROUND_2_MONEY));
     expect(question.lines.filter((l) => l.startsWith("Round 2 was scored with no course")), "it is not one to put right").toEqual([]);
     expect(await offered(t)).toEqual([]);
+  });
+
+  /**
+   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. With no stroke index
+   * every hole is the 18th hardest: 18 of Ann's 21 strokes reach her 90 and none of Ben's 10 his 77, so she is round in 72 and wins.
+   * At the first links all of them do, and he is round in 67 to her 69.
+   */
+  it.each<[kind: string, withNoCard: number, offTheFirstLinks: number]>([
+    ["birdies", 0, 500],
+    ["eagles", 0, 500],
+    ["low-net", -500, 500],
+  ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, withNoCard, offTheFirstLinks) => {
+    const t = await grossMatchToo();
+    const game = await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
+    const toBen = async () => {
+      const pot = (await sidePotOutcomes(t.event, t.two)).get(game.id);
+      return pot ? (pot.nets.find((n) => n.playerId === t.ben)?.netCents ?? 0) : "not settled";
+    };
+    await closeRoundTwo(t);
+    expect(await toBen(), "fixture: what it paid with no card to read").toBe(withNoCard);
+
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ROUND_2_IS_CLOSED);
+    expect(await offered(t), "the screen says so before the press").toMatchObject([{ stageId: t.one, blocked: ROUND_2_IS_CLOSED }]);
+    expect(await toBen(), "its money did not move").toBe(withNoCard);
+
+    // Control: the same round OPEN takes the press, and the game is then worked off the card it was given.
+    await openRoundTwo(t);
+    await choose(t, f.first);
+    await closeRoundTwo(t);
+    expect(await toBen()).toBe(offTheFirstLinks);
+  });
+
+  it("and its net skins, which read the stroke index, are kept the same way", async () => {
+    const t = await grossMatchToo();
+    await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    expect(await tenth(t), "fixture: halved").toBeNull();
+    expect(await refused(t, f.first, await teeOf(f.first))).toBe(ROUND_2_IS_CLOSED);
+    expect(await tenth(t), "its money did not move").toBeNull();
+    await openRoundTwo(t);
+    await choose(t, f.first);
+    expect(await tenth(t)).toBe(t.ben);
+  });
+
+  it("control: a closed round of gross match play with no game that reads the card does not stop the press, and pays what it paid", async () => {
+    const t = await grossMatchToo();
+    for (const kind of ["low-gross", "twos"]) await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
+    await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: false, buyInCents: 500, entrants: entrants(t) } });
+    await closeRoundTwo(t);
+    const paid = async () => ({ games: await sidePotOutcomes(t.event, t.two), skins: (await skinsPotFor(t.event, t.two, false, "full", ""))?.holes.map((h) => h.playerId) });
+    const before = await paid();
+    expect(before.games.size, "fixture: both are settled").toBe(2);
+    await choose(t, f.first);
+    expect(await strokes(t)).toEqual([22, 10]);
+    expect(await paid()).toEqual(before);
   });
 
   it("a prize is to be confirmed again where only the other round's card changes, and stands where nothing does", async () => {
