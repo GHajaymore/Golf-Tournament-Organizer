@@ -157,7 +157,11 @@ interface SideNow {
   /** The holes a Clear with no answer was to take off, and not typed again since. */
   readonly off?: readonly number[];
 }
-/** What a stroke or a hole went over, with the two sides' cards as they were, until the club has taken something in its place (`since`: saves sent after it). */
+/**
+ * What a stroke or a hole went over, with the two sides' cards as they were, until the club has taken something in its place (`since`:
+ * saves sent after it). Taking the stroke or the hole off puts it back and sends it, so it never holds what a Clear with no answer
+ * was to take off (`sinceTheClear`).
+ */
 interface Covered extends OnScreen {
   readonly A: Strokes;
   readonly B: Strokes;
@@ -197,8 +201,8 @@ export type MatchEvent =
   | { is: "result"; match: MatchCard }
   /** `at`: the holes typed, where that is known. The same score typed again after a Clear is a score typed after it. */
   | { is: "strokes"; slot: Slot; card: Strokes; at?: readonly number[] }
-  /** What is waiting of the match, sent again: by the button, or after a side's card the club worked it away with. */
-  | { is: "again" }
+  /** What is waiting of the match, sent again. `asked`: by the button; if not, after a side's card the club worked it away with. */
+  | { is: "again"; asked: boolean }
   | { is: "answered"; seq: number; answer: SaveAnswer }
   | { is: "side-taken"; slot: Slot; sent: Strokes }
   | { is: "side-refused"; slot: Slot; sent: Strokes; read: Strokes; theirs: Strokes }
@@ -318,8 +322,17 @@ function redraw(now: MatchNow, works: Works): MatchNow {
     out: now.out.map((o) => (byHand(o.before) ? o : { ...o, before: fromSides })),
   };
 }
-const cover = (now: MatchNow): MatchNow =>
-  byHand(now.shown) ? { ...now, covered: { ...onScreen(now.shown), A: now.sides.A.now, B: now.sides.B.now, since: now.seq } } : now;
+/** What of it was entered since a Clear with no answer, or null: the rest was to be taken off, and nobody has asked for it again. */
+const sinceTheClear = (shown: OnScreen): OnScreen | null => {
+  if (!shown.off) return onScreen(shown);
+  const card = shown.card.map((h, i) => (shown.off?.includes(i) ? null : h));
+  return shown.result || blank(card) ? null : { card, result: null, tapped: true };
+};
+function cover(now: MatchNow): MatchNow {
+  if (!byHand(now.shown)) return now;
+  const under = sinceTheClear(now.shown);
+  return { ...now, covered: under && { ...under, A: now.sides.A.now, B: now.sides.B.now, since: now.seq } };
+}
 
 const quiet = (next: MatchNow): MatchStep => ({ next, send: null, gone: null, refused: false });
 
@@ -429,6 +442,8 @@ function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchE
  * screen, so a stroke taken off before it and typed again after it read as the club's own, and the club could have none.
  *
  * And what is on the screen, in both cards and in the match, is what it was to take off until somebody enters it again (`off`).
+ * What was under a stroke or a hole was to go too, and is not kept to be put back: taking that score off brought a Final result back to
+ * the club with nobody entering it. Refused, it has taken nothing off, and what was under is still there.
  */
 function cleared(now: MatchNow, answer: SaveAnswer, works: Works): MatchStep {
   if (answer === "refused") return settled(now, works);
@@ -442,8 +457,7 @@ function cleared(now: MatchNow, answer: SaveAnswer, works: Works): MatchStep {
   const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none], off: none.map((_, i) => i) }), {
     ...now, ...club, seq,
     shown: asked(now.shown),
-    covered: now.covered && asked(now.covered),
-    out: now.out.map((o) => ({ ...o, sent: asked(o.sent), before: asked(o.before) })),
+    covered: null, out: now.out.map((o) => ({ ...o, sent: asked(o.sent), before: asked(o.before) })),
   });
   // With no stroke here, and none the club has or may have, the match is all there is to wait.
   const strokes = SLOTS.some((slot) => [now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card) => !blank(card)));
@@ -477,7 +491,7 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       const over = now.shown.result ? cover(now) : now;
       const { next, press } = afterTap({ shown: over.shown, covered: over.covered?.result ? over.covered : null, hole: event.hole, value: event.value });
       // Over a result, every hole on the card is new. Over holes, this one is.
-      return sent(over, next, press, press === "again" ? over.covered?.off : over.shown.result ? [] : without(over.shown.off, [event.hole]));
+      return sent(over, next, press, over.shown.result ? [] : without(over.shown.off, [event.hole]));
     }
     case "result":
       return sent(now, event.match, "result");
@@ -492,7 +506,9 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
     case "again": {
       const { again } = waitingNow(now);
       // One still out lands after whatever worked the match away, and its answer says what is waiting.
-      return again && now.out.length === 0 ? sent(now, again, "again", now.shown.off) : quiet(now);
+      if (!again || now.out.length > 0) return quiet(now);
+      // Asked for by the person it is named to, it is entered again, whatever a Clear was to take off.
+      return sent(now, again, "again", event.asked ? undefined : now.shown.off);
     }
     case "answered":
       return answered(now, event.seq, event.answer, works);

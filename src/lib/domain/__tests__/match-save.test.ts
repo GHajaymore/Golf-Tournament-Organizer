@@ -176,7 +176,8 @@ describe("run after run of presses", () => {
  * on the screen, never from the rule:
  *   (i)   a save of this desk never replaces a match, or a stroke, that the club holds and this desk was not shown;
  *   (ii)  what was entered by hand leaves the screen only by the person's own press, or by words that name it;
- *   (iii) where nothing is said to be waiting, the screen has what the club has, unless the other phone changed it unheard.
+ *   (iii) where nothing is said to be waiting, the screen has what the club has, unless the other phone changed it unheard;
+ *   (iv)  a match Clear was to take off goes to the club again only by a press that asks for it: entered again, or "Save them now".
  */
 describe("every press, every answer, and another phone at the club", () => {
   type Strokes = (number | null)[];
@@ -208,6 +209,9 @@ describe("every press, every answer, and another phone at the club", () => {
     phoned: number;
     /** Every match, and the strokes of every match, that has been on this screen. */
     seen: string[];
+    /** Every match put there by hand that has been on this screen, and those of them Clear was to take off and nobody has asked for since. */
+    hands: string[];
+    cleared: string[];
     strokes: Record<Slot, string[]>;
     cells: string[];
     story: string[];
@@ -225,7 +229,7 @@ describe("every press, every answer, and another phone at the club", () => {
       return ann < net ? "A" : ann > net ? "B" : "H";
     });
 
-  const count = { overAMatch: 0, refusedUnseen: 0, saidElsewhere: 0, saidMoved: 0, enterAgain: 0, strokeKept: 0, ownAgain: 0, atRest: 0, thenSent: 0, looked: 0 };
+  const count = { overAMatch: 0, refusedUnseen: 0, saidElsewhere: 0, saidMoved: 0, enterAgain: 0, strokeKept: 0, ownAgain: 0, byItself: 0, askedAgain: 0, atRest: 0, thenSent: 0, looked: 0 };
   const broken: string[] = [];
   const wrong = (w: World, why: string) => void (broken.length < 5 && broken.push(`${why}: ${w.story.join("; ")}`));
   const copy = (w: World, what: string): World =>
@@ -239,6 +243,7 @@ describe("every press, every answer, and another phone at the club", () => {
   /** What is on the screen now has been seen. A match by hand hides the one the two cards make. */
   const look = (w: World) => {
     w.seen = add(w.seen, w.desk.shown.card);
+    if (isByHand(w.desk.shown) && w.desk.shown.card.some((h) => h !== n)) w.hands = add(w.hands, read(w.desk.shown));
     for (const slot of SLOTS) {
       const card = w.desk.sides[slot].now;
       card.forEach((v, i) => void (w.cells = add(w.cells, [slot, i, v])));
@@ -254,6 +259,8 @@ describe("every press, every answer, and another phone at the club", () => {
     const was = w.desk;
     const step = nextMatch(was, event, works(w.course));
     w.desk = step.next;
+    // Refused, it has taken nothing off. Answered or not, it was pressed after all that had been on the screen.
+    if (event.is === "cleared" && event.answer !== "refused") w.cleared = w.hands;
     const pressed = event.is === "tap" || event.is === "result" || event.is === "strokes" || (event.is === "cleared" && event.answer === "saved");
     if (isByHand(was.shown) && !pressed && read(step.next.shown) !== read(was.shown)) {
       const named = step.gone !== null && read(step.gone.match) === read(was.shown);
@@ -282,15 +289,32 @@ describe("every press, every answer, and another phone at the club", () => {
   };
 
   /* The screen's own order: a save of the match goes at the press, a side's card, Clear and the course one at a time. */
-  const post = (w: World, { send }: MatchStep) => void (send && w.out.push({ is: "match", save: send }));
-  const again = (w: World) => post(w, happens(w, { is: "again" }));
+  /** (iv) is asked here. A match goes because somebody asked for that one, because a hole was tapped, or by itself after another press. */
+  const post = (w: World, { send }: MatchStep, by: "asked" | "itself" | { tapped: number }) => {
+    if (!send) return;
+    const it = JSON.stringify(read(send.match));
+    const wasCleared = w.cleared.includes(it);
+    // Taking the last hole off a result brings the result back: the tap did not ask for it.
+    if (by === "asked" || send.press === "tap") {
+      if (wasCleared) count.askedAgain += 1;
+      // A hole tapped is asked for by itself too, whatever else is on the card with it.
+      const alone = typeof by === "object" ? JSON.stringify(read({ card: send.match.card.map((h, i) => (i === by.tapped ? h : n)), result: null })) : it;
+      w.cleared = w.cleared.filter((m) => m !== it && m !== alone);
+    } else {
+      count.byItself += 1;
+      if (wasCleared) wrong(w, `${read(send.match)} was to be taken off by Clear, and went to the club with nobody asking for it`);
+    }
+    w.out.push({ is: "match", save: send });
+  };
+  /** `asked`: by the button. The two other places send it after a stroke. */
+  const again = (w: World, asked: boolean) => post(w, happens(w, { is: "again", asked }), asked ? "asked" : "itself");
   const nextInTurn = (w: World) => {
     while (w.queue.length > 0 && !w.out.some((o) => o.is !== "match")) {
       const turn = w.queue.shift()!;
-      if (turn.is === "after") again(w);
+      if (turn.is === "after") again(w, true);
       else if (turn.is !== "side") w.out.push(turn);
       else if (standsOver(w.desk, turn.slot)) {
-        if (!turn.matchToo) again(w);
+        if (!turn.matchToo) again(w, false);
       } else {
         const { card, read: from } = sideToSend(w.desk, turn.slot);
         w.out.push({ ...turn, sent: card, read: from });
@@ -303,9 +327,9 @@ describe("every press, every answer, and another phone at the club", () => {
     if (!happens(w, { is: "strokes", slot, card }).refused) w.queue.push({ is: "side", slot, matchToo: false });
   };
   const PRESSES: Record<string, (w: World) => void> = {
-    "Ben's 3rd tapped": (w) => post(w, happens(w, { is: "tap", hole: 2, value: "B" })),
-    "Ann's 4th tapped": (w) => post(w, happens(w, { is: "tap", hole: 3, value: "A" })),
-    "2&1 applied": (w) => post(w, happens(w, { is: "result", match: TWO_AND_ONE })),
+    "Ben's 3rd tapped": (w) => post(w, happens(w, { is: "tap", hole: 2, value: "B" }), { tapped: 2 }),
+    "Ann's 4th tapped": (w) => post(w, happens(w, { is: "tap", hole: 3, value: "A" }), { tapped: 3 }),
+    "2&1 applied": (w) => post(w, happens(w, { is: "result", match: TWO_AND_ONE }), "asked"),
     "Ann 5 on the 1st": stroke("A", 0, 5),
     "Ann 4 on the 1st": stroke("A", 0, 4),
     "Ann 6 on the 2nd": stroke("A", 1, 6),
@@ -316,7 +340,7 @@ describe("every press, every answer, and another phone at the club", () => {
       const matchToo = waitingNow(w.desk).again !== null;
       for (const slot of waits) w.queue.push({ is: "side", slot, matchToo });
       if (matchToo && waits.length > 0) w.queue.push({ is: "after" });
-      else if (matchToo) again(w);
+      else if (matchToo) again(w, true);
     },
     clear: (w) => void (!happens(w, { is: "shut" }).refused && w.queue.push({ is: "clear" })),
     "the other course": (w) => void (!happens(w, { is: "shut" }).refused && w.queue.push({ is: "venue", to: 1 - w.course })),
@@ -391,7 +415,7 @@ describe("every press, every answer, and another phone at the club", () => {
       else if (how === "ok" && took) {
         happens(w, { is: "side-taken", slot: o.slot, sent: o.sent });
         unheard.match = unheard.A || unheard.B || w.course !== w.club.course;
-        if (!o.matchToo && goesAfterTheCards(w.desk)) again(w);
+        if (!o.matchToo && goesAfterTheCards(w.desk)) again(w, false);
       } else if (how === "ok") {
         const theirs = [...w.club[o.slot]];
         const ours = refusedOverOurOwn(w.desk, o.slot, { sent: o.sent, read: o.read, theirs });
@@ -459,14 +483,14 @@ describe("every press, every answer, and another phone at the club", () => {
   const opened = (what: string, held: MatchCard, A: Strokes, B: Strokes, ...before: string[]): World => {
     const w: World = {
       desk: matchAtStart({ holes: held.card, result: held.result, A, B }), club: { ...held, A, B, course: 0, byHand: held.result !== null }, out: [], queue: [], course: 0,
-      unheard: { match: false, A: false, B: false }, phoned: 0, seen: [], strokes: { A: [], B: [] }, cells: [], story: [what],
+      unheard: { match: false, A: false, B: false }, phoned: 0, seen: [], hands: [], cleared: [], strokes: { A: [], B: [] }, cells: [], story: [what],
     };
     look(w);
     return before.reduce(walk, w);
   };
   /** Two ways of one state are walked once: saves are numbered from the last one, whatever came before. */
-  const keyOf = ({ desk, club, out, queue, course, unheard, phoned }: World) =>
-    JSON.stringify([desk, club, out, queue, course, unheard, phoned], (k, v: unknown) => ((k === "seq" || k === "entered" || k === "since") && typeof v === "number" ? v - desk.seq : v));
+  const keyOf = ({ desk, club, out, queue, course, unheard, phoned, cleared }: World) =>
+    JSON.stringify([desk, club, out, queue, course, unheard, phoned, cleared], (k, v: unknown) => ((k === "seq" || k === "entered" || k === "since") && typeof v === "number" ? v - desk.seq : v));
   const everyWay = (starts: World[], steps: number, waysFrom: (w: World) => World[]) => {
     const done = new Set(starts.map(keyOf));
     let now = starts;
@@ -521,7 +545,10 @@ describe("every press, every answer, and another phone at the club", () => {
     { what: "2&1 waiting over strokes", held: STROKES, before: ["2&1 applied", "nosignal"] },
     { what: "2&1 waiting over strokes, Ann's taken off", held: STROKES, before: ["Ann 5 on the 1st", "refused", "2&1 applied", "nosignal"] },
     { what: "a stroke waiting over 2&1", held: RESULT, before: ["Ann 5 on the 1st", "refused"] },
+    { what: "Ben's stroke waiting over 2&1", held: RESULT, before: ["Ben 6 on the 1st", "refused"] },
+    { what: "a hole waiting over 2&1", held: RESULT, before: ["Ben's 3rd tapped", "refused"] },
     { what: "a hole tapped and waiting", held: NOTHING, before: ["Ben's 3rd tapped", "refused"] },
+    { what: "a stroke waiting over a hole tapped", held: NOTHING, before: ["Ben's 3rd tapped", "ok", "Ann 5 on the 1st", "refused"] },
     { what: "strokes, and the phone's card not heard of", held: STROKES, before: ["the phone saves Ann 7 7 7 7"] },
     { what: "strokes, and the phone's result not heard of", held: STROKES, before: ["the phone enters 1 UP"] },
     { what: "strokes at the other course", held: STROKES, before: ["the other course", "ok"] },
@@ -531,7 +558,7 @@ describe("every press, every answer, and another phone at the club", () => {
     expect([works(0)(STROKES[1], STROKES[2]), works(1)(STROKES[1], STROKES[2])]).toEqual([["A", n, n, n], ["B", n, n, n]]);
   });
 
-  it("each answered before the next: the three promises", () => {
+  it("each answered before the next: the four promises", () => {
     broken.length = 0;
     const starts = [
       opened("a blank match", BLANK, NONE, NONE),
@@ -545,7 +572,7 @@ describe("every press, every answer, and another phone at the club", () => {
     expect(broken).toEqual([]);
   }, 240_000);
 
-  it.each(BEFORE_CLEAR)("Clear with its answer lost, over $what: the three promises, whether it landed or not", ({ what, held, before }) => {
+  it.each(BEFORE_CLEAR)("Clear with its answer lost, over $what: the four promises, whether it landed or not", ({ what, held, before }) => {
     broken.length = 0;
     const landed = opened(what, ...held, ...before, "clear", "lost");
     const never = opened(what, ...held, ...before, "clear", "nosignal");
@@ -556,7 +583,7 @@ describe("every press, every answer, and another phone at the club", () => {
     expect(broken).toEqual([]);
   }, 60_000);
 
-  it("answers held back while more is pressed, and the other phone in between: the three promises", () => {
+  it("answers held back while more is pressed, and the other phone in between: the four promises", () => {
     broken.length = 0;
     const heldBack = (w: World) => [
       ...(w.out.length > 0 ? ANSWERS.map((how) => walk(w, how)) : []),
@@ -699,6 +726,32 @@ describe("the parts the runs above do not reach", () => {
     it("a hole tapped after it over the old strokes: the holes those made are old ones too", () => {
       const now = strokes(...CLEAR, { is: "tap", hole: 3, value: "A" });
       expect(now.shown).toEqual({ card: ["A", "B", "A", "A"], result: null, tapped: true, off: [0, 1, 2] });
+    });
+
+    it("a stroke typed and a hole tapped after it: the two old cards made the other holes, so those are old ones too", () => {
+      const now = strokes(...CLEAR, { is: "strokes", slot: "A", card: [4, 6, 3, n], at: [2] }, { is: "tap", hole: 3, value: "B" });
+      expect(kept(now).holes).toEqual({ cells: ["A", "B", "A", "B"], read: TAPS, maybe: [NONE], off: [0, 1, 2] });
+    });
+
+    it("a result under a stroke never saved, and the stroke taken off after it: the result is not put back, on the screen or on the device", () => {
+      const result = { holes: TWO_AND_ONE.card, result: TWO_AND_ONE.result, A: NONE, B: NONE };
+      const five = [5, n, n, n];
+      const now = run(result, { is: "strokes", slot: "A", card: five, at: [0] }, { is: "side-lost", slot: "A", sent: five }, ...CLEAR, { is: "strokes", slot: "A", card: NONE, at: [0] });
+      expect(now.shown).toEqual({ ...BLANK, tapped: false });
+      expect(waitingNow(now).again, "and nothing of it goes to the club").toBeNull();
+      expect(sideToSend(now, "A").waits, "CONTROL: what is waiting is the stroke taken off").toBe(true);
+      expect(kept(now).result).toBeUndefined();
+    });
+
+    // By hand: of Ann, Ben, Ann and the 4th to Ann, only the 4th was tapped after the Clear.
+    it("a hole tapped after it, then a stroke typed over the holes and taken off: that hole is back, and none from before the Clear", () => {
+      const taps = { holes: TAPS, result: null, A: NONE, B: NONE };
+      const five = [5, n, n, n];
+      const over = run(taps, ...CLEAR, { is: "tap", hole: 3, value: "A" }, { is: "strokes", slot: "A", card: five, at: [0] });
+      expect(over.shown, "CONTROL: the stroke is over them").toEqual({ ...BLANK, tapped: false });
+      const now = nextMatch(over, { is: "strokes", slot: "A", card: NONE, at: [0] }, worked).next;
+      expect(now.shown).toEqual({ card: [n, n, n, "A"], result: null, tapped: true });
+      expect(waitingNow(now).again).toEqual({ card: [n, n, n, "A"], result: null });
     });
 
     it("a result the club had is not kept; one it never had is, to be said; one applied after it is, to be put back", () => {
