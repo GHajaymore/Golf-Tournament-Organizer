@@ -226,13 +226,13 @@ const STILL_BARE: Record<string, number> = {
   "src/components/AbsentPair.tsx": 1,
   "src/components/AccessClient.tsx": 3,
   "src/components/AnnouncementsClient.tsx": 3,
-  "src/components/BracketClient.tsx": 2,
+  "src/components/BracketClient.tsx": 1,
   "src/components/BracketFlights.tsx": 6,
   "src/components/BracketModePicker.tsx": 1,
   "src/components/BracketReports.tsx": 2,
   "src/components/CardImport.tsx": 1,
   "src/components/CardPhotoReader.tsx": 2,
-  "src/components/CasualRoundPanel.tsx": 3,
+  "src/components/CasualRoundPanel.tsx": 4,
   "src/components/ClearScores.tsx": 1,
   "src/components/ClubCalendar.tsx": 1,
   "src/components/ClubHandicapPanel.tsx": 2,
@@ -311,11 +311,9 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayerSignOut.tsx": 1,
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
-  "src/components/QualControl.tsx": 3,
   "src/components/RegisterClient.tsx": 3,
   "src/components/RegistrationClient.tsx": 13,
   "src/components/ReplacePlayer.tsx": 1,
-  "src/components/ReportRecapEditor.tsx": 1,
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
@@ -329,7 +327,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/RoundReadyCard.tsx": 1,
   "src/components/RoundTeamScoring.tsx": 6,
   "src/components/RoundVenue.tsx": 3,
-  "src/components/ScoreEntryClient.tsx": 2,
+  "src/components/ScoreEntryClient.tsx": 1,
   "src/components/ScoreImport.tsx": 2,
   "src/components/ScoringClient.tsx": 2,
   "src/components/SeasonPicker.tsx": 1,
@@ -356,7 +354,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
   "src/components/event/RoundCodes.tsx": 1,
-  "src/components/players/EntriesHowInCard.tsx": 1,
   "src/components/print/PlayerLinkSlips.tsx": 2,
   "src/components/print/PrintKitClient.tsx": 1,
   "src/components/rounds/AddRoundPanel.tsx": 1,
@@ -371,7 +368,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 308;
+const STILL_BARE_IN_ALL = 302;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];

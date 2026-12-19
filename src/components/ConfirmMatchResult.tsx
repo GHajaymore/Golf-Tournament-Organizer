@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmMatches, reopenMatch } from "@/app/actions/tournament";
+import { refusedOnPurpose } from "@/lib/domain/score-refusal";
 import { Icon } from "./Icon";
 
 /**
@@ -85,8 +86,8 @@ export function ReopenMatchResult({ matchId, result }: { matchId: string; result
           return;
         }
         router.refresh();
-      } catch {
-        setFailed("That result could not be reopened.");
+      } catch (e) {
+        setFailed(refusedOnPurpose(e) || "That result could not be reopened.");
       }
     });
 

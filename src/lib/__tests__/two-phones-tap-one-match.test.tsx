@@ -2,9 +2,10 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { resultOver, refusedOver } from "@/lib/domain/result-over-holes";
 import { pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -232,5 +233,52 @@ describe("a match entered as a final result", () => {
     await wait(1_000);
     expect(club.holes).toEqual(TWO_AND_ONE);
     expect(phone.text()).toContain(RECOVERED_MATCH_SUPERSEDED);
+  });
+
+  /**
+   * A HOLE TAPPED OVER IT AND TAKEN OFF AGAIN (19 Dec 2026). The card is blank over a result, so the phone was left with a blank
+   * card and sent it as one: the club's 2&1 became a match nobody had played. The club here keeps the mark, by the server's rule.
+   */
+  it.each([
+    ["never reached the club", () => void (club.signal = false)],
+    ["reached it, its answer lost", () => void (club.answers = false)],
+  ])("a hole tapped over it that %s, and tapped off: the result goes again as the result", async (_how, breaks) => {
+    const nines: ResultOnly = { front: null, back: null };
+    const mark = resultOnlyColumn(TWO_AND_ONE, nines);
+    const held = { mark, sent: [] as unknown[][] };
+    club.holes = TWO_AND_ONE;
+    phone.show(<i />);
+    phone.show(
+      <MatchKeeper
+        match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: nines }}
+        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+        saveResult={async (_id, winner, margin, given, startedFrom) => {
+          if (!club.signal) throw new TypeError("Failed to fetch");
+          held.sent.push([winner, margin, given]);
+          const card = marginToHoles(winner, margin, 6);
+          const writing = { holes: card, resultOnly: resultOnlyColumn(card, given ?? NO_NINES) };
+          const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: held.mark }, total: 6, writing, startedFrom });
+          if (over !== "already" && over !== "write") return refusedOver(over);
+          Object.assign(held, { mark: writing.resultOnly });
+          club.holes = card;
+          return { ok: true };
+        }}
+      />,
+    );
+    await wait(10);
+    hole();
+    breaks();
+    await tap(2, "B");
+    expect(club.holes, "CONTROL: what reached the club").toEqual(club.signal ? [n, "B", n, n, n, n] : TWO_AND_ONE);
+    await tap(2, "B", 0);
+    expect(shown(), "CONTROL: tapped off").toEqual([n, n, n, n, n, n]);
+    Object.assign(club, { signal: true, answers: true });
+    const taps = club.saves;
+    await wait(40_000);
+    expect(club.saves, "the blank card was sent as holes").toBe(taps);
+    expect(held.sent.at(-1)).toEqual(["A", "2&1", null]);
+    expect([club.holes, held.mark]).toEqual([TWO_AND_ONE, mark]);
+    expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
+    expect(shown()).toEqual([n, n, n, n, n, n]);
   });
 });

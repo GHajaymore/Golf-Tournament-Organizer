@@ -841,7 +841,7 @@ describe("the console refuses impossible match margins", () => {
     const convert = body.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(body.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
-    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new Error\(refusal\)/);
+    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new ScoreRefused\(refusal\)/);
   });
 });
 
@@ -1142,7 +1142,8 @@ describe("a card is written to the round and the player it names, not to an id",
     expect(stage.slice(0, 400)).toMatch(/throw new Error/);
     const player = src.slice(src.indexOf("async function assertEventPlayer"));
     expect(player.slice(0, 400)).toMatch(/player\.findFirst\(\{ where: \{ id: playerId, eventId \}/);
-    expect(player.slice(0, 400)).toMatch(/throw new Error/);
+    // Refused on purpose, in a sentence a production build keeps (19 Dec 2026).
+    expect(player.slice(0, 400)).toMatch(/throw new ScoreRefused/);
   });
 });
 
@@ -2180,7 +2181,8 @@ describe("confirming a match is not painted before the server answers", () => {
   });
 
   it("shows the refusal rather than swallowing it", () => {
-    expect(confirmHandler).toMatch(/setSaveNote\(res\.error\)/);
+    // Kept with every other press not taken (`failures`), so one refused just after it does not unsay it.
+    expect(confirmHandler).toMatch(/pressRefused\(id, res\.error\)/);
   });
 });
 

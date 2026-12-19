@@ -25,6 +25,9 @@ import { OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
  */
 export type PressFailure = "no-signal" | "signed-out" | "gone" | "other-event" | "old-screen" | "lost" | "no-answer" | "unknown";
 
+/** After this failure the press may have been done all the same, so a screen with words of its own may not call it not done. */
+export const mayHaveGoneThrough = (failed: PressFailure | undefined): boolean => failed === "lost" || failed === "no-answer" || failed === "unknown";
+
 export interface PressSays {
   /** What did not happen, as the sentence opens: "Not created". "Not saved" when left out. */
   not?: string;

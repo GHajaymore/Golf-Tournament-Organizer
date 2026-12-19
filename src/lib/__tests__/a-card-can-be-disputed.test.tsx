@@ -133,7 +133,8 @@ describe("how it sends", () => {
     const s = src();
     const handler = s.slice(s.indexOf("const dispute ="), s.indexOf("const certify ="));
     expect(handler).toContain("setState(before)");
-    expect(handler).toContain("setError(");
+    // Both ways a refusal arrives, returned and thrown, are said (`sayRefused` sets the error line).
+    expect(handler.split("sayRefused(").length - 1).toBe(2);
   });
 
   it("reads the refusal the action RETURNS, not only one it throws", () => {

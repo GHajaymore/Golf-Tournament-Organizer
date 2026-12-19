@@ -52,10 +52,14 @@ class FakeNode {
   setAttribute(k: string, v: unknown) { this.attributes[k] = String(v); }
   removeAttribute(k: string) { delete this.attributes[k]; }
   getAttribute(k: string) { return this.attributes[k] ?? null; }
+  /** React writes it as an attribute, and a component asks the element for it. */
+  get disabled() { return "disabled" in this.attributes; }
   addEventListener() {}
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
+  /** Nothing is laid out here, so there is nowhere to scroll to (`bringIntoView`). */
+  scrollIntoView() {}
   /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */
   querySelector(list: string): FakeNode | null {
     const wanted = list.split(",").map((s) => /^([a-z]+)(?:\[type="([a-z]+)"\])?(:checked)?$/.exec(s.trim()) ?? refuseSelector(s));

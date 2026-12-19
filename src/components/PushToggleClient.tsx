@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { refusalWords } from "@/lib/domain/pending-card";
 import { getVapidPublicKey, savePushSubscription, removePushSubscription } from "@/app/actions/push";
 import { deviceFrom, endpointFingerprint, pushToggleState, pushUnavailableWords } from "@/lib/domain/push-device";
 import {
@@ -143,7 +144,7 @@ export function PushToggleClient({
       }
       setState("on");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't turn on alerts.");
+      setError(refusalWords(e instanceof Error ? e.message : "") || "Couldn't turn on alerts. Try again.");
     } finally {
       setBusy(false);
     }
@@ -167,7 +168,7 @@ export function PushToggleClient({
       }
       setState("off");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't turn off alerts.");
+      setError(refusalWords(e instanceof Error ? e.message : "") || "Couldn't turn off alerts. Try again.");
     } finally {
       setBusy(false);
     }

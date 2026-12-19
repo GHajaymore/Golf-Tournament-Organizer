@@ -12,6 +12,7 @@ import { CardConflict } from "@/components/CardConflict";
 import { adoptStored, twoAnswers, type CardCell } from "@/lib/domain/card-write";
 import { notAtTheClub, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
+import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { playsOffWords } from "@/lib/round-allowance";
 import Link from "@/components/RoomLink";
@@ -371,7 +372,7 @@ export function TeamEntryClient({
             read: readOf(key),
           })),
         );
-        const failed: string[] = [];
+        const failed: { who: string; why: string }[] = [];
         changed.forEach((card, i) => {
           const res = results[i];
           if (res) heard(card.key, cellsIn(s, card.key), res);
@@ -379,11 +380,12 @@ export function TeamEntryClient({
           // Another phone's holes came in with the answer: the card now on the screen is the one the server holds.
           const brought = res?.stored?.some((v, h) => v !== sent[h]) ? readOf(card.key) : null;
           if (res?.ok) lastSent.current[card.key] = brought ? JSON.stringify([brought.map((v) => (typeof v === "number" ? v : null)), pickUp ? brought.map((v) => v === "P") : []]) : sigIn(s, card.key, card.c.strokes);
-          else failed.push(`${whoOf(card)}: ${res?.error ?? "not saved"}`);
+          else failed.push({ who: whoOf(card), why: res?.error ?? "not saved" });
         });
-        return failed;
+        return reasonsNotSaved(failed);
       } catch (err) {
-        return changed.map((card) => `${whoOf(card)}: ${noSignal(err) ? NO_SIGNAL_WORDS : "not saved"}`);
+        const why = noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || "not saved";
+        return reasonsNotSaved(changed.map((card) => ({ who: whoOf(card), why })));
       }
     });
     inFlight.current = run.catch(() => undefined);
@@ -462,7 +464,7 @@ export function TeamEntryClient({
     setError("");
     const from = { draft, picks };
     startTransition(async () => {
-      const failed: string[] = [];
+      const failed: { who: string; why: string }[] = [];
       for (const { team, card } of group.rows) {
         const key = keyFor(team.teamId, team.matchId, card.playerId);
         const strokes = draft[key] ?? card.strokes;
@@ -475,12 +477,12 @@ export function TeamEntryClient({
           const sent = cellsIn(from, key);
           const res = await saveTeamScorecard(team.teamId, card.playerId, team.matchId, strokes, pickUp ? cardPicks : undefined, readOf(key));
           heard(key, sent, res);
-          if (!res.ok) failed.push(`${who}: ${res.error ?? "not saved"}`);
+          if (!res.ok) failed.push({ who, why: res.error ?? "not saved" });
         } catch (err) {
-          failed.push(`${who}: ${noSignal(err) ? NO_SIGNAL_WORDS : "not saved"}`);
+          failed.push({ who, why: noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || "not saved" });
         }
       }
-      if (failed.length) setError(`Not saved — ${failed.join("; ")}`);
+      if (failed.length) setError(`Not saved — ${reasonsNotSaved(failed).join("; ")}`);
       // What the club holds now, another phone's holes included.
       else setSavedDraft(JSON.stringify(group.rows.map(({ team, card }) => readOf(keyFor(team.teamId, team.matchId, card.playerId)))));
     });
@@ -499,7 +501,7 @@ export function TeamEntryClient({
         heard(key, sent, res);
         if (!res.ok) setError(res.error ?? "Couldn't save that.");
       } catch (err) {
-        setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : "Couldn't save that.");
+        setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : scoreRefusalWords(err) || "Couldn't save that.");
       }
     });
   };
@@ -531,7 +533,7 @@ export function TeamEntryClient({
         heard(key, [...cells], res);
         if (!res.ok) setError(res.error ?? "Couldn't save that.");
       } catch (err) {
-        setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : "Couldn't save that.");
+        setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : scoreRefusalWords(err) || "Couldn't save that.");
       }
     });
   };

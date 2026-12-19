@@ -12,7 +12,7 @@ import type { PickedCardNote } from "@/lib/domain/picked-card";
 import { formatChoicesFor } from "@/lib/domain/round-choices";
 import type { RoundDoors } from "@/lib/domain/round-change";
 import { INTERVAL_OPTIONS, roundDates, shortDate } from "@/lib/domain/round-dates";
-import { kindsFor, manyOf, standingsAsked, withKind, withType, type AddDraft, type AddKind, type CarryDraft, type CutDraft, type RoundDraft } from "@/lib/domain/round-draft";
+import { atDrawnCourse, kindsFor, manyOf, standingsAsked, withKind, withType, type AddDraft, type AddKind, type CarryDraft, type CutDraft, type RoundDraft } from "@/lib/domain/round-draft";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { BOTH_NOTE, CUT_TIE_SAYS, PUBLISHED_DAY, formatSaid, held } from "@/lib/domain/rounds-rows";
 import { STANDINGS_OVER_WORDS } from "@/lib/domain/standings-over";
@@ -134,7 +134,7 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
   const whereShut = doors !== null && doors["round-tees"] !== null;
   const mismatch = roundShapeMismatch(stage.type, draft.format);
   const openNine = lookupFormat(draft.format)?.family === "match";
-  const courseMoved = draft.courseId !== stage.courseId;
+  const courseMoved = !atDrawnCourse(stage, draft.courseId);
   const tees = stage.tees ?? null;
   return (
     <>

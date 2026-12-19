@@ -4,7 +4,8 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
-import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
+import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
+import { doing, refusedOnPurpose, TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, twoAnswers } from "@/lib/domain/card-write";
 import { differsOnlyWhereUntouched, fitCard, matchCardSender, type QueuedMatchCard } from "@/lib/domain/match-card-base";
@@ -20,6 +21,7 @@ import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
 import type { KeptMatch } from "@/lib/services/match-card";
 import { NassauNinesField } from "./NassauNinesField";
 import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 
 /** A save's answer: its refusal in words, and the holes the row holds now (A-relative), after the save or beside a refusal. */
 type Saved = { ok: boolean; error?: string; holes?: HoleResult[] };
@@ -158,6 +160,20 @@ function TapCard(props: MatchKeeperProps) {
   const [savedNote, setSavedNote] = useState("");
 
   /**
+   * THE FINAL RESULT THE HOLES ARE TAPPED OVER, AND EVERY CARD SENT OVER IT (19 Dec 2026). The card is blank over a result.
+   * So a hole tapped and taken off again left a blank card, and it was sent as one: the club's "3&2" became no match at all.
+   * With no hole left on it the result stands, and goes again AS the result: the club may hold the hole, where its answer was lost.
+   */
+  const [openedOn] = useState(() => {
+    const result = typedResultOf(drawn, phoned);
+    return result && { card: drawn, result };
+  });
+  const under = useRef<{ card: HoleResult[]; result: TypedResult } | null>(openedOn);
+  const sentOver = useRef<HoleResult[][]>([]);
+  const standsOn = (cells: readonly HoleResult[], read: readonly HoleResult[]) =>
+    under.current !== null && cells.every((h) => h === null) && under.current.card.every((h, i) => h === (read[i] ?? null)) ? under.current : null;
+
+  /**
    * "SAVES AS YOU GO" (2026-09-19): each change is written to the phone FIRST,
    * then sent a moment later, retried when signal returns, and a refusal is
    * reported as a refusal rather than retried for ever — the queue the
@@ -177,8 +193,28 @@ function TapCard(props: MatchKeeperProps) {
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
     // round's length, since a short list would read as fewer holes left.
-    holding: resultOut || (!!props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom)),
+    holding: resultOut || (!!props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom) && !standsOn(holes, screen.base)),
     send: async (value) => {
+      const stands = standsOn(value.strokes, value.read);
+      if (stands) {
+        const { winner, margin, nines: given } = stands.result;
+        const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current]);
+        if (back.ok) {
+          sentOver.current = [];
+          return { serverHolds: { strokes: fitCard<HoleResult>([], holeCount), read: stands.card } };
+        }
+        if (!back.changed || back.changed.result) throw new Error(back.error);
+        // Holes entered somewhere else since, and none of this phone's own to set against them: the club's card is drawn, and said.
+        const held = fitCard<HoleResult>(back.changed.holes, holeCount);
+        if (now.current.cells.every((h) => h === null)) {
+          under.current = null;
+          take({ cells: held, base: held });
+          setError(RECOVERED_MATCH_SUPERSEDED);
+        }
+        return { serverHolds: { strokes: held, read: held }, theirsWins: true };
+      }
+      const overResult = under.current?.card.every((h, i) => h === (value.read[i] ?? null)) ?? false;
+      if (overResult) sentOver.current = [...sentOver.current, value.strokes].slice(-(MAX_STARTING_CARDS - 1));
       // What was tapped is what is stored: the card and the row are both A-relative.
       const res = await sender({
         matchId: m.id,
@@ -197,6 +233,7 @@ function TapCard(props: MatchKeeperProps) {
       }
       if (!res.ok) throw new Error(res.error);
       setTheirs(null);
+      under.current = null;
       // READ BACK: the match as the row now holds it, another phone's holes with it.
       take({ cells: res.adopt(now.current.cells), base: res.serverHolds ?? now.current.base });
       return res.serverHolds ? { serverHolds: { strokes: res.serverHolds, read: res.serverHolds }, theirsWins: res.theirsWins } : "sent";
@@ -320,7 +357,7 @@ function TapCard(props: MatchKeeperProps) {
         }
       } catch (e) {
         unstable_rethrow(e);
-        setError(noSignal(e) ? NO_SIGNAL_PRESS_AGAIN : "Couldn't save the result. It is still on this screen. Press Save result again.");
+        setError(noSignal(e) ? NO_SIGNAL_PRESS_AGAIN : refusedOnPurpose(e) || "Couldn't save the result. It is still on this screen. Press Save result again.");
         return;
       } finally {
         setResultOut(false);
@@ -328,6 +365,8 @@ function TapCard(props: MatchKeeperProps) {
       setResultSaved(true);
       // The club now holds a result and no card: a hole tapped next starts a card of its own, having read that result.
       const written = typed();
+      under.current = { card: written, result: { winner: resultWinner, margin: resultMargin, nines: asksNines ? nines : null } };
+      sentOver.current = [];
       take({ cells: fitCard<HoleResult>([], holeCount), base: written });
       // The holes it replaced, with any not sent yet: none of them goes after it.
       matchQueue.settle({ strokes: fitCard<HoleResult>([], holeCount), read: written });
@@ -561,7 +600,7 @@ function TapCard(props: MatchKeeperProps) {
           marks={marks}
           // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
           sync={matchQueue.holes}
-          refusal={matchQueue.refusal}
+          refusal={doing(matchQueue.refusal, `press ${TRY_SAVING_AGAIN}`)}
           noteFor={
             m.sideShots
               ? (h) => {
@@ -589,7 +628,8 @@ function TapCard(props: MatchKeeperProps) {
         {/* Where the holes are — saved as they are tapped, so there is no
             button to forget. Only a refusal offers one, to try by hand. */}
         <p role="status" style={{ fontSize: 13, margin: 0, lineHeight: 1.5 }}>
-          {matchQueue.status.label}
+          {/* A tapped hole is a switch: "press it again" took it off. The button below sends the card as it stands. */}
+          {doing(matchQueue.status.label, `press ${TRY_SAVING_AGAIN}`)}
         </p>
         {/* Counted out of the ROUND's holes — render.test pins nine for a nine. */}
         {props.submitWhole && !matchIsOverAfter(holes, holeCount, readFrom) && (
@@ -599,7 +639,7 @@ function TapCard(props: MatchKeeperProps) {
         )}
         {matchQueue.status.tone === "warn" && (
           <button type="button" className="btn btn-secondary btn-block" disabled={pending} onClick={save}>
-            Try saving again
+            {TRY_SAVING_AGAIN}
           </button>
         )}
       </div>

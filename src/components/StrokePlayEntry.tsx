@@ -23,6 +23,7 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
+import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
 import { Icon } from "./Icon";
@@ -459,20 +460,23 @@ export function StrokePlayEntry({
         } catch (err) {
           // A REFUSED CARD GOES BACK TO WHAT THE RECORD HOLDS (WA-7): the typed strokes must not stay on screen under a refusal.
           // Only a LOCK refusal: a stroke the boundary refuses keeps what was typed, so it can be fixed.
-          if (err instanceof Error && err.message.startsWith("Locked because")) {
+          const refusal = scoreRefusalWords(err);
+          if (refusal.startsWith("Locked because")) {
             const back = storedCards.current[id] ?? new Array(holes).fill(null);
             readAndShow(id, back, () => back);
+            // The reason is about the card as it now stands: kept about the typed one, it was hidden the moment the card went back.
+            after[id] = back;
           }
           failed.push({
             id,
-            why: noSignal(err) ? NO_SIGNAL_WORDS : err instanceof Error && err.message ? err.message : "It didn't save — try again.",
+            why: noSignal(err) ? NO_SIGNAL_WORDS : refusal || "It didn't save — try again.",
           });
         }
       }
       const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
       setSaved({
         text: failed.length
-          ? `${failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ")}${
+          ? `${reasonsNotSaved(failed.map((f) => ({ who: named(f.id), why: f.why }))).join(" ")}${
               targets.length - locked.length - failed.length > 0
                 ? ` The other ${targets.length - locked.length - failed.length === 1 ? "card" : "cards"} saved.`
                 : ""
@@ -569,7 +573,7 @@ export function StrokePlayEntry({
         }
         return failed;
       } catch (err) {
-        const why = noSignal(err) ? NO_SIGNAL_WORDS : err instanceof Error && err.message ? err.message : "It didn't save — try again.";
+        const why = noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || "It didn't save — try again.";
         return ids.map((id) => ({ id, why }));
       }
     });
@@ -594,7 +598,7 @@ export function StrokePlayEntry({
         refused.current = failed.length ? after : "";
         const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
         setSaved({
-          text: failed.length ? failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ") : "Saved.",
+          text: failed.length ? reasonsNotSaved(failed.map((f) => ({ who: named(f.id), why: f.why }))).join(" ") : "Saved.",
           cards: after,
           playerId,
         });

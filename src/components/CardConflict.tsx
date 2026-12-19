@@ -141,8 +141,9 @@ export function CardConflict({
     : opened
     ? openedCopy
     : {
-        title: "This card changed while you were out of signal",
-        body: "Somebody else — usually the committee — edited this card while your phone was offline. Your holes are still here and nothing has been sent. Pick which card is right; only one of you was standing on",
+        // Nothing of the signal (19 Dec 2026): a phone with full signal all round is asked this too.
+        title: "This card was changed somewhere else",
+        body: "Somebody else, usually the committee, changed a score on this card that is different from yours. Your holes are still here and nothing has been sent. Pick which card is right; only one of you was standing on",
         mineLabel: "Mine",
         theirsLabel: "Theirs",
         keepLabel: "Keep mine",

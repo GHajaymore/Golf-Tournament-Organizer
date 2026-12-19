@@ -369,7 +369,7 @@ async function chooseGroup(page: Page) {
   await pressRadio(group);
 }
 
-/** The "changed while you were out of signal" question, as its table reads: hole numbers, Mine, Theirs. */
+/** The "changed somewhere else" question, as its table reads: hole numbers, Mine, Theirs. */
 async function chooserTable(dialog: Locator) {
   const heads = (await innerTextsOf(dialog.locator("thead th"))).slice(1).map((t) => t.split("\n")[0].trim());
   const out: Record<string, string[]> = {};
@@ -554,7 +554,7 @@ test("PART A, the player: a Stableford on two phones, a pick-up on three cards, 
     await signalOn(bea.ctx, bea.page);
     const chooser = bea.page.getByRole("alertdialog");
     await expect(chooser, "A4 the phone did not ask which card is right").toBeVisible({ timeout: 30_000 });
-    await expect(chooser).toContainText("This card changed while you were out of signal");
+    await expect(chooser).toContainText("This card was changed somewhere else");
     const table = await chooserTable(chooser);
     expect(table.holes, "A4 the chooser lists hole 7 only").toEqual(["7"]);
     expect(table.mine, "A4 Mine: hole 7 is her 4 (her earlier 5 is nowhere as hers)").toEqual(["4"]);
