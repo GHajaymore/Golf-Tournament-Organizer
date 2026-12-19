@@ -107,6 +107,18 @@ describe("a copy's dates are set from the day the secretary picks", () => {
     expect(copiedCalendar({ source: LAST_YEAR, startOn: "2027-02-30", endOn: "", today: "2027-01-05" })).toMatchObject({ ok: true, startOn: "" });
   });
 
+  it("a copy's entries never close before they open, whatever was open last year and however soon the copy is", () => {
+    // Last year's entries opened and closed on the first day itself, the window a first day fills in (`closingDayWithFirstDay`).
+    const sameDay = { ...LAST_YEAR, regOpens: "2026-06-13", regDeadline: "2026-06-13" };
+    expect(copiedCalendar({ source: sameDay, startOn: "2027-06-12", endOn: "", today: "2027-01-05" })).toMatchObject({ regOpens: "2027-06-12", regDeadline: "2027-06-12" });
+    for (const source of [LAST_YEAR, sameDay]) {
+      for (let d = 5; d <= 28; d += 1) {
+        const c = copiedCalendar({ source, startOn: `2027-01-${String(d).padStart(2, "0")}`, endOn: "", today: "2027-01-05" });
+        expect(c.ok && (c.regDeadline === "" || c.regDeadline >= c.regOpens), JSON.stringify(c)).toBe(true);
+      }
+    }
+  });
+
   it("an original with no dates anywhere gives the copy its day and nothing else", () => {
     const c = copiedCalendar({
       source: { startOn: "", regDeadline: "", regOpens: "", rounds: [{ id: "r1", playedOn: "" }] },

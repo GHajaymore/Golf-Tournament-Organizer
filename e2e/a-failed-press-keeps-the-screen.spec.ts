@@ -343,6 +343,12 @@ walk("Escape shuts the Publish box, the keyboard stays inside it, and Enter in t
   const fresh = `${club.mark} Spring Medal`;
   await page.goto("/tournaments");
   await live(shape(page));
+  // Every time the form asks the server to make this event. The server refuses a half-filled one too, so counting events alone
+  // passes while Enter sends what the button will not: the count of ASKS, read at the end, is what tells them apart.
+  let asked = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && "next-action" in r.headers() && (r.postData() ?? "").includes(fresh)) asked += 1;
+  });
   await newName(page).fill(fresh);
   await newName(page).press("Enter");
   await expect(page.getByText("Say how it's played"), "Enter on a half-filled form did not leave its reason standing").toBeVisible();
@@ -358,4 +364,5 @@ walk("Escape shuts the Publish box, the keyboard stays inside it, and Enter in t
   await onItsEntries(page);
   expect(await howMany(club, fresh), "the event was not made under the name finished").toBe(1);
   expect(await howMany(club, half), "Enter that only finished a word made an event").toBe(0);
+  expect(asked, "Enter sent the half-filled form to the server, or the finished one twice").toBe(1);
 });
