@@ -496,4 +496,3 @@ export const NO_COURSE_NOW = "No course is set for this event.";
 /** Said after "Course saved": the old one could not be taken off the event. */
 export const OLD_COURSE_STAYS = (why: string) => `The old course is still on it. ${why}`;
 export const TWO_COURSES = "Choose two or more of the club's courses.";
-export const NO_ANSWER_CAME = "That didn't reach us. Press Save to try again.";

@@ -51,27 +51,70 @@ export function roundDraftOf(r: StoredRound): RoundDraft {
   return { format: r.format, holes: holesPlayed(r.holes), nine: r.nine || "full", playedOn: cleanIsoDate(r.playedOn), courseId: r.courseId, teeId: r.tees?.teeId ?? "" };
 }
 
-/** Only what differs. New tees go with the course they are on; a new course leaves the old one's tees behind; a new nine goes alone. */
-export function roundChangeOf(r: StoredRound, draft: RoundDraft): RoundChangeSent {
-  const was = roundDraftOf(r);
-  const course = draft.courseId !== was.courseId;
-  const tees = !course && draft.teeId !== was.teeId;
-  const nine = draft.holes === 9 && draft.nine !== was.nine;
+/** What the club stores of a round, each part saved or refused as one. Where it is played is one: the course, its tees and the nine. */
+export const ROUND_FACTS = ["format", "holes", "playedOn", "place"] as const;
+export type RoundFact = (typeof ROUND_FACTS)[number];
+
+export function roundFactsOf(d: RoundDraft): Record<RoundFact, string> {
+  return { format: d.format, holes: String(d.holes), playedOn: d.playedOn, place: JSON.stringify([d.courseId, d.teeId, d.nine]) };
+}
+
+/** The same, read back. */
+export function roundFromFacts(facts: Readonly<Record<RoundFact, string>>): RoundDraft {
+  const [courseId, teeId, nine] = JSON.parse(facts.place) as [string | null, string, string];
+  return { format: facts.format, holes: Number(facts.holes), playedOn: facts.playedOn, courseId, teeId, nine };
+}
+
+/** Is the round being put at the course its screen was drawn for? The sets the screen offers are that course's. */
+export function atDrawnCourse(r: Pick<StoredRound, "courseId" | "tees">, courseId: string | null): boolean {
+  return courseId === r.courseId || (r.tees != null && courseId === r.tees.courseId);
+}
+
+/**
+ * Only what differs from what the club is KNOWN to hold (`was`), and what it is not known to hold (`owed`: a save not answered yet, or
+ * whose answer was lost). New tees go with the course they are on; a new course leaves the old one's tees behind; a new nine goes alone.
+ */
+export function roundChangeOf(r: StoredRound, draft: RoundDraft, known: { was: RoundDraft; owed: readonly RoundFact[] }): RoundChangeSent {
+  const { was, owed } = known;
+  const all = owed.includes("place");
+  const course = all || draft.courseId !== was.courseId;
+  const tees = r.tees != null && atDrawnCourse(r, draft.courseId) && (all || draft.teeId !== was.teeId);
+  // A round of eighteen has no nine to choose. Where it is not known which one is kept, the last one known is kept again.
+  const nine = draft.holes === 9 ? draft.nine : was.nine;
+  const nineToo = all || nine !== was.nine;
   return {
-    ...(draft.format !== was.format ? { format: draft.format } : {}),
-    ...(draft.holes !== was.holes ? { holes: draft.holes } : {}),
-    ...(draft.playedOn !== was.playedOn ? { playedOn: draft.playedOn } : {}),
-    ...(course || tees || nine
+    ...(owed.includes("format") || draft.format !== was.format ? { format: draft.format } : {}),
+    ...(owed.includes("holes") || draft.holes !== was.holes ? { holes: draft.holes } : {}),
+    ...(owed.includes("playedOn") || draft.playedOn !== was.playedOn ? { playedOn: draft.playedOn } : {}),
+    ...(course || tees || nineToo
       ? {
           course: {
             ...(course ? { courseId: draft.courseId } : {}),
             ...(tees ? { courseId: r.tees?.courseId ?? draft.courseId, teeId: draft.teeId || null } : {}),
-            ...(nine ? { nine: draft.nine } : {}),
+            ...(nineToo ? { nine } : {}),
           },
         }
       : {}),
   };
 }
+
+/** The round once that change is kept, as `saveRound` keeps it: a round moved to another course leaves its tees behind. */
+export function roundAfter(was: RoundDraft, change: RoundChangeSent): RoundDraft {
+  const { course } = change;
+  const courseId = course?.courseId === undefined ? was.courseId : course.courseId;
+  const keptTees = courseId === was.courseId ? was.teeId : "";
+  return {
+    format: change.format ?? was.format,
+    holes: change.holes ?? was.holes,
+    playedOn: change.playedOn ?? was.playedOn,
+    courseId,
+    teeId: course?.teeId === undefined ? keptTees : (course.teeId ?? ""),
+    nine: course?.nine ?? was.nine,
+  };
+}
+
+/** The parts that change sends. */
+export const roundFactsIn = (change: RoundChangeSent): RoundFact[] => ROUND_FACTS.filter((fact) => (fact === "place" ? change.course : change[fact]) !== undefined);
 
 /* ------------------------------------------------------------------ the cut */
 
