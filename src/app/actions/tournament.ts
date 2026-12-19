@@ -1878,6 +1878,14 @@ export async function saveEvent(data: {
   return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
 }
 
+/** What making the flights again did to the prize lines, from its answer. */
+const linesMovedIn = (made: object | null): PrizeLinesMoved =>
+  made && "prizes" in made ? (made as { prizes: PrizeLinesMoved }).prizes : { lines: [], awarded: [], left: [] };
+const saidOfPrizes = (moved: PrizeLinesMoved): { said?: string } => {
+  const said = prizeLinesSaid(moved);
+  return said ? { said } : {};
+};
+
 export async function applyManualCount(target: number, force = false): Promise<RegenResult> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the field limit");
@@ -1991,14 +1999,6 @@ export interface RegenResult {
   said?: string;
   error?: string;
 }
-
-/** What making the flights again did to the prize lines, from its answer. */
-const linesMovedIn = (made: object | null): PrizeLinesMoved =>
-  made && "prizes" in made ? (made as { prizes: PrizeLinesMoved }).prizes : { lines: [], awarded: [], left: [] };
-const saidOfPrizes = (moved: PrizeLinesMoved): { said?: string } => {
-  const said = prizeLinesSaid(moved);
-  return said ? { said } : {};
-};
 
 /** What making the flights again would do, said before it does it (`flightsAgainWords`, with the number). */
 export interface MovePlayerResult {
