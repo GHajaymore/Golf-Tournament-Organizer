@@ -1,0 +1,62 @@
+[
+  {
+    "what": "A reset no longer stops alerts: the person's phones go on being sent to",
+    "file": "src/app/actions/auth.ts",
+    "from": "  await forgetEveryDevicePush(user.email);",
+    "to": "  void user.email;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-reset-stops-every-devices-alerts.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A reset stops alerts only after the sign-in, so a sign-in that fails leaves them on",
+    "file": "src/app/actions/auth.ts",
+    "from": "  await forgetEveryDevicePush(user.email);",
+    "to": "  void user.email;",
+    "also": [
+      {
+        "from": "  if (!signedIn) return { ok: false, error: \"Password updated, but sign-in failed. Try logging in.\" };",
+        "to": "  if (!signedIn) return { ok: false, error: \"Password updated, but sign-in failed. Try logging in.\" };\n  await forgetEveryDevicePush(user.email);"
+      }
+    ],
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "A reset stops alerts before the earlier sign-ins end, so one of them can turn them back on",
+    "file": "src/app/actions/auth.ts",
+    "from": "  const now = new Date();\n  // A reset link only ever reaches the inbox",
+    "to": "  if (owner) await forgetEveryDevicePush(owner.email);\n  const now = new Date();\n  // A reset link only ever reaches the inbox",
+    "also": [
+      {
+        "from": "  await forgetEveryDevicePush(user.email);",
+        "to": "  void user.email;"
+      }
+    ],
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "Forgetting a person's devices forgets everybody's",
+    "file": "src/lib/services/push.ts",
+    "from": "    await prisma.pushSubscription.deleteMany({ where: { email: who } });",
+    "to": "    await prisma.pushSubscription.deleteMany({});",
+    "audit": [
+      "src/lib/__tests__/a-reset-stops-every-devices-alerts.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A link that has expired stops the person's alerts",
+    "file": "src/app/actions/auth.ts",
+    "from": "    return { ok: false, error: \"This reset link is invalid or has expired — request a new one.\" };",
+    "to": "    const whose = record ? await prisma.user.findUnique({ where: { id: record.userId }, select: { email: true } }) : null;\n    if (whose) await forgetEveryDevicePush(whose.email);\n    return { ok: false, error: \"This reset link is invalid or has expired — request a new one.\" };",
+    "audit": [
+      "src/lib/__tests__/a-reset-stops-every-devices-alerts.audit.test.ts"
+    ]
+  }
+]
