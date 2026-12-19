@@ -599,6 +599,12 @@ export const MATCH_CHANGED_ELSEWHERE = "This match was changed elsewhere — rel
 export const SIGNED_OFF_MATCH_REFUSAL = "This result has been signed off. An organizer has to reopen it before it can be changed.";
 
 /**
+ * What a PLAYER's save is told while the result is in dispute (`mayWriteMatch`, 2026-12-18): a phone's late save took
+ * the dispute off and put the result back on the board. The committee settles it, or reopens it for the players.
+ */
+export const DISPUTED_MATCH_REFUSAL = "This result is in dispute. An organizer has to settle it before it can be changed.";
+
+/**
  * Whether a match save that does not say what it started from may be written
  * (2026-11-09). Such a save cannot be asked `overwritesUnseen`: nothing says
  * what its sender saw. So it is not allowed to change a result the committee
