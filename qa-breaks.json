@@ -1,0 +1,41 @@
+[
+  {
+    "what": "the closing day a first day fills in does not look at the day entries open",
+    "file": "src/lib/domain/create-answers.ts",
+    "from": "const earliest = event.regOpens > clubToday ? event.regOpens : clubToday;",
+    "to": "const earliest = clubToday;",
+    "unit": ["src/lib/__tests__/create-draft.test.ts"],
+    "audit": ["src/lib/__tests__/save-event-keeps-the-calendar-dates.audit.test.ts"],
+    "spec": "e2e/right-event-right-dates.spec.ts"
+  },
+  {
+    "what": "the opening day alone decides: the club's own today is forgotten",
+    "file": "src/lib/domain/create-answers.ts",
+    "from": "const earliest = event.regOpens > clubToday ? event.regOpens : clubToday;",
+    "to": "const earliest = event.regOpens || clubToday;",
+    "unit": ["src/lib/__tests__/create-draft.test.ts"]
+  },
+  {
+    "what": "entries that open after the first day are given the first day as their closing day",
+    "file": "src/lib/domain/create-answers.ts",
+    "from": "return !firstDay || firstDay < earliest ? \"\" : closingDayFor(firstDay, earliest);",
+    "to": "return !firstDay || firstDay < clubToday ? \"\" : closingDayFor(firstDay, earliest);",
+    "unit": ["src/lib/__tests__/create-draft.test.ts"],
+    "audit": ["src/lib/__tests__/save-event-keeps-the-calendar-dates.audit.test.ts"],
+    "spec": "e2e/right-event-right-dates.spec.ts"
+  },
+  {
+    "what": "an opening day changed in another tab is given a closing day worked from the old one",
+    "file": "src/lib/services/event-days.ts",
+    "from": "where: { id: eventId, regOpens: event.regOpens, regDeadline: \"\", registrationOpen: false }",
+    "to": "where: { id: eventId, regDeadline: \"\", registrationOpen: false }",
+    "audit": ["src/lib/__tests__/save-event-keeps-the-calendar-dates.audit.test.ts"]
+  },
+  {
+    "what": "a copy moves its closing day a day less than its opening day",
+    "file": "src/lib/domain/copy-dates.ts",
+    "from": "const deadline = moved(parseDeadlineIso(input.source.regDeadline));",
+    "to": "const deadline = moved(addDays(parseDeadlineIso(input.source.regDeadline), -1));",
+    "unit": ["src/lib/domain/__tests__/copy-dates.test.ts"]
+  }
+]
