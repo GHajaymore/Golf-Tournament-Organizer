@@ -1,0 +1,835 @@
+[
+ {
+  "what": "A card sent is not remembered, so a score put back after a lost answer is never sent",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "unanswered: [...club.unanswered, sent].slice(-MAX_STARTING_CARDS),",
+  "to": "unanswered: [...club.unanswered, sent].slice(MAX_STARTING_CARDS),",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx",
+   "src/lib/__tests__/match-card-base.test.ts"
+  ],
+  "spec": "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "A lost answer is taken as if the save never went",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "if (answer.is === \"lost\") return club;",
+  "to": "if (answer.is === \"lost\") return { read: club.read, unanswered: club.unanswered.filter((card) => card !== sent) };",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "An answer clears the cards sent after it too",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "club.unanswered.slice(club.unanswered.lastIndexOf(sent) + 1)",
+  "to": "club.unanswered.slice(club.unanswered.length + club.unanswered.lastIndexOf(sent))",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "A casual stroke card put back to what was last sent is not waiting",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "(toSend(id, snapshot[id] ?? []).waits.length > 0 ||",
+  "to": "(toSend(id, snapshot[id] ?? []).waits.length > 99 ||",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A casual stroke card names the club's last word as read, whatever is in doubt",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "read: toSend(id, cardOf(id)).read }));",
+  "to": "read: [...clubOf(id).read] }));",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console's stroke card names the club's last word as read, whatever is in doubt",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "const { read } = toSend(id, sent);",
+  "to": "const read = [...clubOf(id).read];",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ],
+  "spec": "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "A side's card names the club's last word as read, whatever is in doubt",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "const { read } = toSend(key, sent);",
+  "to": "const read = [...clubOf(key).read];",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ],
+  "spec": "e2e/a-sides-score-put-back-is-what-the-club-holds.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "A casual side card whose only score is taken off is not sent",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "toSend(key, cellsIn(s, key)).waits.length > 0);",
+  "to": "toSend(key, cellsIn(s, key)).waits.length > 0 && cellsIn(s, key).some((v) => v !== null));",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The first score typed on a side drawn later starts from a blank card, over a read that has its scores",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "    hold(key);\n    setDraft((d) => {\n",
+  "to": "    hold(key.slice(0, 0));\n    setDraft((d) => {\n",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ],
+  "spec": "e2e/a-side-drawn-later-keeps-its-scores.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "A side drawn later is kept as if the club had nothing on it",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "    clubRef.current[key] = clubHolds<CardCell>(drawnAs(key));\n    latest.current",
+  "to": "    clubRef.current[key] = clubHolds<CardCell>(new Array<CardCell>(holes).fill(null));\n    latest.current",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A match card on a phone is sent with the read it was pressed on, whatever is in doubt",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "const read = input.overResult ? lifted : reading(sent, lifted);",
+  "to": "const read = lifted;",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "Holes tapped over a Final result name something other than the result",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "const read = input.overResult ? lifted : reading(sent, lifted);",
+  "to": "const read = reading(sent, lifted);",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "The phone's own copy of a stroke match card forgets what is in doubt",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "read: sender.reading(nextCard, screen.base) });",
+  "to": "read: screen.base });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx",
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "The phone's own copy of a tapped match card forgets what is in doubt",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "matchQueue.push({ strokes: next, read: readFor(next, base) });",
+  "to": "matchQueue.push({ strokes: next, read: base });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A hole put back after a lost answer is marked Sent on a phone",
+  "file": "src/components/usePendingCard.ts",
+  "from": "known.current = cardSent(known.current, went);",
+  "to": "known.current = cardAnswered(cardSent(known.current, went), went, { is: \"refused\" });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The tees chosen go back to the usual set when the page is refreshed",
+  "file": "src/components/VenuePrompt.tsx",
+  "from": "sameCourse && (was === \"\"",
+  "to": "sameCourse && was.length > 999 && (was === \"\"",
+  "unit": [
+   "src/lib/__tests__/score-entry-keeps-a-choice-through-a-save.test.tsx"
+  ]
+ },
+ {
+  "what": "Approve shown, its answer lost, stays on Approving",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "await confirmMatches(ids).catch((err: unknown) => ({ ok: false as const, confirmed: 0, error: noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : refusedOnPurpose(err) || CANNOT_TELL_WHY }));",
+  "to": "await confirmMatches(ids);",
+  "unit": [
+   "src/lib/__tests__/score-entry-keeps-a-choice-through-a-save.test.tsx"
+  ]
+ },
+ {
+  "what": "A save refused in words is still taken as possibly stored",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "if (answer.is === \"refused\") {\n    const last = club.unanswered.lastIndexOf(sent);\n    return { read: club.read, unanswered: club.unanswered.filter((_, i) => i !== last) };\n  }",
+  "to": "if (answer.is === \"refused\") return club;",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "One refusal forgets an older save whose answer was lost",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "if (answer.is === \"refused\") {\n    const last = club.unanswered.lastIndexOf(sent);\n    return { read: club.read, unanswered: club.unanswered.filter((_, i) => i !== last) };\n  }",
+  "to": "if (answer.is === \"refused\") return { read: club.read, unanswered: [] };",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "A save taken leaves the card as it was read before",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "return { read: answer.stored, unanswered:",
+  "to": "return { read: club.read, unanswered:",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A save taken leaves the cards sent before it in doubt",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "club.unanswered.slice(club.unanswered.lastIndexOf(sent) + 1)",
+  "to": "club.unanswered.filter((card) => card !== sent)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "Past the cap, the oldest unanswered cards are kept and the newest dropped",
+  "file": "src/lib/domain/club-card.ts",
+  "from": ".slice(-MAX_STARTING_CARDS)",
+  "to": ".slice(0, MAX_STARTING_CARDS)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "More unanswered cards are kept than a save may name",
+  "file": "src/lib/domain/club-card.ts",
+  "from": ".slice(-MAX_STARTING_CARDS)",
+  "to": ".slice(-MAX_STARTING_CARDS * 2)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "A refusal in words is read as a lost answer",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "refusedOnPurpose(e) ? \"refused\" : \"lost\"",
+  "to": "refusedOnPurpose(e) ? \"lost\" : \"lost\"",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "A lost answer is read as a refusal",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "refusedOnPurpose(e) ? \"refused\" : \"lost\"",
+  "to": "refusedOnPurpose(e) ? \"refused\" : \"refused\"",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "What is waiting is judged from the club's last word, not from what is in doubt",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "waits: notAtTheClub<C | null>(now, read)",
+  "to": "waits: notAtTheClub<C | null>(now, club.read)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A save names the club's last word as read, whatever is in doubt",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "return { read, waits:",
+  "to": "return { read: [...club.read], waits:",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Only the newest unanswered card is in doubt",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "readInDoubt<C>(now, club.read, club.unanswered)",
+  "to": "readInDoubt<C>(now, club.read, club.unanswered.slice(-1))",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Only the oldest unanswered card is in doubt",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "readInDoubt<C>(now, club.read, club.unanswered)",
+  "to": "readInDoubt<C>(now, club.read, club.unanswered.slice(0, 1))",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "A console stroke card whose only score is taken off is not sent",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "toSend(id, cards[id] ?? []).waits.length > 0,",
+  "to": "toSend(id, cards[id] ?? []).waits.length > 99,",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A casual stroke save does not remember what it sent",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "sending.forEach(({ id, card }) => going(id, card));",
+  "to": "sending.forEach(({ id, card }) => void [id, card]);",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console's stroke save does not remember what it sent",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "        going(id, sent);\n",
+  "to": "        void sent;\n",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console's lost answer is taken as a refusal",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "came(id, sent, thrownAnswer(err));",
+  "to": "came(id, sent, { is: \"refused\" });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The casual round's lost answer is taken as a refusal",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "came(id, card, thrownAnswer(err))",
+  "to": "came(id, card, { is: \"refused\" })",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The copy kept on the device names the club's last word as read",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "read: toSend(p.id, cards[p.id] ?? []).read })),",
+  "to": "read: [...clubOf(p.id).read] })),",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Two answers on a stroke card are compared with the club's last word, so no question is put",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "base: toSend(conflict.id, cards[conflict.id] ?? []).read",
+  "to": "base: [...clubOf(conflict.id).read]",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A card just read back from the club is still in doubt",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "clubRef.current[id] = clubHolds(read);",
+  "to": "clubRef.current[id] = { ...clubOf(id), read };",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Use theirs on the console does not send the holes that still wait",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "toSend(conflict.id, question.theirs).waits.length > 0",
+  "to": "toSend(conflict.id, question.theirs).waits.length > 99",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console's save names the pick-ups it sends as the ones it read",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "{ pickUps: marksOf(sent), readPickUps: marksOf(read) }",
+  "to": "{ pickUps: marksOf(sent), readPickUps: marksOf(sent) }",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx",
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "The casual save names the pick-ups it sends as the ones it read",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "readPickUps: marksOf(read),",
+  "to": "readPickUps: marksOf(card),",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx",
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "A side's lost answer is taken as a refusal",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "cardAnswered<CardCell>(clubOf(key), sent, thrownAnswer(err))",
+  "to": "cardAnswered<CardCell>(clubOf(key), sent, { is: \"refused\" })",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A side's save does not remember what it sent",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "clubRef.current[key] = cardSent<CardCell>(clubOf(key), sent);",
+  "to": "clubRef.current[key] = clubOf(key);",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A side's kept copy names the club's last word as read",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "return { id: key, now, read: toSend(key, now).read };",
+  "to": "return { id: key, now, read: [...clubOf(key).read] };",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Two answers on a side's card are compared with the club's last word, so no question is put",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "base: toSend(conflict.key, cellsIn({ draft, picks }, conflict.key)).read",
+  "to": "base: [...clubOf(conflict.key).read]",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A side's save taken is not read back as the club's card",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "{ is: \"taken\", stored });",
+  "to": "{ is: \"refused\" });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console does not send a side's card whose only score is taken off",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": " && toSend(key, sent).read.every((cell) => cell === null)) continue;",
+  "to": ") continue;",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The console does not send a side's blank card while a score of it may be stored",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "toSend(key, sent).read.every(",
+  "to": "clubOf(key).read.every(",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The first pick-up on a side drawn later starts from a blank card",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "on: boolean) => {\n    hold(key);",
+  "to": "on: boolean) => {\n    hold(key.slice(0, 0));",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A score typed over a late side's pick-up leaves the pick-up on",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "picksFor(key)[hole]",
+  "to": "picks[key]?.[hole]",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A late side's pick-ups are not read",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "cardOf(key)?.pickedUp?.[h] === true);",
+  "to": "cardOf(key)?.pickedUp?.[h] === true && h < 0);",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A side's card grows a comparison of its own again",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "import { notSavedWords, putBack } from \"@/lib/domain/kept-typing\";",
+  "to": "import { notAtTheClub, notSavedWords, putBack } from \"@/lib/domain/kept-typing\";",
+  "unit": [
+   "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+  ],
+  "also": [
+   {
+    "from": "if (toSend(key, cells).waits.length === 0) return;",
+    "to": "if (notAtTheClub<CardCell>(cells, clubOf(key).read).length === 0) return;"
+   }
+  ]
+ },
+ {
+  "what": "A stroke match card's refused save is judged from the club's last word",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "const base = sender.reading(cells, now.current.base);",
+  "to": "const base = now.current.base;",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Two answers on a stroke match card are compared with the club's last word",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "base: sender.reading(card, screen.base), theirs",
+  "to": "base: screen.base, theirs",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A stroke match card opened again keeps a doubt the club has settled",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "(back[i] === drawn[i] ? drawn[i] : was)",
+  "to": "(back[i] === drawn[i] ? was : was)",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A tapped match's refused save is judged from the club's last word",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "        const base = readFor(cells, now.current.base);",
+  "to": "        const base = now.current.base;",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Two answers on a tapped match are compared with the club's last word",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "base: readFor(holes, screen.base), stored: theirs",
+  "to": "base: screen.base, stored: theirs",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Save result refused takes the club's holes over one in doubt without asking",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "\n    const base = readFor(cells, now.current.base);",
+  "to": "\n    const base = now.current.base;",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Holes tapped over a Final result are read as the doubt, not the result, on the screen",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(overResult(base) ? base : sender.reading(cells, base))",
+  "to": "sender.reading(cells, base)",
+  "unit": [
+   "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The sender is not told the holes are over a Final result",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "        overResult: over,",
+  "to": "        overResult: over && value.strokes.length > 99,",
+  "unit": [
+   "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The phone's match sender does not remember what it sent",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "club = cardSent<C>(club, sent);",
+  "to": "club = { ...club };",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The phone's match sender takes a lost answer as a refusal",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "club = cardAnswered<C>(club, sent, thrownAnswer(e));",
+  "to": "club = cardAnswered<C>(club, sent, { is: \"refused\" });",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "The phone's match sender leaves a card that was taken in doubt",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "club = cardAnswered<C>(club, sent, { is: \"taken\", stored: res.serverHolds ?? club.read });",
+  "to": "club = { ...club, read: res.serverHolds ?? club.read };",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "A phone's marks leave a card that was taken in doubt, so nothing reads Sent",
+  "file": "src/components/usePendingCard.ts",
+  "from": "known.current = cardAnswered(known.current, went, { is: \"taken\", stored: [] });",
+  "to": "void went;",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A phone's marks take a lost answer as a refusal",
+  "file": "src/components/usePendingCard.ts",
+  "from": "known.current = cardAnswered(known.current, went, thrownAnswer(e));",
+  "to": "known.current = cardAnswered(known.current, went, { is: \"refused\" });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "A phone's marks are drawn without what is in doubt",
+  "file": "src/components/usePendingCard.ts",
+  "from": "unanswered: known.current.unanswered }",
+  "to": "unanswered: [] }",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "Use theirs on the player's own card leaves the old doubt on the marks",
+  "file": "src/components/usePendingCard.ts",
+  "from": "known.current = clubHolds<KeptCell>([]);\n      setOnPhone(null);",
+  "to": "setOnPhone(null);",
+  "unit": [
+   "src/lib/__tests__/an-own-card-loses-no-hole-to-a-reload.test.tsx"
+  ]
+ },
+ {
+  "what": "A card the club answered with leaves the old doubt on the marks",
+  "file": "src/components/usePendingCard.ts",
+  "from": "known.current = clubHolds<KeptCell>([]);\n      holdsNow(serverHolds);",
+  "to": "holdsNow(serverHolds);",
+  "unit": [
+   "src/lib/__tests__/an-own-card-loses-no-hole-to-a-reload.test.tsx"
+  ]
+ },
+ {
+  "what": "The console's match card forgets a side's card that may be stored",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "cardToSend<number>(side.now, side)",
+  "to": "cardToSend<number>(side.now, { ...side, unanswered: [] })",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "The last course's tees stay chosen when the course is changed",
+  "file": "src/components/VenuePrompt.tsx",
+  "from": "sameCourse && (was === \"\"",
+  "to": "(was === \"\"",
+  "unit": [
+   "src/lib/__tests__/score-entry-keeps-a-choice-through-a-save.test.tsx"
+  ]
+ },
+ {
+  "what": "A tee set taken off the course stays chosen",
+  "file": "src/components/VenuePrompt.tsx",
+  "from": "|| knownTees.some((t) => t.id === was)) ? was : usual",
+  "to": "|| was.length > 0) ? was : usual",
+  "unit": [
+   "src/lib/__tests__/score-entry-keeps-a-choice-through-a-save.test.tsx"
+  ]
+ },
+ {
+  "what": "Approve shown, its answer lost, says nothing about the signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "confirmed: 0, error: noSignal(err) ? NO_SIGNAL_PRESS_AGAIN",
+  "to": "confirmed: 0, error: noSignal(err) ? \"\"",
+  "unit": [
+   "src/lib/__tests__/score-entry-keeps-a-choice-through-a-save.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the club's card taken on a stroke match card leaves an older lost score in doubt",
+  "file": "src/components/MatchStrokeKeeper.tsx",
+  "from": "    sender.holds(next.read);\n    setTheirs(null);",
+  "to": "    setTheirs(null);",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the club's match taken on a tapped match leaves an older lost tap in doubt",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "function goOnFrom(cells: HoleResult[], held: HoleResult[]) {\n    sender.holds(held);\n",
+  "to": "function goOnFrom(cells: HoleResult[], held: HoleResult[]) {\n",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG Use theirs on a tapped match does not say the club's match is known",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "onTakeTheirs={() => goOnFrom(question.theirs, theirs)}",
+  "to": "onTakeTheirs={() => goOn(question.theirs, theirs)}",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG tapped to agree while a save was out leaves an older lost tap in doubt",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "else goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);",
+  "to": "else goOn(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the club's holes drawn after a result was not saved leave an older lost tap in doubt",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    sender.holds(held);\n    take({ cells: next, base: held });",
+  "to": "    take({ cells: next, base: held });",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the club's holes drawn in place of a result sent again leave an older lost tap in doubt",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "          sender.holds(held);\n          take({ cells: held, base: held });",
+  "to": "          take({ cells: held, base: held });",
+  "unit": [
+   "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the sender is told the club's card and keeps what was in doubt",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "club = clubHolds<C>(fitCard<C | null>(card, holes));\n  };",
+  "to": "club = { ...club, read: fitCard<C | null>(card, holes) };\n  };",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG one refused retry forgets every sending of the same card",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "club.unanswered.filter((_, i) => i !== last)",
+  "to": "club.unanswered.filter((card, i) => i !== last && card !== sent)",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ]
+ },
+ {
+  "what": "ENG an answer that says the club may hold the card is read as a refusal",
+  "file": "src/lib/domain/club-card.ts",
+  "from": "is: res.mayHold === true ? \"lost\" : \"refused\"",
+  "to": "is: res.mayHold === true ? \"refused\" : \"refused\"",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG the phone's match sender drops the mark that the club may hold the card",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "...(res.mayHold ? { mayHold: true } : {}), ",
+  "to": "...(res.mayHold ? { mayHold: false } : {}), ",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG a tapped match drops the mark that the club may hold the card",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{ ok, error: why, mayHold, theirs: held }",
+  "to": "{ ok, error: why, mayHold: mayHold && undefined, theirs: held }",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG a side's card takes every not-ok answer as one that wrote nothing",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "sent, notOkAnswer(res));",
+  "to": "sent, notOkAnswer({ ...res, mayHold: false }));",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG a casual stroke card takes every not-ok answer as one that wrote nothing",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "sentFor(r.playerId), notOkAnswer(r));",
+  "to": "sentFor(r.playerId), notOkAnswer({ ...r, mayHold: false }));",
+  "unit": [
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG a save that failed once the card was in does not say so",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "{ ok: false, error, mayHold: true }",
+  "to": "{ ok: false, error }",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-stale-card-overwrites-nothing-match-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a refusal that wrote nothing says the club may hold the card",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "refusedOnPurpose(e) ? { ok: false, error } :",
+  "to": "refusedOnPurpose(e) ? { ok: false, error, mayHold: true } :",
+  "unit": [
+   "src/lib/domain/__tests__/club-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-stale-card-overwrites-nothing-match-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a match hole put back on a player's phone is never sent",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "cardToSend<C>(cells, { read, unanswered: club.unanswered }).read;",
+  "to": "cardToSend<C>(cells, { read, unanswered: club.unanswered.slice(0, 0) }).read;",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts",
+   "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+  ],
+  "spec": "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "ENG the round code's stroke match card does not say the club may hold it",
+  "file": "src/app/actions/play.ts",
+  "from": "and the answer says so.\n    return notTaken(e, \"Couldn't save that card.\");",
+  "to": "and the answer says so.\n    return { ok: false, error: notTaken(e, \"Couldn't save that card.\").error };",
+  "audit": [
+   "src/lib/__tests__/a-stale-card-overwrites-nothing-match-card.audit.test.ts"
+  ]
+ }
+]
