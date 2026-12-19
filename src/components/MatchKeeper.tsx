@@ -211,7 +211,6 @@ function TapCard(props: MatchKeeperProps) {
         const held = fitCard<HoleResult>(back.changed.holes, holeCount);
         if (now.current.cells.every((h) => h === null)) {
           under.current = null;
-          sender.holds(held);
           take({ cells: held, base: held });
           setError(RECOVERED_MATCH_SUPERSEDED);
         }

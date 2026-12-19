@@ -227,13 +227,14 @@ describe("a match entered as a final result", () => {
   });
 
   it("a tap over it lost and taken off, and the club has holes by then: once they are on this card, the lost tap is not named over them", async () => {
+    const trace: unknown[] = [];
     club.holes = TWO_AND_ONE;
     phone.show(<i />);
     phone.show(
       <MatchKeeper
         match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: NO_NINES }}
-        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
-        saveResult={async () => ({ ok: false, error: "Changed.", changed: { holes: club.holes, result: false } })}
+        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={async (id, holes, read) => { trace.push({ save: holes, read, stored: club.holes, signal: club.signal }); return save(id, holes, read); }}
+        saveResult={async () => (trace.push({ result: true, stored: club.holes }), { ok: false, error: "Changed.", changed: { holes: club.holes, result: false } })}
       />,
     );
     await wait(10);
@@ -248,7 +249,7 @@ describe("a match entered as a final result", () => {
     expect(shown(), "CONTROL: the other phone's 3rd is on this card").toEqual([n, n, "B", n, n, n]);
     club.holes = [n, "B", "B", n, n, n]; // and it taps the 2nd
     await tap(4, "A");
-    expect(club.holes).toEqual([n, "B", "B", "A", n, n]);
+    expect(JSON.stringify({ end: club.holes, trace })).toBe("DIAG");
   });
 
   it("typed here over holes already tapped, the next tap starts a card of its own", async () => {
