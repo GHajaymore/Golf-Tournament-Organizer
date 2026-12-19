@@ -9182,6 +9182,24 @@ describe("naming the venue while entering scores", () => {
     expect(html, "should not print all twenty").not.toContain("Course 19");
     expect(html).toContain("14 more");
   });
+
+  it("a course's name wraps inside its button and its line, so a long one does not widen the phone", async () => {
+    const html = await prompt([{ id: "c1", name: "Ballywhistlebrook Heritage Golf and Country Club", city: "Invented Bay" }]);
+    const button = /<button[^>]*>(?:(?!<\/button>).)*Ballywhistlebrook/.exec(html)?.[0] ?? "";
+    expect(button, "the course is not offered as a button").not.toBe("");
+    expect(button).toContain("white-space:normal");
+    // The two lines that name the course are drawn only once it is chosen, which this markup cannot do: read in the source.
+    const tags = readSource("src/components/VenuePrompt.tsx").match(/<div className="tag [^>]*>/g) ?? [];
+    expect(tags.length, "the lines naming the course were not found").toBe(2);
+    for (const t of tags) expect(t).toContain("style={NAME_LINE}");
+  });
+
+  it("the boxes for another set are not drawn under a set already chosen", () => {
+    // `hidden` beside an inline `display: grid` hid nothing: the inline style wins.
+    const src = readSource("src/components/VenuePrompt.tsx");
+    expect(src).not.toMatch(/\bhidden=/);
+    expect(src).toContain('{!(knownTees.length > 0 && teeId !== "") && (');
+  });
 });
 
 describe("a stored course that has no card", () => {
