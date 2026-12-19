@@ -280,15 +280,8 @@ export function saturdayAfter(today: string): string {
  */
 export type KnownFinding = { check: string; says: string; owner: string; plan: string; expires: string };
 
-export const STANDARD_SETUP_KNOWN: readonly KnownFinding[] = [
-  {
-    check: "Q5",
-    says: "no closing date for entries is set (Event.regDeadline is empty)",
-    owner: "the builder of the create's default closing date (a club day); placed at the TOP of the plan by the QA gate of #1577, 8 Dec 2026",
-    plan: "U-Q5",
-    expires: "2026-12-22",
-  },
-];
+/** EMPTY since 18 Dec 2026: Q5 (no closing date for entries) was fixed, so every check holds on every create. */
+export const STANDARD_SETUP_KNOWN: readonly KnownFinding[] = [];
 
 /** Which checks may be listed: Q5 only (QA gate of #1577). Widening this is the QA Director's ruling, named beside it. */
 export const KNOWN_MAY_LIST: readonly string[] = ["Q5"];
