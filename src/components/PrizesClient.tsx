@@ -1,6 +1,6 @@
 "use client";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
-import { Fragment, useId, useOptimistic, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useOptimistic, useRef, useState } from "react";
 import { useSaveQueue } from "./useSaveQueue";
 import { ScopeLockMark } from "./ScopeLockBanner";
 import {
@@ -9,6 +9,7 @@ import {
   PRIZE_DETAIL_MAX,
   prizeAmountRefusal,
   amountNeedsSaving,
+  sentAmountIsShown,
 } from "@/lib/domain/prize-amount";
 import {
   addPrize,
@@ -31,7 +32,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
-import { useCaughtUp } from "./useAction";
+import { inWords, useCaughtUp } from "./useAction";
 import type { PrizeTableHalf } from "@/lib/domain/money-parts";
 
 export interface PrizeRow {
@@ -154,6 +155,12 @@ export function PrizesClient({
   const queue = useSaveQueue();
   const pending = queue.pending;
   const startTransition = queue.run;
+  // A sent amount is let go once the screen shows it and nothing is saving for its row: until then a typed amount is compared with
+  // what was SENT, never with the stale stored figure (WA-4). Let go as the screen goes up, NEVER while drawing: React can draw a
+  // screen and put it up later, and the box still on the page then compared with the old stored figure and sent nothing (19 Dec 2026).
+  useLayoutEffect(() => {
+    for (const p of stored) if (sentAmountIsShown(amountSent.current.get(p.id), p.amount, queue.saving.has(p.id))) amountSent.current.delete(p.id);
+  });
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
@@ -220,10 +227,6 @@ export function PrizesClient({
    */
   const controls = (p: PrizeRow, asCells = false) => {
     const picker = pickerFor(optionsFor(p.category), holdings, p.id, on);
-    // A sent amount is let go once the screen shows it (the props caught up) and nothing is saving for this row: until then a
-    // typed amount is compared with what was SENT, never with the stale stored figure (WA-4).
-    const sentAlready = amountSent.current.get(p.id);
-    if (sentAlready !== undefined && sentAlready === p.amount && !queue.saving.has(p.id)) amountSent.current.delete(p.id);
     // What a prize is worth is offered; on Winners & money it is only read beside the winner.
     const amountBox = !offerHere ? (
       <span style={{ fontVariantNumeric: "tabular-nums" }}>{money(p.amount)}</span>
@@ -254,10 +257,10 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (amountNeedsSaving(typed, p.amount, amountSent.current.get(p.id))) {
+          if (amountNeedsSaving(typed, p.amount, amountSent.current.get(p.id), queue.saving.has(p.id))) {
             amountSent.current.set(p.id, typed);
             press(queue.tag(p.id, async () => {
-              const result = caughtUp(await updatePrize(p.id, { amount: typed }));
+              const result = caughtUp(await inWords(() => updatePrize(p.id, { amount: typed }))); // no signal is a refusal too, never "Saved"
               if (!result.ok) {
                 if (amountSent.current.get(p.id) === typed) amountSent.current.delete(p.id);
                 setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
