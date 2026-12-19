@@ -980,7 +980,7 @@ describe("a Final result on the desk", () => {
       await ends(5);
     });
 
-    // The stroke went over the result, so taking the stroke off shows the result again; the Clear was to take that off too.
+    // The stroke went over the result, and the Clear was to take both off. So the result does not come back with the stroke off.
     it.each(["lost", "nosignal"] as const)("(%s) a Final result under a stroke not saved, the stroke taken off after it: opened again, the result is there only if the club has it", async (how) => {
       await open("gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
       says("nosignal", how, "nosignal");
@@ -988,7 +988,8 @@ describe("a Final result on the desk", () => {
       expect(phone.text(), "CONTROL: the stroke is over it").not.toContain("2&1");
       await press("Clear");
       await stroke(n);
-      expect(phone.text(), "CONTROL: it is on the screen again").toContain("2&1");
+      expect(phone.text(), "nor is it put back on the screen").not.toContain("2&1");
+      expect(thereIs(SAVE), "CONTROL: the stroke taken off had no signal, so it waits").toBe(true);
       const { holes, mark } = club.held.m1;
       if (how === "lost") expect(club.held.m1, "CONTROL: the Clear landed").toMatchObject({ holes: [n, n, n, n], mark: "" });
       else heldAsResult("m1", TWO_AND_ONE);
@@ -1010,6 +1011,197 @@ describe("a Final result on the desk", () => {
       expect(phone.text()).not.toMatch(/changed elsewhere/i);
       await ends(4);
     });
+  });
+
+  describe("something put over it and not saved, and Clear with its answer lost", () => {
+    const blank: HoleResult[] = [n, n, n, n];
+    type Over = "stroke" | "hole";
+    const opened = (over: Over) => open(over === "stroke" ? "gross-cards" : "hole-results", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
+    const putOn = (over: Over) => (over === "stroke" ? stroke(5) : press(ben(1)));
+    const takeOff = (over: Over) => (over === "stroke" ? stroke(n) : press(ben(1)));
+    const rows = (["stroke", "hole"] as const).flatMap((over) => [
+      { over, when: "before", how: "nosignal" as How },
+      { over, when: "before", how: "refused" as How },
+      { over, when: "before", how: "lost" as How },
+      { over, when: "after", how: "nosignal" as How },
+    ]);
+
+    // The last press was Clear, then a score taken off. Nobody entered a result after it, so none goes to the club.
+    it.each(rows)("a $over put over it $when the Clear ($how), and then taken off: the match stays cleared", async ({ over, when, how }) => {
+      await opened(over);
+      const answers: How[] = when === "before" ? [how, "lost"] : ["lost", how];
+      says(...answers);
+      if (when === "before") await putOn(over);
+      await press("Clear");
+      if (when === "after") await putOn(over);
+      expect(club.held.m1, "CONTROL: the Clear landed, and nothing since").toMatchObject({ holes: blank, mark: "" });
+      expect(phone.text(), "CONTROL: the score is over the result").not.toContain("2&1");
+      expect(sent("result"), "CONTROL: nobody entered a result here").toEqual([]);
+      await takeOff(over);
+      const says2and1 = phone.text().includes("2&1");
+      expect({ resultsSent: sent("result").length, club: club.held.m1.holes }, `the screen then says: ${phone.text()}`).toEqual({ resultsSent: 0, club: blank });
+      if (says2and1) expect(thereIs(SAVE), "a result the club does not hold is shown with nothing said to be waiting").toBe(true);
+    });
+
+    it.each(["stroke", "hole"] as const)("CONTROL: the same with the Clear answered, a %s put on and taken off: it stays cleared", async (over) => {
+      await opened(over);
+      says("nosignal");
+      await putOn(over);
+      await press("Clear");
+      await putOn(over);
+      await takeOff(over);
+      expect(sent("result")).toEqual([]);
+      expect(club.held.m1.holes).toEqual(blank);
+      expect(phone.text()).not.toContain("2&1");
+    });
+
+    const EACH = ["stroke", "hole"] as const;
+    const TAPPED: HoleResult[] = ["A", "B", n, n];
+    /** Nobody entered it again: not at the club, not on the screen, nothing waiting. */
+    const staysCleared = () => {
+      expect(sent("result"), "a result nobody entered went to the club").toEqual([]);
+      expect(club.held.m1.holes).toEqual(blank);
+      expect(phone.text()).not.toContain("2&1");
+      expect(thereIs(SAVE)).toBe(false);
+    };
+    /** Put on and taken off before the first of the two is answered. */
+    const onAndOff = async (over: Over) => {
+      for (const v of [5, n]) {
+        if (over === "stroke") typeIn("A", 0, v);
+        else quick(ben(1));
+      }
+      await wait();
+    };
+    const cardB = async (v: number | null) => {
+      typeIn("B", 0, v);
+      await wait();
+    };
+
+    it.each(EACH)("with the signal good after the Clear, a %s put on and taken off before its answer: it stays cleared", async (over) => {
+      await opened(over);
+      says("lost");
+      await press("Clear");
+      expect(club.held.m1, "CONTROL: the Clear landed").toMatchObject({ holes: blank, mark: "" });
+      await onAndOff(over);
+      staysCleared();
+    });
+
+    it.each(["before", "after"])("the stroke is on the other player's card, put on %s the Clear: it stays cleared", async (when) => {
+      await opened("stroke");
+      says(...(when === "before" ? (["nosignal", "lost"] as const) : (["lost", "nosignal"] as const)));
+      if (when === "before") await cardB(6);
+      await press("Clear");
+      if (when === "after") await cardB(6);
+      expect(phone.text(), "CONTROL: the stroke is over the result").not.toContain("2&1");
+      await cardB(n);
+      staysCleared();
+    });
+
+    it.each(["before", "after"])("a match entered hole by hole, with a stroke typed over it %s the Clear and taken off: it stays cleared", async (when) => {
+      await open("gross-cards", theMatch("m1", { holes: TAPPED }));
+      says(...(when === "before" ? (["nosignal", "lost"] as const) : (["lost", "nosignal"] as const)));
+      if (when === "before") await stroke(5);
+      await press("Clear");
+      if (when === "after") await stroke(5);
+      expect(club.held.m1.holes, "CONTROL: the Clear landed").toEqual(blank);
+      await stroke(n);
+      expect(sent("holes"), "holes nobody tapped went to the club").toEqual([]);
+      expect(club.held.m1.holes).toEqual(blank);
+      await enterBy(/Hole-by-hole result/);
+      expect(onScreen()).toEqual(blank);
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    // Whether the Clear got there nobody knows, so the blank card waits and is said; pressed, the club ends with it.
+    it.each(EACH.flatMap((over) => (["lost", "nosignal"] as const).map((how) => ({ over, how }))))("no signal after the Clear ($how), a $over put on and taken off in one go, then Save them now: it stays cleared", async ({ over, how }) => {
+      await opened(over);
+      says(how);
+      await press("Clear");
+      says("nosignal", "nosignal");
+      await onAndOff(over);
+      expect(phone.text()).not.toContain("2&1");
+      expect(thereIs(SAVE), "something is waiting, and it is said").toBe(true);
+      await press(SAVE);
+      staysCleared();
+    });
+
+    // The last thing anybody pressed for is still the Clear.
+    it.each(EACH)("the Clear never got there, a %s put on before it and taken off after: the club and the screen both end blank", async (over) => {
+      await opened(over);
+      says("nosignal", "nosignal");
+      await putOn(over);
+      await press("Clear");
+      expect(club.held.m1.holes, "CONTROL: the club has the result still").toEqual(TWO_AND_ONE);
+      await takeOff(over);
+      staysCleared();
+    });
+
+    it.each(EACH)("CONTROL: the Clear is refused, and the %s over the result taken off: the result stands", async (over) => {
+      await opened(over);
+      says("nosignal", "refused");
+      await putOn(over);
+      await press("Clear");
+      await takeOff(over);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text()).toContain("2&1");
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    // With no Clear at all, the rows "a hole tapped over one" and "a stroke typed over one" above hold the same.
+    it.each(["ok", "nosignal"] as const)("CONTROL: the result applied again after the Clear (%s) goes, and a stroke put over it and taken off leaves it", async (how) => {
+      await opened("stroke");
+      says("lost");
+      await press("Clear");
+      await enterBy(/Final result only/);
+      says(how);
+      await apply();
+      if (how === "ok") heldAsResult("m1", TWO_AND_ONE);
+      else expect(club.held.m1.holes, "CONTROL: not there yet").toEqual(blank);
+      await enterBy(/Full scorecard/);
+      says("nosignal");
+      await stroke(5);
+      expect(phone.text(), "CONTROL: the stroke is over it").not.toContain("2&1");
+      await stroke(n);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text()).toContain("2&1");
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    // Named as waiting, and pressed for: from then on it is an entry like any other.
+    it.each(["nosignal", "lost"] as const)("CONTROL: Save them now pressed after the Clear (%s), then a stroke put on and taken off: the result they asked for stands", async (how) => {
+      await opened("stroke");
+      says("lost", how);
+      await press("Clear");
+      expect(phone.text(), "CONTROL: it is named").toContain("Ann Zz v Ben Yy (the final result)");
+      await press(SAVE);
+      expect(sent("result"), "CONTROL: it was sent").toHaveLength(1);
+      says("nosignal");
+      await stroke(5);
+      await stroke(n);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text()).toContain("2&1");
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    const ONE_UP_THERE = () => Object.assign(club.held.m1, { holes: ONE_UP, mark: resultOnlyColumn(ONE_UP, NO_NINES) });
+    const CARDS_THERE = () => onAPhone({ A: [7, 7, 7, 7], B: [5, 5, 5, 5] });
+    it.each(EACH.flatMap((over) => [{ over, what: "strokes", enter: CARDS_THERE }, { over, what: "a result", enter: ONE_UP_THERE }]))(
+      "another phone enters $what after the Clear, and the $over is taken off here: theirs stands",
+      async ({ over, enter }) => {
+        await opened(over);
+        says("nosignal", "lost");
+        await putOn(over);
+        await press("Clear");
+        enter();
+        const theirs = structuredClone(club.held.m1);
+        expect(theirs.holes, "CONTROL: they entered it").not.toEqual(blank);
+        await takeOff(over);
+        // Pressed for as long as it is there.
+        if (thereIs(SAVE)) await press(SAVE);
+        expect(club.held.m1).toEqual(theirs);
+        expect(sent("result")).toEqual([]);
+      },
+    );
   });
 
   describe("with more than one thing on its way, and the players' phones at the club", () => {

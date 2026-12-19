@@ -18,6 +18,8 @@ import { keepCardOf } from "./keep-on-play";
  *                                one on its way while it was changed, and one over a concession
  *   a Clear with no answer       the club cleared it and the desk never heard; the starter begins it again, on one player's
  *                                strokes or on taps; the desk's second Clear is refused until it has reloaded and seen them
+ *   a Clear with no answer,      a 3&2 with a stroke or a hole over it that had no signal: Clear lands, its answer is lost, and the
+ *   over a score not saved       stroke or the hole is taken off with the signal back. Nobody enters a result, so the club has none
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
  *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
@@ -480,6 +482,84 @@ test("a Clear whose answer never came back, pressed again: what the other phone 
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await closeAll(a.context(), b.context());
+  }
+});
+
+test("a result cleared with no answer, and a stroke or a hole put over it and taken off: the club is not given the result back", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const a = await staffPhone(browser, info, desk, errors, "the desk");
+  /** Until `back`, a press never leaves (none), or is done at the club and its answer dropped (answer lost). */
+  const signal = async (how: "none" | "answer lost") => {
+    let failed = 0;
+    await a.route("**/*", async (route) => {
+      const req = route.request();
+      if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+      if (how === "answer lost") await route.fetch();
+      failed += 1;
+      await route.abort();
+    });
+    return { failed: () => failed, back: () => a.unroute("**/*") };
+  };
+  /** The 3&2 as the match's own head has it. */
+  const onTheScreen = a.getByText("16 played · 2 to play");
+  const held = async () => {
+    const { resultOnly } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { resultOnly: true } });
+    return { ...(await row()), isAResult: resultOnly !== "" };
+  };
+  const firstStroke = a.locator("main input[data-score-cell]").first();
+  const firstToBram = a.getByRole("button", { name: "Hole 1 to Zz Bram", exact: true });
+  const scores = [
+    { what: "a stroke", when: "before", putOn: () => firstStroke.fill("5"), takeOff: () => firstStroke.fill("") },
+    { what: "a hole", when: "after", putOn: () => firstToBram.click(), takeOff: () => firstToBram.click() },
+  ];
+  try {
+    for (const { what, when, putOn, takeOff } of scores) {
+      const withNoSignal = async () => {
+        const none = await signal("none");
+        await putOn();
+        await expect.poll(none.failed, { timeout: 15_000, message: `CONTROL: ${what} was never sent, so this step did not run` }).toBeGreaterThan(0);
+        await expect(onTheScreen, `CONTROL: ${what} is not over the result`).toHaveCount(0);
+        await none.back();
+      };
+      await test.step(`the desk opens a match held as 3&2, to put ${what} over it`, async () => {
+        await prisma.matchScorecard.deleteMany({ where: { matchId: ids.match } });
+        await openEntry(a, ids.singles);
+        await openResultForm(a);
+        await ailsaWins(a, "3&2", IS_3_AND_2);
+        await openEntry(a, ids.singles);
+        await expect(onTheScreen).toBeVisible({ timeout: 20_000 });
+        expect(await held(), "CONTROL: it is not held as a Final result").toEqual({ ...IS_3_AND_2, isAResult: true });
+        if (what === "a stroke") {
+          await a.getByRole("button", { name: /Enter it a different way/ }).click();
+          await a.getByRole("button", { name: /Full scorecard/ }).click();
+          await a.getByRole("button", { name: "Full card", exact: true }).click();
+        }
+      });
+
+      await test.step(`Clear lands and its answer is lost; ${what}, put on ${when} it with no signal, never got there`, async () => {
+        if (when === "before") await withNoSignal();
+        const lost = await signal("answer lost");
+        await clear(a).click();
+        await says(a, "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.");
+        expect(lost.failed(), "CONTROL: no answer was lost, so this step did not run").toBeGreaterThan(0);
+        await lost.back();
+        if (when === "after") await withNoSignal();
+        expect(await held(), "CONTROL: the Clear whose answer was lost did not land").toEqual({ ...IS_BLANK, isAResult: false });
+      });
+
+      await test.step(`${what} is taken off with the signal back: the club has no result, and the screen shows none`, async () => {
+        await takeOff();
+        // The first save since the page was opened that is answered: whatever it starts after it is answered too.
+        await expect(a.getByRole("status").filter({ hasText: /^\s*Saved/ }).first(), "taking it off was not saved").toBeVisible({ timeout: 20_000 });
+        expect(await held(), "a result nobody entered after the Clear is at the club").toEqual({ ...IS_BLANK, isAResult: false });
+        await expect(onTheScreen, "the cleared result is back on the screen").toHaveCount(0);
+        await expect(a.getByText(/Not saved yet/), "something is still waiting to be sent").toHaveCount(0);
+      });
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(a.context());
   }
 });
 
