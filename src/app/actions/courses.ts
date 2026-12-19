@@ -18,15 +18,18 @@ import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
 import { playsInMatch } from "@/lib/services/match-access";
 import { assertOwnMatch } from "@/lib/services/match-membership";
-import { moveMatchTo, type PlayedAt } from "@/lib/services/match-from-cards";
+import { moveMatchTo, workAgainOnTheNewCard, type PlayedAt } from "@/lib/services/match-from-cards";
 import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { myPlayerIdsFor } from "@/lib/services/me";
 import { logAudit } from "@/lib/services/action-shared";
 import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+import { keepOnRecord, roundsToWork, takeOffRecord } from "@/lib/services/card-correction";
+import type { CardCorrected } from "@/lib/domain/card-corrected-words";
 import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
+import type { Prisma } from "@prisma/client";
 import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
@@ -70,7 +73,8 @@ import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
  * rotating or venue-less event says where play actually happened.
  */
 
-export interface CourseResult {
+/** With `CardCorrected`: what a corrected card left unfinished, and the completed or archived tournaments it did not touch, by name. */
+export interface CourseResult extends CardCorrected {
   ok: boolean;
   error?: string;
   /** Set when the change would re-score a round that already holds cards.
@@ -166,6 +170,9 @@ async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId:
 
 /** Why a press on the club's courses was refused, said where the press was. */
 const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's courses.";
+
+/** A card corrected by somebody else between this save's reading of it and its writing. */
+const CARD_CHANGED = "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card.";
 
 /**
  * WHO MAY KEEP THE CLUB'S COURSES (R2a, Security Lead S3).
@@ -352,6 +359,9 @@ async function settlePlayedCards(
   }
 
   if (mode === "keep-history") {
+    // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
+    const still = await prisma.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
+    if (still === 0) return { ok: false, error: CARD_CHANGED };
     /**
      * The OLD card onto the played events, and the link cut with it —
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
@@ -372,6 +382,101 @@ async function settlePlayedCards(
     });
   }
   return null;
+}
+
+/**
+ * THE ONE WRITE OF A CARD THAT SCORES ROUNDS (H13-2, 18 Dec 2026): both ways to overwrite a card come through here, once
+ * `settlePlayedCards` has its answer.
+ *
+ * A medal is added up as it is read, so the new card re-scored it. A match is stored hole by hole, so "Re-score" left it as
+ * the old stroke index gave it: the stroke had moved and the winner of the hole had not. Each match whose result came from
+ * its cards is worked again, as when the course it was played on is corrected (`putMatchAt`): prizes given on the old result
+ * are taken back and a closed round's draw is asked again. Results kept on the old card no longer point here.
+ *
+ * IT CAN STOP PART WAY, so what is to be worked is on record before the card is written (`card-correction.ts`). Each round is
+ * finished on its own: a match that fails stops neither the others nor their prizes and draw. What was not finished is
+ * answered by name and stays on record, and the next save of this course finishes it, whether or not the card changes again.
+ *
+ * THE CARD IS WRITTEN ONLY OVER THE ONE THE LIST WAS MADE FROM. A second correction saved in between worked the matches on
+ * its own card; written over it, this one would look for results that are no longer there and leave them on the other's card.
+ *
+ * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
+ * Nor is one in a lapsed club's ARCHIVE (`archiveRefusalFor`), which is read-only whether or not it was finished.
+ */
+async function writeScoringCard(
+  /** The course as this save read it. */
+  old: { id: string; pars: string; strokeIndex: string },
+  organizationId: string,
+  data: Prisma.CourseUncheckedUpdateManyInput,
+  scoringChanged: boolean,
+): Promise<CourseResult> {
+  const courseId = old.id;
+  const { rounds, completed } = await roundsToWork(courseId, organizationId, scoringChanged);
+  for (const round of rounds) await keepOnRecord(courseId, round);
+
+  const { count } = await prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });
+  if (count === 0) {
+    // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
+    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
+    return { ok: false, error: CARD_CHANGED };
+  }
+
+  const leftAsTheyWere = new Set(completed);
+  const notFinished: string[] = [];
+  const couldNot = (what: string, e: unknown) => {
+    unstable_rethrow(e);
+    console.error(`[courses] a corrected card did not finish: ${e instanceof Error ? e.message : "unknown"}`);
+    notFinished.push(what);
+  };
+  for (const round of rounds) {
+    const { eventId, stageId } = round;
+    const failed: typeof round.matches = [];
+    try {
+      // Completed since it was put on record: its results are final now, and Reopen is the way back. Read fresh, not from this request's first look.
+      if (await refuseScoreWriteIfCompleted(eventId, "correct a card", prisma)) {
+        leftAsTheyWere.add(round.tournament);
+        await takeOffRecord(round);
+        continue;
+      }
+      // In a lapsed club's archive: read-only. It stays on record, and a save after the club renews finishes it.
+      if (await archiveRefusalFor(eventId)) {
+        leftAsTheyWere.add(round.tournament);
+        continue;
+      }
+      let moved = round.resumed;
+      for (const m of round.matches) {
+        try {
+          if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;
+          moved = true;
+          await logAudit(eventId, "score", "The course card was corrected; result worked again from the cards", { matchId: m.matchId });
+        } catch (e) {
+          couldNot(`${round.words}: ${round.names.get(m.matchId) ?? "a match"}`, e);
+          failed.push(m);
+        }
+      }
+      if (moved) {
+        boardChanged(eventId);
+        await takeBackAwardsIfChanged(eventId, stageId, round.stood, SCORE_CORRECTED);
+        await drawAgainIfClosed(eventId, stageId);
+      }
+      if (failed.length === 0) await takeOffRecord(round);
+      // The prizes are settled for what moved. They may be given again before the rest is worked, so they are read afresh then.
+      else await keepOnRecord(courseId, { ...round, stood: null, matches: failed });
+    } catch (e) {
+      couldNot(`${round.words}: its prizes and draw`, e);
+    }
+  }
+  return {
+    ok: true,
+    ...(notFinished.length > 0 ? { notFinished } : {}),
+    ...(leftAsTheyWere.size > 0 ? { leftAsTheyWere: [...leftAsTheyWere] } : {}),
+  };
+}
+
+/** The place after a course's last set of tees. The first set is what a player with no tees chosen is given, so a set added never ties with it. */
+async function nextTeePosition(courseId: string): Promise<number> {
+  const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
+  return (max._max.position ?? -1) + 1;
 }
 
 export interface ClubCourseInput {
@@ -509,12 +614,14 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
 
     if (scoringChanged) {
       const refusal = await settlePlayedCards(existing, organizationId, mode, data);
-      if (refusal) return refusal;
+      if (refusal) { await refresh(); return refusal; }
     }
 
-    await prisma.course.update({ where: { id: input.id }, data });
+    const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);
+    // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
+    if (!worked.ok) { await refresh(); return worked; }
     await refresh();
-    return { ok: true, courseId: input.id };
+    return { ...worked, courseId: input.id };
   }
 
   const added = await addCourseToLibrary({ organizationId, origin: "entered", data });
@@ -912,10 +1019,7 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
   if (teeId) {
     await prisma.tee.update({ where: { id: teeId }, data });
   } else {
-    const max = await prisma.tee.aggregate({ where: { courseId }, _max: { position: true } });
-    await prisma.tee.create({
-      data: { ...data, courseId, position: (max._max.position ?? -1) + 1 },
-    });
+    await prisma.tee.create({ data: { ...data, courseId, position: await nextTeePosition(courseId) } });
   }
   await refresh();
   return { ok: true };
@@ -1570,22 +1674,21 @@ export async function applySourceCard(
   const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
   if (scoringChanged) {
     const refusal = await settlePlayedCards(course, organizationId, playedChoice(played));
-    if (refusal) return refusal;
+    if (refusal) { await refresh(); return refusal; }
   }
 
   const session = await getSession();
-  await prisma.course.update({
-    where: { id: courseId },
-    data: {
-      pars: JSON.stringify(fresh.card.pars),
-      strokeIndex,
-      yards: JSON.stringify(fresh.card.yards),
-      // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
-      ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
-    },
-  });
+  const data = {
+    pars: JSON.stringify(fresh.card.pars),
+    strokeIndex,
+    yards: JSON.stringify(fresh.card.yards),
+    // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
+    ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
+  };
+  const worked = await writeScoringCard(course, organizationId, data, scoringChanged);
+  if (!worked.ok) { await refresh(); return worked; }
   await refresh();
-  return { ok: true, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
+  return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
 }
 
 /* ── Naming the venue for one match, in an open-course tournament ────────── */
@@ -1812,6 +1915,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
             courseRating: input.tee.courseRating,
             slopeRating: input.tee.slopeRating,
             par,
+            position: await nextTeePosition(courseId),
           },
           select: { id: true },
         })

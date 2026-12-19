@@ -3215,7 +3215,10 @@ describe("the audit log has one writer, and locking has one guard", () => {
      */
     const shared = readSource(join("src", "lib", "services", "action-shared.ts"));
     expect(shared).toMatch(/actor = opts\.actor \|\| \(await getSession\(\)\)\?\.name \|\| "system"/);
-    expect(shared).toMatch(/data: \{ eventId, matchId: opts\.matchId \?\? null, actor, action, detail \}/);
+    // A caller may name the line's own id (`card-correction.ts` finds its line again by it); nothing else may be optional.
+    expect(shared).toMatch(
+      /data: \{ (?:\.\.\.\(opts\.id \? \{ id: opts\.id \} : \{\}\), )?eventId, matchId: opts\.matchId \?\? null, actor, action, detail \}/,
+    );
   });
 });
 

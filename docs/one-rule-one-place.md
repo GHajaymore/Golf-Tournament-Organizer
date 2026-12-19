@@ -242,6 +242,17 @@ handicap readers became one (counted off the diff, not the inventory). The four
   away off the home course's tees, 22.0 where the Rule gives 13.4
   (`a-differential-is-from-the-tees-of-the-round.audit.test.ts`). Live
   2026-10-14.
+- **The sets a round is priced off** (H13-1, H13-3, H13-4, 18 Dec 2026):
+  `teesForRound(tees, at)` in `services/handicaps.ts` answers for every
+  reader: the sets of the course played (`courseIdPlayed`: match, round,
+  tournament), each read with the card the round is scored on. See "The par
+  is the card's" in `docs/claude/handicaps-and-tees.md`.
+- **A course's scoring card is written by one function** (H13-2, 18 Dec 2026):
+  `writeScoringCard` in `app/actions/courses.ts`, behind the editor and the
+  directory's corrections. It works the matches decided on the old card again
+  (`scoredFromCardsOn`, `workAgainOnTheNewCard` in `match-from-cards.ts`),
+  leaves completed and archived tournaments as they were, and keeps what it has not finished
+  on record (`services/card-correction.ts`) for the next save of that course.
 - **A side's playing handicap** (step 4, 2026-11-04): `sideHandicapFromPartners`
   in `services/teams.ts` — Appendix C of the partners who play
   (`partnersWhoPlay`), each at the exact figure, with `withdrawn` REQUIRED of

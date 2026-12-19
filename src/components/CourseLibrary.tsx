@@ -18,6 +18,7 @@ import {
 import { CoursePicker } from "@/components/CoursePicker";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
 import { cardBoxes } from "@/lib/domain/club-course-card";
+import { leftAsTheyWereWords, notFinishedWords } from "@/lib/domain/card-corrected-words";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { isDirectorySource, type CardDifference } from "@/lib/domain/course-directory";
@@ -319,11 +320,19 @@ export function CourseLibrary({
         setError(res.error ?? "Couldn't save the course.");
         return;
       }
-      setNotice(
+      const saved =
         played === "keep-history"
           ? `${name.trim()} updated. The rounds already played keep the card they were scored on.`
-          : `${name.trim()} saved to the ${org.noun} library.`,
-      );
+          : `${name.trim()} saved to the ${org.noun} library.`;
+      const left = leftAsTheyWereWords(res);
+      const unfinished = notFinishedWords(res, "Save course");
+      // The card stays open while there is work left: the same press finishes it.
+      if (unfinished) {
+        setError(unfinished);
+        setNotice(left);
+        return;
+      }
+      setNotice([saved, left].filter(Boolean).join(" "));
       resetForm();
     });
   };
@@ -345,15 +354,22 @@ export function CourseLibrary({
         setError(res.error ?? "Couldn't take the directory's card.");
         return;
       }
+      const left = leftAsTheyWereWords(res);
+      const unfinished = notFinishedWords(res, "Take the directory’s card");
+      if (unfinished) {
+        setError(unfinished);
+        setNotice(left);
+        return;
+      }
       // Reading the differences hole by hole and accepting them IS checking
       // the card, so it lands confirmed rather than going back to unverified.
-      setNotice(
+      const taken =
         res.keptOwnIndex
           ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" ? " The rounds already played keep the card they were scored on." : ""}`
           : played === "keep-history"
             ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
-            : `${courseName} now matches the directory, and is marked as checked by you.`,
-      );
+            : `${courseName} now matches the directory, and is marked as checked by you.`;
+      setNotice([taken, left].filter(Boolean).join(" "));
       setCheck(null);
     });
 

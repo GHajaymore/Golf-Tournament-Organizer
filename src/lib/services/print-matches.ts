@@ -71,9 +71,11 @@ export async function matchesOnPaper(state: EventState, stage: Stage, roundCours
   const teeNames = new Map<string, Map<string, string>>();
   const teesAt = async (m: (typeof matches)[number]): Promise<Map<string, string>> => {
     if (!m.courseId && !m.teeId) return new Map();
-    const set = teeForPlay(tees, { matchTeeId: m.teeId, stageTeeId: stage.teeId, eventDefaultTeeId: state.event.defaultTeeId }, m.courseId ?? stage.courseId ?? state.event.courseId ?? null);
-    const key = set ?? "";
-    if (!teeNames.has(key)) teeNames.set(key, await teeNamesForRound(eventId, holes, set));
+    const at = m.courseId ?? stage.courseId ?? state.event.courseId ?? null;
+    const set = teeForPlay(tees, { matchTeeId: m.teeId, stageTeeId: stage.teeId, eventDefaultTeeId: state.event.defaultTeeId }, at);
+    // By course as well as set: two courses with no tees both answer "no set", and a player's own tees count at one of them only.
+    const key = `${at ?? ""}:${set ?? ""}`;
+    if (!teeNames.has(key)) teeNames.set(key, await teeNamesForRound(eventId, holes, set, { match: m, stage }));
     return teeNames.get(key)!;
   };
   // A gross match gives nobody a stroke: the stored result's own question, asked of every dot.

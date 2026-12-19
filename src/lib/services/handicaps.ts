@@ -19,6 +19,7 @@ import { parseHoleArray } from "../courses";
 import { formationReadsHandicap } from "../domain/grouping";
 import { defaultTeeFor, type TeeLike } from "../domain/venue";
 import { scoredCardPar, teeCard, frozenParWords } from "../domain/tee-par";
+import { courseForMatch, type StoredCourse } from "./course-resolution";
 
 /**
  * Turning a roster of Handicap Indexes into the strokes each player receives
@@ -51,9 +52,79 @@ export interface PlayerHandicap {
  * typed `Tee.par` again, and the Course Handicap would be worked from one par while the card is
  * counted against another (the GP-1a ruling; `scoredCardPar`). A loader selects it with `TEE_CARD`.
  */
-export type TeeWithCard = TeeLike & { pars: string | readonly number[]; course: { pars: string } };
+export type TeeWithCard = TeeLike & {
+  pars: string | readonly number[];
+  /** Whether `pars` is the set's OWN card. Only a `TeeView` says it: its `pars` are already the course's where the set has none. */
+  ownCard?: boolean;
+  /** Both halves of the course's card: a card is scored on only where the pars AND the stroke index are there (`courseForMatch`). */
+  course: { pars: string; strokeIndex: string };
+};
 /** `include: TEE_CARD` on a `prisma.tee` read, so the row carries its course's card. */
-export const TEE_CARD = { course: { select: { pars: true } } } as const;
+export const TEE_CARD = { course: { select: { pars: true, strokeIndex: true } } } as const;
+
+/** What decides the card an event is scored on, as a select: spread it beside `defaultTeeId` and `teePolicy`. */
+export const EVENT_CARD = { courseId: true, customPars: true, customStrokeIndex: true } as const;
+
+/** Where a round, or one match of it, is played, and the tournament's own card underneath them both. */
+export interface PlayedAt {
+  match?: { courseId?: string | null } | null;
+  stage: { courseId?: string | null } | null;
+  /** REQUIRED with the tournament's own hole pars: a reader that left them out would price the round off the club's card while the board counts it on the tournament's. */
+  event: { courseId?: string | null; customPars: string; customStrokeIndex: string } | null;
+}
+
+/** The course being played: the match's, else the round's, else the tournament's. Null where none is named. */
+export function courseIdPlayed(at: PlayedAt): string | null {
+  return at.match?.courseId ?? at.stage?.courseId ?? at.event?.courseId ?? null;
+}
+
+/**
+ * THE SETS A ROUND IS PRICED FROM: the ones at the course it is played on, each carrying the card the round
+ * is SCORED on. Every reader that turns an index into strokes for a round asks this first.
+ *
+ * AT THE COURSE (H13-1). A round moved to a course with no tees was priced off another club's slope and
+ * rating, because an unresolved tee let every set through. Only this course's sets come back; none is an
+ * answer, and then the index itself is used, unconverted. Nothing on screen says so for one round yet.
+ *
+ * ON THE CARD (H13-3, H13-4). Course Handicap takes off the par the holes are COUNTED against
+ * (`tee-par.ts`). `cardParOf` reads the club's course, and a tournament can be scored on its own copy
+ * instead: a card corrected with "Keep those results" leaves the old card on the event, and a card typed
+ * for one tournament is nowhere else. The walk is `courseForMatch`, the one the board scores by, so the
+ * two cannot part; a set with a card of its own still keeps it (`teeCard`).
+ *
+ * Left exactly as loaded where the walk finds no card, or where the tournament's course has no set here
+ * to read its card from.
+ */
+export function teesForRound<T extends TeeWithCard>(tees: readonly T[], at: PlayedAt): T[] {
+  const stored = (id: string | null | undefined): StoredCourse | null => {
+    const tee = id ? tees.find((t) => t.courseId === id) : undefined;
+    return tee ? { id: tee.courseId, name: "", city: "", yards: "", pars: tee.course.pars, strokeIndex: tee.course.strokeIndex } : null;
+  };
+  const played = courseIdPlayed(at);
+  const here = played ? tees.filter((t) => t.courseId === played) : [...tees];
+  const home = stored(at.event?.courseId);
+  const unread = !!at.event?.courseId && !home;
+  const card = courseForMatch(stored(at.match?.courseId), stored(at.stage?.courseId), {
+    courseRef: home,
+    course: "",
+    city: "",
+    customPars: unread ? "" : (at.event?.customPars ?? ""),
+    customYards: "",
+    customStrokeIndex: unread ? "" : (at.event?.customStrokeIndex ?? ""),
+  });
+  if (!card) return here;
+  const scored = { pars: JSON.stringify(card.pars), strokeIndex: JSON.stringify(card.strokeIndex) };
+  return here.map((t) => ({ ...t, pars: t.ownCard === false ? "" : t.pars, course: scored }));
+}
+
+/**
+ * The same, for a ROSTER with no round in hand (the flights, the event-wide figures): every set is kept, since none
+ * is at the wrong course, and those at the tournament's own course carry the card the tournament is scored on.
+ */
+export function teesForRoster<T extends TeeWithCard>(tees: readonly T[], event: PlayedAt["event"]): T[] {
+  const atHome = new Map(teesForRound(tees, { stage: null, event }).map((t) => [t.id, t]));
+  return tees.map((t) => atHome.get(t.id) ?? t);
+}
 
 /**
  * The par these tees' Course Handicap is worked from: THE CARD'S (`scoredCardPar`), the set's own
@@ -96,9 +167,11 @@ export async function handicapsForRound(
   eventId: string,
   holes: number,
   defaultTeeId: string | null,
+  /** Where it is played; the tournament's own course and card are read here. Required: a round away from home is priced there. */
+  round: Omit<PlayedAt, "event">,
   allowancePct = 100,
 ): Promise<PlayerHandicap[]> {
-  const [players, tees] = await Promise.all([
+  const [players, everySet] = await Promise.all([
     prisma.player.findMany({
       where: { eventId, status: "confirmed" },
       // groupId comes too, because a flight can claim a set of tees and the
@@ -115,7 +188,6 @@ export async function handicapsForRound(
       orderBy: [{ position: "asc" }],
     }),
   ]);
-  const teeById = new Map(tees.map((t) => [t.id, t]));
 
   /**
    * The competition's tee policy, read here rather than threaded in.
@@ -127,9 +199,11 @@ export async function handicapsForRound(
    */
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { teePolicy: true },
+    select: { teePolicy: true, ...EVENT_CARD },
   });
   const policy = event?.teePolicy ?? "own";
+  const at: PlayedAt = { ...round, event };
+  const teeById = new Map(teesForRound(everySet, at).map((t) => [t.id, t]));
 
   // Which tees each flight claims. Read once for the round, not per player.
   const flights = await prisma.group.findMany({
@@ -141,15 +215,14 @@ export async function handicapsForRound(
   /**
    * Which sets are at the course this round is played on.
    *
-   * From the ROUND'S OWN tee, which `teeForPlay` has already resolved against
-   * that course — so the tee names the course and nothing extra has to be
-   * threaded through this function's signature.
+   * The course it names (`courseIdPlayed`); where none is named, the one its
+   * tee is at.
    *
    * A stored `Player.teeId` names a row on one course, and a tournament can be
    * played on several. Honouring it at another venue does not give a stale
    * answer, it gives a slope and a course rating from somewhere else.
    */
-  const playingAt = defaultTeeId ? teeById.get(defaultTeeId)?.courseId : undefined;
+  const playingAt = courseIdPlayed(at) ?? (defaultTeeId ? teeById.get(defaultTeeId)?.courseId : undefined);
   const onThisCourse = (id: string) => {
     if (!playingAt) return true;
     return teeById.get(id)?.courseId === playingAt;
@@ -316,11 +389,14 @@ export function teeForPlay(
    * conversion at all, so falling back to one silently prices the whole field
    * off raw indexes when a rated set was sitting behind it.
    *
-   * `tees[0]` across every venue remains only for the event-level callers that
-   * genuinely have no round in hand, and `defaultTeeFor` returns null for a
-   * null course, which is what selects it.
+   * `tees[0]` across every venue is only for the event-level callers that
+   * genuinely have no round in hand, and the null course is what selects it. A
+   * course that IS named and has no set answers null (H13-1): this said so and
+   * still reached for another course's first set, so a round moved to a course
+   * with no tees was played off the home club's slope and rating.
    */
-  return defaultTeeFor(courseId, tees)?.id ?? tees[0]?.id ?? null;
+  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? null;
+  return tees[0]?.id ?? null;
 }
 
 /**
@@ -417,7 +493,7 @@ export function roundCourseHandicaps(args: {
   flightTeeOf: Map<string, string | null>;
   /** The round. Null is honest — a stage that no longer exists prices off the event. */
   stage: { holes?: number | null; teeId?: string | null; courseId?: string | null } | null;
-  event: { defaultTeeId?: string | null; courseId?: string | null; teePolicy?: string | null } | null;
+  event: ({ defaultTeeId?: string | null; teePolicy?: string | null } & NonNullable<PlayedAt["event"]>) | null;
   /**
    * THE FIXTURE, for the paths that price one match rather than a whole round.
    *
@@ -439,11 +515,13 @@ export function roundCourseHandicaps(args: {
    */
   holes?: number;
 }): CourseHandicaps {
-  const { tees, players, field, flightTeeOf, stage, event, match } = args;
+  const { players, field, flightTeeOf, stage, event, match } = args;
+  const at: PlayedAt = { match, stage, event };
+  const tees = teesForRound(args.tees, at);
   const roundTee = teeForPlay(
     tees,
     { matchTeeId: match?.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId },
-    match?.courseId ?? stage?.courseId ?? event?.courseId ?? null,
+    courseIdPlayed(at),
   );
   return courseHandicapMap(
     players.map((p) => ({ ...p, flightTeeId: flightTeeOf.get(p.id) ?? null })),
@@ -483,8 +561,9 @@ export async function teeNamesForRound(
   eventId: string,
   holes: number,
   defaultTeeId: string | null,
+  round: Omit<PlayedAt, "event">,
 ): Promise<Map<string, string>> {
-  const rows = await handicapsForRound(eventId, holes, defaultTeeId);
+  const rows = await handicapsForRound(eventId, holes, defaultTeeId, round);
   return new Map(rows.map((r) => [r.playerId, r.teeName]));
 }
 
@@ -559,7 +638,9 @@ export interface TeeView {
    * The course's card as stored, so a view can be priced like a row (`TeeWithCard`): the Course
    * Handicap is worked from the par of the card the holes are scored on (`cardParOf`).
    */
-  course: { pars: string };
+  course: { pars: string; strokeIndex: string };
+  /** Whether `pars` below is the set's own card, or the course's it fell back to. */
+  ownCard: boolean;
   /** Per-hole data, falling back to the course's own where the tee has none. */
   pars: number[];
   yards: number[];
@@ -651,7 +732,9 @@ export async function teesInPlayFor(
     }
     const byId = new Map(views.map((t) => [t.id, t]));
     const like: TeeLike[] = views;
-    const defaultTeeId = teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse);
+    // Not a round's price: a course with no sets of its own still lists the tournament's others, as it always has.
+    const defaultTeeId =
+      teeForPlay(like, { eventDefaultTeeId: e.defaultTeeId }, playedCourse) ?? teeForPlay(like, {}, null);
     const playingAt = defaultTeeId ? byId.get(defaultTeeId)?.courseId : undefined;
     const onThisCourse = (id: string) => (playingAt ? byId.get(id)?.courseId === playingAt : true);
     const ladies = ladiesTeeOn(
@@ -714,7 +797,8 @@ export function teeViewsOf(c: {
       par: t.par,
       position: t.position,
       rated: isRated(t),
-      course: { pars: c.pars },
+      course: { pars: c.pars, strokeIndex: c.strokeIndex },
+      ownCard: pars.length > 0,
       pars: pars.length ? pars : coursePars,
       yards: yards.length ? yards : courseYards,
       strokeIndex: si.length ? si : courseSi,

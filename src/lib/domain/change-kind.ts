@@ -14,6 +14,12 @@
 export type ChangeKind = "Field" | "Scores & results" | "Rounds" | "Money" | "Settings" | "Other";
 
 /**
+ * The app's own note of what a corrected course card still has to work again (`services/card-correction.ts`). Nobody's change,
+ * so no list shows it and it has no heading.
+ */
+export const CARD_CORRECTION_OWED = "card-correction-owed";
+
+/**
  * Changes to WHO IS IN the tournament — what Registration shows.
  *
  * `approved` and `promoted` joined on 2026-09-28: approving an entry and a

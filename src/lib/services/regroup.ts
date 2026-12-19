@@ -1,6 +1,6 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
+import { roundTeeId, flightTeeByPlayer, cardParOf, teesForRoster, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
@@ -307,9 +307,9 @@ export async function regenerateGroupsAndSchedule(
     }),
   ]);
   const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
-  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it.
+  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it: the one the tournament is scored on.
   const teeRatings = new Map(
-    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
+    teesForRoster(tees, event).map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
   );
   // The flight a player is being moved BETWEEN decides their tees under the
   // `flight` policy, so the balance this screen shows has to use them.

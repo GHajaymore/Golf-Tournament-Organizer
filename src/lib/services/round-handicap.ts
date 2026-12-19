@@ -1,6 +1,6 @@
 import "server-only";
 import { playedOnBy } from "./courses";
-import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, TEE_CARD } from "./handicaps";
+import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, EVENT_CARD, TEE_CARD } from "./handicaps";
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
@@ -562,7 +562,7 @@ async function roundCourseHandicaps(
   const [event, tees, flightTee] = await Promise.all([
     db.event.findUnique({
       where: { id: eventId },
-      select: { teePolicy: true, defaultTeeId: true, courseId: true },
+      select: { teePolicy: true, defaultTeeId: true, ...EVENT_CARD },
     }),
     db.tee.findMany({
       // This club's tees only: an unscoped read lets a player's `teeId` resolve
