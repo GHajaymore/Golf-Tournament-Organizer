@@ -105,6 +105,21 @@ async function stored(w: World, hole: number): Promise<number | null> {
 const reaches = (w: World, hole: number, strokes: number, why: string) =>
   expect.poll(() => stored(w, hole), { message: why, timeout: ANSWERED }).toBe(strokes);
 
+/**
+ * Scored, and the club's WHOLE answer is in. A save that lands also brings a fresh drawing of this page, made after the row is
+ * written: a desk that acts in between sends the phone off the card, which is not what these two rows are about.
+ */
+async function scoreAndHear(w: World, page: Page, hole: number, strokes: number) {
+  const answer = page.waitForResponse(
+    (r) => r.request().method() === "POST" && "next-action" in r.request().headers() && new URL(r.url()).pathname === "/me/card",
+    { timeout: ANSWERED },
+  );
+  await score(page, hole, strokes);
+  expect(await (await answer).finished(), "the club's answer did not arrive whole").toBeNull();
+  await expect(chip(page, hole), `the phone never said hole ${hole} was sent`).toHaveAttribute("data-sync", "sent", { timeout: ANSWERED });
+  await reaches(w, hole, strokes, `the control: hole ${hole} never reached the club`);
+}
+
 /** Every hole a par, in, and not signed: the moment before Certify. */
 const fullCard = (w: World) =>
   prisma.scorecard.create({ data: { eventId: w.eventId, stageId: w.stageId, playerId: w.me, strokes: JSON.stringify(CARD_PARS), status: "entered" } });
@@ -166,8 +181,7 @@ walk(3, "the committee approves the card, then the player says a score is wrong:
 walk(4, "the player is withdrawn at the desk while scoring: the next hole is not taken, and says they were withdrawn", async (w) => {
   const { page } = await w.phone();
   await openCard(page);
-  await score(page, 1, 5);
-  await reaches(w, 1, 5, "the control: the 1st never reached the club");
+  await scoreAndHear(w, page, 1, 5);
   // As Withdraw does it (`removeSignup`): the entry is withdrawn AND their way into this event goes, so nothing but the entry says why.
   await prisma.player.update({ where: { id: w.me }, data: { status: "withdrawn" } });
   const gone = await prisma.account.deleteMany({ where: { eventId: w.eventId, email: `${w.mark}-p0@example.invalid`, role: "player" } });
@@ -182,8 +196,7 @@ walk(4, "the player is withdrawn at the desk while scoring: the next hole is not
 walk(5, "the tournament is deleted while somebody scores: the next hole says so, and opening the card again is not a broken screen", async (w) => {
   const { page } = await w.phone();
   await openCard(page);
-  await score(page, 1, 5);
-  await reaches(w, 1, 5, "the control: the 1st never reached the club");
+  await scoreAndHear(w, page, 1, 5);
   await prisma.event.delete({ where: { id: w.eventId } });
   await score(page, 2, 6);
   await notSent(page, 2);
