@@ -72,6 +72,7 @@ describe("every screen that holds a refusal hands it to the save hook", () => {
 const SCREENS: Record<string, { file: string; arg: RegExp }> = {
   prizes: { file: "PrizesClient.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   cut: { file: "CutControl.tsx", arg: /useSaveStatus\(saving, refused\)/ },
+  qualifiers: { file: "QualControl.tsx", arg: /useSaveStatus\(saving, refused\)/ },
   registration: { file: "RegistrationClient.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   rounds: { file: "rounds/use-round-ctx.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   announcements: { file: "AnnouncementsClient.tsx", arg: /useSaveStatus\(pending, refusal(\?\.error \?\? null)?\)/ },
