@@ -132,7 +132,8 @@ export async function pressable(element: ReactElement) {
     /** A real button that is `disabled` takes no click, so neither does this. */
     press: (n: FakeNode) => {
       if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
-      act(() => n.props.onClick?.({ currentTarget: n }));
+      // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
+      act(() => void n.props.onClick?.({ currentTarget: n }));
     },
     /** Any other handler, by its React name. */
     fire: (n: FakeNode, handler: string, e: Record<string, unknown> = {}) => act(() => (n.props[handler] as (e: unknown) => void)({ currentTarget: n, ...e })),

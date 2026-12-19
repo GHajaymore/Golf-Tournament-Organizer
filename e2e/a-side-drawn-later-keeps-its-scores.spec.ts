@@ -72,13 +72,13 @@ for (const how of ["typed", "reload"] as const) {
       await expect.soft(page.locator("[data-not-saved]"), "a card nobody touched is said to be unsaved").toHaveCount(0);
 
       const want = [...NINE];
-      if (how === "typed") {
-        want[9] = 5;
-        await hole(b1.name, 10).fill("5");
-      } else {
+      if (how !== "typed") {
         await page.reload();
         await fullCard(page);
         await expect.soft(hole(b1.name, 1), "the late pair's scores are not on the screen").toHaveValue(String(NINE[0]));
+      } else {
+        want[9] = 5;
+        await hole(b1.name, 10).fill("5");
       }
       const saveLate = sideOf("Zz Plover").getByRole("button", { name: "Save card" }).first();
       const answered = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/entry");
