@@ -148,7 +148,7 @@ describe("what the page hands over, and what the door takes", () => {
   it("Score entry marks the matches it draws, and everything else before it reads a card, and hands the marks to both Clear scores", () => {
     const marks = page.indexOf("await scoresShownByRound(session.eventId");
     expect(marks, "the page reads no marks").toBeGreaterThan(0);
-    // The matches it draws: on real rows in `clear-scores-marks-the-matches-it-draws.audit.test.ts`.
+    // The matches it draws, and the rounds it marks: on real rows in `clear-scores-marks-the-matches-it-draws.audit.test.ts`.
     expect(page.slice(marks, marks + 250)).toContain("matches: state.matches }");
     for (const cards of ["prisma.scorecard.", "prisma.teamScorecard.", "prisma.matchScorecard.", "prisma.leaguePlayoffHole."]) {
       expect(page.indexOf(cards), `CONTROL: the page reads ${cards}`).toBeGreaterThan(0);
@@ -162,10 +162,6 @@ describe("what the page hands over, and what the door takes", () => {
 
   it("a team round's Clear scores and its cards open together: one key for the two", () => {
     expect(page).toMatch(/<Fragment key=\{`\$\{activeStage\.id\} \$\{clears\}`\}>\s*\{clears && \(\s*<TeamClearScores(?:(?!<\/Fragment>)[^])*\{teamEntry\}\s*<\/Fragment>/);
-  });
-
-  it("no marks are made where no Clear scores is drawn: not for an assistant, a casual round or a knockout", () => {
-    expect(page).toMatch(/session\.viewRole === "admin" && !casualRound\s*\? await scoresShownByRound\(session\.eventId, \{ rounds: state\.stages\.filter\(\(s\) => !isKnockoutRound\(s\.type\)\)/);
   });
 
   it("the door takes a list of marks, an empty one too, and nothing else", () => {

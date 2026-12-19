@@ -1,4 +1,4 @@
-import type { ComponentType, ReactElement } from "react";
+import { cloneElement, type ComponentType, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/components/ClearScores";
 import { EntryModes } from "@/components/EntryModes";
@@ -243,4 +243,18 @@ describe.each(Object.entries(SCREENS))("%s", (_name, { page, late, sees, types, 
     expect(club.held.one.slice(0, 2)).toEqual([5, 5]);
     expect(phone.text(), "still said once the club has the card").not.toContain("hole 1: 6");
   });
+});
+
+it("Clear scores left open, and the knockout chosen in the list of rounds: the panel goes with its button, for no card is drawn there", async () => {
+  club.held.one = [6, n, n, n];
+  const screen = entryModes("Stroke Play") as ReactElement<{ rounds: object[] }>;
+  phone.show(cloneElement(screen, { rounds: [...screen.props.rounds, { ...screen.props.rounds[0], stageId: "r2", label: "Round 2", bracket: true }] }));
+  await settled();
+  await press(/Clear scores$/);
+  for (let i = 0; i < 50 && !phone.text().includes("Clear scores — Round 1"); i++) await settled();
+  expect(phone.text(), "CONTROL: the panel is open").toContain("Clear scores — Round 1");
+  phone.fire(phone.find("the list of rounds", (b) => b.nodeName === "SELECT"), "onChange", { target: { value: "1" } });
+  await settled();
+  expect(phone.text(), "CONTROL: the knockout is on the screen").toContain("Round 2 is the knockout");
+  expect(phone.text(), "a clear of scores this screen does not show").not.toContain("Clear scores");
 });
