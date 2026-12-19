@@ -4,18 +4,25 @@ import {
   approvedWords,
   asRead,
   enteredByHand,
+  holesWithScores,
   leftOutWords,
   matchesStartedFrom,
   namesTheMatch,
+  namesTheStrokes,
   notClearedWords,
   notJudgedWords,
   resultInWords,
   sawThisResult,
   saysWhatItWasShown,
+  scoresNotClearedWords,
   shownMatches,
   standingInWords,
   standsKey,
+  strokesDrawn,
   strokesNotSavedWords,
+  strokesStartedFrom,
+  unnamedByClear,
+  type CardHeld,
   type CardsUnder,
   type LeftOut,
 } from "../match-started-from";
@@ -274,6 +281,74 @@ describe("the matches Score entry names with a stroke or a Clear", () => {
     const named = at(blank, { unanswered: many.map((card) => ({ card })) });
     expect(named).toHaveLength(MAX_STARTING_CARDS);
     expect(named?.at(-1)).toEqual(many.at(-1));
+  });
+});
+
+describe("a Clear empties only what its screen named", () => {
+  const BLANK = [n, n, n, n];
+  const held = (slot: string, strokes: (number | null)[], pickedUp: boolean[] = []): CardHeld => ({ slot, strokes: J(strokes), pickedUp: J(pickedUp) });
+  const bens = held("B", [4, 5, n, n]);
+
+  it.each<[string, CardHeld, unknown, boolean]>([
+    ["the very card, for its own side", bens, { A: [], B: [[4, 5, n, n]] }, true],
+    ["one of several it may have been", bens, { A: [], B: [BLANK, [4, 5]] }, true],
+    ["the same card named for the other side", bens, { A: [[4, 5, n, n]], B: [] }, false],
+    ["a card one hole older", bens, { A: [], B: [[4, n, n, n]] }, false],
+    ["nothing named", bens, undefined, false],
+    ["a card with nothing on it needs no name", held("A", BLANK), undefined, true],
+    ["nor does one with no pick-up and no score", held("", [], [false, false]), undefined, true],
+    ["a side's card, which no screen names", held("", [4, n, n, n]), { A: [[4]], B: [[4]], "": [[4]] }, false],
+    ["a side's card with a pick-up and no score", held("", BLANK, [true]), { A: [BLANK], B: [BLANK] }, false],
+    ["more cards than the club reads", bens, { A: [], B: new Array(MAX_STARTING_CARDS + 1).fill([4, 5, n, n]) }, false],
+    ["as many as it reads", bens, { A: [], B: new Array(MAX_STARTING_CARDS).fill([4, 5, n, n]) }, true],
+    ["not a list of cards", bens, { A: 4, B: [4, 5, n, n] }, false],
+    ["a word", bens, "B", false],
+  ])("%s", (_, card, seen, named) => {
+    expect(namesTheStrokes(seen, card)).toBe(named);
+  });
+
+  const row = (holes: HoleResult[], forfeitedBy = "") => ({ holes: J(holes), forfeitedBy });
+  const seen = { startedFrom: [ONE_UP_AFTER_TWO], concession: "", strokes: { A: [], B: [[4, 5, n, n]] } };
+  it.each<[string, ReturnType<typeof row>, CardHeld[], Parameters<typeof unnamedByClear>[2], ReturnType<typeof unnamedByClear>]>([
+    ["everything named: it may go", row(ONE_UP_AFTER_TWO), [bens], seen, null],
+    ["a blank match, and a page that says nothing", row([n, n, n, n]), [held("A", BLANK)], { startedFrom: undefined, concession: undefined, strokes: undefined }, null],
+    ["a match still being played, and a page that says nothing", row(ONE_UP_AFTER_TWO), [], { startedFrom: undefined, concession: undefined, strokes: undefined }, "holes"],
+    ["another match's holes", row(TWO_AND_ONE), [bens], seen, "holes"],
+    ["a stroke card it did not name, over no hole decided", row([n, n, n, n]), [held("A", [4, n, n, n])], seen, "strokes"],
+    ["a concession it did not name", row(ONE_UP_AFTER_TWO, "a"), [bens], seen, "concession"],
+    ["a concession it says the other one made", row(ONE_UP_AFTER_TWO, "a"), [bens], { ...seen, concession: "b" }, "concession"],
+    ["the concession it named", row(ONE_UP_AFTER_TWO, "a"), [bens], { ...seen, concession: "a" }, null],
+  ])("%s", (_, match, cards, named, left) => {
+    expect(unnamedByClear(match, cards, named, 4)).toBe(left);
+  });
+
+  it("counts each hole once, whatever is on it", () => {
+    // Who won the 1st and 2nd; a score on the 2nd and 3rd; a pick-up on the 4th.
+    expect(holesWithScores(J(ONE_UP_AFTER_TWO), [held("B", [n, 5, 4, n]), held("", BLANK, [false, false, false, true])])).toBe(4);
+    expect(holesWithScores(J([n, n, n, n]), [held("B", [4, n, n, n])])).toBe(1);
+    expect(holesWithScores("not a card", [])).toBe(0);
+  });
+
+  it("says how many holes, and what to press next", () => {
+    expect(scoresNotClearedWords(1, "players")).toBe("This match has scores you have not seen, on 1 hole. Nothing was cleared. Reload to see them, then clear it if that is right.");
+    expect(scoresNotClearedWords(3, "sides")).toBe(
+      "This match has scores you have not seen, on 3 holes. Nothing was cleared. Reload to see them. An organizer clears this match's scores with Clear scores.",
+    );
+  });
+
+  it("Score entry names, for each side, the card the club last said it held and each whose answer was lost, once", () => {
+    const now = { A: { read: [4, n, n, n], unanswered: [[4, 5, n, n], BLANK] }, B: { read: BLANK, unanswered: [BLANK] } };
+    expect(strokesStartedFrom({ unseen: false, sides: now })).toEqual({ A: [[4, n, n, n], [4, 5, n, n], BLANK], B: [BLANK] });
+    expect(strokesStartedFrom({ unseen: true, sides: now }), "never a card nobody here was shown").toEqual({ A: [[4, 5, n, n], BLANK], B: [BLANK] });
+    const many = Array.from({ length: MAX_STARTING_CARDS + 5 }, (_, i) => [i + 1, n, n, n]);
+    const named = strokesStartedFrom({ unseen: false, sides: { ...now, A: { read: BLANK, unanswered: many } } }).A;
+    expect(named).toHaveLength(MAX_STARTING_CARDS);
+    expect(named.at(-1)).toEqual(many.at(-1));
+  });
+
+  it("a list names the cards it was drawn with", () => {
+    expect(strokesDrawn([{ slot: "B", strokes: J([4, 5, n, n]) }])).toEqual({ A: [], B: [[4, 5, n, n]] });
+    expect(strokesDrawn([{ slot: "A", strokes: "not a card" }])).toEqual({ A: [[]], B: [] });
   });
 });
 

@@ -33,6 +33,8 @@ const club = vi.hoisted(() => {
     otherEvent: "",
     /** The matches each stroke and each Clear said it may have started from. */
     named: [] as unknown[],
+    /** The stroke cards each Clear said its screen had. */
+    strokes: [] as unknown[],
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -71,9 +73,11 @@ vi.mock("@/app/actions/tournament", async () => {
   const { cardConflictWords, writeWhatChanged } = await import("@/lib/domain/card-write");
   const match = await import("@/lib/domain/match");
   const marks = await import("@/lib/domain/result-only");
-  const { enteredByHand, namesTheMatch, notClearedWords, resultInWords, strokesNotSavedWords } = await import("@/lib/domain/match-started-from");
+  const { enteredByHand, holesWithScores, namesTheMatch, notClearedWords, resultInWords, scoresNotClearedWords, strokesNotSavedWords, unnamedByClear } = await import(
+    "@/lib/domain/match-started-from"
+  );
   const { ScoreRefused } = await import("@/lib/domain/score-refusal");
-  /** The result somebody entered that a stroke or a Clear does not name, in words, or null: the club's own question, of its own record. */
+  /** The result somebody entered that a stroke does not name, in words, or null: the club's own question, of its own record. */
   const unnamed = (id: string, from: unknown): string | null => {
     const m = club.held[id];
     const row = { holes: JSON.stringify(m.holes), resultOnly: m.mark };
@@ -115,11 +119,17 @@ vi.mock("@/app/actions/tournament", async () => {
         m.holes = match.deriveNetHoles(m.sides.A, m.sides.B, 0, 0, [1, 2, 3, 4]);
         return { ok: true };
       }),
-    clearMatch: (id: string, from?: HoleResult[][]) =>
+    clearMatch: (id: string, from?: HoleResult[][], _concession?: string, strokes?: unknown) =>
       at("clear", [id], () => {
         club.named.push(from);
-        const standing = unnamed(id, from);
-        if (standing !== null) return { ok: false, error: notClearedWords(standing) };
+        club.strokes.push(strokes);
+        const m = club.held[id];
+        const holes = JSON.stringify(m.holes);
+        const cards = (["A", "B"] as const).map((slot) => ({ slot, strokes: JSON.stringify(m.sides[slot]), pickedUp: "[]" }));
+        if (unnamedByClear({ holes, forfeitedBy: "" }, cards, { startedFrom: from, concession: "", strokes }, m.holes.length) !== null) {
+          const over = match.storedMatchIsOver({ holes }, 1);
+          return { ok: false, error: over ? notClearedWords(resultInWords(holes, 1, { a: "Ann Zz", b: "Ben Yy" })) : scoresNotClearedWords(holesWithScores(holes, cards), "players") };
+        }
         // The two stroke cards go with it.
         Object.assign(club.held[id], { holes: [null, null, null, null], mark: "", sides: { A: [null, null, null, null], B: [null, null, null, null] } });
         return { ok: true };
@@ -203,7 +213,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [] });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [] });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -353,6 +363,65 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
     await stroke("A", 1, 6);
     stands();
     expect(phone.text()).toContain("This match already has a result: Ann Zz won 2&1.");
+  });
+
+  /**
+   * THE SAME PRESS AGAIN, AFTER ITS ANSWER WAS LOST. It landed; somebody then entered that match again. The words say to reload, and
+   * a second press names what this screen had and the blank its first one may have left, so what was entered since is neither.
+   */
+  const BLANK: (number | null)[] = [n, n, n, n];
+  const LOST = "We cannot tell whether that match was cleared. Reload to see what the club holds before you press Clear again.";
+  const entries: { what: string; enter: () => unknown; holes: HoleResult[]; on: string }[] = [
+    { what: "some holes", enter: () => Object.assign(club.held.m1, { holes: ["B", "B", n, n], mark: "" }), holes: ["B", "B", n, n], on: "2 holes" },
+    { what: "both players' strokes", enter: () => onAPhone({ A: [5, 5, n, n], B: [4, 4, n, n] }), holes: ["B", "B", n, n], on: "2 holes" },
+    { what: "one player's strokes, which decide no hole", enter: () => onAPhone({ B: [4, n, n, n] }), holes: [n, n, n, n], on: "1 hole" },
+  ];
+  const lostThen = async (how: "lost" | "nosignal", enter: () => unknown) => {
+    await open("gross-cards", cards());
+    says(how);
+    await press("Clear");
+    expect(phone.text()).toContain(LOST);
+    expect(phone.text(), "never told to press it again as it is").not.toMatch(/press it again|when the signal is back/i);
+    expect(club.held.m1.sides.A, "CONTROL: whether it landed").toEqual(how === "lost" ? BLANK : [4, n, n, n]);
+    enter();
+    return structuredClone(club.held.m1);
+  };
+
+  it.each(entries)("a Clear with its answer lost, then $what entered elsewhere, then Clear again: it stands, and the screen says so", async ({ enter, holes, on }) => {
+    const since = await lostThen("lost", enter);
+    expect(since.holes, "CONTROL: what was entered").toEqual(holes);
+    await press("Clear");
+    expect(sent("clear"), "CONTROL: it went again").toHaveLength(2);
+    expect(club.held.m1).toEqual(since);
+    expect(club.named.at(-1)).toEqual([["A", n, n, n], BLANK]);
+    expect(club.strokes.at(-1)).toEqual({ A: [[4, n, n, n], BLANK], B: [[5, n, n, n], BLANK] });
+    expect(phone.text()).toContain(`This match has scores you have not seen, on ${on}. Nothing was cleared. Reload to see them, then clear it if that is right.`);
+    expect(phone.text()).not.toMatch(/\bSaved\b/);
+  });
+
+  it.each(entries)("the page opened again after it shows $what, and Clear names that and takes it off", async ({ enter }) => {
+    const since = await lostThen("lost", enter);
+    await open("gross-cards", theMatch("m1", { holes: since.holes, aStrokes: since.sides.A, bStrokes: since.sides.B }));
+    await press("Clear");
+    expect(club.named.at(-1)).toEqual([since.holes]);
+    expect(club.strokes.at(-1)).toEqual({ A: [since.sides.A], B: [since.sides.B] });
+    expect(club.held.m1).toMatchObject({ holes: BLANK, sides: { A: BLANK, B: BLANK } });
+    expect(phone.text()).toMatch(/\bSaved\b/);
+  });
+
+  it("opened again, a score this screen had where the club has another now is said, and the club's is the one shown", async () => {
+    const { sides, holes } = await lostThen("lost", () => onAPhone({ A: [5, 5, n, n], B: [4, 4, n, n] }));
+    await open("gross-cards", theMatch("m1", { holes, aStrokes: sides.A, bStrokes: sides.B }));
+    expect(phone.text()).toContain("Ann Zz: this device had scores not saved (hole 1: 4). The match was changed since, so the club’s card is shown there. Type again anything that is missing.");
+    expect(thereIs(SAVE), "nothing of it is waiting to go over the club's").toBe(false);
+  });
+
+  it.each(["lost", "nosignal"] as const)("CONTROL: %s, and nobody entered anything: Clear pressed again clears it, and says Saved", async (how) => {
+    await lostThen(how, () => {});
+    await press("Clear");
+    expect(club.held.m1).toMatchObject({ holes: BLANK, sides: { A: BLANK, B: BLANK } });
+    expect(phone.text()).toMatch(/\bSaved\b/);
+    expect(phone.text()).not.toContain(LOST);
   });
 
   it("CONTROL: a stroke typed over a Final result this screen was shown is taken, and the result goes", async () => {

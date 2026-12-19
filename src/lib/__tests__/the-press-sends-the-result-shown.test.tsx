@@ -102,10 +102,10 @@ describe("Score entry", () => {
     expect(sent(action)).toEqual([["m2", { card: [n, n, n, n], forfeitedBy: "m2b" }]]);
   });
 
-  it("Clear: the concession it says, beside the cards it started from", async () => {
-    await scoreEntry(theMatch("m1", { forfeitedBy: "m1b" }));
+  it("Clear: the concession it says and each player's strokes, beside the cards it started from", async () => {
+    await scoreEntry(theMatch("m1", { forfeitedBy: "m1b", bStrokes: [5, n, n, n] }));
     await press("Clear");
-    expect(sent("clearMatch")).toEqual([["m1", [TWO_AND_ONE], "m1b"]]);
+    expect(sent("clearMatch")).toEqual([["m1", [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }]]);
   });
 
   describe("Approve, over a list", () => {
@@ -201,11 +201,11 @@ describe("the end-of-round check on a round code", () => {
 });
 
 describe("the play-off for third", () => {
-  it("is cleared by its card and by who conceded it", async () => {
-    const thirdPlace = { matchId: "m1", a: { id: "a", name: "Ann Zz" }, b: { id: "b", name: "Ben Yy" }, state: "decided" as const, winnerId: "a", stands: [n, n, n, n], concededBy: "b" };
+  it("is cleared by its card, by who conceded it and by the strokes the list was drawn with", async () => {
+    const thirdPlace = { matchId: "m1", a: { id: "a", name: "Ann Zz" }, b: { id: "b", name: "Ben Yy" }, state: "decided" as const, winnerId: "a", stands: [n, n, n, n], concededBy: "b", strokes: { A: [[4, n, n, n]], B: [] } };
     phone.show(<KnockoutTies ties={[]} waiting={0} thirdPlace={thirdPlace} />);
     await press("Change result, play-off for third");
     await press("Clear the result");
-    expect(sent("clearMatch")).toEqual([["m1", [[n, n, n, n]], "b"]]);
+    expect(sent("clearMatch")).toEqual([["m1", [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }]]);
   });
 });

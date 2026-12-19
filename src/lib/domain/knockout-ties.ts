@@ -1,6 +1,7 @@
 import { tieNotReady, type BracketMatch, type BracketView } from "./bracket";
 import { marginWords } from "./my-tie";
 import { storedMatchIsOver, resolveMatch } from "./match";
+import type { StrokesSeen } from "./match-started-from";
 import { playsOffForThird } from "./third-place";
 import type { HoleResult } from "./types";
 
@@ -196,6 +197,8 @@ export interface ThirdPlaceCard {
   stands?: HoleResult[];
   /** Who conceded it, where somebody did: the card says nothing of that, so "Clear the result" names it as well. */
   concededBy?: string;
+  /** Both players' stroke cards as they were drawn, for the same press. Only Score entry reads them: it is the screen that clears. */
+  strokes?: StrokesSeen;
 }
 
 /** The card a match holds, for the press that takes it off. */

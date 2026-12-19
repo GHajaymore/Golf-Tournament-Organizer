@@ -578,7 +578,8 @@ describe("a match its cards finished, cleared and then tapped to the same end", 
     expect((await said(() => saveStroke(open.match, "A", fours(10), EMPTY))).ok).toBe(true);
     expect((await said(() => saveStroke(open.match, "B", first(...new Array<number>(10).fill(5)), EMPTY))).ok).toBe(true);
     expect(JSON.parse((await held(open.match)).holes), "CONTROL: the cards finished it").toEqual(TEN_AND_EIGHT);
-    expect(await said(() => clear(open.match))).toEqual({ ok: true, error: "" });
+    const drawn = { A: [fours(10)], B: [first(...new Array<number>(10).fill(5))] };
+    expect(await said(() => clear(open.match, [TEN_AND_EIGHT], "", drawn))).toEqual({ ok: true, error: "" });
     expect((await said(() => actions.saveMatchHoles(open.match, TEN_AND_EIGHT))).ok).toBe(true);
     const answer = await said(() => saveStroke(open.match, "A", first(4), EMPTY));
     expect(answer.ok).toBe(false);
@@ -741,6 +742,9 @@ describe.each(strokeDoors)("a result its cards made, and a stroke put right thro
   });
 });
 
+/** What a Clear is told of scores it had not seen: the sentence on the screen, worked here and not read from the app. */
+const NOT_SEEN_ON = (holes: string) => `This match has scores you have not seen, on ${holes}. Nothing was cleared. Reload to see them, then clear it if that is right.`;
+
 describe("a Clear from an old picture", () => {
   const doors = [
     { name: "the desk", be: desk },
@@ -785,17 +789,45 @@ describe("a Clear from an old picture", () => {
       expect(await held(open.match)).toMatchObject({ ...tapped(NONE), forfeitedBy: "" });
     });
 
-    it("CONTROL: a match still being tapped is cleared without a name, as before", async () => {
+    it("AFTER a hole tapped since, from a page that says nothing or had seen another match: refused with how many; named, it is cleared", async () => {
       await clubHolds(open.match, tapped(won("A")));
-      expect(await said(() => clear(open.match))).toEqual({ ok: true, error: "" });
+      for (const named of [undefined, [NONE], [won("B")]]) {
+        expect(await said(() => clear(open.match, named)), JSON.stringify(named)).toEqual({ ok: false, error: NOT_SEEN_ON("1 hole") });
+      }
+      expect(await held(open.match)).toMatchObject(tapped(won("A")));
+      expect(await said(() => clear(open.match, [won("A")]))).toEqual({ ok: true, error: "" });
       expect(JSON.parse((await held(open.match)).holes)).toEqual(NONE);
+    });
+
+    it("AFTER a stroke card since, which decides no hole: refused unless each side's own card is named", async () => {
+      await clubHolds(open.match, {});
+      await prisma.matchScorecard.create({ data: { eventId, matchId: open.match, slot: "B", strokes: JSON.stringify(first(5, 4)) } });
+      const card = first(5, 4);
+      const wrong: unknown[] = [undefined, { A: [], B: [] }, { A: [card], B: [EMPTY] }, { A: [], B: [first(5)] }, { B: card }, { B: new Array(40).fill(card) }, [card], "B"];
+      for (const strokes of wrong) {
+        expect(await said(() => clear(open.match, [NONE], "", strokes as { A: Card[]; B: Card[] })), JSON.stringify(strokes)?.slice(0, 60)).toEqual({ ok: false, error: NOT_SEEN_ON("2 holes") });
+      }
+      expect(await prisma.matchScorecard.count({ where: { eventId } })).toBe(1);
+      expect(await said(() => clear(open.match, [NONE], "", { A: [], B: [first(5), card] }))).toEqual({ ok: true, error: "" });
+      expect(await prisma.matchScorecard.count({ where: { eventId } })).toBe(0);
+    });
+
+    it("a stroke changed BETWEEN its read and its write: nothing of the Clear is kept", async () => {
+      await clubHolds(open.match, tapped(won("A")));
+      const card = await prisma.matchScorecard.create({ data: { eventId, matchId: open.match, slot: "B", strokes: JSON.stringify(first(5)) } });
+      const changed = JSON.stringify(first(5, 4));
+      meanwhile.run = () => prisma.$executeRaw`UPDATE "MatchScorecard" SET "strokes" = ${changed} WHERE "id" = ${card.id}`;
+      expect(await said(() => clear(open.match, [won("A")], "", { A: [], B: [first(5)] }))).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+      landed();
+      expect(await held(open.match)).toMatchObject(tapped(won("A")));
+      expect(await prisma.matchScorecard.findMany({ where: { eventId }, select: { strokes: true } })).toEqual([{ strokes: changed }]);
     });
 
     it("a Final result landing BETWEEN its read and its write stands, and so do the strokes", async () => {
       await clubHolds(open.match, tapped(won("A")));
       await prisma.matchScorecard.create({ data: { eventId, matchId: open.match, slot: "B", strokes: JSON.stringify(first(5)) } });
       meanwhile.run = lands(open.match, FINAL);
-      expect((await said(() => clear(open.match))).ok).toBe(false);
+      expect((await said(() => clear(open.match, [won("A")], "", { A: [], B: [first(5)] }))).ok).toBe(false);
       landed();
       expect(await held(open.match)).toMatchObject(FINAL);
       expect(await prisma.matchScorecard.count({ where: { eventId } })).toBe(1);
@@ -811,9 +843,9 @@ describe("a Clear from an old picture", () => {
 describe("a match cleared, entered again by somebody else, and the first Clear pressed again", () => {
   const OLD = won("A", "B", "A");
   const taken = async (press: () => Promise<Answer>) => expect(await said(press), "CONTROL: the other person's entry is taken").toMatchObject({ ok: true });
-  const entries: Array<{ what: string; enter: () => Promise<unknown>; holes: Won[] | null; cards: number }> = [
-    { what: "a result", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchResult(open.match, "B", "3&2"))), holes: null, cards: 0 },
-    { what: "some holes", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchHoles(open.match, won("B", "B")))), holes: won("B", "B"), cards: 0 },
+  const entries: Array<{ what: string; enter: () => Promise<unknown>; holes: Won[] | null; cards: number; told: string }> = [
+    { what: "a result", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchResult(open.match, "B", "3&2"))), holes: null, cards: 0, told: `${TAG} bea won 3&2` },
+    { what: "some holes", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchHoles(open.match, won("B", "B")))), holes: won("B", "B"), cards: 0, told: NOT_SEEN_ON("2 holes") },
     {
       what: "both players' strokes",
       enter: async () => {
@@ -824,8 +856,9 @@ describe("a match cleared, entered again by somebody else, and the first Clear p
       },
       holes: won("B", "B"),
       cards: 2,
+      told: NOT_SEEN_ON("2 holes"),
     },
-    { what: "one player's strokes, which decide no hole", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchCard(open.match, first(4), EMPTY))), holes: NONE, cards: 1 },
+    { what: "one player's strokes, which decide no hole", enter: async () => (asPlayer("bea"), await taken(() => actions.keepMyMatchCard(open.match, first(4), EMPTY))), holes: NONE, cards: 1, told: NOT_SEEN_ON("1 hole") },
   ];
   const cardsHeld = () => prisma.matchScorecard.findMany({ where: { matchId: open.match }, orderBy: { slot: "asc" }, select: { slot: true, strokes: true } });
   const entered = async ({ enter, holes, cards }: (typeof entries)[number]) => {
@@ -849,6 +882,18 @@ describe("a match cleared, entered again by somebody else, and the first Clear p
     expect(await held(open.match)).toEqual(row);
     expect(await cardsHeld()).toEqual(strokes);
     expect(answer.ok).toBe(false);
+    expect(answer.error).toContain(entry.told);
+  });
+
+  it.each(entries)("$what, and a Clear from a page that says nothing of what it showed: refused, and it stands", async (entry) => {
+    await clubHolds(open.match, {});
+    const { row, strokes } = await entered(entry);
+    desk();
+    const answer = await said(() => clear(open.match));
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain(entry.told);
+    expect(await held(open.match)).toEqual(row);
+    expect(await cardsHeld()).toEqual(strokes);
   });
 
   it.each(entries)("CONTROL: $what, named by the press: cleared; pressed twice with nobody entering anything, it is still ok", async (entry) => {

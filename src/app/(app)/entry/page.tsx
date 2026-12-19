@@ -71,6 +71,7 @@ import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { strokesDrawn } from "@/lib/domain/match-started-from";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
@@ -1075,10 +1076,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             prisma.bracketWinner.findMany({ where: { eventId: session.eventId }, select: { key: true, result: true } }),
           ]);
           const nameById = new Map(state.players.map((p) => [p.id, p.name]));
+          const thirdPlace = thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws);
+          const thirdPlaceCards = thirdPlace
+            ? await prisma.matchScorecard.findMany({ where: { eventId: session.eventId, matchId: thirdPlace.matchId }, select: { slot: true, strokes: true } })
+            : [];
           return {
             ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
-            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws),
+            thirdPlace: thirdPlace && { ...thirdPlace, strokes: strokesDrawn(thirdPlaceCards) },
           };
         })()
       : undefined;

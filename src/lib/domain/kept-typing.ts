@@ -74,6 +74,19 @@ export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonl
 }
 
 /**
+ * THE SAME, WITH EVERY HOLE THE CLUB HAS CHANGED SINCE LEFT TO THE CLUB (a match between two players, on Score entry). After a
+ * Clear with no answer the screen says "Reload to see what the club holds". The scores that Clear was to take off were put back
+ * over the ones somebody else had entered since: the page never showed those, and no Clear could name them. `left`: the holes
+ * to say (`notPutBackWords`).
+ */
+export function leaveChangedSince<C extends KeptCell>(back: KeptTyping<C> & { holes: number[] }, stored: readonly (C | null)[]): KeptTyping<C> & { holes: number[]; left: number[] } {
+  const club = (i: number) => stored[i] ?? null;
+  const left = back.holes.filter((i) => !sameHole(back.read[i], club(i)));
+  const its = (card: (C | null)[]) => card.map((v, i) => (left.includes(i) ? club(i) : v));
+  return { cells: its(back.cells), read: its(back.read), holes: back.holes.filter((i) => !left.includes(i)), left };
+}
+
+/**
  * THE LINE UNDER THE CARD while anything typed is not at the club: whose, how many, where it is and what to press. Never
  * the word "Saved". `kept` false: the device refused to keep it (private browsing, a full store), so closing the page
  * would lose it, and that is said.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { twoAnswers, type CardCell } from "../card-write";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
+import { leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
 import { pendingKey } from "../pending-card";
 
 const n = null;
@@ -59,6 +59,13 @@ describe("what is typed and not at the club", () => {
   it("goes back over the club's card as it is now, and the save names what this device had read only where both changed", () => {
     // Typed over a blank card: 5 on the 1st, 4 on the 2nd. The club since: 6 on the 1st, 3 on the 3rd.
     expect(putBack<CardCell>({ cells: [5, 4, n], read: [n, n, n] }, [6, n, 3], 3)).toEqual({ cells: [5, 4, 3], read: [n, n, 3], holes: [0, 1] });
+  });
+  it("or, on a match between two players, a hole both changed stays the club's and is the one to say", () => {
+    const back = putBack<CardCell>({ cells: [5, 4, n], read: [n, n, n] }, [6, n, 3], 3)!;
+    expect(leaveChangedSince(back, [6, n, 3])).toEqual({ cells: [6, 4, 3], read: [6, n, 3], holes: [1], left: [0] });
+    // Blanked by the club since is changed too. Nothing changed since: all of it goes back.
+    expect(leaveChangedSince({ cells: [6], read: [5], holes: [0] }, [n])).toEqual({ cells: [n], read: [n], holes: [], left: [0] });
+    expect(leaveChangedSince({ cells: [6], read: [5], holes: [0] }, [5])).toEqual({ cells: [6], read: [5], holes: [0], left: [] });
   });
   it("is not put back where the club already has it (the save landed, its answer was lost)", () => {
     expect(putBack<CardCell>({ cells: [5, n], read: [n, n] }, [5, 3], 2)).toBeNull();

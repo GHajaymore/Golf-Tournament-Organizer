@@ -125,8 +125,9 @@ import {
   type LeftOut,
   type SeenResult,
   type ShownResult,
+  type StrokesSeen,
 } from "@/lib/domain/match-started-from";
-import { judgedMeanwhile, strokesOverTheMatch, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
+import { CardChangedMeanwhile, cardsOnTheMatch, judgedMeanwhile, strokesOverTheMatch, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, teamCardHeld, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
@@ -4229,11 +4230,12 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
  * and reading the column is how the guard would have been true and useless.
  *
  * AND ONLY A MATCH THE PRESS HAD SEEN (19 Dec 2026). A phone drawn before another entered 3&2 could empty it, and say
- * "cleared" of the half-played match on its own screen. A result somebody entered goes only where `startedFrom` names it
- * (`match-started-from.ts`); one still being played, or worked from its cards, needs no name. A concession goes only where
- * `concession` is the side the screen said had conceded: the card is the same with it and without it.
+ * "cleared" of the half-played match on its own screen. And a Clear whose answer was lost, pressed again, took off what another
+ * person had entered since. So it takes off only what it names (`unnamedByClear`, in `match-started-from.ts`): the holes among
+ * `startedFrom`, the side that conceded in `concession` (the card is the same with it and without it), and each stroke card
+ * among `strokes`. A page from before this names nothing, and is told what is there.
  */
-export async function clearMatch(matchId: string, startedFrom?: HoleResult[][], concession?: string): Promise<{ ok: boolean; error?: string }> {
+export async function clearMatch(matchId: string, startedFrom?: HoleResult[][], concession?: string, strokes?: StrokesSeen): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   try {
     await assertOwnMatch(session, eventId, matchId);
@@ -4268,14 +4270,14 @@ export async function clearMatch(matchId: string, startedFrom?: HoleResult[][], 
           const now = await tx.match.findFirst({ where: { id: matchId, eventId } });
           if (!now || now.scoreStatus === "confirmed") return { ok: false, error: signedOff };
           const length = matchHoleCount(now.holes);
-          const unseen = await whyNotCleared(now, length, startedFrom, concession, tx);
+          const cards = await cardsOnTheMatch(now, tx);
+          const unseen = await whyNotCleared(now, length, [...cards.players, ...cards.sides], { startedFrom, concession, strokes }, tx);
           if (unseen) return { ok: false, error: unseen };
           // Asked again in the write itself: a sign-off or a result is one bare UPDATE, which waits for no Event lock.
           const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asRead(now) }, data: noResult(length) });
           if (cleared.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-          await tx.matchScorecard.deleteMany({ where: { eventId, matchId } });
-          const sideCards = await tx.teamScorecard.deleteMany({ where: { eventId, stageId: match.stageId, matchId } });
-          if (round && sideCards.count > 0) {
+          await takeCardsOff(cards, tx);
+          if (round && cards.sides.length > 0) {
             for (const teamId of [match.teamAId, match.teamBId].filter(Boolean)) {
               await sidesLeftWithoutACardStartAgain(tx, eventId, { id: match.stageId, format: round.format }, { teamId, playerIds: [] });
             }
@@ -4284,7 +4286,10 @@ export async function clearMatch(matchId: string, startedFrom?: HoleResult[][], 
           return { ok: true };
         },
         { maxWait: 5_000, timeout: 15_000 },
-      ),
+      ).catch((e: unknown) => {
+        if (e instanceof CardChangedMeanwhile) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
+        throw e;
+      }),
     EVENT_BUSY_REFUSAL,
   );
   if (!gone.ok) return { ok: false, error: gone.error };

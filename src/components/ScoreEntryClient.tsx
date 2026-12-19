@@ -24,8 +24,8 @@ import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNi
 import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
-import { CANNOT_TELL_WHY, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
+import { CANNOT_TELL_WHY, CLEAR_ANSWER_LOST, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
+import { leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
 import { RESULT_CELLS, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 import {
   goesAfterTheCards,
@@ -46,7 +46,7 @@ import {
   type Slot,
   type Works,
 } from "@/lib/domain/match-save";
-import { approvedWords, matchesStartedFrom, type SeenResult } from "@/lib/domain/match-started-from";
+import { approvedWords, matchesStartedFrom, strokesStartedFrom, type SeenResult } from "@/lib/domain/match-started-from";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
 import { ScoreCell } from "@/components/ScorecardTable";
@@ -580,13 +580,17 @@ export function ScoreEntryClient({
         }
         const slot = part === "A" ? "A" : "B";
         const size = m.holes.length || 18;
-        const back = putBack(copy.kept, slot === "A" ? m.aStrokes : m.bStrokes, size);
+        const name = slot === "A" ? m.aName : m.bName;
+        const club = slot === "A" ? m.aStrokes : m.bStrokes;
+        const back = putBack(copy.kept, club, size);
         if (!back) continue;
         if (settled) {
-          said.push(notPutBackWords(slot === "A" ? m.aName : m.bName, back.holes, back.cells, from, finished));
+          said.push(notPutBackWords(name, back.holes, back.cells, from, finished));
           continue;
         }
-        happened(m, { is: "kept-side", slot, now: back.cells as (number | null)[], read: back.read as (number | null)[] });
+        const { cells, read, holes, left } = leaveChangedSince(back, club);
+        if (left.length > 0) said.push(notPutBackWords(name, left, back.cells, from, "The match was changed since, so the club’s card is shown there. Type again anything that is missing."));
+        if (holes.length > 0) happened(m, { is: "kept-side", slot, now: cells as (number | null)[], read: read as (number | null)[] });
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
@@ -835,7 +839,7 @@ export function ScoreEntryClient({
     /** No answer came: what a person presses next, which after a change of course is the list it was chosen in. */
     const lostWords = (err: unknown) => {
       if (of.part === "venue") return noSignal(err) ? NO_SIGNAL_CHOOSE_AGAIN : CANNOT_TELL_WHY;
-      if (of.part === "clear") return noSignal(err) ? NO_SIGNAL_PRESS_AGAIN : CANNOT_TELL_WHY;
+      if (of.part === "clear") return CLEAR_ANSWER_LOST;
       return noSignal(err) ? `That ${of.part === "result" ? "result" : "score"} is ${NO_SIGNAL_WORDS} Press it again when the signal is back.` : CANNOT_TELL_WHY;
     };
     startTransition(async () => {
@@ -1223,7 +1227,9 @@ export function ScoreEntryClient({
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
     save(
-      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "")),
+      // It takes off what it names and nothing else, so it names all this screen has been shown: after a lost answer somebody
+      // else may have scored the match again, and a second press is then refused.
+      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "", strokesStartedFrom(nowOf(m)))),
       { id: m.id, part: "clear" },
       (answer) => {
         // Its two stroke cards go with it: kept here, the next stroke would send the old card back. With no answer it may

@@ -18,9 +18,11 @@ import type { HoleResult } from "./types";
  *  3. A press that JUDGES a result (Confirm, Dispute, Approve) sends the result its screen showed (`SeenResult`), and is
  *     about that one or about none (`sawThisResult`). Read first by the server, the row was always the one the server saw, and
  *     a result changed an hour ago was signed off by somebody who had never seen it.
- *  4. A Clear names the concession its screen showed as well. The card of a conceded match says nothing of it.
+ *  4. A CLEAR EMPTIES ONLY WHAT ITS SCREEN NAMED (`unnamedByClear`): the holes, the concession, and every stroke card. All
+ *     three, because the card of a conceded match says nothing of the concession, and strokes on one side decide no hole.
  *
- * A match worked from its stroke cards, or still being played, needs no name: the next stroke, and a Clear, are how it goes on.
+ * A stroke needs no name over a match worked from the cards, or still being played: the next stroke is how it goes on. A Clear
+ * does: an old one, or one sent again after its answer was lost, emptied a match somebody else had since begun again.
  */
 export interface MatchStands {
   holes: string;
@@ -76,6 +78,76 @@ export function namesTheMatch(startedFrom: unknown, holesJson: string, total: nu
   const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
   const held = cardRevision(cleanHoleResults(holesIn(holesJson), total) ?? []);
   return from !== null && from.some((card) => cardRevision(card) === held);
+}
+
+type Strokes = readonly (number | null)[];
+/** The stroke cards a screen showed, or has sent with no answer yet, by side: every card of each that may be the club's. */
+export interface StrokesSeen {
+  A: Strokes[];
+  B: Strokes[];
+}
+/** A stroke card the club holds. `slot` is "A" or "B" in a match between two players, and "" for a side's card, which no screen names. */
+export interface CardHeld {
+  slot: string;
+  strokes: string;
+  /** The holes picked up on, on a side's card; "[]" where the card has none. */
+  pickedUp: string;
+}
+
+/** One card as a key, the holes after its last score left off. Null: it is no card. */
+function strokesKey(raw: unknown): string | null {
+  if (!Array.isArray(raw)) return null;
+  const card = (raw as unknown[]).map((v) => (typeof v === "number" ? v : null));
+  while (card.length > 0 && card[card.length - 1] === null) card.pop();
+  return JSON.stringify(card);
+}
+const BLANK_CARD = strokesKey([]);
+const jsonList = (json: string): unknown[] => {
+  try {
+    const raw: unknown = JSON.parse(json);
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Whether a Clear named this card, or there is nothing on it to name. Whatever was posted: what is no list of cards names nothing. */
+export function namesTheStrokes(seen: unknown, { slot, strokes, pickedUp }: CardHeld): boolean {
+  if (jsonList(pickedUp).some((p) => p === true)) return false;
+  const held = strokesKey(jsonList(strokes));
+  if (held === BLANK_CARD) return true;
+  if (typeof seen !== "object" || seen === null || (slot !== "A" && slot !== "B")) return false;
+  const cards = (seen as Record<string, unknown>)[slot];
+  return Array.isArray(cards) && cards.length <= MAX_STARTING_CARDS && cards.some((card) => strokesKey(card) === held);
+}
+
+/** What a Clear says its screen showed, as it was posted. A page from before this rule says nothing. */
+export interface SeenByClear {
+  startedFrom: unknown;
+  concession: unknown;
+  strokes: unknown;
+}
+/** WHAT IS ON THIS MATCH THAT A CLEAR DID NOT NAME, or null, and it may go. The one rule for emptying one match. */
+export function unnamedByClear(
+  row: Pick<MatchStands, "holes" | "forfeitedBy">,
+  cards: readonly CardHeld[],
+  seen: SeenByClear,
+  total: number,
+): "concession" | "holes" | "strokes" | null {
+  if (row.forfeitedBy !== "" && seen.concession !== row.forfeitedBy) return "concession";
+  if (holesIn(row.holes).some((h) => h !== null) && !namesTheMatch(seen.startedFrom, row.holes, total)) return "holes";
+  return cards.some((card) => !namesTheStrokes(seen.strokes, card)) ? "strokes" : null;
+}
+
+/** How many holes of a match have anything on them: who won it, a score, or a pick-up. */
+export function holesWithScores(holesJson: string, cards: readonly CardHeld[]): number {
+  const on = new Set<number>();
+  holesIn(holesJson).forEach((h, i) => h !== null && on.add(i));
+  for (const card of cards) {
+    jsonList(card.strokes).forEach((s, i) => typeof s === "number" && on.add(i));
+    jsonList(card.pickedUp).forEach((p, i) => p === true && on.add(i));
+  }
+  return on.size;
 }
 
 /** The result in words: "Ann won 3&2", or "all square". */
@@ -142,6 +214,11 @@ const ONCE_SEEN = { cleared: "clear it if that is right", confirmed: "confirm it
 const notSeenWords = (standing: string, done: keyof typeof ONCE_SEEN): string =>
   `This match has a result you have not seen: ${standing}. Nothing was ${done}. Reload to see it, then ${ONCE_SEEN[done]}.`;
 export const notClearedWords = (standing: string): string => notSeenWords(standing, "cleared");
+/** The same for a match with no result yet. A match between sides has no Clear of its own to press again. */
+export const scoresNotClearedWords = (holes: number, between: CardsUnder["between"]): string => {
+  const then = between === "sides" ? "Reload to see them. An organizer clears this match's scores with Clear scores." : "Reload to see them, then clear it if that is right.";
+  return `This match has scores you have not seen, on ${holes} hole${holes === 1 ? "" : "s"}. Nothing was cleared. ${then}`;
+};
 /** `standing` null: the match was opened again, or a hole taken off it, and there is no result now. */
 export const notJudgedWords = (standing: string | null, done: "confirmed" | "disputed"): string =>
   standing === null
@@ -197,4 +274,22 @@ export function matchesStartedFrom(now: {
   const names = [...(shownHeld ? [now.held.card] : []), ...now.unanswered.map((u) => u.card), ...now.out.map((o) => o.sent.card)];
   const once = new Map(names.map((card) => [cardRevision(card), card]));
   return once.size > 0 ? [...once.values()].slice(-MAX_STARTING_CARDS) : undefined;
+}
+
+/**
+ * THE STROKE CARDS SCORE ENTRY NAMES WITH A CLEAR, by the same rule: for each side, what the club last said it held, and each
+ * card sent whose answer was lost. One still on its way is not here: a Clear goes after every stroke, and is asked this then.
+ */
+export function strokesStartedFrom(now: { unseen: boolean; sides: Readonly<Record<"A" | "B", { read: Strokes; unanswered: readonly Strokes[] }>> }): StrokesSeen {
+  const of = ({ read, unanswered }: { read: Strokes; unanswered: readonly Strokes[] }): Strokes[] => {
+    const names = [...(now.unseen ? [] : [read]), ...unanswered];
+    return [...new Map(names.map((card) => [strokesKey(card), card])).values()].slice(-MAX_STARTING_CARDS);
+  };
+  return { A: of(now.sides.A), B: of(now.sides.B) };
+}
+
+/** The stroke cards a list drew a match with, as its Clear names them. */
+export function strokesDrawn(cards: readonly { slot: string; strokes: string }[]): StrokesSeen {
+  const of = (slot: string) => cards.filter((c) => c.slot === slot).map((c) => jsonList(c.strokes) as Strokes);
+  return { A: of("A"), B: of("B") };
 }

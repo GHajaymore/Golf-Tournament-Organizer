@@ -134,7 +134,9 @@ describe("every write over a match asks for the row it read", () => {
     const desk = readSource("src/components/ScoreEntryClient.tsx");
     expect(desk).toMatch(/\bsaveMatchScorecard\([^;]*matchesStartedFrom\(/);
     expect(desk).toMatch(/\bclearMatch\([^;]*matchesStartedFrom\(/);
-    expect(readSource("src/components/KnockoutTies.tsx")).toMatch(/\bclearMatch\([^;]*\.stands\b/);
+    expect(desk, "a Clear names the stroke cards as well").toMatch(/\bclearMatch\([^;]*strokesStartedFrom\(/);
+    expect(readSource("src/components/KnockoutTies.tsx")).toMatch(/\bclearMatch\([^;]*\.stands\b[^;]*\.strokes\b/);
+    expect(readSource("src/app/(app)/entry/page.tsx"), "the play-off's, read with the list").toMatch(/strokes: strokesDrawn\(/);
   });
 
   it("CONTROL: a writer that asks only by id, or puts the row in its data, is seen, and one that asks is not", () => {

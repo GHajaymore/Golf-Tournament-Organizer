@@ -6,16 +6,21 @@ import {
   MATCH_STANDS,
   enteredByHand,
   namesTheMatch,
+  holesWithScores,
   notClearedWords,
   notJudgedWords,
   resultInWords,
   sawThisResult,
+  scoresNotClearedWords,
   standingInWords,
   standsKey,
   strokesNotSavedWords,
+  unnamedByClear,
+  type CardHeld,
   type CardsUnder,
   type LeftOut,
   type MatchStands,
+  type SeenByClear,
 } from "@/lib/domain/match-started-from";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 import { matchStartsFor } from "@/lib/services/match-start";
@@ -95,14 +100,37 @@ export async function strokesOverTheMatch<C>(input: {
 const standingOf = async (match: StandingMatch, db: Db = prisma): Promise<string | null> =>
   standingInWords(match, (await matchStartsFor(match.eventId, db))(match).startHole, await matchSideNames(match, db));
 
+/** Every stroke card this match has, players' and sides', as a Clear reads them before it takes them off. */
+type CardOnIt = CardHeld & { id: string };
+export async function cardsOnTheMatch(match: { id: string; eventId: string }, db: Db): Promise<{ players: CardOnIt[]; sides: CardOnIt[] }> {
+  const where = { eventId: match.eventId, matchId: match.id };
+  const players = await db.matchScorecard.findMany({ where, select: { id: true, slot: true, strokes: true } });
+  const sides = await db.teamScorecard.findMany({ where, select: { id: true, strokes: true, pickedUp: true } });
+  return { players: players.map((c) => ({ ...c, pickedUp: "[]" })), sides: sides.map((c) => ({ ...c, slot: "" })) };
+}
+
 /**
- * Why a Clear is refused, or null. Asked inside its own transaction, of the row it is about to empty. A concession is named by
- * itself (`concession`): it leaves the card as it was, so a card named says nothing of it.
+ * Why a Clear is refused, or null. Asked inside its own transaction, of the row and the cards it is about to empty. What it did
+ * not name is said: who won, where the match has a result; how many holes have scores, where it has none yet.
  */
-export async function whyNotCleared(match: StandingMatch, total: number, startedFrom: unknown, concession: unknown, db: Db): Promise<string | null> {
-  const unseen = match.forfeitedBy !== "" && concession !== match.forfeitedBy;
-  const standing = unseen ? await standingOf(match, db) : await unnamedResult(match, total, startedFrom, db);
-  return standing === null ? null : notClearedWords(standing);
+export async function whyNotCleared(match: StandingMatch, total: number, cards: readonly CardHeld[], seen: SeenByClear, db: Db): Promise<string | null> {
+  const unnamed = unnamedByClear(match, cards, seen, total);
+  if (unnamed === null) return null;
+  // The concession was on the screen, so the holes are what it has not seen.
+  const standing = unnamed === "strokes" ? null : await standingOf(unnamed === "holes" ? { ...match, forfeitedBy: "" } : match, db);
+  return standing !== null ? notClearedWords(standing) : scoresNotClearedWords(holesWithScores(match.holes, cards), match.teamAId && match.teamBId ? "sides" : "players");
+}
+
+/** A card changed between a Clear's read of it and its delete. Thrown, so that nothing of the Clear is kept. */
+export class CardChangedMeanwhile extends Error {}
+/** Takes those cards off, each only while it is as it was read. One begun since was never on the match this Clear judged, and stays. */
+export async function takeCardsOff({ players, sides }: { players: readonly CardOnIt[]; sides: readonly CardOnIt[] }, db: Db): Promise<void> {
+  for (const { id, strokes } of players) {
+    if ((await db.matchScorecard.deleteMany({ where: { id, strokes } })).count === 0) throw new CardChangedMeanwhile();
+  }
+  for (const { id, strokes, pickedUp } of sides) {
+    if ((await db.teamScorecard.deleteMany({ where: { id, strokes, pickedUp } })).count === 0) throw new CardChangedMeanwhile();
+  }
 }
 
 /** Why a Confirm or a Dispute is refused, or null: the result it was shown (`seen`, whatever was posted) is not the one that stands. */
