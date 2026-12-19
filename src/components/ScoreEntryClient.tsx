@@ -28,16 +28,16 @@ import { CANNOT_TELL_WHY, CLEAR_ANSWER_LOST, doing, failedSaveWords, reasonsNotS
 import { leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, sinceTheClear, type KeptCell } from "@/lib/domain/kept-typing";
 import { RESULT_CELLS, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 import {
-  goesAfterTheCards,
+  goesOnceMore,
   keptOfMatch,
   matchAtStart,
   nextMatch,
-  refusedOverOurOwn,
   sideToSend,
   SLOTS,
-  standsOver,
+  standsOverScore,
   waitingNow,
   wordsAfter,
+  type Gone,
   type MatchCard,
   type MatchEvent,
   type MatchNow,
@@ -47,6 +47,7 @@ import {
   type Slot,
   type Works,
 } from "@/lib/domain/match-save";
+import type { HeldMatch } from "@/lib/domain/entry-under";
 import { approvedWords, matchesStartedFrom, strokesStartedFrom, type SeenResult } from "@/lib/domain/match-started-from";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
@@ -200,6 +201,8 @@ export interface EntryMatch {
   startHole?: number;
   /** The match came in as a Final result, with the nines given (QS2); absent for a card. */
   resultOnly?: ResultOnly | null;
+  /** What somebody entered and the club keeps under the scores or holes put over it: back when the last of them is taken off. */
+  kept?: HeldMatch["kept"];
   /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
   asksNines?: boolean;
   status: string;
@@ -456,7 +459,7 @@ export function ScoreEntryClient({
    * the same card, and the second wrote the first one's hole away, here and in the database. `drawn` is the same, to draw.
    */
   const opened = (m: EntryMatch): MatchNow =>
-    matchAtStart({ holes: m.holes, result: typedResultOf(m.holes, m.resultOnly), A: m.aStrokes, B: m.bStrokes });
+    matchAtStart({ holes: m.holes, result: typedResultOf(m.holes, m.resultOnly), A: m.aStrokes, B: m.bStrokes, kept: m.kept });
   const [drawn, setDrawn] = useState<Record<string, MatchNow>>(() => Object.fromEntries(matches.map((m) => [m.id, opened(m)])));
   const latest = useRef(drawn);
   const nowOf = (m: EntryMatch): MatchNow => latest.current[m.id] ?? opened(m);
@@ -472,7 +475,7 @@ export function ScoreEntryClient({
   };
   /** What was entered here and has been taken off the screen without the club having it, by match: said until that match is entered again. */
   const [takenOff, setTakenOff] = useState<Record<string, string>>({});
-  const takenOffWords = (m: EntryMatch, { match, why }: NonNullable<MatchStep["gone"]>, club: HoleResult[]): string => {
+  const takenOffWords = (m: EntryMatch, { match, why }: Gone, club: HoleResult[]): string => {
     const because =
       why === "moved"
         ? "Where it was played was changed, so the match was worked again from the two cards."
@@ -493,12 +496,12 @@ export function ScoreEntryClient({
     const late = `${m.id}:late`;
     if (entered && refused) {
       setTakenOff((prev) => ({ ...prev, [late]: `${versusOf(m)} was being changed when that score came, so it was not entered. Enter it again.` }));
-    } else if (entered || gone || event.is === "cleared") {
+    } else if (entered || gone.length > 0 || event.is === "cleared") {
       setTakenOff((prev) => {
         const next = { ...prev };
         if (entered) delete next[late];
         if (event.is === "tap" || event.is === "result" || (event.is === "cleared" && event.answer === "saved")) delete next[m.id];
-        if (gone) next[m.id] = takenOffWords(m, gone, step.next.held.card);
+        if (gone.length > 0) next[m.id] = gone.map((one) => takenOffWords(m, one, step.next.held.card)).join(" ");
         return next;
       });
     }
@@ -564,8 +567,9 @@ export function ScoreEntryClient({
         }
         if (part === "result") {
           const back = resultFromCells(copy.kept.cells, m.holes.length || 18);
-          // Landed after all, its answer lost: the club's match is the one on the screen.
-          if (!back || sameMatch(back, { card: m.holes, result: typedResultOf(m.holes, m.resultOnly) })) continue;
+          // Landed after all, its answer lost: the club's match is the one on the screen, or the one it keeps under the scores.
+          const { held } = opened(m);
+          if (!back || [held, held.kept, held.laid].some((club) => club && sameMatch(back, club))) continue;
           // The match this device read, or one that a save of its own with no answer left there.
           const known = [copy.kept.read, ...(copy.kept.maybe ?? [])].some((read) => notAtTheClub(read.slice(RESULT_CELLS), m.holes).length === 0);
           const cleared = !!copy.kept.off;
@@ -1038,31 +1042,40 @@ export function ScoreEntryClient({
    * both, so the first press and "Save them now" cannot send a result two ways: sent again as its holes it was stored as a
    * card nobody played. It names the cards it may have started from, so holes entered on a phone since are not written over,
    * and the refusal says so (H9 F6).
+   *
+   * Nothing is sent but what a press gave (`tap`, `result`, `again`): the club puts a match somebody entered back by itself,
+   * and its answer, taken or refused, says what it holds.
    */
   const persist = (m: EntryMatch, { send }: MatchStep) => {
     if (!send) return;
     const { match, press, from } = send;
     const { card, result, seq } = match;
     const id = m.id;
+    let held: HeldMatch | undefined;
+    const heard = <T extends { match?: HeldMatch }>(res: T): T => {
+      held = res.match;
+      return res;
+    };
     const answered = (answer: SaveAnswer) => {
-      happened(m, { is: "answered", seq, answer });
+      happened(m, { is: "answered", seq, answer, match: held });
+      if (held) setStatus(id, held.scoreStatus);
     };
     if (!result) {
       setStatus(id, "pending");
-      save(() => saveMatchHoles(id, card, from), { id, part: "holes", match: { sent: match, press } }, answered);
+      save(async () => heard(await saveMatchHoles(id, card, from)), { id, part: "holes", match: { sent: match, press } }, answered);
       return;
     }
     const { winner: by, margin: score } = result;
     // Who won each nine, only where a Nassau asks, and never of a halve.
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
-    save(() => applyMatchResult(id, by, score, sent, from), { id, part: "result", match: { sent: match, press } }, (answer) => {
+    save(async () => heard(await applyMatchResult(id, by, score, sent, from)), { id, part: "result", match: { sent: match, press } }, (answer) => {
       answered(answer);
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));
     });
   };
-  /** The match on this screen to the club again, where it is waiting: a Final result as the result it was typed as. `asked`: by the button. */
-  const sendAgain = (m: EntryMatch, asked: boolean) => persist(m, happened(m, { is: "again", asked }));
+  /** What waits of the match, to the club again: "Save them now", and nothing else. A Final result goes as the result it was typed as. */
+  const sendAgain = (m: EntryMatch) => persist(m, happened(m, { is: "again" }));
 
   const doConfirm = () => {
     if (!active) return;
@@ -1191,7 +1204,7 @@ export function ScoreEntryClient({
     // A Final result's card is not holes anybody played: the first tap starts a
     // real card from blank, never from the result written out (QS2). Asked of this instant, not of the last drawing: two taps
     // in one are two holes.
-    // The only hole tapped over a Final result, taken off before the club had it: the result stands, and goes as one.
+    // The last hole tapped over a Final result, taken off again: a card with none on it goes, and the club puts the result back.
     persist(active, happened(active, { is: "tap", hole: index, value }));
   };
 
@@ -1228,15 +1241,21 @@ export function ScoreEntryClient({
     // nothing is entered on this match until it is answered: a stroke typed
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
+    let held: HeldMatch | undefined;
+    const clear = async () => {
+      const res = await clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "", strokesStartedFrom(nowOf(m)));
+      held = res.match;
+      return res;
+    };
     save(
       // It takes off what it names and nothing else, so it names all this screen has been shown: after a lost answer somebody
       // else may have scored the match again, and a second press is then refused.
-      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "", strokesStartedFrom(nowOf(m)))),
+      () => inTurn(clear),
       { id: m.id, part: "clear" },
       (answer) => {
         // Its two stroke cards go with it: kept here, the next stroke would send the old card back. With no answer it may
         // have cleared: the next save names the blank card too, and the card still on the screen waits to be sent again.
-        happened(m, { is: "cleared", answer });
+        happened(m, { is: "cleared", answer, match: held });
         if (answer !== "saved") return;
         // Nothing of it is left to send, so nothing said about sending it stands.
         for (const key of [...failures.current.keys()]) if (key.startsWith(`${m.id}:`)) failures.current.delete(key);
@@ -1314,44 +1333,40 @@ export function ScoreEntryClient({
       </div>
     );
 
-  /** One side's card to the club, once. `ours`: refused over this screen's own earlier saves and nothing else. */
-  const sendSide = async (m: EntryMatch, slot: Slot, matchToo: boolean) => {
-    // A stroke typed over a match entered by hand, and taken off before the club had it: any save of a card works the match
-    // out again from the two cards, and would take that match with it. The match is all there may be to send.
-    if (standsOver(nowOf(m), slot)) {
-      if (!matchToo) sendAgain(m, false);
-      return { res: { ok: true as const }, ours: false };
-    }
+  /**
+   * One side's card to the club, once. `more`: refused over this screen's own earlier saves and nothing else.
+   *
+   * ONLY THE CARD (19 Dec 2026). A match somebody entered is the club's to keep under a score and to put back
+   * (`domain/entry-under.ts`), and every answer says which match it holds. This sent the match again by itself.
+   */
+  const sendSide = async (m: EntryMatch, slot: Slot) => {
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
     // captured at the press would put the refused score over the club's.
     const { card, read } = sideToSend(nowOf(m), slot);
-    const res = await saveMatchScorecard(m.id, slot, card, read, matchesStartedFrom(nowOf(m))).catch((err: unknown) => {
+    const res = await saveMatchScorecard(m.id, slot, card, read, matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot)).catch((err: unknown) => {
       if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
       throw err;
     });
+    const { match } = res;
+    if (match) setStatus(m.id, match.scoreStatus);
     if (res.ok) {
-      happened(m, { is: "side-taken", slot, sent: card });
-      // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and
-      // is sent it again.
-      if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m, false);
-      return { res, ours: false };
+      happened(m, { is: "side-taken", slot, sent: card, match });
+      return { res, more: false };
     }
-    // Refused for what stands on the match, not for the card: nothing on either card has changed, and the words say why.
-    if (!res.theirs) return { res, ours: false };
-    const refused = { sent: card, read, theirs: res.theirs };
-    const ours = refusedOverOurOwn(nowOf(m), slot, refused);
     // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is
-    // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so. Strokes nobody here
-    // knew of are on it: a match waiting here is not sent over the one they make, and is said.
-    happened(m, { is: "side-refused", slot, ...refused });
-    return { res, ours };
+    // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so. With no card of the
+    // club's, it was refused for what stands on the match: nothing on either card has changed, and the words say why.
+    const was = nowOf(m);
+    const { theirs } = res;
+    const { next } = happened(m, { is: "side-refused", slot, sent: card, read, theirs, match });
+    return { res, more: theirs !== undefined && goesOnceMore(was, next, slot, { sent: card, read, theirs }) };
   };
-  /** One side's card to the club. `matchToo`: what is shown of the match is waiting as well, and goes after it. */
-  const saveSide = (m: EntryMatch, slot: Slot, matchToo = false) => {
+  /** One side's card to the club. */
+  const saveSide = (m: EntryMatch, slot: Slot) => {
     const run = async () => {
-      const first = await sendSide(m, slot, matchToo);
+      const first = await sendSide(m, slot);
       // Once more, at the same press, and not refused for that again: no answer is in doubt now.
-      return first.ours ? (await sendSide(m, slot, matchToo)).res : first.res;
+      return first.more ? (await sendSide(m, slot)).res : first.res;
     };
     save(() => inTurn(run), { id: m.id, part: slot });
   };
@@ -1382,20 +1397,16 @@ export function ScoreEntryClient({
   const saveWaiting = () => {
     for (const m of matches) {
       const now = nowOf(m);
-      if (now.shut) continue;
       const waits = SLOTS.filter((slot) => sideToSend(now, slot).waits);
-      // A result the club took stands over strokes it never had, and goes again with them: saving one works it away.
-      const matchToo = waitingNow(now).again !== null;
-      for (const slot of waits) saveSide(m, slot, matchToo);
-      if (!matchToo) continue;
-      if (waits.length === 0) {
-        sendAgain(m, true);
-        continue;
-      }
-      // After its side cards, which the club works the match out from; one press, so it is not "Saved" in between.
+      if (now.shut || (waits.length === 0 && !waitingNow(now).again)) continue;
+      // Asked for, so a Clear with no answer takes none of it off. The match goes now where no score waits.
+      sendAgain(m);
+      for (const slot of waits) saveSide(m, slot);
+      if (waits.length === 0 || !waitingNow(now).again) continue;
+      // After its side cards, whose answers say what the club holds; one press, so it is not "Saved" in between.
       outstanding.current += 1;
       void sideChain.current.then(() => {
-        sendAgain(m, true);
+        sendAgain(m);
         oneFinished();
       });
     }

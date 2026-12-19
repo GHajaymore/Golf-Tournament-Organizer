@@ -147,13 +147,23 @@ const without = (off: readonly number[] | undefined, holes: readonly number[]) =
 const onScreen = ({ card, result, off }: OnScreen): OnScreen => ({ card, result, tapped: result === null, ...marked(off) });
 const onTheScreen = (sides: MatchNow["sides"]): Cards => ({ A: sides.A.now, B: sides.B.now });
 
-/** The match as the page was served it. Holes the two cards cannot have made were tapped. */
-export function matchAtStart({ holes, result, A, B }: { holes: HoleResult[]; result: TypedResult | null; A: Strokes; B: Strokes }): MatchNow {
+const readMatch = (row: Pick<HeldMatch, "holes" | "resultOnly">): MatchCard => {
+  const card = holesIn(row.holes);
+  return { card, result: typedResultOf(card, readResultOnly(row)) };
+};
+const cardsOf = ({ cards }: NonNullable<HeldMatch["kept"]>): Cards => ({ A: cards.A ?? [], B: cards.B ?? [] });
+
+/** The match as the page was served it, with the entry the club keeps under it. Holes the two cards cannot have made were tapped. */
+export function matchAtStart({ holes, result, A, B, kept = null }: { holes: HoleResult[]; result: TypedResult | null; A: Strokes; B: Strokes; kept?: HeldMatch["kept"] }): MatchNow {
   const side = (card: Strokes): SideNow => ({ now: card, read: card, unanswered: [] });
-  const tapped = result === null && holes.some((h, i) => h !== null && ((A[i] ?? null) === null || (B[i] ?? null) === null));
+  const over = kept?.by === "cards";
+  const tapped = !over && result === null && (kept !== null || holes.some((h, i) => h !== null && ((A[i] ?? null) === null || (B[i] ?? null) === null)));
   return {
     shown: { card: holes, result, tapped },
-    held: { card: holes, result, byHand: tapped || result !== null, cards: { A, B }, kept: null, laid: null },
+    held: {
+      card: holes, result, byHand: !over && (tapped || result !== null), cards: kept && over ? cardsOf(kept) : { A, B },
+      kept: kept && over ? readMatch(kept) : null, laid: kept && !over ? { ...readMatch(kept), cards: { A, B } } : null,
+    },
     unanswered: [], typed: null, holes: null, sides: { A: side(A), B: side(B) },
     seq: 0, out: [], unseen: false, doubted: false, shut: false,
   };
@@ -293,16 +303,12 @@ interface Heard extends MatchCard {
   kept: (MatchCard & { by: "cards" | "holes"; cards: Cards }) | null;
 }
 function heard(match: HeldMatch, sides: MatchNow["sides"]): Heard {
-  const read = (row: Pick<HeldMatch, "holes" | "resultOnly">): MatchCard => {
-    const card = holesIn(row.holes);
-    return { card, result: typedResultOf(card, readResultOnly(row)) };
-  };
   const has = (slot: Slot) => sides[slot].read.map((v) => v !== null);
   const { kept } = match;
   return {
-    ...read(match),
+    ...readMatch(match),
     byHand: kept?.by === "holes" || (kept === null && entered(match, { between: "players", a: has("A"), b: has("B") })),
-    kept: kept && { ...read(kept), by: kept.by, cards: { A: kept.cards.A ?? [], B: kept.cards.B ?? [] } },
+    kept: kept && { ...readMatch(kept), by: kept.by, cards: cardsOf(kept) },
   };
 }
 

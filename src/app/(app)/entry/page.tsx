@@ -66,6 +66,7 @@ import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
+import { heldAs } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
@@ -1257,6 +1258,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).
             resultOnly: readResultOnly(m),
+            // The entry that comes back when the scores over it are taken off: a page opened again knows it as well.
+            kept: heldAs(m).kept,
             asksNines: asksNinesOf(m.holes),
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),
