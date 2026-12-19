@@ -281,12 +281,16 @@ describe("the phone's Now line offers Publish only when it can be pressed", () =
 
 /** A list link leaves the dialog behind it: the shell's layout is not remounted, so an open dialog would cover the screen the link opens. */
 describe("the dialog closes when its own link is followed", () => {
-  const bad = (src: string) => [...src.matchAll(/<Link [^>]*href=\{keep\(w\.href\)\}[^>]*>/g)].filter((m) => !m[0].includes("onClick={onClose}")).length;
-  it("every list link calls onClose, and the shell keys its open state to the screen", () => {
-    expect(bad(readSource("src", "components", "launch", "LaunchConfirm.tsx"))).toBe(0);
+  const bad = (src: string) => [...src.matchAll(/<Link [^>]*href=\{keep\(w\.href\)\}[^>]*>/g)].filter((m) => !m[0].includes("onClick={leave}")).length;
+  /** `leave` is onClose but for the moment a publish is on its way, when the link is held too and nothing leaves (18 Dec 2026). */
+  const LEAVE = /const leave = \([^)]*\{ preventDefault: \(\) => void \}\) => \{\s*if \(pending\) e\.preventDefault\(\);\s*else onClose\(\);\s*\};/;
+  it("every list link closes it, or is held while a publish is on its way, and the shell keys its open state to the screen", () => {
+    const src = readSource("src", "components", "launch", "LaunchConfirm.tsx");
+    expect(bad(src)).toBe(0);
+    expect(src, "a followed link no longer closes the dialog").toMatch(LEAVE);
     expect(readSource("src", "components", "next", "NowPress.tsx")).toMatch(/const confirming = openOn === path;/);
   });
-  it("CONTROL: a link without onClose is counted", () => {
+  it("CONTROL: a link that leaves the dialog open is counted", () => {
     expect(bad("<Link href={keep(w.href)}>x</Link>")).toBe(1);
   });
 });
