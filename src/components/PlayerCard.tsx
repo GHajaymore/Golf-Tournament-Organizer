@@ -12,13 +12,14 @@ import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
-import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
 import { FigureWhy } from "./FigureWhy";
 import { useFormatting } from "./CurrencyProvider";
-import { certifyPrompt, certifiedNote } from "@/lib/domain/card-approval";
+import { certifyPrompt, certifiedNote, LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
+import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
@@ -249,6 +250,22 @@ function OneCard({
   // once on this phone — the same key the hole view's "Or say it" uses.
   const micHint = useSeenOnce("mic-hint");
   const [error, setError] = useStateHere("");
+  /**
+   * THE COMMITTEE APPROVED THE CARD WHILE THIS SCREEN WAS OPEN, learnt from a refusal (19 Dec 2026). There is nothing left to sign or
+   * flag, so neither is offered. The card is NOT drawn as approved from here: the scores on this phone may not be the ones they
+   * approved. A reload draws theirs.
+   */
+  const [approvedSince, setApprovedSince] = useStateHere(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  /** Why a signature or a flag was not taken, said where it was pressed. */
+  const sayRefused = (words: string) => {
+    setError(words);
+    if (words === LOCKED_CARD_REFUSAL) setApprovedSince(true);
+  };
+  // The button that was pressed has gone: somebody using a keyboard or a reader is put on the reason, not at the top of the page.
+  useEffect(() => {
+    if (approvedSince) errorRef.current?.focus();
+  }, [approvedSince]);
   /** The player and the club have each changed one hole: theirs to choose. The two cards differ on those holes only. */
   const [question, setQuestion] = useStateHere<CardQuestion | null>(null);
   /** What the club changed on this card while it was open, said until the next press. */
@@ -348,6 +365,7 @@ function OneCard({
       if (!res.ok && res.refused) throw new Error(res.refused);
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) } };
       setError("");
+      setApprovedSince(false);
       /**
        * The badge is what the SERVER says the card is, not what this screen
        * guessed a save would do to it: a save takes the signature back only
@@ -647,15 +665,15 @@ function OneCard({
       try {
         const res = await disputeScorecard(stageId, playerId);
         if (!res.ok) {
-          // A completed event answers with a returned refusal, not a throw.
+          // Every refusal is returned in words: a thrown one is blanked in a production build.
           setState(before);
-          setError(res.error ?? "Couldn't flag that card.");
+          sayRefused(res.error ?? "Couldn't flag that card.");
           return;
         }
         setNote("");
       } catch (e) {
         setState(before);
-        setError(e instanceof Error ? e.message : "Couldn't flag that card.");
+        sayRefused(noSignal(e) ? NOT_FLAGGED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't flag that card.");
       }
     });
 
@@ -677,14 +695,15 @@ function OneCard({
         if (saved !== "saved") return;
         const signed = await certifyScorecard(stageId, playerId, drawnFor);
         if (!signed.ok) {
-          setError(signed.error ?? "Couldn't certify that card.");
+          sayRefused(signed.error ?? "Couldn't certify that card.");
           return;
         }
         setClubChanged("");
         setState("certified");
         setNote(certifiedNote(staffApproves));
       } catch (e) {
-        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : e instanceof Error ? e.message : "Couldn't certify that card.");
+        // The save that goes before the signature is refused by a throw, its reason in the digest.
+        sayRefused(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't certify that card.");
       }
     });
 
@@ -1104,7 +1123,7 @@ function OneCard({
               it&rsquo;s wrong.
             </p>
           )}
-          {signs && (complete || state === "certified") && (
+          {signs && !approvedSince && (complete || state === "certified") && (
             <>
               <button
                 type="button"
@@ -1144,7 +1163,7 @@ function OneCard({
               approved one is locked — `disputeScorecard` refuses it, so a
               button here would be one that only ever errors — and a disputed
               one is already said. */}
-          {signs && state !== "disputed" && filled > 0 && (
+          {signs && !approvedSince && state !== "disputed" && filled > 0 && (
             <div style={{ marginTop: 10 }}>
               {/* A plain line rather than a full-width button: the door has
                   to be there, it does not have to be the loudest thing under
@@ -1200,8 +1219,9 @@ function OneCard({
             </p>
           )}
           {error && (
-            <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-danger)" }}>
+            <p ref={errorRef} role="alert" tabIndex={-1} style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.55, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {error}
+              {approvedSince && " Reload the screen to see the card they approved."}
             </p>
           )}
         </>

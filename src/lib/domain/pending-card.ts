@@ -213,6 +213,10 @@ export const NO_SIGNAL_PRESS_AGAIN =
 export const NOT_SIGNED_NO_SIGNAL =
   "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
 
+/** The same for a card flagged as wrong, which sends nothing but the flag. */
+export const NOT_FLAGGED_NO_SIGNAL =
+  "Not flagged, because there is no signal. Press Something on this card is wrong again when the signal is back.";
+
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
   queued: boolean;

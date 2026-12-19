@@ -75,6 +75,14 @@ export const NOT_IN_OPEN_EVENT_WORDS = {
 export const ROUND_NOT_OPEN_WORDS =
   "This round is not open to you any more, so nothing was saved. It may have been deleted, or you may no longer be in its event. Ask the organizer if that is not right.";
 
+/** Taken out of the field while a phone still held their card. Said only about this person's own entry (`services/left-the-field.ts`). */
+export const WITHDRAWN_WORDS =
+  "You have been withdrawn from this tournament, so nothing was saved. Speak to the committee if that is not right.";
+export const DISQUALIFIED_WORDS =
+  "You have been disqualified from this tournament, so nothing was saved. Speak to the committee if that is not right.";
+
+export const leftTheFieldWords = (status: string): string => (status === "disqualified" ? DISQUALIFIED_WORDS : WITHDRAWN_WORDS);
+
 /**
  * The words of a refusal the server made on purpose, or "" for anything else: a lost answer and a fault both say "".
  * For a screen that must tell "the club said no" from "we cannot tell".

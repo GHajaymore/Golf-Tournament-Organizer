@@ -1142,7 +1142,8 @@ describe("a card is written to the round and the player it names, not to an id",
     expect(stage.slice(0, 400)).toMatch(/throw new Error/);
     const player = src.slice(src.indexOf("async function assertEventPlayer"));
     expect(player.slice(0, 400)).toMatch(/player\.findFirst\(\{ where: \{ id: playerId, eventId \}/);
-    expect(player.slice(0, 400)).toMatch(/throw new Error/);
+    // Refused on purpose, in a sentence a production build keeps (19 Dec 2026).
+    expect(player.slice(0, 400)).toMatch(/throw new ScoreRefused/);
   });
 });
 

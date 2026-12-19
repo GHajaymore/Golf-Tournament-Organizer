@@ -132,8 +132,9 @@ async function holdLink(playerId: string) {
 
 const refusedWith = async (p: Promise<unknown>) => {
   try {
-    await p;
-    return "";
+    // A signature and a flag are refused in words that come back (19 Dec 2026); a save throws.
+    const said = (await p) as { ok?: boolean; error?: string } | undefined;
+    return said?.ok === false ? (said.error ?? "refused, and no reason given") : "";
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

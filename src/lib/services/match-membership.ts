@@ -12,6 +12,7 @@ import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { ScoreRefused } from "@/lib/domain/score-refusal";
 import { notInOpenEvent } from "@/lib/services/score-refusal";
+import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
 
 /**
  * WHO IS IN A MATCH, and whether a player may write it — once (2026-11-04).
@@ -201,5 +202,6 @@ export async function assertOwnMatch(session: Session, eventId: string, matchId:
   if (refused) throw new ScoreRefused(refused);
   const own = await myPlayerIds(eventId, session.email);
   const may = await mayWriteMatch({ eventId, match, actorIds: [...own], epoch });
-  if (!may.ok) throw new ScoreRefused(may.error);
+  // Withdrawn while the phone held the match: "your own match" is no answer about what was their own match.
+  if (!may.ok) throw new ScoreRefused((own.size === 0 ? await leftTheFieldRefusal(session, eventId) : null) ?? may.error);
 }

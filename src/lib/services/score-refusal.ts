@@ -4,6 +4,7 @@ import {
   NOT_PUBLISHED_DIGEST,
   SIGNED_OUT_DIGEST,
   ScoreRefused,
+  refusedOnPurpose,
 } from "@/lib/domain/score-refusal";
 import { OtherEventOpen } from "./shown-event";
 import { screenShows } from "./shown-event-header";
@@ -34,6 +35,16 @@ export class SignedOutOfScoring extends Error {
  */
 export async function orOtherEvent(eventId: string, refusal: Error): Promise<Error> {
   return (await screenShows(eventId)) ? refusal : new OtherEventOpen();
+}
+
+/**
+ * What signing or flagging a card ANSWERS when it is refused on purpose (19 Dec 2026): the sentence, returned. Thrown, a production
+ * build sent the browser a stand-in and the player read "Couldn't certify that card" with no reason. A fault is thrown on, as it was.
+ */
+export function refusalAnswer(e: unknown): { ok: false; error: string } {
+  const error = refusedOnPurpose(e);
+  if (!error) throw e;
+  return { ok: false, error };
 }
 
 /** Why the match or side a score names is not in the open event: another event is open in this browser, or it is gone. */

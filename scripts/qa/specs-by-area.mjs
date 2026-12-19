@@ -614,6 +614,8 @@ export const FULL_ONLY = [
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
+  "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
   "e2e/stale-card-save.spec.ts",
   // C0 (12 Dec 2026): a figure typed on the full card replaces the score held: a 3 over a 2 is never a 23.

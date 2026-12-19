@@ -32,7 +32,8 @@ import { prisma } from "@/lib/db";
 // session — see deleteEvent.
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
-import { ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent } from "@/lib/services/score-refusal";
+import { ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
+import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
 import { ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { screensShownForAction } from "@/lib/services/screens-shown";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -446,10 +447,10 @@ async function requireScoreEntry(
  * person's access to THAT tournament is resolved afresh by `effectiveAccess` —
  * the same rule the switcher and `enterTournament` use — and their role there
  * is the one checked, not the role they hold in the other tab's tournament. A
- * round in a tournament they cannot reach gets no scope at all, and falls
- * through to the session's own, where `assertEventStage` refuses it exactly as
- * before. Nothing here widens who may write; it only stops the wrong
- * tournament being asked.
+ * round in a tournament they cannot reach gets no scope at all and is refused
+ * here, in one sentence whether it was deleted or is not theirs (19 Dec 2026).
+ * Nothing here widens who may write; it only stops the wrong tournament being
+ * asked.
  */
 async function requireScoreEntryForStage(
   stageId: unknown,
@@ -486,9 +487,9 @@ async function requireScoreEntryForStage(
    */
   const guest = stage ? await guestActorFor(stage.eventId, session) : null;
   if (guest) return requireScoreEntry(guest);
-  if (!session) throw new Error("Not authenticated");
-  // Their own tournament's gate, where `assertEventStage` refuses the round, exactly as before.
-  return requireScoreEntry(session);
+  if (!session) throw new SignedOutOfScoring();
+  // Told apart only for the person it happened to: their own entry there was withdrawn, or disqualified.
+  throw new ScoreRefused((stage ? await leftTheFieldRefusal(session, stage.eventId) : null) ?? ROUND_NOT_OPEN_WORDS);
 }
 
 /**
@@ -519,7 +520,8 @@ const ownPlayerIds = myPlayerIdsFor;
 async function assertOwnCard(session: ScoreActor, eventId: string, playerId: string): Promise<void> {
   if (session.role !== "player") return;
   const own = await ownPlayerIds(session, eventId);
-  if (!own.has(playerId)) throw new Error("You can only enter your own scorecard.");
+  if (own.has(playerId)) return;
+  throw new ScoreRefused((await leftTheFieldRefusal(session, eventId, [playerId])) ?? "You can only enter your own scorecard.");
 }
 
 /**
@@ -541,6 +543,10 @@ async function assertMayKeepCard(
   playerId: string,
 ): Promise<void> {
   if (session.role !== "player") return;
+  const own = await ownPlayerIds(session, eventId);
+  // Withdrawn while the phone held the card: said first, for every rule below would answer about the cut, the scorer or the group.
+  const left = own.has(playerId) ? null : await leftTheFieldRefusal(session, eventId, [playerId]);
+  if (left) throw new ScoreRefused(left);
   /**
    * A ROUND AFTER A STROKE CUT BELONGS TO THE PLAYERS WHO MADE IT. Asked
    * here, on the server, because the screens are only the polite half: a
@@ -552,13 +558,12 @@ async function assertMayKeepCard(
    */
   const field = await toldCutField(eventId, stageId);
   if (field && !field.has(playerId)) {
-    throw new Error(MISSED_THE_CUT_REFUSAL);
+    throw new ScoreRefused(MISSED_THE_CUT_REFUSAL);
   }
   await assertRoundOpen(eventId, stageId);
   // A round the organizer keeps from paper cards takes nothing from a player.
   const refused = await playerRoundRefusal(eventId, stageId);
-  if (refused) throw new Error(refused);
-  const own = await ownPlayerIds(session, eventId);
+  if (refused) throw new ScoreRefused(refused);
   /**
    * ONE SCORER PER GROUP (2026-11-04). On a round kept by one scorer per group,
    * only the group's scorer writes its cards — their own included — so a
@@ -567,7 +572,7 @@ async function assertMayKeepCard(
    * stands as it was.
    */
   const kept = await keeperGate({ eventId, stageId, actorIds: [...own], targetIds: [playerId], epoch: undefined });
-  if (kept.applies && !kept.ok) throw new Error(kept.error);
+  if (kept.applies && !kept.ok) throw new ScoreRefused(kept.error);
   if (own.has(playerId)) return;
   if (!kept.applies) await assertInPublishedFoursome(eventId, stageId, own, playerId);
   await assertPartnerCardUnsigned(eventId, stageId, playerId);
@@ -588,7 +593,7 @@ async function assertInPublishedFoursome(eventId: string, stageId: string, own: 
     new Set(confirmed.map((p) => p.id)),
   );
   if (!mayWriteCard(own, playerId, foursomes)) {
-    throw new Error("You can only keep score for yourself and the group you were drawn with.");
+    throw new ScoreRefused("You can only keep score for yourself and the group you were drawn with.");
   }
 }
 
@@ -607,7 +612,7 @@ async function assertPartnerCardUnsigned(eventId: string, stageId: string, playe
   });
   if (theirs && isPartnerCardSigned(theirs.status)) {
     const who = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { name: true } });
-    throw new Error(SIGNED_PARTNER_REFUSAL(who?.name ?? "That player"));
+    throw new ScoreRefused(SIGNED_PARTNER_REFUSAL(who?.name ?? "That player"));
   }
 }
 
@@ -627,7 +632,7 @@ async function assertEventStage(eventId: string, stageId: string): Promise<void>
 
 async function assertEventPlayer(eventId: string, playerId: string): Promise<void> {
   const player = await prisma.player.findFirst({ where: { id: playerId, eventId }, select: { id: true } });
-  if (!player) throw new Error("That player isn't in this tournament.");
+  if (!player) throw new ScoreRefused("That player isn't in this tournament.");
 }
 
 async function assertEventTeam(eventId: string, teamId: string): Promise<void> {
@@ -8948,30 +8953,33 @@ export async function certifyScorecard(
   /** The round and player the card on the screen was drawn for: a signature is for the hole scores somebody was looking at. */
   drawnFor?: DrawnFor,
 ): Promise<{ ok: boolean; error?: string }> {
-  const { eventId, session } = await requireScoreEntryForStage(stageId);
-  // Thrown, not returned: the player card reads only a throw here, and signing is an acceptance.
-  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
-  if (resultsClosed) throw new Error(resultsClosed);
-  await assertEventStage(eventId, stageId);
-  await assertEventPlayer(eventId, playerId);
-  await assertOwnCard(session, eventId, playerId);
-  const anothers = drawnForAnother(drawnFor, { stageId, playerId });
-  if (anothers) return { ok: false, error: anothers };
+  try {
+    const { eventId, session } = await requireScoreEntryForStage(stageId);
+    const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
+    if (resultsClosed) return { ok: false, error: resultsClosed };
+    await assertEventStage(eventId, stageId);
+    await assertEventPlayer(eventId, playerId);
+    await assertOwnCard(session, eventId, playerId);
+    const anothers = drawnForAnother(drawnFor, { stageId, playerId });
+    if (anothers) return { ok: false, error: anothers };
 
-  /**
-   * The signature itself, in `services/scorecard-write.ts`.
-   *
-   * Lifted out for the reason the comment here already gave — "the three doors
-   * into this row cannot drift apart again" — the day a FOURTH arrived: the
-   * Round Code surface, which had no way to sign at all.
-   *
-   * The guards above are what did not move. Who may sign is this action's
-   * question and the play surface asks a different one.
-   */
-  // A guest has no address: their name signs, as a round code's holder does.
-  await certifyCard({ eventId, stageId, playerId, by: session.email || session.name });
-  await refresh(eventId);
-  return { ok: true };
+    /**
+     * The signature itself, in `services/scorecard-write.ts`.
+     *
+     * Lifted out for the reason the comment here already gave — "the three doors
+     * into this row cannot drift apart again" — the day a FOURTH arrived: the
+     * Round Code surface, which had no way to sign at all.
+     *
+     * The guards above are what did not move. Who may sign is this action's
+     * question and the play surface asks a different one.
+     */
+    // A guest has no address: their name signs, as a round code's holder does.
+    await certifyCard({ eventId, stageId, playerId, by: session.email || session.name });
+    await refresh(eventId);
+    return { ok: true };
+  } catch (e) {
+    return refusalAnswer(e);
+  }
 }
 
 /**
@@ -8986,33 +8994,37 @@ export async function certifyScorecard(
  * back out of the results, and nothing recorded that they had.
  */
 export async function disputeScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
-  const { eventId, session } = await requireScoreEntryForStage(stageId);
-  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "dispute a card");
-  if (resultsClosed) return { ok: false, error: resultsClosed };
-  await assertEventStage(eventId, stageId);
-  await assertEventPlayer(eventId, playerId);
-  await assertOwnCard(session, eventId, playerId);
-  // Nobody accepts a casual card, so nobody can be asked not to.
-  await assertSignsCards(eventId);
+  try {
+    const { eventId, session } = await requireScoreEntryForStage(stageId);
+    const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "dispute a card");
+    if (resultsClosed) return { ok: false, error: resultsClosed };
+    await assertEventStage(eventId, stageId);
+    await assertEventPlayer(eventId, playerId);
+    await assertOwnCard(session, eventId, playerId);
+    // Nobody accepts a casual card, so nobody can be asked not to.
+    await assertSignsCards(eventId);
 
-  const card = await prisma.scorecard.findFirst({
-    where: { eventId, stageId, playerId },
-    select: { id: true, status: true },
-  });
-  if (!card) throw new Error("There's no card to dispute yet.");
-  if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
-  if (card.status === "disputed") return { ok: true };
+    const card = await prisma.scorecard.findFirst({
+      where: { eventId, stageId, playerId },
+      select: { id: true, status: true },
+    });
+    if (!card) throw new ScoreRefused("There's no card to dispute yet.");
+    if (isCardLocked(card.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
+    if (card.status === "disputed") return { ok: true };
 
-  await prisma.scorecard.update({ where: { id: card.id }, data: { status: "disputed" } });
-  // `logAudit` records who; the detail has to record which, because a card has
-  // no matchId to hang the row on. The match-play counterpart has logged its
-  // disputes since it existed and stroke play logged nothing at all — the
-  // format where one person enters three other people's rounds.
-  // The player by id — `recentChanges` turns it back into their name — and the
-  // round by its words, since any other id reads as a departed player.
-  await logAudit(eventId, "card.dispute", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card disputed`, { actor: session.name });
-  await refresh(eventId);
-  return { ok: true };
+    await prisma.scorecard.update({ where: { id: card.id }, data: { status: "disputed" } });
+    // `logAudit` records who; the detail has to record which, because a card has
+    // no matchId to hang the row on. The match-play counterpart has logged its
+    // disputes since it existed and stroke play logged nothing at all — the
+    // format where one person enters three other people's rounds.
+    // The player by id — `recentChanges` turns it back into their name — and the
+    // round by its words, since any other id reads as a departed player.
+    await logAudit(eventId, "card.dispute", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card disputed`, { actor: session.name });
+    await refresh(eventId);
+    return { ok: true };
+  } catch (e) {
+    return refusalAnswer(e);
+  }
 }
 
 /**

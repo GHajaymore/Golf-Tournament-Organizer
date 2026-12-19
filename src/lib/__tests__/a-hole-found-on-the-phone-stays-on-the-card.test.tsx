@@ -132,7 +132,7 @@ describe("a hole the Committee cleared (N-CLEARBACK)", () => {
   it("does not go back by itself: she is asked, in the words of a card somebody changed", async () => {
     await cleared();
     expect(club.saves).toEqual([]);
-    expect(phone.box.textContent).toContain("This card changed while you were out of signal");
+    expect(phone.box.textContent).toContain("This card was changed somewhere else");
     phone.press(phone.button("Use theirs"));
     await wait(2_000);
     expect(club.card, "the 1st stays cleared and the 2nd goes").toEqual([null, 6, null, null]);
