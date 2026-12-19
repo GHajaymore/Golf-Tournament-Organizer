@@ -3,7 +3,7 @@ import { navForRole } from "../nav";
 import { everyEntry, lifecycleNav } from "../nav-lifecycle";
 import { ROUNDS_SHOWN, everyRow, reasonBeside, shellNav, type ShellNav } from "../nav-shell";
 import { NO_MERGES, SCREEN_KEYS, type ScreenKey } from "../domain/console-merges";
-import { STATE_WORD } from "../domain/lifecycle-words";
+import { stopWord } from "../domain/lifecycle-words";
 import type { LifecycleTrack } from "../domain/lifecycle-track";
 import type { Family, TournamentFacts } from "../domain/tournament-status";
 import type { Role } from "../roles";
@@ -105,7 +105,7 @@ describe("the stops are the track's", () => {
           for (const [i, s] of g.steps.entries()) {
             const isNow = track.now !== null && track.steps[track.now] === s;
             const state = isNow && !track.job.enabled ? "held" : s.state;
-            expect(rows[i].stop).toMatchObject({ state, word: STATE_WORD[state], now: isNow, required: !s.optional });
+            expect(rows[i].stop).toMatchObject({ state, word: stopWord(state, s.optional), now: isNow, required: !s.optional });
           }
         }
         expect(everyRow(nav).filter((r) => r.stop?.now), `${family} ${stage}`).toHaveLength(track.now === null ? 0 : 1);

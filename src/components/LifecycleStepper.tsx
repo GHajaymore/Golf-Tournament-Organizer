@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 import { LaunchOffer, NowPress, type PublishDialog } from "./next/NowPress";
 import { RefusedAction } from "./RefusedAction";
 // Leaves only (the PE's ruling on #1728, W1): the words and "where is it open" from `lifecycle-words`, the track's shapes as types.
-import { STATE_WORD, stepperOpenOn } from "@/lib/domain/lifecycle-words";
+import { STATE_WORD, stepperOpenOn, stopWord } from "@/lib/domain/lifecycle-words";
 import type { LifecycleTrack, TrackGroup, TrackState, TrackStep } from "@/lib/domain/lifecycle-track";
 import { nowOn } from "@/lib/domain/now-press";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
@@ -157,7 +157,7 @@ export function LifecycleStepper({
                     <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-stop-link">
                       <Dot state={s.state} />
                       <span className="ls-stop-label">{s.label}</span>
-                      <span className="ls-stop-word">{STATE_WORD[s.state]}</span>
+                      <span className="ls-stop-word">{stopWord(s.state, s.optional)}</span>
                     </StopLabel>
                   </li>
                 ))}
@@ -183,7 +183,7 @@ export function LifecycleStepper({
                       <StopLabel step={s} here={here} shut={press.shut} keep={keep} className="ls-row-label">
                         {s.label}
                       </StopLabel>{" "}
-                      <span className="ls-row-word">{STATE_WORD[s.state]}</span>
+                      <span className="ls-row-word">{stopWord(s.state, s.optional)}</span>
                       {s.reason && <span className="ls-row-reason">{s.reason}</span>}
                     </span>
                   </li>

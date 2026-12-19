@@ -2,7 +2,8 @@ import { byAddress } from "@/lib/domain/my-entry";
 import { playedOnBy } from "@/lib/services/courses";
 import { screenMetadataForEvent } from "@/lib/screen-metadata";
 import Link from "@/components/RoomLink";
-import { roundCodeName, roundLabel, roundNameFor, roundNumber } from "@/lib/domain/round-label";
+import { roundCodeName, roundLabel, roundNameFor, roundNumber, roundOrWeekLabel } from "@/lib/domain/round-label";
+import { leagueOf } from "@/lib/domain/league-of";
 import { relocate } from "@/lib/domain/console-merges";
 import { consoleUrl } from "@/lib/console-url";
 import { ShareCard } from "@/components/home/ShareCard";
@@ -402,7 +403,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
     return ready
       ? {
           stageId: stage.id,
-          roundName: roundLabel(state.stages, stage.id) || "the round",
+          roundName: roundOrWeekLabel(state.stages, stage.id, leagueOf(event)) || "the round",
           allInWords:
             missing > 0
               ? `Every card that was started is in, and ${missing} ${missing === 1 ? "player has" : "players have"} no card`

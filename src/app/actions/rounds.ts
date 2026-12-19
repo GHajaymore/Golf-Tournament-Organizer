@@ -112,8 +112,10 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
     return { ok: false, error: roundShapeMismatch(stage.type, format)?.message ?? "That format cannot be played in this kind of round." };
   }
   const { course } = change;
+  // Asked of the round as this save leaves it: a gross round made net in the same press needs a stroke index where it is going.
+  const round = { ...stage, id: stageId, ...(format === null ? {} : roundAsFormat(stage, format)) };
   const asked = course
-    ? await venueAsked(prisma, { eventId, organizationId: stage.event.organizationId }, stage, { ...course, courseId: course.courseId === undefined ? stage.courseId : course.courseId })
+    ? await venueAsked(prisma, { eventId, organizationId: stage.event.organizationId }, round, { ...course, courseId: course.courseId === undefined ? stage.courseId : course.courseId })
     : null;
   if (asked && !asked.ok) return asked;
   const venue = asked?.changed ? asked : null;

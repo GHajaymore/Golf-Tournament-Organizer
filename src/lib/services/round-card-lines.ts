@@ -17,6 +17,15 @@ export interface RoundCardLine {
   status: RoundCardStatus;
 }
 
+/** One round as a change not yet written would leave it: where it would be played, and what it would be scored as. */
+export interface RoundMoved {
+  stageId: string;
+  /** Null: the tournament's own course. A course named here has been narrowed to the club's own by whoever asks. */
+  courseId: string | null;
+  format: string;
+  scoringBasis: string;
+}
+
 /**
  * Every playing round's card status — see domain/round-card-status.ts.
  *
@@ -24,9 +33,12 @@ export interface RoundCardLine {
  * scoped to courses attached to THIS tournament; else the tournament's card,
  * its custom card or its sole venue — so launch cannot pass a round that entry
  * would then refuse, or refuse one entry would take.
+ *
+ * With `moved`, one round is read as it WOULD be. Writing a venue attaches its course to the tournament
+ * (`writeRoundVenue`), so the course it would move to is read as one of the tournament's.
  */
-export async function roundCardLines(eventId: string): Promise<RoundCardLine[]> {
-  const [event, stages, venues] = await Promise.all([
+export async function roundCardLines(eventId: string, moved?: RoundMoved): Promise<RoundCardLine[]> {
+  const [event, stored, venues] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
       select: {
@@ -40,11 +52,14 @@ export async function roundCardLines(eventId: string): Promise<RoundCardLine[]> 
       orderBy: { position: "asc" },
     }),
     prisma.course.findMany({
-      where: { ...playedOnBy(eventId) },
+      where: moved?.courseId ? { OR: [playedOnBy(eventId), { id: moved.courseId }] } : { ...playedOnBy(eventId) },
       select: { id: true, name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true },
     }),
   ]);
   if (!event) return [];
+  const stages = stored.map((s) =>
+    moved && s.id === moved.stageId ? { ...s, courseId: moved.courseId, format: moved.format, scoringBasis: moved.scoringBasis } : s,
+  );
 
   const sourceOf = (c: { name: string; pars: string; strokeIndex: string; source: string; verifiedAt: Date | null }): CardSource => ({
     name: c.name,
