@@ -33,8 +33,8 @@ const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { nameMatchVenue, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { clearMatch, clearRoundScores, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
+const { clearMatch, clearRoundScores, saveEvent, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
 const { playedOnCourse } = await import("../services/course-played");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
 const { teamsByMatch } = await import("../services/teams");
@@ -304,6 +304,38 @@ describe("a match that kept its course keeps the strokes its round froze", () =>
     expect(await bothOf(t, t.matches.annBen)).toEqual([29, 16]);
   });
 
+  it("another course's card is corrected and 'Keep those results' answered: the match takes no tees of its own, still 22 and 10", async () => {
+    const t = await tournament();
+    const { annBen, calDee, eveFay } = t.matches;
+    // The other course is this test's own: its card is written over, and the rest of the file reads the second links.
+    const away = await course("third links", PAR_72, TURNED, 72.9, 131);
+    const { name: awayName } = await prisma.course.findUniqueOrThrow({ where: { id: away } });
+    await matchCards(annBen);
+    expect(await setEventDefaultTee(f.blue)).toEqual({ ok: true });
+    // Eve v Fay is given the first links by name, so it is worked at today's Blue: the match the press is there to write on.
+    expect(await setMatchCourse(eveFay, f.first)).toMatchObject({ ok: true });
+    expect(await setMatchCourse(calDee, away)).toMatchObject({ ok: true });
+    expect([await keptAt(annBen), await keptAt(eveFay)], "fixture: one kept, one named").toEqual([{ courseId: f.first, courseKept: true }, { courseId: f.first, courseKept: false }]);
+    // The tournament is put at the other course on Event details, so its card scores the tournament and may be kept for it.
+    const { name } = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
+    await openCorrectionOn(prisma, t.event, "details");
+    expect(await saveEvent({ name, format: "stroke", course: awayName, courseId: away, city: "", address: "", playerCountMode: "registration", courseMode: "fixed" })).toMatchObject({ ok: true });
+    await endCorrectionOn(prisma, t.event);
+    expect([await bothOf(t, annBen), await bothOf(t, eveFay)], "fixture: before the card is corrected").toEqual([[22, 10], [29, 16]]);
+
+    const corrected = [5, 3, ...PAR_72.slice(2)];
+    const saved = await saveClubCourse({ id: away, name: awayName, city: "", pars: corrected, yards: new Array<number>(18).fill(380), strokeIndex: TURNED, played: "keep-history" });
+    expect(saved, saved.error).toMatchObject({ ok: true });
+
+    // The press did what it is for: the other course's White kept on the tournament, and the Blue somebody chose on Eve v Fay.
+    const awayWhite = await prisma.tee.findFirstOrThrow({ where: { courseId: away, name: `${TAG} White` } });
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: t.event } })).toMatchObject({ courseId: null, defaultTeeId: awayWhite.id, defaultTeeKept: true });
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: eveFay } })).teeId, "the match given its course by name").toBe(f.blue);
+    expect(await bothOf(t, annBen), "the match that kept its course").toEqual([22, 10]);
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: annBen } })).toMatchObject({ courseId: f.first, courseKept: true, teeId: null });
+    expect(await matchNow(t, annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+  });
+
   it("the round is cleared and the match played again: worked at its course from the index of that day, 26 and 10", async () => {
     const t = await tournament();
     await matchCards(t.matches.annBen);
@@ -340,6 +372,40 @@ describe("a match scored with no card has no frozen strokes to keep, so it is wo
     expect(await matchNow(t, annBen)).toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
     expect(await saveMatchScorecard(annBen, "B", BENS)).toEqual({ ok: true });
     expect(await matchNow(t, annBen), "a card saved again").toMatchObject({ strokes: 22, index: ONE_TO_18, holes: AT_THE_FIRST });
+  });
+
+  it("a card entered and taken out again leaves rows with no figure in them: the tapped match is not marked, 22 and 10 after the round freezes", async () => {
+    const t = await tournament();
+    const { annBen, calDee, eveFay } = t.matches;
+    await matchCards(eveFay);
+    expect(await clearMatch(eveFay)).toEqual({ ok: true });
+    const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.singles, playerId: { in: [t.players.ann, t.players.ben] } }, select: { frozen: true } });
+    expect(rows, "fixture: their rows are there, and empty").toEqual([{ frozen: null }, { frozen: null }]);
+    await tapped(annBen);
+    expect(await setMatchCourse(calDee, f.second)).toMatchObject({ ok: true });
+    expect(await keptAt(annBen)).toEqual({ courseId: f.first, courseKept: false });
+    expect(await bothOf(t, annBen), "before the round freezes").toEqual([22, 10]);
+    await matchCards(calDee);
+    expect(await frozenFor(t.singles, t.players.ann), "fixture: frozen at no course").toBe(21);
+    expect(await bothOf(t, annBen), "after").toEqual([22, 10]);
+  });
+
+  it("two rounds, the first on cards and the second tapped: frozen in the first says nothing for the second, 22 and 10 in both", async () => {
+    const t = await tournament();
+    const { annBen } = t.matches;
+    await matchCards(annBen);
+    const later = await anotherRound(t, "Round Robin", "Match Play");
+    const again = await anotherMatch(t, later, t.players.ann, t.players.ben);
+    const next = await anotherMatch(t, later, t.players.cal, t.players.dee);
+    await tapped(again);
+    expect([await bothOf(t, annBen), await bothOf(t, again)], "fixture: both played off White").toEqual([[22, 10], [22, 10]]);
+    expect([await frozenFor(t.singles, t.players.ann), await frozenFor(later, t.players.ann)], "fixture: frozen in the first alone").toEqual([22, null]);
+    expect(await setMatchCourse(next, f.second)).toMatchObject({ ok: true });
+    expect([await keptAt(annBen), await keptAt(again)]).toEqual([{ courseId: f.first, courseKept: true }, { courseId: f.first, courseKept: false }]);
+    // The freeze every card door runs.
+    await freezeRoundHandicaps(t.event, later);
+    expect(await frozenFor(later, t.players.ann), "fixture: frozen at no course").toBe(21);
+    expect([await bothOf(t, annBen), await bothOf(t, again)]).toEqual([[22, 10], [22, 10]]);
   });
 
   it("another pair's card had frozen the round there: the tapped match keeps 22 and 10 when Blue is chosen afterwards", async () => {

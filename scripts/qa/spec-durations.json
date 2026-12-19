@@ -327,7 +327,7 @@
    "e2e/weekly-sign-up.spec.ts": 16.1,
    "e2e/weight.spec.ts": 12.3,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 5.7,
-   "e2e/where-a-match-is-played.spec.ts": 20
+   "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
@@ -655,7 +655,7 @@
    "e2e/weekly-sign-up.spec.ts": 16,
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.2,
-   "e2e/where-a-match-is-played.spec.ts": 20
+   "e2e/where-a-match-is-played.spec.ts": 80.4
   },
   "small-phone": {
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.9,
