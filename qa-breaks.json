@@ -1,0 +1,11 @@
+[
+ {
+  "what": "6k. The phone's card queue drops the reason a production build sends, as it did",
+  "file": "src/components/usePendingCard.ts",
+  "from": "setRefusal(networkish ? \"\" : scoreRefusalWords(e));",
+  "to": "setRefusal(networkish || (e as { digest?: string }).digest ? \"\" : scoreRefusalWords(e));",
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "phone",
+  "grep": "withdrawn at the desk"
+ }
+]
