@@ -590,6 +590,15 @@ Player row in the app and allows exactly one to set tees.
   none named: the first row still stands, as before. It judges the SETS, so of two venues where only one has tees on
   file, that one's are used. Held by `the-only-venue-prices-off-its-rated-set` (unit and audit) and a cell in
   `matrix.test.ts`.
+- **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).
+  Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
+  the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
+  `roundsKeepTheOnlyCourse` (`services/round-venue.ts`) now writes the only venue on every unnamed round before another is
+  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course or
+  has a card typed onto it, nor where players choose. A tournament already in that state is NOT altered, since which
+  course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
+  `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
+  `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.
 - **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
   `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
   (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,

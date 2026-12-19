@@ -5,9 +5,9 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
-import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
-import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { addVenue, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -131,6 +131,19 @@ async function matchVenueRefusal(session: Session, match: { id: string; playerAI
     }
   }
   return refuseScoreWriteIfCompleted(session.eventId, "change where a match was played");
+}
+
+/** The course a match was played on, made one of the tournament's. A round that names none keeps its own (`addVenue`). Null once it is. */
+async function addMatchVenue(eventId: string, courseId: string): Promise<{ ok: false; error: string } | null> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        await addVenue(tx, eventId, courseId, null);
+        return null;
+      }),
+    EVENT_BUSY_REFUSAL,
+  );
 }
 
 /** The one write behind both doors: the match moves, its result is worked again from its cards, and a closed round's draw is asked. */
@@ -682,7 +695,7 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
    */
   const playedHere = await prisma.stage.findMany({
     where: { courseId, event: { organizationId } },
-    select: { id: true, description: true, type: true, event: { select: { name: true } } },
+    select: { id: true, eventId: true, description: true, type: true, event: { select: { name: true } } },
   });
   if (playedHere.length > 0) {
     const withCards = await prisma.scorecard.findMany({
@@ -691,6 +704,8 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
       distinct: ["stageId"],
     });
     const played = new Set(withCards.map((c) => c.stageId));
+    // A round of matches keeps its results on the match and its side cards, not on a medal card.
+    for (const s of playedHere) if (!played.has(s.id) && (await enteredCardCount(s.eventId, s.id)) > 0) played.add(s.id);
     const blocked = playedHere.filter((s) => played.has(s.id));
     if (blocked.length > 0) {
       const first = blocked[0];
@@ -705,12 +720,27 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
     }
   }
 
+  // Nor a match played here under a course of its own: it would be read off its round's card instead.
+  const ofMatch = (await playedOnCourse(courseId, organizationId)).find((e) => e.routes.includes("match"));
+  if (ofMatch) {
+    return { ok: false, error: `A match in ${ofMatch.name} was played here, and its result is worked out from this card. Change where that match was played first.` };
+  }
+
   // One transaction: an event that kept the reference but lost the snapshot,
   // or a snapshot written against a course that then failed to delete, are
   // both worse than either outcome alone.
   await prisma.$transaction([
     prisma.event.updateMany({
       where: { courseId, customPars: "" },
+      data: {
+        customPars: course.pars,
+        customYards: course.yards,
+        customStrokeIndex: course.strokeIndex,
+      },
+    }),
+    // And the tournament that names no course, where this is its ONLY one: every round was read off this card too (19 Dec).
+    prisma.event.updateMany({
+      where: { courseId: null, customPars: "", courses: { some: { courseId }, every: { courseId } } },
       data: {
         customPars: course.pars,
         customYards: course.yards,
@@ -774,6 +804,9 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
     await lockEventFirst(tx, eventId);
     const played = await keepsItsCourse(eventId, [...keep], tx);
     if (played) return { ok: false as const, error: played };
+    // Asked of the venues as they ARE, before any comes off. Where the only course is itself being taken off, the rounds it
+    // was written on are cleared with it just below, and follow the organizer's new choice.
+    await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);
     // Rounds and matches pointing at a course that's no longer on the event
     // fall back to inheriting rather than keeping a venue the organizer just
     // said isn't in use — and their tees go with the course, as `teeAfterVenue`
@@ -939,11 +972,8 @@ export async function setMatchCourse(
       select: { id: true },
     });
     if (!owned) return { ok: false, error: "That course isn't in this club's library." };
-    await prisma.eventCourse.upsert({
-      where: { eventId_courseId: { eventId: session.eventId, courseId } },
-      update: {},
-      create: { eventId: session.eventId, courseId },
-    });
+    const busy = await addMatchVenue(session.eventId, courseId);
+    if (busy) return busy;
   }
 
   /**
@@ -1924,11 +1954,8 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
 
   // Make it one of this tournament's venues, so the existing per-match course
   // picker and every downstream resolver accept it.
-  await prisma.eventCourse.upsert({
-    where: { eventId_courseId: { eventId: session.eventId, courseId } },
-    update: {},
-    create: { eventId: session.eventId, courseId },
-  });
+  const busy = await addMatchVenue(session.eventId, courseId);
+  if (busy) return busy;
 
   return putMatchAt(session, match, {
     courseId,

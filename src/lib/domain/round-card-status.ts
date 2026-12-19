@@ -24,6 +24,14 @@ import { needsCourseData, type ScoringShape } from "../courses";
  */
 export type RoundCardStatus = "not-needed" | "ready" | "unchecked" | "missing";
 
+/** A round without its card, as the sentences below are told of it. */
+export interface RoundWithoutCard {
+  label: string;
+  course: string;
+  /** The tournament has more than one course and no course of its own, and this round names none: what it needs is a choice, not a card. */
+  unchosen?: boolean;
+}
+
 /** A course row, reduced to what this question reads. */
 export interface CardSource {
   name: string;
@@ -49,13 +57,18 @@ export function roundCardStatus(input: {
   /** What the tournament resolves to when the round names no venue. */
   eventCard: CardSource | null;
   /**
-   * Venues attached to the tournament that carry a card. A round with no venue
-   * of its own in a multi-venue tournament is scored per match against one of
-   * these, exactly as score entry allows — so it is not refused for them.
+   * Venues attached to the tournament that carry a card. A round OF MATCHES with
+   * no venue of its own in a multi-venue tournament is scored per match against
+   * one of these, exactly as score entry allows — so it is not refused for them.
    */
   cardedVenues: number;
   /** Of those, the venues whose stroke index is real: what a net or Stableford round can use. */
   indexedVenues: number;
+  /**
+   * Somebody is drawn against somebody (`isHeadToHead`), so a match can name its own course. A round returned on cards has no
+   * match to name one: with two courses on the tournament and neither chosen for it, it was called ready and had no card at all.
+   */
+  playedInMatches: boolean;
   /** "Players choose" — the venue is named per match at scoring time. */
   openCourse: boolean;
 }): RoundCardStatus {
@@ -70,7 +83,7 @@ export function roundCardStatus(input: {
   if (input.roundVenue) {
     if (!usable(input.roundVenue)) return "missing";
   } else if (!usable(input.eventCard)) {
-    return (needsIndex ? input.indexedVenues : input.cardedVenues) > 0 ? "ready" : "missing";
+    return input.playedInMatches && (needsIndex ? input.indexedVenues : input.cardedVenues) > 0 ? "ready" : "missing";
   }
   return source?.unchecked ? "unchecked" : "ready";
 }
@@ -79,15 +92,23 @@ export function roundCardStatus(input: {
  * The sentence a move refuses with, once the tournament is published: launch's question (`roundCardStatus`) asked again,
  * because a round moved to a course with no card is scored on the tournament's own card, which nobody played.
  */
-export function movedCardRefusal({ label, course }: { label: string; course: string }): string {
+export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard): string {
+  if (unchosen) return `${label} stays where it is: the tournament has more than one course, so choose this round's by name.`;
   return `${label} stays where it is: ${course || "the tournament's own course"} has no course card its format can score against — par and stroke index. Add the card in the course library on Event details, then choose the course again.`;
 }
 
 /** The sentence launch refuses with, naming every round that stops it. */
-export function missingCardsRefusal(rounds: readonly { label: string; course: string }[]): string | null {
-  if (rounds.length === 0) return null;
-  const named = rounds.map((r) => (r.course ? `${r.label} at ${r.course}` : r.label));
-  const list = named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+export function missingCardsRefusal(all: readonly RoundWithoutCard[]): string | null {
+  const unchosen = all.filter((r) => r.unchosen);
+  const rounds = all.filter((r) => !r.unchosen);
+  const listed = (names: string[]) => (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+  const choose =
+    unchosen.length === 0
+      ? null
+      : `${listed(unchosen.map((r) => r.label))} ${unchosen.length === 1 ? "has" : "have"} no course, and the tournament has more than one. Choose ${unchosen.length === 1 ? "its" : "each one's"} course on Rounds & formats before publishing.`;
+  if (rounds.length === 0) return choose;
+  const list = listed(rounds.map((r) => (r.course ? `${r.label} at ${r.course}` : r.label)));
   const they = rounds.length === 1 ? "its" : "their";
-  return `${list} ${rounds.length === 1 ? "needs" : "need"} ${they} course card — par and stroke index — before publishing, because the format scores against them. Add the card in the course library on Event details, then publish.`;
+  const cards = `${list} ${rounds.length === 1 ? "needs" : "need"} ${they} course card — par and stroke index — before publishing, because the format scores against them. Add the card in the course library on Event details, then publish.`;
+  return choose === null ? cards : `${cards} ${choose}`;
 }

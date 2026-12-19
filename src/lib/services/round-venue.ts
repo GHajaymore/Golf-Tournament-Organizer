@@ -1,7 +1,8 @@
 import "server-only";
 import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
-import { casualHomeAfter, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { casualHomeAfter, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { hasTypedCard } from "../domain/launch-check";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
 import { roundCardLines } from "./round-card-lines";
@@ -48,6 +49,42 @@ interface VenueAnswer {
   /** The tournament's own course. */
   home: string | null;
   casual: boolean;
+}
+
+/**
+ * A ROUND THAT NAMES NO COURSE KEEPS THE ONE IT IS PLAYED ON when the tournament is given another (19 Dec 2026).
+ *
+ * A tournament that names no course is played on its ONLY venue (`soleVenueCourse`). Moving Round 1 to a second course made
+ * two venues, so Round 2 was played on neither: its card went, and its tees fell to the first set in the list, rated or not.
+ * Off White 70.1 / 125 on a par 71 an index of 20.6 has 22 strokes; it was given 21, its bare index. So before another course
+ * is added, the only one is written on every round that was reading it. Nothing about those rounds changes: same card, same
+ * tees, whether or not they have been played. Their matches inherit it from them.
+ *
+ * NOT WRITTEN where the round has another answer: the tournament names its course, or has a card typed onto it, which is read
+ * before the only venue (writing the venue would change the card); or players choose, and each match says where it was played.
+ *
+ * `adding` is every course the press puts on the tournament, those it already has among them. `moving` is the round that is
+ * being given its own answer in the same press, or null. On the caller's transaction, the Event locked first, so two courses
+ * added at once cannot both read one venue.
+ */
+export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, adding: readonly string[], moving: string | null): Promise<void> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, customPars: true, courseMode: true } });
+  if (!event || event.courseId || hasTypedCard(event.customPars) || courseModeOf(event.courseMode) === "open") return;
+  const venues = await tx.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
+  if (venues.length !== 1) return;
+  const only = venues[0].courseId;
+  if (adding.every((id) => id === only)) return;
+  await tx.stage.updateMany({ where: { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) }, data: { courseId: only } });
+}
+
+/** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */
+export async function addVenue(tx: LockDb, eventId: string, courseId: string, moving: string | null): Promise<void> {
+  await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);
+  await tx.eventCourse.upsert({
+    where: { eventId_courseId: { eventId, courseId } },
+    update: {},
+    create: { eventId, courseId },
+  });
 }
 
 /** May this round be played there? Asked of the rows, with nothing written. */
@@ -153,13 +190,7 @@ export async function writeRoundVenue(
   if (off) return { ok: false, error: off };
   // Linked before the round points at it, so the tournament's venue list and the round agree. Idempotent: choosing a venue
   // it already has changes nothing.
-  if (to.courseId) {
-    await tx.eventCourse.upsert({
-      where: { eventId_courseId: { eventId, courseId: to.courseId } },
-      update: {},
-      create: { eventId, courseId: to.courseId },
-    });
-  }
+  if (to.courseId) await addVenue(tx, eventId, to.courseId, stageId);
   await tx.stage.update({ where: { id: stageId }, data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine } });
   // And the matches that were only following it, in the same write: never a round at one club and its match at another.
   const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
