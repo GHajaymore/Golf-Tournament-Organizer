@@ -8,6 +8,7 @@ import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/c
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { addVenue, keepTheSetInUse, nameWhereAResultWasPlayed, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -978,6 +979,28 @@ export async function setStageCourse(
   if (busy) return busy;
   await refresh();
   return { ok: true };
+}
+
+/**
+ * THE COURSE A ROUND WAS PLAYED ON, chosen after it was scored with none (the golf ruling of 19 Dec 2026). Staff, as `setStageCourse`.
+ *
+ * With nothing `seen` it answers with the question, figures and all, and writes nothing. `seen` is what that question was made from.
+ * Only a round that never had a course: one that has its own still goes through `setStageCourse`, which refuses it once it is scored.
+ */
+export async function chooseCoursePlayed(stageId: string, courseId: string, teeId: string | null, seen: string | null): Promise<CourseChosenAnswer> {
+  let gate: { organizationId: string; eventId: string };
+  try {
+    gate = await requireStaffOrg();
+  } catch (e) {
+    const refused = archiveRefusalOf(e);
+    if (refused) return { ok: false, error: refused };
+    throw e;
+  }
+  const words = [stageId, courseId].every((v) => typeof v === "string" && v !== "") && [teeId, seen].every((v) => v === null || typeof v === "string");
+  if (!words) return { ok: false, error: "Choose the course it was played on." };
+  const res = await chooseTheCourseItWasPlayedOn(gate, stageId, { courseId, teeId, seen });
+  if (res.ok) await refresh();
+  return res;
 }
 
 /**

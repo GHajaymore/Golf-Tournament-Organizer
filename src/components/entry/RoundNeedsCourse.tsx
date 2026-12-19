@@ -1,4 +1,5 @@
 import Link from "@/components/RoomLink";
+import { putRightHref } from "@/lib/domain/course-put-right";
 import { chooseItsCourse, scoredWithNoCourse, scoresNeedACourse } from "@/lib/domain/round-without-a-course";
 
 /** What Score entry is told of a round with no course (`roundWithNoCourse`): plain facts, so a client screen can hold them. */
@@ -7,6 +8,8 @@ export interface RoundNeedingCourse {
   round: string;
   scored: boolean;
   gross: boolean;
+  /** What is wrong with a round that has scores, as Home and Rounds & formats say it (`RoundToPutRight.said`). */
+  said?: string;
 }
 
 /**
@@ -21,10 +24,10 @@ export function RoundNeedsCourse({ needs, isStaff }: { needs: RoundNeedingCourse
   return (
     <section aria-label={`${needs.round} has no course`} role="status" className="card elev-sm" style={{ gap: 10, marginBottom: 12, minWidth: 0 }}>
       <p style={{ fontSize: 15, lineHeight: 1.5, margin: 0, color: "var(--color-text)", overflowWrap: "anywhere" }}>
-        {needs.scored ? scoredWithNoCourse(needs.round, needs.gross) : scoresNeedACourse(needs.round, isStaff ? "staff" : "player")}
+        {needs.scored ? (needs.said ?? scoredWithNoCourse(needs.round, needs.gross)) : scoresNeedACourse(needs.round, isStaff ? "staff" : "player")}
       </p>
       {isStaff && (
-        <Link href={`/stages?round=${encodeURIComponent(needs.stageId)}`} className="btn btn-primary" style={{ alignSelf: "flex-start", minHeight: 48 }}>
+        <Link href={needs.scored ? putRightHref(needs.stageId) : `/stages?round=${encodeURIComponent(needs.stageId)}`} className="btn btn-primary" style={{ alignSelf: "flex-start", minHeight: 48 }}>
           {chooseItsCourse(needs.round)}
         </Link>
       )}

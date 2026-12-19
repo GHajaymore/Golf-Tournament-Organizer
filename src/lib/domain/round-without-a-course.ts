@@ -16,6 +16,11 @@ export function scoresNeedACourse(round: string, reader: CourselessReader): stri
 /** The link beside it, which opens that round. */
 export const chooseItsCourse = (round: string) => `Choose ${round}'s course`;
 
+/** Said where the tournament has its course and tees now, and the round's strokes were worked out before it had both. */
+export function scoredBeforeItsCourse(round: string): string {
+  return `${round} was scored before its course and tees were known, so its handicap strokes may be wrong. Choose the course it was played on.`;
+}
+
 /** Said of a round that has been scored without one. A gross round has no handicap strokes to be wrong. */
 export function scoredWithNoCourse(round: string, gross: boolean): string {
   return `${round} was scored with no course chosen${gross ? "" : ", so its handicap strokes may be wrong"}. Choose the course it was played on.`;

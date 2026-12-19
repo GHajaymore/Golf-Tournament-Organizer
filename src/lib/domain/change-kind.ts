@@ -54,6 +54,8 @@ const SCORE_ACTIONS = [
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
+  // A match worked again because its round was given the course it was played on (19 Dec 2026).
+  "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.
   "league.absent", "league.absent.undo",
   // A champion taken off the board by a reopening, to be confirmed again (`domain/confirm-again.ts`).
@@ -83,6 +85,8 @@ const ROUND_ACTIONS = [
   "round.recomputed", "round.format",
   // A player with no handicap index given strokes after a round's first card, with the reason (lane N).
   "strokes-corrected",
+  // The course of a round scored with none, chosen afterwards, with every player's strokes before and after.
+  "round.course-chosen",
   // A published tee sheet changed (or taken back): by count, never by name (J12, state machine PR 7c).
   "tee-sheet.changed",
 ];

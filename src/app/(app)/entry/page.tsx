@@ -58,7 +58,7 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
 import { RoundNeedsCourse } from "@/components/entry/RoundNeedsCourse";
-import { roundWithNoCourse } from "@/lib/services/course-not-chosen";
+import { roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -244,9 +244,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
    * prompt. A tournament with no course at all was answered above, so before a first score only "not chosen" is said here.
    */
+  const toPutRight = casualRound ? [] : await roundsToPutRight(state);
   const courseOwed = async (stageId: string) => {
-    const bare = casualRound ? null : await roundWithNoCourse(stageId, null);
-    return bare && (bare.scored || bare.at === "not-chosen") ? { stageId, round: bare.round, scored: bare.scored, gross: bare.gross } : null;
+    if (casualRound) return null;
+    const scored = toPutRight.find((r) => r.stageId === stageId);
+    if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
+    const bare = await roundWithNoCourse(stageId, null);
+    return bare && !bare.scored && bare.at === "not-chosen" ? { stageId, round: bare.round, scored: false, gross: bare.gross } : null;
   };
 
   /**
