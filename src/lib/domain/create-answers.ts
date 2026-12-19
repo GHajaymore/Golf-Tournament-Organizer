@@ -223,6 +223,20 @@ export function closingDayFor(firstDay: string, clubToday: string): string {
   return before < clubToday ? firstDay : before;
 }
 
+/**
+ * WHEN ENTRIES CLOSE FOR AN EVENT MADE WITHOUT A DAY (Q5): the old create asks no day, so the closing day is kept by the Save
+ * that gives the event its FIRST one, by the same rule as the new create. "" leaves it alone: the event had a day already, the
+ * organizer set a closing day or opened entries themselves, it is launched, or its day has gone by at the club.
+ */
+export function closingDayWithFirstDay(
+  event: { startOn: string; regDeadline: string; registrationOpen: boolean; launched: boolean },
+  firstDay: string,
+  clubToday: string,
+): string {
+  if (event.startOn || event.regDeadline || event.registrationOpen || event.launched) return "";
+  return !firstDay || firstDay < clubToday ? "" : closingDayFor(firstDay, clubToday);
+}
+
 /** Everything a create stores that the three questions decide, ready for the one writer (`createTournament`). */
 export interface CreateDraft {
   answers: SetupAnswers;
