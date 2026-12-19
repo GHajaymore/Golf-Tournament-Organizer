@@ -128,6 +128,9 @@ describe("the handicap in the box is the one the round is played on, or the play
     expect(box().value).toBe("12");
     expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
     expect(said(BEA)).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    const words = screen.find("the words of Ann's row", (n) => n.getAttribute("id") === box().getAttribute("aria-describedby"));
+    expect([box().getAttribute("aria-invalid"), words.textContent.trim()], "a screen reader in the box is not told").toEqual(["true", NO_SIGNAL_PRESS_AGAIN]);
+    expect([box(BEA).getAttribute("aria-invalid"), box(BEA).getAttribute("aria-describedby")]).toEqual([null, null]);
     expect(club.drawnAgain, "a screen asked for with no signal leaves the page").toBe(0);
     await leaveWith("12");
     expect(annWasSent()).toEqual([12, 12]);
