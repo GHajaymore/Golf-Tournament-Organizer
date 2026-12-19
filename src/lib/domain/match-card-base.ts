@@ -134,7 +134,13 @@ export function readAfterOwnSaves<C extends AnyHole>(input: {
   });
 }
 
-/** After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own. */
+/**
+ * After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own.
+ *
+ * One the row holds as something else is its own no more: somebody changed it, and this screen shows theirs from here on. It
+ * stayed this phone's own, so when the other phone put it back the read was lifted to it, the value on the screen looked
+ * tapped, and it was written over theirs with nobody asked (19 Dec 2026).
+ */
 export function ownWritesAfter<C extends AnyHole>(input: {
   own: OwnWrites<C>;
   sent: readonly (C | null)[];
@@ -144,7 +150,7 @@ export function ownWritesAfter<C extends AnyHole>(input: {
   const { own, sent, read, stored } = input;
   return stored.map((v, i) => {
     const s = sent[i] ?? null;
-    return s !== (read[i] ?? null) && (v ?? null) === s ? s : own[i];
+    return s !== (read[i] ?? null) && (v ?? null) === s ? s : own[i] === (v ?? null) ? own[i] : undefined;
   });
 }
 
