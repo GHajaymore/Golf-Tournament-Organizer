@@ -247,6 +247,18 @@ handicap readers became one (counted off the diff, not the inventory). The four
   reader: the sets of the course played (`courseIdPlayed`: match, round,
   tournament), each read with the card the round is scored on. See "The par
   is the card's" in `docs/claude/handicaps-and-tees.md`.
+- **Which course a round has, and that it may have none** (19 Dec 2026): `courseAnswer` in
+  `services/course-resolution.ts`: a course (the match's, the round's, the tournament's own, or the only one on the
+  list), the tournament's typed card, `not-chosen` (several courses and none named) or `none`. The card and the tees are
+  read off that one answer (`teesForRound`, `courseOfSets`), so a round of `not-chosen` has neither: the
+  first set on the list is nobody's answer. What publishing stops on is `roundCardStatus`, told the same.
+- **A score is refused where nobody has chosen the course** (19 Dec 2026): `courseNotChosenRefusal` in
+  `services/course-not-chosen.ts`, asked by every writer of a score before its first write and by Score entry before it
+  draws a box. `every-score-writer-asks-for-the-course.test.ts` finds the writers from source. A round that already has scores goes on.
+- **A round scored with no course is put right by one writer** (19 Dec 2026): `chooseTheCourseItWasPlayedOn` in
+  `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
+  and only the plan that was seen is written. Which rounds those are is `roundToPutRight`, for Home, Rounds & formats and
+  Score entry alike; their words, the record's and the player's are `domain/course-put-right.ts`.
 - **A course is added to a tournament that exists by one function** (19 Dec 2026):
   `addVenue` in `services/round-venue.ts` asks `roundsKeepTheOnlyCourse` first, so a
   round that names no course stays at the one it was on; the tick list on Event

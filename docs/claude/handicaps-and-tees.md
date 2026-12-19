@@ -587,9 +587,22 @@ Player row in the app and allows exactly one to set tees.
   venue list leaves `Event.courseId` null. `teeForPlay` took the first row there, so an unrated set listed first
   priced the field off bare indexes (20.6 off White 70.1 / 125 / par 71 was 21; it is 22), and publishing did not
   refuse it. With every set at one course it now asks `defaultTeeFor` for that course. Sets at two venues and
-  none named: the first row still stands, as before. It judges the SETS, so of two venues where only one has tees on
+  none named: no set at all (19 Dec 2026, the next entry). It judges the SETS, so of two venues where only one has tees on
   file, that one's are used. Held by `the-only-venue-prices-off-its-rated-set` (unit and audit) and a cell in
   `matrix.test.ts`.
+- **"No course chosen" is an answer, and a round that has it is not published or scored** (19 Dec 2026, the Golf Product Lead's
+  ruling). `courseAnswer` (`course-resolution.ts`) says which of four a round has: a course, the tournament's typed card,
+  `not-chosen` (several courses, none named) or `none`. With `not-chosen` the first set on the list used to stand in: the 20.6 above was priced
+  at whichever course was added first. Now there is no card and no set, publishing stops, and the first score is refused with who can choose it
+  (`courseNotChosenRefusal`); a round that already has scores goes on. Left out: gross match play, and a round of matches where players
+  choose. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
+- **A round scored with no course is put right by choosing the course it was played on** (19 Dec 2026, the same ruling). Home, Rounds
+  & formats and Score entry name the round. The first press asks and writes nothing; "Yes" writes the plan that was seen, or asks again
+  (`round-course-put-right.ts`). Strokes are worked from the index each player STARTED on (`RoundHandicap.frozenIndex`), so the 20.6 goes from
+  21 to 22 off White; with no index kept, today's is used and the player named. A committee's figure, every score, and a result tapped, typed or
+  conceded stay. A match from cards whose result moves needs approving again. Refused while the round is closed or the tournament completed or
+  archived. Where a later knockout tie has a result, a round of matches keeps its results and strokes. Held by
+  `a-round-scored-with-no-course-is-put-right.audit.test.ts`.
 - **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).
   Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
   the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
@@ -620,7 +633,8 @@ Player row in the app and allows exactly one to set tees.
   of its own (a round at another course is left out of that count only where that course has a whole card; one with none is
   scored on this card); on one nobody has played, that card stood in front of the next course. A tournament already in that state is NOT altered, since which
   course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
-  `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
+  `unchosen`), a draft is not published until one is chosen, and choosing it on Home or Rounds & formats puts the strokes right
+  (`chooseTheCourseItWasPlayedOn`, the entry above). Held by
   `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.
 - **The tournament's own course cannot be unticked** (2026-12-19). It was gone from the list of courses and, being what a round
   that names none is read through first, was still scored on: 22 strokes for the 25 of the course left ticked. `keepsItsCourse`
