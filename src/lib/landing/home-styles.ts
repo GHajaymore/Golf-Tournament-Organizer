@@ -82,7 +82,6 @@ export const HOME_CSS = `
 .m-home h3 { font-size: clamp(1.3rem, 2.1vw, 1.6rem); line-height: 1.15; font-variation-settings: "opsz" 48; }
 .m-home p { margin: 0; }
 .m-home .m-eyebrow { font-family: var(--m-mono); font-size: 0.75rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--m-label); }
-.m-home .m-copy .m-eyebrow { text-wrap: balance; }
 .m-home .m-lead { font-size: clamp(1.05rem, 1.5vw, 1.2rem); color: var(--m-on-ground-soft); max-width: 54ch; }
 .m-home .m-hl { color: var(--m-hl); }
 .m-home .m-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font: 600 1rem/1 var(--m-body); padding: 15px 22px; border-radius: 999px; text-decoration: none; border: 1.5px solid transparent; cursor: pointer; white-space: nowrap; transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease; }
