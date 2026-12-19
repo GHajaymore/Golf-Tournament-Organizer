@@ -68,6 +68,9 @@ const page = (winner: number, second: number | null = 20, until: Promise<void> |
 );
 
 let screen: Awaited<ReturnType<typeof pressable>>;
+const watchConsole = () => vi.spyOn(console, "error");
+let written: ReturnType<typeof watchConsole>;
+let asked: ReturnType<typeof theClubAnswers>;
 /** A prize's boxes. The list is drawn twice, for a phone and for a desk, and the style sheet shows one of the two. */
 const boxes = (prize = WINNER) => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("aria-label") === `Amount for ${prize}`);
 const box = (prize = WINNER, layout = 0) => {
@@ -112,9 +115,6 @@ const show = async (winner: number, second: number | null = 20) => {
   await settled();
 };
 
-const watchConsole = () => vi.spyOn(console, "error");
-let written: ReturnType<typeof watchConsole>;
-let asked: ReturnType<typeof theClubAnswers>;
 beforeEach(async () => {
   for (const list of [club.sent, club.to, club.waiting, club.reported]) list.length = 0;
   written = watchConsole();
