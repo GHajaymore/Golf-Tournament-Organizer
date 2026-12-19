@@ -207,7 +207,7 @@ function TapCard(props: MatchKeeperProps) {
         const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current]);
         if (back.ok) {
           sentOver.current = [];
-          // Told to the sender too: it went on naming the hole the result has replaced, and every later tap was refused.
+          // Told to the sender too: the hole the result has replaced is this phone's own no more, and the same one from another phone is asked about.
           sender.holds(stands.card);
           return { serverHolds: { strokes: fitCard<HoleResult>([], holeCount), read: stands.card } };
         }
@@ -237,6 +237,11 @@ function TapCard(props: MatchKeeperProps) {
         },
       });
       if (!res.ok && res.theirs) {
+        // Every hole taken off while it was out: the result goes again as the result, and the club says if it holds another's holes.
+        if (standsOn(now.current.cells, now.current.base)) {
+          queue(now.current.cells, now.current.base);
+          return "held";
+        }
         const { cells, base } = tappedHere();
         if (twoAnswers<HoleResult>({ shown: cells, base, stored: res.theirs })) setTheirs(res.theirs);
         // Tapped to agree while it was out: there is nothing to ask, and the rest goes on from the match as it stands.

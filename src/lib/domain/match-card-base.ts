@@ -156,7 +156,8 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * It also remembers the cards sent and not answered (`ClubCard`), and `reading` says what a card on the screen has read once
  * they are counted: a hole put back while a save was out, or after its answer was lost, still goes. The keeper hands that to
  * the phone's own copy too, so it is still known after the page is opened again. `overResult`: holes tapped over a Final
- * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`).
+ * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`). Not even this
+ * phone's own hole over it is named: a result going back may have landed with its answer lost, and every later tap was refused.
  *
  * `holds`: the person has the club's own card in front of them, chosen or agreed with, so nothing sent before it is in doubt.
  * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted. Nor is any
@@ -165,11 +166,12 @@ export function ownWritesAfter<C extends AnyHole>(input: {
 export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
   let own: OwnWrites<C> = new Array<C | null | undefined>(holes).fill(undefined);
-  const reading = (cells: readonly (C | null)[], read: readonly (C | null)[]): (C | null)[] => cardToSend<C>(cells, { read, unanswered: club.unanswered }).read;
+  const reading = (cells: readonly (C | null)[], read: readonly (C | null)[]): (C | null)[] =>
+    cardToSend<C>(cells, { read: readAfterOwnSaves<C>({ read, heard: club.read, own }), unanswered: club.unanswered }).read;
   const send = async (input: { save: MatchCardSave<C>; matchId: string; value: QueuedMatchCard<C>; overResult?: boolean }): Promise<MatchCardSent<C>> => {
     const sent = fitCard<C | null>(input.value.strokes, holes);
-    const lifted = readAfterOwnSaves<C>({ read: fitCard<C | null>(input.value.read, holes), heard: club.read, own });
-    const read = input.overResult ? lifted : reading(sent, lifted);
+    const asRead = fitCard<C | null>(input.value.read, holes);
+    const read = input.overResult ? asRead : reading(sent, asRead);
     club = cardSent<C>(club, sent);
     let res: MatchCardSent<C>;
     try {
