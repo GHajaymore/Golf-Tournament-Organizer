@@ -1,9 +1,10 @@
-import type { ComponentType, ReactElement } from "react";
+import { cloneElement, type ComponentType, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@/components/ClearScores";
 import { EntryModes } from "@/components/EntryModes";
 import { TeamClearScores } from "@/components/TeamClearScores";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
+import { writeWhatChanged } from "@/lib/domain/card-write";
 import { act, pressable } from "./pressable";
 
 /**
@@ -21,10 +22,20 @@ const club = vi.hoisted(() => ({
   held: {} as Record<string, (string | number | null)[]>,
   /** One mark a score, as the page would make them: here the score itself, so a mark cannot stand for another. */
   marks: () => Object.entries(club.held).filter(([, card]) => card.some((c) => c !== null)).map(([id, card]) => `${id} ${JSON.stringify(card)}`),
+  /** Whose card each of the club's rows is, on a round of players' cards. */
+  rowOf: { ann: "one", ben: "two" } as Record<string, string>,
   clears: 0,
   went: [] as string[],
 }));
 const pad = vi.hoisted(() => ({ now: null as null | { cards: Record<string, (number | null)[]>; onSet: (id: string, hole: number, v: number | null) => void } }));
+
+/** A card kept as the club keeps one: only the holes changed here, and none of them where the club's has changed since it was read. */
+function keep(row: string, sent: (number | null)[], read: (number | null)[]) {
+  const stored = club.held[row] as (number | null)[];
+  const write = writeWhatChanged<number | null>({ read, sent, stored });
+  if (write.ok) club.held[row] = write.card;
+  return { ok: write.ok, card: write.ok ? write.card : stored };
+}
 
 vi.mock("@/app/actions/tournament", () => ({
   clearRoundScores: async (_round: string, _who: string[], shown: string[]) => {
@@ -35,11 +46,15 @@ vi.mock("@/app/actions/tournament", () => ({
     return { ok: true, cleared };
   },
   saveMatchHoles: async (id: string, holes: Cell[]) => ((club.held[id] = holes), { ok: true }),
-  saveScorecard: async (_round: string, id: string, sent: (number | null)[]) => {
-    club.held[id] = sent;
-    return { ok: true, stored: sent, storedPickUps: sent.map((c) => (c === null ? null : false)) };
+  saveScorecard: async (_round: string, id: string, sent: (number | null)[], _revision: undefined, read: (number | null)[]) => {
+    const { ok, card } = keep(club.rowOf[id], sent, read);
+    const pickUps = card.map((c) => (c === null ? null : false));
+    return ok ? { ok, stored: card, storedPickUps: pickUps } : { ok, conflict: { strokes: card, pickUps, revision: "", words: "zz: changed elsewhere." } };
   },
-  saveTeamScorecard: async (team: string, _who: string, _match: string, sent: (number | null)[]) => ((club.held[team] = sent), { ok: true, stored: sent }),
+  saveTeamScorecard: async (team: string, _who: string, _match: string, sent: (number | null)[], _picks: undefined, read: (number | null)[]) => {
+    const { ok, card } = keep(team, sent, read);
+    return ok ? { ok, stored: card } : { ok, error: "zz: changed elsewhere.", theirs: card };
+  },
   saveScorecards: vi.fn(), saveTeamScorecards: vi.fn(), saveMatchScorecard: vi.fn(), applyMatchResult: vi.fn(), clearMatch: vi.fn(), confirmMatch: vi.fn(),
   confirmMatches: vi.fn(), disputeMatch: vi.fn(), forfeitMatch: vi.fn(), reopenMatch: vi.fn(), readScorecardPhoto: vi.fn(), approveScorecard: vi.fn(),
   openCorrection: vi.fn(), endCorrection: vi.fn(),
@@ -105,7 +120,7 @@ const entryModes = (format: string) => {
     courseId: "", teeId: "", teesDoor: null, venue: null, card: { pars, yards: [], strokeIndex },
     matches: matches ? [match("one", "ann", "ben"), match("two", "cal", "dot")] : [],
     stroke: {
-      holes: 4, stageId: ROUND, cardsByPlayer: matches ? {} : { ann: numbers("one"), ben: numbers("two") }, cardStatus: {}, shotsByPlayer: {},
+      holes: 4, stageId: ROUND, cardsByPlayer: matches ? {} : Object.fromEntries(Object.entries(club.rowOf).map(([id, row]) => [id, numbers(row)])), cardStatus: {}, shotsByPlayer: {},
       teeGroups: matches ? [] : [{ name: "Zz group", time: "", playerIds: ["ann", "ben"] }],
     },
   };
@@ -238,5 +253,26 @@ describe.each(Object.entries(SCREENS))("%s", (_name, { page, late, sees, types, 
     await opened();
     expect(sees(), "CONTROL: the hole typed here is kept on the card").toBe(false);
     expect(phone.text(), "Clear would take a score this screen never said").toContain("hole 1: 6");
+    // Saved: the club's score is not written over, and the person is asked.
+    await scores();
+    expect(club.held.one, "written over a score nobody here was asked about").toEqual([late, n, n, n]);
+    // Their answer: the club holds the card as typed, and nothing is under it any more.
+    await press(/^Keep mine$/);
+    expect(club.held.one).toEqual([5, 5, n, n]);
+    expect(phone.text(), "still said once the club has the card").not.toContain("hole 1: 6");
   });
+});
+
+it("Clear scores left open, and the knockout chosen in the list of rounds: the panel goes with its button, for no card is drawn there", async () => {
+  club.held.one = [6, n, n, n];
+  const screen = entryModes("Stroke Play") as ReactElement<{ rounds: object[] }>;
+  phone.show(cloneElement(screen, { rounds: [...screen.props.rounds, { ...screen.props.rounds[0], stageId: "r2", label: "Round 2", bracket: true }] }));
+  await settled();
+  await press(/Clear scores$/);
+  for (let i = 0; i < 50 && !phone.text().includes("Clear scores — Round 1"); i++) await settled();
+  expect(phone.text(), "CONTROL: the panel is open").toContain("Clear scores — Round 1");
+  phone.fire(phone.find("the list of rounds", (b) => b.nodeName === "SELECT"), "onChange", { target: { value: "1" } });
+  await settled();
+  expect(phone.text(), "CONTROL: the knockout is on the screen").toContain("Round 2 is the knockout");
+  expect(phone.text(), "a clear of scores this screen does not show").not.toContain("Clear scores");
 });
