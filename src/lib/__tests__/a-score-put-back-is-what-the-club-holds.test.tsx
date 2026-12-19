@@ -371,6 +371,20 @@ describe("a player's phone, on strokes: each time the signal comes back", () => 
     expect(club.held.ball, club.sends.join("\n")).toEqual([n, n, n, n]);
     expect(club.sends, "a card the club had answered was sent again").toHaveLength(1);
   });
+
+  it("a 4 made a 5 here, and the 4 put back by the desk since: the 4 stands", async () => {
+    club.held.ball = [4, n, n, n];
+    await open(screen);
+    put("me", 1, 5);
+    await send();
+    expect(club.held.ball, "CONTROL: the 5 reached the club").toEqual([5, n, n, n]);
+    club.held.ball = [4, n, n, n]; // the desk
+    await signalBack();
+    await signalBack();
+    await wait(1_000);
+    expect(club.held.ball, club.sends.join("\n")).toEqual([4, n, n, n]);
+    expect(club.sends, "a card the club had answered was sent again").toHaveLength(1);
+  });
 });
 
 describe("a player's phone, on who won each hole", () => {

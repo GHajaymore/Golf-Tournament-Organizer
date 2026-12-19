@@ -38,7 +38,8 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   if (!club.answers) throw new TypeError("Failed to fetch");
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(verdict.conflicts), holes: club.holes };
 };
-const screen = (saveHoles = save): ReactElement => (
+type SaveHoles = (id: string, holes: HoleResult[], read: HoleResult[]) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }>;
+const screen = (saveHoles: SaveHoles = save): ReactElement => (
   <MatchKeeper
     match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes }}
     holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={saveHoles} saveResult={async () => ({ ok: true })}
@@ -177,7 +178,7 @@ describe("each time the signal comes back", () => {
     phone.heard("online");
     await wait(10);
   };
-  const openWith = async (saveHoles: typeof save) => {
+  const openWith = async (saveHoles: SaveHoles) => {
     phone.show(<i />);
     phone.show(screen(saveHoles));
     await wait(10);
@@ -191,6 +192,21 @@ describe("each time the signal comes back", () => {
     await signalBack();
     expect(club.holes).toEqual(["A", n, n, n, n, n]);
     expect(phone.kept.size, "its copy is still on the phone").toBe(0);
+  });
+
+  it("a hole the club refused in words, and would take now, goes at the next one: nothing is tapped", async () => {
+    let closed = true;
+    let asked = 0;
+    await openWith(async (id, holes, read) => {
+      asked += 1;
+      return closed ? { ok: false, error: "The committee has closed this round, so nothing was saved." } : save(id, holes, read);
+    });
+    await tap(1, "A");
+    expect([asked, club.saves, phone.kept.size], "CONTROL: asked once, refused, and the hole is on the phone").toEqual([1, 0, 1]);
+    closed = false; // the committee opens the round again
+    await signalBack();
+    expect(club.holes).toEqual(["A", n, n, n, n, n]);
+    expect([asked, phone.kept.size], "its copy is still on the phone").toEqual([2, 0]);
   });
 
   it("a hole the club has had, and the other phone has cleared since, stays cleared", async () => {
