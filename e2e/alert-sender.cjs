@@ -11,6 +11,7 @@
  *
  *   node e2e/alert-sender.cjs '{"alert":"suspended","eventId":…,"stageId":…,"playerId":…,"eventName":…,"cookies":{…}}'
  */
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS, run by plain node; it replaces modules before they load */
 const Module = require("node:module");
 
 const MARKER = "ALERTS-SENT ";
