@@ -18,6 +18,8 @@ import type { HoleResult } from "@/lib/domain";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { WayForward } from "@/components/WayForward";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
 import { keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard } from "@/app/actions/tournament";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
@@ -73,6 +75,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
         id: true,
         type: true,
         position: true,
+        courseId: true,
         format: true,
         holes: true,
         nine: true,
@@ -190,6 +193,9 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
     </Link>
   );
 
+  // Its round's course was chosen after it was played, and his strokes or this result moved with it.
+  const courseChosen = <CourseChosenNote lines={await courseChosenNotes({ eventId: state.event.id, stageId: match.stageId, roundCourseId: stage?.courseId ?? null, playerId: me.playerId, match })} />;
+
   // A round the organizer keeps on stroke cards: the player's own ball, and the
   // app works the match out. Never a tap card on that round, nor the reverse.
   if (stage && matchKeptBy(stage) === "cards") {
@@ -201,6 +207,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
     });
     return (
       <DistanceUnitProvider unit={card.unit}>
+        {courseChosen}
         <MatchStrokeKeeper
           match={card.match}
           card={strokeCard}
@@ -226,6 +233,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
 
   return (
     <DistanceUnitProvider unit={card.unit}>
+      {courseChosen}
       <MatchKeeper
         match={card.match}
         holes={card.holes}

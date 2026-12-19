@@ -144,44 +144,51 @@ export const TEES_NOT_CHOSEN = "Choose the tees it was played from too. They dec
 export const alreadyChosenRefusal = (round: string): string => `${round} already has its course. To change it, clear ${round}'s scores first.`;
 
 /* THE RECORD. A player is his id, as on every line of the log: `recentChanges` gives the name when it is read. */
+const SCORED = " was scored with no course";
 const STROKES = " Strokes: ";
+const VERSUS = " v ";
 const WAS = " was ";
 const NOW = ", now ";
 const AT = ". Worked again at ";
 
 export function roundCourseChosenDetail(round: string, course: string, tees: string | null, strokes: ReadonlyArray<{ playerId: string; was: number; now: number }>): string {
   const list = strokes.map((s) => `${s.playerId} ${s.was} to ${s.now}`).join("; ");
-  return `${round} was scored with no course. Its course was chosen: ${playedAtWords(course, tees)}.${list ? `${STROKES}${list}.` : " No player's strokes changed."}`;
+  return `${round}${SCORED}. Its course was chosen: ${playedAtWords(course, tees)}.${list ? `${STROKES}${list}.` : " No player's strokes changed."}`;
 }
 
-/** One player's strokes off the round's line, or null where they did not move. */
-export function strokesOnRecord(detail: string, playerId: string): { was: number; now: number } | null {
+/** The round's name off its line. */
+export const roundOnRecord = (detail: string): string => detail.split(SCORED)[0];
+
+/** Every player whose strokes moved, off the round's line: what they were, and what they are. */
+export function strokesOnRecord(detail: string): Map<string, { was: number; now: number }> {
+  const moved = new Map<string, { was: number; now: number }>();
   const at = detail.lastIndexOf(STROKES);
-  if (at < 0) return null;
+  if (at < 0) return moved;
   for (const entry of detail.slice(at + STROKES.length).replace(/\.$/, "").split("; ")) {
     const [id, was, to, now] = entry.split(" ");
-    if (id === playerId && to === "to" && Number.isFinite(Number(was)) && Number.isFinite(Number(now))) return { was: Number(was), now: Number(now) };
+    if (to === "to" && Number.isFinite(Number(was)) && Number.isFinite(Number(now))) moved.set(id, { was: Number(was), now: Number(now) });
   }
-  return null;
+  return moved;
 }
 
 /** `a` and `b` are the players' ids, a side's joined by " & ". */
 export function matchWorkedAgainDetail(a: string, b: string, was: Standing, now: Standing, course: string, tees: string | null): string {
-  return `${a} v ${b}${WAS}${standingWords(was, a, b)}${NOW}${standingWords(now, a, b)}${AT}${playedAtWords(course, tees)}.`;
+  return `${a}${VERSUS}${b}${WAS}${standingWords(was, a, b)}${NOW}${standingWords(now, a, b)}${AT}${playedAtWords(course, tees)}.`;
 }
 
-/** What a match was and became, off its line: the same words, ids and all. */
-export function matchOnRecord(detail: string): { was: string; now: string } | null {
+/** What a match was and became, off its line, and its two sides: the same words, ids and all. */
+export function matchOnRecord(detail: string): { a: string; b: string; was: string; now: string } | null {
   const was = detail.indexOf(WAS);
   const now = detail.indexOf(NOW, was);
   const end = detail.indexOf(AT, now);
-  if (was < 0 || now < 0 || end < 0) return null;
-  return { was: detail.slice(was + WAS.length, now), now: detail.slice(now + NOW.length, end) };
+  const [a, b] = detail.slice(0, Math.max(was, 0)).split(VERSUS);
+  if (!a || !b || now < 0 || end < 0) return null;
+  return { a, b, was: detail.slice(was + WAS.length, now), now: detail.slice(now + NOW.length, end) };
 }
 
 /* WHAT A PLAYER IS TOLD, on his card. No message is sent, and where nothing of his moved nothing is said. */
-export const yourStrokesWords = (round: string, was: number, now: number): string =>
-  `The organizer has now chosen the course for ${round}, so your handicap strokes were worked out again: ${now}, not ${was}. The scores you entered have not changed.`;
+export const yourStrokesWords = (round: string, was: number, now: number, organizer: string): string =>
+  `The ${organizer} has now chosen the course for ${round}, so your handicap strokes were worked out again: ${now}, not ${was}. The scores you entered have not changed.`;
 
 /** `was` and `now` as the record has them, and the two sides as they are named in both. */
 export function yourMatchWords(was: string, now: string, sides: readonly [string, string]): string {
@@ -191,6 +198,6 @@ export function yourMatchWords(was: string, now: string, sides: readonly [string
   return `Your match was worked out again with the right strokes. It was ${was}; now ${stands}. Check it and approve it.`;
 }
 
-/** On a side game whose players' strokes moved. `day` is the club's, already in words ("19 Dec"). */
-export const sideGameWorkedAgainWords = (round: string, day: string): string =>
-  `${round}'s course was chosen on ${day}, so this game was worked out again. Payments already made still count. What is left to pay is shown here.`;
+/** Over the side games of a round whose strokes moved: one line for the round, since its games are listed together. `day` is the club's. */
+export const sideGamesWorkedAgainWords = (round: string, day: string): string =>
+  `${round}'s course was chosen on ${day}, so its side games played net were worked out again. Payments already made still count. What is left to pay is shown here.`;
