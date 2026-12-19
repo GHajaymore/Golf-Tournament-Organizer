@@ -1,0 +1,220 @@
+[
+  {
+    "what": "RR 1 (first three, re-planted): a match one hole old counts as over, so Round 2 opens",
+    "file": "src/lib/services/tournament.ts",
+    "from": "        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,",
+    "to": "        cardsIn: own.filter((m) => matchSettled(m)).length,",
+    "unit": ["src/lib/__tests__/current-round.test.ts", "src/lib/__tests__/matrix.test.ts"],
+    "audit": ["src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"]
+  },
+  {
+    "what": "RR 2 (first three, re-planted): closing Round 1 does not open Round 2",
+    "file": "src/lib/services/tournament.ts",
+    "from": "closed: rrStages[i].closedAt !== null,",
+    "to": "closed: own.length < 0,",
+    "unit": ["src/lib/__tests__/current-round.test.ts"],
+    "audit": ["src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"]
+  },
+  {
+    "what": "RR 3 (first three, re-planted): more than half of Round 2 out does not open it",
+    "file": "src/lib/services/tournament.ts",
+    "from": "underWay: rrStages[i].id === dayRound || roundIsUnderWay({ started: own.filter((m) => matchSettled(m)).length, total: own.length }),",
+    "to": "underWay: rrStages[i].id === dayRound,",
+    "unit": ["src/lib/__tests__/current-round.test.ts", "src/lib/__tests__/matrix.test.ts"],
+    "audit": ["src/lib/__tests__/two-rounds-on-one-day.audit.test.ts"]
+  },
+  {
+    "what": "RR 4 (review): a match off the 10th is read from the 1st hole",
+    "file": "src/lib/services/tournament.ts",
+    "from": "        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,",
+    "to": "        cardsIn: own.filter((m) => matchIsDone(m, 1)).length,",
+    "unit": ["src/lib/__tests__/current-round.test.ts"]
+  },
+  {
+    "what": "RR 5 (review): the same, asked of real rows with a saved tee sheet",
+    "file": "src/lib/services/tournament.ts",
+    "from": "        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,",
+    "to": "        cardsIn: own.filter((m) => matchIsDone(m, 1)).length,",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 6 (review): a match neither pair came to holds the round for good",
+    "file": "src/lib/services/tournament.ts",
+    "from": "        cardsIn: own.filter((m) => matchIsDone(m, m.startHole)).length,",
+    "to": "        cardsIn: own.filter((m) => storedMatchIsOver(m, m.startHole)).length,",
+    "unit": ["src/lib/__tests__/current-round.test.ts"]
+  },
+  {
+    "what": "RR 7 (review FIX 1, ruling e): one early Round 2 hole takes the board to Round 2 over Round 1's table",
+    "file": "src/lib/services/tournament.ts",
+    "from": "  const lastPlayed = !chainAnswers && orderOf(playedStage)",
+    "to": "  const lastPlayed = (chainAnswers || !chainAnswers) && orderOf(playedStage)",
+    "audit": ["src/lib/__tests__/two-rounds-on-one-day.audit.test.ts", "src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 8 (ruling e): a medal after the round robin never reaches the board",
+    "file": "src/lib/services/tournament.ts",
+    "from": "ofMatches(activeStage) && ofMatches(playedStage);",
+    "to": "ofMatches(activeStage);",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 9 (review FIX 3): a league stopped after Round 2 ends on a Round 3 nobody played",
+    "file": "src/lib/services/tournament.ts",
+    "from": "    if (begun.length > 0) return begun[begun.length - 1];",
+    "to": "    if (begun.length < 0) return begun[begun.length - 1];",
+    "unit": ["src/lib/__tests__/current-round.test.ts"]
+  },
+  {
+    "what": "RR 10 (ruling d): the same on real rows, completed after the day",
+    "file": "src/lib/services/tournament.ts",
+    "from": "    if (begun.length > 0) return begun[begun.length - 1];",
+    "to": "    if (begun.length < 0) return begun[begun.length - 1];",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 11 (ruling a): a week's own day does not open it while last week's match is out",
+    "file": "src/lib/services/tournament.ts",
+    "from": "underWay: rrStages[i].id === dayRound || roundIsUnderWay(",
+    "to": "underWay: (rrStages[i].id === dayRound && own.length < 0) || roundIsUnderWay(",
+    "unit": ["src/lib/__tests__/current-round.test.ts", "src/lib/__tests__/matrix.test.ts"],
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 12 (ruling a, 'the later of'): the day's round is the answer though it is finished and the next one waits",
+    "file": "src/lib/services/tournament.ts",
+    "from": "  if (generated.every((i) => standing(i).finished)) {",
+    "to": "  if (dayRound !== null) return rrStages.findIndex((s) => s.id === dayRound);\n  if (generated.every((i) => standing(i).finished)) {",
+    "unit": ["src/lib/__tests__/current-round.test.ts"]
+  },
+  {
+    "what": "RR 13 (ruling a, 'with matches drawn'): the day of a week nobody has drawn takes back what the week before it opened",
+    "file": "src/lib/services/tournament.ts",
+    "from": "drawn: rrStages.includes(s) && matches.some((m) => m.stageId === s.id) })),",
+    "to": "drawn: rrStages.includes(s) })),",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 14 (ruling a): league night itself is still the day before",
+    "file": "src/lib/domain/current-round.ts",
+    "from": "    if (r.drawn && days[i] && days[i] <= today && (at < 0",
+    "to": "    if (r.drawn && days[i] && days[i] < today && (at < 0",
+    "unit": ["src/lib/domain/__tests__/current-round.test.ts"],
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 15 (ruling a): two rounds on one day, and the calendar opens the second one",
+    "file": "src/lib/domain/current-round.ts",
+    "from": "days.filter((d) => d === days[at]).length === 1 ? at : -1;",
+    "to": "days.filter((d) => d === days[at]).length >= 1 ? at : -1;",
+    "unit": ["src/lib/domain/__tests__/current-round.test.ts"],
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 16 (ruling b): exactly half of the next round opens it",
+    "file": "src/lib/domain/current-round.ts",
+    "from": "round.started * 2 > round.total;",
+    "to": "round.started * 2 >= round.total;",
+    "unit": ["src/lib/__tests__/current-round.test.ts", "src/lib/__tests__/matrix.test.ts"]
+  },
+  {
+    "what": "RR 17 (ruling d): a tournament finished before the day loses the round its table was read out on",
+    "file": "src/lib/services/tournament.ts",
+    "from": "  const asPublished = completedBefore(event, ROUND_ROBIN_MOVES_ON_FROM);",
+    "to": "  const asPublished = completedBefore(event, ROUND_ROBIN_MOVES_ON_FROM) && playRounds.length < 0;",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 18 (ruling d): the rule begins on a day before it ships, and the guide names another",
+    "file": "src/lib/domain/rule-dates.ts",
+    "from": "ROUND_ROBIN_MOVES_ON_DAY = \"2026-12-24T00:00:00Z\"",
+    "to": "ROUND_ROBIN_MOVES_ON_DAY = \"2026-12-14T00:00:00Z\"",
+    "unit": ["src/lib/domain/__tests__/rule-dates.test.ts"]
+  },
+  {
+    "what": "RR 19 (ruling c): the sentence that says what opens Round 2 is not What's next",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "    if (r && held?.roundId === r.id && !suspended && (",
+    "to": "    if (r && held?.roundId === r.id && suspended && (",
+    "unit": ["src/lib/domain/__tests__/event-next.test.ts"],
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 20 (ruling c): the sentence does not name the day the next round opens by itself",
+    "file": "src/lib/domain/closing-words.ts",
+    "from": "  const opens = r.nextDay\n",
+    "to": "  const opens = r.nextDay && left < 0\n",
+    "unit": ["src/lib/domain/__tests__/closing-on-score-entry.test.ts"]
+  },
+  {
+    "what": "RR 21 (ruling c): Score entry does not say it over the close",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "        held={held?.roundId === activeStage.id ? held.text : \"\"}",
+    "to": "        held={held?.roundId === \"\" ? held.text : \"\"}",
+    "spec": "e2e/closing-a-match-round-with-one-out.spec.ts"
+  },
+  {
+    "what": "RR 22 (ruling c): the status card's button is next week's day, beside a sentence about Round 1",
+    "file": "src/lib/domain/next-press.ts",
+    "from": "machine.enabled && !job.holdsTheNext) {",
+    "to": "machine.enabled && (!job.holdsTheNext || !job.quiet)) {",
+    "unit": ["src/lib/domain/__tests__/event-next.test.ts"]
+  },
+  {
+    "what": "RR 23 (ruling e): with Round 1 being played, the job is the day Round 2 has not been given",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "    const waitsItsTurn = leagueOn?.state === \"under-way\" &&",
+    "to": "    const waitsItsTurn = leagueOn?.state === \"closed\" &&",
+    "unit": ["src/lib/domain/__tests__/event-next.test.ts"]
+  },
+  {
+    "what": "RR 24 (ruling e): the league is on Week 2 and What's next is still about Week 1's match",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "      if (behind.over < behind.matches || !waits) at = ",
+    "to": "      if (behind.over >= behind.matches && !waits) at = ",
+    "unit": ["src/lib/domain/__tests__/event-next.test.ts"],
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 25 (ruling e): a pair who play their Round 2 match early take What's next with them",
+    "file": "src/lib/domain/event-next.ts",
+    "from": "r.today === \"live\" && !(behind && weekOf(r.id)));",
+    "to": "r.today === \"live\");",
+    "unit": ["src/lib/domain/__tests__/event-next.test.ts"]
+  },
+  {
+    "what": "RR 26 (ruling e): What's next works out its own round, the first one, not the board's",
+    "file": "src/lib/services/event-next.ts",
+    "from": "? { on: b.id, rounds: weeks } : null;",
+    "to": "? { on: weeks[0].id, rounds: weeks } : null;",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  },
+  {
+    "what": "RR 27 (the blocker): a match-play round has no tick, so nobody can close it early",
+    "file": "src/lib/domain/closing-words.ts",
+    "from": "  if (stage.type === \"Round Robin\") return true;",
+    "to": "  if (stage.type === \"\") return true;",
+    "unit": ["src/lib/domain/__tests__/closing-on-score-entry.test.ts"]
+  },
+  {
+    "what": "RR 28 (the blocker): the same, pressed at 320 and 393 px",
+    "file": "src/lib/domain/closing-words.ts",
+    "from": "  if (stage.type === \"Round Robin\") return true;",
+    "to": "  if (stage.type === \"\") return true;",
+    "spec": "e2e/closing-a-match-round-with-one-out.spec.ts"
+  },
+  {
+    "what": "RR 29 (ruling c): the close does not say a match is unfinished",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "  const unfinished =\n    left === 0\n",
+    "to": "  const unfinished =\n    left >= 0\n",
+    "unit": ["src/lib/domain/__tests__/tournament-status-actions.test.ts"]
+  },
+  {
+    "what": "RR 30 (ruling c): the server counts no match as unfinished, so the round closes unasked",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "? { left: matches.filter((m) => !matchIsDone(m, startOf(m).startHole)).length, total: matches.length }",
+    "to": "? { left: matches.filter((m) => m.id === \"\" && !matchIsDone(m, startOf(m).startHole)).length, total: matches.length }",
+    "audit": ["src/lib/__tests__/a-league-is-on-one-round.audit.test.ts"]
+  }
+]
