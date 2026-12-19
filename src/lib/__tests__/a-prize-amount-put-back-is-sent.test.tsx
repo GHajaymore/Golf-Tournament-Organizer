@@ -19,7 +19,11 @@ const club = vi.hoisted(() => {
     later: [] as (() => void)[],
   };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, refresh: () => void club.caughtUp.push("drawn again") }), usePathname: () => "/prizes" }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: () => {}, refresh: () => void club.caughtUp.push("drawn again") }),
+  usePathname: () => "/prizes",
+}));
 vi.mock("@/components/scope-lock-focus", () => ({ focusScopeLockBanner: () => void club.caughtUp.push("to the banner") })); // it watches the page
 vi.mock("@/lib/after-the-press", () => ({ saidAfterPress: (say: () => void) => void (club.pressing ? club.later.push(say) : say()) }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
@@ -38,7 +42,9 @@ import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 import { prizeAmountRefusal } from "@/lib/domain/prize-amount";
 import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { pressFailureWords } from "@/lib/press-in-words";
 import { act, pressable, type Pressable } from "./pressable";
+import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
 
 /**
  * THE AMOUNT IN THE BOX IS THE AMOUNT THE CLUB HOLDS, OR ITS LINE SAYS IT IS NOT SAVED (19 Dec 2026).
@@ -76,6 +82,9 @@ const page = (winner: number, second: number | null = 20, until: Promise<void> |
 );
 
 let screen: Awaited<ReturnType<typeof pressable>>;
+const watchConsole = () => vi.spyOn(console, "error");
+let written: ReturnType<typeof watchConsole>;
+let asked: ReturnType<typeof theClubAnswers>;
 /** A prize's boxes. The list is drawn twice, for a phone and for a desk, and the style sheet shows one of the two. */
 const boxes = (prize = WINNER) => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("aria-label") === `Amount for ${prize}`);
 const box = (prize = WINNER, layout = 0) => {
@@ -110,7 +119,11 @@ const fail = async (e: unknown) => {
   club.waiting.shift()!.fail(e);
   await settled();
 };
-const noSignal = () => fail(new TypeError("Failed to fetch"));
+/** The phone had signal and no answer came back, so the club may hold what was sent. `theClubAnswers` says whether it can be reached. */
+const answerIsLost = () => fail(new TypeError("Failed to fetch"));
+const LOST = pressFailureWords("lost");
+/** How often a fault was written down, for us to find: `inWords` does it, and once is enough. */
+const timesWritten = (error: unknown) => written.mock.calls.filter(([what]) => what === error).length;
 const show = async (winner: number, second: number | null = 20) => {
   screen.show(page(winner, second));
   await settled();
@@ -119,9 +132,15 @@ const show = async (winner: number, second: number | null = 20) => {
 beforeEach(async () => {
   for (const list of [club.sent, club.to, club.waiting, club.reported, club.caughtUp, club.later]) list.length = 0;
   club.pressing = false;
+  written = watchConsole();
+  asked = theClubAnswers(ALL_WELL);
   screen = await pressable(page(50));
 });
-afterEach(() => screen.close());
+afterEach(() => {
+  screen.close();
+  vi.unstubAllGlobals();
+  written.mockRestore();
+});
 
 describe("a prize amount put back is sent", () => {
   it("while the screen with the last amount is drawn and not put up yet", async () => {
@@ -220,11 +239,14 @@ describe("an amount that was not stored can be sent again from its box", () => {
     expect(club.sent).toEqual([60, 60]);
   });
 
-  it("no signal: it says so and never says Saved", async () => {
+  it("the phone had no signal when the box was left: it says so, the club is not asked, and it never says Saved", async () => {
+    phoneHasNoSignal();
     await leaveWith("60");
-    await noSignal();
+    await fail(new TypeError("Failed to fetch"));
     expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(asked).not.toHaveBeenCalled();
     expect(saysSaved()).toBe(false);
+    expect(box().value).toBe("60");
     await leaveWith("60");
     expect(club.sent).toEqual([60, 60]);
   });
@@ -242,34 +264,52 @@ describe("an amount that was not stored can be sent again from its box", () => {
 describe("an answer that was lost: the club may hold the amount or not", () => {
   it("the old amount put back is sent", async () => {
     await leaveWith("60");
-    await noSignal(); // and the club stored the 60 before the signal went
+    await answerIsLost(); // and the club stored the 60 before the signal went
+    expect(said()).toContain(LOST);
+    expect(said(), "the club may hold the 60, and the line says it does not").not.toContain("Not saved");
+    expect(saysSaved()).toBe(false);
     await leaveWith("50");
     expect(club.sent, "the box shows 50, the club holds 60, and nothing was sent").toEqual([60, 50]);
     await answer({ ok: true });
-    expect(said()).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said()).not.toContain(LOST);
     expect(saysSaved()).toBe(true);
     await show(50);
     await tabThrough();
     expect(club.sent, "a stored amount left alone was sent again").toEqual([60, 50]);
   });
 
-  it("a figure nobody can pay puts back the amount that was sent, and the line still says it is not saved", async () => {
+  it("the signal went while it was on its way, and is still gone: it says nobody can tell, and the next leave sends", async () => {
+    asked = theClubAnswers("nothing");
     await leaveWith("60");
-    await noSignal();
+    await answerIsLost();
+    expect(asked, "the club was not asked, so this proves nothing").toHaveBeenCalledTimes(1);
+    expect(said()).toContain(pressFailureWords("no-answer"));
+    expect(said(), "the club may hold the 60, and the line says it does not").not.toContain("Not saved");
+    expect(saysSaved()).toBe(false);
+    expect(box().value).toBe("60");
+    await leaveWith("50");
+    expect(club.sent).toEqual([60, 50]);
+  });
+
+  it("a figure nobody can pay puts back the amount that was sent, and the line still says its answer was lost", async () => {
+    await leaveWith("60");
+    await answerIsLost();
     const left = await leaveWith("-1");
     expect(left.value).toBe("60");
-    expect(said()).toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said()).toContain(LOST);
     expect(said()).toContain(prizeAmountRefusal(-1));
     expect(club.sent).toEqual([60]);
   });
 
-  it("a server error, or a page from before a deploy: said, never Saved, reported, and the next leave sends", async () => {
+  it("a server error: said, never Saved, reported once, and the next leave sends", async () => {
     const error = new Error("An unexpected response was received from the server.");
     await leaveWith("60");
     await fail(error);
-    expect(said()).toContain(MAY_NOT_HAVE_SAVED);
+    expect(said()).toContain(pressFailureWords("unknown"));
     expect(saysSaved()).toBe(false);
-    expect(club.reported, "the error was swallowed, so nobody is told of it").toEqual([error]);
+    expect(box().value).toBe("60");
+    expect(timesWritten(error), "the error was swallowed, so nobody is told of it, or it was told twice").toBe(1);
+    expect(club.reported, "what `inWords` has written down already was reported again").toEqual([]);
     await leaveWith("50");
     expect(club.sent).toEqual([60, 50]);
   });
@@ -290,6 +330,7 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
     await fail(redirect);
     expect(club.reported).toHaveLength(1);
     expect(club.reported[0]).toBe(redirect);
+    expect(timesWritten(redirect), "a redirect is no fault, and was written down as one").toBe(0);
     expect(saysSaved()).toBe(false);
   });
 });
@@ -297,17 +338,17 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
 describe("each line says its own", () => {
   it("both lost, and the second sent again and stored: the first still says it is not saved, and nothing says Saved", async () => {
     await leaveWith("60", WINNER);
-    await noSignal();
+    await answerIsLost();
     await leaveWith("30", SECOND);
-    await noSignal();
-    expect(said(WINNER)).toContain(NO_SIGNAL_PRESS_AGAIN);
-    expect(said(SECOND)).toContain(NO_SIGNAL_PRESS_AGAIN);
+    await answerIsLost();
+    expect(said(WINNER)).toContain(LOST);
+    expect(said(SECOND)).toContain(LOST);
     await tabThrough(SECOND);
     await answer({ ok: true });
     await show(50, 30);
     expect(club.to).toEqual(["p1", "p2", "p2"]);
-    expect(said(SECOND)).not.toContain(NO_SIGNAL_PRESS_AGAIN);
-    expect(said(WINNER), "the winner's box shows 60, the club holds 50, and nothing says so").toContain(NO_SIGNAL_PRESS_AGAIN);
+    expect(said(SECOND)).not.toContain(LOST);
+    expect(said(WINNER), "the winner's box shows 60, the club holds 50, and nothing says so").toContain(LOST);
     expect(box(WINNER).value).toBe("60");
     expect(saysSaved()).toBe(false);
   });
@@ -340,16 +381,18 @@ describe("each line says its own", () => {
   it("one lost and the next one, already waiting, stored: nothing is left to say", async () => {
     await leaveWith("60");
     await leaveWith("50");
-    await noSignal();
-    await answer({ ok: true });
+    await answerIsLost();
+    expect(asked, "the first answer was not lost, so this proves nothing").toHaveBeenCalledTimes(1);
     expect(club.sent).toEqual([60, 50]);
-    expect(said()).not.toContain(NO_SIGNAL_PRESS_AGAIN);
+    await answer({ ok: true });
+    expect(said()).not.toContain(LOST);
     expect(saysSaved()).toBe(true);
   });
 
   it("a line taken off the list takes its words with it", async () => {
     await leaveWith("30", SECOND);
-    await noSignal();
+    await answerIsLost();
+    expect(said(SECOND), "the lost one said nothing, so this proves nothing").toContain(LOST);
     await show(50, null);
     expect(boxes(SECOND)).toHaveLength(0);
     await leaveWith("60", WINNER);
@@ -422,9 +465,9 @@ describe("the phone's box and the desk's box of one prize are the same", () => {
 
   it("an amount that is not saved is in both, with its words beside both", async () => {
     await leaveWith("60", WINNER, 0);
-    await noSignal();
+    await answerIsLost();
     expect(both()).toEqual(["60", "60"]);
-    for (const layout of [0, 1]) expect(said(WINNER, layout)).toContain(NO_SIGNAL_PRESS_AGAIN);
+    for (const layout of [0, 1]) expect(said(WINNER, layout)).toContain(LOST);
   });
 
   it("somebody else's change is shown, and never put over what is being typed", async () => {
