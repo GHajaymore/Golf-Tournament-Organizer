@@ -96,10 +96,13 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       if (!res.ok && res.theirs) {
         const { cells } = now.current;
         const base = sender.reading(cells, now.current.base);
-        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) setTheirs(res.theirs);
+        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) {
+          setTheirs(res.theirs);
+          return "held";
+        }
         // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
-        else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
-        return "held";
+        goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
+        return "gone on";
       }
       if (!res.ok) throw new Error(res.error);
       setTheirs(null);

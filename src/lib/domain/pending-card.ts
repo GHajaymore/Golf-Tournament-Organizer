@@ -61,10 +61,15 @@ export function mayStartSend(input: { out: boolean; outForMs: number }): boolean
  * `held` is that third outcome. The server was reached and said no for a reason
  * a person has to settle, so the copy stays on the phone and retrying is
  * pointless until somebody decides.
+ *
+ * `gone on` (19 Dec 2026): it said no, and nobody has to be asked. The caller has already put the card to go on with in the
+ * queue, so that one is sent and retried like any other. Answered "held" it was not: with no signal it sat until the next tap,
+ * under a line telling the person to choose between two cards that were not on the screen.
  */
 export type SendOutcome<T = unknown> =
   | "sent"
   | "held"
+  | "gone on"
   | {
       serverHolds: T;
       /**
@@ -88,7 +93,7 @@ export type SendOutcome<T = unknown> =
  * the server took the card as it was sent.
  */
 export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null {
-  if (outcome === "held") return null;
+  if (outcome === "held" || outcome === "gone on") return null;
   if (outcome === "sent") return sent;
   return outcome.serverHolds;
 }
@@ -221,6 +226,12 @@ export const NOT_SIGNED_NO_SIGNAL =
 export const NOT_FLAGGED_NO_SIGNAL =
   "Not flagged, because there is no signal. Press Something on this card is wrong again when the signal is back.";
 
+/** A hole tapped while a Final result is on its way. It said "This tournament takes the whole card", of one that does not. */
+export const KEPT_WHILE_RESULT_OUT = "This hole is kept on this phone while your result is being saved. It is sent if the result is not saved.";
+/** And once the club has taken that result: the hole has gone from the card, and the person is told. */
+export const RESULT_SAVED_NOT_THE_HOLE =
+  "The result is saved. The hole you tapped while it was being saved is not. Tap it again if you are entering the match hole by hole.";
+
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
   queued: boolean;
@@ -251,6 +262,8 @@ export interface PendingState {
    * error and nothing told the screen to expect it.
    */
   holding: boolean;
+  /** `holding` is for a Final result on its way, which replaces the holes: not for a whole card. */
+  resultOut?: boolean;
   /**
    * How many holes are on the phone and not on the server (`unsentHoles`).
    * Optional so a caller that cannot count holes keeps the time-only rules.
@@ -326,6 +339,9 @@ export function syncStatus(s: PendingState): SyncStatus {
       safeToLeave: false,
     };
   }
+
+  // On the phone and nowhere else, and not sent at all if the result is taken.
+  if (s.holding && s.resultOut) return { tone: "queued", label: KEPT_WHILE_RESULT_OUT, safeToLeave: false };
 
   if (s.holding) {
     /**

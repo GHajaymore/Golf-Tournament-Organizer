@@ -192,6 +192,8 @@ The code has an offline path for **players' phones**. I read it; this is what it
   overwritten silently: a chooser shows both and asks (`CardConflict`).
 - **Some formats hold the whole card until the finish**: "Saved on this phone. This tournament takes the
   whole card, so it goes in when you finish."
+- **A match hole tapped while a Final result is being saved** waits on the phone, and its line says so. If the
+  result is not saved, the hole is sent at once. If it is saved, the hole is not, and the card says to tap it again.
 - **What it cannot do.** Local storage is lost if the person clears the site's data, uses private browsing
   (the screen warns), or runs out of space. The service worker (`public/sw.js`) caches **only** icons and
   the manifest, deliberately never pages: a page that is not already open will not load with no signal,

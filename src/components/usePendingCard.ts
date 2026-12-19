@@ -105,6 +105,7 @@ export function usePendingCard<T>({
   debounceMs = 600,
   enabled = true,
   holding = false,
+  resultOut = false,
 }: {
   stageId: string;
   playerId: string;
@@ -136,9 +137,12 @@ export function usePendingCard<T>({
    * card that would not save.
    *
    * Distinct from `enabled`. That means the card cannot be written at all
-   * (approved, locked); this means not yet.
+   * (approved, locked); this means not yet. When it is over, what waited goes at
+   * once (`due`).
    */
   holding?: boolean;
+  /** It is held for a Final result on its way, which is what the card's line says. */
+  resultOut?: boolean;
 }): PendingCard<T> {
   const key = pendingKey(stageId, playerId);
   const heldKey = clubHeldKey(stageId, playerId);
@@ -165,6 +169,12 @@ export function usePendingCard<T>({
    * the signal came back, over what another phone had done to the match since: a hole cleared there was put back.
    */
   const waits = useRef(false);
+  /**
+   * THE CARD'S TURN CAME WHILE IT WAS HELD BACK (19 Dec 2026): its 0.6 seconds ran out, or the signal came back, and it was not
+   * tried. Nothing then sent it when the holding was over. A hole tapped around a Final result the club refused sat up to 20
+   * seconds, until the next retry, and never went if the page was closed first.
+   */
+  const due = useRef(false);
   /** The device copy as this screen last found or wrote it. */
   const onDevice = useRef<string | null>(null);
   /** What the club last said it holds (`onServer`), for `push`. */
@@ -216,6 +226,7 @@ export function usePendingCard<T>({
   }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
+    if (holding && waits.current) due.current = true;
     if (!enabled || holding || value.current === null || !waits.current) return;
     /**
      * ONE CARD ON ITS WAY AT A TIME (2026-10-13).
@@ -241,6 +252,7 @@ export function usePendingCard<T>({
     // …unless the one that is out has been out so long it is taken for lost
     // (`SEND_PATIENCE_MS`): one at a time must not become none at all.
     if (!mayStartSend({ out: inFlight.current !== null, outForMs: Date.now() - lastAttempt.current })) return;
+    due.current = false;
     const sent = value.current;
     const went = holesOf(sent);
     known.current = cardSent(known.current, went);
@@ -267,6 +279,11 @@ export function usePendingCard<T>({
       if (outcome === "held") {
         known.current = cardAnswered(known.current, went, { is: "refused" });
         setHeld(true);
+        return;
+      }
+      // Not taken, and the card to go on with is in the queue already: nobody is asked, so it is retried like any other.
+      if (outcome === "gone on") {
+        known.current = cardAnswered(known.current, went, { is: "refused" });
         return;
       }
       // What the server says it holds now — read back from the row it wrote,
@@ -393,6 +410,19 @@ export function usePendingCard<T>({
     [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
   );
 
+  /**
+   * The holding is over, and a card waited through it: it goes now. On a timer, not here and now, because a card may be handed to
+   * the queue just after the drawing that shows it whole (`GroupScoring`): sent here, the one without its last hole would go.
+   * `push` puts its own timer in this one's place, and a screen left in between sends what the timer holds, as any other tap.
+   */
+  useEffect(() => {
+    if (holding || !due.current || timer.current !== null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void latestAttempt.current();
+    }, 0);
+  }, [holding]);
+
   /** Retry on a schedule, and immediately when the signal comes back. */
   useEffect(() => {
     const wake = () => {
@@ -507,6 +537,7 @@ export function usePendingCard<T>({
       refused,
       held,
       holding,
+      resultOut,
       unsent: unsentHoles(holes),
       refusal,
       unkept: unkept && queued,
