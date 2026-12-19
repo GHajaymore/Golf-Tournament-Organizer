@@ -10,6 +10,7 @@ import {
   boxUnsure,
   FORM_MAY_NOT_HAVE_SAVED,
   NOTHING_SENT,
+  rowGone,
   screenIsUp,
   type TypedBox,
 } from "@/lib/domain/typed-box";
@@ -60,7 +61,7 @@ export function useStoredFacts<F extends object>(stored: F): StoredFacts<F> {
   // No list of what it depends on: every screen that goes up may show what the club said yes to.
   useLayoutEffect(() => {
     onScreen.current = stored;
-    for (const [fact, box] of [...facts.current]) if (fact in stored) keep(fact, screenIsUp(box, shown(fact)));
+    for (const [fact, box] of [...facts.current]) keep(fact, fact in stored ? screenIsUp(box, shown(fact)) : rowGone(box));
   });
 
   const now = { ...stored };
