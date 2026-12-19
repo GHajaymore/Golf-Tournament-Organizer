@@ -143,7 +143,7 @@ walk("two tabs: Launch, in the box that names this event, launches it or nothing
   await refusedInWords(page, "Launch");
   expect([await whole(a.id), await whole(b.id)], "a refused launch moved something").toEqual(before);
 
-  // The way out it names: reload, and the screen shows the open event; back on the first, the same press launches the first.
+  // Reloaded, the screen shows the open event; back on the first, the same press launches the first.
   await page.reload();
   await expect(page.locator("main h1").first()).toContainText(b.name, { timeout: 30_000 });
   await otherTabOpens(w, a);
@@ -163,6 +163,14 @@ walk("two tabs: Save event on one event's details never renames another", 23, as
   await refusedInWords(page, "Save event");
   await expect(nameBox(page), "what was typed was lost").toHaveValue(`${club.mark} Autumn Medal (corrected)`);
   expect([await whole(a.id), await whole(b.id)]).toEqual(before);
+
+  // What the words say to do: open this event again in another tab, come back, press again. Nothing is typed twice.
+  await otherTabOpens(w, a);
+  await expect(nameBox(page), "what was typed was lost on the way back").toHaveValue(`${club.mark} Autumn Medal (corrected)`);
+  await saveEvent(page).click();
+  await expect(saved(page), "back in this event, the same press did not save").toBeVisible({ timeout: 20_000 });
+  expect(JSON.parse(await whole(a.id)).name).toBe(`${club.mark} Autumn Medal (corrected)`);
+  expect(await whole(b.id), "the other event was changed").toBe(before[1]);
 });
 
 walk("two tabs: Save dates on one event never moves another", 24, async (w) => {
