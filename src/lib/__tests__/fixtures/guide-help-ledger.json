@@ -1406,5 +1406,6 @@
 {"k":"redesign:home:homerail:p:the top bar is your club: its name,","t":"the top bar is your club: its name, events, members, courses, seasons & honours and the club's settings, then ","w":42},
 {"k":"redesign:home:homerail:p:the rail is the event. it opens with","t":"the rail is the event. it opens with the event's name, where it is (for example setting up or live) and switch","w":98},
 {"k":"redesign:home:homerail:p:under that is every screen of the event","t":"under that is every screen of the event in the order you work through it: set up, play and finish, then more f","w":122},
-{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47}
+{"k":"redesign:home:homerail:p:a season of more than six rounds shows","t":"a season of more than six rounds shows the round you are at and the ones either side, with the others one pres","w":47},
+{"k":"help:suspended:password reset? alerts stop on every","t":"password reset? alerts stop on every phone. turn yours on again.","w":11}
 ]
