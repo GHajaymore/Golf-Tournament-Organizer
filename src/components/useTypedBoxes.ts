@@ -95,6 +95,15 @@ export function useTypedBoxes<V extends string | number>(
   const shownFor = (row: string) => onScreen.current.get(row) as V;
   const neverSent = (row: string, typed: V) => setUnsent((were) => new Map(were).set(row, typed));
 
+  /** The whole screen has gone, and the words with it: a box let go of then has nowhere left to say anything. */
+  const gone = useRef(false);
+  useLayoutEffect(function whileItIsUp() {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+
   // No list of what it depends on: every screen that goes up is a chance for a box to differ from what it says is stored.
   useLayoutEffect(() => {
     onScreen.current = stored;
@@ -159,6 +168,7 @@ export function useTypedBoxes<V extends string | number>(
         if (!onScreen.current.has(row) || typed === boxShows(now(row), shownFor(row))) return;
         // React lets go of every box at every screen and takes back, in the same breath, the ones still on it.
         queueMicrotask(() => {
+          if (gone.current) return;
           if (!there.has(el)) neverSent(row, typed);
         });
       };
