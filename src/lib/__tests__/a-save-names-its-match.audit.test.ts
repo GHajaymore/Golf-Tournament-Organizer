@@ -76,7 +76,7 @@ const { savePlayMatchHoles, savePlayMatchCard, confirmPlayMatch, disputePlayMatc
 const { markAbsentPair } = await import("@/app/actions/league");
 const { certifyCard } = await import("@/lib/services/scorecard-write");
 const { whyLeftOut } = await import("@/lib/services/match-started-from");
-const { readResultOnly } = await import("@/lib/domain/result-only");
+const { readResultOnly, workedFromCardsColumn } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
@@ -557,6 +557,36 @@ describe("a match its cards finished, cleared and then tapped to the same end", 
     expect(answer.ok).toBe(false);
     expect(answer.error).toContain("10&8");
     expect(JSON.parse((await held(open.match)).holes)).toEqual(TEN_AND_EIGHT);
+  });
+});
+
+/**
+ * Ann rubs out her 5th in the moment bea's tenth finishes the match. Nobody entered that result: the cards made it, so ann's
+ * save is worked again over it. It was read as entered by hand, and on a phone a reload sent the same card to the same answer.
+ */
+describe("a stroke taken off in the moment the other card finishes the match", () => {
+  const without5: Card = fours(10).map((s, i) => (i === 4 ? null : s));
+
+  it("is kept, with the other card's last hole, and the next stroke is taken too", async () => {
+    desk();
+    await clubHolds(open.match, {});
+    expect((await said(() => saveStroke(open.match, "A", fours(10), EMPTY))).ok).toBe(true);
+    // Bea has nine holes in.
+    expect((await said(() => saveStroke(open.match, "B", first(...new Array<number>(9).fill(5)), EMPTY))).ok).toBe(true);
+    expect(JSON.parse((await held(open.match)).holes), "CONTROL: nine up with nine to play, so not over").toEqual(won(...new Array<Won>(9).fill("A")));
+
+    const tenFives = JSON.stringify(first(...new Array<number>(10).fill(5)));
+    const finished = { holes: JSON.stringify(TEN_AND_EIGHT), resultOnly: workedFromCardsColumn(TEN_AND_EIGHT) };
+    meanwhile.run = async () => {
+      await prisma.$executeRaw`UPDATE "MatchScorecard" SET "strokes" = ${tenFives} WHERE "matchId" = ${open.match} AND "slot" = 'B'`;
+      await lands(open.match, finished)();
+    };
+    expect(await said(() => saveStroke(open.match, "A", without5, fours(10)))).toEqual({ ok: true, error: "" });
+    landed();
+    expect(JSON.parse((await held(open.match)).holes)).toEqual(TEN_AND_EIGHT.map((h, i) => (i === 4 ? null : h)));
+
+    expect(await said(() => saveStroke(open.match, "A", fours(10), without5)), "her 5th put back").toEqual({ ok: true, error: "" });
+    expect(await held(open.match)).toMatchObject(finished);
   });
 });
 
