@@ -4,6 +4,7 @@ import { statusCard } from "./end-early";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
+import { watchPageErrors } from "./page-errors";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
 
@@ -49,7 +50,7 @@ function attempt(n: number, title: string, body: (w: World) => Promise<void>) {
     test.setTimeout(120_000);
     const mark = `${MARK}-${info.project.name}-${n}x`;
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+    watchPageErrors(page, errors);
     const saw = (what: string) => console.log(`SAW ${n} [${info.project.name}] ${what}`);
     try {
       const club = await makeClub(mark);

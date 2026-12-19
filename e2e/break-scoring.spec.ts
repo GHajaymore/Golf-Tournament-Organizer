@@ -407,7 +407,7 @@ attempt(14, "the tournament is deleted while somebody scores: the phone says so 
   await noMachineWords(page, "after the tap");
   if ((await chip(page, 2).count()) > 0) expect(await sync(page, 2), "the phone says the score is at the club, and there is no tournament").not.toBe("sent");
   const res = await page.goto("/me/card");
-  await expect(page.locator("h1").first(), "opened again, and there is nothing on the screen").toBeVisible();
+  await expect(page.locator("h1").first(), "opened again, and there is no heading on the screen").toHaveText(/\S/);
   w.saw(`opened again (${res?.status()}): ${(await reads(page)).slice(0, 900)}`);
   await w.shot(page, "opened-again");
   expect(res?.status(), "the card's page failed").toBeLessThan(500);
