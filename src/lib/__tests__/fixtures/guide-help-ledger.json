@@ -160,7 +160,7 @@
 {"k":"guide:rounds:steps:a flat battery, or the wrong person keeping","t":"a flat battery, or the wrong person keeping it: any player in the {group} presses take over the card and confi","w":79},
 {"k":"guide:rounds:steps:choose one scorer per group before anyone scores:","t":"choose one scorer per group before anyone scores: once players have entered their own, the round stays as it i","w":20},
 {"k":"guide:rounds:h:the end-of-round check","t":"the end-of-round check","w":3},
-{"k":"guide:rounds:steps:beside who keeps score is the end-of-round check","t":"beside who keeps score is the end-of-round check (on for a new tournament round, off for a casual one). in mat","w":65},
+{"k":"guide:rounds:steps:beside who keeps score is the end-of-round check","t":"beside who keeps score is the end-of-round check (on for a new tournament round, off for a casual one). in mat","w":96},
 {"k":"guide:rounds:steps:a disputed result or card stays off the","t":"a disputed result or card stays off the leaderboard until you settle it on score entry: on a round-robin table","w":68},
 {"k":"guide:rounds:steps:a casual round has no check. its setup","t":"a casual round has no check. its setup asks one line instead: who keeps the card — one phone for the group (th","w":40},
 {"k":"guide:rounds:h:what locks after launch","t":"what locks after launch","w":4},
@@ -287,11 +287,11 @@
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
 {"k":"guide:day:steps:enter a hole-by-hole result, a full scorecard, or","t":"enter a hole-by-hole result, a full scorecard, or the final result only — winner and margin such as 3&2, then ","w":320},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":163},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":221},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
-{"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":13},
+{"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":66},
 {"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":95},
 {"k":"guide:day:h:leaderboard and the unexpected","t":"leaderboard and the unexpected","w":4},
 {"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":370},
@@ -1417,5 +1417,7 @@
 {"k":"help:sent:keeping a match? put right what","t":"keeping a match? put right what it says, then tap try saving again.","w":13},
 {"k":"help:sent:don't tap the hole again. that","t":"don't tap the hole again. that clears it.","w":8},
 {"k":"help:match:match already has a result? your","t":"match already has a result? your strokes are not saved over it. ask your {organizer}.","w":15},
-{"k":"help:end-check:still playing? there is no result","t":"still playing? there is no result to dispute yet.","w":9}
+{"k":"help:end-check:still playing? there is no result","t":"still playing? there is no result to dispute yet.","w":9},
+{"k":"help:end-check:the card shows the result you","t":"the card shows the result you are agreeing to.","w":9},
+{"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13}
 ]

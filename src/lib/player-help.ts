@@ -206,6 +206,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your {organizer} may turn on an end-of-round check.",
       "In a match, the other side checks the result.",
       "Tap [[Confirm the result]], or [[That’s not right]].",
+      "The card shows the result you are agreeing to.",
+      "Changed since you opened it? Nothing is confirmed. It says the new one.",
       "In stroke play, each player checks their own card.",
       "Tap [[Confirm my card]], or [[Something’s wrong]].",
       "Still playing? There is no result to dispute yet.",
