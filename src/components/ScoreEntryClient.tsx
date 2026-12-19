@@ -1061,8 +1061,8 @@ export function ScoreEntryClient({
       if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));
     });
   };
-  /** The match on this screen to the club again, where it is waiting: a Final result as the result it was typed as. */
-  const sendAgain = (m: EntryMatch) => persist(m, happened(m, { is: "again" }));
+  /** The match on this screen to the club again, where it is waiting: a Final result as the result it was typed as. `asked`: by the button. */
+  const sendAgain = (m: EntryMatch, asked: boolean) => persist(m, happened(m, { is: "again", asked }));
 
   const doConfirm = () => {
     if (!active) return;
@@ -1319,7 +1319,7 @@ export function ScoreEntryClient({
     // A stroke typed over a match entered by hand, and taken off before the club had it: any save of a card works the match
     // out again from the two cards, and would take that match with it. The match is all there may be to send.
     if (standsOver(nowOf(m), slot)) {
-      if (!matchToo) sendAgain(m);
+      if (!matchToo) sendAgain(m, false);
       return { res: { ok: true as const }, ours: false };
     }
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
@@ -1333,7 +1333,7 @@ export function ScoreEntryClient({
       happened(m, { is: "side-taken", slot, sent: card });
       // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and
       // is sent it again.
-      if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);
+      if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m, false);
       return { res, ours: false };
     }
     const refused = { sent: card, read, theirs: res.theirs };
@@ -1387,13 +1387,13 @@ export function ScoreEntryClient({
       for (const slot of waits) saveSide(m, slot, matchToo);
       if (!matchToo) continue;
       if (waits.length === 0) {
-        sendAgain(m);
+        sendAgain(m, true);
         continue;
       }
       // After its side cards, which the club works the match out from; one press, so it is not "Saved" in between.
       outstanding.current += 1;
       void sideChain.current.then(() => {
-        sendAgain(m);
+        sendAgain(m, true);
         oneFinished();
       });
     }

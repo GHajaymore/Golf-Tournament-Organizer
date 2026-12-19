@@ -307,7 +307,7 @@ describe("every press, every answer, and another phone at the club", () => {
     w.out.push({ is: "match", save: send });
   };
   /** `asked`: by the button. The two other places send it after a stroke. */
-  const again = (w: World, asked: boolean) => post(w, happens(w, { is: "again", ...{ asked } }), asked ? "asked" : "itself");
+  const again = (w: World, asked: boolean) => post(w, happens(w, { is: "again", asked }), asked ? "asked" : "itself");
   const nextInTurn = (w: World) => {
     while (w.queue.length > 0 && !w.out.some((o) => o.is !== "match")) {
       const turn = w.queue.shift()!;
