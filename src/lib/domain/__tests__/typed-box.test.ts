@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeredNo, answeredYes, answerLost, boxLeft, boxPutBack, boxShows, NOTHING_SENT, notSavedWords, screenIsUp, type TypedBox } from "../typed-box";
+import { answeredNo, answeredYes, answerLost, boxKnown, boxLeft, boxPutBack, boxShows, boxUnsure, NOTHING_SENT, notSavedWords, screenIsUp, type TypedBox } from "../typed-box";
 
 /**
  * A BOX SHOWS WHAT IS STORED, OR ITS ROW SAYS IT IS NOT SAVED: every order of the things that can happen to one row, six deep.
@@ -145,6 +145,28 @@ describe("after an answer was lost", () => {
     const yes = answeredYes(again, 50);
     expect(notSavedWords(yes)).toBeNull();
     expect(boxLeft(yes, 50, 50).send).toBe(false);
+  });
+});
+
+describe("a form with a Save button asks what the club is known to hold", () => {
+  const yes = answeredYes<number>({ onWay: [60] }, 50);
+  it("what it last said yes to, until the screen shows it; a no and a lost answer change nothing", () => {
+    expect(boxKnown(NOTHING_SENT, 50)).toBe(50);
+    expect(boxKnown(yes, 50)).toBe(60);
+    expect(boxKnown(screenIsUp(yes, 50), 50), "a screen from before the yes").toBe(60);
+    expect(boxKnown(screenIsUp(yes, 80), 80), "somebody else's, on a newer screen").toBe(80);
+    expect(boxKnown(answeredNo<number>({ onWay: [60] }, "no"), 50)).toBe(50);
+    expect(boxKnown(answeredNo(boxLeft(yes, 70, 50).box, "no"), 50)).toBe(60);
+  });
+  it("and is unsure from a lost answer until a yes, whatever a no or a screen says after it", () => {
+    const lost = answerLost<number>({ onWay: [60] }, "lost");
+    expect([NOTHING_SENT, yes, answeredNo<number>({ onWay: [60] }, "no")].map((box) => boxUnsure<number>(box))).toEqual([false, false, false]);
+    expect(boxUnsure(lost)).toBe(true);
+    expect(boxUnsure(screenIsUp(lost, 60))).toBe(true);
+    const again = boxLeft(lost, 50, 50).box;
+    expect(boxUnsure(again), "on its way again: that answer decides").toBe(false);
+    expect(boxUnsure(answeredNo(again, "no"))).toBe(true);
+    expect(boxUnsure(answeredYes(again, 50))).toBe(false);
   });
 });
 

@@ -640,7 +640,8 @@ export const ROUND_WORDS = {
   addSession: "Add a session",
   conditions: "Conditions of play",
   showAll: (n: number, weekly: boolean) => `Show all ${held(`${n} ${weekly ? "weeks" : "rounds"}`)}`,
-  noAnswer: "That didn't reach us. Press Save to try again.",
+  /** A lost answer to adding a round: pressed again it could be added twice. */
+  addedOrNot: "We don't know if that was added. Reload the page and look before adding it again.",
   notSaved: "That didn't save.",
   daySaved: (label: string) => `${label} saved.`,
   scoringSaved: "Scoring saved.",

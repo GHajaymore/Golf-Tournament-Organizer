@@ -2,12 +2,27 @@
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { settleFirstPlace } from "@/app/actions/first-place";
-import { ENDED_AT_MAX, firstPlaceLine, SAY_AGAIN, type FirstPlace, type PlayoffAnswer } from "@/lib/domain/first-place";
+import { cleanEndedAt, ENDED_AT_MAX, firstPlaceLine, SAY_AGAIN, type FirstPlace, type PlayoffAnswer } from "@/lib/domain/first-place";
 import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED, LEFT_UNSURE } from "@/lib/domain/typed-box";
 import { Icon } from "./Icon";
+import { useStoredFacts, type StoredFacts } from "./useStoredFacts";
 
 /** The answer that takes a play-off back, as a choice beside the names: the countback again, or a final's two sharing it. */
 const COUNTBACK = "countback";
+
+/** What the club holds of one first place, as it is stored: "" and "" where no play-off is recorded. */
+interface Said {
+  winnerId: string;
+  endedAt: string;
+}
+const said = (winnerId: string, endedAt: string): Said => ({ winnerId, endedAt: winnerId ? cleanEndedAt(endedAt) : "" });
+type FirstPlaceFacts = StoredFacts<Record<string, Said>>;
+
+/** What was saved here and how it was answered, for the screen that draws the box: its dialog may be shut and opened again. */
+export function useFirstPlaceFacts(places: readonly FirstPlace[]): FirstPlaceFacts {
+  return useStoredFacts<Record<string, Said>>(Object.fromEntries(places.map((p) => [p.groupId, said(p.playoff?.winner.id ?? "", p.playoff?.endedAt ?? "")])));
+}
 
 /**
  * WHO IS FIRST, WHERE SOMEBODY WAS LEVEL FOR IT (ruling 1, 14 Dec 2026): one line for the tournament and one for each
@@ -17,17 +32,22 @@ const COUNTBACK = "countback";
  * the results are never made final over an answer that was chosen and not saved.
  */
 export function FirstPlaceSettle({
-  places,
+  places: drawn,
   canSettle,
   asking,
   onAsking,
+  kept,
 }: {
   places: readonly FirstPlace[];
   /** The organizer. An assistant reads the lines. */
   canSettle: boolean;
   asking: boolean;
   onAsking: (asking: boolean) => void;
+  /** `useFirstPlaceFacts`, held by a screen whose dialog this is drawn in. */
+  kept?: FirstPlaceFacts;
 }) {
+  const own = useFirstPlaceFacts(drawn);
+  const facts = kept ?? own;
   const id = useId();
   const router = useRouter();
   const [busy, startTransition] = useTransition();
@@ -35,7 +55,16 @@ export function FirstPlaceSettle({
   const [ended, setEnded] = useState<Record<string, string>>({});
   const [refused, setRefused] = useState("");
 
-  const settled = places.some((p) => p.playoff);
+  // What the club is known to hold, which after a save is not yet what the screen was drawn with.
+  const places = drawn.map((p): FirstPlace => {
+    const { winnerId, endedAt } = facts.now[p.groupId];
+    const winner = p.level.find((who) => who.id === winnerId);
+    return { ...p, playoff: winner ? { winner, endedAt } : null, stale: p.stale && !winner };
+  });
+  const unsure = (p: FirstPlace) => facts.unsure(p.groupId);
+  /** The countback can be gone back to where a play-off is recorded, or may be. */
+  const backOffered = (p: FirstPlace) => p.playoff !== null || unsure(p);
+  const settled = places.some(backOffered);
   const stale = places.some((p) => p.stale);
   const close = () => {
     setChosen({});
@@ -43,15 +72,15 @@ export function FirstPlaceSettle({
     setRefused("");
     onAsking(false);
   };
-  const winnerOf = (p: FirstPlace) => chosen[p.groupId] ?? p.playoff?.winner.id ?? "";
+  const winnerOf = (p: FirstPlace) => chosen[p.groupId] ?? p.playoff?.winner.id ?? (unsure(p) ? COUNTBACK : "");
   const endedOf = (p: FirstPlace) => ended[p.groupId] ?? p.playoff?.endedAt ?? "";
 
   const save = () => {
     setRefused("");
     const answers = places.flatMap((p): PlayoffAnswer[] => {
       const winner = winnerOf(p);
-      if (!winner || (winner === (p.playoff?.winner.id ?? "") && endedOf(p) === (p.playoff?.endedAt ?? ""))) return [];
-      return [{ groupId: p.groupId, winnerId: winner === COUNTBACK ? "" : winner, endedAt: winner === COUNTBACK ? "" : endedOf(p) }];
+      const answer = said(winner === COUNTBACK ? "" : winner, endedOf(p));
+      return winner && facts.owes(p.groupId, answer) ? [{ groupId: p.groupId, ...answer }] : [];
     });
     if (answers.length === 0) {
       if (settled && !stale) close();
@@ -60,7 +89,7 @@ export function FirstPlaceSettle({
     }
     startTransition(async () => {
       try {
-        const res = await settleFirstPlace(answers);
+        const res = await facts.send(Object.fromEntries(answers.map((a) => [a.groupId, said(a.winnerId, a.endedAt)])), () => settleFirstPlace(answers));
         if (!res.ok) {
           setRefused(res.error);
           return;
@@ -68,7 +97,7 @@ export function FirstPlaceSettle({
         close();
         router.refresh();
       } catch (e) {
-        setRefused(pressFailure(e, "That could not be saved. Check the connection and try again."));
+        setRefused(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
       }
     });
   };
@@ -85,6 +114,7 @@ export function FirstPlaceSettle({
           {SAY_AGAIN}
         </p>
       )}
+      {!asking && places.some(unsure) && <p style={{ margin: 0, fontWeight: 600 }}>{LEFT_UNSURE}</p>}
       {canSettle && !asking && (
         <button type="button" className="btn btn-ghost" style={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => onAsking(true)}>
           {settled ? "Change" : "Settled by a play-off?"}
@@ -97,7 +127,7 @@ export function FirstPlaceSettle({
               <legend style={{ fontWeight: 600, padding: 0 }}>
                 {p.label ? `${p.label}: who won the play-off?` : "Who won the play-off?"}
               </legend>
-              {[...p.level.map((who) => ({ id: who.id, says: `${who.name}, ${p.score}` })), ...(p.playoff ? [{ id: COUNTBACK, says: p.ofAFinal ? "They share first place" : "Use countback" }] : [])].map((c) => (
+              {[...p.level.map((who) => ({ id: who.id, says: `${who.name}, ${p.score}` })), ...(backOffered(p) ? [{ id: COUNTBACK, says: p.ofAFinal ? "They share first place" : "Use countback" }] : [])].map((c) => (
                 <label key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, cursor: "pointer" }}>
                   <input
                     type="radio"

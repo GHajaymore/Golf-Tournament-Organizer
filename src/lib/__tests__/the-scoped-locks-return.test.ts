@@ -338,8 +338,10 @@ describe("the screens draw the lock their actions ask", () => {
     for (const [file, actions] of Object.entries(BESPOKE)) {
       const client = readSource(file);
       for (const action of actions) {
-        const calls = client.match(new RegExp(`await ${action}\\(`, "g"))?.length ?? 0;
-        const caught = client.match(new RegExp(`caughtUp\\(await ${action}\\(`, "g"))?.length ?? 0;
+        // A form that keeps what the club is known to hold sends through `facts.send` (`useStoredFacts`), which hands the answer back.
+        const sent = `(?:facts\\.send\\([^;]*?=> )?${action}\\(`;
+        const calls = client.match(new RegExp(`await ${sent}`, "g"))?.length ?? 0;
+        const caught = client.match(new RegExp(`caughtUp\\(await ${sent}`, "g"))?.length ?? 0;
         expect(calls, `${file}: ${action} is not called`).toBeGreaterThan(0);
         // The "every round" bulk edit in StagesClient awaits inside its own try/catch and reads the answer (`note`): excepted by shape.
         const bulk = file.endsWith("StagesClient.tsx") ? (client.match(new RegExp(`note\\(s\\.id, await ${action}\\(`, "g"))?.length ?? 0) : 0;

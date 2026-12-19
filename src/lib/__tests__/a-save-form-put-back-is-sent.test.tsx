@@ -60,7 +60,7 @@ vi.mock("@/components/CoursePicker", () => ({
 }));
 
 import { EntryTermsCard } from "@/components/EntryTermsCard";
-import { FirstPlaceSettle } from "@/components/FirstPlaceSettle";
+import { FirstPlaceSettle, useFirstPlaceFacts } from "@/components/FirstPlaceSettle";
 import { ReportRecapEditor } from "@/components/ReportRecapEditor";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
 import { EventDetails, type EventDetailsProps } from "@/components/event/EventDetails";
@@ -186,6 +186,29 @@ describe("the winner of a tied first place", () => {
     expect(choice("Sam Oake").props.checked).toBe(true);
     press("Save");
     await answered();
+    expect(winners()).toEqual(["Kit Rowan", "Sam Oake"]);
+    expect(said()).not.toContain(LEFT_UNSURE);
+  });
+
+  it("and so it does when the dialog it is drawn in was shut and opened again", async () => {
+    // The screen holds what was sent, as `LifecycleBar` does: the box itself is gone while its dialog is shut.
+    function Screen({ open: shown }: { open: boolean }) {
+      const kept = useFirstPlaceFacts([place(SAM)]);
+      const [asking, setAsking] = useState(false);
+      return shown ? <FirstPlaceSettle places={[place(SAM)]} canSettle asking={asking} onAsking={setAsking} kept={kept} /> : null;
+    }
+    card = await pressable(<Screen open />);
+    press("Change");
+    club.answers.settleFirstPlace = [lost()];
+    await save("Kit Rowan");
+    expect(winners()).toEqual(["Kit Rowan"]);
+    press("Cancel");
+    card.show(<Screen open={false} />);
+    expect(offered("Change"), "CONTROL: the box is gone").toBe(false);
+    card.show(<Screen open />);
+    expect(said()).toContain(LEFT_UNSURE);
+    press("Change");
+    await save("Sam Oake");
     expect(winners()).toEqual(["Kit Rowan", "Sam Oake"]);
     expect(said()).not.toContain(LEFT_UNSURE);
   });
@@ -394,10 +417,14 @@ describe("the skins pot's name", () => {
     press("Save name");
     await answered();
     expect(sent()).toEqual(["Dawn crew to Early crew"]);
+    // The club kept the first one, so no game has the old name now: its refusal is said here and the box stays open.
+    club.answers.renameBet = [{ ok: false, error: "No game on this round is called Dawn crew now." }];
     typeIn(box(), "Dawn crew");
     press("Save name");
     await answered();
     expect(sent()).toHaveLength(2);
+    expect(said()).toContain("No game on this round is called Dawn crew now.");
+    expect(offered("Save name")).toBe(true);
   });
 });
 
@@ -611,7 +638,7 @@ describe("rounds and formats", () => {
     expect(sentOf("saveRound").map(([, change]) => change)).toEqual([{ playedOn: "2026-12-26" }, { playedOn: "2026-12-19" }]);
   });
 
-  it("and after a lost answer, with every other part of the round", async () => {
+  it("and after a lost answer, the day alone: no other part of the round was in doubt", async () => {
     await open(ONE);
     press("Change Round 1");
     typeIn(input("date"), "2026-12-26");
@@ -620,7 +647,7 @@ describe("rounds and formats", () => {
     expect.soft(said(), "a lost answer is said").toContain(LOST);
     typeIn(input("date"), "2026-12-19");
     await save("Round 1");
-    expect(sentOf("saveRound")[1][1]).toMatchObject({ playedOn: "2026-12-19", format: "Stroke Play", holes: 18 });
+    expect(sentOf("saveRound")[1][1]).toEqual({ playedOn: "2026-12-19" });
   });
 
   it("the cut's first answers put back after a save are sent, its ties with it", async () => {

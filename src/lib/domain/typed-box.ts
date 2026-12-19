@@ -88,3 +88,27 @@ export function screenIsUp<V>(box: TypedBox<V>, stored: V): TypedBox<V> {
 function withoutWords<V>(box: TypedBox<V>): TypedBox<V> {
   return box.notSaved ? { onWay: box.onWay, ...(box.held ? { held: box.held } : {}) } : box;
 }
+
+/*
+ * A FORM WITH A SAVE BUTTON (19 Dec 2026): the same rule for each fact of the form, asked when Save is pressed. `useStoredFacts` is the
+ * one caller. What is typed is the form's own until then, so a form is started from what the club is known to hold.
+ */
+
+/** What the club is known to hold: what it last said yes to, else what the screen says. */
+export function boxKnown<V>(box: TypedBox<V>, stored: V): V {
+  return box.held ? box.held.value : stored;
+}
+
+/** An answer was lost, and no yes has come since: what the club holds is not known. */
+export function boxUnsure<V>(box: TypedBox<V>): boolean {
+  return box.onWay.length === 0 && (box.notSaved?.unsure ?? false);
+}
+
+/** The same failure under a Save button: the club may hold it or not. */
+export const FORM_MAY_NOT_HAVE_SAVED = "That may not have saved. Press Save to send it again.";
+/** Of a press that saves at once ("Use the standard"): there is no Save to press again. */
+export const PRESS_MAY_NOT_HAVE_SAVED = "That may not have saved. Press it again to send it.";
+/** Where the form was left after that, and the answer it was about is read again. */
+export const LEFT_UNSURE = "Your last change may not have saved. Save it again.";
+/** A yes came for what was sent, and the form has been changed since. */
+export const STILL_TO_SAVE = "What you changed while it was saving is not saved yet.";

@@ -123,3 +123,155 @@ describe("a screen that uses the shared piece uses all of it", () => {
     }
   });
 });
+
+/*
+ * AND A FORM WITH A SAVE BUTTON (the same day). Seven forms asked "has anything changed?" of what they were drawn with, to shut the button
+ * or to leave something out of what is sent, so the old answer put back after a save was never sent. `useStoredFacts` is the one place that
+ * answers it. This reads what shuts a press (`disabled`), what is called dirty, changed or unsaved, and every function of a screen that
+ * presses a server action. It does not see a comparison made in a file that is no screen (`playSettingsDirty`).
+ */
+
+/** From `from` to the `;`, the `,` or the bracket that ends the value. */
+const valueAt = (src: string, from: number): string => {
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    if ("{([".includes(src[i])) depth++;
+    else if ("})]".includes(src[i])) {
+      if (depth === 0) return src.slice(from, i);
+      depth--;
+    } else if (depth === 0 && ";,".includes(src[i])) return src.slice(from, i);
+  }
+  return src.slice(from);
+};
+const after = (m: RegExpMatchArray) => m.index! + m[0].length;
+const asksIfChanged = (src: string): string[] => [
+  ...[...src.matchAll(/\bconst \w*(?:[dD]irty|[cC]hanged|[uU]nsaved)\w*\s*=\s*/g)].map((m) => valueAt(src, after(m))),
+  ...[...src.matchAll(/\b(?:dirty|changed|unsaved):\s*/g)].map((m) => valueAt(src, after(m))),
+  ...[...src.matchAll(/\bdisabled=\{/g)].map((m) => bracketed(src, after(m) - 1)),
+];
+
+/** The actions a screen takes from the server, by the name it calls them. */
+const actionsOf = (src: string): string[] =>
+  [...src.matchAll(/import \{([^}]*)\} from "@\/app\/actions\/[^"]+"/g)]
+    .flatMap((m) => m[1].split(",").map((one) => one.trim()))
+    .filter((one) => one !== "" && !one.startsWith("type "))
+    .map((one) => one.split(" as ").pop()!);
+/** The bodies of a component's own functions that press one of them. */
+const senders = (src: string): string[] => {
+  const actions = actionsOf(src);
+  return [...src.matchAll(/\n {2}(?:const \w+ = (?:async )?\(|(?:async )?function \w+\()/g)].flatMap((m) => {
+    const args = bracketed(src, after(m) - 1);
+    const rest = src.slice(after(m) - 1 + args.length);
+    const open = rest.search(/[{\n]/);
+    if (open < 0 || rest[open] !== "{") return [];
+    const body = bracketed(rest, open);
+    return actions.some((name) => new RegExp(`\\b${name}\\(`).test(body)) ? [body] : [];
+  });
+};
+/** Which row, which player, which game: one id beside another decides nothing about sending. */
+const ID = /(^|[.?])(id|key|\w*Id)$/;
+const aboutOneRow = (what: string) => what.split(/ [!=]== /).every((side) => ID.test(side));
+const inForms = (src: string): string[] => [...new Set([...asksIfChanged(src).flatMap(comparisons), ...senders(src).flatMap(comparisons).filter((what) => !aboutOneRow(what))])];
+
+const WHICH = "which row, place or step it is: nothing is decided about sending";
+const SAME_PRESS = "whether a newer press or search has gone since: nothing on the screen is compared";
+const LAST_SENT = "score entry: compared with what this phone last sent, which is let go when a send fails, never with the screen";
+/** The same fault, named on 19 Dec 2026 and not mended yet. A form leaves this list by using `useStoredFacts`; none is added. */
+const STILL_OPEN = "compares with what the screen was drawn with: to be given useStoredFacts";
+const FORMS_JUDGED: Record<string, Record<string, string>> = {
+  "src/app/styleguide/LookKit.tsx": { "draft.name !== name": "a picture of the kit: it saves nothing", "draft.tees !== tees": "the same", "draft.board !== board": "the same" },
+  "src/components/BracketClient.tsx": { "slot.playerId === me": WHICH },
+  "src/components/BracketFlights.tsx": { "moverFlight === toFlight": WHICH, "at === f.players.length": WHICH },
+  "src/components/BracketModePicker.tsx": { "next === mode": STILL_OPEN },
+  "src/components/CoursePicker.tsx": { "mine !== seq.current": SAME_PRESS },
+  "src/components/CourseSearch.tsx": { "mine !== seq.current": SAME_PRESS },
+  "src/components/create/CreateEvent.tsx": { "JSON.stringify(edit) !== JSON.stringify": "nothing is stored before the event is made: whether closing the line loses a choice" },
+  "src/components/event/EventEditors.tsx": { "JSON.stringify(edit) !== JSON.stringify": "whether closing the line loses a choice: Save sends all the same, and what it is compared with is useStoredFacts's" },
+  "src/components/EventSetupClient.tsx": {
+    "JSON.stringify(f) !== JSON.stringify": STILL_OPEN,
+    "f.startOn !== savedDates.startOn": STILL_OPEN,
+    "f.endOn !== savedDates.endOn": STILL_OPEN,
+    "f.datesTentative !== savedDates.datesTentative": STILL_OPEN,
+  },
+  "src/components/FirstPlaceSettle.tsx": { "winnerOf(p) === COUNTBACK": "a word of the code", "winner === COUNTBACK": "a word of the code" },
+  "src/components/HoleByHoleCard.tsx": { "hole === holes": WHICH },
+  "src/components/HoleResultCard.tsx": { "hole === count": WHICH },
+  "src/components/MatchTiebreakControl.tsx": { "i === seq.length": WHICH },
+  "src/components/NeedsStrokesBand.tsx": { "saving === key": WHICH, "confirming === key": WHICH },
+  "src/components/OrganizationAccess.tsx": { "p.orgRole !== o.v": "the role held now is never shut; another is, where it may not be given" },
+  "src/components/OrganizationClient.tsx": {
+    "name !== props.name": STILL_OPEN,
+    "shortName !== props.shortName": STILL_OPEN,
+    "logoUrl !== props.logoUrl": STILL_OPEN,
+    "city !== props.city": STILL_OPEN,
+    "region !== props.region": STILL_OPEN,
+    "country !== props.country": STILL_OPEN,
+    "brandDisplay !== props.brandDisplay": STILL_OPEN,
+  },
+  "src/components/PlayClient.tsx": { "g.key === group": WHICH },
+  "src/components/PlaySettings.tsx": { "teeId !== defaultTeeId": STILL_OPEN },
+  "src/components/RegistrationClient.tsx": { "v === p.id": WHICH, "rowSaid.at === p.id": WHICH, "linkFor === p.id": WHICH },
+  "src/components/ResetPasswordForm.tsx": { "password !== confirm": "the two boxes typed here, not a stored value" },
+  "src/components/rounds/RoundsCard.tsx": {
+    "JSON.stringify(cutDraft) !== JSON.stringify": "whether closing the line loses a choice: Save sends all the same, and what it is compared with is useStoredFacts's",
+    "JSON.stringify(carryDraft) !== JSON.stringify": "the same",
+    "left.length === unplayed.length": "how many rounds could not be changed",
+  },
+  "src/components/ScoreEntryClient.tsx": { "saveSeq.current === seq": SAME_PRESS },
+  "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
+  "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "asked?.id === r.playerId": WHICH },
+  "src/components/TeamEntryClient.tsx": { "sigIn(s, key, c.strokes) === lastSent.current": LAST_SENT, "v !== sent": LAST_SENT },
+  "src/components/ThemePicker.tsx": {
+    "draft.accentKey !== theme.accentKey": STILL_OPEN,
+    "draft.accentHex !== theme.accentHex": STILL_OPEN,
+    "draft.secondaryKey !== theme.secondaryKey": STILL_OPEN,
+    "draft.secondaryHex !== theme.secondaryHex": STILL_OPEN,
+    "draft.appearance !== theme.appearance": STILL_OPEN,
+    "draft.accentKey === DEFAULT_CLUB_THEME.accentKey": "whether it is the app's own colours already",
+    "draft.accentHex === DEFAULT_CLUB_THEME.accentHex": "the same",
+    "draft.secondaryKey === DEFAULT_CLUB_THEME.secondaryKey": "the same",
+    "draft.secondaryHex === DEFAULT_CLUB_THEME.secondaryHex": "the same",
+    "draft.appearance === NEW_CLUB_APPEARANCE": "the same",
+  },
+};
+
+describe("no form with a Save button decides for itself that nothing changed", () => {
+  const forms = walk(DIR).flatMap((file) => inForms(readSource(file)).map((what) => ({ file, what })));
+  const judged = (file: string, what: string) => FORMS_JUDGED[file]?.[what] ?? JUDGED[file]?.[what];
+
+  it("CONTROL: it finds each of the ways the forms that had the hole asked it", () => {
+    const button = `const changed = text.trim() !== saved.trim();\n<button disabled={pending || !newName.trim() || newName.trim() === groupKey} />`;
+    expect(inForms(button)).toEqual(["text.trim() !== saved.trim", "newName.trim() === groupKey"]);
+    const line = `return {\n    draft: edit ?? stored,\n    dirty: edit !== null && JSON.stringify(edit) !== JSON.stringify(stored),\n  };`;
+    expect(inForms(line)).toEqual(["JSON.stringify(edit) !== JSON.stringify"]);
+    const taken = `import { settle } from "@/app/actions/first-place";\nfunction Box() {\n  const save = () => {\n    if (winner === (p.playoff?.winner.id ?? "") || x.id === y.id) return;\n    void settle(winner);\n  };\n  const look = () => {\n    if (winner === stored) return;\n  };\n}`;
+    expect(inForms(taken), "only the function that presses the action, and no id beside an id").toEqual(["winner === p.playoff?.winner.id"]);
+  });
+
+  it("every one is judged: a new one asks useStoredFacts", () => {
+    expect(forms.length, "CONTROL: it reads the screens").toBeGreaterThan(30);
+    const loose = forms.filter(({ file, what }) => !judged(file, what)).map(({ file, what }) => `${file}: ${what}`);
+    expect(loose, "after a save, what the screen was drawn with is not what the club holds: ask useStoredFacts").toEqual([]);
+  });
+
+  it("the judged list holds only what is still there", () => {
+    const listed = Object.entries(FORMS_JUDGED).flatMap(([file, whats]) => Object.keys(whats).map((what) => `${file}: ${what}`));
+    expect(listed.filter((l) => !forms.some(({ file, what }) => l === `${file}: ${what}`))).toEqual([]);
+  });
+
+  it("a form that asks it sends through it too, and says what a lost answer leaves unknown", () => {
+    const users = walk(DIR).filter((f) => /\buseStoredFacts(<[^(]*>)?\(/.test(readSource(f)));
+    expect(users.length, "CONTROL: the forms that use it").toBeGreaterThanOrEqual(8);
+    for (const name of ["FirstPlaceSettle", "EntryTermsCard", "SkinsPotClient", "event/EventDetails", "rounds/RoundsCard"]) expect(users).toContain(`src/components/${name}.tsx`);
+    for (const file of users) {
+      const src = readSource(file);
+      expect(src, `${file}: what is sent is not told to it`).toContain("facts.send(");
+      expect(src, `${file}: a lost answer is said in words of its own`).toContain("FORM_MAY_NOT_HAVE_SAVED");
+    }
+  });
+
+  it("the question has one answer: only the two shared pieces ask the rule", () => {
+    const askers = walk(DIR).concat("src/components/useStoredFacts.ts", "src/components/useTypedBoxes.ts").filter((f) => /\bboxLeft\(/.test(readSource(f)));
+    expect(askers).toEqual(["src/components/useStoredFacts.ts", "src/components/useTypedBoxes.ts"]);
+  });
+});
