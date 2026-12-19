@@ -160,6 +160,11 @@ export function usePendingCard<T>({
   const [, tick] = useStateHere(0);
 
   const value = useRef<T | null>(null);
+  /**
+   * THE CARD IN `value` HAS NOT BEEN ANSWERED FOR (19 Dec 2026). Only such a card is sent. An answered one went again each time
+   * the signal came back, over what another phone had done to the match since: a hole cleared there was put back.
+   */
+  const waits = useRef(false);
   /** The device copy as this screen last found or wrote it. */
   const onDevice = useRef<string | null>(null);
   /** What the club last said it holds (`onServer`), for `push`. */
@@ -211,7 +216,7 @@ export function usePendingCard<T>({
   }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
-    if (!enabled || holding || value.current === null) return;
+    if (!enabled || holding || value.current === null || !waits.current) return;
     /**
      * ONE CARD ON ITS WAY AT A TIME (2026-10-13).
      *
@@ -288,6 +293,8 @@ export function usePendingCard<T>({
       // the queue are the NEWER card's — clearing them here would leave its
       // holes on neither the phone nor the server — and it goes next.
       if (value.current !== null && value.current !== sent) {
+        // Also where the newer card was answered first: this older one, given up on, may have reached the club after it.
+        waits.current = true;
         madeOver.current = clubNow.current;
         try {
           if (Array.isArray(madeOver.current) && window.localStorage.getItem(key) === onDevice.current) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
@@ -306,6 +313,7 @@ export function usePendingCard<T>({
       } catch {
         /* a full or blocked store is not a reason to report a failed save */
       }
+      waits.current = false;
       setQueued(false);
       setRefused(false);
       setHeld(false);
@@ -351,6 +359,7 @@ export function usePendingCard<T>({
   const push = useCallback(
     (next: T) => {
       value.current = next;
+      waits.current = true;
       // THE DEVICE FIRST. Synchronous, before any await, so a request that
       // never returns cannot leave this hole existing only in memory.
       try {
