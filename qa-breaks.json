@@ -1,0 +1,53 @@
+[
+  {
+    "what": "The table forgets the sign-off refusal: the track's Now line is read by the room it names (Score entry), so one job reads as two again",
+    "file": "e2e/one-answer-table.ts",
+    "from": "results not released|waiting to be signed off|",
+    "to": "results not released|",
+    "unit": [
+      "src/lib/__tests__/one-answer-table-knows-the-lines.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "The status card drops a refused finish: no button and no word of the results still to be signed off, while the track asks for them",
+    "file": "src/lib/domain/next-press.ts",
+    "from": "if (!machine || machine.kind !== MOVE_OF[door.act]) return",
+    "to": "if (!machine || !machine.enabled || machine.kind !== MOVE_OF[door.act]) return",
+    "unit": [
+      "src/lib/__tests__/one-answer-table-knows-the-lines.test.ts"
+    ],
+    "audit": [],
+    "spec": "e2e/one-answer-families.spec.ts"
+  },
+  {
+    "what": "The table does not know the line of a play that is over (earlier fault 17, on the rewritten line)",
+    "file": "e2e/one-answer-table.ts",
+    "from": "Make results final|results not released|",
+    "to": "Make results final|",
+    "unit": [
+      "src/lib/__tests__/one-answer-table-knows-the-lines.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "The status card refuses the finish and does not say why",
+    "file": "src/components/LifecycleBar.tsx",
+    "from": "reason={action.disabledBecause ?? \"\"}",
+    "to": "reason=\"\"",
+    "spec": "e2e/one-answer-families.spec.ts",
+    "grep": "team cup",
+    "unit": [],
+    "audit": []
+  },
+  {
+    "what": "The track's Now line leaves out why the finish is refused",
+    "file": "src/components/LifecycleStepper.tsx",
+    "from": "{refused ? (job.refusal ?? job.text) : job.text}",
+    "to": "{job.text}",
+    "spec": "e2e/one-answer-families.spec.ts",
+    "grep": "team cup",
+    "unit": [],
+    "audit": []
+  }
+]
