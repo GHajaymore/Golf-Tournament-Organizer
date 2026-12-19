@@ -16,6 +16,7 @@ const club = vi.hoisted(() => ({ calls: [] as { name: string; args: unknown[] }[
 vi.mock("@/app/actions/tournament", () => {
   const at = (name: string) => async (...args: unknown[]) => {
     club.calls.push({ name, args });
+    if (club.says[name] instanceof Error) throw club.says[name];
     return club.says[name] ?? { ok: true };
   };
   return {
@@ -55,6 +56,12 @@ const press = async (name: string | RegExp) => {
   phone.press(phone.button(name));
   await wait();
 };
+/** The press throws, and the club cannot be asked why: what Next hands a screen for a fault of our own. */
+const throwsFor = (name: string) => {
+  club.says[name] = new Error("blanked in production");
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+  return vi.spyOn(console, "error").mockImplementation(() => {});
+};
 const sent = (name: string) => club.calls.filter((c) => c.name === name).map((c) => c.args);
 
 const theMatch = (id: string, over: Partial<EntryMatch> = {}): EntryMatch => ({
@@ -75,6 +82,7 @@ beforeEach(async () => {
 afterEach(() => {
   phone.close();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -132,6 +140,17 @@ describe("Score entry", () => {
       expect(chip("Final 2")).toBe(true);
       expect(phone.text()).toContain("Approved 1 result. Not approved: Ann m2 v Ben m2 (the result is now: Ben m2 won 3&2); Ann m3 v Ben m3 (disputed); Ann m4 v Ben m4 (already signed off).");
     });
+
+    it("a press that throws says so, marks nothing, and can be pressed again", async () => {
+      const told = throwsFor("confirmMatches");
+      await approve();
+      expect(phone.text()).toContain("Something went wrong, and it may not have gone through.");
+      expect(chip("Awaiting approval 4")).toBe(true);
+      expect(told, "the fault is left in the browser's own record").toHaveBeenCalledWith(club.says.confirmMatches);
+      club.says.confirmMatches = { ok: true, confirmed: 4, approved: FOUR, left: [] };
+      await press(/Approve 4 shown results/);
+      expect(chip("Final 4")).toBe(true);
+    });
   });
 });
 
@@ -152,6 +171,15 @@ describe("the sign-off above a match kept by tapping", () => {
     draw();
     await press(" Confirm result");
     expect(phone.find("the refusal", (x) => x.getAttribute("role") === "alert").textContent).toContain("a result you have not seen: Ben Yy won 3&2. Nothing was confirmed.");
+    expect(club.drawnAgain).toBe(0);
+  });
+
+  it("a press that throws keeps the card, says so beside the button, and does not draw the page again", async () => {
+    throwsFor("confirmMatches");
+    draw();
+    await press(" Confirm result");
+    expect(phone.find("the refusal", (x) => x.getAttribute("role") === "alert").textContent).toContain("Something went wrong, and it may not have gone through.");
+    expect(phone.button(" Confirm result").props.disabled).toBe(false);
     expect(club.drawnAgain).toBe(0);
   });
 });

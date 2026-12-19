@@ -22,6 +22,7 @@ import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/dom
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
+import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { CANNOT_TELL_WHY, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
@@ -690,7 +691,7 @@ export function ScoreEntryClient({
     setBulkPending(true);
     setBulkNotice("");
     const listed = shown.map((m) => ({ id: m.id, ...resultShown(m) }));
-    const res = await inTurn(() => confirmMatches(listed));
+    const res = await inWords(() => inTurn(() => confirmMatches(listed)), { not: "Not approved", nothingTyped: true });
     setBulkPending(false);
     if (!res.ok) {
       setBulkNotice(res.error ?? "Couldn't approve those.");

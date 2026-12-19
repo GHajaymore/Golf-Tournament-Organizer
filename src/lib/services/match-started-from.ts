@@ -19,6 +19,8 @@ import {
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchSideNames } from "@/lib/services/side-names";
+import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
+import { allowsAutoConfirm } from "@/lib/tournament-settings";
 
 /**
  * THE MATCH A SAVE STARTED FROM, ASKED OF THE DATABASE. The rule, and why, is in `domain/match-started-from.ts`; here are the
@@ -105,17 +107,25 @@ export async function whyNotJudged(match: StandingMatch, seen: unknown, done: "c
   return sawThisResult(seen, match) ? null : notJudgedWords(await standingOf(match), done);
 }
 
-/** Why each of these was left out of an approval, asked of the club as it stands after it. */
+/**
+ * Why each of these was left out of an approval, asked of the club as it stands after it. A result that confirmed itself, where
+ * players approve, is signed off here as it is on every screen, though its row still says it waits.
+ */
 export async function whyLeftOut(eventId: string, ids: readonly string[], shown: ReadonlyMap<string, unknown>): Promise<LeftOut[]> {
   if (ids.length === 0) return [];
-  const rows = await prisma.match.findMany({ where: { id: { in: [...ids] }, eventId } });
+  const [event, rows] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId } }),
+    prisma.match.findMany({ where: { id: { in: [...ids] }, eventId } }),
+  ]);
+  const confirmsItself = event !== null && allowsAutoConfirm(settingsOf(event));
   const left: LeftOut[] = [];
   for (const id of ids) {
     const row = rows.find((r) => r.id === id);
+    const status = row ? effectiveScoreStatus(row, confirmsItself) : "pending";
     if (!row) left.push({ id, is: "not-here", standing: null });
     else if (!sawThisResult(shown.get(id), row)) left.push({ id, is: "changed", standing: await standingOf(row) });
-    else if (row.scoreStatus === "disputed") left.push({ id, is: "disputed", standing: null });
-    else if (row.scoreStatus === "confirmed" || row.scoreStatus === "auto-confirmed") left.push({ id, is: "signed-off", standing: null });
+    else if (status === "disputed") left.push({ id, is: "disputed", standing: null });
+    else if (status === "confirmed" || status === "auto-confirmed") left.push({ id, is: "signed-off", standing: null });
     else left.push({ id, is: "changed", standing: await standingOf(row) });
   }
   return left;

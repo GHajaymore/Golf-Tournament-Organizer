@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { confirmMatches, reopenMatch } from "@/app/actions/tournament";
 import { leftOutWords, type SeenResult } from "@/lib/domain/match-started-from";
 import { refusedOnPurpose } from "@/lib/domain/score-refusal";
+import { inWords } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 
 /**
@@ -32,7 +33,7 @@ export function ConfirmMatchResult({ matchId, result, seen }: { matchId: string;
   const confirm = () =>
     start(async () => {
       setSaid(null);
-      const r = await confirmMatches([{ id: matchId, ...seen }]);
+      const r = await inWords(() => confirmMatches([{ id: matchId, ...seen }]), { not: "Not confirmed", nothingTyped: true });
       if (!r.ok) {
         setSaid({ ok: false, text: r.error ?? "The result wasn't signed off. Try again." });
         return;

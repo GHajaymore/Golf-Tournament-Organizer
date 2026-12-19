@@ -71,6 +71,7 @@ const { prisma } = await import("@/lib/db");
 const actions = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchCard, confirmPlayMatch, disputePlayMatch } = await import("@/app/actions/play");
 const { certifyCard } = await import("@/lib/services/scorecard-write");
+const { whyLeftOut } = await import("@/lib/services/match-started-from");
 const { readResultOnly } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
@@ -528,6 +529,32 @@ describe("an answer about a result is about the result that was read", () => {
       });
       expect(await held(open.match)).toMatchObject({ ...FINAL, scoreStatus: "pending" });
       expect((await held(four.match)).scoreStatus).toBe("disputed");
+    });
+
+    describe("one left two days where players approve, which has confirmed itself", () => {
+      beforeEach(async () => {
+        await prisma.match.update({ where: { id: open.match }, data: { scoredAt: new Date(Date.now() - 48 * 60 * 60 * 1000) } });
+      });
+
+      it("is signed off by the organizer like any other, and counted as approved", async () => {
+        expect(await actions.confirmMatches(await asListed(open.match))).toEqual({ ok: true, confirmed: 1, approved: [open.match], left: [] });
+        expect((await held(open.match)).scoreStatus).toBe("confirmed");
+      });
+
+      it("is said to be signed off where it was left out; not where an organizer approves, or a result has changed", async () => {
+        const shown = new Map([[open.match, await asShown(open.match)]]);
+        const why = async () => whyLeftOut(eventId, [open.match], shown);
+        expect((await held(open.match)).scoreStatus, "CONTROL: its row still says it waits").toBe("pending");
+        expect(await why()).toEqual([{ id: open.match, is: "signed-off", standing: null }]);
+        try {
+          await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "staff" } });
+          expect(await why()).toMatchObject([{ id: open.match, is: "changed" }]);
+        } finally {
+          await prisma.event.update({ where: { id: eventId }, data: { scoreApproval: "players" } });
+        }
+        await prisma.match.update({ where: { id: open.match }, data: FINAL });
+        expect(await why()).toEqual([{ id: open.match, is: "changed", standing: THREE_AND_TWO }]);
+      });
     });
 
     it("the list is checked as data: an id that says no result, and what is no list, approve nothing", async () => {
