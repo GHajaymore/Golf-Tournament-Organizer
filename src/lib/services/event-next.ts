@@ -4,7 +4,8 @@ import { prisma } from "../db";
 import { awaitingApproval, entriesOpen, parseDeadlineIso } from "../registration";
 import { eventNext, type EventNext, type EventNextFacts } from "../domain/event-next";
 import { playingRoundDays, shortDate } from "../domain/round-dates";
-import { roundLabel } from "../domain/round-label";
+import { leagueOf } from "../domain/league-of";
+import { roundOrWeekLabel } from "../domain/round-label";
 import { tournamentStatus } from "../domain/tournament-status";
 import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { formattingForEvent } from "./organization";
@@ -116,6 +117,8 @@ export async function eventNextForMany(
     // Each round's day: its own, else the event's first day for the first round. Every day below is read from here.
     const dayOf = playingRoundDays(e.stages.filter((s) => isPlayingRound(s.type)), e.startOn);
     const strokeRounds: readonly NeedsStrokesRound[] = strokes.get(e.id) ?? [];
+    // A round goes by the event's own word here as in the machine's facts: Round 1, a league's Week 1, a cup's Session 1.
+    const nameOf = (stageId: string) => roundOrWeekLabel(e.stages, stageId, leagueOf(e));
     const firstNeeding = strokeRounds.find((r) => r.players.length > 0);
     const firstScratch = strokeRounds.find((r) => r.scratch.length > 0);
     const facts: EventNextFacts = {
@@ -127,8 +130,8 @@ export async function eventNextForMany(
       board: null,
       startOn: e.startOn,
       endOn: e.endOn,
-      strokes: firstNeeding ? { roundId: firstNeeding.stageId, round: firstNeeding.label, day: dayOf.get(firstNeeding.stageId) ?? "", count: firstNeeding.players.length } : null,
-      scratch: firstScratch ? { roundId: firstScratch.stageId, round: firstScratch.label, count: firstScratch.scratch.length } : null,
+      strokes: firstNeeding ? { roundId: firstNeeding.stageId, round: nameOf(firstNeeding.stageId) || firstNeeding.label, day: dayOf.get(firstNeeding.stageId) ?? "", count: firstNeeding.players.length } : null,
+      scratch: firstScratch ? { roundId: firstScratch.stageId, round: nameOf(firstScratch.stageId) || firstScratch.label, count: firstScratch.scratch.length } : null,
       guestMorning: await guestMorningOf(e, today),
       confirmed: field,
       entries,
@@ -151,12 +154,12 @@ export async function eventNextForMany(
         const b = state.boardStage;
         // The event's day is lent to the sheet only where a tee sheet is the round's question: a knockout nobody dated is not asked for one.
         facts.nextSheet = next
-          ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
+          ? { roundId: next.id, round: nameOf(next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished, saved: next.teeSheet.trim() !== "" }
           : null;
         facts.board = b
           ? {
               roundId: b.id,
-              round: roundLabel(state.stages, b.id) || "The round",
+              round: nameOf(b.id) || "The round",
               day: dayOf.get(b.id) ?? "",
               closed: b.closedAt != null,
               unit: state.boardProgress.unit,
