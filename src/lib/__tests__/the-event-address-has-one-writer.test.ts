@@ -14,7 +14,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /** The definition, the one sender, and the route (which names itself when it sends somebody to sign in first). */
 const MAY_BUILD_IT = ["src/app/open/[eventId]/route.ts", "src/lib/domain/event-address.ts", "src/lib/services/push.ts"];
-const MAY_SPELL_IT = ["src/lib/domain/event-address.ts"];
+/** The definition, and robots.txt, which names the start of the address to keep crawlers off it. */
+const MAY_SPELL_IT = ["src/app/robots.ts", "src/lib/domain/event-address.ts"];
 
 const CALL = "openEventPath(";
 const SPELT = "/open/";

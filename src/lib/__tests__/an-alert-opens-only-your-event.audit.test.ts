@@ -6,14 +6,19 @@ import { PrismaClient } from "@prisma/client";
  * WHERE A TAPPED ALERT LANDS, AGAINST REAL ROWS (W4, 18 Dec 2026): `GET /open/<event id>`.
  *
  * One club with events A and B, another club with event C. Esme plays in A and B, Robin is a guest of A and Tobin a guest
- * of C, each with a player link. Every case reads the three things the answer is made of: the status, the `Location`, and
- * the browser's cookies, and then asks the app's own reader which event is now on the screen.
+ * of C, each with a player link. Four more people hold only a seat at A and B's club. Every case reads the three things
+ * the answer is made of: the status, the `Location`, and the browser's cookies, and then asks the app's own reader which
+ * event is now on the screen.
  *
  *   somebody in the event            it is the open one, and Today
  *   somebody not in it, or no such   told so on /open, the same answer for both, and no cookie touched
+ *   a seat at the club               every event of that club and none of another's; a "guest" seat opens none
  *   a guest's link                   its own event only; one that has ended goes to /p, which says so
  *   a sign-in and a link together    the tap decides which of the two speaks, both ways
  *   nobody                           signs in, and comes back to this address
+ *   a sign-in that has ended         the same as nobody
+ *   while sign-ins are held          an account is nobody; a guest's link still opens its event
+ *   the cookies it writes            httpOnly, SameSite=Lax, for this whole site and no other host
  *   a browser fetching ahead         nothing at all
  *   an id that is not one            never a way off this site
  *
@@ -21,13 +26,18 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const jar = vi.hoisted(() => new Map<string, string>());
+/** What each cookie was written with, which the jar itself does not keep. */
+const writtenWith = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
       const value = jar.get(name);
       return value === undefined ? undefined : { name, value };
     },
-    set: (name: string, value: string) => void jar.set(name, value),
+    set: (name: string, value: string, options?: Record<string, unknown>) => {
+      jar.set(name, value);
+      writtenWith.set(name, options ?? {});
+    },
     delete: (name: string) => void jar.delete(name),
   }),
   headers: async () => ({ get: () => null }),
@@ -35,11 +45,14 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 import { GET } from "@/app/open/[eventId]/route";
-import { createSession, setActiveEvent } from "@/lib/auth";
+import { createSession, setActiveEvent, sign } from "@/lib/auth";
 import { choosePlayerViewCookie, setGuestCookie } from "@/lib/guest-auth";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { ensurePass, rotatePass } from "@/lib/services/player-link";
+import { SIGNINS_KEY, signInsHeld } from "@/lib/services/signins-switch";
 import { openEventPath } from "@/lib/domain/event-address";
+import { SESSION_SECONDS, sessionValue } from "@/lib/domain/session-token";
+import { SECURE_COOKIES } from "@/lib/secure-cookies";
 
 const prisma = new PrismaClient();
 const MARK = "zz-alert-lands";
@@ -54,6 +67,9 @@ let C = "";
 let memberUser = "";
 let guestOfA = "";
 let guestOfC = "";
+/** People with a seat at A and B's club, by its role, and no account in any event. */
+const SEATS = ["owner", "admin", "member", "guest"] as const;
+const seated = new Map<string, string>();
 
 async function cleanUp() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
@@ -101,8 +117,8 @@ async function tap(eventId: string, headers: Record<string, string> = { "Sec-Fet
 const sentTo = (location: string) => ({ status: 307, location, cache: "no-store", robots: "noindex, nofollow", body: "" });
 const held = () => Object.fromEntries(jar);
 
-async function signIn(openEvent: string) {
-  expect(await createSession(memberUser), "CONTROL: the fixture's member could not sign in").toBe(true);
+async function signIn(openEvent: string, userId = memberUser) {
+  expect(await createSession(userId), "CONTROL: the fixture's person could not sign in").toBe(true);
   await setActiveEvent(openEvent);
 }
 async function holdLink(playerId: string) {
@@ -127,6 +143,11 @@ beforeAll(async () => {
     await entry(eventId, "Esme Fairholt", { email: MEMBER });
     await prisma.account.create({ data: { eventId, name: "Esme Fairholt", email: MEMBER, role: "player" } });
   }
+  for (const role of SEATS) {
+    const user = await prisma.user.create({ data: { email: `${MARK}-seat-${role}@example.invalid`, name: `Zz Seat ${role}`, password: "x:unusable", emailVerifiedAt: new Date() } });
+    await prisma.organizationMember.create({ data: { organizationId: larkfield, userId: user.id, role } });
+    seated.set(role, user.id);
+  }
   guestOfA = await entry(A, "Robin Vale", { standing: "guest" });
   guestOfC = await entry(C, "Tobin Quarrie", { standing: "guest" });
   for (const [eventId, id] of [[A, guestOfA], [C, guestOfC]]) {
@@ -142,7 +163,10 @@ afterAll(async () => {
   }
 });
 
-beforeEach(() => jar.clear());
+beforeEach(() => {
+  jar.clear();
+  writtenWith.clear();
+});
 
 describe("somebody signed in", () => {
   it("opens the event the alert is about, over the one the phone had open", async () => {
@@ -168,6 +192,30 @@ describe("somebody signed in", () => {
     expect(await prisma.event.count({ where: { id: NO_SUCH_EVENT } }), "CONTROL: there is an event by this id").toBe(0);
     expect(await tap(NO_SUCH_EVENT)).toEqual(await tap(C));
     expect(held()).toEqual(before);
+  });
+});
+
+describe("somebody with a seat at the club and no account in its events", () => {
+  it.each(["owner", "admin", "member"])("%s: opens any event of their club, and none of another club's", async (role) => {
+    for (const [from, about] of [[B, A], [A, B]]) {
+      jar.clear();
+      await signIn(from, seated.get(role) ?? "nobody");
+      expect(await today(), "CONTROL: the other event should be open before the tap").toEqual({ event: from, as: "account" });
+      expect(await tap(about)).toEqual(sentTo("/me"));
+      expect(await today()).toEqual({ event: about, as: "account" });
+    }
+    const before = held();
+    expect(await tap(C)).toEqual(sentTo("/open"));
+    expect(held(), "a refusal touched the browser's cookies").toEqual(before);
+    expect(await today()).toEqual({ event: B, as: "account" });
+  });
+
+  it("a \"guest\" seat opens none, and is given no open event", async () => {
+    expect(await createSession(seated.get("guest")!), "CONTROL: the fixture's person could not sign in").toBe(true);
+    const before = held();
+    for (const event of [A, B, C]) expect(await tap(event), event).toEqual(sentTo("/open"));
+    expect(held()).toEqual(before);
+    expect(jar.has("ng_active_event")).toBe(false);
   });
 });
 
@@ -223,12 +271,137 @@ describe("somebody signed in who also holds a link to another event", () => {
   });
 });
 
+describe("somebody signed in who also holds a link to the same event, or one that has ended", () => {
+  it("an alert about an event both reach opens it as themselves, whichever way they were looking", async () => {
+    for (const looking of ["guest", "account"] as const) {
+      jar.clear();
+      await signIn(B);
+      await holdLink(guestOfA);
+      await choosePlayerViewCookie(looking);
+      const before = held();
+      expect(await today(), "CONTROL").toEqual({ event: B, as: "account" });
+      expect(await tap(A), looking).toEqual(sentTo("/me"));
+      expect(await today(), `looking as ${looking}`).toEqual({ event: A, as: "account" });
+      expect({ ...held(), ng_active_event: "" }, "the tap changed more than which event is open").toEqual({ ...before, ng_active_event: "" });
+    }
+  });
+
+  it("an alert about an event only an ended link reached is refused, and they keep the one they had", async () => {
+    await signIn(B);
+    await holdLink(guestOfC);
+    expect((await rotatePass(C, guestOfC, "Corin Abernethy")).ok, "CONTROL: the link was not replaced").toBe(true);
+    const before = held();
+    expect(await tap(C)).toEqual(sentTo("/open"));
+    expect(held()).toEqual(before);
+    expect(await today()).toEqual({ event: B, as: "account" });
+  });
+});
+
 describe("nobody", () => {
   it("is asked to sign in, and comes back to this address", async () => {
     const answer = await tap(A);
     expect(answer).toEqual(sentTo(`/?next=${encodeURIComponent(openEventPath(A))}`));
     expect(new URL(answer.location!, SITE).searchParams.get("next")).toBe(openEventPath(A));
     expect(held()).toEqual({});
+  });
+});
+
+describe("somebody whose sign-in has ended", () => {
+  const secondsAgo = (seconds: number) => new Date(Date.now() - seconds * 1000);
+  /** A phone still holding a sign-in made this long ago, with B open. */
+  async function holdSignInFrom(seconds: number) {
+    jar.clear();
+    jar.set("ng_session", sign(sessionValue(memberUser, secondsAgo(seconds))));
+    await setActiveEvent(B);
+  }
+  async function isAskedToSignIn(why: string) {
+    const before = held();
+    expect(await tap(A), why).toEqual(sentTo(`/?next=${encodeURIComponent(openEventPath(A))}`));
+    expect(held(), `${why}: the browser's cookies were changed`).toEqual(before);
+  }
+
+  it("CONTROL: the same sign-in, not ended, opens the event", async () => {
+    await holdSignInFrom(300);
+    expect(await tap(A)).toEqual(sentTo("/me"));
+    expect(await today()).toEqual({ event: A, as: "account" });
+  });
+
+  it("by signing out everywhere or by a new password, is asked to sign in again", async () => {
+    // Both presses end a sign-in by moving this one date (`signing-out-everywhere.audit.test.ts` presses the first).
+    await prisma.user.update({ where: { id: memberUser }, data: { sessionsValidFrom: new Date() } });
+    try {
+      await holdSignInFrom(300);
+      await isAskedToSignIn("ended by its owner");
+    } finally {
+      await prisma.user.update({ where: { id: memberUser }, data: { sessionsValidFrom: null } });
+    }
+  });
+
+  it("by its age, is asked to sign in again", async () => {
+    await holdSignInFrom(SESSION_SECONDS + 60);
+    await isAskedToSignIn("older than a sign-in lasts");
+  });
+});
+
+describe("while sign-ins are held", () => {
+  const VARS = ["VERCEL_ENV", "OWNER_EMAILS", "SIGNINS", "SIGNIN_ALLOW_EMAILS"] as const;
+
+  /** Production with an owner to let through and the switch not pressed, for as long as `run` takes. */
+  async function whileHeld(run: () => Promise<void>) {
+    const was = VARS.map((k) => [k, process.env[k]] as const);
+    const row = await prisma.platformSetting.findUnique({ where: { key: SIGNINS_KEY }, select: { value: true } });
+    try {
+      await prisma.platformSetting.deleteMany({ where: { key: SIGNINS_KEY } });
+      process.env.VERCEL_ENV = "production";
+      process.env.OWNER_EMAILS = `${MARK}-owner@example.invalid`;
+      delete process.env.SIGNINS;
+      delete process.env.SIGNIN_ALLOW_EMAILS;
+      expect(await signInsHeld(), "CONTROL: sign-ins are not held").toBe(true);
+      await run();
+    } finally {
+      for (const [k, v] of was) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      if (row) await prisma.platformSetting.upsert({ where: { key: SIGNINS_KEY }, update: { value: row.value }, create: { key: SIGNINS_KEY, value: row.value } });
+    }
+  }
+
+  it("an account signed in before the hold goes to the front door, and opens nothing", async () => {
+    await signIn(B);
+    const before = held();
+    await whileHeld(async () => {
+      expect(await tap(A)).toEqual(sentTo(`/?next=${encodeURIComponent(openEventPath(A))}`));
+      expect(held(), "a held account's cookies were changed").toEqual(before);
+    });
+    // CONTROL: it was the hold that refused them, and nothing else about this sign-in.
+    expect(await tap(A)).toEqual(sentTo("/me"));
+    expect(await today()).toEqual({ event: A, as: "account" });
+  });
+
+  it("a guest's link still opens its event", async () => {
+    await holdLink(guestOfA);
+    await whileHeld(async () => {
+      expect(await tap(A)).toEqual(sentTo("/me"));
+      expect(await today()).toEqual({ event: A, as: "guest" });
+    });
+  });
+});
+
+describe("the cookies a tap writes", () => {
+  it("are httpOnly, SameSite=Lax, and for this whole site and no other host", async () => {
+    await signIn(B);
+    await holdLink(guestOfC);
+    // C is the link's event, so a tap about A chooses the account's view and a tap about C the link's.
+    for (const [about, writes] of [[A, ["ng_active_event", "ng_player_view"]], [C, ["ng_player_view"]]] as const) {
+      writtenWith.clear();
+      expect(await tap(about)).toEqual(sentTo("/me"));
+      expect([...writtenWith.keys()].sort()).toEqual(writes);
+      for (const [name, options] of writtenWith) {
+        expect(options, name).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", secure: SECURE_COOKIES });
+        expect(options, `${name} is sent to other hosts too`).not.toHaveProperty("domain");
+      }
+    }
   });
 });
 
