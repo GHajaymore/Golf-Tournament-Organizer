@@ -64,6 +64,23 @@ export function needsVenue(
 }
 
 /**
+ * IS "WHERE WAS THIS PLAYED?" ASKED IN PLACE OF THE CARD? Only of a match nobody has scored: its strokes cannot be placed until
+ * somebody says. One with a result drew the question too, and the result was off the screen of whoever had come to check it
+ * (19 Dec 2026). That one keeps its card, and the question sits beneath it. A concession and a typed margin are results.
+ */
+export function asksWhereBeforeScoring(m: {
+  venueNeeded?: boolean;
+  holes: readonly unknown[];
+  aStrokes?: readonly unknown[];
+  bStrokes?: readonly unknown[];
+  resultOnly?: unknown;
+  forfeitedBy?: string;
+}): boolean {
+  const any = (xs?: readonly unknown[]) => (xs ?? []).some((x) => x !== null && x !== undefined);
+  return m.venueNeeded === true && !any(m.holes) && !any(m.aStrokes) && !any(m.bStrokes) && !m.resultOnly && !m.forfeitedBy;
+}
+
+/**
  * DOES SCORE ENTRY ASK WHERE A ROUND OR MATCH WAS PLAYED? (R12; phase 1 §3: "Played at" is a fact learnt on the day, not a
  * set-up question.) On the redesigned screen (`onlyForOpenCourse`) only for an open-course event, where each pairing arranges
  * its own venue and whoever enters the card names it; a fixed course was answered once at set-up and its tees have one home.

@@ -5,10 +5,10 @@ import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound
 import { isWholeCard } from "../courses";
 import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
-import { cleanNine } from "./course-resolution";
+import { cleanNine, courseAnswer } from "./course-resolution";
 import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
-import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, hasAResult, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -158,6 +158,39 @@ export async function addVenue(tx: LockDb, eventId: string, courseId: string, mo
     update: {},
     create: { eventId, courseId },
   });
+}
+
+/**
+ * A MATCH THAT HAS A RESULT AND NO COURSE, where players choose: the course is WRITTEN DOWN and nothing else moves (19 Dec 2026).
+ *
+ * Its holes were decided with no card to place a stroke on, and both players have seen the result. Naming the course afterwards says
+ * where it was; working the holes again there would take a result off somebody who only answered a question. Its strokes stay the ones
+ * the round froze, which is what `courseKept` says, and that is written only where EVERY player in it has a frozen figure.
+ *
+ * False, with nothing written, for every other match: one with no result is still to be scored there, and one whose course IS known is
+ * being moved, which works it again (`moveMatchTo`). On the caller's transaction, the Event locked first.
+ */
+export async function nameWhereAResultWasPlayed(tx: LockDb, eventId: string, matchId: string, to: { courseId: string; teeId: string | null; nine: string }): Promise<boolean> {
+  const match = await tx.match.findFirst({
+    where: { id: matchId, eventId },
+    select: { stageId: true, courseId: true, holes: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
+  });
+  const event = await tx.event.findUnique({
+    where: { id: eventId },
+    select: { courseId: true, customPars: true, customStrokeIndex: true, courseMode: true, courses: { select: { courseId: true } } },
+  });
+  if (!match || !event || courseModeOf(event.courseMode) !== "open" || !hasAResult(match.holes)) return false;
+  const stage = await tx.stage.findUnique({ where: { id: match.stageId }, select: { courseId: true } });
+  const { at } = courseAnswer({ match: match.courseId, round: stage?.courseId ?? null, event, venues: event.courses.map((c) => c.courseId) });
+  if (at !== "not-chosen" && at !== "none") return false;
+
+  const sides = [match.teamAId, match.teamBId].filter((id) => id !== "");
+  const members = sides.length ? await tx.teamMember.findMany({ where: { teamId: { in: sides } }, select: { playerId: true } }) : [];
+  const players = [...new Set(sides.length ? members.map((m) => m.playerId) : [match.playerAId, match.playerBId])].filter((id) => id !== "");
+  const frozen = await tx.roundHandicap.count({ where: { stageId: match.stageId, playerId: { in: players }, frozen: { not: null } } });
+  await addVenue(tx, eventId, to.courseId, null);
+  await tx.match.update({ where: { id: matchId }, data: { ...to, courseKept: players.length > 0 && frozen === players.length } });
+  return true;
 }
 
 /** May this round be played there? Asked of the rows, with nothing written. */

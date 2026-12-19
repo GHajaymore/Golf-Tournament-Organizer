@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
-import { addVenue, keepTheSetInUse, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { addVenue, keepTheSetInUse, nameWhereAResultWasPlayed, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -133,17 +133,34 @@ async function matchVenueRefusal(session: Session, match: { id: string; playerAI
   return refuseScoreWriteIfCompleted(session.eventId, "change where a match was played");
 }
 
-/** The course a match was played on, made one of the tournament's. A round that names none keeps its own (`addVenue`). Null once it is. */
-async function addMatchVenue(eventId: string, courseId: string): Promise<{ ok: false; error: string } | null> {
-  return refusedIfBusy(
+/**
+ * Where a match was played: the one door behind both presses. A result with no course to its name has the course written down and
+ * keeps everything else (`nameWhereAResultWasPlayed`). Any other match is moved there and worked again (`putMatchAt`).
+ *
+ * The course is made one of the tournament's either way, and a round that names none keeps its own (`addVenue`).
+ */
+async function matchPlayedAt(
+  session: Session,
+  match: { id: string; stageId: string },
+  to: { courseId: string; teeId: string | null; nine: string },
+): Promise<CourseResult> {
+  const { eventId } = session;
+  let named = false;
+  const busy = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
-        await addVenue(tx, eventId, courseId, null);
+        named = await nameWhereAResultWasPlayed(tx, eventId, match.id, to);
+        if (!named) await addVenue(tx, eventId, to.courseId, null);
         return null;
       }),
     EVENT_BUSY_REFUSAL,
   );
+  if (busy) return busy;
+  if (!named) return putMatchAt(session, match, to);
+  await logAudit(eventId, "score", "Where it was played was written down; the result and the strokes stay as they were", { matchId: match.id });
+  await refresh();
+  return { ok: true };
 }
 
 /** The one write behind both doors: the match moves, its result is worked again from its cards, and a closed round's draw is asked. */
@@ -1020,8 +1037,6 @@ export async function setMatchCourse(
       select: { id: true },
     });
     if (!owned) return { ok: false, error: "That course isn't in this club's library." };
-    const busy = await addMatchVenue(session.eventId, courseId);
-    if (busy) return busy;
   }
 
   /**
@@ -1036,7 +1051,8 @@ export async function setMatchCourse(
    * (`match-venue.audit.test.ts`). Kept while the course is the same.
    */
   const matchTee = teeAfterVenue({ courseId: match.courseId, teeId: match.teeId }, { courseId });
-  return putMatchAt(session, match, { courseId, nine: cleanNine(nine), teeId: matchTee });
+  const at = { nine: cleanNine(nine), teeId: matchTee };
+  return courseId ? matchPlayedAt(session, match, { courseId, ...at }) : putMatchAt(session, match, { courseId: null, ...at });
 }
 
 /* ── Tees, and the ratings that make a handicap mean something ──────────── */
@@ -2002,12 +2018,7 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
       ).id;
   }
 
-  // Make it one of this tournament's venues, so the existing per-match course
-  // picker and every downstream resolver accept it.
-  const busy = await addMatchVenue(session.eventId, courseId);
-  if (busy) return busy;
-
-  return putMatchAt(session, match, {
+  return matchPlayedAt(session, match, {
     courseId,
     // Only when this call settled one. Null would CLEAR a set recorded by an
     // earlier correction, and "I only came to fix the course" must not
