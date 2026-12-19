@@ -1,7 +1,10 @@
 import "server-only";
+import { isLaunched } from "../domain/lifecycle-state";
+import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
+import { roundCardLines } from "./round-card-lines";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -18,6 +21,13 @@ interface RoundVenue {
   /** Null: the tournament's own tees. */
   teeId: string | null;
   nine: string;
+}
+
+/** The round asked about: where it is played now, and what it is scored as once this save is made. */
+interface RoundAsked extends RoundVenue {
+  id: string;
+  format: string;
+  scoringBasis: string;
 }
 
 /** What the press said. A nine or a set of tees left out is not a decision about it: the round keeps the one it has. */
@@ -44,7 +54,7 @@ interface VenueAnswer {
 export async function venueAsked(
   db: LockDb,
   at: { eventId: string; organizationId: string },
-  from: RoundVenue,
+  from: RoundAsked,
   chosen: VenueChosen,
 ): Promise<VenueAnswer | { ok: false; error: string }> {
   const { courseId, nine, teeId } = chosen;
@@ -90,12 +100,26 @@ export async function venueAsked(
    * when the tournament is at the course the round was already on, and the
    * tees chosen on Score entry stay (Fable's review of #1159: 12 became 10).
    */
-  const event = await db.event.findUnique({ where: { id: at.eventId }, select: { courseId: true, shape: true } });
+  const event = await db.event.findUnique({ where: { id: at.eventId }, select: { courseId: true, shape: true, status: true } });
   const home = event?.courseId ?? null;
   const played = courseId ?? home;
   if (played && teeId) {
     const owned = await db.tee.findFirst({ where: { id: teeId, courseId: played }, select: { id: true } });
     if (!owned) return { ok: false, error: "Those tees aren't on that course." };
+  }
+  const casual = isMatch(event?.shape);
+  /**
+   * ONCE PUBLISHED, A ROUND IS NOT MOVED TO A COURSE IT CANNOT BE SCORED ON (H13-11). Publishing stops on a round with no
+   * card; nothing asked again when the round was moved afterwards, and a round whose course has no card is read off the
+   * tournament's own: a 90 at a par 73 was shown twenty over, against a home par of 70. Launch's own question, asked of the
+   * round as it would be, so the two can never disagree. Only a change of the course PLAYED is asked: its nine and its tees
+   * are not a move. A draft may be moved first and given its card after; publishing stops it. A casual round takes its home
+   * with it (`casualHomeAfter`), so no other card is left to score it on, and score entry says the card is missing.
+   */
+  if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {
+    const moved = { stageId: from.id, courseId, format: from.format, scoringBasis: from.scoringBasis };
+    const line = (await roundCardLines(at.eventId, moved)).find((l) => l.stageId === from.id);
+    if (line?.status === "missing") return { ok: false, error: movedCardRefusal(line) };
   }
   const to: RoundVenue = {
     courseId: courseId ?? null,
@@ -103,7 +127,7 @@ export async function venueAsked(
     nine: nine === undefined ? from.nine : cleanNine(nine),
   };
   const changed = to.courseId !== from.courseId || to.teeId !== from.teeId || to.nine !== from.nine;
-  return { ok: true, from, to, changed, nineChosen: nine !== undefined, home, casual: isMatch(event?.shape) };
+  return { ok: true, from, to, changed, nineChosen: nine !== undefined, home, casual };
 }
 
 /**

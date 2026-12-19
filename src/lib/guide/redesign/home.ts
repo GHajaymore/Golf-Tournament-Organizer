@@ -28,11 +28,11 @@ export const HOME_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "The count says both figures: **Set up · 5 of 5 done · 2 optional** means five required steps, all done, and two optional ones you may skip. Each step is said in words as well as by its shape: **Done**, **Now**, **To do**, **Optional**, **Not used** (an optional step that was skipped, or whose window has shut) and **Locked** (fixed because play has begun). A step that is Not used or Locked is not a link, because there is nothing to change there.",
+          text: "The count says both figures: **Set up · 5 of 5 done · 2 optional** means five required steps, all done, and two optional ones you may skip. An optional step you have finished reads **Done · optional**, so the steps you must do add up to the count. Each step is said in words as well as by its shape: **Done**, **Now**, **To do**, **Optional**, **Not used** (an optional step that was skipped, or whose window has shut) and **Locked** (fixed because play has begun). A step that is Not used or Locked is not a link, because there is nothing to change there.",
         },
         {
           kind: "p",
-          text: "**Upcoming** lasts until the day of the first round. Until then the event is never called Live and **Suspend play** is not offered; both appear on the day. **Live** lasts for the day of play, by your club's clock. The next day the event reads **Between rounds**, or **Play over** after the last round, and a round nobody closed asks for **Close Round 1** (the round's own name). Entering a score makes that day a day of play again.",
+          text: "**Upcoming** lasts until the day of the first round. Until then the event is never called Live and **Suspend play** is not offered; both appear on the day. **Live** lasts for the day of play, by your club's clock. The next day the event reads **Between rounds**, or **Play over** after the last round, and a round nobody closed asks for **Close Round 1** (the round's own name: **Close Week 1** in a league, **Close Session 1** in a team cup). Entering a score makes that day a day of play again.",
         },
       ],
     },
