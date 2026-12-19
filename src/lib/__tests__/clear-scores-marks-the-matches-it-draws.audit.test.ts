@@ -309,8 +309,12 @@ describe("a round played in pairs", () => {
     expect(await holesOf(id)).toBe(BLANK);
   });
 
-  it.each(["signed off", "in dispute"])("a match of sides kept on cards, %s: signed off, reopened and cleared on its own screen", async (stands) => {
-    const id = await matchIn("Round Robin", "Four-Ball", "cards", JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]));
+  it.each([
+    ["cards", "signed off"],
+    ["cards", "in dispute"],
+    ["holes", "in dispute"],
+  ] as const)("a match of sides kept on %s, %s: signed off, reopened and cleared on its own screen", async (keptBy, stands) => {
+    const id = await matchIn("Round Robin", "Four-Ball", keptBy, JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]));
     const ofMatch = async () => (await partsAt(pairs)).filter((p) => p.props.matchId === id && "result" in p.props);
 
     if (stands === "in dispute") await prisma.match.update({ where: { id }, data: { scoreStatus: "disputed" } });
