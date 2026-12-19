@@ -314,7 +314,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/RegisterClient.tsx": 3,
   "src/components/RegistrationClient.tsx": 13,
   "src/components/ReplacePlayer.tsx": 1,
-  "src/components/ReportRecapEditor.tsx": 1,
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
@@ -355,7 +354,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
   "src/components/event/RoundCodes.tsx": 1,
-  "src/components/players/EntriesHowInCard.tsx": 1,
   "src/components/print/PlayerLinkSlips.tsx": 2,
   "src/components/print/PrintKitClient.tsx": 1,
   "src/components/rounds/AddRoundPanel.tsx": 1,
@@ -370,7 +368,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 305;
+const STILL_BARE_IN_ALL = 303;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];
