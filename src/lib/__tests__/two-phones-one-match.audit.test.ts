@@ -59,6 +59,7 @@ const { prisma } = await import("@/lib/db");
 const { keepMyMatchHoles, saveMatchScorecard, saveTeamScorecard } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles } = await import("@/app/actions/play");
 const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { workedFromCardsColumn } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
@@ -143,8 +144,8 @@ afterAll(async () => {
 const asPlayer = (who: string) => void Object.assign(session, { email: at(who), role: "player", viewRole: "player" });
 const withCode = (who: string) => void (play = { eventId, stageId: tapStage, playerId: p[who], playerName: `${TAG} ${who}`, roundLabel: "Round 1" });
 
-async function clubHolds(holes: Won[], scoreStatus = "pending") {
-  await prisma.match.update({ where: { id: tapMatch }, data: { holes: JSON.stringify(holes), scoreStatus, enteredBy: "", enteredById: "" } });
+async function clubHolds(holes: Won[], scoreStatus = "pending", resultOnly = "") {
+  await prisma.match.update({ where: { id: tapMatch }, data: { holes: JSON.stringify(holes), resultOnly, scoreStatus, enteredBy: "", enteredById: "" } });
 }
 const tapRow = () => prisma.match.findUniqueOrThrow({ where: { id: tapMatch } });
 const tapped = async () => JSON.parse((await tapRow()).holes) as Won[];
@@ -202,6 +203,25 @@ describe.each(doors)("a match kept by tapping, through $name", ({ as, save }) =>
     expect(await save(won("B"), NONE)).toMatchObject({ ok: false });
     expect((await save(won("A", "A", "B"), over)).error).toBe(SIGNED_OFF_MATCH_REFUSAL);
     expect(await tapRow()).toMatchObject({ scoreStatus: "confirmed", holes: JSON.stringify(over) });
+  });
+
+  /**
+   * The two stroke cards finished it: side A won the first ten, ten up with eight to play, 10&8 (Rule 3.2a(3)). This phone had
+   * read nine. Nobody entered a Final result, so it is never told that somebody did: the 10th it agrees on is there already,
+   * and the 10th it has the other way is the one hole the two sides have to agree (Rule 3.2d).
+   */
+  it("a match its cards have finished since: the same 10th is already there, another is asked about by its hole", async () => {
+    const nine = won(...new Array<Won>(9).fill("A"));
+    const ten = won(...new Array<Won>(10).fill("A"));
+    const finished = { holes: JSON.stringify(ten), resultOnly: workedFromCardsColumn(ten) };
+    await clubHolds(ten, "pending", finished.resultOnly);
+    expect(await save(ten, nine)).toMatchObject({ ok: true, holes: ten });
+    expect(await tapRow()).toMatchObject(finished);
+
+    const res = await save(won(...new Array<Won>(9).fill("A"), "B"), nine);
+    expect(res).toMatchObject({ ok: false, holes: ten });
+    expect(res.error).toContain("Hole 10 was given a different result somewhere else. Nothing was overwritten");
+    expect(await tapRow()).toMatchObject(finished);
   });
 
   it("a read that is not a match is refused, and nothing is written", async () => {

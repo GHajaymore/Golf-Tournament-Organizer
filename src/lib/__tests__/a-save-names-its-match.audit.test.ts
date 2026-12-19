@@ -77,6 +77,7 @@ const { markAbsentPair } = await import("@/app/actions/league");
 const { certifyCard } = await import("@/lib/services/scorecard-write");
 const { whyLeftOut } = await import("@/lib/services/match-started-from");
 const { readResultOnly, workedFromCardsColumn } = await import("@/lib/domain/result-only");
+const { loadEventState } = await import("@/lib/services/tournament");
 
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
@@ -561,6 +562,88 @@ describe("a match its cards finished, cleared and then tapped to the same end", 
 });
 
 /**
+ * THE TABLE COUNTS THE HOLES OF A MATCH ITS CARDS FINISHED (the code review's F6, 19 Dec 2026). The mark its cards leave is in
+ * the column a Final result uses, and a Final result holds no hole: a table that took one for the other would count none of
+ * these and leave the leaders tied.
+ *
+ * By hand, a round robin at 2 points a win, level handicaps, the lower score winning the hole (Rule 3.2c(1)):
+ *   ann v bea   1-8 won and lost in turn, 9-15 halved, 16 and 17 ann's: 2 up with one to play, 2&1. Ann won 6, lost 4.
+ *   cal v dee   1-6 won and lost in turn, 7-15 halved, 16 and 17 cal's: 2&1. Cal won 5, lost 3.
+ * Ann and cal have 2 points each, have not met, and are both two holes to the good. Fewest holes lost: cal 3, ann 4, so cal
+ * is 1st and ann 2nd. Dee and bea, with none, the same way: dee lost 5, bea 6, so dee is 3rd and bea 4th.
+ */
+describe("a table over two matches their cards finished", () => {
+  const PLAYED = { "ann v bea": "ABABABABHHHHHHHAA", "cal v dee": "ABABABHHHHHHHHHAA" };
+  let table = "";
+  const matchOf: Record<string, string> = {};
+  const who: Record<string, string> = {};
+  /** One side's card: 4 where it won or halved the hole, 5 where it lost it. The 18th was not played. */
+  const cardOf = (played: string, side: "A" | "B") => first(...[...played].map((h) => (h === "H" || h === side ? 4 : 5)));
+
+  beforeAll(async () => {
+    const org = await prisma.organization.create({ data: { name: `${TAG} table club`, kind: "club" } });
+    table = (
+      await prisma.event.create({
+        data: {
+          organizationId: org.id, name: `${TAG} table`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
+          shareToken: `${TAG}-table-${process.pid}`, shape: "single", format: "match", status: "live", scoreEntryBy: "staff",
+          winPts: 2, tiePts: 1, lossPts: 0, holeRatioPts: 0,
+          tiebreakers: JSON.stringify(["head-to-head", "holes-won-ratio", "fewest-holes-lost", "lower-handicap"]),
+          customPars: JSON.stringify(new Array(18).fill(4)), customYards: JSON.stringify(new Array(18).fill(400)),
+          customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+        },
+      })
+    ).id;
+    const group = (await prisma.group.create({ data: { eventId: table, name: "A", position: 0 } })).id;
+    for (const [i, name] of ["ann", "bea", "cal", "dee"].entries()) {
+      who[name] = (await prisma.player.create({ data: { eventId: table, groupId: group, name: `${TAG} table ${name}`, email: at(`table-${name}`), handicap: 0, seed: i + 1, status: "confirmed" } })).id;
+    }
+    const stage = (await prisma.stage.create({ data: { eventId: table, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", lineupPublished: true } })).id;
+    for (const pairing of Object.keys(PLAYED)) {
+      const [a, b] = pairing.split(" v ");
+      matchOf[pairing] = (await prisma.match.create({ data: { eventId: table, stageId: stage, groupId: group, round: 1, playerAId: who[a], playerBId: who[b], holes: JSON.stringify(NONE) } })).id;
+    }
+  });
+  beforeEach(() => {
+    desk();
+    session.eventId = table;
+  });
+  afterEach(() => {
+    session.eventId = eventId;
+  });
+  afterAll(async () => {
+    await prisma.event.deleteMany({ where: { id: table } });
+  });
+
+  it("parts the two winners on the fewest holes lost, and says nothing of a Final result", async () => {
+    for (const [pairing, played] of Object.entries(PLAYED)) {
+      const id = matchOf[pairing];
+      for (const side of ["A", "B"] as const) {
+        expect(await said(() => saveStroke(id, side, cardOf(played, side), EMPTY)), `${pairing}, side ${side}`).toEqual({ ok: true, error: "" });
+      }
+      const row = await held(id);
+      const holes = won(...[...played].map((h): Won => (h === "A" || h === "B" ? h : "H")));
+      expect(JSON.parse(row.holes), `CONTROL: the cards made ${pairing}`).toEqual(holes);
+      expect(row.resultOnly, "CONTROL: and the row says the cards made it").toBe(workedFromCardsColumn(holes));
+    }
+
+    const state = await loadEventState(table);
+    if (!state) throw new Error("the tournament did not load");
+    const line = (name: string) => {
+      const r = state.overall.find((x) => x.player.id === who[name]);
+      return r && { place: r.rank, points: r.stats.totalPoints, won: r.stats.holesWon, lost: r.stats.holesLost };
+    };
+    expect({ cal: line("cal"), ann: line("ann"), dee: line("dee"), bea: line("bea") }).toEqual({
+      cal: { place: 1, points: 2, won: 5, lost: 3 },
+      ann: { place: 2, points: 2, won: 6, lost: 4 },
+      dee: { place: 3, points: 0, won: 3, lost: 5 },
+      bea: { place: 4, points: 0, won: 4, lost: 6 },
+    });
+    expect(state.standingsNotes).toEqual([]);
+  });
+});
+
+/**
  * Ann rubs out her 5th in the moment bea's tenth finishes the match. Nobody entered that result: the cards made it, so ann's
  * save is worked again over it. It was read as entered by hand, and on a phone a reload sent the same card to the same answer.
  */
@@ -673,6 +756,21 @@ describe("taps from an older page, which says nothing of what it read", () => {
       expect(await held(open.match)).toMatchObject(FINAL);
     });
 
+    /**
+     * Ann won the first ten: ten up with eight to play, 10&8. The page sends the 10th halved, which is nine up with eight to
+     * play, 9&8, and over all the same (Rule 3.2a(3)). The two cards made the 10&8 and nobody entered a Final result, so the
+     * page is answered as it is over the same holes with no mark: taken, and never told of a result nobody typed.
+     */
+    it("AFTER the stroke cards finished the match: answered as over the same holes with no mark", async () => {
+      const nineAndEight = won(...new Array<Won>(9).fill("A"), "H");
+      const unmarked = tapped(TEN_AND_EIGHT);
+      for (const row of [unmarked, { ...unmarked, resultOnly: workedFromCardsColumn(TEN_AND_EIGHT) }]) {
+        await clubHolds(open.match, row);
+        expect(await said(() => save(nineAndEight)), row.resultOnly || "no mark").toEqual({ ok: true, error: "" });
+        expect(JSON.parse((await held(open.match)).holes), row.resultOnly || "no mark").toEqual(nineAndEight);
+      }
+    });
+
     it.each(["pending", "confirmed"])("a Final result landing BETWEEN, %s, stands", async (status) => {
       await clubHolds(open.match, tapped(won("A")));
       meanwhile.run = lands(open.match, FINAL, status);
@@ -680,6 +778,21 @@ describe("taps from an older page, which says nothing of what it read", () => {
       landed();
       expect(await held(open.match)).toMatchObject({ ...FINAL, scoreStatus: status });
     });
+  });
+});
+
+/**
+ * A FILE OF WHO WON EACH HOLE, OVER A MATCH ITS CARDS FINISHED. A blank in a file says nothing, so the holes it leaves out stay.
+ * Ann won the first ten, 10&8; the file has one hole in it, the 5th, halved. She has then won nine of the ten: nine up with
+ * eight to play, 9&8 (Rule 3.2a(3)). Read as a Final result, the ten were holes nobody played and the file left one.
+ */
+describe("a file with one hole in it, over a match its cards finished", () => {
+  it("changes that hole, and the other nine stay", async () => {
+    desk();
+    await clubHolds(open.match, { holes: JSON.stringify(TEN_AND_EIGHT), resultOnly: workedFromCardsColumn(TEN_AND_EIGHT) });
+    const res = await actions.importScores(open.stage, "hole-results", [{ aId: p.ann, bId: p.bea, holes: won(null, null, null, null, "H") }]);
+    expect(res, res.error).toMatchObject({ ok: true, written: 1 });
+    expect(JSON.parse((await held(open.match)).holes)).toEqual(won("A", "A", "A", "A", "H", "A", "A", "A", "A", "A"));
   });
 });
 
