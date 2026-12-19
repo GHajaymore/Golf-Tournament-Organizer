@@ -153,7 +153,7 @@ test.describe("a guest enters themselves on the sign-up link", () => {
     await expect(figure).toHaveValue("14.2");
     await figure.fill("");
     await expect(row.getByRole("button", { name: "Approve" }), "approval is open with no figure in a net event").toBeDisabled();
-    await expect(row.getByTestId("figure-hint")).toBeVisible();
+    await expect(row.getByTestId("figure-hint"), "an emptied box: the line says what Approve waits for").toContainText(GUEST_WORDS.figureNeeded("14.2"));
     await figure.fill("16");
     await row.getByRole("button", { name: "Approve" }).click();
     // The press is answered by the row saying so, and then by the page's own refresh taking the confirmed guest off the

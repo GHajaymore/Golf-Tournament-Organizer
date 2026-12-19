@@ -12,3 +12,21 @@ export function seededRandom(seed: number): () => number {
     return s / 0x7fffffff;
   };
 }
+
+/** A whole number from a string, for seeding: the same words, the same number (FNV-1a). */
+export function seedFrom(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * THE SEED OF ONE DEAL OF ONE ROUND'S TEE SHEET (F-TEESHEET-3, 18 Dec 2026): the round, and which deal of it this is
+ * (Reshuffle counts on). Every round was dealt from the number 1, so a field that did not change was drawn for Round 2
+ * exactly as it was for Round 1, and everybody played both days with the same people. The round being in it makes the two
+ * draws two draws; nothing else being in it keeps each one the same however often the page is read.
+ */
+export const dealSeed = (roundId: string, deal: number): number => seedFrom(`${roundId}:${deal}`);

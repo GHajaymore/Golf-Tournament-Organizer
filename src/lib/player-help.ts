@@ -45,6 +45,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/events",
     steps: [
       "Open Events and find the tournament.",
+      "Next season's shows too, once you can enter.",
       "Tap [[Enter this tournament]].",
       "Full field? Tap [[Join the waiting list]] instead.",
       "You move up if somebody withdraws.",
