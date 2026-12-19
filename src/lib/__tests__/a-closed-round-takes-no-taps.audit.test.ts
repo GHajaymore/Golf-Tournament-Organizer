@@ -16,6 +16,10 @@ import { PrismaClient } from "@prisma/client";
  * confirmed, signatures, author) with no audit line written; staff on the closed round still write (the committee
  * corrects, or reopens); and once reopened the player's tap lands again. A signed-off result is refused the same way.
  *
+ * Since 18 Dec 2026 so is a result in DISPUTE, and one that CONFIRMED ITSELF after a day where players approve: a phone
+ * resending late put both back to pending. Every way of settling a dispute still works, and a casual round and a
+ * concession more than a day old are let off.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts
  */
 
@@ -43,9 +47,9 @@ vi.mock("@/lib/play-auth", () => ({
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { addCupMatch } from "@/app/actions/cup";
 import { savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
-import { keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard, clearMatch, saveTeamScorecard } from "@/app/actions/tournament";
+import { keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard, clearMatch, confirmMatch, reopenMatch, saveTeamScorecard } from "@/app/actions/tournament";
 import { ROUND_CLOSED_REFUSAL } from "@/lib/services/scorecard-write";
-import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-CLOSED-TAPS";
@@ -347,5 +351,135 @@ describe("a result the committee signed off takes no player's write", () => {
     await signIn("org");
     expect(await keepMyMatchResult(m.id, "B", "3&2")).toEqual({ ok: true });
     expect((await snapshot(m.id)).scoreStatus).toBe("pending");
+  });
+});
+
+/**
+ * A PHONE'S LATE RESEND LEAVES A SETTLED RESULT ALONE (18 Dec 2026). Each door first makes its press on a match nobody
+ * has settled (the control), then the result is settled and the same press comes again, as a phone's queue sends it.
+ */
+describe("a player's late save and a result in dispute, or one that confirmed itself", () => {
+  const A_DAY_AND_MORE = 25 * 60 * 60 * 1000;
+  const WON = JSON.stringify(PARS.map((_, h) => (h < 10 ? "A" : null)));
+  const approvedBy = (scoreApproval: "staff" | "players", shape = "series") =>
+    prisma.event.update({ where: { id: eventId }, data: { scoreApproval, shape } });
+  const put = async (id: string, scoreStatus: "pending" | "disputed", scoredAt: Date, holes?: string) => {
+    await prisma.match.update({ where: { id }, data: { scoreStatus, scoredAt, ...(holes ? { holes } : {}) } });
+    return snapshot(id);
+  };
+  const yesterday = () => new Date(Date.now() - A_DAY_AND_MORE);
+  const cards = async (id: string) => [await prisma.teamScorecard.count({ where: { matchId: id } }), await prisma.matchScorecard.count({ where: { matchId: id } })];
+
+  beforeEach(() => approvedBy("staff"));
+  afterAll(() => approvedBy("staff"));
+
+  for (const door of doors) {
+    it(`${door.name}: refused in dispute, and refused once the result has confirmed itself`, async () => {
+      const m = await matchIn(stages[door.stage]);
+      expect(await door.press(m.id), "CONTROL: nobody has settled it").toBeNull();
+      const written = await cards(m.id);
+
+      const disputed = await put(m.id, "disputed", new Date());
+      const logged = await audits();
+      expect(await door.press(m.id), "the late save was taken over a dispute").toBe(DISPUTED_MATCH_REFUSAL);
+      expect(await snapshot(m.id), "the disputed row changed").toEqual(disputed);
+
+      await approvedBy("players");
+      const stood = await put(m.id, "pending", yesterday());
+      expect(await door.press(m.id), "the late save was taken over a result that had confirmed itself").toBe(SIGNED_OFF_MATCH_REFUSAL);
+      expect(await snapshot(m.id), "the settled row changed").toEqual(stood);
+      expect(await cards(m.id), "a card row was written").toEqual(written);
+      expect(await audits(), "an audit line was written for a refused write").toBe(logged);
+    });
+  }
+
+  it("the signed-in player's clear leaves a disputed result where it is", async () => {
+    const m = await matchIn(stages.holes);
+    const disputed = await put(m.id, "disputed", new Date(), WON);
+    await signIn("a1");
+    expect(await clearMatch(m.id)).toEqual({ ok: false, error: DISPUTED_MATCH_REFUSAL });
+    expect(await snapshot(m.id)).toEqual(disputed);
+  });
+
+  it("CONTROL: where the committee approves, a day changes nothing; and inside the day the players may still correct", async () => {
+    const m = await matchIn(stages.holes);
+    await asCode("a1", stages.holes);
+    await put(m.id, "pending", yesterday(), WON);
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "the committee approves here").toMatchObject({ ok: true });
+    await approvedBy("players");
+    await put(m.id, "pending", new Date(), WON);
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "the day is not up").toMatchObject({ ok: true });
+  });
+
+  it("CONTROL: on a casual round friends may correct a score at any time", async () => {
+    const m = await matchIn(stages.holes);
+    await approvedBy("players", "match");
+    await put(m.id, "pending", yesterday(), WON);
+    await asCode("a1", stages.holes);
+    expect(await savePlayMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
+    expect((await snapshot(m.id)).holes).toBe(JSON.stringify(tapped("B")));
+  });
+
+  it("a concession is let off: a day later, where players approve, a late hole and a typed result are taken; in dispute it is refused", async () => {
+    const m = await matchIn(stages.holes);
+    await approvedBy("players");
+    await put(m.id, "pending", yesterday());
+    await prisma.match.update({ where: { id: m.id }, data: { forfeitedBy: m.teamBId } });
+    const conceded = async () => (await prisma.match.findUniqueOrThrow({ where: { id: m.id } })).forfeitedBy;
+    try {
+      expect(await conceded(), "CONTROL: the match is conceded").not.toBe("");
+      await asCode("a1", stages.holes);
+      expect(await savePlayMatchHoles(m.id, tapped("A")), "a late hole").toMatchObject({ ok: true });
+      expect((await snapshot(m.id)).holes, "the late hole is kept").toBe(JSON.stringify(tapped("A")));
+      expect(await conceded(), "the concession stands under it").toBe(m.teamBId);
+
+      await put(m.id, "pending", yesterday());
+      expect(await savePlayMatchResult(m.id, "A", "3&2"), "a typed result").toMatchObject({ ok: true });
+
+      const disputed = await put(m.id, "disputed", new Date());
+      expect(await conceded(), "CONTROL: still conceded when it is disputed").toBe(m.teamBId);
+      expect(await savePlayMatchHoles(m.id, tapped("A")), "a concession in dispute").toEqual({ ok: false, error: DISPUTED_MATCH_REFUSAL });
+      expect(await snapshot(m.id)).toEqual(disputed);
+    } finally {
+      await prisma.match.update({ where: { id: m.id }, data: { forfeitedBy: "" } });
+    }
+  });
+
+  it("the committee still settles a dispute: a corrected result, Confirm, or Reopen, and then the players may enter it", async () => {
+    const m = await matchIn(stages.holes);
+    await put(m.id, "disputed", new Date(), WON);
+    await signIn("org");
+    expect(await keepMyMatchResult(m.id, "B", "3&2"), "a corrected result").toEqual({ ok: true });
+    expect((await snapshot(m.id)).scoreStatus).toBe("pending");
+
+    await put(m.id, "disputed", new Date(), WON);
+    expect((await confirmMatch(m.id)).ok, "Confirm").toBe(true);
+    expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
+
+    await put(m.id, "disputed", new Date(), WON);
+    expect(await reopenMatch(m.id), "Reopen").toEqual({ ok: true });
+    await asCode("a1", stages.holes);
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "reopened, the players may enter it").toMatchObject({ ok: true });
+  });
+
+  it("a result that confirmed itself is the players' again once an organizer reopens it", async () => {
+    const m = await matchIn(stages.holes);
+    await approvedBy("players");
+    await put(m.id, "pending", yesterday(), WON);
+    await signIn("org");
+    expect(await reopenMatch(m.id)).toEqual({ ok: true });
+    await asCode("a1", stages.holes);
+    expect(await savePlayMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
+  });
+
+  it("where players approve, the other side's Confirm still ends a dispute", async () => {
+    const m = await matchIn(stages.holes);
+    await approvedBy("players");
+    await asCode("a1", stages.holes);
+    expect(await savePlayMatchResult(m.id, "A", "3&2")).toMatchObject({ ok: true });
+    await put(m.id, "disputed", new Date());
+    await signIn("b1");
+    expect((await confirmMatch(m.id)).ok).toBe(true);
+    expect((await snapshot(m.id)).scoreStatus).toBe("confirmed");
   });
 });

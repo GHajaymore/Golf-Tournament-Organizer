@@ -15,6 +15,7 @@ import { useCaughtUp } from "./useAction";
 import { StickySave } from "./StickySave";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
 import Link from "@/components/RoomLink";
 
 interface EventForm {
@@ -312,7 +313,9 @@ export function EventSetupClient({
               setDatesSaid(null);
               setSaveSaid("");
               const sent = f;
-              const result = await setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative);
+              const result: Awaited<ReturnType<typeof setTournamentDates>> = await inWords(() =>
+                setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative),
+              );
               if (!result.ok || !result.kept) {
                 setDatesSaid({ refused: true, words: result.error ?? "Those dates weren't saved. Try again." });
                 return;
@@ -467,7 +470,10 @@ export function EventSetupClient({
                 disabled={pending || locked}
                 onClick={() =>
                   startTransition(async () => {
-                    const res = caughtUp(await applyManualCount(manualTarget));
+                    setSaveError("");
+                    const res: Awaited<ReturnType<typeof applyManualCount>> = await inWords(async () =>
+                      caughtUp(await applyManualCount(manualTarget)),
+                    );
                     if (res.needsConfirm) setResizeScored(res.scoredMatches ?? 0);
                     else if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                   })
@@ -504,7 +510,9 @@ export function EventSetupClient({
                     disabled={pending}
                     onClick={() =>
                       startTransition(async () => {
-                        const res = caughtUp(await applyManualCount(manualTarget, true));
+                        const res: Awaited<ReturnType<typeof applyManualCount>> = await inWords(async () =>
+                          caughtUp(await applyManualCount(manualTarget, true)),
+                        );
                         setResizeScored(null);
                         if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                       })
@@ -560,14 +568,14 @@ export function EventSetupClient({
               }
               const sent = f;
               startTransition(async () => {
-                const result = caughtUp(await saveEvent({
+                const result: Awaited<ReturnType<typeof saveEvent>> = await inWords(async () => caughtUp(await saveEvent({
                   name, playKind: sent.playKind, datesTentative: sent.datesTentative,
                   // The calendar days; their sentence is written from them on the server (`eventDaysToSave`).
                   startOn: sent.startOn, endOn: sent.endOn,
                   format: sent.format, course: sent.course, courseId: sent.courseId, city: sent.city,
                   address: sent.address, playerCountMode: sent.playerCountMode,
                   courseMode: sent.courseMode,
-                }));
+                })));
                 if (!result.ok) {
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;

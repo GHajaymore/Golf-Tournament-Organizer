@@ -143,7 +143,7 @@ walk("two tabs: Launch, in the box that names this event, launches it or nothing
   await refusedInWords(page, "Launch");
   expect([await whole(a.id), await whole(b.id)], "a refused launch moved something").toEqual(before);
 
-  // The way out it names: reload, and the screen shows the open event; back on the first, the same press launches the first.
+  // Reloaded, the screen shows the open event; back on the first, the same press launches the first.
   await page.reload();
   await expect(page.locator("main h1").first()).toContainText(b.name, { timeout: 30_000 });
   await otherTabOpens(w, a);
@@ -163,6 +163,14 @@ walk("two tabs: Save event on one event's details never renames another", 23, as
   await refusedInWords(page, "Save event");
   await expect(nameBox(page), "what was typed was lost").toHaveValue(`${club.mark} Autumn Medal (corrected)`);
   expect([await whole(a.id), await whole(b.id)]).toEqual(before);
+
+  // What the words say to do: open this event again in another tab, come back, press again. Nothing is typed twice.
+  await otherTabOpens(w, a);
+  await expect(nameBox(page), "what was typed was lost on the way back").toHaveValue(`${club.mark} Autumn Medal (corrected)`);
+  await saveEvent(page).click();
+  await expect(saved(page), "back in this event, the same press did not save").toBeVisible({ timeout: 20_000 });
+  expect(JSON.parse(await whole(a.id)).name).toBe(`${club.mark} Autumn Medal (corrected)`);
+  expect(await whole(b.id), "the other event was changed").toBe(before[1]);
 });
 
 walk("two tabs: Save dates on one event never moves another", 24, async (w) => {
@@ -310,6 +318,70 @@ walk("the day emptied after it was saved: it is gone everywhere", 41, async (w) 
   await expect(saved(page)).toBeVisible({ timeout: 20_000 });
   expect(await days(a.id)).toEqual({ startOn: "", endOn: "", dates: "" });
   await expect(page.getByText("required to publish", { exact: false }).first()).toBeVisible();
+});
+
+walk("entries that open on the first day are never closed before it: the dates saved, the window shown, moved and started again", 51, async (w) => {
+  const { page, a, today } = w;
+  // Made before its day was settled: no first day, no window.
+  await prisma.event.update({ where: { id: a.id }, data: { startOn: "", endOn: "", dates: "", regOpens: "", regDeadline: "" } });
+  await prisma.stage.updateMany({ where: { eventId: a.id }, data: { playedOn: "" } });
+  const day = addDays(today, 12);
+  const kept = () =>
+    prisma.event.findUniqueOrThrow({ where: { id: a.id }, select: { startOn: true, regOpens: true, regDeadline: true, capacity: true } });
+  const terms = page.getByRole("region", { name: "Entry terms" });
+  const openTerms = async () => {
+    await page.goto("/registration");
+    await live(terms.getByLabel("Entries open"));
+  };
+  const saveTerms = async () => {
+    await terms.getByRole("button", { name: "Save entry terms" }).click();
+    await expect(terms.getByRole("button", { name: "Saved" }), "the entry terms were not saved").toBeVisible({ timeout: 20_000 });
+  };
+  /** A first day typed on Event details and kept with Save dates, seen on the screen before the next step. */
+  const saveFirstDay = async (iso: string) => {
+    await openDetails(page);
+    await firstDay(page).fill(iso);
+    const notSaved = page.getByText("Not saved yet. Dates have their own Save", { exact: false });
+    await expect(notSaved).toBeVisible();
+    await saveDates(page).click();
+    await expect(notSaved, "the dates still read as not saved").toHaveCount(0, { timeout: 20_000 });
+  };
+
+  // Entries first: they open on the day, and nobody has said when they close.
+  await openTerms();
+  await terms.getByLabel("Entries open").fill(day);
+  await saveTerms();
+  // Then the day itself, and the press says which day entries close: that one.
+  await saveFirstDay(day);
+  await expect(page.locator("[data-dates-said]")).toContainText("Entries close");
+  await expect(page.locator("[data-dates-said]")).toContainText(dayNumber(day));
+  expect(await kept()).toMatchObject({ startOn: day, regOpens: day, regDeadline: day });
+
+  // Entries shows that window, and saves it with another change: closed before it opened, it was refused here.
+  await openTerms();
+  await expect(terms.getByLabel("Entries open")).toHaveValue(day);
+  await expect(terms.getByLabel("Entries close")).toHaveValue(day);
+  await pressRadio(terms.getByRole("radio", { name: "Fixed" }));
+  await terms.getByLabel("Places in the field (players)").fill("12");
+  await saveTerms();
+  expect(await kept()).toMatchObject({ regOpens: day, regDeadline: day, capacity: 12 });
+
+  // The first day moved a week: the window is the organizer's, and stays.
+  await saveFirstDay(addDays(day, 7));
+  expect(await kept()).toMatchObject({ startOn: addDays(day, 7), regOpens: day, regDeadline: day });
+
+  // Started again, with entries to open two days AFTER the first day: no closing day is made up, and none is claimed.
+  await saveFirstDay("");
+  await openTerms();
+  await terms.getByLabel("Entries close").fill("");
+  await terms.getByLabel("Entries open").fill(addDays(day, 2));
+  await saveTerms();
+  await saveFirstDay(day);
+  expect(await kept()).toMatchObject({ startOn: day, regOpens: addDays(day, 2), regDeadline: "" });
+  await expect(page.locator("[data-dates-said]").filter({ hasText: "Entries close" }), "a closing day is claimed that was not kept").toHaveCount(0);
+  await openTerms();
+  await expect(terms.getByLabel("Entries open")).toHaveValue(addDays(day, 2));
+  await expect(terms.getByLabel("Entries close")).toHaveValue("");
 });
 
 walk("the day moved after the launch with Save dates: the last day, the words, the round and Home follow, and it says so", 49, async (w) => {
