@@ -139,6 +139,20 @@ describe("a card saves to its own tournament", () => {
     }
   });
 
+  it("withdrawn from B with a full card in and the way into it left: may neither sign it nor dispute it", async () => {
+    await saveScorecard(ids.stageB, ids.playerB, FULL);
+    const before = await prisma.scorecard.findFirstOrThrow({ where: { stageId: ids.stageB, playerId: ids.playerB } });
+    await prisma.player.update({ where: { id: ids.playerB }, data: { status: "withdrawn" } });
+    try {
+      expect(await certifyScorecard(ids.stageB, ids.playerB)).toEqual({ ok: false, error: WITHDRAWN_WORDS });
+      expect(await disputeScorecard(ids.stageB, ids.playerB)).toEqual({ ok: false, error: WITHDRAWN_WORDS });
+      const after = await prisma.scorecard.findUniqueOrThrow({ where: { id: before.id } });
+      expect(after.status).toBe(before.status);
+    } finally {
+      await prisma.player.update({ where: { id: ids.playerB }, data: { status: "confirmed" } });
+    }
+  });
+
   it("holds them to B's rules: an organizer of A is only a player in B", async () => {
     // B stops taking player scores. Staff would still pass; a player may not.
     await prisma.event.update({ where: { id: ids.b }, data: { scoreEntryBy: "staff" } });
