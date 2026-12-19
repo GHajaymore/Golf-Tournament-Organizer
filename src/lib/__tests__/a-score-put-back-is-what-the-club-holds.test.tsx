@@ -340,6 +340,39 @@ describe("a player's phone, on strokes: what the club has settled is not put bac
   });
 });
 
+describe("a player's phone, on strokes: each time the signal comes back", () => {
+  const { screen, send } = cards.find((c) => !c.keeps)!;
+  const signalBack = async () => {
+    phone.heard("online");
+    await wait(10);
+  };
+
+  it("CONTROL: a score that never reached the club goes at once", async () => {
+    await open(screen);
+    club.signal = false;
+    put("me", 1, 5);
+    await send();
+    expect(club.sends, "CONTROL: it did not reach the club").toEqual([]);
+    club.signal = true;
+    await signalBack();
+    expect(club.held.ball).toEqual([5, n, n, n]);
+    expect(strokes().sync![0]).toBe("sent");
+  });
+
+  it("a score the club has had, and the desk has cleared since, stays cleared", async () => {
+    await open(screen);
+    put("me", 1, 5);
+    await send();
+    expect(club.held.ball, "CONTROL: it reached the club").toEqual([5, n, n, n]);
+    club.held.ball = [n, n, n, n]; // the desk
+    await signalBack();
+    await signalBack();
+    await wait(1_000);
+    expect(club.held.ball, club.sends.join("\n")).toEqual([n, n, n, n]);
+    expect(club.sends, "a card the club had answered was sent again").toHaveLength(1);
+  });
+});
+
 describe("a player's phone, on who won each hole", () => {
   type SaveHoles = (id: string, sent: HoleResult[], read: HoleResult[]) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }>;
   const atOnce: SaveHoles = async (_id, sent, read) => {

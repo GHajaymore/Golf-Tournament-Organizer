@@ -38,10 +38,10 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   if (!club.answers) throw new TypeError("Failed to fetch");
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(verdict.conflicts), holes: club.holes };
 };
-const screen = (): ReactElement => (
+const screen = (saveHoles = save): ReactElement => (
   <MatchKeeper
     match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes }}
-    holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={async () => ({ ok: true })}
+    holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={saveHoles} saveResult={async () => ({ ok: true })}
   />
 );
 /** The page drawn afresh, with whatever the club holds now and whatever this phone kept. */
@@ -169,6 +169,85 @@ describe("holes tapped with no signal, the page opened again", () => {
 });
 
 /**
+ * THE SIGNAL COMES BACK, AGAIN AND AGAIN (19 Dec 2026). A phone on a course hears "online" many times in a round. Each time,
+ * the card last sent went again, answered or not, and on the second it went over what the other phone had done since.
+ */
+describe("each time the signal comes back", () => {
+  const signalBack = async () => {
+    phone.heard("online");
+    await wait(10);
+  };
+  const openWith = async (saveHoles: typeof save) => {
+    phone.show(<i />);
+    phone.show(screen(saveHoles));
+    await wait(10);
+  };
+
+  it("CONTROL: a hole that never reached the club goes at once", async () => {
+    club.signal = false;
+    await tap(1, "A");
+    expect(club.holes, "CONTROL: it did not reach the club").toEqual([n, n, n, n, n, n]);
+    club.signal = true;
+    await signalBack();
+    expect(club.holes).toEqual(["A", n, n, n, n, n]);
+    expect(phone.kept.size, "its copy is still on the phone").toBe(0);
+  });
+
+  it("a hole the club has had, and the other phone has cleared since, stays cleared", async () => {
+    await tap(1, "A");
+    expect(club.holes, "CONTROL: it reached the club").toEqual(["A", n, n, n, n, n]);
+    club.holes = [n, n, n, n, n, n]; // the other phone
+    await signalBack();
+    await signalBack();
+    await wait(1_000);
+    expect(club.holes).toEqual([n, n, n, n, n, n]);
+    expect(club.saves, "a card the club had answered was sent again").toBe(1);
+  });
+
+  it("CONTROL: a hole tapped while a save is out goes once that is answered", async () => {
+    let first = true;
+    await openWith(async (id, holes, read) => {
+      const answer = await save(id, holes, read);
+      if (first) {
+        first = false;
+        await new Promise((r) => setTimeout(r, 3_000));
+      }
+      return answer;
+    });
+    await tap(1, "A");
+    await tap(2, "B");
+    await signalBack();
+    expect(club.saves, "CONTROL: the first is still out, and nothing went beside it").toBe(1);
+    await wait(3_000);
+    expect(club.holes).toEqual(["A", "B", n, n, n, n]);
+    expect(shown()).toEqual(["A", "B", n, n, n, n]);
+    expect([club.saves, phone.kept.size]).toEqual([2, 0]);
+  });
+
+  it("CONTROL: a tap so slow it was given up on reaches the club after it was taken off here: it is taken off there too", async () => {
+    let arrives = () => {};
+    const onItsWay = new Promise<void>((r) => (arrives = r));
+    let first = true;
+    await openWith(async (id, holes, read) => {
+      if (first) {
+        first = false;
+        await onItsWay;
+      }
+      return save(id, holes, read);
+    });
+    await tap(1, "A");
+    await wait(21_000);
+    await tap(1, "A");
+    expect([club.saves, shown()[0]], "CONTROL: tapped off, and that is answered; the tap has not arrived").toEqual([1, n]);
+    arrives();
+    await wait(1_000);
+    expect(club.saves, "CONTROL: the tap arrived, and the card went again").toBe(3);
+    expect(club.holes).toEqual([n, n, n, n, n, n]);
+    expect(shown()).toEqual([n, n, n, n, n, n]);
+  });
+});
+
+/**
  * A FINAL RESULT IS NOT HOLES (QS2). "2&1" over six is stored as it would be written out, halves then two wins, with a mark
  * that says nobody played them so. The card opens blank over it, and the first hole tapped replaces ALL of it.
  */
@@ -249,6 +328,35 @@ describe("a match entered as a final result", () => {
     club.holes = [n, "B", "B", n, n, n]; // and it taps the 2nd
     await tap(4, "A");
     expect(club.holes).toEqual([n, "B", "B", "A", n, n]);
+  });
+
+  it("a tap over it lost and taken off, the club has holes by then, and the signal comes back twice: every one of them stands", async () => {
+    club.holes = TWO_AND_ONE;
+    phone.show(<i />);
+    phone.show(
+      <MatchKeeper
+        match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: TWO_AND_ONE, resultOnly: NO_NINES }}
+        holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
+        saveResult={async () => ({ ok: false, error: "Changed.", changed: { holes: club.holes, result: false } })}
+      />,
+    );
+    await wait(10);
+    hole();
+    club.signal = false;
+    await tap(2, "B");
+    await tap(2, "B", 0);
+    expect(shown(), "CONTROL: tapped off").toEqual([n, n, n, n, n, n]);
+    // The other phone, over the result: the 3rd halved, which is what the result had there.
+    const theirs = [n, n, "H", n, n, n] as HoleResult[];
+    club.holes = theirs;
+    club.signal = true;
+    phone.heard("online");
+    await wait(10);
+    expect(shown(), "CONTROL: the club has answered, and the other phone's 3rd is on this card").toEqual(theirs);
+    phone.heard("online");
+    await wait(1_000);
+    expect(club.holes).toEqual(theirs);
+    expect(club.saves, "a card the club had answered was sent again").toBe(0);
   });
 
   it("typed here over holes already tapped, the next tap starts a card of its own", async () => {
