@@ -19,7 +19,7 @@ export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
   { key: "close", re: /Close (Round|Week|Session) \d+|Close the round|\ball \d+ (cards|sides) in\b|every match is finished|is not closed yet/i }, // `ACT_WORDS.closeRound(label)`: the machine's own label, so a league reads Week, a cup Session
   { key: "score", re: /score entry|Enter scores|\d+ of \d+ (cards|sides) in|has no scores in yet/i },
   { key: "publish", re: /Publish to players|Launch/i },
-  { key: "draw", re: /tee sheet|tee times|\bdraw\b/i },
+  { key: "draw", re: /tee sheet|tee times|no pairings|\bdraw\b/i }, // "Round 1 has no pairings.": a round robin before its matches are made
   { key: "strokes", re: /Give strokes|needs? strokes/i },
   { key: "settle", re: /Settle it|disputed/i },
   { key: "guests", re: /Check in guests/i },
@@ -32,4 +32,13 @@ export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
 export function jobOf(text: string): JobKey | null {
   for (const j of JOBS) if (j.re.test(text)) return j.key;
   return null;
+}
+
+/**
+ * THE STATUS CARD IS ON HOME. A final event's job is "none", and a card that is not drawn at all also reads as "none", so the judge would
+ * call a missing card an agreement. Asked where the expected job is none (and at the prize before it). `cardText` is "" when no card is
+ * found or it cannot be read; a card found begins with its kicker, "Tournament status". PURE.
+ */
+export function statusCardThere(r: { cardText: string }, state: string): string[] {
+  return /Tournament status/i.test(r.cardText) ? [] : [`${state}: the status card is not on Home (what was read: "${r.cardText.slice(0, 140)}")`];
 }

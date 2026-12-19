@@ -10,6 +10,7 @@ import {
   NOT_CLOSED,
   READY_LATER_ROUND_UNDATED,
   READY_NO_TEE_TIMES,
+  ROUND_ROBIN_NOT_DRAWN,
   TODAY,
   cellOf,
   day,
@@ -94,6 +95,7 @@ const CELLS: Cell[] = [
   ...LAUNCHED_LATER_ROUND_UNDATED,
   ...READY_LATER_ROUND_UNDATED,
   READY_NO_TEE_TIMES,
+  ROUND_ROBIN_NOT_DRAWN,
   sheetTakenBack(),
   sheetTakenBack({ saved: false }),
 ].filter((c) => c.phase !== "complete"); // A finished event has no Now, so the track draws no line to read.

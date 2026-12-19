@@ -3,6 +3,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, cardsIn, prisma, type StatusFixture } from "./status-fixture";
 import { ZONE, read, judge, judgeLocked, judgeFinal, squash, type JobKey, type Read } from "./one-answer";
+import { statusCardThere } from "./one-answer-table";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 
@@ -17,19 +18,21 @@ import { addDays } from "../src/lib/domain/round-dates";
  *   knockout   eight players, a straight draw: set up (entries open, then shut by hand), ready, upcoming, two quarter-finals in, the Final decided, completed
  *   league     three weeks, opt-out: ... week 1 under way (2 of 6 cards, then all in), week 1 closed between weeks, the season closed, completed
  *   team cup   two Team Sessions, two teams: ... a match under way, every match of session 1 finished, both sessions closed (4 results not signed off, then signed off), completed
+ *   round robin  four players in one flight, entries closed: no pairings made (the job is the DRAW), then every pair drawn (Publish)
  *
  * THE FAMILY'S WORDS: a league closes a "Week", a cup a "Session", a medal or a knockout a "Round". Any "Close <word> N" said by any
  * surface in a family must use that family's word. No stop reads "To do" under a lock; a final event has no open stop.
  *
  * It shares the table, the read and the judge with the medal's spec (`e2e/one-answer.ts`): ONE table, no second copy. The expected
- * job at each state is written from the decided order, and where the sequence leaves a choice (a club with no tee sheet, a cup with
- * no lineup yet) the list names the choices; the agreement of the four surfaces is the claim and is never loosened.
+ * job at each state is written from the decided order: one job where only one is right (Publish once entries are closed), a list where
+ * the sequence leaves a choice (entries still open: the entries, or waiting for them to close). The agreement of the four surfaces is
+ * the claim and is never loosened. A final event's status card must be THERE: one that is gone would read as "none" and agree.
  *
  * THE CONTROL: the last test swaps one surface's text in a Read (no browser, no fixture) and requires the judge to name it, and
  * requires a consistent Read to pass, so the judge cannot go quiet unseen.
  *
  * Fixtures: `zz-status-oneanswer<family>-<size>`, invented names, `@example.invalid`, removed in a `finally`. The club's zone is
- * `E2E_TZ`, so the day is the club's, not the server's. Added spec time: about 3 minutes in the full tier (three walks of 7-8 reads).
+ * `E2E_TZ`, so the day is the club's, not the server's. Added spec time: about 3 minutes in the full tier (three walks of 7-8 reads, one of 2).
  */
 
 /** Every "Close <word> N" any surface says must use the family's word. */
@@ -91,7 +94,7 @@ function walker(page: Page, f: StatusFixture, word: "Round" | "Week" | "Session"
       reads += 1;
       findings.push(...judge(r, state, expected), ...wordFindings(r, state, word));
       if (opts.locked) findings.push(...judgeLocked(r, state));
-      if (opts.final) findings.push(...judgeFinal(r, state));
+      if (opts.final) findings.push(...judgeFinal(r, state), ...statusCardThere(r, state));
       return r;
     },
     /** The ending every walk shares: the whole walk happened, then the findings are asserted. */
@@ -125,13 +128,15 @@ test("one answer in a knockout: set up, ready, upcoming, live, the Final decided
     const [p1, p2, p3, p4] = f.playerIds;
     const win = (key: string, winnerId: string, result: string) => prisma.bracketWinner.create({ data: { eventId: f.eventId, key, winnerId, result } });
 
-    await w.at("knockout S1 set up", ["entries", "wait", "publish"]);
-    // S1b: entries shut by hand while their closing day is still ahead, and no draw made. A draw nobody made holds nothing, so it is Publish.
+    await w.at("knockout S1 set up", ["entries", "wait"]);
+    // S1b: entries shut by hand while their closing day is still ahead, and no draw made. A Bracket Stage has no pairings to make (its
+    // draw is the bracket, from the entries), and a medal's tee times hold nothing, so for those two it is Publish. A round that DRAWS
+    // its pairings is not one of them: the round robin below owes its draw, and that holds Publish.
     await prisma.event.update({ where: { id: f.eventId }, data: { registrationOpen: false } });
     await w.at("knockout S1b set up, entries shut by hand, no draw", ["publish"]);
     // S2: entries closed by their own day.
     await prisma.event.update({ where: { id: f.eventId }, data: { registrationOpen: true, regDeadline: addDays(today, -1) } });
-    await w.at("knockout S2 ready", ["publish", "draw"]);
+    await w.at("knockout S2 ready", ["publish"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await w.at("knockout S3 upcoming", ["wait", "none"], { locked: true });
     await prisma.event.update({ where: { id: f.eventId }, data: { startOn: today, endOn: today } });
@@ -175,10 +180,10 @@ test("one answer in a club league: set up, ready, upcoming, a week live, a week 
     const w = walker(page, f, "Week");
     const [wk1] = f.stageIds;
 
-    await w.at("league S1 set up", ["entries", "wait", "publish"]);
+    await w.at("league S1 set up", ["entries", "wait"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { regDeadline: addDays(today, -1) } });
     await prisma.stage.update({ where: { id: wk1 }, data: { teeSheet: sheet(f.playerIds) } });
-    await w.at("league S2 ready", ["publish", "draw"]);
+    await w.at("league S2 ready", ["publish"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await prisma.stage.update({ where: { id: wk1 }, data: { teeSheetPublished: true } });
     await w.at("league S3 upcoming", ["wait"], { locked: true });
@@ -232,9 +237,9 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(0, 4) } }, data: { groupId: blues.id } });
     await prisma.player.updateMany({ where: { id: { in: f.playerIds.slice(4) } }, data: { groupId: whites.id } });
 
-    await w.at("cup S1 set up", ["entries", "wait", "publish", "lineup"]);
+    await w.at("cup S1 set up", ["entries", "wait"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { regDeadline: addDays(today, -1) } });
-    await w.at("cup S2 ready", ["publish", "lineup", "draw"]);
+    await w.at("cup S2 ready", ["publish"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await w.at("cup S3 upcoming", ["wait", "lineup"], { locked: true });
     await prisma.stage.update({ where: { id: s1 }, data: { playedOn: today } });
@@ -264,6 +269,46 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     await w.at("cup S6 final", ["none"], { locked: true, final: true });
 
     w.verdict(errors, 8, "team cup");
+  } finally {
+    await f.done();
+  }
+});
+
+/**
+ * A ROUND ROBIN OWES ITS DRAW (the Golf Product Lead, 18 Dec 2026, on #1832). A medal with no tee sheet can be published; a round robin
+ * with no pairings cannot, because there are no matches to play. Four players in one flight meet each other once: 4 x 3 / 2 = 6 matches.
+ * `roundRobinNotDrawn` is the same state in the unit sweep. Two reads, the state and its contrast, so a job that never moves fails.
+ */
+test("one answer in a round robin: no pairings made, the job is the draw; every pair drawn, it is Publish", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const today = clubToday(ZONE);
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "oneanswerrr",
+    players: 4,
+    event: { dates: "Autumn round robin", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, -1), registrationOpen: true },
+    rounds: [{ type: "Round Robin", format: "Match Play", playedOn: addDays(today, 6) }],
+  });
+  try {
+    await prisma.organization.update({ where: { id: f.orgId }, data: { timeZone: ZONE } });
+    const flight = await prisma.group.create({ data: { eventId: f.eventId, name: "zz Flight A", position: 0 } });
+    await prisma.player.updateMany({ where: { id: { in: f.playerIds } }, data: { groupId: flight.id } });
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    const w = walker(page, f, "Round");
+
+    await w.at("round robin, no pairings made", ["draw"]);
+
+    const pairs = f.playerIds.flatMap((a, i) => f.playerIds.slice(i + 1).map((b) => [a, b] as const));
+    expect(pairs.length, "four players meet each other once").toBe(6);
+    await prisma.match.createMany({
+      data: pairs.map(([playerAId, playerBId]) => ({
+        eventId: f.eventId, stageId: f.stageIds[0], groupId: flight.id, round: 1, playerAId, playerBId, holes: JSON.stringify(new Array(18).fill(null)),
+      })),
+    });
+    await w.at("round robin, every pair drawn", ["publish"]);
+
+    w.verdict(errors, 2, "round robin");
   } finally {
     await f.done();
   }
@@ -307,6 +352,19 @@ test("one answer control: a surface that names another job is a finding, and a c
   const noClose = consistent();
   noClose.primaries = [{ key: "score", name: "Open score entry" }];
   expect(noClose.primaries.some((p) => p.key === "close")).toBe(false);
+
+  // A FINAL EVENT WITH NO STATUS CARD: the judge alone agrees ("none" and "none"), so the card's own check must be the one that names it.
+  const gone = consistent();
+  gone.trackNow = null;
+  gone.trackNowText = "";
+  gone.hasNow = false;
+  gone.stops = [{ label: "Results", state: "done", word: "Done" }];
+  gone.primaries = [];
+  gone.card = null;
+  gone.cardText = "";
+  expect(judge(gone, "control no card", ["none"]), "the judge now names a missing card itself: the extra check may go").toEqual([]);
+  expect(statusCardThere(gone, "control no card").length, "a missing status card was not caught").toBe(1);
+  expect(statusCardThere({ ...gone, cardText: "Tournament status Final" }, "control no card")).toEqual([]);
 
   // Results not signed off: the surface that leaves them out is named, and one that still asks after they are signed off is too.
   const waiting = consistent();

@@ -17,6 +17,7 @@ import { addDays, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, s
  *   the player after      their group and tee time on Today, and the same score is stored
  *   the sheet taken back  the player's time goes, the tournament stays live, and Home offers the round's times again
  *   a stale second tab    the box open on one tournament, the session moved to another: refused in the box, NEITHER published
+ *   a field of one        a medal one player has entered: the box says one, and it can be published (the break hunt's attempt 44)
  *
  * Fixtures: `zz-publish-<screen size>`, invented names, `@example.invalid`, dropped in a `finally`. Memory: at most three light
  * contexts, about 300 MB. What it cannot see: a real push on a real phone (`the-publish-door.audit.test.ts` counts who is sent one).
@@ -203,6 +204,47 @@ test("a tab left open on one tournament publishes neither it nor the one opened 
     await expect(dialog.locator('p[role="alert"]'), "the stale press is not refused where it was pressed").toContainText(OTHER_EVENT_WORDS, { timeout: 20_000 });
     expect(await stored(shown), "the tournament on the screen was published").toEqual({ status: "draft", sheetOut: false });
     expect(await stored(since), "the tournament opened since was published").toEqual({ status: "draft", sheetOut: false });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await desk.close();
+    await dropClub(mark);
+  }
+});
+
+/**
+ * THE BOX COUNTS THE FIELD IT IS ABOUT TO TELL. One player has entered a medal: a stroke round is each player against the card, so one
+ * is a field (the Golf Pro's 8.2: a minimum of one; a match or a knockout of one is refused, `status-actions-refuse.spec.ts`). The
+ * secretary has to be able to see the "1" before the press, which is the moment a wrong count can still be put right.
+ */
+test("a medal with one player entered: the box says one player, and the press publishes it", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const mark = `zz-publishone-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+  const errors: string[] = [];
+  const desk = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const club = await makeClub(mark);
+    const day = addDays(dayIn(ZONE), 1);
+    const { event } = await makeEvent(club, "Spring Medal", {
+      status: "draft",
+      stages: [{ scoringBasis: "gross", playedOn: day }],
+      players: 1,
+      event: { dates: "Tomorrow", startOn: day, endOn: day, moneyMode: "none" },
+    });
+    await signIn(desk, baseURL!, club, event.id);
+    const page = await desk.newPage();
+    watchPageErrors(page, errors, "secretary");
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    const press = statusCard(page).getByRole("button", { name: "Publish to players" });
+    await live(press);
+    await press.click();
+    const dialog = new HomeScreen(page).launchDialog();
+    await expect(dialog.locator("#launch-dialog-title")).toHaveText(`Publish “${event.name}” to players?`, { timeout: 15_000 });
+    // The figure beside its own label: a "1" anywhere else in the box (Round 1, one round) is not the field.
+    await expect(dialog.getByText("Registered players", { exact: true }).locator("xpath=following-sibling::span[1]"), "the box does not count the one player entered").toHaveText("1");
+    await dialog.getByRole("button", { name: "Publish to players" }).click();
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true } })).status, { timeout: 30_000, message: "a medal of one was not published" })
+      .toBe("live");
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await desk.close();

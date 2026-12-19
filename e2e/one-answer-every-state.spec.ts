@@ -2,6 +2,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { statusFixture, prisma } from "./status-fixture";
 import { ZONE, read, judge, judgeLocked, type JobKey, type Read } from "./one-answer";
+import { statusCardThere } from "./one-answer-table";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { addDays } from "../src/lib/domain/round-dates";
 
@@ -13,7 +14,8 @@ import { addDays } from "../src/lib/domain/round-dates";
  * dashboard (`/dashboard?stepper=1&build=1`) as the secretary, at seven states of one medal —
  *
  *   S1 set up        entries open, closing in the future
- *   S1b no sheet     entries closed, no tee sheet saved: a sheet nobody made holds nothing, so the job is Publish
+ *   S1b no sheet     entries closed, no tee sheet saved: a MEDAL's tee times hold nothing, so the job is Publish (a round that draws
+ *                    pairings is not let off: a round robin with none made owes its draw, `one-answer-families.spec.ts`)
  *   S2 ready         entries closed, the draw saved, nothing published
  *   S3 upcoming      published, the round's day six days ahead in the CLUB's zone
  *   S4 live          the round's day today: 2 of 8 cards in, then all 8 in
@@ -66,13 +68,16 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
       extra?.(r);
     };
 
+    /** A card that is gone reads as "none" and agrees with a final event: it must be there to agree. */
+    const cardThere = (state: string) => (r: Read) => findings.push(...statusCardThere(r, state));
     const lockedWords = (state: string) => (r: Read) => findings.push(...judgeLocked(r, state));
 
     // S1 SET UP: entries open, closing in the future. The job is Entries (or waiting for the closing date).
     await check("S1 set up", ["entries", "wait"]);
 
-    // S1b: the closing day gone by and no tee sheet saved. A sheet nobody made holds nothing (the Golf Product Lead, 10 Dec: A4 for
-    // Tee times & draw), so the draw stop reads Done and the one job is Publish. `READY_NO_TEE_TIMES` is the same state in the unit sweep.
+    // S1b: the closing day gone by and no tee sheet saved. A medal's tee times hold nothing (the Golf Product Lead, 10 Dec: A4 for
+    // Tee times & draw), so the draw stop reads Done and the one job is Publish. `READY_NO_TEE_TIMES` is the same state in the unit sweep;
+    // `ROUND_ROBIN_NOT_DRAWN` is the round that does hold, because with no pairings there are no matches to play.
     await prisma.event.update({ where: { id: f.eventId }, data: { regDeadline: addDays(today, -1) } });
     await check("S1b set up, entries closed, no tee sheet", ["publish"]);
 
@@ -136,6 +141,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     await check("S6a final, prize not awarded", ["award"], (r) => {
       lockedWords("S6a final")(r);
+      cardThere("S6a final")(r);
       const order = r.stops.map((s) => s.label);
       const final = order.findIndex((l) => /Results|final/i.test(l));
       const winners = order.findIndex((l) => /Winners/i.test(l));
@@ -146,6 +152,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     await prisma.prize.update({ where: { id: prize.id }, data: { winnerId: f.playerIds[0] } });
     await check("S6b final, prize awarded", ["none"], (r) => {
       lockedWords("S6b final")(r);
+      cardThere("S6b final")(r);
       const open = r.stops.filter((s) => ["now", "todo", "held"].includes(s.state));
       if (open.length > 0) findings.push(`S6b final: a final event has ${open.length} open stop(s): ${open.map((s) => `${s.label} (${s.word})`).join(", ")}`);
       if (r.hasNow) findings.push("S6b final: a stop is still marked Now on a final event");

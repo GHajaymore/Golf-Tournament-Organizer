@@ -11,7 +11,7 @@ import { GROUP_WORDS, STOP_SCOPE, WINNERS_DOOR, countWords, eventNext, needSente
 import { playingRoundDays } from "../domain/round-dates";
 import { STEP_TAG, launchDialogOf, statusCardOf, tournamentStatus } from "../domain/tournament-status";
 import { NEW_ROOM_NAMES } from "../room-names";
-import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, TODAY, day, readyNoTees, sheetTakenBack, type Cell } from "../domain/__tests__/event-next-fixtures";
+import { ALL_CELLS, LAUNCHED_LATER_ROUND_UNDATED, NOT_CLOSED, READY_LATER_ROUND_UNDATED, READY_NO_TEE_TIMES, ROUND_ROBIN_NOT_DRAWN, TODAY, day, readyNoTees, roundRobin, sheetTakenBack, type Cell } from "../domain/__tests__/event-next-fixtures";
 import { readSource } from "./source";
 import { drawnWords } from "./drawn-words";
 import { AFTER_DELETE, deletedLine } from "../domain/deleted-words";
@@ -537,6 +537,35 @@ describe("A4 ready, no tee times saved: Launch is the Now, the Tee times & draw 
     const n = nextOf(c);
     expect(n.job.key).toBe("publish");
     expect(n.stops.find((s) => s.key === "setup-details")).toMatchObject({ state: "done", reason: step.missing });
+  });
+});
+
+/**
+ * A ROUND ROBIN IS NOT A MEDAL (#1832, 18 Dec 2026). "A draw nobody made holds nothing" is true of a medal's tee times and of a bracket,
+ * which is drawn from the entries. A round robin with no pairings has no matches at all, so the job is the draw and Publish is refused.
+ */
+describe("a round robin with no pairings made: the draw is the Now, and it holds Publish", () => {
+  it("no pairings made", () => {
+    const c = ROUND_ROBIN_NOT_DRAWN;
+    expect(c.status.rounds[0].needs.find((x) => x.key === "draw"), "the fixture owes no draw").toMatchObject({ missing: "has no pairings", holds: true });
+    expect(c.status.nextAction).toMatchObject({ kind: "launch", enabled: false });
+    const n = nextOf(c);
+    expect(n.phase).toBe("setting-up");
+    expect(n.job).toMatchObject({ key: "draw", action: "Make the draw" });
+    expect(n.stops[n.now!]).toMatchObject({ key: "setup-draw", state: "now" });
+    expect(n.job.text).toBe("Round 1 has no pairings.");
+    // The card keeps the one press in its place, refused, and the line over it is the draw's.
+    expect(SURFACES.card(c)).toMatchObject({ kind: "move", act: "publish", action: { enabled: false }, text: "Round 1 has no pairings." });
+    expect(SURFACES.home(c).map((l) => l.action)).toEqual([n.job.action]);
+  });
+
+  it("CONTROL: every pair drawn, twelve matches in two flights of four, and it is Publish", () => {
+    const c = roundRobin(12);
+    expect(c.status.rounds[0].needs.find((x) => x.key === "draw")).toBeUndefined();
+    const n = nextOf(c);
+    expect(n.phase).toBe("ready");
+    expect(n.job).toMatchObject({ key: "publish", enabled: true });
+    expect(SURFACES.card(c)).toMatchObject({ kind: "move", act: "publish" });
   });
 });
 

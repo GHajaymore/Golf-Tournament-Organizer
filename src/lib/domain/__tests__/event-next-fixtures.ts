@@ -230,6 +230,22 @@ export function readyNoTeeTimes(): Cell {
 
 export const READY_NO_TEE_TIMES: Cell = readyNoTeeTimes();
 
+/**
+ * A ROUND ROBIN WITH NO PAIRINGS MADE (#1832, 18 Dec 2026): entries closed, eight players in two flights of four, dates given, and the
+ * matches not made. A medal's tee times hold nothing, but a round that DRAWS its pairings has no matches to play without them, so the
+ * draw holds Publish and the event is still being set up. With `matches` at 12 (2 flights x 4 x 3 / 2) it is ready.
+ */
+export function roundRobin(matches: 0 | 12): Cell {
+  const cell = cellOf("stroke", "ready", () => {
+    const f = FAMILY_FIXTURES.roundRobinFlights();
+    return { ...f, rounds: f.rounds.map((r) => ({ ...r, matches })) };
+  });
+  if (!cell) throw new Error("the ready cell exists for every family");
+  return { ...cell, phase: matches === 0 ? "setting-up" : "ready", moment: matches === 0 ? "a round robin, no pairings made" : "a round robin, every pair drawn" };
+}
+
+export const ROUND_ROBIN_NOT_DRAWN: Cell = roundRobin(0);
+
 /** READY, THE COURSE HAS NO TEES (A4 for Event details, J27): nothing held, the details step owes its tees and holds nothing. */
 export function readyNoTees(): Cell {
   const cell = cellOf("stroke", "ready", (f) => ({ ...f, unratedTees: { rounds: ["Round 1"], noSlope: [], noRating: [], noTees: true } }));
