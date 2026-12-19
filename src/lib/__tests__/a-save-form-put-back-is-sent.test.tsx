@@ -24,7 +24,8 @@ function actionModule() {
     },
   ) as Record<string, unknown>;
 }
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/event",
