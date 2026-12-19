@@ -626,6 +626,10 @@ export const FULL_ONLY = [
   "e2e/best-ball-card-saves.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
+  // 19 Dec 2026: a score put back after its save's answer was lost is what the club holds (stroke card, casual round, side's card); a side drawn onto an open screen keeps its scores.
+  "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
+  "e2e/a-sides-score-put-back-is-what-the-club-holds.spec.ts",
+  "e2e/a-side-drawn-later-keeps-its-scores.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
