@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, type BrowserContext, type Locator, type Page } from "./coverage";
 import { signedInNow } from "../scripts/session-cookie.mjs";
+import { guestCookieValue } from "../src/lib/domain/player-link";
 import { clubZoneFor } from "./club-zone";
 import { openDisclosure } from "./console/index";
 
@@ -207,6 +208,16 @@ export async function memberSession(eventId: string, email: string, name: string
 
 /** A signed session for a User this spec made. */
 export const sessionOf = (userId: string) => sign(signedInNow(userId));
+
+/**
+ * THIS ENTRY AS A GUEST'S, WITH THEIR PLAYER LINK ALREADY OPENED ON A PHONE: the `ng_guest` cookie that phone holds. For a
+ * spec about what comes after; the link itself, opened by its code, is `a-guest-takes-full-part.spec.ts`.
+ */
+export async function guestPass(eventId: string, playerId: string): Promise<{ passId: string; version: number; cookie: string }> {
+  await prisma.player.update({ where: { id: playerId }, data: { email: "", standing: "guest" } });
+  const pass = await prisma.playerPass.create({ data: { eventId, playerId, lookup: randomBytes(32).toString("hex"), sealed: "zz-not-a-code" } });
+  return { passId: pass.id, version: pass.version, cookie: sign(guestCookieValue(pass.id, pass.version, new Date())) };
+}
 
 export async function gotoStages(page: Page) {
   await page.goto(`/stages?bust=${Date.now()}`);

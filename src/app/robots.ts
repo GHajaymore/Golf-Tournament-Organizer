@@ -51,6 +51,8 @@ export default function robots(): MetadataRoute.Robots {
           "/dashboard",
           "/me/",
           "/choose",
+          // Where a tapped alert lands: one person's event, or that they are not in it.
+          "/open",
           // The owner console — the whole business on one screen. Gated on the
           // owner allow-list and 404 to everyone else, but named here too so a
           // crawler never fetches it and the per-page noindex is not the only

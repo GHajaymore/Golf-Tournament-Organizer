@@ -30,7 +30,7 @@
    "e2e/access.spec.ts": 13.7,
    "e2e/account.spec.ts": 23.2,
    "e2e/add-a-member-or-guest.spec.ts": 2.3,
-   "e2e/alert-opens-its-event.spec.ts": 70,
+   "e2e/alert-opens-its-event.spec.ts": 95,
    "e2e/an-address-is-proved.spec.ts": 8.2,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 6.4,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 2.9,

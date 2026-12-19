@@ -1,9 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, scryptSync } from "node:crypto";
 import { test, expect, closeAll, type Browser, type BrowserContext, type Page, type TestInfo } from "./coverage";
 import { SHOWN_EVENT_ATTRIBUTE } from "../src/lib/domain/shown-event";
 import { alertAddress, type AlertKind } from "./alert-address";
+import { landingSettled } from "./landing-settled";
 import { watchPageErrors } from "./page-errors";
-import { CARD_PARS, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, signInWith } from "./rounds-fixture";
+import { CARD_PARS, dayIn, dropClub, guestPass, makeClub, makeEvent, memberSession, prisma, signInWith } from "./rounds-fixture";
 
 /**
  * AN ALERT OPENS THE EVENT IT IS ABOUT (W4, 18 Dec 2026).
@@ -14,7 +15,10 @@ import { CARD_PARS, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma,
  *   each of the five alerts          A opens, and is still the open event on the next screen;
  *   "play is suspended"              and the screen says so: over B it would say nothing, and they would play on;
  *   somebody since taken out of A    is told so in words, is not shown A, and still has B;
- *   holes typed on B, not yet sent   are still on the phone when they come back to B, and reach the club.
+ *   holes typed on B, not yet sent   are still on the phone when they come back to B, and reach the club;
+ *   a guest on their player link     A opens, also on a phone signed in to B by somebody who chose to look at B;
+ *   somebody signed out              logs in, and A opens;
+ *   a guest of B only                is told this phone is not in A, and B is a press away.
  *
  * The address is the one the app's own sender puts in the notice (`alert-address.ts`); CI has no push service, so the tap
  * itself is `page.goto`, which is what `public/sw.js` does with it. A real phone is one check by hand before launch.
@@ -39,8 +43,8 @@ const SIXTH = CARD_PARS[5] + 1;
 
 type Ev = { id: string; name: string; stageId: string; playerId: string };
 
-/** One player, two live events at one club, B open on their phone, notices on. */
-async function phoneInTwoEvents(browser: Browser, baseURL: string, testInfo: TestInfo, errors: string[]) {
+/** A club with no event yet, and a phone nobody has used. */
+async function newPhone(browser: Browser, baseURL: string, testInfo: TestInfo) {
   const mark = `zz-alertopens-${randomBytes(3).toString("hex")}`;
   const phone = `https://push.example.invalid/${mark}`;
   const ctx: BrowserContext = await browser.newContext({
@@ -66,6 +70,17 @@ async function phoneInTwoEvents(browser: Browser, baseURL: string, testInfo: Tes
       });
       return { id: made.event.id, name: made.event.name, stageId: made.stages[0].id, playerId: made.players[0].id };
     };
+    return { mark, phone, ctx, club, live, done };
+  } catch (e) {
+    await done();
+    throw e;
+  }
+}
+
+/** One player, two live events at one club, B open on their phone, notices on. */
+async function phoneInTwoEvents(browser: Browser, baseURL: string, testInfo: TestInfo, errors: string[]) {
+  const { phone, ctx, club, live, done } = await newPhone(browser, baseURL, testInfo);
+  try {
     const a = await live("Storm Cup");
     const b = await live("Harbour Medal");
     const me = await prisma.player.findUniqueOrThrow({ where: { id: b.playerId } });
@@ -161,6 +176,98 @@ test("somebody since taken out of the event is told so in words, and keeps the e
 
     await page.goto("/me");
     await shows(page, b, "being refused A cost them the event they are in");
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await done();
+  }
+});
+
+test("a guest's alert opens the event of their player link, also on a phone signed in to another", async ({ browser, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  const { mark, phone, ctx, live, done } = await newPhone(browser, baseURL!, testInfo);
+  try {
+    const a = await live("Storm Cup");
+    const b = await live("Harbour Medal");
+    const link = await guestPass(a.id, a.playerId);
+    await prisma.playerPassPush.create({ data: { passId: link.passId, passVersion: link.version, endpoint: phone, p256dh: "zz-p256dh", auth: "zz-auth" } });
+    const address = await alertAddress("tee-time", { eventId: a.id, stageId: a.stageId, playerId: a.playerId, eventName: a.name, cookies: {} }, phone);
+
+    // The link and nothing else.
+    await ctx.addCookies([{ name: "ng_guest", value: link.cookie, url: baseURL! }]);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "the guest");
+    await tap(page, address, baseURL!);
+    await shows(page, a, `the guest's alert about ${a.name} (address "${address}") opened something else`);
+
+    // The same phone, signed in as somebody who plays in B and chose to look at B.
+    const { session } = await memberSession(b.id, `${mark}-p0@example.invalid`, "Esme Fairholt");
+    await signInWith(ctx, baseURL!, session, b.id);
+    await ctx.addCookies([{ name: "ng_player_view", value: "account", url: baseURL! }]);
+    await page.goto("/me");
+    await shows(page, b, "CONTROL: the phone should have B open before the alert is tapped");
+    await tap(page, address, baseURL!);
+    await shows(page, a, `the guest's alert about ${a.name} (address "${address}") opened the account's event`);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await done();
+  }
+});
+
+test("somebody signed out logs in, and lands on the event the alert is about", async ({ browser, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  const { mark, phone, ctx, live, done } = await newPhone(browser, baseURL!, testInfo);
+  try {
+    const a = await live("Storm Cup");
+    const email = `${mark}-p0@example.invalid`;
+    const password = "seven-Iron-into-the-wind";
+    // The app's own stored shape (`hashPassword` in lib/auth.ts): "salt:hash", scrypt, hex.
+    const salt = randomBytes(16).toString("hex");
+    await prisma.user.create({ data: { email, name: "Esme Fairholt", password: `${salt}:${scryptSync(password, salt, 64).toString("hex")}`, emailVerifiedAt: new Date() } });
+    await prisma.account.create({ data: { eventId: a.id, name: "Esme Fairholt", email, role: "player" } });
+    await prisma.pushSubscription.create({ data: { endpoint: phone, email, p256dh: "zz-p256dh", auth: "zz-auth" } });
+    const address = await alertAddress("tee-time", { eventId: a.id, stageId: a.stageId, playerId: a.playerId, eventName: a.name, cookies: {} }, phone);
+
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "the player, signed out");
+    await tap(page, address, baseURL!);
+    await landingSettled(page);
+    expect(new URL(page.url()).pathname, "CONTROL: nobody is signed in, so this should be the front door").toBe("/");
+    await page.getByRole("tab", { name: "Log in", exact: true }).locator("visible=true").first().click();
+    await page.locator("#login-email").locator("visible=true").first().fill(email);
+    await page.getByPlaceholder("Your password").locator("visible=true").first().fill(password);
+    await page.getByRole("button", { name: "Log in", exact: true }).locator("visible=true").first().click();
+
+    // By itself, through the picker: nothing here presses anything to help it.
+    await page.waitForURL((u) => u.pathname === "/me", { timeout: 45_000 });
+    await shows(page, a, `logging in on the way to ${a.name} (address "${address}") opened something else`);
+    const open = (await ctx.cookies()).find((c) => c.name === "ng_active_event")?.value ?? "";
+    expect(open.split(".")[0], "the event is on the screen and was never made the open one: the alert's address was not answered").toBe(a.id);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await done();
+  }
+});
+
+test("a phone holding a player link to another event is told so, and its own event is a press away", async ({ browser, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  const { mark, phone, ctx, live, done } = await newPhone(browser, baseURL!, testInfo);
+  try {
+    const a = await live("Storm Cup");
+    const b = await live("Harbour Medal");
+    // The alert was sent to somebody who plays in A and has since signed out of this phone.
+    await prisma.pushSubscription.create({ data: { endpoint: phone, email: `${mark}-p0@example.invalid`, p256dh: "zz-p256dh", auth: "zz-auth" } });
+    const address = await alertAddress("tee-time", { eventId: a.id, stageId: a.stageId, playerId: a.playerId, eventName: a.name, cookies: {} }, phone);
+    const link = await guestPass(b.id, b.playerId);
+    await ctx.addCookies([{ name: "ng_guest", value: link.cookie, url: baseURL! }]);
+
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "the guest of B");
+    await tap(page, address, baseURL!);
+    await expect(page.getByText("This phone is not in that event."), `the alert (address "${address}") opened with no word that this phone is not in it`).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(a.name), "a phone that is not in the event was told its name").toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Go to Today", exact: true }).click();
+    await shows(page, b, "the guest's own event is not what Today opened");
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await done();
