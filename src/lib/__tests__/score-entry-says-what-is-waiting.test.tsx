@@ -648,7 +648,8 @@ describe("a Final result on the desk", () => {
       await clearLost(how, { holes: TWO_AND_ONE, resultOnly: NO_NINES });
       expect(club.held.m1.holes, "CONTROL: whether it landed").toEqual(how === "lost" ? blank : TWO_AND_ONE);
       await asTheClubHas();
-      expect(phone.text().includes("2&1")).toBe(how === "nosignal");
+      // The match's own words: the empty margin box gives "2&1" as its example.
+      expect(phone.text().includes("Ann 2&1")).toBe(how === "nosignal");
       expect(phone.text()).not.toContain("this device had");
       expect(thereIs(SAVE)).toBe(false);
     });
