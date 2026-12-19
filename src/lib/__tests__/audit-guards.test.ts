@@ -2181,7 +2181,8 @@ describe("confirming a match is not painted before the server answers", () => {
   });
 
   it("shows the refusal rather than swallowing it", () => {
-    expect(confirmHandler).toMatch(/setSaveNote\(res\.error\)/);
+    // Kept with every other press not taken (`failures`), so one refused just after it does not unsay it.
+    expect(confirmHandler).toMatch(/pressRefused\(id, res\.error\)/);
   });
 });
 
