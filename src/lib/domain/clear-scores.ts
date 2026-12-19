@@ -26,6 +26,9 @@ export const noResult = (holes: number) => ({
   attestedBy: "[]",
 });
 
+/** The marks of every score stored for each round, by its id: what a page hands its Clear scores (`services/scores-shown.ts`). */
+export type ScoresShown = Readonly<Record<string, readonly string[]>>;
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The panel's paragraph: what goes, what stays. */
@@ -126,6 +129,15 @@ export function signedOffRefusal(n: number): string {
     ? "One match here has been signed off. Reopen it first: clearing a signed-off match would delete the result and the record of who signed it."
     : `${n} matches here have been signed off. Reopen them first: clearing a signed-off match would delete the result and the record of who signed it.`;
 }
+
+/**
+ * Refused: a score in what is being cleared is not one the page showed (19 Dec 2026): entered or changed since on another phone, or
+ * after a clear whose answer was lost. The page is drawn again with it.
+ */
+export const SCORES_CHANGED_SINCE = "Scores here have changed since this page was opened, so nothing was cleared. Look at them again before you clear them.";
+
+/** Refused: the press names no scores at all, as a page opened before the app was updated sends. */
+export const SCORES_NOT_NAMED = "This page cannot say which scores it showed you, so nothing was cleared. Reload it, look at the scores, then clear them.";
 
 /** Refused: the round is marked finished (`Stage.closedAt`). */
 export function finishedRefusal(round: string): string {

@@ -22,7 +22,7 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "its own compare: the holes, the concession and who was absent, as read" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "only a match nobody turned up for, compared on the holes, the concession and who was absent" },
   "src/app/actions/tournament.ts: importScores": { writes: 1, why: "a file of results replaces what is there, as its screen says; its holes and cards do use `asRead`" },
-  "src/app/actions/tournament.ts: clearRoundScores": { writes: 1, why: "an organizer empties a whole round, approved matches refused, under the Event lock" },
+  "src/app/actions/tournament.ts: clearRoundScores": { writes: 1, why: "an organizer empties a round: the press names every score its page showed, and one it did not name refuses the clear under the lock (`scoreMarks`)" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 2, why: "a round's length and the nine a match follows: every match row is held, and one begun refuses it" },
   "src/app/actions/tournament.ts: redrawSingleMatch": { writes: 1, why: "who plays, never a result: the row is held, and a match begun stands" },
   "src/lib/services/knockout-result.ts: syncThirdPlace": { writes: 1, why: "who plays, never a result" },

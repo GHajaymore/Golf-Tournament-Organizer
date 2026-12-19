@@ -12,6 +12,7 @@ import { cardsForReview } from "@/lib/domain/card-approval";
 import { RoundVenue } from "@/components/RoundVenue";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
+import type { ScoresShown } from "@/lib/domain/clear-scores";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import type { VenueCourse } from "./VenuePrompt";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
@@ -156,6 +157,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  scoresShown,
   paymentsRecorded = 0,
   completedBecause = "",
   sessionNav = null,
@@ -238,6 +240,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** The marks of each round's scores as this page was drawn, for its Clear scores: a round not named here is not cleared. */
+  scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
   paymentsRecorded?: number;
   /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
@@ -426,6 +430,7 @@ export function EntryModes({
             players={players.map((p) => ({ id: p.id, name: p.name }))}
             onClose={() => setClearing(false)}
             locked={setupLocked}
+            scoresShown={scoresShown[round.stageId] ?? []}
             payments={paymentsRecorded}
           />
         </div>

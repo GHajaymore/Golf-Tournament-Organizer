@@ -169,6 +169,14 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 - `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
   medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
 
+**And only the scores its page showed (19 Dec 2026).** The clear took whatever was stored when it ran: an older open page, or a second press
+after a lost answer, emptied a match entered since. Score entry is drawn with one mark for each stored score (`scoresShownByRound`,
+`services/scores-shown.ts`, read BEFORE the scores), the press hands back the marks it was asked over, and the clear makes the marks of the rows
+it is about to empty with the same function, on its transaction, after holding each row (`holdScores`: a save on a row already there waits for
+no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`) and draws the page again; no marks at all
+(`readScoresShown`) is refused too. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
+refuses nothing. Held by `a-clear-of-scores-names-what-it-showed.audit.test.ts` and `clear-scores-names-what-it-showed.test.tsx`.
+
 **A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
 out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
 counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished

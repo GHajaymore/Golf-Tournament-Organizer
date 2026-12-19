@@ -149,7 +149,8 @@ import {
 } from "@/lib/domain/round-handicap";
 import { playingHandicapInRound, roundAsFormat, sidesOfRound } from "@/lib/round-allowance";
 import { cutCannotBeMade, cutGaveOutCards, cutsMadeAfter, hasAnyStroke } from "@/lib/domain/cut-ready";
-import { clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
+import { SCORES_CHANGED_SINCE, SCORES_NOT_NAMED, clearedTally, cutMadeRefusal, finishedRefusal, noResult, signedOffRefusal } from "@/lib/domain/clear-scores";
+import { holdScores, readScoresShown, scoreMarks, type ScoresWhere } from "@/lib/services/scores-shown";
 import { CARD_REOPENED, CONCESSION_RECORDED, CONCESSION_TAKEN_BACK, SCORE_CORRECTED, MATCH_CLEARED, MATCH_REOPENED, TIE_TAKEN_BACK, TOURNAMENT_REOPENED, roundReopened } from "@/lib/domain/confirm-again";
 import { actorName, resultsUnderAwards, takeBackAwards, takeBackAwardsIfChanged, takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { isTournamentShape, isMatch, type TournamentShape } from "@/lib/tournament-shape";
@@ -8710,6 +8711,8 @@ export interface ClearScoresOutcome {
   /** Committee decisions a whole-round clear KEPT (a league result the committee overturned). Present only when > 0. */
   kept?: number;
   error?: string;
+  /** Refused because a score is not one the page showed: it has been drawn again, and the question is asked again over it. */
+  changed?: true;
 }
 
 /** What one clear removed, and the committee decisions it kept: the audit line names each. */
@@ -8747,13 +8750,20 @@ type ClearTally = { playerCards: number; sideCards: number; matches: number; pla
  * Refused outright, nothing cleared, said where the press was: an approved card,
  * a signed-off match, a round marked finished, a round a cut was made from.
  *
+ * AND ONLY WHAT THE PAGE SHOWED (19 Dec 2026). It took whatever was stored when it
+ * ran: an older page, or a second press after a lost answer, emptied a match entered
+ * since. The press hands over the marks of the scores it stood on
+ * (`services/scores-shown.ts`); a score it did not name, and nothing is cleared.
+ *
  * The Organizer only, and never on a locked event.
  */
 export async function clearRoundScores(
   stageId: string,
   /** Empty = the whole round. Otherwise only these players' cards, any match
    *  they appear in, and the card or match of a side they are on. */
-  playerIds: string[] = [],
+  playerIds: string[],
+  /** The marks of the round's scores as the page was drawn (`scoresShownByRound`). REQUIRED: a press without them is refused. */
+  shown: readonly string[],
 ): Promise<ClearScoresOutcome> {
   /**
    * ADMIN, not staff.
@@ -8790,6 +8800,8 @@ export async function clearRoundScores(
   };
   const shut = await settled(prisma);
   if (shut) return { ok: false, cleared: 0, error: shut };
+  const marks = readScoresShown(shown);
+  if (!marks) return { ok: false, cleared: 0, error: SCORES_NOT_NAMED };
 
   const busy = await refusedIfBusy(() =>
     prisma.$transaction(
@@ -8811,6 +8823,8 @@ export async function clearRoundScores(
         // This round's players' cards next, before any is judged: an approval, or a hole on a card already there, is an
         // UPDATE, which waits for no Event lock. Waited for here, it is then seen below (as `generateCutRound` does).
         await tx.$queryRaw`SELECT id FROM "Scorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
+        // And every other row this may take, for the same reason: what is asked about below is then what is cleared.
+        await holdScores(tx, eventId, stageId);
 
         /**
          * A COMMITTEE-APPROVED CARD IS A RESULT, and this refuses to erase one.
@@ -8889,8 +8903,36 @@ export async function clearRoundScores(
         const signedOff = matches.filter((m) => m.scoreStatus === "confirmed").length;
         if (signedOff > 0) return { ok: false, cleared: 0, error: signedOffRefusal(signedOff) };
 
+        /**
+         * WHAT THIS CLEAR TAKES, said once: the rows asked about are the rows emptied. After the two refusals above, whose
+         * way out (Reopen) is the one to take first. A score in them the page did not show, and nothing is cleared.
+         */
+        const matchIds = matches.map((m) => m.id);
+        const taken: ScoresWhere = {
+          cards: { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) },
+          sideCards: whole
+            ? { eventId, stageId }
+            : {
+                eventId,
+                stageId,
+                OR: [
+                  // His own card filed under a side, in a medal.
+                  { matchId: "", playerId: { in: scoped } },
+                  // His side's one card: ticking any member clears it.
+                  ...(theirSides.length ? [{ matchId: "", playerId: "", teamId: { in: theirSides } }] : []),
+                  // Every card of a match cleared, both sides': a card left behind would rebuild its holes.
+                  ...(matchIds.length ? [{ matchId: { in: matchIds } }] : []),
+                ],
+              },
+          matches: { eventId, id: { in: matchIds } },
+          matchCards: whole ? { match: { eventId, stageId } } : { matchId: { in: matchIds } },
+          playoffs: whole ? { eventId, stageId, overrode: false } : null,
+        };
+        const unseen = (await scoreMarks(taken, tx)).filter(({ mark }) => !marks.has(mark)).length;
+        if (unseen > 0) return { ok: false, cleared: 0, error: SCORES_CHANGED_SINCE, changed: true };
+
         // ── Players' cards ──────────────────────────────────────────────────
-        const whose = { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) };
+        const whose = taken.cards;
         /**
          * A ROUND A CUT WAS MADE INTO KEEPS ITS FIELD. Who made the cut is recorded only as who holds a card for the round
          * (`strokeCutField`), so deleting the cards sent every survivor home: the board read "Missed the cut" over the
@@ -8913,23 +8955,7 @@ export async function clearRoundScores(
         const playerCards = cameThrough ? cameThrough.filter((c) => hasAnyStroke(c.strokes)).length : cards.count;
 
         // ── Side cards: every one of the round's, or a selection's ──────────
-        const matchIds = matches.map((m) => m.id);
-        const sideCards = await tx.teamScorecard.deleteMany({
-          where: whole
-            ? { eventId, stageId }
-            : {
-                eventId,
-                stageId,
-                OR: [
-                  // His own card filed under a side, in a medal.
-                  { matchId: "", playerId: { in: scoped } },
-                  // His side's one card: ticking any member clears it.
-                  ...(theirSides.length ? [{ matchId: "", playerId: "", teamId: { in: theirSides } }] : []),
-                  // Every card of a match cleared, both sides': a card left behind would rebuild its holes.
-                  ...(matchIds.length ? [{ matchId: { in: matchIds } }] : []),
-                ],
-              },
-        });
+        const sideCards = await tx.teamScorecard.deleteMany({ where: taken.sideCards });
 
         // ── Matches: blanked, the fixture kept ──────────────────────────────
         // Same hole count back, so the card keeps its shape — a nine-hole match
@@ -8958,9 +8984,7 @@ export async function clearRoundScores(
          * audit line, and "Something went wrong" over a clear that had half
          * happened (found 2026-10-21 by the first test to tick a name).
          */
-        await tx.matchScorecard.deleteMany({
-          where: whole ? { match: { eventId, stageId } } : { matchId: { in: matchIds } },
-        });
+        await tx.matchScorecard.deleteMany({ where: taken.matchCards });
 
         const tally: ClearTally = { playerCards, sideCards: sideCards.count, matches: matches.filter(held).length, playoffs: 0, kept: 0 };
 
@@ -9002,7 +9026,11 @@ export async function clearRoundScores(
     EVENT_BUSY_REFUSAL,
   );
   if (!("cleared" in busy)) return { ok: false, cleared: 0, error: busy.error };
-  if (!busy.ok) return busy;
+  if (!busy.ok) {
+    // Drawn again over what is stored now, so there is something to look at.
+    if (busy.changed) revalidatePath("/", "layout");
+    return busy;
+  }
   const cleared = busy.cleared;
   // A selection that took the round's LAST card un-played it, as a whole clear does (U4). Asked after it commits.
   if (!whole) await handicapsFollowAgain(eventId, stageId);

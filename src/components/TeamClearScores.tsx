@@ -23,6 +23,8 @@ export function TeamClearScores(props: {
   stageId: string;
   roundLabel: string;
   players: Array<{ id: string; name: string }>;
+  /** What the press names as the scores it was shown over (`ClearScores`). */
+  scoresShown: readonly string[];
   locked: boolean;
   sideCards: number;
   playerCards: number;

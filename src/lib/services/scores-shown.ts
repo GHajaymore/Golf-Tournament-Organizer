@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import type { ScoresShown } from "@/lib/domain/clear-scores";
 
 /**
  * CLEAR SCORES EMPTIES ONLY WHAT ITS PAGE SHOWED (19 Dec 2026).
@@ -74,10 +75,19 @@ export async function scoreMarks(where: ScoresWhere, db: Db = prisma): Promise<{
   ];
 }
 
-/** What a page hands its Clear scores: the marks of every score stored for each round of this event. */
-export type ScoresShown = Readonly<Record<string, readonly string[]>>;
+/**
+ * Every row a clear may take from this round, held until it ends. A save on a row already there waits for no Event lock, so one on
+ * its way when the marks are made would land after them and be taken unseen. Players' cards are held by the action itself, before
+ * these. In the order the clear writes them, so it can meet no other writer the wrong way round.
+ */
+export async function holdScores(tx: Db, eventId: string, stageId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "TeamScorecard" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM "Match" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
+  await tx.$queryRaw`SELECT c.id FROM "MatchScorecard" c JOIN "Match" m ON m.id = c."matchId" WHERE m."eventId" = ${eventId} AND m."stageId" = ${stageId} ORDER BY c.id FOR UPDATE OF c`;
+  await tx.$queryRaw`SELECT id FROM "LeaguePlayoffHole" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
+}
 
-/** Read BEFORE the page reads its scores: one saved in between is then drawn and not marked, and a clear of it is refused. */
+/** What a page hands its Clear scores. Read BEFORE the page reads its scores: one saved in between is then drawn and not marked, and a clear of it is refused. */
 export async function scoresShownByRound(eventId: string): Promise<ScoresShown> {
   const all = await scoreMarks({ cards: { eventId }, sideCards: { eventId }, matches: { eventId }, matchCards: { eventId }, playoffs: { eventId, overrode: false } });
   const shown: Record<string, string[]> = {};

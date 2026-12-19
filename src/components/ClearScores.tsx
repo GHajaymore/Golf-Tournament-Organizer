@@ -14,6 +14,7 @@ import {
 } from "@/lib/domain/clear-scores";
 import { CorrectionButton } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
+import { inWords } from "@/lib/press-in-words";
 import { useCaughtUp } from "./useAction";
 
 /**
@@ -32,11 +33,15 @@ import { useCaughtUp } from "./useAction";
  * ticked names: how many side cards a whole round holds, and which side's one
  * card or which match a ticked player takes with him (`domain/clear-scores.ts`,
  * the words the server refuses in too).
+ *
+ * The press names the scores it was shown over (`scoresShown`, 19 Dec 2026), and the server takes no other: one entered
+ * since on another phone, or after a clear whose answer was lost, stays, and the panel says to look again.
  */
 export function ClearScores({
   stageId,
   roundLabel,
   players,
+  scoresShown,
   onClose,
   locked = false,
   sideCards = 0,
@@ -50,6 +55,8 @@ export function ClearScores({
   stageId: string;
   roundLabel: string;
   players: Array<{ id: string; name: string }>;
+  /** The marks of this round's scores as the page was drawn (`scoresShownByRound`). */
+  scoresShown: readonly string[];
   /** Setup is locked, which `clearRoundScores` refuses. */
   locked?: boolean;
   /** Closes the panel; the entry screen owns whether it is shown. */
@@ -68,6 +75,8 @@ export function ClearScores({
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  // As they stood when the question was asked: the page is drawn again by itself while it is open, and nobody has looked at that.
+  const [askedOver, setAskedOver] = useState<readonly string[]>([]);
   // What went (cards, and league play-off results apart) and the committee decisions kept, as the server counted them.
   const [done, setDone] = useState<{ cards: number; playoffs: number; kept: number } | null>(null);
   const [error, setError] = useState("");
@@ -93,9 +102,11 @@ export function ClearScores({
   const run = () => {
     setError("");
     startTransition(async () => {
-      const res = caughtUp(await clearRoundScores(stageId, [...picked]));
+      const res = await inWords(async () => caughtUp(await clearRoundScores(stageId, [...picked], askedOver)), { not: "Not cleared", nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't clear those scores.");
+        // Changed since, or perhaps cleared already: either way the question is asked again, over what is there now.
+        if ("failed" in res || res.changed) setConfirming(false);
         return;
       }
       const gone = res.playoffs ?? 0;
@@ -246,6 +257,8 @@ export function ClearScores({
           disabled={pending || players.length === 0}
           onClick={() => {
             setDone(null);
+            setError("");
+            setAskedOver(scoresShown);
             setConfirming(true);
           }}
         >

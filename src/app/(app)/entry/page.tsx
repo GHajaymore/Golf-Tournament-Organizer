@@ -3,6 +3,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
+import { scoresShownByRound } from "@/lib/services/scores-shown";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
@@ -97,6 +98,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A round asked for by link — the cup's session links, or anybody's — read
   // before anything else so every branch below scores the same round.
   const pickedRound = String((await searchParams)?.round ?? "");
+  // Before the scores are read: one saved between the two is drawn and not marked, so a clear of it is refused and asked again.
+  const scoresShown = session.viewRole === "admin" ? await scoresShownByRound(session.eventId) : {};
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
   const isStaff = session.viewRole === "admin" || session.viewRole === "assistant";
@@ -879,6 +882,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             roundLabel={roundLabel(state.stages, activeStage.id)}
             players={teams.flatMap((t) => t.members.map((m) => ({ id: m.playerId, name: m.name })))}
             locked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+            scoresShown={scoresShown[activeStage.id] ?? []}
             sideCards={cards.length}
             playerCards={await prisma.scorecard.count({ where: { eventId: session.eventId, stageId: activeStage.id } })}
             playoffs={await prisma.leaguePlayoffHole.count({ where: { eventId: session.eventId, stageId: activeStage.id, overrode: false } })}
@@ -1571,6 +1575,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     <EntryModes
       // The rounds' lock (PR 5b) — the one `clearRoundScores` asks (`refuseIfLocked(…, "rounds")`).
       setupLocked={(await scopeLockFor(session.eventId, "rounds")) !== null}
+      scoresShown={scoresShown}
       paymentsRecorded={await paymentsRecorded(session.eventId)}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
