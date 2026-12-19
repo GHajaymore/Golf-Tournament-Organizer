@@ -380,15 +380,16 @@ const asWorked = ({ sides }: MatchNow, works: Works): Heard => ({ card: works(si
 type Changed = { next: MatchNow; gone?: Gone[]; send?: MatchStep["send"] };
 
 /**
- * The cards a save may have STARTED FROM: the one the club last said it held, the result under it, each whose answer was lost,
+ * The cards a save may have STARTED FROM: the one the club last said it held, the entry under it, each whose answer was lost,
  * and the one on the screen before it, which the club has by the time this arrives (a page's saves go one at a time). Never
  * one the club holds and nobody here was shown: the save is then refused, and the person is told.
  */
 function startingCards({ held, unanswered, shown, unseen }: MatchNow): HoleResult[][] {
-  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(held.laid ? [held.laid.card] : []), ...unanswered.map((u) => u.card), shown.card];
+  const under = held.laid ?? held.kept;
+  const names = [...(unseen && !blank(held.card) ? [] : [held.card]), ...(under ? [under.card] : []), ...unanswered.map((u) => u.card), shown.card];
   return [...new Map(names.map((card) => [JSON.stringify(card), card])).values()];
 }
-/** Room for the card the club holds, the result under it, and the card before the next tap. */
+/** Room for the card the club holds, the entry under it, and the card before the next tap. */
 const inDoubt = (cards: SentMatch[]) => cards.slice(-(MAX_STARTING_CARDS - 3));
 
 /** A save of the match: on the screen at once, and out until it is answered. `cards`: what is under it. */
@@ -430,10 +431,17 @@ const ownDoing = ({ read, unanswered }: SideNow, theirs: Strokes, hole: number) 
 /**
  * REFUSED FOR THIS SCREEN'S OWN EARLIER SAVES, AND NOTHING ELSE. A save names one card as read, and after a lost answer the club
  * may have another: 5 on the card, Clear with its answer lost, and 4 typed is refused because the 5 has gone. Nobody else scored
- * anything, so there is nothing to ask: it goes again at the same press, naming the card that came with the refusal.
+ * anything, so there is nothing to ask (`goesOnceMore`).
  */
-export const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
+const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, theirs }: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
   notAtTheClub(sent, read).every((i) => sameHole(sent[i], theirs[i]) || ownDoing(now.sides[slot], theirs, i));
+
+/**
+ * DOES IT GO ONCE MORE AT THE SAME PRESS? Refused over this screen's own earlier saves, yes: unless the answer brought a match
+ * nobody here had seen, which now stands on the screen over this score. That is for a person to look at.
+ */
+export const goesOnceMore = (was: MatchNow, next: MatchNow, slot: Slot, refused: { sent: Strokes; read: Strokes; theirs: Strokes }): boolean =>
+  refusedOverOurOwn(was, slot, refused) && !standsOverScore(next, slot);
 
 /** A card the club took. What is waiting of the match has it under it now, unless it has a score over it. */
 function sideTaken(now: MatchNow, { slot, sent: card, match }: Extract<MatchEvent, { is: "side-taken" }>, works: Works): Changed {
@@ -535,7 +543,10 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
       const was = now.sides[event.slot];
       const off = without(was.off, [...(event.at ?? []), ...notAtTheClub(event.card, was.now)]);
       const next = withSide(now, event.slot, { now: event.card, off: off.length > 0 ? off : undefined });
-      return { next: { ...next, typed: sinceTheClear(now.typed), holes: sinceTheClear(now.holes) } };
+      // A score under a match, taken off and typed again, goes over it: under it is what is there while it stands.
+      const under = <T extends Entry>(entry: T): T => (isOver(entry.cards, next.sides) ? entry : { ...entry, cards: onTheScreen(next.sides) });
+      const { held, typed, holes } = { held: now.held, typed: sinceTheClear(now.typed), holes: sinceTheClear(now.holes) };
+      return { next: { ...next, held: under(held), typed: typed && under(typed), holes: holes && under(holes) } };
     }
     case "again": {
       // Asked for by the person it is named to, all of it is entered again, whatever a Clear was to take off.

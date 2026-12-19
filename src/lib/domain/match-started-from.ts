@@ -282,18 +282,19 @@ export const NOT_FINISHED_TO_DISPUTE = "This match isn't finished yet, so there'
 export const CARD_CHANGED_BEFORE_SIGNING = "This card was changed while you were signing it, so it is not signed. Reload it, check it and sign again.";
 
 /**
- * THE MATCHES SCORE ENTRY NAMES WITH A STROKE OR A CLEAR: what the club last said it held, each card sent whose answer was
- * lost, and each still on its way, which is there by the time this arrives. Never one the club holds that nobody here was
- * shown. Not the card on the screen either: a match drawn from strokes was never at the club. Nothing to name is undefined.
+ * THE MATCHES SCORE ENTRY NAMES WITH A STROKE OR A CLEAR: what the club last said it held, the entry it keeps under that, which is
+ * back if a score or a hole taken off landed and its answer was lost, each card sent whose answer was lost, and each still on its way,
+ * which is there by the time this arrives. Never one the club holds that nobody here was shown. Not the card on the screen either: a match drawn from strokes was never at the club. Nothing to name is undefined.
  */
 export function matchesStartedFrom(now: {
-  held: { card: HoleResult[] };
+  held: { card: HoleResult[]; kept?: { card: HoleResult[] } | null; laid?: { card: HoleResult[] } | null };
   unseen: boolean;
   unanswered: readonly { card: HoleResult[] }[];
   out: readonly { sent: { card: HoleResult[] } }[];
 }): HoleResult[][] | undefined {
   const shownHeld = !now.unseen || now.held.card.every((h) => h === null);
-  const names = [...(shownHeld ? [now.held.card] : []), ...now.unanswered.map((u) => u.card), ...now.out.map((o) => o.sent.card)];
+  const under = now.held.laid ?? now.held.kept;
+  const names = [...(shownHeld ? [now.held.card] : []), ...(under ? [under.card] : []), ...now.unanswered.map((u) => u.card), ...now.out.map((o) => o.sent.card)];
   const once = new Map(names.map((card) => [cardRevision(card), card]));
   return once.size > 0 ? [...once.values()].slice(-MAX_STARTING_CARDS) : undefined;
 }
