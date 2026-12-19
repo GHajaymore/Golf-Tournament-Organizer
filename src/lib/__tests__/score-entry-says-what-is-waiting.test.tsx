@@ -76,7 +76,6 @@ vi.mock("@/app/actions/tournament", async () => {
   const { enteredByHand, holesWithScores, namesTheMatch, notClearedWords, resultInWords, scoresNotClearedWords, strokesNotSavedWords, unnamedByClear } = await import(
     "@/lib/domain/match-started-from"
   );
-  const { ScoreRefused } = await import("@/lib/domain/score-refusal");
   /** The result somebody entered that a stroke does not name, in words, or null: the club's own question, of its own record. */
   const unnamed = (id: string, from: unknown): string | null => {
     const m = club.held[id];
@@ -112,7 +111,7 @@ vi.mock("@/app/actions/tournament", async () => {
         const m = club.held[id];
         club.named.push(from);
         const standing = unnamed(id, from);
-        if (standing !== null) throw new ScoreRefused(strokesNotSavedWords(standing, "players"));
+        if (standing !== null) return { ok: false, error: strokesNotSavedWords(standing, "players") };
         const wrote = writeWhatChanged<number | null>({ read, sent, stored: m.sides[slot] });
         if (!wrote.ok) return { ok: false, error: cardConflictWords(wrote.conflicts), theirs: m.sides[slot] };
         m.sides[slot] = wrote.card;

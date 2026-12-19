@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { asShown } from "./as-shown";
+import { asListed, asShown } from "./as-shown";
 import { PRIZE_CONFIRM_AGAIN } from "@/lib/domain/confirm-again";
 
 /**
@@ -190,7 +190,7 @@ async function blank(id: string, holes: number) {
   await prisma.teamScorecard.deleteMany({ where: { matchId: id } });
   await prisma.match.update({
     where: { id },
-    data: { holes: JSON.stringify(NONE.slice(0, holes)), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: null, confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById: "" },
+    data: { holes: JSON.stringify(NONE.slice(0, holes)), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: null, confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById: "", under: "" },
   });
 }
 
@@ -199,6 +199,8 @@ type Standing = { holes: string; resultOnly: string; scoreStatus: string; forfei
 const standing = (id: string): Promise<Standing> =>
   prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, resultOnly: true, scoreStatus: true, forfeitedBy: true, absentSide: true, enteredBy: true, enteredById: true } });
 const holesOf = async (id: string): Promise<Won[]> => JSON.parse((await standing(id)).holes) as Won[];
+/** What the match's row keeps under its scores, or "". */
+const underOf = async (id: string): Promise<string> => (await prisma.match.findUniqueOrThrow({ where: { id }, select: { under: true } })).under;
 const isBlank = async (id: string) => (await holesOf(id)).every((h) => h === null);
 
 /** 2&1 to side A, entered at the desk as a result. */
@@ -339,6 +341,16 @@ describe("a result, one score on, the score off again", () => {
     expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
     expect(await phoneSaves("ann", one, EMPTY, FIVE)).toEqual(OK);
     expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("a page from before this, which names nothing: its score goes over holes nobody finished, and off again they are back", async () => {
+    expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(one.match);
+    desk();
+    expect(await said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY))).toEqual(OK);
+    expect(await isBlank(one.match), "CONTROL: the score went over them").toBe(true);
+    expect(await said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE))).toEqual(OK);
+    expect(await standing(one.match), TWO_HOLES_BACK).toEqual(entered);
   });
 
   it("a finished result no save names is not written over: the score is refused", async () => {
@@ -553,6 +565,49 @@ describe("every kind of round gives its result back", () => {
 
 /* ------------------------------------------------------------------ what ends it */
 
+describe("another press on the match ends what was kept under it", () => {
+  const tenOf = (n: number): Card => on(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, n])));
+  const id = () => one.match;
+  type Press = { press: string; before?: () => Promise<Answer>; does: () => Promise<Answer> };
+  const confirm = async () => actions.confirmMatch(id(), await asShown(id()));
+  const presses: Press[] = [
+    { press: "approved by itself", does: confirm },
+    { press: "approved in a list", does: async () => actions.confirmMatches(await asListed(id())) },
+    { press: "disputed", does: async () => actions.disputeMatch(id(), await asShown(id())) },
+    { press: "opened again", before: confirm, does: () => actions.reopenMatch(id()) },
+    { press: "another result entered", does: async () => actions.applyMatchResult(id(), "B", "3&2", null, [await holesOf(id())]) },
+    { press: "cleared", does: async () => actions.clearMatch(id(), [await holesOf(id())], "", { A: [tenOf(4)], B: [tenOf(5)] }) },
+  ];
+  it.each(presses)("$press", async ({ before, does }) => {
+    const entered = await twoAndOne(id());
+    expect(await deskSaves(id(), "A", tenOf(4), EMPTY)).toEqual(OK);
+    expect(await deskSaves(id(), "B", tenOf(5), EMPTY, cardOf(entered))).toEqual(OK);
+    const kept = await underOf(id());
+    expect(kept, "CONTROL: 2&1 is kept under ten holes of scores").not.toBe("");
+    if (before) {
+      expect((await said(before)).ok).toBe(true);
+      // The press before it ended it already, so it is put there by hand: this row is about the next press.
+      await prisma.match.update({ where: { id: id() }, data: { under: kept } });
+    }
+    expect(await said(does), "CONTROL: the press was taken").toEqual(OK);
+    expect(await underOf(id()), "2&1 is still kept, and would come back over this").toBe("");
+  });
+
+  it("a concession recorded, and one taken back", async () => {
+    await twoAndOne(id());
+    expect(await deskSaves(id(), "A", FIVE, EMPTY)).toEqual(OK);
+    const kept = await underOf(id());
+    expect(kept, "CONTROL: 2&1 is kept").not.toBe("");
+    expect(await said(() => actions.forfeitMatch(id(), p.ann))).toEqual(OK);
+    expect(await underOf(id()), "2&1 is kept under a concession").toBe("");
+    await prisma.match.update({ where: { id: id() }, data: { under: kept } });
+    expect(await said(() => actions.forfeitMatch(id(), ""))).toEqual(OK);
+    expect(await underOf(id()), "2&1 is kept once the concession is taken back").toBe("");
+    expect(await deskSaves(id(), "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(id())).toBe(true);
+  });
+});
+
 describe("what somebody else did in between stands", () => {
   const score = async (entered: Standing) => {
     expect(await deskSaves(one.match, "A", FIVE, EMPTY, cardOf(entered))).toEqual(OK);
@@ -706,9 +761,49 @@ describe("a hole tapped at the desk over a result", () => {
   });
 });
 
+/* ------------------------------------------------------------------ the result shown stands */
+
+describe("a score saved with “the match shown stands over these scores”", () => {
+  const stands = (named: Won[]): Promise<Said> => {
+    desk();
+    return said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, [named], true));
+  };
+
+  it("over the result it names: the card is stored, and the match left alone with nothing kept", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await stands(cardOf(entered))).toEqual(OK);
+    expect([await standing(one.match), await cardHeld(one.match, "A"), await underOf(one.match)]).toEqual([entered, FIVE, ""]);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), OFF_TOOK_IT).toEqual(entered);
+  });
+
+  it("over a result it does not name: refused, and nothing is written", async () => {
+    const entered = await twoAndOne(one.match);
+    const answer = await stands(NONE);
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain("2&1");
+    expect([await standing(one.match), await cardHeld(one.match, "A")]).toEqual([entered, EMPTY]);
+  });
+});
+
 /* ------------------------------------------------------------------ the gap between the card and the match */
 
 describe("the score is stored, and the match is not worked yet", () => {
+  it("what the row keeps in that moment: the result, the cards as they were, and no holes in its place yet", async () => {
+    const THREE = on({ 3: 4 });
+    expect(await phoneSaves("bea", one, THREE, EMPTY)).toEqual(OK);
+    const entered = await twoAndOne(one.match);
+    let then: { kept: string; row: Standing | null } = { kept: "", row: null };
+    gap.run = async () => {
+      then = { kept: await underOf(one.match), row: await standing(one.match) };
+    };
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect([gap.ran, then.row], "the row holds the result itself until the match is worked").toEqual([1, entered]);
+    expect(JSON.parse(then.kept || "null")).toEqual({ by: "cards", entry: entered, cards: { B: THREE }, over: null });
+    const after = JSON.parse((await underOf(one.match)) || "null") as { over: unknown } | null;
+    expect(after, "and then the holes written in its place").toEqual({ by: "cards", entry: entered, cards: { B: THREE }, over: (await standing(one.match)).holes });
+  });
+
   it("the score comes off in that moment: the working-out that lands after it finds nothing to write over", async () => {
     const entered = await twoAndOne(one.match);
     let off: Said = { ok: false, error: "never pressed" };

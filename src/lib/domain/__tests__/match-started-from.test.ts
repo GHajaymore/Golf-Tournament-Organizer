@@ -3,6 +3,7 @@ import { thirdPlaceCard } from "../knockout-ties";
 import {
   approvedWords,
   asRead,
+  entered,
   enteredByHand,
   holesWithScores,
   leftOutWords,
@@ -19,6 +20,7 @@ import {
   standingInWords,
   standsKey,
   strokesDrawn,
+  strokesNotSavedOverHolesWords,
   strokesNotSavedWords,
   strokesStartedFrom,
   unnamedByClear,
@@ -66,6 +68,20 @@ describe("whether somebody entered this result, or the cards made it", () => {
     ["holes that cannot be read are no result", { holes: "not a card", resultOnly: "" }, NONE, 1, false],
   ])("%s", (_, row, under, startHole, hand) => {
     expect(enteredByHand(row, under, startHole)).toBe(hand);
+  });
+
+  // Finished or not: what a stroke card asks before it works a match again (`entry-under.ts`).
+  it.each<[string, { holes: string; resultOnly: string }, CardsUnder, boolean]>([
+    ["a hole tapped, with no cards", card(ONE_UP_AFTER_TWO), NONE, true],
+    ["the same holes under both players' cards", card(ONE_UP_AFTER_TWO), FULL, false],
+    ["a hole under one player's card only", card(ONE_UP_AFTER_TWO), players(yes(1, 2), yes(1)), true],
+    ["two holes the cards made, and said so", worked(ONE_UP_AFTER_TWO), NONE, false],
+    ["a hole tapped over what the cards made, though both cards are full", { holes: J(ONE_UP_AFTER_TWO), resultOnly: workedFromCardsColumn(["A", n, n, n]) }, FULL, true],
+    ["a Final result", final(TWO_AND_ONE), FULL, true],
+    ["nothing on it", card([n, n, n, n]), NONE, false],
+    ["nothing on it, under a mark of other holes", { holes: J([n, n, n, n]), resultOnly: workedFromCardsColumn(ONE_UP_AFTER_TWO) }, NONE, false],
+  ])("finished or not: %s", (_, row, under, hand) => {
+    expect(entered(row, under)).toBe(hand);
   });
 
   it("the cards' mark is no Final result, and holds only while the card is the one it names", () => {
@@ -159,10 +175,10 @@ describe("the results a list was shown", () => {
 });
 
 describe("the row a write asks for again", () => {
-  const row = { holes: J(TWO_AND_ONE), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", id: "m", attestedBy: "[]" };
+  const row = { holes: J(TWO_AND_ONE), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", under: "kept", id: "m", attestedBy: "[]" };
 
-  it("is the holes, the mark, the concession and the sign-off, and nothing else of it", () => {
-    expect(asRead(row)).toEqual({ holes: row.holes, resultOnly: "", forfeitedBy: "", scoreStatus: "pending" });
+  it("is the holes, the mark, the concession, the sign-off and what is kept under it, and nothing else of it", () => {
+    expect(asRead(row)).toEqual({ holes: row.holes, resultOnly: "", forfeitedBy: "", scoreStatus: "pending", under: "kept" });
   });
 
   it("a result is another one when its holes, its mark or its sign-off moved, and the same under a concession", () => {
@@ -189,6 +205,8 @@ describe("the result in words", () => {
     expect(strokesNotSavedWords("Ann Zz won 2&1", "players")).toBe(
       "This match already has a result: Ann Zz won 2&1. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears the match first.",
     );
+    expect(strokesNotSavedOverHolesWords(1)).toBe("This match has scores you have not seen, on 1 hole. Your strokes were not saved over them. Reload to see them.");
+    expect(strokesNotSavedOverHolesWords(3)).toBe("This match has scores you have not seen, on 3 holes. Your strokes were not saved over them. Reload to see them.");
     expect(strokesNotSavedWords("Zz Blues won 2&1", "sides"), "a team round has no Clear for one match").toBe(
       "This match already has a result: Zz Blues won 2&1. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer clears this match's scores first, with Clear scores.",
     );

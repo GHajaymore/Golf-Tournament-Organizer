@@ -100,6 +100,16 @@ export function workedFromCardsColumn(card: readonly HoleResult[]): string {
   return JSON.stringify({ worked: [...card] });
 }
 
+/** Whether the row says its stroke cards made holes that are not the ones on it now: somebody has tapped one since. */
+export function marksOtherHoles(row: { holes: string; resultOnly: string }): boolean {
+  try {
+    const mark: unknown = JSON.parse(row.resultOnly || "null");
+    return typeof mark === "object" && mark !== null && Array.isArray((mark as { worked?: unknown }).worked) && !isWorkedFromCards(row);
+  } catch {
+    return false;
+  }
+}
+
 /** Whether these holes are the ones the stroke cards made. A row stored before the mark says nothing, and is not. */
 export function isWorkedFromCards(row: { holes: string; resultOnly: string }): boolean {
   if (row.resultOnly === "") return false;

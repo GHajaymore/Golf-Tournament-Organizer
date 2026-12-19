@@ -30,6 +30,19 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
   "src/app/actions/courses.ts: setEventCourses": { writes: 1, why: "where it is played: the course has left the tournament" },
 };
 
+/**
+ * Writers whose own `data` does not say what becomes of an entry kept under scores (`Match.under`): how many, and where it is
+ * said, or why it is not touched. Every other write of a match sets it, so nothing kept outlives what was entered since.
+ */
+const SAYS_UNDER_ELSEWHERE: Record<string, { writes: number; why: string; says?: RegExp }> = {
+  "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "in the one `data` both ways of the press share", says: /\bunder:\s*""/ },
+  "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "`noResult` empties it, both ways", says: /\bnoResult\(/ },
+  "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played: kept through the move, with the holes worked there", says: /\bunder:\s*kept\s*\?/ },
+  "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 1, why: "the nine a match follows: where it is played" },
+  "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played" },
+  "src/app/actions/courses.ts: setEventCourses": { writes: 1, why: "where it is played: the course has left the tournament" },
+};
+
 const WRITE = /\b[A-Za-z_$][\w$]*\.match\.(?:update|updateMany|updateManyAndReturn|upsert)\s*\(/g;
 const FUNCTION = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?\(/gm;
 
@@ -59,14 +72,25 @@ function whereOf(call: string): string {
   const at = call.search(/\bwhere\s*:/);
   return at === -1 ? "" : inBrackets(call, call.indexOf("{", at));
 }
+/** One write with its `where` taken out: what is put in the row. */
+const dataOf = (call: string): string => {
+  const where = whereOf(call);
+  return where === "" ? call : call.replace(where, () => "{}");
+};
+/** The three rows written whole by one function each, which set it themselves (their own tests say so), or the column by name. */
+const SETS_UNDER = /\bunder\b|\b(?:noResult|absenceWritten|putBack)\(/;
 
-/** Every write of a match in a source: the top-level function it is in, and whether its `where` asks for the row that was read. */
-function matchWritesIn(src: string): { inFunction: string; asks: boolean }[] {
+/** Every write of a match in a source: the top-level function it is in, whether its `where` asks for the row that was read, and whether it says what it keeps. */
+function matchWritesIn(src: string): { inFunction: string; asks: boolean; keeps: boolean }[] {
   const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
-  return [...src.matchAll(WRITE)].map((m) => ({
-    inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "",
-    asks: /\basRead\s*\(/.test(whereOf(inBrackets(src, m.index + m[0].length - 1))),
-  }));
+  return [...src.matchAll(WRITE)].map((m) => {
+    const call = inBrackets(src, m.index + m[0].length - 1);
+    return {
+      inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "",
+      asks: /\basRead\s*\(/.test(whereOf(call)),
+      keeps: SETS_UNDER.test(dataOf(call)),
+    };
+  });
 }
 
 function sourceFiles(dir: string): string[] {
@@ -75,6 +99,14 @@ function sourceFiles(dir: string): string[] {
     if (entry.isDirectory()) return entry.name === "__tests__" ? [] : sourceFiles(path);
     return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
   });
+}
+
+/** One top-level function of a file, from its name to its closing brace. */
+function bodyOf(file: string, name: string): string {
+  const src = readSource(file).split("\r\n").join("\n");
+  const at = src.indexOf(`async function ${name}(`);
+  expect(at, `${file}: ${name}`).toBeGreaterThan(-1);
+  return src.slice(at, src.indexOf("\n}\n", at));
 }
 
 describe("every write over a match asks for the row it read", () => {
@@ -96,36 +128,71 @@ describe("every write over a match asks for the row it read", () => {
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
 
-  it("a Clear, and a result worked from its cards, ask the one question first", () => {
-    const bodyOf = (file: string, name: string) => {
-      const src = readSource(file).split("\r\n").join("\n");
-      const at = src.indexOf(`async function ${name}(`);
-      expect(at, `${file}: ${name}`).toBeGreaterThan(-1);
-      return src.slice(at, src.indexOf("\n}\n", at));
-    };
+  it("a Clear, a result worked from its cards, and each side's card between two players, ask the one question first", () => {
     const before = (body: string, asked: string, write: string) => {
       expect(body.indexOf(asked), asked).toBeGreaterThan(-1);
       expect(body.indexOf(write), write).toBeGreaterThan(body.indexOf(asked));
     };
     before(bodyOf("src/app/actions/tournament.ts", "clearMatch"), "whyNotCleared(", "match.updateMany(");
-    before(bodyOf("src/lib/services/match-from-cards.ts", "storeFromCards"), "mayBeWorkedAgain(", "match.updateMany(");
+    before(bodyOf("src/lib/services/match-from-cards.ts", "storeFromCards"), "keptOnceWorked(", "match.updateMany(");
+    for (const write of ["matchScorecard.upsert(", "matchScorecard.updateMany(", "matchScorecard.createMany("]) {
+      before(bodyOf("src/lib/services/match-side-card.ts", "writeMatchSideCard"), "await ruleOnTheCard(", write);
+    }
+    // The row is held before its cards are read, or two phones' saves could each miss what the other stored.
+    before(bodyOf("src/lib/services/match-started-from.ts", "ruleOnTheCard"), "FOR UPDATE", "await matchCards(");
+  });
+
+  it("both ways a side's card is stored ask it too, and write what the match keeps with it", () => {
+    const body = bodyOf("src/lib/services/team-card-write.ts", "writeTeamCard");
+    expect(body.match(/\bruleOnTheCard\(/g), "one question, which the two saves share").toHaveLength(1);
+    // Both `scoreWrite` calls: the question, then the card.
+    const saves = body.split("await scoreWrite(").slice(1);
+    expect(saves).toHaveLength(2);
+    for (const save of saves) {
+      const card = save.search(/\bteamScorecard\.(?:upsert|updateMany|createMany)\(/);
+      expect(save.indexOf("await rule("), "asked").toBeGreaterThan(-1);
+      expect(card, "before the card").toBeGreaterThan(save.indexOf("await rule("));
+      expect(save.indexOf("await ruled.finish()"), "and the match with it").toBeGreaterThan(card);
+    }
   });
 
   it(
-    "every save of a match's strokes asks it before the card is written, and not once for two",
+    "every save of a match's strokes hands over the match it is for, and works it only where it was told to",
     () => {
       const saves: Record<string, boolean[]> = {};
       for (const file of sourceFiles("src")) {
         const src = readSource(file);
         const writes = [...src.matchAll(/await\s+(?:writeMatchSideCard|writeTeamCard)\s*\(/g)];
         if (writes.length === 0) continue;
-        const starts = [...src.matchAll(FUNCTION)].map((m) => m.index);
         saves[file] = writes.map((w, i) => {
-          const from = Math.max(starts.filter((at) => at < w.index).at(-1) ?? 0, writes[i - 1]?.index ?? 0);
-          return /await\s+strokesOverTheMatch\s*\(/.test(src.slice(from, w.index));
+          const call = inBrackets(src, w.index + w[0].length - 1);
+          const next = src.slice(w.index, writes[i + 1]?.index ?? w.index + 3000);
+          return /\bover\b/.test(call) && /\bwrote\.then [!=]== "work"/.test(next);
         });
       }
       expect(saves).toEqual({ "src/app/actions/play.ts": [true, true], "src/app/actions/tournament.ts": [true, true] });
+    },
+    WHOLE_TREE_SWEEP_TIMEOUT,
+  );
+
+  it(
+    "every write of a match says what becomes of an entry kept under its scores, or is named with why it does not",
+    () => {
+      const without = new Map<string, number>();
+      let saying = 0;
+      for (const file of sourceFiles("src")) {
+        for (const write of matchWritesIn(readSource(file))) {
+          if (write.keeps) saying += 1;
+          else without.set(`${file}: ${write.inFunction}`, (without.get(`${file}: ${write.inFunction}`) ?? 0) + 1);
+        }
+      }
+      const named = Object.fromEntries(Object.entries(SAYS_UNDER_ELSEWHERE).map(([where, { writes }]) => [where, writes]));
+      expect(Object.fromEntries(without), 'a write that leaves what was kept: put `under: ""` in its data').toEqual(named);
+      expect(saying, "CONTROL: the sweep reads the writers that do").toBeGreaterThanOrEqual(20);
+      for (const [where, { says }] of Object.entries(SAYS_UNDER_ELSEWHERE)) {
+        const [file, name] = where.split(": ");
+        if (says) expect(bodyOf(file, name), where).toMatch(says);
+      }
     },
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
@@ -142,11 +209,15 @@ describe("every write over a match asks for the row it read", () => {
   it("CONTROL: a writer that asks only by id, or puts the row in its data, is seen, and one that asks is not", () => {
     const at = (where: string, data = "{ holes }") => `export async function keep(id: string) {\n  await prisma.match.updateMany({ where: ${where}, data: ${data} });\n}\n`;
     const asks = (src: string) => matchWritesIn(src);
-    expect(asks(at("{ id, eventId }"))).toEqual([{ inFunction: "keep", asks: false }]);
-    expect(asks(at("{ id }", "{ ...asRead(row), holes }"))).toEqual([{ inFunction: "keep", asks: false }]);
-    expect(asks(at("{ id, ...asRead(row) }"))).toEqual([{ inFunction: "keep", asks: true }]);
-    expect(asks('async function inner() {\n  await tx.match.update({ data: { holes: "[}" }, where: { id } });\n}\n')).toEqual([{ inFunction: "inner", asks: false }]);
-    expect(asks("const save = async (id: string) => {\n  await db.match.upsert({ where: { id }, create: {}, update: {} });\n};\n")).toEqual([{ inFunction: "save", asks: false }]);
+    expect(asks(at("{ id, eventId }"))).toEqual([{ inFunction: "keep", asks: false, keeps: false }]);
+    expect(asks(at("{ id }", "{ ...asRead(row), holes }"))).toEqual([{ inFunction: "keep", asks: false, keeps: false }]);
+    expect(asks(at("{ id, ...asRead(row) }"))).toEqual([{ inFunction: "keep", asks: true, keeps: false }]);
+    expect(asks(at('{ id, under: "" }')), "asked for, and not written").toEqual([{ inFunction: "keep", asks: false, keeps: false }]);
+    for (const data of ['{ holes, under: "" }', "{ holes, under }", "noResult(18)", "{ ...putBack(entry, now) }"]) {
+      expect(asks(at("{ id }", data)), data).toEqual([{ inFunction: "keep", asks: false, keeps: true }]);
+    }
+    expect(asks('async function inner() {\n  await tx.match.update({ data: { holes: "[}" }, where: { id } });\n}\n')).toEqual([{ inFunction: "inner", asks: false, keeps: false }]);
+    expect(asks("const save = async (id: string) => {\n  await db.match.upsert({ where: { id }, create: {}, update: {} });\n};\n")).toEqual([{ inFunction: "save", asks: false, keeps: false }]);
     expect(asks("await prisma.match.findMany({ where: { id } });\nawait prisma.matchScorecard.updateMany({ where: { id }, data: {} });\n")).toEqual([]);
   });
 });

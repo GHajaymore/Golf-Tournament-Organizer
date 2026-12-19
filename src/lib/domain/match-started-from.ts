@@ -1,6 +1,6 @@
 import { matchIsOver, resolveMatch, sideThatConceded } from "./match";
 import { cardRevision, MAX_STARTING_CARDS } from "./pending-card";
-import { isWorkedFromCards, readResultOnly } from "./result-only";
+import { isWorkedFromCards, marksOtherHoles, readResultOnly } from "./result-only";
 import { cleanHoleResults, cleanStartingCards } from "./score-payload";
 import type { HoleResult } from "./types";
 
@@ -12,7 +12,8 @@ import type { HoleResult } from "./types";
  * said Saved.
  *
  *  1. A save that would replace a result SOMEBODY ENTERED (`enteredByHand`) must name that result as one it started from
- *     (`namesTheMatch`). Otherwise nothing is written, and the answer says what the club holds.
+ *     (`namesTheMatch`). Otherwise nothing is written, and the answer says what the club holds. For a stroke card the whole
+ *     rule, and what becomes of the result it goes over, is `domain/entry-under.ts`.
  *  2. The same question is asked again by the UPDATE, of the row that was read (`asRead`), so a result or a sign-off landing
  *     in between stands.
  *  3. A press that JUDGES a result (Confirm, Dispute, Approve) sends the result its screen showed (`SeenResult`), and is
@@ -29,13 +30,21 @@ export interface MatchStands {
   resultOnly: string;
   forfeitedBy: string;
   scoreStatus: string;
+  /** The entry kept under the scores on it, or "" (`domain/entry-under.ts`). */
+  under: string;
 }
 
 /** The columns of `MatchStands`, for a `select`. */
-export const MATCH_STANDS = { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true } as const;
+export const MATCH_STANDS = { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, under: true } as const;
 
 /** The `where` of a write over a match: only while the row is the one that was read. */
-export const asRead = (row: MatchStands): MatchStands => ({ holes: row.holes, resultOnly: row.resultOnly, forfeitedBy: row.forfeitedBy, scoreStatus: row.scoreStatus });
+export const asRead = (row: MatchStands): MatchStands => ({
+  holes: row.holes,
+  resultOnly: row.resultOnly,
+  forfeitedBy: row.forfeitedBy,
+  scoreStatus: row.scoreStatus,
+  under: row.under,
+});
 
 /** One result and its sign-off, as a key. A concession is not in it: it leaves the card as it was (`scoreOverConcession`). */
 export const standsKey = (row: Pick<MatchStands, "holes" | "resultOnly" | "scoreStatus">): string => JSON.stringify([row.holes, row.resultOnly, row.scoreStatus]);
@@ -47,7 +56,7 @@ export interface CardsUnder {
   b: readonly boolean[];
 }
 
-function holesIn(json: string): HoleResult[] {
+export function holesIn(json: string): HoleResult[] {
   try {
     const raw: unknown = JSON.parse(json);
     return Array.isArray(raw) ? (cleanHoleResults(raw, raw.length) ?? []) : [];
@@ -57,20 +66,30 @@ function holesIn(json: string): HoleResult[] {
 }
 
 /**
+ * WHETHER SOMEBODY ENTERED WHAT IS ON THIS MATCH, finished or not, rather than the cards making it. A row whose mark says the
+ * cards made other holes has been tapped since, whatever its cards now hold; one with no mark is asked of its cards, hole by hole.
+ */
+export function entered(row: Pick<MatchStands, "holes" | "resultOnly">, cards: CardsUnder): boolean {
+  if (readResultOnly(row) !== null) return true;
+  const holes = holesIn(row.holes);
+  if (holes.every((h) => h === null) || isWorkedFromCards(row)) return false;
+  if (marksOtherHoles(row)) return true;
+  const fromTheCards = (i: number): boolean => (cards.between === "players" ? cards.a[i] === true && cards.b[i] === true : cards.a[i] === true || cards.b[i] === true);
+  return holes.some((h, i) => h !== null && !fromTheCards(i));
+}
+
+/**
  * WHETHER SOMEBODY ENTERED THIS RESULT, rather than the cards making it: a Final result; never one the cards' own writer marked
  * as theirs (`isWorkedFromCards`); and of a row with neither mark, a match that is over with a hole won or halved that its
  * stroke cards cannot have given. A concession is not asked about: it is an organizer's, and has its own rule
  * (`scoreOverConcession`). Nor is a match halved by absence, which its askers know by `halvedByAbsence`.
  *
- * A finished match tapped over two FULL cards cannot be told from one those cards made, and is read as theirs.
+ * A match with no mark of its own, from before 19 Dec 2026, tapped over two FULL cards cannot be told from one those cards made,
+ * and is read as theirs.
  */
 export function enteredByHand(row: Pick<MatchStands, "holes" | "resultOnly">, cards: CardsUnder, startHole: number): boolean {
   if (readResultOnly(row) !== null) return true;
-  const holes = holesIn(row.holes);
-  if (!matchIsOver(holes, startHole)) return false;
-  if (isWorkedFromCards(row)) return false;
-  const fromTheCards = (i: number): boolean => (cards.between === "players" ? cards.a[i] === true && cards.b[i] === true : cards.a[i] === true || cards.b[i] === true);
-  return holes.some((h, i) => h !== null && !fromTheCards(i));
+  return matchIsOver(holesIn(row.holes), startHole) && entered(row, cards);
 }
 
 /** Whether a save named this match among those it started from. Whatever was posted: what is no list of cards names nothing. */
@@ -209,6 +228,9 @@ export const strokesNotSavedWords = (standing: string, between: CardsUnder["betw
   const clears = between === "sides" ? "clears this match's scores first, with Clear scores" : "clears the match first";
   return `This match already has a result: ${standing}. Your strokes were not saved over it. Reload to see it. To use strokes instead, an organizer ${clears}.`;
 };
+/** The same over holes of a match not finished, which this screen does not show. */
+export const strokesNotSavedOverHolesWords = (holes: number): string =>
+  `This match has scores you have not seen, on ${holes} hole${holes === 1 ? "" : "s"}. Your strokes were not saved over them. Reload to see them.`;
 /** Each press on a result nobody there had seen, and what to do once it is seen. */
 const ONCE_SEEN = { cleared: "clear it if that is right", confirmed: "confirm it if it is right", disputed: "dispute it if it is wrong" } as const;
 const notSeenWords = (standing: string, done: keyof typeof ONCE_SEEN): string =>

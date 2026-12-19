@@ -16,16 +16,17 @@ import { asListed, asShown } from "./as-shown";
  * Two crossings, each for every door:
  *  - AFTER: the result is in before the old save arrives.
  *  - BETWEEN: the result lands between the save's read of the match and its write. `meanwhile` runs just before the app's first
- *    match write, and `ran` proves it did: a crossing that never happened reads exactly like a save that was refused.
+ *    match write, and `ran` proves it did: a crossing that never happened reads exactly like a save that was refused. A write of
+ *    `under` alone is passed over: it is the card's own transaction keeping what it goes over, with the row held.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-save-names-its-match.audit.test.ts
  */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const first = async () => {
+  const first = async (data?: object) => {
     const run = meanwhile.run;
-    if (!run) return;
+    if (!run || (data !== undefined && Object.keys(data).join() === "under")) return;
     meanwhile.run = null;
     await run();
     meanwhile.ran += 1;
@@ -35,15 +36,15 @@ vi.mock("@/lib/db", async () => {
       query: {
         match: {
           async update({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
           async updateMany({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
           async updateManyAndReturn({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
         },
@@ -205,7 +206,7 @@ const tapped = (holes: Won[]): Pick<Row, "holes" | "resultOnly"> => ({ holes: JS
 async function clubHolds(id: string, row: Partial<Row>, enteredById = "") {
   await prisma.match.update({
     where: { id },
-    data: { holes: JSON.stringify(NONE), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: new Date(), confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById, ...row },
+    data: { holes: JSON.stringify(NONE), resultOnly: "", under: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: new Date(), confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById, ...row },
   });
 }
 const held = async (id: string): Promise<Row> =>
@@ -535,7 +536,7 @@ describe("a match halved because a pair did not turn up", () => {
     expect(begun, "one pair's stroke decides no hole, and the absence is not left to say otherwise").toMatchObject({ ...tapped(NONE), absentSide: "", forfeitedBy: "" });
     desk();
     expect(await said(() => actions.saveTeamScorecard(week.whites, p.eve, week.match, first(5), NO_PICKS, EMPTY))).toEqual({ ok: true, error: "" });
-    expect(await held(week.match)).toMatchObject({ ...tapped(won("A")), absentSide: "", forfeitedBy: "" });
+    expect(await held(week.match)).toMatchObject({ holes: JSON.stringify(won("A")), resultOnly: workedFromCardsColumn(won("A")), absentSide: "", forfeitedBy: "" });
   });
 
   it.each(partnerDoors)("recorded BETWEEN the read and the write of a stroke through $name: the stroke is taken the same", async ({ save }) => {

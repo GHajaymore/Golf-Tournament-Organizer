@@ -168,9 +168,9 @@ export function absenceWritten(
   absent: string,
   answer: AbsentPairAnswer,
   weekHoles: number,
-): { absentSide: string; forfeitedBy: string; holes: string; resultOnly: string } {
+): { absentSide: string; forfeitedBy: string; holes: string; resultOnly: string; under: string } {
   const blank = JSON.stringify(new Array<HoleResult>(weekHoles).fill(null));
-  const nothing = { absentSide: absent, forfeitedBy: "", holes: blank, resultOnly: "" };
+  const nothing = { absentSide: absent, forfeitedBy: "", holes: blank, resultOnly: "", under: "" };
   if (absent === BOTH_ABSENT || answer === "later") return nothing;
   if (answer === "loses") return { ...nothing, forfeitedBy: absent };
   const halved = new Array<HoleResult>(weekHoles).fill("H");

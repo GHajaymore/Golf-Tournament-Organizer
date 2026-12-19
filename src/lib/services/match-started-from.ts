@@ -1,11 +1,23 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { halvedByAbsence } from "@/lib/domain/absent-pair";
+import type { CardCell } from "@/lib/domain/card-write";
+import {
+  ROW_HELD,
+  heldAs,
+  putBack,
+  rulingOnACard,
+  sideCardKey,
+  underOnceWorked,
+  type HeldMatch,
+  type MatchCards,
+  type RowHeld,
+  type Sides,
+} from "@/lib/domain/entry-under";
 import {
   MATCH_STANDS,
-  enteredByHand,
-  namesTheMatch,
+  RESULT_STANDS_MEANWHILE,
+  asRead,
   holesWithScores,
   notClearedWords,
   notJudgedWords,
@@ -14,10 +26,10 @@ import {
   scoresNotClearedWords,
   standingInWords,
   standsKey,
+  strokesNotSavedOverHolesWords,
   strokesNotSavedWords,
   unnamedByClear,
   type CardHeld,
-  type CardsUnder,
   type LeftOut,
   type MatchStands,
   type SeenByClear,
@@ -47,53 +59,75 @@ const list = (json: string): unknown[] => {
   }
 };
 
-/** Where each side has a score, from the cards as they are stored now. A pick-up is a score: it may lose or halve a hole. */
-export async function cardsUnder(match: { id: string; teamAId: string; teamBId: string }, total: number, db: Db = prisma): Promise<CardsUnder> {
-  const scored = (strokes: string, pickedUp = "[]"): boolean[] => {
+/** Every stroke card of a match as stored, by `domain/entry-under.ts`'s keys. A pick-up is "P", and outranks a stroke beside it. */
+async function matchCards(match: { id: string } & Sides, total: number, db: Db = prisma): Promise<MatchCards> {
+  const cells = (strokes: string, pickedUp = "[]"): CardCell[] => {
     const [s, p] = [list(strokes), list(pickedUp)];
-    return Array.from({ length: total }, (_, i) => (typeof s[i] === "number" && s[i] > 0) || p[i] === true);
+    return Array.from({ length: total }, (_, i): CardCell => {
+      const stroke = s[i];
+      return p[i] === true ? "P" : typeof stroke === "number" ? stroke : null;
+    });
   };
-  const either = (cards: boolean[][]): boolean[] => Array.from({ length: total }, (_, i) => cards.some((c) => c[i]));
   if (match.teamAId && match.teamBId) {
-    const cards = await db.teamScorecard.findMany({ where: { matchId: match.id }, select: { teamId: true, strokes: true, pickedUp: true } });
-    const of = (teamId: string) => either(cards.filter((c) => c.teamId === teamId).map((c) => scored(c.strokes, c.pickedUp)));
-    return { between: "sides", a: of(match.teamAId), b: of(match.teamBId) };
+    const cards = await db.teamScorecard.findMany({ where: { matchId: match.id }, select: { teamId: true, playerId: true, strokes: true, pickedUp: true } });
+    return Object.fromEntries(cards.map((c) => [sideCardKey(c.teamId, c.playerId), cells(c.strokes, c.pickedUp)]));
   }
   const cards = await db.matchScorecard.findMany({ where: { matchId: match.id }, select: { slot: true, strokes: true } });
-  const of = (slot: "A" | "B") => either(cards.filter((c) => c.slot === slot).map((c) => scored(c.strokes)));
-  return { between: "players", a: of("A"), b: of("B") };
+  return Object.fromEntries(cards.map((c) => [c.slot, cells(c.strokes)]));
 }
 
-/** The result somebody entered that this save does not name, in words; or null, and the save may go. */
-async function unnamedResult(match: StandingMatch, total: number, startedFrom: unknown, db: Db): Promise<string | null> {
-  // Asked of the row alone first: most saves are of a match with no result, or name the one they were drawn from.
-  if (list(match.holes).every((h) => h === null) || namesTheMatch(startedFrom, match.holes, total)) return null;
-  const { startHole } = (await matchStartsFor(match.eventId, db))(match);
-  if (!enteredByHand(match, await cardsUnder(match, total, db), startHole)) return null;
-  return resultInWords(match.holes, startHole, await matchSideNames(match, db));
+/** The match a stroke card is saved over: as the caller read it, and what its screen says it started from. */
+export interface OverAMatch {
+  match: StandingMatch;
+  startedFrom: unknown;
+  /** "The match shown stands over these scores" (`rulingOnACard`). */
+  stands?: boolean;
 }
+/** What becomes of the match: left as it is, worked from its cards next, or put back already. */
+export type MatchThen = "leave" | "work" | "back";
+export type RuledOnACard =
+  | { may: "no"; words: string }
+  /** `finish` writes what the match keeps, or the entry back: after the card has landed, in the same transaction. */
+  | { may: "yes"; then: MatchThen; over: string; finish: () => Promise<void> };
 
 /**
- * MAY THESE STROKES BE SAVED? Asked before the card is written, so a refused card is not kept either.
+ * MAY THIS CARD BE SAVED, AND WHAT BECOMES OF ITS MATCH (`domain/entry-under.ts`)? Asked inside the card's own transaction,
+ * before the card is written, so a refused card is not kept either.
  *
- * `already`: the club holds every stroke this save brings, so it is the same save sent again after its answer was lost. It
- * succeeds, writes nothing, and the result entered since stands.
- *
- * Over a match halved because a pair did not turn up they may: that is the league's answer, and here the pair is playing.
+ * The Match row is held FOR UPDATE first, then its cards are read: two phones' saves of one match are judged one after the
+ * other, each on what the other stored. Without it the last score could come off while the other side's went on, each seeing
+ * no other, and the result would stand over a score. LOCK ORDER: Event, then Team (`side-in-round.ts`), then Match, then cards.
  */
-export type StrokesOver<C> = { may: "write"; over: string } | { may: "already"; held: C } | { may: "no"; error: string };
-export async function strokesOverTheMatch<C>(input: {
-  match: StandingMatch;
-  total: number;
-  startedFrom: unknown;
-  /** The stored card, where the one sent changes nothing on it. */
-  held: () => Promise<C | null>;
-}): Promise<StrokesOver<C>> {
-  const { match, total, startedFrom, held } = input;
-  const standing = halvedByAbsence(match) ? null : await unnamedResult(match, total, startedFrom, prisma);
-  if (standing === null) return { may: "write", over: standsKey(match) };
-  const already = await held();
-  return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing, match.teamAId && match.teamBId ? "sides" : "players") };
+export async function ruleOnTheCard(tx: Db, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
+  const { match, startedFrom, stands } = over;
+  const sides: Sides = { teamAId: match.teamAId, teamBId: match.teamBId };
+  await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${match.id} FOR UPDATE`;
+  const row = await tx.match.findUnique({ where: { id: match.id }, select: ROW_HELD });
+  if (!row) return { may: "no", words: "That match is no longer in this tournament." };
+  const cards = await matchCards({ id: match.id, ...sides }, total, tx);
+  const sheet = { ...match, holes: row.holes };
+  const { startHole } = (await matchStartsFor(match.eventId, tx))(sheet);
+  const ruling = rulingOnACard({ row, sides, cards, key, now: now(cards[key] ?? new Array<CardCell>(total).fill(null)), total, startHole, startedFrom, seen: standsKey(match), stands });
+  if (ruling.may === "no") {
+    if (ruling.why === "signed") return { may: "no", words: RESULT_STANDS_MEANWHILE };
+    if (ruling.why === "holes") return { may: "no", words: strokesNotSavedOverHolesWords(holesWithScores(row.holes, [])) };
+    return { may: "no", words: strokesNotSavedWords(resultInWords(row.holes, startHole, await matchSideNames(match, tx)), sides.teamAId && sides.teamBId ? "sides" : "players") };
+  }
+  return {
+    may: "yes",
+    then: ruling.then,
+    over: standsKey(row),
+    finish: async () => {
+      if (ruling.then === "back") await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: putBack(ruling.entry, new Date()) });
+      else if (ruling.under !== row.under) await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: { under: ruling.under } });
+    },
+  };
+}
+
+/** The match as the club holds it now, for the answer to a save (`heldAs`). */
+export async function heldMatch(matchId: string): Promise<HeldMatch | undefined> {
+  const row = await prisma.match.findUnique({ where: { id: matchId }, select: ROW_HELD });
+  return row ? heldAs(row) : undefined;
 }
 
 /** What stands for this match now, in words, or null where it has no result. */
@@ -162,22 +196,9 @@ export async function whyLeftOut(eventId: string, ids: readonly string[], shown:
   return left;
 }
 
-/**
- * MAY A RESULT WORKED FROM THE CARDS BE STORED OVER THIS ROW? Yes over the match the save was let write on, and over what it
- * stored itself (`judged`); yes over one other cards made, and over a match halved by absence, as the save was let write on.
- * A result entered, signed off or disputed since stands.
- */
-export async function mayBeWorkedAgain(
-  match: { id: string; teamAId: string; teamBId: string },
-  row: MatchStands & { absentSide: string },
-  judged: ReadonlySet<string>,
-  total: number,
-  startHole: number,
-): Promise<boolean> {
-  if (judged.has(standsKey(row))) return true;
-  if (row.scoreStatus === "confirmed" || row.scoreStatus === "disputed") return false;
-  if (halvedByAbsence({ ...row, teamAId: match.teamAId, teamBId: match.teamBId })) return true;
-  return !enteredByHand(row, await cardsUnder(match, total), startHole);
+/** What a row keeps once these holes, worked from its cards, are stored over it; null, and what is there stands (`underOnceWorked`). */
+export async function keptOnceWorked(match: { id: string } & Sides, row: RowHeld, judged: ReadonlySet<string>, holes: string, total: number): Promise<string | null> {
+  return underOnceWorked({ row, sides: match, cards: await matchCards(match, total), holes, total, judged });
 }
 
 /** A sign-off, dispute or reopening whose row had moved: true where somebody else had already done the same to the same result. */

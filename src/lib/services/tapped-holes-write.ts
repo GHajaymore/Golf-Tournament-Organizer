@@ -83,6 +83,8 @@ export async function writeTappedHoles(input: {
     if (!row) return { ok: false, error: "Match not found." };
     const stored = storedHoles(row.holes, holes);
     if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
+    // A Final result has no hole to take off, so a card with none on it says nothing about it.
+    if (readResultOnly(row) && input.sent.every((h) => h === null)) return { ok: true, holes: stored };
     const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
     if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
@@ -96,6 +98,8 @@ export async function writeTappedHoles(input: {
       data: {
         ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
         holes: JSON.stringify(verdict.card),
+        // A hole tapped on a phone is the newest entry: what was kept under scores ends (domain/entry-under.ts).
+        under: "",
         scoreStatus: "pending",
         confirmedById: null,
         // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and

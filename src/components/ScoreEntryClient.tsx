@@ -1336,6 +1336,8 @@ export function ScoreEntryClient({
       if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m, false);
       return { res, ours: false };
     }
+    // Refused for what stands on the match, not for the card: nothing on either card has changed, and the words say why.
+    if (!res.theirs) return { res, ours: false };
     const refused = { sent: card, read, theirs: res.theirs };
     const ours = refusedOverOurOwn(nowOf(m), slot, refused);
     // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is

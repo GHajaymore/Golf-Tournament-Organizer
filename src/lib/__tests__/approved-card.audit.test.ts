@@ -424,7 +424,7 @@ describe("S4 — a confirmed match cannot be erased by the player who lost it", 
     await signIn("loser");
 
     // A match finished by hand goes only where the press names it, as the screen does (`match-started-from.ts`).
-    expect(await clearMatch(matchId, [JSON.parse(PLAYED_HOLES)])).toEqual({ ok: true });
+    expect(await clearMatch(matchId, [JSON.parse(PLAYED_HOLES)])).toMatchObject({ ok: true });
     const m = await storedMatch();
     expect(m.holes).toBe(EMPTY_HOLES);
     expect(m.scoreStatus).toBe("pending");
@@ -450,7 +450,7 @@ describe("S4 — a confirmed match cannot be erased by the player who lost it", 
 
     await signIn("organizer");
     await reopenMatch(matchId);
-    expect(await clearMatch(matchId, [JSON.parse(PLAYED_HOLES)])).toEqual({ ok: true });
+    expect(await clearMatch(matchId, [JSON.parse(PLAYED_HOLES)])).toMatchObject({ ok: true });
 
     const m = await storedMatch();
     expect(m.holes).toBe(EMPTY_HOLES);
@@ -477,7 +477,7 @@ describe("S4 — a confirmed match cannot be erased by the player who lost it", 
     });
 
     await signIn("organizer");
-    expect(await clearMatch(nine.id, [new Array(9).fill("A")])).toEqual({ ok: true });
+    expect(await clearMatch(nine.id, [new Array(9).fill("A")])).toMatchObject({ ok: true });
     const stored = await prisma.match.findUniqueOrThrow({ where: { id: nine.id } });
     expect(JSON.parse(stored.holes)).toHaveLength(9);
   });

@@ -124,7 +124,7 @@ describe("the play-off for third, with both players' strokes on it", () => {
     expect(await held()).toEqual({ holes: HOLES, cards: 2 });
 
     // As `KnockoutTies.tsx` presses it.
-    expect(await clearMatch(p.matchId, stands, p.concededBy, p.strokes)).toEqual({ ok: true });
+    expect(await clearMatch(p.matchId, stands, p.concededBy, p.strokes)).toMatchObject({ ok: true });
     expect(await held()).toEqual({ holes: new Array(18).fill(null), cards: 0 });
   });
 });

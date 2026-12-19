@@ -459,6 +459,15 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
 
   "Event.leagueAbsentPair": { kind: "outlives", why: "domain/absent-pair.ts: the answer each week already over was played under, by STAGE id; a week removed, or last season's in a copy, is asked for by nobody" },
 
+  "Match.under": {
+    kind: "points",
+    empty: [""],
+    // Its `forfeitedBy` and `absentSide` are this row's own columns as they were, and go back on the same two sides: a match given
+    // other players keeps nothing. Who entered it may be anybody in the field.
+    why: "domain/entry-under.ts EntryUnder: the PLAYER who entered what is kept, or \"\" for staff",
+    refs: (v) => players(strings([obj(obj(asJson(v)).entry).enteredById])),
+  },
+
   // ── JSON columns that hold no row id ─────────────────────────────────────
   "Stage.printLog": { kind: "no-ids", why: "domain/print-kit.ts: sheet keys (kind:name) with a fingerprint and a time; goneSheets() already ignores a key whose sheet is gone" },
   "Stage.knockoutPlayBy": { kind: "no-ids", why: "domain/knockout-play-by.ts: rounds-from-the-final to an ISO day" },
@@ -588,6 +597,8 @@ describe("PART TWO: the list of JSON id columns is the schema's", () => {
     // The extractors, against the shapes the writers store (an id never read is a column never checked).
     const sample = (k: string, v: string) => JSON_COLUMNS[k].kind === "points" && (JSON_COLUMNS[k] as Extract<JsonRule, { kind: "points" }>).refs(v);
     expect(sample("Match.attestedBy", '["p1","p2"]')).toEqual(players(["p1", "p2"]));
+    expect(sample("Match.under", '{"by":"cards","entry":{"enteredBy":"Zz Ann","enteredById":"p1"},"cards":{},"over":null}')).toEqual(players(["p1"]));
+    expect(sample("Match.under", '{"by":"cards","entry":{"enteredBy":"Zz staff","enteredById":""},"cards":{},"over":null}')).toEqual([]);
     expect(sample("Stage.cutTieDecisions", '[{"tied":["a","b"],"through":["a"]}]')).toEqual(players(["a", "b", "a"]));
     expect(sample("Stage.teeSheet", '{"groups":[{"playerIds":["x"]},{"playerIds":["y","z"]}]}')).toEqual(players(["x", "y", "z"]));
     expect(sample("Stage.singleMatchRule", '{"kind":"stage-winners","a":"s1","b":"s2"}')).toEqual([{ to: "Stage", id: "s1" }, { to: "Stage", id: "s2" }]);

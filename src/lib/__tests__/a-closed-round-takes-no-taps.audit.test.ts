@@ -292,7 +292,7 @@ describe("every player's match write, closed round", () => {
     expect(await clearMatch(m.id)).toEqual({ ok: false, error: ROUND_CLOSED_REFUSAL });
     expect(await snapshot(m.id)).toEqual(kept);
     await openRound(stages.holes);
-    expect(await clearMatch(m.id, [tapped("A")]), "CONTROL: reopened, the clear is taken").toEqual({ ok: true });
+    expect(await clearMatch(m.id, [tapped("A")]), "CONTROL: reopened, the clear is taken").toMatchObject({ ok: true });
   });
 
   it("a team medal card (no match) is refused on a closed round", async () => {
@@ -317,7 +317,7 @@ describe("staff are exempt on a closed round (the committee corrects, or reopens
     expect(await keepMyMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
     expect(await keepMyMatchResult(m.id, "A", "2&1")).toEqual({ ok: true });
     // As her screen sends it: a Final result is cleared by name (`match-started-from.ts`).
-    expect(await clearMatch(m.id, [JSON.parse((await snapshot(m.id)).holes)])).toEqual({ ok: true });
+    expect(await clearMatch(m.id, [JSON.parse((await snapshot(m.id)).holes)])).toMatchObject({ ok: true });
   });
 });
 
