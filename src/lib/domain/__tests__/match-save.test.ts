@@ -284,7 +284,7 @@ describe("every press, every answer, and another phone at the club", () => {
   const post = (w: World, { send }: MatchStep) => void (send && w.out.push({ is: "match", save: send }));
   const again = (w: World) => post(w, happens(w, { is: "again" }));
   const nextInTurn = (w: World) => {
-    while (w.queue.length > 0 && w.out.every((o) => o.is === "match")) {
+    while (w.queue.length > 0 && !w.out.some((o) => o.is !== "match")) {
       const turn = w.queue.shift()!;
       if (turn.is === "after") again(w);
       else if (turn.is !== "side") w.out.push(turn);
@@ -384,7 +384,6 @@ describe("every press, every answer, and another phone at the club", () => {
       if (how === "ok" && took) unheard.match = false;
       happens(w, { is: "answered", seq: o.save.match.seq, answer: how === "ok" ? (took ? "saved" : "refused") : how === "refused" ? "refused" : "lost" });
     } else if (o.is === "side") {
-      const other: Slot = o.slot === "A" ? "B" : "A";
       const took = reached && clubTakesStrokes(w, o);
       if (how === "nosignal" || how === "lost") happens(w, { is: "side-lost", slot: o.slot, sent: o.sent });
       else if (how === "ok" && took) {
