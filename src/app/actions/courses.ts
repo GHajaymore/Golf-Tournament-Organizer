@@ -372,9 +372,6 @@ async function settlePlayedCards(
   }
 
   if (mode === "keep-history") {
-    // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
-    const still = await prisma.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
-    if (still === 0) return { ok: false, error: CARD_CHANGED };
     /**
      * The OLD card onto the played events, and the link cut with it —
      * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
@@ -386,17 +383,37 @@ async function settlePlayedCards(
      *
      * AND ITS TEES, kept before the link is cut: with a second course on the tournament, a round not yet played had no course
      * to find them at and fell to the first set in the list (21 strokes for 22, 19 Dec).
+     *
+     * ONE TRANSACTION, every tournament locked before anything is read or written: tees chosen on Event details between the keeping
+     * and the cut were written over, and a press that stopped half way left a tournament with its tees kept and its course still on.
+     * Locked in the order of their ids, so two cards corrected at once cannot each wait for the other.
      */
-    for (const e of scoredOn) await keepTheSetInUse(prisma, e.id, course.id);
-    await prisma.event.updateMany({
-      where: { id: { in: scoredOn.map((e) => e.id) } },
-      data: {
-        customPars: course.pars,
-        customYards: course.yards,
-        customStrokeIndex: course.strokeIndex,
-        courseId: null,
-      },
-    });
+    const ids = scoredOn.map((e) => e.id).sort();
+    const refused = await refusedIfBusy(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
+            for (const id of ids) await lockEventFirst(tx, id);
+            // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
+            const still = await tx.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
+            if (still === 0) return { ok: false as const, error: CARD_CHANGED };
+            for (const id of ids) await keepTheSetInUse(tx, id, course.id);
+            await tx.event.updateMany({
+              where: { id: { in: ids } },
+              data: {
+                customPars: course.pars,
+                customYards: course.yards,
+                customStrokeIndex: course.strokeIndex,
+                courseId: null,
+              },
+            });
+            return null;
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (refused) return refused;
   }
   return null;
 }
@@ -744,12 +761,19 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
         async (tx) => {
           /**
            * EVERY TOURNAMENT READ OFF THIS CARD: the one that names the course, and the one that names none and has only this.
-           * ONLY WITH A SCORE ON IT: a round at another course has its own card, so its scores are not counted. Never where
-           * players choose: each match says where it was played, and a card here would stop the question being asked.
+           * ONLY WITH A SCORE ON IT: a round at another course that has a card is scored on that one, so its scores are not counted.
+           * Where that course has none the round is read off this card, so they are (`courseForRound`). Never where players
+           * choose: each match says where it was played, and a card here would stop the question being asked.
            */
           const readHere = await tx.event.findMany({
             where: { OR: [{ courseId }, { courseId: null, courses: { some: { courseId }, every: { courseId } } }] },
-            select: { id: true, courseMode: true, customPars: true, customStrokeIndex: true, stages: { where: { courseId: { not: null } }, select: { id: true } } },
+            select: {
+              id: true,
+              courseMode: true,
+              customPars: true,
+              customStrokeIndex: true,
+              stages: { where: { courseId: { not: null } }, select: { id: true, course: { select: { pars: true, strokeIndex: true } } } },
+            },
             orderBy: { id: "asc" },
           });
           for (const e of isWholeCard(course.pars, course.strokeIndex) ? readHere : []) {
@@ -757,7 +781,10 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
             if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;
             await lockEventFirst(tx, e.id);
             let scored = await enteredCardCount(e.id, undefined, tx);
-            for (const s of e.stages) scored -= await enteredCardCount(e.id, s.id, tx);
+            for (const s of e.stages) {
+              if (!s.course || !isWholeCard(s.course.pars, s.course.strokeIndex)) continue;
+              scored -= await enteredCardCount(e.id, s.id, tx);
+            }
             if (scored === 0) continue;
             await tx.event.update({ where: { id: e.id }, data: card });
           }

@@ -21,6 +21,9 @@ const WRITERS: Record<string, { times: number; why: string }> = {
 const LINKS = /\beventCourse\s*\.\s*(?:create|createMany|createManyAndReturn|upsert)\s*\(|\bcourses\s*:\s*\{\s*(?:create|createMany|connectOrCreate)\s*:/g;
 const links = (source: string) => [...source.matchAll(LINKS)].length;
 
+/** Every place a source reads the tournament's tees as stored, whoever put them there. */
+const storedSet = (source: string) => source.match(/\.\s*defaultTeeId\b|\[["']defaultTeeId["']\]|\{[^{}=:;()]*\bdefaultTeeId\b[^{}=;()]*\}\s*=/g) ?? [];
+
 function sources(dir: string): string[] {
   return readdirSync(join(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => {
     const at = `${dir}/${e.name}`;
@@ -52,6 +55,27 @@ describe("every place that puts a course on a tournament", () => {
     expect(chosenEventTee({ defaultTeeId: "white", defaultTeeKept: true })).toBeNull();
     expect(chosenEventTee({ defaultTeeId: "white", defaultTeeKept: false })).toBe("white");
     expect(chosenEventTee({ defaultTeeId: null, defaultTeeKept: false })).toBeNull();
+  });
+
+  /**
+   * A set the app KEPT is played off, and no screen shows it as the one somebody chose (QA, 19 Dec). Event details (the tees' mark and
+   * both tees pickers) and Rounds & formats show a choice, so the tournament's tees reach them through `chosenEventTee` alone.
+   * Score entry reads both, the set for strokes and the choice for whether the tees are settled, so it is held by its own line.
+   */
+  it("no screen that shows the tournament's tees as chosen reads the set as it is stored", () => {
+    const screens = { "src/app/(app)/event/page.tsx": 3, "src/app/(app)/stages/page.tsx": 1 };
+    for (const [file, times] of Object.entries(screens)) {
+      const source = readSource(file);
+      expect(storedSet(source), `${file}: ask chosenEventTee`).toEqual([]);
+      expect(source.split("chosenEventTee(").length - 1, file).toBe(times);
+    }
+    const entry = readSource("src/app/(app)/entry/page.tsx");
+    expect(entry.slice(entry.indexOf("venueSettled:")).split("})(),")[0]).toContain("=== chosenEventTee(state.event)");
+
+    expect(storedSet("defaultTeeId={e.defaultTeeId}"), "CONTROL: a picker given the stored set").toHaveLength(1);
+    expect(storedSet('markOf("tees", status, e?.defaultTeeId ?? "", null)'), "CONTROL: a mark given it").toHaveLength(1);
+    expect(storedSet("const { defaultTeeId } = e;"), "CONTROL: taken out of the row by name").toHaveLength(1);
+    expect(storedSet("defaultTeeId={chosenEventTee(e)} defaultTeeId: chosenEventTee(e),"), "CONTROL: a prop of that name is no reading").toEqual([]);
   });
 
   it("the rounds are asked before the course is linked, at both doors to a tournament that exists", () => {

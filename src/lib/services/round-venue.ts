@@ -1,7 +1,7 @@
 import "server-only";
 import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
-import { casualHomeAfter, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isWholeCard } from "../courses";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
@@ -93,13 +93,26 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
  * tournament it is the last one asked: a choice made later takes its place, a round added later has it, and a round whose own tees
  * somebody chose keeps them. Marked as kept (`defaultTeeKept`), since nobody chose it: publishing still asks (`chosenEventTee`).
  * Nothing is written where a set somebody chose is at this course, or where the course has none.
+ *
+ * A SET SOMEBODY CHOSE AT ANOTHER COURSE GOES ON THE ROUNDS PLAYED THERE FIRST. The tournament has room for one set, so the one kept
+ * here takes its place, and those rounds were found off it: Blue at the second course was 28 strokes and became White's 25. Written on
+ * them it is still the same choice, and nothing about them changes. Never over tees a round or a match has of its own, and a match whose
+ * round is played there too reads its round's.
  */
 export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string): Promise<void> {
-  const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true } });
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
   if (!event) return;
   const sets = await db.tee.findMany({ where: { courseId }, orderBy: [{ position: "asc" }, { name: "asc" }] });
   const using = teeForPlay(sets, { eventDefaultTeeId: event.defaultTeeId }, courseId);
   if (using === null || using === event.defaultTeeId) return;
+  const chosen = chosenEventTee(event);
+  const set = chosen === null ? null : await db.tee.findUnique({ where: { id: chosen }, select: { courseId: true } });
+  if (set) {
+    const there = await db.stage.findMany({ where: { eventId, courseId: set.courseId }, select: { id: true } });
+    await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });
+    const elsewhere = { stageId: { notIn: there.map((s) => s.id) } };
+    await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });
+  }
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
 }
 

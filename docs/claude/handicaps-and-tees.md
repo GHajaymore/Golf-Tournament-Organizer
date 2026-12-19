@@ -600,10 +600,13 @@ Player row in the app and allows exactly one to set tees.
   It is written once, on the TOURNAMENT, and marked as kept and not chosen (`Event.defaultTeeKept`). Written on each round, as
   it first was, it stood in front of the tees chosen afterwards on Event details: Blue stored, the field still off White, 22
   for 26. So a choice made later takes its place, a round added later has it, a round's own tees are read before it, and
-  publishing still asks for the tees (`chosenEventTee`). "Keep those results" keeps the set the same way. A press that read
+  publishing still asks for the tees (`chosenEventTee`). "Keep those results" keeps the set the same way, with every tournament it
+  reaches locked first. A set somebody CHOSE at another course is written on the rounds and matches played there before the kept
+  one takes its place (Blue there was 28 strokes and became White's 25), never over tees of their own. A press that read
   the round before a colleague's press wrote it is told to try again (`writeRoundVenue`). Deleting a course copies its card
   onto a tournament that names it, or has only it, where something was scored on it, players do not choose and it has no card
-  of its own; on one nobody has played, that card stood in front of the next course. A tournament already in that state is NOT altered, since which
+  of its own (a round at another course is left out of that count only where that course has a whole card; one with none is
+  scored on this card); on one nobody has played, that card stood in front of the next course. A tournament already in that state is NOT altered, since which
   course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
   `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
   `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.

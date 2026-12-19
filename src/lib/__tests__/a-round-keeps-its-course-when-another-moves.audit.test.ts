@@ -26,6 +26,7 @@ const { deleteClubCourse, nameMatchVenue, saveClubCourse, setEventCourses, setEv
 const { saveRound } = await import("@/app/actions/rounds");
 const { addStage, cloneEvent, publishToPlayers, saveEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
+const { memberHandicapRecord } = await import("../services/handicap-record");
 const { setupRailFor } = await import("../services/tournament-status");
 const { roundCardLines, roundsMissingCards } = await import("../services/round-card-lines");
 const { missingCardsRefusal } = await import("../domain/round-card-status");
@@ -125,6 +126,15 @@ const teesNow = async (t: Made) => {
 const ownCard = (eventId: string) => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { customPars: true, customStrokeIndex: true } });
 const fives = (t: Made, stageId: string) =>
   prisma.scorecard.create({ data: { eventId: t.event, stageId, playerId: t.player, strokes: JSON.stringify(new Array(18).fill(5)) } });
+/**
+ * The course's card put right, "Keep those results" answered: the same par, the first two holes swapped to 5 and 3. A card that scores
+ * differently, and no change to any course handicap.
+ */
+const CORRECTED = [5, 3, ...PAR_71.slice(2)];
+const keepThose = async (id: string) => {
+  const { name } = await prisma.course.findUniqueOrThrow({ where: { id }, select: { name: true } });
+  return saveClubCourse({ id, name, city: "", pars: CORRECTED, yards: new Array(18).fill(380), strokeIndex: JSON.parse(INDEX) as number[], played: "keep-history" });
+};
 const venues = async (eventId: string) => (await prisma.eventCourse.findMany({ where: { eventId }, select: { courseId: true } })).map((v) => v.courseId).sort();
 const statusOf = async (t: Made) => (await roundCardLines(t.event)).find((l) => l.stageId === t.two)?.status;
 const both = () => [f.first, f.second].sort();
@@ -451,15 +461,123 @@ describe("the tees of a tournament with its own card, once it has a second cours
     const t = await tournament({ venues: [home.id, f.second], event: { courseId: home.id } });
     await fives(t, t.one);
     expect(await strokes(t)).toBe(BY_THE_RULE);
-    // The same par, the first two holes put right: a card that scores differently, and no change to any course handicap.
-    const corrected = [5, 3, ...PAR_71.slice(2)];
-    const saved = await saveClubCourse({
-      id: home.id, name: `${TAG} corrected links`, city: "", pars: corrected, yards: new Array(18).fill(380), strokeIndex: JSON.parse(INDEX) as number[], played: "keep-history",
-    });
+    const saved = await keepThose(home.id);
     expect(saved, saved.error).toMatchObject({ ok: true });
     expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
     expect(await teesNow(t)).toEqual([home.white, true]);
     expect(await strokes(t)).toBe(BY_THE_RULE);
+  });
+});
+
+/**
+ * "KEEP THOSE RESULTS" AND TEES SOMEBODY CHOSE AT THE OTHER COURSE (19 Dec 2026). The tournament has room for one set. The first
+ * course's was kept in it, over the Blue chosen at the second course, so the rounds there fell to White: 28 strokes became 25.
+ *
+ * By hand, Rule 6.1a, index 20.6, the second course's par 72: Blue 74.9 / 137 is 20.6 x 137 / 113 = 24.975, and 74.9 - 72 = 2.9, so
+ * 27.875 and 28. White 72.9 / 131 is 23.881 + 0.9 = 24.781 and 25. The first course's White is 22.
+ */
+describe("'Keep those results', with the tees chosen at the second course", () => {
+  const AWAY_BLUE = 28;
+  const AWAY_WHITE = 25;
+
+  /** The first course is the tournament's own; the second has White and Blue, and Blue is what somebody chose. */
+  const chosenAway = async (name: string, over: { firstIsMatches?: boolean } = {}) => {
+    const home = await course(`${name} home`, PAR_71, 70.1, 125);
+    const away = await course(`${name} away`, PAR_72, 72.9, 131);
+    const blue = (await prisma.tee.create({ data: { courseId: away, name: `${TAG} Blue`, position: 2, courseRating: 74.9, slopeRating: 137, par: 72 } })).id;
+    const t = await tournament({ venues: [home, away], event: { courseId: home }, ...over });
+    expect(await setEventDefaultTee(blue)).toEqual({ ok: true });
+    return { t, home, away, blue, white: await set(away, "White"), homeWhite: await set(home, "White") };
+  };
+  const inMatch = async (t: Made, matchId: string) => (await loadEventState(t.event))!.matchHandicapFor(t.player, matchId);
+  const matchTees = async (id: string) => (await prisma.match.findUniqueOrThrow({ where: { id }, select: { teeId: true } })).teeId;
+
+  it("the figures, from the other end: the indexes each number of strokes holds for, in whole numbers", () => {
+    // 28 is 27.5 up to 28.5. Less the 2.9 the rating is over par that is 24.6 up to 25.6, and index x 137 / 113 has to fall there.
+    expect([246 * 113 <= 206 * 137, 206 * 137 < 256 * 113]).toEqual([true, true]);
+    // 25 is 24.5 up to 25.5. Less 0.9: 23.6 up to 24.6, of index x 131 / 113.
+    expect([236 * 113 <= 206 * 131, 206 * 131 < 246 * 113]).toEqual([true, true]);
+  });
+
+  it("a round still to play at the second course keeps the Blue somebody chose, and the first course keeps its White", async () => {
+    const { t, home, away, blue, homeWhite } = await chosenAway("unplayed");
+    expect(await setStageCourse(t.two, away)).toMatchObject({ ok: true });
+    await fives(t, t.one);
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BY_THE_RULE, AWAY_BLUE]);
+    const saved = await keepThose(home);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BY_THE_RULE, AWAY_BLUE]);
+    expect([await teesOf(t.one), await teesOf(t.two)]).toEqual([null, blue]);
+    expect(await teesNow(t)).toEqual([homeWhite, true]);
+  });
+
+  it("a round already PLAYED there keeps its strokes, and the member's handicap record keeps its figure", async () => {
+    // Rule 5.1, a 90 at each course: 113 / 125 x (90 - 70.1) = 17.99, 18.0; off Blue 113 / 137 x (90 - 74.9) = 12.45, 12.5 (White: 14.8).
+    const { t, home, away } = await chosenAway("played");
+    expect(await setStageCourse(t.two, away)).toMatchObject({ ok: true });
+    const member = await prisma.member.create({ data: { organizationId: f.org, name: `${TAG} golfer 1`, email: `${TAG}-member-${RUN}@example.invalid`, handicap: 20.6 } });
+    await prisma.player.update({ where: { id: t.player }, data: { memberId: member.id } });
+    for (const round of [t.one, t.two]) await fives(t, round);
+    await prisma.scorecard.updateMany({ where: { eventId: t.event }, data: { status: "approved" } });
+    const record = async () => (await memberHandicapRecord(f.org, member.id))?.differentials;
+    expect([await strokes(t), await record()]).toEqual([AWAY_BLUE, [18, 12.5]]);
+    const saved = await keepThose(home);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect([await strokes(t), await record()]).toEqual([AWAY_BLUE, [18, 12.5]]);
+  });
+
+  it("a match played there, in a round that is at the first course, keeps the Blue as well", async () => {
+    const { t, home, away, blue } = await chosenAway("match", { firstIsMatches: true });
+    const m = await match(t);
+    expect(await setMatchCourse(m.id, away)).toMatchObject({ ok: true });
+    await fives(t, t.two);
+    expect(await inMatch(t, m.id)).toBe(AWAY_BLUE);
+    const saved = await keepThose(home);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect(await inMatch(t, m.id)).toBe(AWAY_BLUE);
+    expect([await matchTees(m.id), await teesOf(t.one)]).toEqual([blue, null]);
+  });
+
+  it("a round there with tees of its OWN keeps those, and so does a match in it that names the course and no tees", async () => {
+    const { t, home, away, white } = await chosenAway("own tees", { firstIsMatches: true });
+    expect(await setStageCourse(t.one, away, undefined, false, white)).toMatchObject({ ok: true });
+    const m = await match(t);
+    expect(await setMatchCourse(m.id, away)).toMatchObject({ ok: true });
+    await fives(t, t.two);
+    expect(await inMatch(t, m.id)).toBe(AWAY_WHITE);
+    const saved = await keepThose(home);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect(await inMatch(t, m.id)).toBe(AWAY_WHITE);
+    expect([await matchTees(m.id), await teesOf(t.one)]).toEqual([null, white]);
+  });
+
+  it("a set the APP had kept at the second course is nobody's choice, so it is not written on the round as one", async () => {
+    const { t, home, away, white } = await chosenAway("kept");
+    expect(await setStageCourse(t.two, away)).toMatchObject({ ok: true });
+    await prisma.event.update({ where: { id: t.event }, data: { defaultTeeId: white, defaultTeeKept: true } });
+    await fives(t, t.one);
+    expect(await strokes(t)).toBe(AWAY_WHITE);
+    const saved = await keepThose(home);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    expect(await strokes(t)).toBe(AWAY_WHITE);
+    expect(await teesOf(t.two)).toBeNull();
+  });
+
+  it("while something else on the tournament is being saved it is refused in words, and nothing is written", { timeout: 30_000 }, async () => {
+    const { t, home, away, blue } = await chosenAway("busy");
+    expect(await setStageCourse(t.two, away)).toMatchObject({ ok: true });
+    await fives(t, t.one);
+    await prisma.$transaction(
+      async (held) => {
+        await held.$queryRaw`SELECT id FROM "Event" WHERE id = ${t.event} FOR UPDATE`;
+        expect(await keepThose(home)).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+      },
+      { timeout: 20_000 },
+    );
+    expect([await teesNow(t), await teesOf(t.two)]).toEqual([[blue, false], null]);
+    expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: home } })).pars).toBe(JSON.stringify(PAR_71));
+    expect([await strokes(t, t.one), await strokes(t)]).toEqual([BY_THE_RULE, AWAY_BLUE]);
   });
 });
 
@@ -580,6 +698,26 @@ describe("the other ways a course leaves or is copied", () => {
     expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
     expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
     expect(await strokes(t)).toBe(25);
+  });
+
+  it("a round at another course with NO card was scored on the deleted one: the card is kept, and the result stands", async () => {
+    // The other course has its tees on file and no par, so the round is read off the tournament's own card: 90 less 22 is 68, three under
+    // a par 71. With no card left to read, the same 90 has nothing to be set against.
+    const gone = await course("lent card links", PAR_71, 70.1, 125);
+    const bare = await course("cardless links", PAR_71, 70.1, 125);
+    await prisma.course.update({ where: { id: bare }, data: { pars: "", strokeIndex: "" } });
+    const t = await tournament({ venues: [gone, bare], event: { courseId: gone } });
+    expect(await setStageCourse(t.one, bare)).toMatchObject({ ok: true });
+    await fives(t, t.one);
+    const under = async () => {
+      const state = (await loadEventState(t.event))!;
+      const par = state.strokeCourseFor(t.one).pars.reduce((a, b) => a + b, 0);
+      return [state.strokeHandicapFor(t.player, t.one), par, 18 * 5 - state.strokeHandicapFor(t.player, t.one) - par];
+    };
+    expect(await under()).toEqual([22, 71, -3]);
+    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
+    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+    expect(await under()).toEqual([22, 71, -3]);
   });
 
   it("a played tournament with a card of its OWN keeps that card, not the deleted course's", async () => {

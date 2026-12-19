@@ -253,7 +253,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   details asks the same function. `a-second-course-is-added-one-way.test.ts` names every writer.
 - **The tees a tournament was played off, kept when it can no longer be told which they were** (19 Dec 2026):
   `keepTheSetInUse` in `services/round-venue.ts`, for a second course beside a card of the tournament's own and for "Keep
-  those results". Written once, on the tournament, with `Event.defaultTeeKept`: strokes are worked from the set, and whoever
+  those results". Written once, on the tournament, with `Event.defaultTeeKept` (tees somebody chose at another course go on the
+  rounds and matches there first): strokes are worked from the set, and whoever
   asks whether somebody CHOSE the tees asks `chosenEventTee` (`domain/venue.ts`), never `defaultTeeId`.
 - **What is said when a round cannot be scored** (19 Dec 2026): `missingCardsNotice`
   (`domain/round-card-status.ts`) words both notices on Rounds & formats, and says
