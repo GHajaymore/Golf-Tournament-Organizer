@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { cardOnClubList } from "./club-list-card";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
 /**
@@ -97,7 +98,8 @@ test.beforeAll(async () => {
       status: "draft",
       shape: "single",
       format: "stroke",
-      // A day, so the list files it under this season and not under "No dates yet", which is folded shut.
+      // A day, so the list files it under a season and not under "No dates yet". Late in December that season is the
+      // next one: a member who can enter it, or is in it, still sees it with no line to open, and `cardOnClubList` presses none.
       dates: "",
       startOn: day(14),
       course: home.course,
@@ -136,10 +138,7 @@ const field = async () =>
 
 /** This tournament's card on a member's list of what their club is running. */
 async function card(page: Page) {
-  await page.goto(`/me/events?bust=${Date.now()}`);
-  const c = page.locator("article", { hasText: NAME }).first();
-  await expect(c, "the tournament is not on the member's list of what their club is running").toBeVisible();
-  return c;
+  return cardOnClubList(page, NAME, "the tournament is not on the member's list of what their club is running");
 }
 
 test("a member takes the last place from their club's list, the next goes on the waiting list, and a withdrawal hands the place on", async ({ browser, baseURL }, testInfo) => {
@@ -258,12 +257,7 @@ test("a member in a published group is no longer offered Can't make it? Withdraw
   const ctx = await browser.newContext({ ...device, baseURL, storageState: join(process.cwd(), ".e2e", "player.json") });
   try {
     const page = await ctx.newPage();
-    const cardOf = async () => {
-      await page.goto(`/me/events?bust=${Date.now()}`);
-      const c = page.locator("article", { hasText: DRAWN }).first();
-      await expect(c, "the drawn tournament is not on the member's list").toBeVisible();
-      return c;
-    };
+    const cardOf = async () => cardOnClubList(page, DRAWN, "the drawn tournament is not on the member's list");
     let c = await cardOf();
     await expect(c.getByRole("button", { name: /Can.t make it\? Withdraw/ }), "CONTROL: before the draw is out the button is offered").toBeVisible();
 

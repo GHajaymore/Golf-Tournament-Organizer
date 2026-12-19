@@ -5,7 +5,8 @@ import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
-import { roundLabel } from "@/lib/domain/round-label";
+import { roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
+import { leagueOf } from "@/lib/domain/league-of";
 import { playedOnBy, clubCourses } from "@/lib/services/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
 import { casualCardGroups } from "@/lib/domain/casual-card-groups";
@@ -296,7 +297,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     return (
       <CloseThisRound
         stageId={activeStage.id}
-        label={roundLabel(state.stages, activeStage.id) || activeStage.description}
+        label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
         closed={activeStage.closedAt !== null}
         tick={closingTickShown(activeStage)}
         cardsCounted={individual}

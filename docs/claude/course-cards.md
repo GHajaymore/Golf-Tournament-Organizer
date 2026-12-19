@@ -132,7 +132,10 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - `holeStrokesReceived` gives a stroke index of 0 (missing) no strokes (it used to read `0 <= PH % n` as true on every hole, so
   a scratch player received 18) and gives an index outside 1..holes (a non-integer or off the card) none either. It does
   not throw: it is a reader of every screen (corrected 6 Dec 2026; this line said "by throwing", which the code does not).
-- Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`.
+- A round MOVED after publishing is asked the same question (H13-11, 18 Dec 2026): `venueAsked` hands `roundCardLines` the round as
+  it would be, and refuses with `movedCardRefusal`. Not a draft, nor a casual round (its home moves with it). A single MATCH given its
+  own course (`setMatchCourse`) is not asked yet.
+- Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
   defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
 

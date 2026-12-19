@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
+import { cardOnClubList, listedOnClubList } from "./club-list-card";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 
 /**
@@ -112,10 +113,21 @@ const field = async () =>
     .map((p) => `${p.email === myEmail ? "me" : p.email === SECOND ? "second" : "other"}:${p.status}`)
     .sort();
 
+const MISSING = "the tournament is not on the member's list of what their club is running";
+
 async function card(page: Page) {
-  await page.goto(`/me/events?bust=${Date.now()}`);
-  const c = page.locator("article", { hasText: NAME }).first();
-  await expect(c, "the tournament is not on the member's list of what their club is running").toBeVisible();
+  return cardOnClubList(page, NAME, MISSING);
+}
+
+/**
+ * The card once entries are closed, for a member who is not in it: nothing there needs them, so when the tournament starts in
+ * another season (a fortnight ahead, from 18 December) it is behind that season's closed line, and they open the line to read it.
+ */
+async function shutCard(page: Page) {
+  const c = await listedOnClubList(page, NAME, MISSING);
+  const line = c.locator("xpath=ancestor::details").locator("summary");
+  if (await line.count()) await line.click();
+  await expect(c, "the closed tournament is not shown when its season's line is opened").toBeVisible();
   return c;
 }
 
@@ -181,7 +193,7 @@ test("an entry the committee must accept is asked, accepted and declined, and th
     await entries();
     await desk.getByRole("button", { name: "Close entries" }).click();
     await expect.poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { registrationOverride: true } })).registrationOverride, { timeout: 20_000, message: "closing registration was not stored" }).toBe(true);
-    d = await card(theirs);
+    d = await shutCard(theirs);
     await expect(d.getByRole("button", { name: /^Enter this tournament|^Join the waiting list/ }), "a closed tournament still offers a way in").toHaveCount(0);
     await expect(d, "a member is not told the organizer closed it").toContainText(/Closed by the/i);
     await entries();

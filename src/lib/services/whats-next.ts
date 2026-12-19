@@ -12,7 +12,8 @@ import { awaitingApproval, parseDeadlineIso } from "../registration";
 import { lineDue, resultsReadyShare, tournamentJob, whatsNext, type NextLine, type NextLineInput, type TournamentJob, type TournamentJobFacts } from "../domain/needs-you-now";
 import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { isFinished } from "../domain/lifecycle-state";
-import { roundLabel } from "../domain/round-label";
+import { leagueOf } from "../domain/league-of";
+import { roundOrWeekLabel } from "../domain/round-label";
 import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { TEAM_SESSION } from "./cup";
 import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure";
@@ -183,12 +184,12 @@ function roundJobFactsOf(state: EventState, dayOf: ReadonlyMap<string, string>):
   return {
     nextSheet:
       next && state.confirmed.length > 0
-        ? { roundId: next.id, round: roundLabel(state.stages, next.id) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
+        ? { roundId: next.id, round: roundOrWeekLabel(state.stages, next.id, leagueOf(state.event)) || "The next round", day: asksTeeSheet(next) ? (dayOf.get(next.id) ?? "") : next.playedOn, published: next.teeSheetPublished }
         : null,
     board: b
       ? {
           roundId: b.id,
-          round: roundLabel(state.stages, b.id) || "The round",
+          round: roundOrWeekLabel(state.stages, b.id, leagueOf(state.event)) || "The round",
           day: dayOf.get(b.id) ?? "",
           closed: b.closedAt != null,
           unit: state.boardProgress.unit,

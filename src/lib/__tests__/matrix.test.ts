@@ -53,6 +53,7 @@ const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(
 import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
+import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
 import {
   survivorCount,
   survivors,
@@ -873,6 +874,30 @@ describe("who plays together, at every field size and every group size", () => {
             .join("+"),
         );
         expect(new Set(shapes).size, shapes.join(" | ")).toBe(1);
+      });
+    }
+  }
+});
+
+/**
+ * F-TEESHEET-3 (18 Dec 2026). Twelve rounds of one unchanged field, each drawn at random. Every round used to be dealt from
+ * the same number, so twelve rounds were ONE draw and everybody played the season with the same people. What is counted is
+ * who plays with whom, not the order the groups stand in. A field of five in threes can only be split ten ways, so a few of
+ * the twelve may come up again by chance: at least half of them must differ, at every size.
+ */
+describe("a random tee sheet is each round's own, at every field size and every group size", () => {
+  for (const n of [5, 6, 7, 8, 9, 12, 16, 28]) {
+    for (const per of [2, 3, 4]) {
+      it(`${n} players in ${per}s, over twelve rounds`, () => {
+        const deal = (round: number) =>
+          formGroups(field(n), "random", { mode: "perFlight", value: per }, (i) => `g${i}`, seededRandom(dealSeed(`r${round}`, 1)))
+            .map((g) => [...g.playerIds].sort().join(" "))
+            .sort()
+            .join(" | ");
+        const rounds = Array.from({ length: 12 }, (_, i) => deal(i + 1));
+        expect(new Set(rounds).size, rounds.join("\n")).toBeGreaterThanOrEqual(6);
+        // And read again, each is the draw it was: a sheet looked at twice is one sheet.
+        expect(Array.from({ length: 12 }, (_, i) => deal(i + 1))).toEqual(rounds);
       });
     }
   }
