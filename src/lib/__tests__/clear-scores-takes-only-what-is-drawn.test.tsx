@@ -16,6 +16,9 @@ import { act, pressable } from "./pressable";
  *
  * The real screens, each with its own cards beside its own panel, over a club that holds the scores and takes none it was not named.
  * `redrawn` is what Next does after a save or a refusal: the same screen, handed what the club holds now. `opened` is a page load.
+ *
+ * AND THE LIST OF ROUNDS CHANGES WHAT IS DRAWN UNDER AN OPEN PANEL: a knockout chosen there has no cards, and a round played in sides
+ * has its sides' cards on a screen of its own, so neither keeps the panel (QA's gate, 19 Dec 2026).
  */
 type Cell = string | number | null;
 const club = vi.hoisted(() => ({
@@ -73,7 +76,8 @@ vi.mock("@/components/VoiceAsk", () => ({ VoiceAsk: () => null }));
 vi.mock("@/components/KnockoutTies", () => ({ KnockoutTies: () => null }));
 vi.mock("@/components/CardPhotoReader", () => ({ CardPhotoReader: () => null }));
 vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
-vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
+vi.mock("@/components/ScoreImport", () => ({ ScoreImport: () => <p>zz a file of players</p> }));
+vi.mock("@/components/RoomLink", () => ({ default: (p: { href: string; children: ReactElement }) => <a href={p.href}>{p.children}</a> }));
 // The panel comes in its own file, on a press: here as there, once its file has come.
 vi.mock("next/dynamic", async () => {
   const { lazy, Suspense } = await import("react");
@@ -263,16 +267,66 @@ describe.each(Object.entries(SCREENS))("%s", (_name, { page, late, sees, types, 
   });
 });
 
-it("Clear scores left open, and the knockout chosen in the list of rounds: the panel goes with its button, for no card is drawn there", async () => {
-  club.held.one = [6, n, n, n];
-  const screen = entryModes("Stroke Play") as ReactElement<{ rounds: object[] }>;
-  phone.show(cloneElement(screen, { rounds: [...screen.props.rounds, { ...screen.props.rounds[0], stageId: "r2", label: "Round 2", bracket: true }] }));
-  await settled();
-  await press(/Clear scores$/);
-  for (let i = 0; i < 50 && !phone.text().includes("Clear scores — Round 1"); i++) await settled();
-  expect(phone.text(), "CONTROL: the panel is open").toContain("Clear scores — Round 1");
-  phone.fire(phone.find("the list of rounds", (b) => b.nodeName === "SELECT"), "onChange", { target: { value: "1" } });
-  await settled();
-  expect(phone.text(), "CONTROL: the knockout is on the screen").toContain("Round 2 is the knockout");
-  expect(phone.text(), "a clear of scores this screen does not show").not.toContain("Clear scores");
+describe("another round chosen in the list of rounds", () => {
+  /** Round 1, a round of players' cards, and Round 2 of this kind, with Round 1 on the screen. */
+  const open = async (second: Record<string, unknown>) => {
+    club.held.one = [6, n, n, n];
+    const screen = entryModes("Stroke Play") as ReactElement<{ rounds: { stroke: object }[] }>;
+    const [first] = screen.props.rounds;
+    phone.show(cloneElement(screen, { rounds: [first, { ...first, stageId: "r2", label: "Round 2", stroke: { ...first.stroke, stageId: "r2" }, ...second }] }));
+    await settled();
+  };
+  /** Found by its own name: the screen draws other lists, the players and the holes among them. */
+  const choose = async (index: number) => {
+    phone.fire(phone.find("the list of rounds", (b) => b.nodeName === "SELECT" && b.getAttribute("aria-label") === "Round to enter scores for"), "onChange", { target: { value: String(index) } });
+    await settled();
+  };
+  const openTheClear = async () => {
+    await press(/Clear scores$/);
+    for (let i = 0; i < 50 && !phone.text().includes("Clear scores — Round 1"); i++) await settled();
+    expect(phone.text(), "CONTROL: the panel is open").toContain("Clear scores — Round 1");
+  };
+  /** So what is in it afterwards was drawn afterwards. */
+  const forgetThePad = () => void (pad.now = null);
+  const waysOn = () => phone.box.all().filter((b) => b.nodeName === "A").map((b) => b.getAttribute("href"));
+
+  it("Clear scores left open, and the knockout chosen: the panel goes with its button, for no card is drawn there", async () => {
+    await open({ bracket: true });
+    await openTheClear();
+    await choose(1);
+    expect(phone.text(), "CONTROL: the knockout is on the screen").toContain("Round 2 is the knockout");
+    expect(phone.text(), "a clear of scores this screen does not show").not.toContain("Clear scores");
+  });
+
+  it("Clear scores left open, and a round played in sides chosen: no panel, no card, and the way to that round's own screen", async () => {
+    await open({ inSides: true });
+    await openTheClear();
+    forgetThePad();
+    await choose(1);
+    expect(phone.text(), "a clear of scores this screen does not show").not.toContain("Clear scores");
+    expect(pad.now, "a player's card, on a round whose cards are its sides'").toBeNull();
+    expect(phone.text()).toContain("Round 2 is played in pairs or teams");
+    expect(waysOn()).toContain("/entry?round=r2");
+  });
+
+  it("the file reader left open, and a round played in sides chosen: a file of players' scores has nowhere to go", async () => {
+    await open({ inSides: true });
+    await press(/Import scores/);
+    for (let i = 0; i < 50 && !phone.text().includes("zz a file of players"); i++) await settled();
+    expect(phone.text(), "CONTROL: it is open").toContain("zz a file of players");
+    await choose(1);
+    expect(phone.text()).not.toContain("zz a file of players");
+    expect(offered(/Close import|Import scores/)).toBe(false);
+  });
+
+  it("typed and not saved, then a round played in sides chosen: the score is still on the card when its round is chosen again", async () => {
+    await open({ inSides: true });
+    act(() => pad.now!.onSet("ann", 1, 5));
+    await settled();
+    expect(pad.now!.cards.ann, "CONTROL: typed").toEqual([6, 5, n, n]);
+    await choose(1);
+    forgetThePad();
+    await choose(0);
+    expect(pad.now!.cards.ann, "what was typed was lost").toEqual([6, 5, n, n]);
+  });
 });

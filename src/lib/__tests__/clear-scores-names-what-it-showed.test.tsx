@@ -167,6 +167,9 @@ describe("what the page hands over, and what the door takes", () => {
   it("the door takes a list of marks, an empty one too, and nothing else", () => {
     expect(readScoresShown([])).toEqual(new Set());
     expect(readScoresShown([ANN, BEN, ANN])).toEqual(new Set([ANN, BEN]));
+    // The biggest rounds: a card for everybody in a field of 1,000.
+    const many = Array.from({ length: 1_000 }, (_, i) => i.toString(16).padStart(16, "0"));
+    expect(readScoresShown(many)).toEqual(new Set(many));
     for (const raw of [undefined, null, "", ANN, 7, {}, { length: 1, 0: ANN }, [null], [7], [""], ["zz"], [ANN.toUpperCase()], [`${ANN}a`], [ANN, [BEN]], new Array(20_001).fill(ANN)]) {
       expect(readScoresShown(raw), JSON.stringify(raw)?.slice(0, 40)).toBeNull();
     }

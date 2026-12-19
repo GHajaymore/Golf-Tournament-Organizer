@@ -130,11 +130,13 @@ const stored = async (): Promise<string> => {
 const SINCE: Record<string, (db: PrismaClient | Tx) => Promise<unknown>> = {
   "a player's card entered": (db) => db.scorecard.create({ data: { eventId, stageId: r.stage, playerId: people.cal, strokes: firstHole(5) } }),
   "a first stroke on a card that was blank": (db) => db.scorecard.update({ where: { id: r.bensCard }, data: { strokes: firstHole(5) } }),
+  "a first hole picked up on a card that was blank": (db) => db.scorecard.update({ where: { id: r.bensCard }, data: { pickUpMarks: JSON.stringify([true, ...new Array(17).fill(false)]) } }),
   "one stroke of a card corrected": (db) => db.scorecard.update({ where: { id: r.annsCard }, data: { strokes: JSON.stringify([5, ...new Array(17).fill(4)]) } }),
   "a ball picked up, the strokes as they were": (db) => db.scorecard.update({ where: { id: r.annsCard }, data: { pickUpMarks: JSON.stringify([true, ...new Array(17).fill(false)]) } }),
   "a card signed by its player": (db) => db.scorecard.update({ where: { id: r.annsCard }, data: { status: "certified", certifiedBy: "Zz Ann", certifiedAt: new Date() } }),
   "a card disputed": (db) => db.scorecard.update({ where: { id: r.annsCard }, data: { status: "disputed" } }),
   "a side's card entered": (db) => db.teamScorecard.create({ data: { eventId, stageId: r.stage, teamId: r.sideTwo, strokes: firstHole(5) } }),
+  "a side's card entered, its first hole picked up": (db) => db.teamScorecard.create({ data: { eventId, stageId: r.stage, teamId: r.sideTwo, strokes: BLANK, pickedUp: JSON.stringify([true, ...new Array(17).fill(false)]) } }),
   "a side's stroke corrected": (db) => db.teamScorecard.update({ where: { id: r.sideCard }, data: { strokes: firstHole(5) } }),
   "a side's ball picked up": (db) => db.teamScorecard.update({ where: { id: r.sideCard }, data: { pickedUp: JSON.stringify([true, ...new Array(17).fill(false)]) } }),
   "a match begun": (db) => db.match.update({ where: { id: r.blank }, data: { holes: firstHole("A") } }),

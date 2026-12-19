@@ -17,6 +17,10 @@ import { STAGE_TYPES } from "@/lib/stage-types";
  * scored on the side's own screen, which offers Clear scores: every clear of it was refused, however often the page was opened again.
  * Every kind of round, in every format, through the real page.
  *
+ * AND A ROUND PLAYED IN SIDES IS SCORED ON ITS OWN SCREEN ONLY (QA's gate, 19 Dec 2026). Chosen in the list of rounds it drew each
+ * player's card, blank, while its sides' cards stood stored: Clear scores took them unseen. The list opens the round's own screen
+ * instead, and whatever the list was the only door to is there: its matches' approval, and Clear scores for one kept by tapping.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts
  */
 const prisma = new PrismaClient();
@@ -42,15 +46,15 @@ vi.mock("next/navigation", async (original) => ({
   usePathname: () => "/entry",
   useSearchParams: () => new URLSearchParams(),
 }));
-// Score entry's own buttons are drawn below, and these are not among them.
-vi.mock("@/components/ScoreEntryClient", async (original) => ({ ...(await original<object>()), ScoreEntryClient: () => null }));
-vi.mock("@/components/StrokePlayEntry", async (original) => ({ ...(await original<object>()), StrokePlayEntry: () => null }));
+// Score entry's own buttons are drawn below, and these are not among them: the two pads only say that they are there.
+vi.mock("@/components/ScoreEntryClient", async (original) => ({ ...(await original<object>()), ScoreEntryClient: () => "zz match pad" }));
+vi.mock("@/components/StrokePlayEntry", async (original) => ({ ...(await original<object>()), StrokePlayEntry: () => "zz stroke pad" }));
 vi.mock("@/components/RoundVenue", async (original) => ({ ...(await original<object>()), RoundVenue: () => null }));
 vi.mock("@/components/RoundApproval", async (original) => ({ ...(await original<object>()), RoundApproval: () => null }));
 vi.mock("@/components/KnockoutTies", async (original) => ({ ...(await original<object>()), KnockoutTies: () => null }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { clearRoundScores } = await import("@/app/actions/tournament");
+const { clearRoundScores, confirmMatches, reopenMatch } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { default: EntryPage } = await import("@/app/(app)/entry/page");
 const { correctionColumns } = await import("./correction-fixture");
@@ -133,6 +137,25 @@ const page = async () => {
   };
 };
 const holesOf = async (id: string) => (await prisma.match.findUniqueOrThrow({ where: { id } })).holes;
+/** The words inside an element, whatever is nested in it. */
+const wordsIn = (node: unknown): string =>
+  typeof node === "string" || typeof node === "number" ? String(node) : Array.isArray(node) ? node.map(wordsIn).join("") : isValidElement(node) ? wordsIn((node as unknown as Part).props.children) : "";
+const partsAt = async (at: string) => partsOf(await EntryPage({ searchParams: Promise.resolve({ round: at }) }));
+/**
+ * Score entry opened at `at`, with `round` in front of the organizer: is Clear scores on the screen, and which marks would it hand back.
+ * `html`: the screen as drawn, where the list of rounds is the way to the round.
+ */
+const openedAt = async (at: string, round: string): Promise<{ offered: boolean; marks: string[]; html: string }> => {
+  const parts = await partsAt(at);
+  const sides = parts.find((p) => "sideCards" in p.props && "scoresShown" in p.props);
+  if (sides) return { offered: true, marks: sides.props.scoresShown as string[], html: "" };
+  const players = parts.find((p) => "scoresShown" in p.props && "rounds" in p.props);
+  const index = players ? (players.props.rounds as { stageId: string }[]).findIndex((r) => r.stageId === round) : -1;
+  if (!players || index < 0) return { offered: false, marks: [], html: "" };
+  // As choosing it in the list of rounds does.
+  const html = renderToStaticMarkup(cloneElement(players as unknown as ReactElement<{ activeIndex: number }>, { activeIndex: index }));
+  return { offered: html.includes("Clear scores</button>"), marks: (players.props.scoresShown as Record<string, string[]>)[round] ?? [], html };
+};
 
 describe("the marks on Score entry are of the matches it draws", () => {
   it("CONTROL: nothing lands while it is drawn, so the match it shows is cleared", async () => {
@@ -176,18 +199,7 @@ describe("wherever Clear scores is offered, the page has marked the round's scor
     if (IN_SIDES.includes(format)) await prisma.teamScorecard.create({ data: { ...card, teamId: side, playerId: sharesOneCard(format) ? "" : people[0] } });
     else await prisma.scorecard.create({ data: { ...card, playerId: people[0] } });
   };
-  /** Score entry opened at `at`, with `round` in front of the organizer: is Clear scores on the screen, and which marks would it hand back. */
-  const opened = async (at: string): Promise<{ offered: boolean; marks: string[] }> => {
-    const parts = partsOf(await EntryPage({ searchParams: Promise.resolve({ round: at }) }));
-    const sides = parts.find((p) => "sideCards" in p.props && "scoresShown" in p.props);
-    if (sides) return { offered: true, marks: sides.props.scoresShown as string[] };
-    const players = parts.find((p) => "scoresShown" in p.props && "rounds" in p.props);
-    const index = players ? (players.props.rounds as { stageId: string }[]).findIndex((r) => r.stageId === round) : -1;
-    if (!players || index < 0) return { offered: false, marks: [] };
-    // As choosing it in the list of rounds does.
-    const html = renderToStaticMarkup(cloneElement(players as unknown as ReactElement<{ activeIndex: number }>, { activeIndex: index }));
-    return { offered: html.includes("Clear scores</button>"), marks: (players.props.scoresShown as Record<string, string[]>)[round] ?? [] };
-  };
+  const opened = (at: string) => openedAt(at, round);
 
   it("a knockout played in pairs, with a side's card in it: the page's own marks clear it", async () => {
     await holding("Bracket Stage", "Four-Ball");
@@ -204,10 +216,17 @@ describe("wherever Clear scores is offered, the page has marked the round's scor
       await holding(type, format);
       const own = await opened(round);
       const listed = await opened(stageId);
-      // A knockout of players is its ties; a cup's session in pairs is never in the list of rounds.
+      // A knockout of players is its ties, and a round in sides its sides' cards: the list of rounds draws neither.
       if (own.offered !== (inSides || type !== "Bracket Stage")) wrong.push(`${format}: its own screen ${own.offered ? "offers" : "does not offer"} Clear scores`);
-      if (listed.offered !== (type !== "Bracket Stage" && !(inSides && type === "Team Session"))) wrong.push(`${format}: the list of rounds ${listed.offered ? "offers" : "does not offer"} Clear scores`);
+      if (listed.offered !== (type !== "Bracket Stage" && !inSides)) wrong.push(`${format}: the list of rounds ${listed.offered ? "offers" : "does not offer"} Clear scores`);
       if (listed.offered && listed.marks.length !== 1) wrong.push(`${format}: the list of rounds offers Clear scores with ${listed.marks.length} marks for one score`);
+      if (!listed.offered && listed.marks.length > 0) wrong.push(`${format}: the list of rounds is handed marks for cards it does not draw`);
+      // Chosen there, a round in sides has one way on, to its own screen, and nowhere to type or import a player's card. A cup's session
+      // in pairs is never in the list, and a knockout says where its ties are.
+      if (inSides && type !== "Bracket Stage" && type !== "Team Session") {
+        if (!listed.html.includes(`href="/entry?round=${round}"`)) wrong.push(`${format}: chosen in the list of rounds, no way on to its own screen`);
+        for (const card of ["zz match pad", "zz stroke pad", "Import scores", "Whole field"]) if (listed.html.includes(card)) wrong.push(`${format}: chosen in the list of rounds, a player's card: ${card}`);
+      }
       if (!own.offered) {
         if (own.marks.length > 0) wrong.push(`${format}: marked, with no Clear scores`);
         continue;
@@ -225,11 +244,89 @@ describe("wherever Clear scores is offered, the page has marked the round's scor
     try {
       for (const [type, format] of [["Round Robin", "Four-Ball"], ["Stroke Play Round", "Stroke Play"]]) {
         await holding(type, format);
-        for (const at of [round, stageId]) expect(await opened(at), `${format}, at ${at === round ? "its own screen" : "the list of rounds"}`).toEqual({ offered: false, marks: [] });
+        for (const at of [round, stageId]) expect(await opened(at), `${format}, at ${at === round ? "its own screen" : "the list of rounds"}`).toMatchObject({ offered: false, marks: [] });
       }
     } finally {
       session.viewRole = "admin";
       await prisma.event.update({ where: { id: eventId }, data: { shape } });
     }
+  });
+});
+
+describe("a round played in pairs", () => {
+  let pairs = "";
+  let oaks = "";
+  let elms = "";
+  beforeAll(async () => {
+    pairs = (await prisma.stage.create({ data: { eventId, position: 2, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross" } })).id;
+    const side = async (name: string, seed: number, members: number[]) => {
+      const { id } = await prisma.team.create({ data: { eventId, stageId: pairs, name: `${TAG} ${name}`, seed } });
+      await prisma.teamMember.createMany({ data: members.map((who, position) => ({ teamId: id, playerId: people[who], position })) });
+      return id;
+    };
+    oaks = await side("oaks", 1, [0, 1]);
+    elms = await side("elms", 2, [2, 3]);
+  });
+  /** The round made this kind, with one match in it: Oaks v Elms, or Ann v Ben where it is not played in pairs. */
+  const matchIn = async (type: string, format: string, matchKeptBy: string, holes: string) => {
+    await prisma.teamScorecard.deleteMany({ where: { stageId: pairs } });
+    await prisma.stage.update({ where: { id: pairs }, data: { type, format, matchKeptBy, scoreInput: format === "Match Play" ? "hole-results" : "" } });
+    const who = format === "Match Play" ? { playerAId: people[0], playerBId: people[1], teamAId: "", teamBId: "" } : { playerAId: "", playerBId: "", teamAId: oaks, teamBId: elms };
+    return (await prisma.match.create({ data: { eventId, stageId: pairs, groupId: flight, round: 1, ...who, holes } })).id;
+  };
+
+  it.each(["the whole round", "one ticked player"])("a side's card is stored and the round is chosen in the list of rounds, %s: the card stands", async (what) => {
+    const id = await matchIn("Round Robin", "Four-Ball", "", BLANK);
+    const strokes = JSON.stringify([5, ...new Array(17).fill(null)]);
+    await prisma.teamScorecard.create({ data: { eventId, stageId: pairs, matchId: id, teamId: oaks, playerId: people[0], strokes } });
+    const screen = await openedAt(stageId, pairs);
+    const answer = await clearRoundScores(pairs, what === "the whole round" ? [] : [people[0]], screen.marks);
+    expect((await prisma.teamScorecard.findMany({ where: { stageId: pairs } })).map((c) => c.strokes), "a side's card this screen never drew was cleared").toEqual([strokes]);
+    expect(answer).toMatchObject({ ok: false, cleared: 0, changed: true });
+    expect(screen.offered, "offered over cards this screen does not draw").toBe(false);
+  });
+
+  it.each([
+    ["a round robin of pairs", "Round Robin", "Four-Ball", "holes", ["oaks", "elms"]],
+    ["a cup's session in pairs", "Team Session", "Four-Ball", "", ["oaks", "elms"]],
+    ["a cup's singles", "Team Session", "Match Play", "", ["ann", "ben"]],
+  ] as const)("%s, kept by tapping: its own screen says where each match stands, and the organizer clears it there", async (_what, type, format, keptBy, [a, b]) => {
+    const id = await matchIn(type, format, keptBy, firstHole("A"));
+    const parts = await partsAt(pairs);
+    const link = parts.find((p) => String(p.props.href ?? "").endsWith(`&m=${id}`));
+    expect(wordsIn(link)).toBe(`${TAG} ${a} v ${TAG} ${b} · ${TAG} ${a} 1 up with 17 to play`);
+
+    session.viewRole = "assistant";
+    try {
+      expect(await openedAt(pairs, pairs), "an assistant is offered what only an organizer may do").toMatchObject({ offered: false, marks: [] });
+    } finally {
+      session.viewRole = "admin";
+    }
+
+    const own = await openedAt(pairs, pairs);
+    expect(own.offered, "kept by tapping, with no way to clear it").toBe(true);
+    expect(await clearRoundScores(pairs, [], own.marks)).toMatchObject({ ok: true });
+    expect(await holesOf(id)).toBe(BLANK);
+  });
+
+  it.each(["signed off", "in dispute"])("a match of sides kept on cards, %s: signed off, reopened and cleared on its own screen", async (stands) => {
+    const id = await matchIn("Round Robin", "Four-Ball", "cards", JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]));
+    const ofMatch = async () => (await partsAt(pairs)).filter((p) => p.props.matchId === id && "result" in p.props);
+
+    if (stands === "in dispute") await prisma.match.update({ where: { id }, data: { scoreStatus: "disputed" } });
+    else {
+      const [waiting] = await ofMatch();
+      expect(waiting, "finished and waiting, with nowhere to sign it off").toBeDefined();
+      const seen = waiting.props.seen as Parameters<typeof confirmMatches>[0][number];
+      expect(await confirmMatches([{ ...seen, id }])).toMatchObject({ ok: true, confirmed: 1 });
+    }
+
+    const standing = await ofMatch();
+    expect(standing, "with nowhere to reopen it").toHaveLength(1);
+    expect(standing[0].props).not.toHaveProperty("seen");
+    expect(await reopenMatch(id)).toMatchObject({ ok: true });
+    const own = await openedAt(pairs, pairs);
+    expect(await clearRoundScores(pairs, [], own.marks)).toMatchObject({ ok: true });
+    expect(await holesOf(id)).toBe(BLANK);
   });
 });
