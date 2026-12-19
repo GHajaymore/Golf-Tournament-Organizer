@@ -16,6 +16,8 @@ import {
   suggestSideChampions,
   honoursYear,
   honoursByYear,
+  honoursHolder,
+  type HonoursHolder,
   type ChampionSuggestion,
   type FinishingPosition,
   type HonoursEntry,
@@ -41,6 +43,8 @@ import {
 export interface BoardLine extends HonoursEntry {
   id: string;
   note: string;
+  /** Player, team or nobody: asked through `honoursHolder`, never by the raw id. */
+  holder: HonoursHolder;
 }
 
 /** A finished tournament with nobody's name against it yet. */
@@ -93,9 +97,15 @@ export async function honoursBoard(organizationId: string) {
   // and the note is the committee's own words about a play-off or a shared
   // title. Dropping them made a board whose remove button had nothing to
   // remove — caught by the type checker on the way in, not by a test.
+  // ONE lookup answers "is this id a Player?" for every row (J18).
+  const ids = rows.map((r) => r.playerId).filter(Boolean);
+  const known = new Set(
+    ids.length ? (await prisma.player.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((p) => p.id) : [],
+  );
   return honoursByYear(
     rows.map((r) => ({
       id: r.id,
+      holder: honoursHolder(r.playerId, known),
       eventId: r.eventId,
       eventName: r.eventName,
       dates: r.dates,
