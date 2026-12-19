@@ -1,0 +1,428 @@
+[
+ {
+  "what": "A refusal made on purpose no longer carries its sentence in the digest, so a production build blanks it",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "this.digest = REFUSED_DIGEST + words;",
+  "to": "this.digest = \"1234567890\";",
+  "unit": [
+   "src/lib/domain/__tests__/score-refusal.test.ts",
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "withdrawn at the desk"
+ },
+ {
+  "what": "A match hole refused because another tournament is open says the old connection kind of thing: the reason is not read",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "notTaken(refusal || lostWords(err), refusal !== \"\");",
+  "to": "notTaken(lostWords(err), refusal !== \"\");",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "says that, not something else"
+ },
+ {
+  "what": "A match or side not in the open event is never asked whether another event is open in the browser",
+  "file": "src/lib/services/score-refusal.ts",
+  "from": "return orOtherEvent(eventId, new ScoreRefused(NOT_IN_OPEN_EVENT_WORDS[what]));",
+  "to": "return new ScoreRefused(NOT_IN_OPEN_EVENT_WORDS[what] + eventId.slice(0, 0));",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "says that, not something else"
+ },
+ {
+  "what": "A lock refusal on a stroke card is hidden again when the card goes back",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "            after[id] = back;\n",
+  "to": "            after[id] = after[id] ?? [];\n",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "Signing and flagging throw their refusal again instead of returning it",
+  "file": "src/lib/services/score-refusal.ts",
+  "from": "  if (!error) throw e;\n",
+  "to": "  if (error || !error) throw e;\n",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/approved-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Certify on a finished tournament is refused with no reason",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (resultsClosed) return { ok: false, error: resultsClosed };\n    await assertEventStage(eventId, stageId);\n    await assertEventPlayer(eventId, playerId);\n    await assertOwnCard(session, eventId, playerId);\n    const anothers",
+  "to": "    if (resultsClosed) return { ok: false, error: \"\" };\n    await assertEventStage(eventId, stageId);\n    await assertEventPlayer(eventId, playerId);\n    await assertOwnCard(session, eventId, playerId);\n    const anothers",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-completed-event-changes-no-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The card drops the reason of a refused Certify",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "sayRefused(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || \"Couldn't certify that card.\");",
+  "to": "sayRefused(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : \"Couldn't certify that card.\");",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "finished at the desk|approves the card, then the player presses Certify"
+ },
+ {
+  "what": "Certify and the flag are still offered on a card the committee approved meanwhile",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "if (words === LOCKED_CARD_REFUSAL) setApprovedSince(true);",
+  "to": "if (words === LOCKED_CARD_REFUSAL) setApprovedSince(false);",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "not asked to sign again"
+ },
+ {
+  "what": "A withdrawn player is told it is not their scorecard, not that they were withdrawn",
+  "file": "src/lib/services/left-the-field.ts",
+  "from": "return theirs ? leftTheFieldWords(theirs.status) : null;",
+  "to": "return theirs && !theirs.status ? leftTheFieldWords(theirs.status) : null;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-saves-to-its-own-tournament.audit.test.ts",
+   "src/lib/__tests__/a-marker-keeps-the-group-card.audit.test.ts"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "withdrawn at the desk"
+ },
+ {
+  "what": "A withdrawn player can still write their card",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const own = await ownPlayerIds(session, eventId);\n  if (own.has(playerId)) return;\n  throw",
+  "to": "const own = await ownPlayerIds(session, eventId);\n  if (own.has(playerId) || own.size === 0) return;\n  throw",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-saves-to-its-own-tournament.audit.test.ts",
+   "src/lib/__tests__/approved-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A deleted round's refusal has no words",
+  "file": "src/app/actions/tournament.ts",
+  "from": "throw new ScoreRefused((stage ? await leftTheFieldRefusal(session, stage.eventId) : null) ?? ROUND_NOT_OPEN_WORDS);",
+  "to": "throw new Error((stage ? await leftTheFieldRefusal(session, stage.eventId) : null) ?? ROUND_NOT_OPEN_WORDS);",
+  "unit": [],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "tournament is deleted"
+ },
+ {
+  "what": "A signed-out phone's refusal has no words",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (!session) throw new SignedOutOfScoring();\n  // Told apart",
+  "to": "  if (!session) throw new Error(\"Not authenticated\");\n  // Told apart",
+  "unit": [],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "signed out in another tab"
+ },
+ {
+  "what": "The two-answers question blames the signal again",
+  "file": "src/components/CardConflict.tsx",
+  "from": "title: \"This card was changed somewhere else\"",
+  "to": "title: \"This card changed while you were out of signal\"",
+  "unit": [
+   "src/lib/__tests__/a-hole-found-on-the-phone-stays-on-the-card.test.tsx"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "two phones give one hole"
+ },
+ {
+  "what": "6a. Score entry: a refused hole says \"press it again\", which switches the hole off",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "if (press !== null) return doing(said, press);",
+  "to": "if (press !== null) return said;",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx",
+   "src/lib/domain/__tests__/score-refusal.test.ts"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "Score entry: doing what the refusal says"
+ },
+ {
+  "what": "6a. Score entry: a refusal answered in words, not thrown, is not read: the screen cannot tell why",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "notTaken(error || (of.part",
+  "to": "notTaken(error.slice(0, 0) || (of.part",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "6a. Score entry: a fault at a hole is guessed at and called a lost signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "return noSignal(err) ? `That ${of.part",
+  "to": "return err ? `That ${of.part",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "6a. A player's own match: a refused hole says \"press it again\", which switches the hole off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{doing(matchQueue.status.label, `press ${TRY_SAVING_AGAIN}`)}",
+  "to": "{matchQueue.status.label}",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "a player's own match: doing what the refusal says"
+ },
+ {
+  "what": "3. The venue list with no signal says what was chosen is still on the screen",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (of.part === \"venue\") return noSignal(err) ? NO_SIGNAL_CHOOSE_AGAIN",
+  "to": "if (of.part === \"venue\") return noSignal(err) ? NO_SIGNAL_PRESS_AGAIN",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "Reopen on Score entry loses its own sentence again",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "failedBecause(id, err, \"That result could not be reopened.\");",
+  "to": "failedBecause(id, err);",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "6b. A refused hole is settled as taken, so the card reads as held by the club",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "onOutcome?.(refusal ? \"refused\" : \"lost\");",
+  "to": "onOutcome?.(refusal ? \"saved\" : \"lost\");",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ],
+  "spec": "e2e/another-event-open-while-scoring.spec.ts",
+  "project": "desktop",
+  "grep": "Score entry: doing what the refusal says"
+ },
+ {
+  "what": "6c. A refused Certify is answered as done, so the card reads Certified",
+  "file": "src/lib/services/score-refusal.ts",
+  "from": "return { ok: false, error };",
+  "to": "return { ok: true, error } as never;",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-card-saves-to-its-own-tournament.audit.test.ts"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "approves the card, then the player presses Certify"
+ },
+ {
+  "what": "6d. A withdrawn guest is told to sign in or open the link again",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (throughLink) throw new ScoreRefused(leftTheFieldWords(throughLink));",
+  "to": "if (throughLink && !stage) throw new ScoreRefused(leftTheFieldWords(throughLink));",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-guest-reaches-only-its-entry.audit.test.ts"
+  ]
+ },
+ {
+  "what": "2. A link that was replaced or turned off tells its holder about the entry",
+  "file": "src/lib/services/player-link.ts",
+  "from": "(await refusalFor(pass, pass.player, heldVersion)) === \"left\" ? pass.player.status : null;",
+  "to": "(await refusalFor(pass, pass.player, heldVersion)) !== null ? pass.player.status : null;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-guest-reaches-only-its-entry.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6e. A disqualified player is told they were withdrawn",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "(status === \"disqualified\" ? DISQUALIFIED_WORDS : WITHDRAWN_WORDS);",
+  "to": "(status === \"\" ? DISQUALIFIED_WORDS : WITHDRAWN_WORDS);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-marker-keeps-the-group-card.audit.test.ts",
+   "src/lib/__tests__/a-guest-reaches-only-its-entry.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6f. A player is told \"you have been withdrawn\" when it was their partner",
+  "file": "src/lib/services/left-the-field.ts",
+  "from": "...(who.guest ? { id: who.guest.playerId } : byAddress(who.email)) },",
+  "to": "...(who.guest ? { id: who.guest.playerId } : playerIds.length > 0 ? { id: { in: [...playerIds] } } : byAddress(who.email)) },",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-marker-keeps-the-group-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6g. Staff writing a match that is not in the open event are not stopped or told why",
+  "file": "src/lib/services/match-membership.ts",
+  "from": "    if (gone) throw gone;",
+  "to": "    if (gone && eventId === \"\") throw gone;",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6g. Confirm on a match that is not in the open event does not say why",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (gone) return { ok: false, error: gone.message };\n  const archived = await archiveRefusalFor(eventId, session.role === \"player\" ? \"player\" : \"organizer\");\n  if (archived) return { ok: false, error: archived };\n  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, \"confirm a result\");",
+  "to": "  if (gone) return { ok: true, status: \"confirmed\", outstanding: 0 };\n  const archived = await archiveRefusalFor(eventId, session.role === \"player\" ? \"player\" : \"organizer\");\n  if (archived) return { ok: false, error: archived };\n  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, \"confirm a result\");",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6g. Dispute on a match that is not in the open event answers ok and writes nothing",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (gone) return { ok: false, error: gone.message };\n  const archived = await archiveRefusalFor(eventId, session.role === \"player\" ? \"player\" : \"organizer\");\n  if (archived) return { ok: false, error: archived };\n  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, \"dispute a result\");",
+  "to": "  if (gone) return { ok: true };\n  const archived = await archiveRefusalFor(eventId, session.role === \"player\" ? \"player\" : \"organizer\");\n  if (archived) return { ok: false, error: archived };\n  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, \"dispute a result\");",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6h. Signed out is told as another event being open",
+  "file": "src/lib/services/score-refusal.ts",
+  "from": "digest = SIGNED_OUT_DIGEST;",
+  "to": "digest = SIGNED_OUT_DIGEST && \"shown-event-is-not-open\";",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6h. Every reason of the open event, not published among them, is told as another event being open",
+  "file": "src/lib/services/score-refusal.ts",
+  "from": "return (await screenShows(eventId)) ? refusal : new OtherEventOpen();",
+  "to": "return (await screenShows(eventId)) && !refusal.message ? refusal : new OtherEventOpen();",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-lands-on-the-event-it-shows.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6i. A fault's own message is read out as a refusal: a leak of what nobody should read",
+  "file": "src/lib/domain/score-refusal.ts",
+  "from": "withoutNextsCode(digest.slice(REFUSED_DIGEST.length)).trim() : \"\";",
+  "to": "withoutNextsCode(digest.slice(REFUSED_DIGEST.length)).trim() : e instanceof Error ? e.message : \"\";",
+  "unit": [
+   "src/lib/domain/__tests__/score-refusal.test.ts",
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ]
+ },
+ {
+  "what": "6j. A round that exists in another tournament is answered differently from one that does not exist",
+  "file": "src/app/actions/tournament.ts",
+  "from": "throw new ScoreRefused((stage ? await leftTheFieldRefusal(session, stage.eventId) : null) ?? ROUND_NOT_OPEN_WORDS);",
+  "to": "throw new ScoreRefused((stage ? (await leftTheFieldRefusal(session, stage.eventId)) ?? \"That round is in another tournament.\" : null) ?? ROUND_NOT_OPEN_WORDS);",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-saves-to-its-own-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6k. Two sides' cards refused say only \"not saved\" again",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "failed.push({ who, why: noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || \"not saved\" });",
+  "to": "failed.push({ who, why: noSignal(err) ? NO_SIGNAL_WORDS : \"not saved\" });",
+  "unit": [
+   "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+  ]
+ },
+ {
+  "what": "6k. The phone's card queue drops the reason a production build sends, as it did",
+  "file": "src/components/usePendingCard.ts",
+  "from": "setRefusal(networkish ? \"\" : scoreRefusalWords(e));",
+  "to": "setRefusal(networkish || (e as { digest?: string }).digest ? \"\" : scoreRefusalWords(e));",
+  "unit": [
+   "src/lib/domain/__tests__/score-refusal.test.ts"
+  ],
+  "spec": "e2e/a-refused-signature-says-why.spec.ts",
+  "project": "desktop",
+  "grep": "withdrawn at the desk"
+ },
+ {
+  "what": "7h. The player's phone: a hole tapped over a Final result and taken off again sends a blank card over the result",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "under.current !== null && cells.every((h) => h === null) &&",
+  "to": "under.current !== null && cells.every((h) => h !== null) &&",
+  "unit": [
+   "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+  ]
+ },
+ {
+  "what": "7i. A card somebody played is taken for the Final result with the same holes",
+  "file": "src/lib/domain/typed-result.ts",
+  "from": "if ((a.result === null) !== (b.result === null)) return false;",
+  "to": "if ((a.result === null) !== (b.result === null) && a.card.length === 0) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/typed-result.test.ts"
+  ]
+ },
+ {
+  "what": "8j. The player's card: the keyboard is left at the top of the page when the button pressed has gone",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "<span ref={errorRef} tabIndex={-1}>",
+  "to": "<span tabIndex={-1}>",
+  "unit": [
+   "src/lib/__tests__/a-signature-refused-says-why.test.tsx"
+  ]
+ },
+ {
+  "what": "8k. The player's card: its refusal is not brought into view by the one function",
+  "file": "src/components/PlayerCard.tsx",
+  "from": "<p ref={bringIntoView} role=\"alert\" style={{ margin: \"10px 0 0\", fontSize: 14, lineHeight: 1.55",
+  "to": "<p ref={(el) => void (el && bringIntoView(el))} role=\"alert\" style={{ margin: \"10px 0 0\", fontSize: 14, lineHeight: 1.55",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ]
+ },
+ {
+  "what": "8l. A closed round does not say that nothing was saved",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.",
+  "to": "The committee has closed this round.",
+  "unit": [
+   "src/lib/__tests__/every-player-match-write-asks-the-sink.test.ts"
+  ]
+ },
+ {
+  "what": "9m. Score entry: a result that was cleared comes back with a hole tapped on and off",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return quiet({ ...empty, seq: now.seq,",
+  "to": "return quiet({ ...empty, covered: now.covered, seq: now.seq,",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
