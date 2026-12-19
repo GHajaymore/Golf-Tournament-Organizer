@@ -3,7 +3,7 @@ import { prisma } from "../db";
 import { handicapAuthority, scoreReporter } from "../integrations/registry";
 import type { IntegrationCredential, IntegrationStatus } from "../integrations/types";
 import { handicapPolicyOf, indexesReadable, type HandicapPolicy } from "../domain/handicap-policy";
-import { clubHandicapBody, type HandicapBody } from "../domain/handicap-body";
+import { clubHandicapBody, ukNationUnsaid, type HandicapBody } from "../domain/handicap-body";
 
 /**
  * A club's association setup, and the ONE place a credential is read.
@@ -26,6 +26,8 @@ export interface IntegrationSetup {
   body: { id: string; name: string; number: string };
   /** Whether the club has said where it is — the only thing that decides its body. */
   countryKnown: boolean;
+  /** A UK club that has not said which nation — asked to, so its body can be named. */
+  nationUnsaid?: boolean;
   handicap: {
     providerId: string;
     label: string;
@@ -111,6 +113,7 @@ export async function integrationSetup(organizationId: string): Promise<Integrat
     policy: handicapPolicyOf(org?.handicapPolicy),
     body: { id: body.id, name: body.name, number: body.number },
     countryKnown: !!(org?.country ?? "").trim(),
+    nationUnsaid: ukNationUnsaid(org?.country),
     handicap: {
       providerId: authorityId,
       label: authority?.label ?? authorityId,

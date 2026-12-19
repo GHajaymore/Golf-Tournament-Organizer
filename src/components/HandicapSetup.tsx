@@ -29,6 +29,7 @@ export interface HandicapSetupView {
   body: { id: string; name: string; number: string };
   /** Whether the club has said where it is — the only thing that decides its body. */
   countryKnown?: boolean;
+  nationUnsaid?: boolean;
   handicap: { providerId: string; label: string; status: string; howToEnable: string };
   scores: {
     enabled: boolean;
@@ -100,7 +101,9 @@ export function HandicapSetup({ view }: { view: HandicapSetupView }) {
         <span style={{ fontWeight: 600 }}>Handicap body: {body.name}</span>
         <span className="text-muted">
           {" "}
-          — {view.body.id === "national" && !view.countryKnown
+          — {view.body.id === "national" && view.nationUnsaid
+            ? "type England, Scotland, Wales or Northern Ireland as your country, under Where you play on this page, and this names your body."
+            : view.body.id === "national" && !view.countryKnown
             ? "add your club's country under Branding on this page and this becomes its own body."
             : "from your club's country."}{" "}
           It uses the World Handicap System.
