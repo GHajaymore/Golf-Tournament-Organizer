@@ -29,6 +29,8 @@ import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { parseHoleArray } from "@/lib/courses";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
+import { MATCH_STANDS, asRead, standsKey } from "@/lib/domain/match-started-from";
+import { mayBeWorkedAgain } from "@/lib/services/match-started-from";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
@@ -80,15 +82,15 @@ export async function deriveMatchFromItsCards(
   eventId: string,
   match: MatchRow,
   enteredBy: { name: string; playerId: string },
-  opts: FromAFile = {},
+  opts: WorkedOver = {},
 ): Promise<boolean> {
   let stored = false;
+  const judged = judgedBy(opts);
   await untilTheCardsStandStill(() => singlesCardsAndVenue(match.id), async () => {
     const at = (await prisma.match.findUnique({ where: { id: match.id }, select: PLAYED_AT })) ?? match;
     const holes = await singlesHolesAt(eventId, match, at);
     if (leavesTheMatchAlone(opts, stored, holes)) return;
-    await storeFromCards(eventId, match, holes, enteredBy);
-    stored = true;
+    if (await storeFromCards(eventId, match, holes, enteredBy, judged)) stored = true;
   });
   return stored;
 }
@@ -107,23 +109,33 @@ async function singlesCardsAndVenue(matchId: string): Promise<string> {
  *
  * A concession stands unless the card is won (`scoreOverConcession`): one stroke waiting on a phone undid it, and the match
  * read Live again. One recorded while this was worked is read again, never written over.
+ *
+ * Nor is a result entered, signed off or disputed while these cards were worked (`judged`, `mayBeWorkedAgain`): it stands,
+ * and the answer is false. The write lands only on the row that was read.
  */
 async function storeFromCards(
   eventId: string,
   match: Omit<MatchOfTheSheet, "holes"> & { id: string },
   holes: HoleResult[],
   enteredBy: { name: string; playerId: string },
-): Promise<void> {
+  /** The matches this save may write over, by `standsKey`; null for a file of cards, which replaces what is there. */
+  judged: Set<string> | null,
+): Promise<boolean> {
   const also = await clearsConcession(match.id);
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, holes);
   for (let i = 0; i < 8; i += 1) {
-    const row = await prisma.match.findUnique({ where: { id: match.id }, select: { forfeitedBy: true } });
+    const row = await prisma.match.findUnique({ where: { id: match.id }, select: MATCH_STANDS });
     if (!row) break;
+    if (judged && !(await mayBeWorkedAgain({ id: match.id, teamAId: match.teamAId ?? "", teamBId: match.teamBId ?? "" }, row, judged, holes.length, startHole))) return false;
     const { count } = await prisma.match.updateMany({
-      where: { id: match.id, forfeitedBy: row.forfeitedBy },
+      where: { id: match.id, ...asRead(row) },
       data: { ...workedFromCards(holes, enteredBy), ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }) },
     });
-    if (count > 0) return;
+    if (count > 0) {
+      // Its own result: a card that landed meanwhile is worked over it.
+      judged?.add(standsKey({ holes: JSON.stringify(holes), resultOnly: row.resultOnly, scoreStatus: "pending" }));
+      return true;
+    }
   }
   throw new Error("This match is being changed by somebody else. Try again in a moment.");
 }
@@ -148,8 +160,13 @@ function workedFromCards(holes: HoleResult[], enteredBy: { name: string; playerI
  * the sign-off and a concession went with nobody told. `onlyIfScored`, which only the importer gives: where the cards
  * decide no hole, the match row is not touched, and the answer is false. Every other save is as it was.
  */
-type FromAFile = { onlyIfScored?: boolean };
-function leavesTheMatchAlone(opts: FromAFile, stored: boolean, holes: readonly HoleResult[]): boolean {
+type WorkedOver = {
+  onlyIfScored?: boolean;
+  /** The match the save was let write over, as `strokesOverTheMatch` read it. */
+  over?: string;
+};
+const judgedBy = (opts: WorkedOver): Set<string> | null => (opts.onlyIfScored ? null : new Set(opts.over === undefined ? [] : [opts.over]));
+function leavesTheMatchAlone(opts: WorkedOver, stored: boolean, holes: readonly HoleResult[]): boolean {
   return opts.onlyIfScored === true && !stored && isBlank(holes);
 }
 
@@ -336,9 +353,10 @@ export async function recomputeTeamMatch(
   formatName: string,
   holeCount: number,
   enteredBy: { name: string; playerId: string },
-  opts: FromAFile = {},
+  opts: WorkedOver = {},
 ): Promise<boolean> {
   let stored = false;
+  const judged = judgedBy(opts);
   await untilTheCardsStandStill(() => sideCardsAndVenue(match.id), async () => {
     /**
      * AND THE FIXTURE'S OWN VENUE, because a team match can name one.
@@ -352,8 +370,7 @@ export async function recomputeTeamMatch(
     const at = await prisma.match.findUnique({ where: { id: match.id }, select: PLAYED_AT });
     const holes = await sidesHolesAt(eventId, match, at, formatName, holeCount);
     if (!holes || leavesTheMatchAlone(opts, stored, holes)) return;
-    await storeFromCards(eventId, match, holes, enteredBy);
-    stored = true;
+    if (await storeFromCards(eventId, match, holes, enteredBy, judged)) stored = true;
   });
   return stored;
 }
@@ -626,15 +643,17 @@ export async function moveMatchTo(
         ? { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also: await clearsConcession(matchId) }) }
         : {};
     const { count } = await prisma.match.updateMany({
-      where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
+      where: { id: matchId, eventId, ...asRead(match), courseId: match.courseId },
       data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine, ...worked },
     });
     if (count === 0) continue;
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
     const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
     if (landed && next) {
-      if (sides) await recomputeTeamMatch(eventId, sides, stage?.format ?? "", holesPlayed(stage?.holes), enteredBy);
-      else await deriveMatchFromItsCards(eventId, match, enteredBy);
+      // Over the row just written here, whose sign-off stands where the holes came out the same.
+      const opts = { over: standsKey({ ...match, ...worked }) };
+      if (sides) await recomputeTeamMatch(eventId, sides, stage?.format ?? "", holesPlayed(stage?.holes), enteredBy, opts);
+      else await deriveMatchFromItsCards(eventId, match, enteredBy, opts);
       const now = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true } });
       return { ok: true, holes: holesOf(now?.holes ?? "") };
     }

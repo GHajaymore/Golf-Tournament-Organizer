@@ -60,6 +60,29 @@ function cleanRead(raw: unknown, holes: number): CardCell[] | null {
   return strokes && strokes.map((s, i) => (raw[i] === "P" ? "P" : s));
 }
 
+/** The stored card, where the one sent changes nothing on it (`strokesOverTheMatch`); null where it would. Writes nothing. */
+export async function teamCardHeld(input: {
+  stageId: string;
+  matchId: string;
+  teamId: string;
+  playerId: string;
+  strokes: (number | null)[];
+  pickedUp?: boolean[];
+  readCard?: unknown;
+  holes: number;
+}): Promise<CardCell[] | null> {
+  const { stageId, matchId, teamId, playerId, strokes, pickedUp, holes } = input;
+  const row = await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId } }, select: { strokes: true, pickedUp: true } });
+  const stored = cellsOfRow(row, holes);
+  const read = input.readCard === undefined ? stored : cleanRead(input.readCard, holes);
+  if (!read) return null;
+  // Sent whole with no pick-ups shown, the write would leave the stored ones as they are (below), so they are no change.
+  const kept = (i: number) => !pickedUp && input.readCard === undefined && stored[i] === "P";
+  const sent: CardCell[] = strokes.map((s, i) => (pickedUp?.[i] || kept(i) ? "P" : s));
+  const verdict = writeWhatChanged<CardCell>({ read, sent, stored });
+  return verdict.ok && verdict.wrote.length === 0 ? stored : null;
+}
+
 export async function writeTeamCard(input: {
   eventId: string;
   round: { id: string; format: string };

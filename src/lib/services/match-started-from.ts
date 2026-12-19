@@ -1,0 +1,110 @@
+import "server-only";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import {
+  MATCH_STANDS,
+  enteredByHand,
+  namesTheMatch,
+  notClearedWords,
+  resultInWords,
+  standsKey,
+  strokesNotSavedWords,
+  type CardsUnder,
+  type MatchStands,
+} from "@/lib/domain/match-started-from";
+import type { MatchOfTheSheet } from "@/lib/domain/match-start";
+import { matchStartsFor } from "@/lib/services/match-start";
+import { matchSideNames } from "@/lib/services/side-names";
+
+/**
+ * THE MATCH A SAVE STARTED FROM, ASKED OF THE DATABASE. The rule, and why, is in `domain/match-started-from.ts`; here are the
+ * cards it needs, and the three questions the writers ask: strokes, a Clear, and a result worked again from its cards.
+ */
+type Db = Prisma.TransactionClient;
+/** The match as the caller read it: its sides, and how it stood. */
+export type StandingMatch = MatchOfTheSheet &
+  MatchStands & { id: string; eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
+
+const list = (json: string): unknown[] => {
+  try {
+    const raw: unknown = JSON.parse(json);
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Where each side has a score, from the cards as they are stored now. A pick-up is a score: it may lose or halve a hole. */
+export async function cardsUnder(match: { id: string; teamAId: string; teamBId: string }, total: number, db: Db = prisma): Promise<CardsUnder> {
+  const scored = (strokes: string, pickedUp = "[]"): boolean[] => {
+    const [s, p] = [list(strokes), list(pickedUp)];
+    return Array.from({ length: total }, (_, i) => (typeof s[i] === "number" && s[i] > 0) || p[i] === true);
+  };
+  const either = (cards: boolean[][]): boolean[] => Array.from({ length: total }, (_, i) => cards.some((c) => c[i]));
+  if (match.teamAId && match.teamBId) {
+    const cards = await db.teamScorecard.findMany({ where: { matchId: match.id }, select: { teamId: true, strokes: true, pickedUp: true } });
+    const of = (teamId: string) => either(cards.filter((c) => c.teamId === teamId).map((c) => scored(c.strokes, c.pickedUp)));
+    return { between: "sides", a: of(match.teamAId), b: of(match.teamBId) };
+  }
+  const cards = await db.matchScorecard.findMany({ where: { matchId: match.id }, select: { slot: true, strokes: true } });
+  const of = (slot: "A" | "B") => either(cards.filter((c) => c.slot === slot).map((c) => scored(c.strokes)));
+  return { between: "players", a: of("A"), b: of("B") };
+}
+
+/** The result somebody entered that this save does not name, in words; or null, and the save may go. */
+async function unnamedResult(match: StandingMatch, total: number, startedFrom: unknown, db: Db): Promise<string | null> {
+  // Asked of the row alone first: most saves are of a match with no result, or name the one they were drawn from.
+  if (list(match.holes).every((h) => h === null) || namesTheMatch(startedFrom, match.holes, total)) return null;
+  const { startHole } = (await matchStartsFor(match.eventId, db))(match);
+  if (!enteredByHand(match, await cardsUnder(match, total, db), startHole)) return null;
+  return resultInWords(match.holes, startHole, await matchSideNames(match, db));
+}
+
+/**
+ * MAY THESE STROKES BE SAVED? Asked before the card is written, so a refused card is not kept either.
+ *
+ * `already`: the club holds every stroke this save brings, so it is the same save sent again after its answer was lost. It
+ * succeeds, writes nothing, and the result entered since stands.
+ */
+export type StrokesOver<C> = { may: "write"; over: string } | { may: "already"; held: C } | { may: "no"; error: string };
+export async function strokesOverTheMatch<C>(input: {
+  match: StandingMatch;
+  total: number;
+  startedFrom: unknown;
+  /** The stored card, where the one sent changes nothing on it. */
+  held: () => Promise<C | null>;
+}): Promise<StrokesOver<C>> {
+  const { match, total, startedFrom, held } = input;
+  const standing = await unnamedResult(match, total, startedFrom, prisma);
+  if (standing === null) return { may: "write", over: standsKey(match) };
+  const already = await held();
+  return already !== null ? { may: "already", held: already } : { may: "no", error: strokesNotSavedWords(standing) };
+}
+
+/** Why a Clear is refused, or null. Asked inside its own transaction, of the row it is about to empty. */
+export async function whyNotCleared(match: StandingMatch, total: number, startedFrom: unknown, db: Db): Promise<string | null> {
+  const standing = await unnamedResult(match, total, startedFrom, db);
+  return standing === null ? null : notClearedWords(standing);
+}
+
+/**
+ * MAY A RESULT WORKED FROM THE CARDS BE STORED OVER THIS ROW? Yes over the match the save was let write on, and over what it
+ * stored itself (`judged`); yes over one other cards made. A result entered, signed off or disputed since stands.
+ */
+export async function mayBeWorkedAgain(
+  match: { id: string; teamAId: string; teamBId: string },
+  row: MatchStands,
+  judged: ReadonlySet<string>,
+  total: number,
+  startHole: number,
+): Promise<boolean> {
+  if (judged.has(standsKey(row))) return true;
+  if (row.scoreStatus === "confirmed" || row.scoreStatus === "disputed") return false;
+  return !enteredByHand(row, await cardsUnder(match, total), startHole);
+}
+
+/** A sign-off, dispute or reopening whose row had moved: true where somebody else had already done the same to the same result. */
+export async function judgedMeanwhile(match: MatchStands & { id: string; eventId: string }, status: string): Promise<boolean> {
+  const now = await prisma.match.findFirst({ where: { id: match.id, eventId: match.eventId }, select: MATCH_STANDS });
+  return now !== null && now.scoreStatus === status && now.holes === match.holes && now.resultOnly === match.resultOnly && now.forfeitedBy === match.forfeitedBy;
+}

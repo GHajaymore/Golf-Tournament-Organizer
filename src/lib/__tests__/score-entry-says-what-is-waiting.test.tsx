@@ -31,6 +31,8 @@ const club = vi.hoisted(() => {
     /** The match a change of course makes of the cards, where it makes another. */
     rework: null as null | ("A" | "B" | "H" | null)[],
     otherEvent: "",
+    /** The matches each stroke and each Clear said it may have started from. */
+    named: [] as unknown[],
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -69,6 +71,16 @@ vi.mock("@/app/actions/tournament", async () => {
   const { cardConflictWords, writeWhatChanged } = await import("@/lib/domain/card-write");
   const match = await import("@/lib/domain/match");
   const marks = await import("@/lib/domain/result-only");
+  const { enteredByHand, namesTheMatch, notClearedWords, resultInWords, strokesNotSavedWords } = await import("@/lib/domain/match-started-from");
+  const { ScoreRefused } = await import("@/lib/domain/score-refusal");
+  /** The result somebody entered that a stroke or a Clear does not name, in words, or null: the club's own question, of its own record. */
+  const unnamed = (id: string, from: unknown): string | null => {
+    const m = club.held[id];
+    const row = { holes: JSON.stringify(m.holes), resultOnly: m.mark };
+    const has = (slot: "A" | "B") => m.sides[slot].map((s) => s !== null);
+    if (namesTheMatch(from, row.holes, m.holes.length) || !enteredByHand(row, { between: "players", a: has("A"), b: has("B") }, 1)) return null;
+    return resultInWords(row.holes, 1, { a: "Ann Zz", b: "Ben Yy" });
+  };
   club.otherEvent = OTHER_EVENT_DIGEST;
   const { at } = club;
   const unused = async () => ({ ok: true });
@@ -91,17 +103,23 @@ vi.mock("@/app/actions/tournament", async () => {
         Object.assign(m, { holes: card, mark: writing.resultOnly });
         return { ok: true };
       }),
-    saveMatchScorecard: (id: string, slot: string, sent: (number | null)[], read: (number | null)[]) =>
+    saveMatchScorecard: (id: string, slot: string, sent: (number | null)[], read: (number | null)[], from?: HoleResult[][]) =>
       at("strokes", [id, slot, sent], () => {
         const m = club.held[id];
+        club.named.push(from);
+        const standing = unnamed(id, from);
+        if (standing !== null) throw new ScoreRefused(strokesNotSavedWords(standing));
         const wrote = writeWhatChanged<number | null>({ read, sent, stored: m.sides[slot] });
         if (!wrote.ok) return { ok: false, error: cardConflictWords(wrote.conflicts), theirs: m.sides[slot] };
         m.sides[slot] = wrote.card;
         m.holes = match.deriveNetHoles(m.sides.A, m.sides.B, 0, 0, [1, 2, 3, 4]);
         return { ok: true };
       }),
-    clearMatch: (id: string) =>
+    clearMatch: (id: string, from?: HoleResult[][]) =>
       at("clear", [id], () => {
+        club.named.push(from);
+        const standing = unnamed(id, from);
+        if (standing !== null) return { ok: false, error: notClearedWords(standing) };
         // The two stroke cards go with it.
         Object.assign(club.held[id], { holes: [null, null, null, null], mark: "", sides: { A: [null, null, null, null], B: [null, null, null, null] } });
         return { ok: true };
@@ -185,7 +203,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [] });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -275,6 +293,73 @@ describe("a hole tapped on the desk's match card", () => {
     expect(onScreen()).toEqual(["A", "B", n, n]);
     await press(SAVE);
     expect(club.held.m1.holes).toEqual(["A", "B", n, n]);
+  });
+});
+
+/**
+ * A STROKE AND A CLEAR NAME THE MATCH THIS SCREEN STARTED FROM (`domain/match-started-from.ts`), the second send after a lost
+ * answer included. The club above asks the rule of its own record, so a result another phone entered stands.
+ */
+describe("a result another phone entered, and a stroke or a Clear from this screen", () => {
+  const cards = () => theMatch("m1", { holes: ["A", n, n, n], aStrokes: [4, n, n, n], bStrokes: [5, n, n, n] });
+  const entered = (card: HoleResult[] = TWO_AND_ONE) => Object.assign(club.held.m1, { holes: card, mark: resultOnlyColumn(card, NO_NINES) });
+  const stands = () => expect(club.held.m1).toMatchObject({ holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES) });
+  const stroke = async (slot: "A" | "B", hole: number, v: number) => {
+    typeIn(slot, hole, v);
+    await wait();
+  };
+
+  it("a stroke from the older picture is not saved over it, and the screen says what the club holds", async () => {
+    await open("gross-cards", cards());
+    entered();
+    await stroke("A", 1, 6);
+    stands();
+    expect(club.held.m1.sides.A, "nor is the stroke kept under it").toEqual([4, n, n, n]);
+    expect(phone.text()).toContain("This match already has a result: Ann Zz won 2&1. Your strokes were not saved over it. Reload to see it.");
+    expect(phone.text()).not.toMatch(/\bSaved\b/);
+    expect(club.named).toEqual([[["A", n, n, n]]]);
+  });
+
+  it("a stroke whose answer was lost, sent again by the button after the result: the result stands", async () => {
+    await open("gross-cards", cards());
+    says("lost");
+    await stroke("A", 1, 6);
+    expect(club.held.m1.sides.A, "CONTROL: it landed").toEqual([4, 6, n, n]);
+    entered();
+    await press(SAVE);
+    expect(sent("strokes"), "CONTROL: it went again").toHaveLength(2);
+    stands();
+  });
+
+  it("a Clear from the older picture clears nothing, and says so; after a reload it clears", async () => {
+    await open("gross-cards", cards());
+    entered();
+    await press("Clear");
+    stands();
+    expect(club.held.m1.sides.A, "the cards under it stay too").toEqual([4, n, n, n]);
+    expect(phone.text()).toContain("This match has a result you have not seen: Ann Zz won 2&1. Nothing was cleared.");
+    await open("gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES, aStrokes: [4, n, n, n], bStrokes: [5, n, n, n] }));
+    await press("Clear");
+    expect(club.held.m1).toMatchObject({ holes: [n, n, n, n], mark: "" });
+    expect(club.named.at(-1)).toEqual([TWO_AND_ONE]);
+  });
+
+  it("a Clear whose answer was lost, then the result entered elsewhere, then a stroke: the result stands", async () => {
+    await open("gross-cards", cards());
+    says("lost");
+    await press("Clear");
+    expect(club.held.m1.holes, "CONTROL: it landed").toEqual([n, n, n, n]);
+    entered();
+    await stroke("A", 1, 6);
+    stands();
+    expect(phone.text()).toContain("This match already has a result: Ann Zz won 2&1.");
+  });
+
+  it("CONTROL: a stroke typed over a Final result this screen was shown is taken, and the result goes", async () => {
+    await open("gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
+    await stroke("A", 0, 5);
+    expect(club.named).toEqual([[TWO_AND_ONE]]);
+    expect(club.held.m1).toMatchObject({ holes: [n, n, n, n], sides: { A: [5, n, n, n] } });
   });
 });
 

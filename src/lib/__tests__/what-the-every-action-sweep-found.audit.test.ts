@@ -100,7 +100,8 @@ beforeAll(async () => {
   Object.assign(away, a);
   const group = await prisma.group.create({ data: { eventId: away.event, name: `${TAG} g`, position: 0 }, select: { id: true } });
   const match = await prisma.match.create({
-    data: { eventId: away.event, stageId: a.stage, groupId: group.id, round: 1, playerAId: a.players[0], playerBId: a.players[1] },
+    // Finished, so it has a result to dispute: a match still being played has none (`disputeMatch`).
+    data: { eventId: away.event, stageId: a.stage, groupId: group.id, round: 1, playerAId: a.players[0], playerBId: a.players[1], holes: JSON.stringify(new Array(18).fill("A")) },
     select: { id: true },
   });
   away.match = match.id;

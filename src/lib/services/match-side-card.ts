@@ -27,6 +27,16 @@ export type SideCardWrite =
   | { ok: true; stored: (number | null)[] }
   | { ok: false; theirs: (number | null)[]; words: string };
 
+/** The stored card, where the one sent changes nothing on it (`strokesOverTheMatch`); null where it would. Writes nothing. */
+export async function matchSideCardHeld(input: { matchId: string; slot: "A" | "B"; strokes: (number | null)[]; readCard?: unknown; holes: number }): Promise<(number | null)[] | null> {
+  const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: input.matchId, slot: input.slot } }, select: { strokes: true } });
+  const stored = row ? storedCard(row.strokes, input.holes) : new Array<number | null>(input.holes).fill(null);
+  const read = input.readCard === undefined ? stored : cleanStrokes(input.readCard, input.holes);
+  if (!read) return null;
+  const verdict = writeWhatChanged({ read, sent: input.strokes, stored });
+  return verdict.ok && verdict.wrote.length === 0 ? stored : null;
+}
+
 export async function writeMatchSideCard(input: {
   eventId: string;
   stageId: string;

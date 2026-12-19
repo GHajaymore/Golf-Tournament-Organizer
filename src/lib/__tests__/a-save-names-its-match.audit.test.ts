@@ -294,6 +294,17 @@ describe("the organizer corrects a result with strokes on purpose", () => {
     expect(await said(() => saveStroke(open.match, "B", first(...new Array<number>(9).fill(5)), bea))).toEqual({ ok: true, error: "" });
     expect(JSON.parse((await held(open.match)).holes)).toEqual(won(...new Array<Won>(9).fill("A")));
   });
+
+  it("the same stroke taken off as the match is signed off BETWEEN: the sign-off stands, and the desk is told", async () => {
+    await clubHolds(open.match, {});
+    const bea = first(...new Array<number>(10).fill(5));
+    expect((await said(() => saveStroke(open.match, "A", first(...new Array<number>(10).fill(4)), EMPTY))).ok).toBe(true);
+    expect((await said(() => saveStroke(open.match, "B", bea, EMPTY))).ok).toBe(true);
+    meanwhile.run = lands(open.match, tapped(TEN_AND_EIGHT), "confirmed");
+    expect((await said(() => saveStroke(open.match, "B", first(...new Array<number>(9).fill(5)), bea))).ok).toBe(false);
+    landed();
+    expect(await held(open.match)).toMatchObject({ ...tapped(TEN_AND_EIGHT), scoreStatus: "confirmed" });
+  });
 });
 
 describe("a Clear from an old picture", () => {

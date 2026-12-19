@@ -315,7 +315,8 @@ describe("staff are exempt on a closed round (the committee corrects, or reopens
     await signIn("org");
     expect(await keepMyMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
     expect(await keepMyMatchResult(m.id, "A", "2&1")).toEqual({ ok: true });
-    expect(await clearMatch(m.id)).toEqual({ ok: true });
+    // As her screen sends it: a Final result is cleared by name (`match-started-from.ts`).
+    expect(await clearMatch(m.id, [JSON.parse((await snapshot(m.id)).holes)])).toEqual({ ok: true });
   });
 });
 

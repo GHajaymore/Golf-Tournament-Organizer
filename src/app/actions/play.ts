@@ -22,16 +22,19 @@ import { clientAddress } from "@/lib/client-address";
 import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
-import { matchIsOver } from "@/lib/domain/match";
+import { matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
-import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
-import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
+import { matchSideCardHeld, writeMatchSideCard } from "@/lib/services/match-side-card";
+import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { sentCells, strokesOfCells, teamCardHeld, writeTeamCard } from "@/lib/services/team-card-write";
+import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead } from "@/lib/domain/match-started-from";
+import { judgedMeanwhile, strokesOverTheMatch } from "@/lib/services/match-started-from";
+import { readResultOnly } from "@/lib/domain/result-only";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -380,6 +383,16 @@ export async function savePlayMatchHoles(
     return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
 
+  // An older page does not say what it had read, so it changes no Final result and nothing signed off. The same card sent
+  // again is taken with nothing written (`match-started-from.ts`).
+  const finalResult = readResultOnly(match) !== null;
+  if (finalResult || match.scoreStatus === "confirmed") {
+    if (JSON.stringify(storedHoles(match.holes, roundHoles)) !== JSON.stringify(clean)) {
+      return { ok: false, error: finalResult ? FINAL_RESULT_ELSEWHERE : SIGNED_OFF_MATCH_REFUSAL };
+    }
+    return { ok: true, holes: clean, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  }
+
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever
   // being submitted whole, or stamped as scored.
@@ -389,8 +402,8 @@ export async function savePlayMatchHoles(
   }
 
   const written = await prisma.match.updateMany({
-    // A concession recorded since the read is not written over: the page is told, and reads the match again.
-    where: { id: matchId, eventId: session.eventId, forfeitedBy: match.forfeitedBy },
+    // A result, a sign-off or a concession recorded since the read is not written over: the page is told, and reads the match again.
+    where: { id: matchId, eventId: session.eventId, ...asRead(match) },
     data: {
       holes: JSON.stringify(clean),
       ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: match.forfeitedBy, also: concession }),
@@ -874,8 +887,15 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   let stored: (number | null)[] = [];
   let cells: CardCell[] | undefined;
+  const kept = { ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  // This phone cannot say which result it had seen, so strokes never go over one somebody entered: an organizer clears it first.
+  const over = { match, total: holeCount, startedFrom: undefined };
   try {
     if (slot) {
+      const side = slot;
+      const judged = await strokesOverTheMatch({ ...over, held: () => matchSideCardHeld({ matchId: match.id, slot: side, strokes: clean, readCard: opts?.read, holes: holeCount }) });
+      if (judged.may === "no") return { ok: false, error: judged.error };
+      if (judged.may === "already") return { ok: true, card: judged.held, ...kept };
       const wrote = await writeMatchSideCard({
         eventId: session.eventId,
         stageId: match.stageId,
@@ -889,11 +909,19 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       // Nothing was written: the newer card comes back with the holes in words.
       if (!wrote.ok) return { ok: false, error: wrote.words, card: wrote.theirs, theirs: wrote.theirs };
       stored = wrote.stored;
-      await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId });
+      const worked = await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId }, { over: judged.over });
+      if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE };
     } else {
       // A side playing one ball keeps one card between them; otherwise each
       // partner keeps their own — the committee's shape for this round.
       const playerId = oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis) ? "" : ballOf;
+      const picksSent = sent.pickedUp ? { pickedUp: sent.pickedUp } : {};
+      const judged = await strokesOverTheMatch({
+        ...over,
+        held: () => teamCardHeld({ stageId: match.stageId, matchId: match.id, teamId, playerId, strokes: clean, ...picksSent, readCard: opts?.read, holes: holeCount }),
+      });
+      if (judged.may === "no") return { ok: false, error: judged.error };
+      if (judged.may === "already") return { ok: true, card: strokesOfCells(judged.held), cells: judged.held, ...kept };
       const wrote = await writeTeamCard({
         eventId: session.eventId,
         round: { id: match.stageId, format: stage.format },
@@ -901,7 +929,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         teamId,
         playerId,
         strokes: clean,
-        ...(sent.pickedUp ? { pickedUp: sent.pickedUp } : {}),
+        ...picksSent,
         readCard: opts?.read,
         holes: holeCount,
         firstHole: stage.nine === "back" ? 10 : 1,
@@ -910,7 +938,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}) };
       cells = wrote.stored;
       stored = strokesOfCells(cells);
-      await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });
+      const worked = await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId }, { over: judged.over });
+      if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE };
     }
   } catch (e) {
     // A net round with no course card, said by the deriver in words.
@@ -921,7 +950,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, card: stored, ...(cells ? { cells } : {}), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+  return { ok: true, card: stored, ...(cells ? { cells } : {}), ...kept };
 }
 
 /* ── Who keeps the card, and who checks it (2026-11-04, sprint 2 part B) ── */
@@ -1067,14 +1096,19 @@ export async function confirmPlayMatch(matchId: string): Promise<PlayCheckResult
   const outcome = attestMatch(await matchSidesOf(match), match, session.playerId, endCheckRule(settings.attestBy), mode);
   if (!outcome.ok) return { ok: false, error: outcome.error };
 
-  await prisma.match.updateMany({
-    where: { id: match.id, eventId: session.eventId },
+  // The result this player looked at, and the signatures beside it: one that changed since is not their word.
+  const signed = await prisma.match.updateMany({
+    where: { id: match.id, eventId: session.eventId, ...asRead(match), attestedBy: match.attestedBy },
     data: {
       scoreStatus: outcome.status,
       attestedBy: JSON.stringify(outcome.attestedBy),
       ...(outcome.status === "confirmed" ? { confirmedById: null, confirmedBy: session.playerName } : {}),
     },
   });
+  if (signed.count === 0) {
+    if (!(await judgedMeanwhile(match, "confirmed"))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
+    return { ok: true, status: "confirmed", outstanding: 0, agreed: true };
+  }
   await logAudit(
     session.eventId,
     "confirm",
@@ -1124,8 +1158,13 @@ export async function disputePlayMatch(matchId: string): Promise<PlayCheckResult
     return { ok: false, error: "That result has been confirmed. Ask the organizer to reopen it." };
   }
   if (status === "disputed") return { ok: true, status: "disputed", outstanding: 0, agreed: false };
-  const moved = await prisma.match.updateMany({ where: { id: match.id, eventId: session.eventId }, data: { scoreStatus: "disputed" } });
-  if (moved.count === 0) return { ok: false, error: "That match isn't in your round." };
+  const { startHole } = (await matchStartsFor(session.eventId))(match);
+  if (!storedMatchIsOver(match, startHole)) return { ok: false, error: NOT_FINISHED_TO_DISPUTE };
+  const moved = await prisma.match.updateMany({ where: { id: match.id, eventId: session.eventId, ...asRead(match) }, data: { scoreStatus: "disputed" } });
+  if (moved.count === 0) {
+    if (!(await judgedMeanwhile(match, "disputed"))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
+    return { ok: true, status: "disputed", outstanding: 0, agreed: false };
+  }
   await logAudit(session.eventId, "dispute", `Result disputed by ${session.playerName} via round code`, { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");

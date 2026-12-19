@@ -45,6 +45,7 @@ import {
   type Slot,
   type Works,
 } from "@/lib/domain/match-save";
+import { matchesStartedFrom } from "@/lib/domain/match-started-from";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
 import { ScoreCell } from "@/components/ScorecardTable";
@@ -1212,7 +1213,7 @@ export function ScoreEntryClient({
     // while it was out went with the rest when the answer came.
     if (happened(m, { is: "shut" }).refused) return;
     save(
-      () => inTurn(() => clearMatch(m.id)),
+      () => inTurn(() => clearMatch(m.id, matchesStartedFrom(nowOf(m)))),
       { id: m.id, part: "clear" },
       (answer) => {
         // Its two stroke cards go with it: kept here, the next stroke would send the old card back. With no answer it may
@@ -1306,7 +1307,7 @@ export function ScoreEntryClient({
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
     // captured at the press would put the refused score over the club's.
     const { card, read } = sideToSend(nowOf(m), slot);
-    const res = await saveMatchScorecard(m.id, slot, card, read).catch((err: unknown) => {
+    const res = await saveMatchScorecard(m.id, slot, card, read, matchesStartedFrom(nowOf(m))).catch((err: unknown) => {
       if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
       throw err;
     });
