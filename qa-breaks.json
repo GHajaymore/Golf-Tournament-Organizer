@@ -1,0 +1,456 @@
+[
+  {
+    "what": "a round is moved and the others are not asked: Round 2 gets 21 strokes for 22 (the defect)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);",
+    "to": "void moving;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ],
+    "spec": "e2e/course-cards-and-venues.spec.ts",
+    "grep": "Round 2 stays at the first"
+  },
+  {
+    "what": "a second course is ticked and the rounds are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "    await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "to": "void keep;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "the tournament names its course and its rounds are written on all the same",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (!event || event.courseId || courseModeOf",
+    "to": "if (!event || courseModeOf",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a card typed onto the tournament is overruled by its only venue",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (false) return keepTheSetInUse(tx, eventId, only);",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "players choose the course and the rounds are given one",
+    "file": "src/lib/services/round-venue.ts",
+    "from": " || courseModeOf(event.courseMode) === \"open\") return;",
+    "to": ") return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a tournament already on two courses has its rounds guessed at",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (venues.length !== 1) return;",
+    "to": "  if (venues.length === 0) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the same course chosen by name writes on every round",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (adding.every((id) => id === only)) return;",
+    "to": "void adding;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a medal with two courses and neither chosen is called ready",
+    "file": "src/lib/domain/round-card-status.ts",
+    "from": "return input.playedInMatches && (needsIndex",
+    "to": "return (needsIndex",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/domain/__tests__/round-card-status.test.ts"
+    ]
+  },
+  {
+    "what": "the launch asks for a card where a course has to be chosen",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "!roundVenue && !eventCard && venues.length > 1",
+    "to": "false",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the only course is deleted and the tournament loses its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "where: { OR: [{ courseId }, { courseId: null, courses: { some: { courseId }, every: { courseId } } }] },",
+    "to": "where: { id: \"\" },",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a course a match was played on is deleted",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (ofMatch) {",
+    "to": "  if (ofMatch && false) {",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the rounds after the first are written and Round 1 is not",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const following = { eventId, courseId: null,",
+    "to": "const following = { eventId, courseId: null, position: { not: 0 },",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a match is put at a second course and the rounds are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "await addVenue(tx, eventId, courseId, null);",
+    "to": "await tx.eventCourse.create({ data: { eventId, courseId } });",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the course is deleted and 'players choose' is switched off by its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (courseModeOf(e.courseMode) === \"open\") continue;",
+    "to": "void 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the course is deleted and an unplayed tournament is left with its card in front of the next course",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (scored === 0) continue;",
+    "to": "void scored;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the tournament has its own card and the set in use is not kept: 21 for 22",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });",
+    "to": "void using;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "every round is taken for a round of matches, so a medal with no course is ready",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "isHeadToHead(s.type)",
+    "to": "true",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the Event details step asks for a course where one has to be chosen",
+    "file": "src/lib/domain/setup-flow.ts",
+    "from": ".some((c) => !c.course && !c.unchosen)",
+    "to": ".some((c) => !c.course)",
+    "unit": [
+      "src/lib/domain/__tests__/setup-flow.test.ts"
+    ]
+  },
+  {
+    "what": "the rounds step says a card is missing where a course has to be chosen",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "owing(f.missingCards.filter((c) => !c.unchosen)",
+    "to": "owing(f.missingCards.filter(() => true)",
+    "unit": [
+      "src/lib/domain/__tests__/tournament-status.test.ts"
+    ]
+  },
+  {
+    "what": "the notice's title says a card is missing where a course has to be chosen",
+    "file": "src/lib/domain/round-card-status.ts",
+    "from": "const library = all.some((r) => !r.unchosen);",
+    "to": "const library = true;",
+    "unit": [
+      "src/lib/domain/__tests__/round-card-status.test.ts"
+    ]
+  },
+  {
+    "what": "the older notice sends the organizer to the course library for a choice made here",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "{missingCardsNote.library && <Link",
+    "to": "{<Link",
+    "unit": [
+      "src/lib/__tests__/setup-notices.test.tsx"
+    ]
+  },
+  {
+    "what": "the newer notice sends the organizer to the course library for a choice made here",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "...(missingCardsNote.library ? { href: library, go: \"Go to Courses\" } : {})",
+    "to": "href: library, go: \"Go to Courses\"",
+    "unit": [
+      "src/lib/__tests__/setup-notices.test.tsx"
+    ]
+  },
+  {
+    "what": "a press that read the round before a colleague wrote it puts the course back to none",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (now.courseId !== venue.from.courseId || now.teeId !== venue.from.teeId) return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "void now;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the same, with the set of tees alone left out of the check",
+    "file": "src/lib/services/round-venue.ts",
+    "from": " || now.teeId !== venue.from.teeId) return",
+    "to": " ) return",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "pars with no stroke index are taken for a whole card",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "isWholeCard(event.customPars, event.customStrokeIndex)",
+    "to": "isWholeCard(event.customPars, event.customPars)",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round played at ANOTHER course counts as played at the deleted one, and its card is typed on",
+    "file": "src/app/actions/courses.ts",
+    "from": "scored -= await enteredCardCount(e.id, s.id, tx);",
+    "to": "scored -= 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a course a round of matches was played on is deleted, its results with no card",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!played.has(s.id) && (await enteredCardCount(s.eventId",
+    "to": "if (false && (await enteredCardCount(s.eventId",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA condition 1: the set is written on every round, so tees chosen later are stored and ignored (22 for 26)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (isWholeCard(event.customPars, event.customStrokeIndex)) { const s = await tx.tee.findFirst({ where: { courseId: only, courseRating: { gt: 0 } }, orderBy: { position: \"asc\" } }); await tx.stage.updateMany({ where: { eventId, courseId: null }, data: { teeId: s?.id ?? null } }); return; }",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "review 4: the set the app kept passes for a choice, and publishing no longer asks",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "defaultTeeId: using, defaultTeeKept: true",
+    "to": "defaultTeeId: using, defaultTeeKept: false",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "review 4, read side: the mark is not read",
+    "file": "src/lib/domain/venue.ts",
+    "from": "return event.defaultTeeKept ? null : event.defaultTeeId;",
+    "to": "return event.defaultTeeId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "with both courses ticked, nobody is asked for tees the app only kept",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "(event.defaultTeeKept ? (teeRows.sets.find(",
+    "to": "(false ? (teeRows.sets.find(",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "tees a person chose stay marked as kept",
+    "file": "src/app/actions/courses.ts",
+    "from": "defaultTeeId: teeId, defaultTeeKept: false",
+    "to": "defaultTeeId: teeId, defaultTeeKept: true",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "'none chosen' wipes the set in use: 21 for 22",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!teeId && was?.defaultTeeKept) return { ok: true };",
+    "to": "void was;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "'Keep those results' lets go of the course and not its tees: 21 for 22",
+    "file": "src/app/actions/courses.ts",
+    "from": "for (const id of ids) await keepTheSetInUse(tx, id, course.id);",
+    "to": "void keepTheSetInUse;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "review 1: the course a tournament NAMES is deleted and the played tournament loses its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "where: { OR: [{ courseId }, { courseId: null,",
+    "to": "where: { OR: [{ courseId: null,",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts",
+      "src/lib/__tests__/course-delete-snapshot.audit.test.ts"
+    ]
+  },
+  {
+    "what": "review 5: a played tournament's own typed card is overwritten by the deleted course's",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;",
+    "to": "void 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts",
+      "src/lib/__tests__/course-delete-snapshot.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: 'Keep those results' writes over the tees chosen at the second course, and its rounds lose them: 25 for 28",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });",
+    "to": "void set.courseId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: the same for a match played at the second course in a round that is at the first",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });",
+    "to": "void elsewhere;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: a round's own tees at the second course are written over with the tournament's: 28 for 25",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "courseId: set.courseId, teeId: null }, data",
+    "to": "courseId: set.courseId }, data",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: a match is given the tournament's tees although its own round has others: 28 for 25",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "teeId: null, ...elsewhere }",
+    "to": "teeId: null, ...(elsewhere && {}) }",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: a set the app only kept is written on the rounds as if somebody had chosen it",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const chosen = chosenEventTee(event);",
+    "to": "const chosen = chosenEventTee(event) ?? event.defaultTeeId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 1: 'Keep those results' keeps and cuts with no tournament locked",
+    "file": "src/app/actions/courses.ts",
+    "from": "for (const id of ids) await lockEventFirst(tx, id);",
+    "to": "void ids;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+    ]
+  },
+  {
+    "what": "FIX 2: a round at a course with NO card is taken off the count, so the deleted course's card is not kept and the result has none",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!s.course || !isWholeCard(s.course.pars, s.course.strokeIndex)) continue;",
+    "to": "if (!s.course) continue;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA: tees somebody chose are marked as only kept when a second course is ticked, and publishing asks for them again",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (using === null || using === event.defaultTeeId) return;",
+    "to": "if (using === null) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA: the copy has the set and not the mark, so a set the app kept is a choice on next year's tournament",
+    "file": "src/lib/services/clone.ts",
+    "from": "\"defaultTeeKept\",",
+    "to": " ",
+    "unit": [
+      "src/lib/__tests__/clone.test.ts"
+    ]
+  },
+  {
+    "what": "QA: Event details shows a set the app only kept as chosen, while publishing asks for it",
+    "file": "src/app/(app)/event/page.tsx",
+    "from": "defaultTeeId: chosenEventTee(e),",
+    "to": "defaultTeeId: e.defaultTeeId,",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "QA: the same in the older settings card, where the set shown cannot be saved again",
+    "file": "src/app/(app)/event/page.tsx",
+    "from": "defaultTeeId={chosenEventTee(e)}",
+    "to": "defaultTeeId={e.defaultTeeId}",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "QA: the same on Rounds & formats",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "teeId: chosenEventTee(state.event) }",
+    "to": "teeId: state.event.defaultTeeId }",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  }
+]
