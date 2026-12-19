@@ -113,6 +113,13 @@ export function boxUnsure<V>(box: TypedBox<V>): boolean {
   return box.onWay.length === 0 && (box.notSaved?.unsure ?? false);
 }
 
+/**
+ * Has a form still to send `typed`? Not when the club is KNOWN to hold it: what it just said yes to is stored, though the screen still
+ * shows the figure before it, so the form says Saved and does not offer the same thing again.
+ */
+export function boxOwes<V>(box: TypedBox<V>, typed: V, stored: V): boolean {
+  return box.onWay.length > 0 || (box.notSaved?.unsure ?? false) || typed !== boxKnown(box, stored);
+}
 /** The same failure under a Save button: the club may hold it or not. */
 export const FORM_MAY_NOT_HAVE_SAVED = "That may not have saved. Press Save to send it again.";
 /** Of a press that saves at once ("Use the standard"): there is no Save to press again. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeredNo, answeredYes, answerLost, boxKnown, boxLeft, boxPutBack, boxShows, boxUnsure, NOTHING_SENT, notSavedWords, rowGone, screenIsUp, withoutWords, type TypedBox } from "../typed-box";
+import { answeredNo, answeredYes, answerLost, boxKnown, boxLeft, boxOwes, boxPutBack, boxShows, boxUnsure, NOTHING_SENT, notSavedWords, rowGone, screenIsUp, withoutWords, type TypedBox } from "../typed-box";
 
 /**
  * A BOX SHOWS WHAT IS STORED, OR ITS ROW SAYS IT IS NOT SAVED: every order of the things that can happen to one row, six deep.
@@ -157,6 +157,15 @@ describe("a form with a Save button asks what the club is known to hold", () => 
     expect(boxKnown(screenIsUp(yes, 80), 80), "somebody else's, on a newer screen").toBe(80);
     expect(boxKnown(answeredNo<number>({ onWay: [60] }, "no"), 50)).toBe(50);
     expect(boxKnown(answeredNo(boxLeft(yes, 70, 50).box, "no"), 50)).toBe(60);
+  });
+  it("a form owes what the club is not known to hold, and never what it just said yes to", () => {
+    expect([boxOwes(NOTHING_SENT, 50, 50), boxOwes(NOTHING_SENT, 60, 50)]).toEqual([false, true]);
+    expect([boxOwes(yes, 60, 50), boxOwes(yes, 50, 50)], "60 stored, and the screen still says 50").toEqual([false, true]);
+    expect(boxOwes<number>({ onWay: [60] }, 60, 50), "on its way").toBe(true);
+    const lost = answerLost<number>({ onWay: [60] }, "lost");
+    expect([boxOwes(lost, 60, 50), boxOwes(lost, 50, 50)], "the club may hold either").toEqual([true, true]);
+    const refused = answeredNo<number>({ onWay: [60] }, "no");
+    expect([boxOwes(refused, 60, 50), boxOwes(refused, 50, 50)]).toEqual([true, false]);
   });
   it("and is unsure from a lost answer until a yes, whatever a no or a screen says after it", () => {
     const lost = answerLost<number>({ onWay: [60] }, "lost");

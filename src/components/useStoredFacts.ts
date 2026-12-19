@@ -7,6 +7,7 @@ import {
   answerLost,
   boxKnown,
   boxLeft,
+  boxOwes,
   boxUnsure,
   FORM_MAY_NOT_HAVE_SAVED,
   NOTHING_SENT,
@@ -72,10 +73,7 @@ export function useStoredFacts<F extends object>(stored: F): StoredFacts<F> {
 
   return {
     now,
-    owes: (fact, value) => {
-      const box = drawn.get(fact) ?? NOTHING_SENT;
-      return box.onWay.length > 0 || boxLeft(box, text(value), text(stored[fact])).send;
-    },
+    owes: (fact, value) => boxOwes(drawn.get(fact) ?? NOTHING_SENT, text(value), text(stored[fact])),
     unsure: (...names) => names.some((fact) => boxUnsure(drawn.get(fact) ?? NOTHING_SENT)),
     send: async (values, act) => {
       const onWay = Object.keys(values).filter((fact) => {
