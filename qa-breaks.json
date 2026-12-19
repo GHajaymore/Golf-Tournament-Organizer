@@ -1,0 +1,20 @@
+[
+ {
+  "what": "QA browser: the play-off's Clear takes back a result its screen did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "startedFrom, concession, tx);\n          if (unseen) return { ok: false, error: unseen };",
+  "to": "startedFrom, concession, tx);\n          if (unseen && !now.eventId) return { ok: false, error: unseen };",
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "desktop",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ },
+ {
+  "what": "QA browser: the play-off's Clear names no match, so a result on the screen cannot be cleared",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "clearMatch(p.matchId, p.stands ? [p.stands] : undefined, p.concededBy)",
+  "to": "clearMatch(p.matchId, undefined, p.concededBy)",
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "desktop",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ }
+]
