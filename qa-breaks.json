@@ -1,0 +1,762 @@
+[
+  {
+    "what": "ENG the club's holes drawn in place of a result sent again leave an older lost tap in doubt",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "          sender.holds(held);\n          take({ cells: held, base: held });",
+    "to": "          take({ cells: held, base: held });",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG an answered match card is sent again each time the signal comes back (tapped match: the undo and the wipe)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "      waits.current = false;\n      setQueued(false);",
+    "to": "      waits.current = true;\n      setQueued(false);",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG an answered stroke match card is sent again each time the signal comes back",
+    "file": "src/components/usePendingCard.ts",
+    "from": "|| !waits.current) return;",
+    "to": ") return;",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG a card that has not landed is not sent: a push does not say it waits",
+    "file": "src/components/usePendingCard.ts",
+    "from": "      value.current = next;\n      waits.current = true;",
+    "to": "      value.current = next;",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG a save given up on that reaches the club after the newer card was answered is left standing there",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        waits.current = true;\n        madeOver.current = clubNow.current;",
+    "to": "        madeOver.current = clubNow.current;",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "QA a card stops waiting as soon as it is sent, so one whose answer was lost never goes again",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    const sent = value.current;",
+    "to": "    const sent = value.current;\n    waits.current = false;",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "QA a card the club refused in words stops waiting, so it never goes once the club would take it",
+    "file": "src/components/usePendingCard.ts",
+    "from": "      setRefused(!networkish);",
+    "to": "      setRefused(!networkish);\n      if (!networkish) waits.current = false;",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "The phone's own copy of a stroke match card forgets what is in doubt",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "read: sender.reading(nextCard, screen.base) });",
+    "to": "read: screen.base });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx",
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "The phone's own copy of a tapped match card forgets what is in doubt",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "matchQueue.push({ strokes: next, read: readFor(next, base) });",
+    "to": "matchQueue.push({ strokes: next, read: base });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A hole put back after a lost answer is marked Sent on a phone",
+    "file": "src/components/usePendingCard.ts",
+    "from": "known.current = cardSent(known.current, went);",
+    "to": "known.current = cardAnswered(cardSent(known.current, went), went, { is: \"refused\" });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A stroke match card's refused save is judged from the club's last word",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "const base = sender.reading(cells, now.current.base);",
+    "to": "const base = now.current.base;",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "Two answers on a stroke match card are compared with the club's last word",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "base: sender.reading(card, screen.base), theirs",
+    "to": "base: screen.base, theirs",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A stroke match card opened again keeps a doubt the club has settled",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "(back[i] === drawn[i] ? drawn[i] : was)",
+    "to": "(back[i] === drawn[i] ? was : was)",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A tapped match's refused save is judged from the club's last word",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "        const base = readFor(cells, now.current.base);",
+    "to": "        const base = now.current.base;",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "Two answers on a tapped match are compared with the club's last word",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "base: readFor(holes, screen.base), stored: theirs",
+    "to": "base: screen.base, stored: theirs",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "Save result refused takes the club's holes over one in doubt without asking",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "\n    const base = readFor(cells, now.current.base);",
+    "to": "\n    const base = now.current.base;",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "Holes tapped over a Final result are read as the doubt, not the result, on the screen",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "(overResult(base) ? base : sender.reading(cells, base))",
+    "to": "sender.reading(cells, base)",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "The sender is not told the holes are over a Final result",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "        overResult: over,",
+    "to": "        overResult: over && value.strokes.length > 99,",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "The phone's match sender does not remember what it sent",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "club = cardSent<C>(club, sent);",
+    "to": "club = { ...club };",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "The phone's match sender takes a lost answer as a refusal",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "club = cardAnswered<C>(club, sent, thrownAnswer(e));",
+    "to": "club = cardAnswered<C>(club, sent, { is: \"refused\" });",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A phone's marks leave a card that was taken in doubt, so nothing reads Sent",
+    "file": "src/components/usePendingCard.ts",
+    "from": "known.current = cardAnswered(known.current, went, { is: \"taken\", stored: [] });",
+    "to": "void went;",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A phone's marks take a lost answer as a refusal",
+    "file": "src/components/usePendingCard.ts",
+    "from": "known.current = cardAnswered(known.current, went, thrownAnswer(e));",
+    "to": "known.current = cardAnswered(known.current, went, { is: \"refused\" });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "A phone's marks are drawn without what is in doubt",
+    "file": "src/components/usePendingCard.ts",
+    "from": "unanswered: known.current.unanswered }",
+    "to": "unanswered: [] }",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "Use theirs on the player's own card leaves the old doubt on the marks",
+    "file": "src/components/usePendingCard.ts",
+    "from": "known.current = clubHolds<KeptCell>([]);\n      setOnPhone(null);",
+    "to": "setOnPhone(null);",
+    "unit": [
+      "src/lib/__tests__/an-own-card-loses-no-hole-to-a-reload.test.tsx"
+    ]
+  },
+  {
+    "what": "A card the club answered with leaves the old doubt on the marks",
+    "file": "src/components/usePendingCard.ts",
+    "from": "known.current = clubHolds<KeptCell>([]);\n      holdsNow(serverHolds);",
+    "to": "holdsNow(serverHolds);",
+    "unit": [
+      "src/lib/__tests__/an-own-card-loses-no-hole-to-a-reload.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG the club's card taken on a stroke match card leaves an older lost score in doubt",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "    sender.holds(next.read);\n    setTheirs(null);",
+    "to": "    setTheirs(null);",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG the club's match taken on a tapped match leaves an older lost tap in doubt",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "function goOnFrom(cells: HoleResult[], held: HoleResult[]) {\n    sender.holds(held);\n",
+    "to": "function goOnFrom(cells: HoleResult[], held: HoleResult[]) {\n",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG Use theirs on a tapped match does not say the club's match is known",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "onTakeTheirs={() => goOnFrom(question.theirs, theirs)}",
+    "to": "onTakeTheirs={() => goOn(question.theirs, theirs)}",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG tapped to agree while a save was out leaves an older lost tap in doubt",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "else goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);",
+    "to": "else goOn(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG the club's holes drawn after a result was not saved leave an older lost tap in doubt",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    sender.holds(held);\n    take({ cells: next, base: held });",
+    "to": "    take({ cells: next, base: held });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG the sender is told the club's card and keeps what was in doubt",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "club = clubHolds<C>(fitCard<C | null>(card, holes));\n  };",
+    "to": "club = { ...club, read: fitCard<C | null>(card, holes) };\n  };",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG the phone's match sender drops the mark that the club may hold the card",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "...(res.mayHold ? { mayHold: true } : {}), ",
+    "to": "...(res.mayHold ? { mayHold: false } : {}), ",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG a tapped match drops the mark that the club may hold the card",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "{ ok, error: why, mayHold, theirs: held }",
+    "to": "{ ok, error: why, mayHold: mayHold && undefined, theirs: held }",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ]
+  },
+  {
+    "what": "ENG a match hole put back on a player's phone is never sent",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "cardToSend<C>(cells, { read, unanswered: club.unanswered }).read;",
+    "to": "cardToSend<C>(cells, { read, unanswered: club.unanswered.slice(0, 0) }).read;",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "spec": "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "CATCH savePlayCard catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/play.ts",
+    "from": "// for a player standing on the 18th green, not for a stack trace.\n    return notTaken(e, \"Couldn't save that card.\");",
+    "to": "// for a player standing on the 18th green, not for a stack trace.\n    return { ok: false, error: e instanceof Error ? e.message : \"Couldn't save that card.\" };",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "CATCH savePlayMatchCard catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/play.ts",
+    "from": "The card itself is in by then, and the answer says so.\n    return notTaken(e, \"Couldn't save that card.\");",
+    "to": "The card itself is in by then, and the answer says so.\n    return { ok: false, error: e instanceof Error ? e.message : \"Couldn't save that card.\" };",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "CATCH keepMyMatchHoles catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/tournament.ts",
+    "from": ".map((h) => (h === \"A\" || h === \"B\" || h === \"H\" ? h : null)),\n    };\n  } catch (err) {\n    unstable_rethrow(err);\n    return notTaken(err, \"Couldn't save.\");",
+    "to": ".map((h) => (h === \"A\" || h === \"B\" || h === \"H\" ? h : null)),\n    };\n  } catch (err) {\n    unstable_rethrow(err);\n    return { ok: false, error: err instanceof Error ? err.message : \"Couldn't save.\" };",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "CATCH keepMyMatchCard catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/tournament.ts",
+    "from": "cells: cellsOfRow(row, holeCount) };\n  } catch (err) {\n    unstable_rethrow(err);\n    return notTaken(err, \"Couldn't save.\");",
+    "to": "cells: cellsOfRow(row, holeCount) };\n  } catch (err) {\n    unstable_rethrow(err);\n    return { ok: false, error: err instanceof Error ? err.message : \"Couldn't save.\" };",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "CATCH saveScorecards catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/tournament.ts",
+    "from": "out.push({ playerId, ...notTaken(e, \"It didn't save — try again.\") });",
+    "to": "out.push({ playerId, ...{ ok: false, error: e instanceof Error ? e.message : \"It didn't save — try again.\" } });",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "CATCH saveTeamScorecards catches a failed write and answers a plain no, not that the club may hold the card",
+    "file": "src/app/actions/tournament.ts",
+    "from": "out.push(notTaken(e, \"not saved\"));",
+    "to": "out.push({ ok: false, error: e instanceof Error ? e.message : \"not saved\" });",
+    "unit": [
+      "src/lib/__tests__/every-score-card-asks-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "SCORING 10 A withdrawn player can still write their card",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const own = await ownPlayerIds(session, eventId);\n  if (own.has(playerId)) return;\n  throw",
+    "to": "const own = await ownPlayerIds(session, eventId);\n  if (own.has(playerId) || own.size === 0) return;\n  throw",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/a-card-saves-to-its-own-tournament.audit.test.ts",
+      "src/lib/__tests__/approved-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C a hole tapped and taken off while the result goes again leaves a blank card that is sent over the other phone's holes",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "as holes, over theirs.\n          matchQueue.settle({ strokes: held, read: held });",
+    "to": "as holes, over theirs.",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "A lock refusal on a stroke card is hidden again when the card goes back",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "            after[id] = back;\n",
+    "to": "            after[id] = after[id] ?? [];\n",
+    "unit": [
+      "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+    ]
+  },
+  {
+    "what": "6a. A player's own match: a refused hole says \"press it again\", which switches the hole off",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "{doing(matchQueue.status.label, `press ${TRY_SAVING_AGAIN}`)}",
+    "to": "{matchQueue.status.label}",
+    "unit": [
+      "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+    ],
+    "spec": "e2e/another-event-open-while-scoring.spec.ts",
+    "project": "desktop",
+    "grep": "a player's own match: doing what the refusal says"
+  },
+  {
+    "what": "6k. Two sides' cards refused say only \"not saved\" again",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "failed.push({ who, why: noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || \"not saved\" });",
+    "to": "failed.push({ who, why: noSignal(err) ? NO_SIGNAL_WORDS : \"not saved\" });",
+    "unit": [
+      "src/lib/__tests__/a-refused-score-says-the-true-reason.test.tsx"
+    ]
+  },
+  {
+    "what": "6k. The phone's card queue drops the reason a production build sends, as it did",
+    "file": "src/components/usePendingCard.ts",
+    "from": "setRefusal(networkish ? \"\" : scoreRefusalWords(e));",
+    "to": "setRefusal(networkish || (e as { digest?: string }).digest ? \"\" : scoreRefusalWords(e));",
+    "unit": [
+      "src/lib/domain/__tests__/score-refusal.test.ts"
+    ],
+    "spec": "e2e/a-refused-signature-says-why.spec.ts",
+    "project": "desktop",
+    "grep": "withdrawn at the desk"
+  },
+  {
+    "what": "7h. The player's phone: a hole tapped over a Final result and taken off again sends a blank card over the result",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "under.current !== null && cells.every((h) => h === null) &&",
+    "to": "under.current !== null && cells.every((h) => h !== null) &&",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 5 casual round: after a lost answer an emptied box says the handicap was left as it was",
+    "file": "src/components/CasualRoundPanel.tsx",
+    "from": "now === p.handicap ? \"left as it was\"",
+    "to": "now !== \"\" ? \"left as it was\"",
+    "unit": [
+      "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 11 knockout: nothing beside the box of a margin that is not saved",
+    "file": "src/components/BracketClient.tsx",
+    "from": "if (boxes.notSaved(row)) return boxes.maybeSaved(row) ? \"not sure\" : \"not saved\";",
+    "to": "if (boxes.notSaved(row)) return null;",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 21 who qualifies: a choice stored with its answer lost goes on showing the old one",
+    "file": "src/components/QualControl.tsx",
+    "from": "if (held.perFlight !== perFlight) setPf(perFlight);",
+    "to": "if (held.perFlight !== perFlight) setPf(pf);",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 22 who qualifies: with no signal the number typed is thrown away",
+    "file": "src/components/QualControl.tsx",
+    "from": "if (!(\"failed\" in res)) setOv(overall);",
+    "to": "setOv(overall);",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 27 shared piece: a save that failed in a way nobody can read says nothing (19 of the prize list, on the new text)",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "      keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));",
+    "to": "      keep(row, NOTHING_SENT);",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 28 shared piece: the error is kept back, so a sign-in redirect never reaches the router (20 of the prize list, on the new text)",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "      answer = await inWords(asked);",
+    "to": "      answer = await inWords(asked).catch((): Answer => ({ ok: false, error: MAY_NOT_HAVE_SAVED }));",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 32 who qualifies: a refusal with no words is said nowhere",
+    "file": "src/components/QualControl.tsx",
+    "from": "return error || \"That didn't save.\";",
+    "to": "return error || \"\";",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 38 knockout: a shut box does not say why to a screen reader",
+    "file": "src/components/BracketClient.tsx",
+    "from": "aria-describedby={recording ? recordingId(m) : unsaved",
+    "to": "aria-describedby={unsaved",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 53 who qualifies: a newer screen's mode is not followed",
+    "file": "src/components/QualControl.tsx",
+    "from": "setM(mode === \"overall\" ? \"overall\" : \"perFlight\");",
+    "to": "setM(m);",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 56 who qualifies: with no signal nobody is told that a reload shows what the club holds",
+    "file": "src/components/QualControl.tsx",
+    "from": " again when the signal is back, or reload to see what the club holds.`",
+    "to": ".`",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 57 casual round: a screen reader is not told that the handicap in the box is not saved",
+    "file": "src/components/CasualRoundPanel.tsx",
+    "from": "aria-invalid={handicaps.notSaved(p.id) !== null || undefined}",
+    "to": "aria-invalid={undefined}",
+    "unit": [
+      "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 58 casual round: the box does not point at the words that say why",
+    "file": "src/components/CasualRoundPanel.tsx",
+    "from": "aria-describedby={handicaps.notSaved(p.id) !== null ? `not-saved-${p.id}` : undefined}",
+    "to": "aria-describedby={undefined}",
+    "unit": [
+      "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 62 knockout: a screen reader in the new box is not told that the result typed was not kept",
+    "file": "src/components/BracketClient.tsx",
+    "from": "unsaved || says === \"not kept\" ? notSavedId(m)",
+    "to": "unsaved ? notSavedId(m)",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 74 prize list 9 no signal is said nowhere and the list says Saved",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));",
+    "to": "else if (lost) keep(row, NOTHING_SENT);",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 75 prize list 11 must-fix 1: a lost answer is taken for a no, so the old amount put back is not sent",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "words, unsure: true }",
+    "to": "words, unsure: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 76 prize list 13 must-fix 1: a figure nobody can pay takes the words of a lost answer away and puts the old amount in the box",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "box.onWay.length > 0 || box.notSaved?.unsure ? box",
+    "to": "box.onWay.length > 0 ? box",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 77 prize list 15 must-fix 2: one message for the whole list, so the second line wipes the first one's",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "notSavedWords(drawn.get(row) ?? NOTHING_SENT)",
+    "to": "notSavedWords([...drawn.keys()].at(-1) === row ? drawn.get(row)! : NOTHING_SENT)",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 80 prize list 18 must-fix 2: the words stay beside an amount that was stored after all",
+    "file": "src/lib/domain/typed-box.ts",
+    "from": "  return { onWay, held: { value, over: shown } };",
+    "to": "  return { ...box, onWay, held: { value, over: shown } };",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 83 prize list 27 another event open in this browser is taken for a lost answer, so the stored amount is sent",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "lost = !isOtherEventError(e);",
+    "to": "lost = typeof isOtherEventError(e) === \"boolean\";",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "AGAIN typed boxes 85 prize list 29 a line taken off the list keeps the list from saying Saved",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "anyNotSaved: [...stored.keys()].some(",
+    "to": "anyNotSaved: [...drawn.keys()].some(",
+    "unit": [
+      "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW A1 a winner whose answer was lost is told to press it again, which takes the result back",
+    "file": "src/components/BracketClient.tsx",
+    "from": "if (failed === \"no-signal\" || mayHaveGoneThrough(failed)) {",
+    "to": "if (failed === \"no-signal\" || (mayHaveGoneThrough(failed) && error === \"\")) {",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW A2 a winner pressed with no signal is told to press it again when the signal is back",
+    "file": "src/components/BracketClient.tsx",
+    "from": "if (failed === \"no-signal\" || mayHaveGoneThrough(failed)) {",
+    "to": "if (mayHaveGoneThrough(failed)) {",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW A3 signed out, a winner press is also told to reload the draw and record it again",
+    "file": "src/components/BracketClient.tsx",
+    "from": "return failed || /^Locked/.test(error)",
+    "to": "return /^Locked/.test(error)",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW A4 signed out, a winner press is told that what was entered is still on the screen",
+    "file": "src/components/BracketClient.tsx",
+    "from": "{ not: \"Not recorded\", nothingTyped: true }",
+    "to": "{ not: \"Not recorded\" }",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW B1 a margin whose answer was lost is labelled Not saved",
+    "file": "src/components/BracketClient.tsx",
+    "from": "boxes.maybeSaved(row) ? \"not sure\" : \"not saved\"",
+    "to": "boxes.maybeSaved(row) ? \"not saved\" : \"not saved\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW B2 a margin that never left the phone is labelled Not sure",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": " && !words(row)?.startsWith(\"Not saved\"),",
+    "to": ",",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW B3 a margin whose answer was lost has no label, and a screen reader in its box is not told",
+    "file": "src/components/BracketClient.tsx",
+    "from": "const unsaved = says === \"not saved\" || says === \"not sure\";",
+    "to": "const unsaved = says === \"not saved\" || (says === \"not sure\" && m.key === \"\");",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW B4 a margin whose answer was lost is labelled Not kept",
+    "file": "src/components/BracketClient.tsx",
+    "from": "says === \"not sure\" ? \"Not sure\" : \"Not kept\"",
+    "to": "says === \"not sure\" ? \"Not kept\" : \"Not kept\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW C1 who qualifies: an answer that was lost gets the general words, press it again and still on this screen",
+    "file": "src/components/QualControl.tsx",
+    "from": "if (mayHaveGoneThrough(failed)) return",
+    "to": "if (mayHaveGoneThrough(failed) && error === \"\") return",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW C2 who qualifies: a choice that was put back is said to be still on the screen",
+    "file": "src/components/QualControl.tsx",
+    "from": "const A_CHOICE = { nothingTyped: true };",
+    "to": "const A_CHOICE = { nothingTyped: false };",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW C3 who qualifies: the number typed is dropped when its answer was lost",
+    "file": "src/components/QualControl.tsx",
+    "from": "if (!(\"failed\" in res)) setOv(overall);",
+    "to": "if (!(\"failed\" in res) || res.failed !== \"no-signal\") setOv(overall);",
+    "unit": [
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW D1 a dropped connection (lost) is taken for a press that was not done",
+    "file": "src/lib/press-in-words.ts",
+    "from": "failed === \"lost\" || failed === \"no-answer\" || failed === \"unknown\"",
+    "to": "failed === \"no-answer\" || failed === \"unknown\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx",
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW D2 no answer at all (no-answer) is taken for a press that was not done",
+    "file": "src/lib/press-in-words.ts",
+    "from": "failed === \"lost\" || failed === \"no-answer\" || failed === \"unknown\"",
+    "to": "failed === \"lost\" || failed === \"unknown\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx",
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW D3 a server fault (unknown) is taken for a press that was not done",
+    "file": "src/lib/press-in-words.ts",
+    "from": "failed === \"lost\" || failed === \"no-answer\" || failed === \"unknown\"",
+    "to": "failed === \"lost\" || failed === \"no-answer\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx",
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  },
+  {
+    "what": "NEW D4 signed out is taken for a press that may have gone through, so nobody is told to sign in",
+    "file": "src/lib/press-in-words.ts",
+    "from": "failed === \"lost\" || failed === \"no-answer\" || failed === \"unknown\"",
+    "to": "failed === \"lost\" || failed === \"no-answer\" || failed === \"unknown\" || failed === \"signed-out\"",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx",
+      "src/lib/__tests__/who-qualifies-says-what-was-not-saved.test.tsx"
+    ]
+  }
+]
