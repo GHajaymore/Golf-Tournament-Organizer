@@ -110,3 +110,15 @@ change carefully, commit, push your branch, and GitHub's CI runs all of it; say 
 No screenshot loops. Never use `tail -f /dev/null` as a timer. Leave nothing running when you hand back.
 *Why:* 13 Dec 2026: 924 leftover `tail` processes (5.4 GB) and four agents' test runs hung Ajay's PC, two days after he first
 said so; "one at a time" was one at a time per agent. *Enforced:* `.claude/hooks/guard.mjs` refuses both on Windows.
+
+**r. Push a finished head once; finished changes are tested together, and no check is dropped.** Close the review points
+first, then push once and write "final head: <full sha>" in the hand-back. Do not push while that branch's CI is running,
+and do not merge main in unless the main session asks for it. Planted faults start on a final head only. Every change keeps
+its own review, its own green CI and its own planted faults; changes that have passed all of that share one full round, 4 to 6
+at a time and never more than 8, after the unit, real-rows and build checks have passed on the combined commit. Arithmetic
+(what `npm run qa:changed` lists as arithmetic) is its own group and keeps three rounds; an urgent fix, a sign-in door, a
+change to the test tools or workflows, and a destructive migration each go alone. A red shared round: the change at fault
+leaves and the rest get one fresh full round. Only the QA Director makes an exception. A saving that loses a check is refused.
+*Why:* Ajay, 18 Dec 2026: "go with the QA director recommendation", "no compromise on quality". Measured that day: 18 of 45
+CI runs were cancelled, 2,520 job-minutes, mostly by a push to a branch whose checks were still running.
+*Enforced:* the train tool refuses more than 8 and refuses arithmetic; the single push is on you.
