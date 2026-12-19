@@ -49,6 +49,21 @@ describe("the organizer's to-do list on the day", () => {
     }).map((i) => i.key);
     expect(keys).toEqual(["disputed", "review", "knockouts"]);
   });
+
+  it("a round scored with no course is named with its own way there, after a dispute and before the approvals it would move", () => {
+    const items = needsYouNow({
+      reviewing: { ...quiet, cards: 1, total: 1, disputed: 1 },
+      noCourse: [{ stageId: "s1", said: "Round 1 was scored with no course chosen." }, { stageId: "s3", said: "Round 3 too." }],
+    });
+    expect(items.map((i) => i.key)).toEqual(["disputed", "course", "course", "review"]);
+    expect(items[1]).toEqual({
+      key: "course",
+      text: "Round 1 was scored with no course chosen.",
+      href: "/stages#played-course-s1",
+      action: "Choose the course",
+      roundId: "s1",
+    });
+  });
 });
 
 /**
