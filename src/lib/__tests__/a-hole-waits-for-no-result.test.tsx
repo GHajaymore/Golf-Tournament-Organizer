@@ -6,7 +6,8 @@ import { tapConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/
 import { marginToHoles } from "@/lib/domain/match";
 import { cardRevision, NO_CARD_REVISION, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
 import { figuresOf } from "@/lib/domain/phone-card";
-import { NO_NINES } from "@/lib/domain/result-only";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { refusedOver, resultOver } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 
@@ -53,8 +54,8 @@ afterEach(() => {
 });
 
 describe("a hole tapped while a Final result is on its way", () => {
-  /** `result`: what the club says to the result once `answer` is called. `over`: the match is held as a result. */
-  let club: { holes: HoleResult[]; over: boolean; signal: boolean; slow: number; saves: HoleResult[][]; result: "taken" | "refused" | "lost"; answer: () => void };
+  /** `result`: what the club says to the result once `answer` is called; "landed" is taken, with the answer lost. `over`: the match is held as a result. */
+  let club: { holes: HoleResult[]; over: boolean; signal: boolean; slow: number; saves: HoleResult[][]; result: "taken" | "refused" | "lost" | "landed"; answer: () => void };
   const tap = async (hole: number, v: HoleResult, settle = 1_000) => {
     act(() => (drawn.taps as Taps).onPick(hole - 1, v));
     await wait(settle);
@@ -63,17 +64,24 @@ describe("a hole tapped while a Final result is on its way", () => {
   const saveHoles = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
     if (!club.signal) throw new TypeError("Failed to fetch");
     club.saves.push([...holes]);
+    // Held as a result this hole had not read, as the server's one writer says it (`writeTappedHoles`).
+    if (club.over && club.holes.some((h, i) => h !== read[i])) return { ok: false, error: "This match was entered as a final result. Nothing was overwritten. Reload to see it." };
     const v = writeWhatChanged<HoleResult>({ read, sent: holes, stored: club.holes });
-    if (v.ok) club.holes = v.card;
+    if (v.ok) Object.assign(club, { holes: v.card, over: false });
     const says = v.ok ? { ok: true, holes: [...club.holes] } : { ok: false, error: tapConflictWords(v.conflicts), holes: [...club.holes] };
     if (club.slow) await new Promise((r) => setTimeout(r, club.slow));
     return says;
   };
-  const saveResult = async (_id: string, winner: "A" | "B" | "H", margin: string) => {
+  const saveResult: Parameters<typeof MatchKeeper>[0]["saveResult"] = async (_id, winner, margin, _nines, startedFrom) => {
     await new Promise<void>((r) => (club.answer = r));
     if (club.result === "lost") throw new TypeError("Failed to fetch");
     if (club.result === "refused") return { ok: false, error: "The committee has closed this round, so nothing was saved." };
-    Object.assign(club, { holes: marginToHoles(winner, margin, 6), over: true });
+    const holes = marginToHoles(winner, margin, 6);
+    const mark = (card: HoleResult[]) => resultOnlyColumn(card, NO_NINES);
+    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.over ? mark(club.holes) : "" }, total: 6, writing: { holes, resultOnly: mark(holes) }, startedFrom });
+    if (over !== "already" && over !== "write") return refusedOver(over);
+    Object.assign(club, { holes, over: true });
+    if (club.result === "landed") throw new TypeError("Failed to fetch");
     return { ok: true };
   };
   const open = async () => {
@@ -170,6 +178,24 @@ describe("a hole tapped while a Final result is on its way", () => {
     await tap(2, "B");
     expect(club.holes).toEqual([n, "B", n, n, n, n]);
     expect(phone.text()).not.toContain("The hole you tapped while it was being saved is not.");
+  });
+
+  it("the result landed and its answer was lost: the club keeps it, the hole says it is not sent, and Save result pressed again ends it", async () => {
+    await sendResult();
+    await tap(2, "B");
+    await answer("landed");
+    expect(club.saves.length, "CONTROL: the hole went, the phone having heard nothing of the result").toBe(2);
+    await signalBackTwice();
+    expect([club.holes, phone.kept.size > 0]).toEqual([ALL_HALVED, true]);
+    expect(phone.text()).toContain("Not sent");
+    await sendResult();
+    await answer("taken");
+    await signalBackTwice();
+    await wait(40_000);
+    expect([club.holes, shown(), phone.kept.size]).toEqual([ALL_HALVED, [n, n, n, n, n, n], 0]);
+    expect(phone.text()).not.toContain("Not sent");
+    await tap(3, "A");
+    expect(club.holes, "the next hole has read the result").toEqual([n, n, "A", n, n, n]);
   });
 
   it("CONTROL: a result taken with nothing tapped since says nothing of a hole", async () => {
