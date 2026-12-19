@@ -67,10 +67,13 @@ wrong in three words:
 | the day out | society day | golf day |
 | charity event | charity day | charity golf day |
 | a stroke-play day | medal | stroke |
+| the outfit that runs regular golf | society | golf group |
 
-Everything else is shared: fourball, organiser, society, honours. So `au` is a small register that
-follows the same pattern. It is three words away from `uk`, and `golf-terms.test.ts` holds it to
-eight differences at most. Canada stays on `us` (see the note above).
+Everything else is shared: fourball, organiser, honours. So `au` is a small register that
+follows the same pattern, and `golf-terms.test.ts` holds it to eleven differences from `uk` at
+most. Canada stays on `us` (see the note above). `au` says "golf group", never "society" (the
+panel, 2026-10-26; redone from #970): the one word Australia, New Zealand and South Africa read the
+same. Plain "club" is never a community's word, because it would read the same as the Golf club kind.
 
 | Register | Countries | Picked as |
 |---|---|---|
@@ -83,7 +86,7 @@ branding → Golf words. The column already existed, so no migration was needed.
 `au` as well.
 
 **The community's name follows the register too.** A community with no name of its own takes
-`GOLF_TERMS.community`: a US or Canadian group is a league, and everyone else is a society.
+`GOLF_TERMS.community`: a US or Canadian group is a league, a UK or Irish one a society, and an Australian, New Zealand or South African one a golf group.
 `org-profile.ts` used to keep its own list, with the US alone as a league and a blank country as a
 society. Since 2026-10-24 **a community with no country is a league**, Ajay's US default, the same
 as its carts and foursomes already were. The club can still name itself (society, league,
