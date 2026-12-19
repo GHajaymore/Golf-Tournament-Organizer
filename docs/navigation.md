@@ -49,7 +49,8 @@ Set up: Event details, Rounds & formats, Entries (the closing date is the hinge:
 machine lists. Finish: Make results final, then Winners & money (drawn only when something was offered).
 
 Optional stops stay DRAWN, labelled Optional / Not used. The count shows both figures: "Set up · 5 of 5 done · 2
-optional". A stop under a lock never reads To do: an optional one reads Not used, a required one Locked. A room's
+optional". A finished optional stop reads "Done · optional" (`stopWord`, `domain/lifecycle-words.ts`), so the stops that
+say neither word are the ones the figure counts. A stop under a lock never reads To do: an optional one reads Not used, a required one Locked. A room's
 label is `screenName(href)`, never typed in the rule.
 
 Decided by the Golf Product Lead (6 Dec): "Check cards" sits INSIDE each round's close (a Round 1 NR or DQ is settled
@@ -110,8 +111,14 @@ stop on the track are then words and not links. So are the rows of Home's two se
 `play-status.ts` is untouched. The stepper words are `STATE_WORD`: Done, Now, To do, Optional, Not used, Locked, and "Needs you" for a refused Now.
 
 Left for S3: the event home's `h1` ("<name> · <phase>", which the spec draws inside the stepper but the page owns), the status card's
-buttons, What's next. The B139 wording ("Close Round 2 when the last match is finished") was the old track's; `eventNext` says "Under way."
-for a round that is not the Now (a finding, not changed here: `event-next.ts` is #1484's).
+buttons, What's next. While a round is being played nothing names the press: it says "It can be closed once the last match is finished"
+(B139), and "Close Round 2" appears only as the job itself, once every card is in or every match is finished (18 Dec 2026).
+
+**Four rules the two one-answer specs made plain (18 Dec 2026).** (1) While entries are open the job is a wait, and its one button is
+the quiet **See entries**; Publish stays beside it as the second. (2) Where the track on Home holds Publish, the status card says the same
+job in words; it is never silent. (3) A league's week and a cup's session are not asked for a tee sheet nobody saved
+(`nextSheet.saved`); a saved sheet players cannot see is owed everywhere. (4) A week is a Week and a session a Session on every surface
+(`roundOrWeekLabel`). Held by `the-state-says-one-thing.test.ts`.
 
 ## The desktop frame (RD-15, 14 Dec 2026)
 

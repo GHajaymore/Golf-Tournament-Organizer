@@ -21,6 +21,7 @@
 
 import { fieldsAt } from "./date-words";
 import { DEFAULT_LOCALE } from "./locale";
+import { seedFrom } from "./seeded-random";
 
 /** The words on every demo page (board, event page, clubhouse screen, report). */
 export const DEMO_LABEL = "Demo club, invented players";
@@ -206,16 +207,6 @@ function rng(seed: number): () => number {
   };
 }
 
-/** A whole number from a string, for seeding. */
-function hashOf(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
 /**
  * One player's gross card for one round, the whole of it decided in advance.
  *
@@ -225,7 +216,7 @@ function hashOf(text: string): number {
  * new story and the same day's is always the same one.
  */
 export function demoCard(roundKey: string, playerIndex: number, handicapIndex: number, pars: readonly number[] = DEMO_COURSE.pars): number[] {
-  const rand = rng(hashOf(`${roundKey}:${playerIndex}`));
+  const rand = rng(seedFrom(`${roundKey}:${playerIndex}`));
   const spread = Math.round((rand() + rand() + rand() - 1.5) * 4);
   const target = Math.round(handicapIndex * 1.1 + 2 + spread);
   const birdies = Math.max(

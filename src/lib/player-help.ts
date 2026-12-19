@@ -45,6 +45,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     href: "/me/events",
     steps: [
       "Open Events and find the tournament.",
+      "Next season's shows too, once you can enter.",
       "Tap [[Enter this tournament]].",
       "Full field? Tap [[Join the waiting list]] instead.",
       "You move up if somebody withdraws.",
@@ -87,6 +88,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "On an iPhone, alerts need TourneyHQ on your Home Screen.",
       "Tap Share, then Add to Home Screen. Turn alerts on there.",
       "Handing your phone to somebody? Sign out first. Your alerts leave with you.",
+      "Password reset? Alerts stop on every phone. Turn yours on again.",
       "Play resumed? The banner goes. Go back to where you stopped.",
     ],
   },
