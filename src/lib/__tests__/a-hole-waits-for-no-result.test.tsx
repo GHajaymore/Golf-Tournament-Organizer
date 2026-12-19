@@ -29,6 +29,8 @@ vi.mock("@/app/actions/tournament", () => ({ saveScorecard: vi.fn() }));
 const n = null;
 const ALL_HALVED = marginToHoles("H", "", 6);
 const CHOOSE = "choose which to keep";
+/** The question itself, on a match kept by tapping. */
+const ASKED = "Somebody else has a different result";
 let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 /** An answer is drawn, and what the drawing starts is done: React draws nothing in the middle of one `wait`. */
@@ -250,6 +252,61 @@ describe("a hole tapped while a Final result is on its way", () => {
     await wait(25_000);
     expect(club.holes).toEqual(["A", "B", "H", n, n, n]);
   });
+
+  it("both phones gave the 2nd a result, and nobody presses for 40 seconds: nothing more is sent under the question, and Keep mine then goes in", async () => {
+    club.holes = ["A", "B", "H", n, n, n]; // the other phone has the 2nd and the 3rd
+    await tap(2, "A");
+    expect(phone.text(), "CONTROL: the person is asked").toContain(ASKED);
+    await wait(40_000);
+    expect([club.holes, club.saves.length], "sent again with nobody pressing").toEqual([["A", "B", "H", n, n, n], 2]);
+    expect(phone.text()).toContain(CHOOSE);
+    expect(phone.kept.size > 0, "the tap is still on the phone").toBe(true);
+    phone.press(phone.button("Keep mine"));
+    await wait(1_000);
+    expect([club.holes, shown(), phone.kept.size]).toEqual([["A", "A", "H", n, n, n], ["A", "A", "H", n, n, n], 0]);
+    expect(phone.text()).not.toContain(CHOOSE);
+  });
+
+  /**
+   * CANCEL, WITH A HOLE TAPPED WHILE THE RESULT WAS OUT (QA, 19 Dec 2026). The other phone has put a hole on since, so the club asks
+   * before the result goes over it, and the person says no. By hand: the result is not saved, so the match is still kept hole by hole.
+   * Two holes: both stand. The same hole, with two results: only a person can say which.
+   */
+  describe("while the other phone puts one on too, and Cancel is pressed at the question about the result", () => {
+    const cancelled = async (theirs: HoleResult[]) => {
+      await sendResult();
+      await tap(2, "B");
+      expect([club.saves.length, phone.kept.size > 0], "CONTROL: it waits on the phone while the result is out").toEqual([1, true]);
+      club.holes = theirs;
+      const asked: string[] = [];
+      vi.stubGlobal("confirm", (words: string) => (asked.push(words), false));
+      await answer("taken"); // which the club only does where it holds nothing this phone has not seen
+      expect(asked, "CONTROL: asked once, about theirs").toEqual([expect.stringContaining("entered somewhere else")]);
+      await wait(1_000);
+    };
+
+    it("on another hole: both stand, nothing is asked, and it goes once", async () => {
+      await cancelled(["A", n, "H", n, n, n]);
+      expect([club.holes, shown(), phone.kept.size]).toEqual([["A", "B", "H", n, n, n], ["A", "B", "H", n, n, n], 0]);
+      expect(phone.text()).not.toContain(ASKED);
+      await signalBackTwice();
+      await wait(40_000);
+      expect(club.saves.length).toBe(2);
+    });
+
+    it.each([["Keep mine", "B"], ["Use theirs", "A"]] as const)("on the same hole: the person is asked, nothing is written over, and the answer holds: %s", async (press, second) => {
+      await cancelled(["A", "A", n, n, n, n]);
+      await wait(40_000);
+      expect(club.holes, "written over with nobody asked").toEqual(["A", "A", n, n, n, n]);
+      expect(phone.text()).toContain(ASKED);
+      phone.press(phone.button(press));
+      await wait(1_000);
+      await signalBackTwice();
+      await wait(40_000);
+      expect([club.holes, shown(), phone.kept.size]).toEqual([["A", second, n, n, n, n], ["A", second, n, n, n, n], 0]);
+      expect(phone.text()).not.toContain(ASKED);
+    });
+  });
 });
 
 describe("a card of scores on a match", () => {
@@ -317,6 +374,21 @@ describe("a card of scores on a match", () => {
     club.signal = true;
     await wait(25_000);
     expect(club.card).toEqual([5, 6, n]);
+  });
+
+  it("the 1st scored here and at the desk, and nobody presses for 40 seconds: nothing more is sent under the question, and Keep mine then goes in", async () => {
+    await show();
+    club.card = [5, 6, n]; // the desk
+    await score(1, 4);
+    expect(phone.button("Keep mine"), "CONTROL: the person is asked").toBeTruthy();
+    await wait(40_000);
+    expect([club.card, club.sent.length], "sent again with nobody pressing").toEqual([[5, 6, n], 1]);
+    expect(phone.text()).toContain(CHOOSE);
+    expect(phone.kept.size > 0, "the score is still on the phone").toBe(true);
+    phone.press(phone.button("Keep mine"));
+    await wait(1_000);
+    expect([club.card, phone.kept.size]).toEqual([[4, 6, n], 0]);
+    expect(phone.text()).not.toContain(CHOOSE);
   });
 });
 
