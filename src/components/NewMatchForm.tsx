@@ -799,7 +799,7 @@ export function NewMatchForm({
                 <span className="field-caption" aria-hidden="true">Handicap</span>
                 <input
                   className="input"
-                  inputMode="decimal"
+                  inputMode="text"
                   // Named for the person it belongs to. The caption above was
                   // never attached to the box, so a screen reader announced
                   // the placeholder — "12.4, edit text" — for every player.
