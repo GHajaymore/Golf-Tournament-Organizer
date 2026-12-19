@@ -380,6 +380,17 @@ describe("a round with scores", () => {
     expect(server.sent).toEqual([["setStageAllowance", "r1", 100, true]]);
   });
 
+  // The open one is the CONTROL: it has no tick on Score entry, so it is sent to the Bracket only.
+  it.each([
+    [true, [["Go to the Bracket", "/bracket"], ["Go to Score entry", "/entry?round=r1"]]],
+    [false, [["Go to the Bracket", "/bracket"]]],
+  ])("a knockout with scores, closed %s, names the ways in: its Bracket, and Score entry where a closed one's tick is", async (closed, ways) => {
+    await open([round(1, { type: "Bracket Stage", format: "Match Play", cards: 4, closed })], live());
+    press("Change Round 1");
+    const links = card.box.all().filter((n) => n.nodeName === "A" && String(n.props.className ?? "") === "r-press");
+    expect(links.map((n) => [read(n.textContent), String(n.props.href)]).filter(([says]) => says.startsWith("Go to"))).toEqual(ways);
+  });
+
   it("is never put right by an assistant: no press that would be refused", () => {
     const out = html(played, live([ROUNDS_LOCK], false));
     expect(out).not.toMatch(/aria-label="(Change|Correct) (Scoring|Allowance|Cards)"/);
