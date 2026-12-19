@@ -1,0 +1,782 @@
+[
+ {
+  "what": "A Final result is not known for one",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "if (readResultOnly(row) !== null) return true;",
+  "to": "if (readResultOnly(row) !== null && row.holes === \"\") return true;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "The holes the cards gave are the ones called tapped",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "h !== null && !fromTheCards(i)",
+  "to": "h !== null && fromTheCards(i)",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A match is judged over from the 1st hole, wherever it started",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "if (!matchIsOver(holes, startHole)) return false;",
+  "to": "if (!matchIsOver(holes, startHole * 0 + 1)) return false;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "A save that names nothing is taken as naming the match",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "return from !== null && from.some(",
+  "to": "return from === null || from.some(",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Any match named is the right one",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "return from !== null && from.some((card) => cardRevision(card) === held);",
+  "to": "return from !== null && from.some((card) => cardRevision(card) !== \"\" || held === \"\");",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry names a match the club holds that nobody here was shown",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "const shownHeld = !now.unseen || ",
+  "to": "const shownHeld = now.out.length >= 0 || ",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "The same strokes sent again after a lost answer are refused",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "return already !== null ?",
+  "to": "return already !== null && total < 0 ?",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A result worked from the cards goes over whatever landed since",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (judged.has(standsKey(row))) return true;",
+  "to": "if (judged.has(standsKey(row)) || judged.size > 0) return true;",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A sign-off that landed while the cards were worked is written over",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (row.scoreStatus === \"confirmed\" || row.scoreStatus === \"disputed\") return false;",
+  "to": "if (row.scoreStatus === \"disputed\") return false;",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The write from the cards asks for the concession only, as before",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "where: { id: match.id, ...asRead(row) },",
+  "to": "where: { id: match.id, forfeitedBy: row.forfeitedBy },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A Clear of a result nobody here saw goes through",
+  "file": "src/app/actions/tournament.ts",
+  "from": "startedFrom, concession, tx);\n          if (unseen) return { ok: false, error: unseen };",
+  "to": "startedFrom, concession, tx);\n          if (unseen && !now.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A Clear asks only for no sign-off in its write",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(now) }, data: noResult(length)",
+  "to": "where: { id: matchId, eventId, scoreStatus: { not: \"confirmed\" } }, data: noResult(length)",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Strokes refused over a result are saved at the desk",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (over.may === \"no\") throw new ScoreRefused(over.error);",
+  "to": "if (over.may === \"no\" && !eventId) throw new ScoreRefused(over.error);\n  if (over.may === \"no\") return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The phone's strokes say they had seen the result",
+  "file": "src/app/actions/play.ts",
+  "from": "const over = { match, total: holeCount, startedFrom: undefined };",
+  "to": "const over = { match, total: holeCount, startedFrom: [JSON.parse(match.holes)] as unknown };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Taps from an older page go over a Final result on the round code",
+  "file": "src/app/actions/play.ts",
+  "from": "if (finalResult || match.scoreStatus === \"confirmed\") {",
+  "to": "if (match.scoreStatus === \"confirmed\") {",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Taps from an older page go over a Final result at the desk",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (readResultOnly(owner)) throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);",
+  "to": "if (readResultOnly(owner) && !eventId) throw new ScoreRefused(FINAL_RESULT_ELSEWHERE);",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A player's sign-off lands on a result he did not read",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(match), attestedBy: match.attestedBy },",
+  "to": "where: { id: matchId, eventId },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The round code's sign-off lands on a result he did not read",
+  "file": "src/app/actions/play.ts",
+  "from": "where: { id: match.id, eventId: session.eventId, ...asRead(match), attestedBy: match.attestedBy },",
+  "to": "where: { id: match.id, eventId: session.eventId },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Several approved at once: one that changed is approved too",
+  "file": "src/app/actions/tournament.ts",
+  "from": "OR: waiting.map((m) => ({ id: m.id, ...asRead(m) })),",
+  "to": "OR: waiting.map((m) => ({ id: m.id })),",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A match still being played is disputed, at the desk and in the app",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (!storedMatchIsOver(match, (await matchStartsFor(eventId))(match).startHole)) return",
+  "to": "if (!match.id && !storedMatchIsOver(match, (await matchStartsFor(eventId))(match).startHole)) return",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A match still being played is disputed on the round code",
+  "file": "src/app/actions/play.ts",
+  "from": "if (!storedMatchIsOver(match, startHole)) return",
+  "to": "if (!match.id && !storedMatchIsOver(match, startHole)) return",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A dispute on the round code undoes an approval",
+  "file": "src/app/actions/play.ts",
+  "from": "where: { id: match.id, eventId: session.eventId, ...asRead(match) }, data: { scoreStatus: \"disputed\" }",
+  "to": "where: { id: match.id, eventId: session.eventId }, data: { scoreStatus: \"disputed\" }",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A concession is written over a result that landed since",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = await tx.match.updateMany({ where: { id: matchId, eventId, ...asRead(match) }, data });",
+  "to": "const moved = await tx.match.updateMany({ where: { id: matchId, eventId }, data });",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A stroke card is signed whatever it has become",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "where: asItWasRead,",
+  "to": "where: { id: card.id },",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry's strokes name no match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "saveMatchScorecard(m.id, slot, card, read, matchesStartedFrom(nowOf(m)))",
+  "to": "saveMatchScorecard(m.id, slot, card, read)",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry's Clear names no match",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "clearMatch(m.id, matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? \"\")",
+  "to": "clearMatch(m.id, undefined, m.forfeitedBy ?? \"\")",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "The play-off's Clear names no match",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "clearMatch(p.matchId, p.stands ? [p.stands] : undefined, p.concededBy)",
+  "to": "clearMatch(p.matchId, undefined, p.concededBy)",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "A decided play-off does not carry its card",
+  "file": "src/lib/domain/knockout-ties.ts",
+  "from": "state: \"decided\", winnerId, stands: cardOf(p.holes), ...(p.forfeitedBy",
+  "to": "state: \"decided\", winnerId, ...(p.forfeitedBy",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "A press that names another card is taken as having seen this one",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "return forfeitedBy === row.forfeitedBy && namesTheMatch([card], row.holes, holesIn(row.holes).length || 18);",
+  "to": "return forfeitedBy === row.forfeitedBy && card !== undefined;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "A press that did not know of a concession is taken as having seen it",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "return forfeitedBy === row.forfeitedBy && namesTheMatch([card]",
+  "to": "return typeof forfeitedBy === \"string\" && namesTheMatch([card]",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "The desk signs off a result its screen did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seen, \"confirmed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"confirmed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A player in the app confirms a result his screen did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seen, \"confirmed\");\n    if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"confirmed\");\n    if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A result nobody here saw is disputed, at the desk and in the app",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seen, \"disputed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"disputed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The round code confirms a result the phone did not show",
+  "file": "src/app/actions/play.ts",
+  "from": "seen, \"confirmed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"confirmed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The round code disputes a result the phone did not show",
+  "file": "src/app/actions/play.ts",
+  "from": "seen, \"disputed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"disputed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A list approves matches whose result it did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "here.filter((m) => sawThisResult(sent.get(m.id), m))",
+  "to": "here.filter((m) => sent.has(m.id) || sawThisResult(undefined, m))",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The answer says every match sent was approved",
+  "file": "src/app/actions/tournament.ts",
+  "from": "confirmed: approved.length, approved, left }",
+  "to": "confirmed: approved.length, approved: [...sent.keys()], left }",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A disputed match left out of an approval is said to be signed off",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "left.push({ id, is: \"disputed\", standing: null })",
+  "to": "left.push({ id, is: \"signed-off\", standing: null })",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry marks every match it sent as signed off",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "for (const id of res.approved) next[id] = \"confirmed\";",
+  "to": "for (const { id } of listed) next[id] = \"confirmed\";",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry's Confirm and Dispute say nothing of a concession",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "({ card: nowOf(m).shown.card, forfeitedBy: m.forfeitedBy ?? \"\" })",
+  "to": "({ card: nowOf(m).shown.card, forfeitedBy: \"\" })",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "The sign-off above a tapped match says nothing of one left out",
+  "file": "src/components/ConfirmMatchResult.tsx",
+  "from": "r.left.find((l) => l.is !== \"signed-off\")",
+  "to": "r.left.find((l) => l.is === \"not-here\")",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "The round code's Confirm sends an empty card",
+  "file": "src/components/PlayGroupKeeping.tsx",
+  "from": "confirmPlayMatch(check.matchId, check.seen)",
+  "to": "confirmPlayMatch(check.matchId, { ...check.seen, card: [] })",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "A Clear takes off a concession its screen did not show",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "match.forfeitedBy !== \"\" && concession !== match.forfeitedBy;",
+  "to": "match.forfeitedBy !== \"\" && concession === \"neither\";",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry's Clear says nothing of the concession it shows",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? \"\")",
+  "to": "matchesStartedFrom(nowOf(m)))",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "The play-off's Clear says nothing of its concession",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "[p.stands] : undefined, p.concededBy)",
+  "to": "[p.stands] : undefined)",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ]
+ },
+ {
+  "what": "A result that confirmed itself, left out of an approval, is said to have changed",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "effectiveScoreStatus(row, confirmsItself)",
+  "to": "effectiveScoreStatus(row, false)",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A result still waiting is said to be signed off where an organizer approves",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "event !== null && allowsAutoConfirm(settingsOf(event))",
+  "to": "event !== null",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "An approval of a list that throws leaves the button on Approving and says nothing",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "await inWords(() => inTurn(() => confirmMatches(listed)), { not: \"Not approved\", nothingTyped: true });",
+  "to": "await inTurn(() => confirmMatches(listed));",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx",
+   "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+  ]
+ },
+ {
+  "what": "A sign-off that throws takes the screen away",
+  "file": "src/components/ConfirmMatchResult.tsx",
+  "from": "await inWords(() => confirmMatches([{ id: matchId, ...seen }]), { not: \"Not confirmed\", nothingTyped: true });",
+  "to": "await confirmMatches([{ id: matchId, ...seen }]);",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx",
+   "src/lib/__tests__/a-failed-press-keeps-the-screen.test.ts"
+  ]
+ },
+ {
+  "what": "QA: two players sign at once in the app, and one signature is lost",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...asRead(match), attestedBy: match.attestedBy }",
+  "to": "...asRead(match) }",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: two players sign at once on the round code, and one signature is lost",
+  "file": "src/app/actions/play.ts",
+  "from": "...asRead(match), attestedBy: match.attestedBy }",
+  "to": "...asRead(match) }",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a hole both sides picked up on is read as tapped, so the next stroke is refused (a row from before the cards' mark)",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "|| p[i] === true);",
+  "to": "|| (p[i] === true && total < 0));",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: the desk's approval lands on a result that changed between its read and its write",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(match) },\n    data: { scoreStatus: \"confirmed\",",
+  "to": "where: { id: matchId, eventId },\n    data: { scoreStatus: \"confirmed\",",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a dispute at the desk or in the app undoes an approval that landed between",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(match) },\n    data: { scoreStatus: \"disputed\" },",
+  "to": "where: { id: matchId, eventId },\n    data: { scoreStatus: \"disputed\" },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: Reopen takes the sign-off from another result that landed between",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(match) },\n      data: { scoreStatus: \"pending\", scoredAt",
+  "to": "where: { id: matchId, eventId },\n      data: { scoreStatus: \"pending\", scoredAt",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: taps at the desk go over a Final result that landed between",
+  "file": "src/app/actions/tournament.ts",
+  "from": "where: { id: matchId, eventId, ...asRead(owner) },",
+  "to": "where: { id: matchId, eventId },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: taps on the round code go over a Final result that landed between",
+  "file": "src/app/actions/play.ts",
+  "from": "where: { id: matchId, eventId: session.eventId, ...asRead(match) },",
+  "to": "where: { id: matchId, eventId: session.eventId },",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a dispute that lost to an approval is answered as done",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "now.scoreStatus === status && now.holes",
+  "to": "(now.scoreStatus === status || now.scoreStatus !== \"\") && now.holes",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA: the same sign-off by somebody else in the same moment is answered as a failure",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "now.scoreStatus === status && now.holes",
+  "to": "now.scoreStatus === `${status}-` && now.holes",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA browser: the round code's page hands its check an empty card",
+  "file": "src/app/play/page.tsx",
+  "from": "seen: { card: matchHoles, forfeitedBy: match.forfeitedBy },",
+  "to": "seen: { card: matchHoles.slice(0, 0), forfeitedBy: match.forfeitedBy },",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "a player's Confirm on its way"
+ },
+ {
+  "what": "QA browser: Score entry's page hands the sign-off above a tapped match an empty card",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "seen: { card: holes, forfeitedBy: r.forfeitedBy },",
+  "to": "seen: { card: holes.slice(0, 0), forfeitedBy: r.forfeitedBy },",
+  "spec": "e2e/match-kept-by.spec.ts"
+ },
+ {
+  "what": "QA browser: a Clear of a result nobody here saw goes through",
+  "file": "src/app/actions/tournament.ts",
+  "from": "startedFrom, concession, tx);\n          if (unseen) return { ok: false, error: unseen };",
+  "to": "startedFrom, concession, tx);\n          if (unseen && !now.eventId) return { ok: false, error: unseen };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "QA browser: strokes refused over a result are answered as saved",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (over.may === \"no\") throw new ScoreRefused(over.error);",
+  "to": "if (over.may === \"no\" && !eventId) throw new ScoreRefused(over.error);\n  if (over.may === \"no\") return { ok: true };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "QA browser: the desk signs off a result its screen did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "seen, \"confirmed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"confirmed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "QA browser: a list approves a match whose result it did not show",
+  "file": "src/app/actions/tournament.ts",
+  "from": "here.filter((m) => sawThisResult(sent.get(m.id), m))",
+  "to": "here.filter((m) => sent.has(m.id) || sawThisResult(undefined, m))",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "QA browser: the round code confirms a result the phone did not show",
+  "file": "src/app/actions/play.ts",
+  "from": "seen, \"confirmed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"confirmed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone"
+ },
+ {
+  "what": "The cards' own mark is not read: a side that withdrew has a result nobody typed, and the next stroke is refused",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "if (isWorkedFromCards(row)) return false;",
+  "to": "if (isWorkedFromCards(row) && row.holes === \"\") return false;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The cards' writer does not mark the result it made",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "resultOnly: matchIsOver(holes, startHole) ? workedFromCardsColumn(holes) : \"\",",
+  "to": "resultOnly: matchIsOver(holes, startHole) && holes.length === 0 ? workedFromCardsColumn(holes) : \"\",",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "The cards' mark counts for other holes than it names",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "return card !== null && now !== null && card.length > 0 && card.length === now.length && card.every((h, i) => h === now[i]);",
+  "to": "return card !== null && now !== null && card.length > 0 && card.length === now.length;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "A cleared match keeps the old cards' mark, so the same holes tapped again read as the cards'",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  resultOnly: \"\",",
+  "to": "  ...(holes < 0 ? { resultOnly: \"\" } : {}),",
+  "unit": [
+   "src/lib/domain/__tests__/confirm-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Strokes over a match halved by an absence are refused",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "const standing = halvedByAbsence(match) ? null :",
+  "to": "const standing = halvedByAbsence(match) && total < 0 ? null :",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "An absence recorded between the read and the write of a stroke refuses it",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "if (halvedByAbsence({ ...row, teamAId: match.teamAId, teamBId: match.teamBId })) return true;",
+  "to": "if (halvedByAbsence({ ...row, teamAId: match.teamAId, teamBId: match.teamBId })) return total < 0;",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A match lost by an absence gives way to strokes like a halved one",
+  "file": "src/lib/domain/absent-pair.ts",
+  "from": "return absence !== null && absence.who !== \"both\" && absence.answer === \"halve\";",
+  "to": "return absence !== null && absence.who !== \"both\";",
+  "unit": [
+   "src/lib/domain/__tests__/absent-pair.test.ts"
+  ]
+ },
+ {
+  "what": "An older page's Approve is answered as if it had been taken",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (sent.size > 0 && ![...sent.values()].some(saysWhatItWasShown))",
+  "to": "if (sent.size < 0 && ![...sent.values()].some(saysWhatItWasShown))",
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A team round's refused strokes name a Clear that round does not have",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "\"clears this match's scores first, with Clear scores\"",
+  "to": "\"clears the match first\"",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-save-names-its-match.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA browser: the round code disputes a result the phone did not show",
+  "file": "src/app/actions/play.ts",
+  "from": "seen, \"disputed\");\n  if (unseen) return { ok: false, error: unseen };",
+  "to": "seen, \"disputed\");\n  if (unseen && !match.eventId) return { ok: false, error: unseen };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "on its way while the result is corrected disputes nothing"
+ },
+ {
+  "what": "QA browser: a stroke kept with no signal goes over the desk's result from the round code",
+  "file": "src/app/actions/play.ts",
+  "from": "const over = { match, total: holeCount, startedFrom: undefined };",
+  "to": "const over = { match, total: holeCount, startedFrom: [JSON.parse(match.holes)] as unknown };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "from the round code"
+ },
+ {
+  "what": "QA browser: a stroke kept with no signal is answered as saved at My match, and is lost",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (over.may === \"no\") throw new ScoreRefused(over.error);",
+  "to": "if (over.may === \"no\" && !eventId) throw new ScoreRefused(over.error);\n  if (over.may === \"no\") return { ok: true };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "from My match"
+ },
+ {
+  "what": "QA: the cards' mark is taken for a Final result by every reader",
+  "file": "src/lib/domain/result-only.ts",
+  "from": "const card = asHoles(m.card);",
+  "to": "const card = asHoles(m.card ?? (mark as { worked?: unknown }).worked);",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "QA: any mark on the row reads as a result somebody entered",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "if (readResultOnly(row) !== null) return true;",
+  "to": "if (row.resultOnly !== \"\") return true;",
+  "unit": [
+   "src/lib/domain/__tests__/match-started-from.test.ts"
+  ]
+ },
+ {
+  "what": "QA: a match its cards finished is not worked again when it moves course",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "&& !readResultOnly(match)) {",
+  "to": "&& match.resultOnly === \"\") {",
+  "audit": [
+   "src/lib/__tests__/match-venue.audit.test.ts"
+  ]
+ }
+]
