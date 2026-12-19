@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef, useTransition, type ReactNode } from "react";
 import Link from "@/components/RoomLink";
 import {
   resolveMatch,
@@ -19,7 +19,6 @@ import { HoleResultCard } from "@/components/HoleResultCard";
 import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { marginRefusal, marginToHoles } from "@/lib/domain/match";
-import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { ScoreCell } from "@/components/ScorecardTable";
 import { declaredInput, inputOverrideApplies, resolveScoreInput } from "@/lib/formats";
 import {
@@ -55,6 +54,47 @@ import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
 import { scoreEntryAsksWhere } from "@/lib/domain/venue";
+import {
+  keptCardsLine,
+  MAX_STARTING_CARDS,
+  noSignal,
+  playersKeptOn,
+  matchIsSettledAtClub,
+  recordUnknownCard,
+  recoveredMatchCard,
+  refusalWords,
+  RECOVERED_MATCH_SETTLED,
+  RECOVERED_MATCH_SUPERSEDED,
+  type SendOutcome,
+  type SyncStatus,
+} from "@/lib/domain/pending-card";
+import type { PendingCard } from "./usePendingCard";
+import { StaffCardQueue, StaffCardStatus } from "./StaffCardQueue";
+import { useWarnBeforeLeaving } from "./useWarnBeforeLeaving";
+import { CardConflict } from "./CardConflict";
+
+/**
+ * WHERE THIS CARD KEEPS WHAT IS NOT YET AT THE CLUB (`pendingKey`), 8 Dec 2026. A match's id is unique
+ * across rounds, so one name serves every round: a match's holes under `holes:<match>`, a side's gross card
+ * under `side:<match>:<A|B>`. Its own name, not the player app's (`MatchKeeper` keys by round), so a staff
+ * phone never sends a copy a player's screen left, nor the other way round.
+ */
+const MATCH_CARDS_KEPT = "entry-match";
+type KeptMatchCard = HoleResult[] | (number | null)[];
+type KeptKey = { kind: "holes"; matchId: string } | { kind: "side"; matchId: string; slot: "A" | "B" };
+const holesKey = (matchId: string) => `holes:${matchId}`;
+const sideKey = (matchId: string, slot: "A" | "B") => `side:${matchId}:${slot}`;
+function keptKey(key: string): KeptKey | null {
+  const [kind, matchId, slot] = key.split(":");
+  if (kind === "holes" && matchId) return { kind, matchId };
+  if (kind === "side" && matchId && (slot === "A" || slot === "B")) return { kind, matchId, slot };
+  return null;
+}
+/** Two cards say the same on every hole either of them has. */
+const sameCard = (a: readonly unknown[], b: readonly unknown[]) =>
+  Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i).every((i) => (a[i] ?? null) === (b[i] ?? null));
+/** What the screen says when the server answered no and gave no sentence a scorer can act on. */
+const NOT_TAKEN = "Not saved: the club would not take this. Reload the page to see its copy of the match.";
 
 /**
  * The three ways a match gets written down, as the screen offers them.
@@ -597,6 +637,147 @@ export function ScoreEntryClient({
   const [noteAt, setNoteAt] = useState<"card" | "review" | "foot" | "venue">("card");
 
   /**
+   * EVERY TAP IS KEPT ON THIS PHONE FIRST (8 Dec 2026), through the queue the stroke card and every player's card
+   * use (`StaffCardQueue` on `usePendingCard`). A tap used to go straight to the server and live in React state
+   * alone: with no signal it failed, nothing retried, and a reload lost it. Now a tap hands the match's holes (or a
+   * side's gross card) to its queue, which writes the device copy, sends, retries when the signal returns, and is
+   * found again after a reload. The line under the score comes from the queues, so it never reads "Saved." for a
+   * card the server does not have. Only cards that were tapped, or that the phone was found holding, get a queue.
+   */
+  const [queueIds, setQueueIds] = useState<string[]>([]);
+  /** The cards handed to a queue by a tap on this screen, in order of first tap. */
+  const [pushed, setPushed] = useState<string[]>([]);
+  const [outbox, setOutbox] = useState<Record<string, { seq: number; value: KeptMatchCard }>>({});
+  const [queueState, setQueueState] = useState<Record<string, { status: SyncStatus; recovered: KeptMatchCard | null; seq: number }>>({});
+  /** What each card said when it was handed over, so "Saved." is shown only over those same holes. */
+  const pushedAs = useRef<Record<string, string>>({});
+  /** The server's own refusal for a card, kept until that card is tapped again. */
+  const [refusals, setRefusals] = useState<Record<string, string>>({});
+  const queues = useRef<Record<string, PendingCard<KeptMatchCard>>>({});
+  /** The match card each match's last send carried: the card the server holds once it lands (`startingCards`). */
+  const lastSentHoles = useRef<Record<string, HoleResult[]>>({});
+
+  // A phone that was closed with taps unsent still holds them: give those cards a queue, so they are found again.
+  useEffect(() => {
+    try {
+      const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? "");
+      const found = playersKeptOn(MATCH_CARDS_KEPT, keys).filter((key) => {
+        const k = keptKey(key);
+        return !!k && matches.some((m) => m.id === k.matchId);
+      });
+      if (found.length === 0) return;
+      setQueueIds((prev) => Array.from(new Set([...prev, ...found])));
+      // A side's card is offered back on its own match's card: open that one.
+      const side = found.map(keptKey).find((k) => k?.kind === "side");
+      if (side) setSelectedId(side.matchId);
+    } catch {
+      /* an unreadable store is not a reason to fail the screen */
+    }
+    // Once, for the round this screen was drawn for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const reportQueue = useCallback((key: string, status: SyncStatus, recovered: KeptMatchCard | null, seq: number) => {
+    setQueueState((prev) => {
+      const was = prev[key];
+      if (was && was.status.label === status.label && was.status.tone === status.tone && was.recovered === recovered && was.seq === seq) return prev;
+      return { ...prev, [key]: { status, recovered, seq } };
+    });
+  }, []);
+
+  /** Hand a card to its queue: the device copy is written before anything is sent. Said where the tap was. */
+  const handOver = (key: string, value: KeptMatchCard) => {
+    pushedAs.current[key] = JSON.stringify(value);
+    setQueueIds((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setPushed((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    setOutbox((prev) => ({ ...prev, [key]: { seq: (prev[key]?.seq ?? 0) + 1, value } }));
+    setRefusals((prev) => (prev[key] ? { ...prev, [key]: "" } : prev));
+    setNoteAt("card");
+    setSaveState("idle");
+    setSaveNote("");
+  };
+
+  /** A refusal in words is not an outage: said, and the queue settles on what the server holds (`back`). */
+  const refusedHere = (key: string, why: string, queue: PendingCard<KeptMatchCard>, back: KeptMatchCard): SendOutcome<KeptMatchCard> => {
+    setRefusals((prev) => ({ ...prev, [key]: refusalWords(why) || NOT_TAKEN }));
+    queue.settle(back);
+    return { serverHolds: back, theirsWins: true };
+  };
+
+  const matchOf = (id: string) => matches.find((m) => m.id === id);
+  /** The card on screen for a kept key: the match's holes, or one side's strokes. */
+  const onScreen = (key: string): KeptMatchCard | undefined => {
+    const k = keptKey(key);
+    if (!k) return undefined;
+    if (k.kind === "holes") return latestHoles.current[k.matchId] ?? holesById[k.matchId];
+    return (k.slot === "A" ? aStrokesById : bStrokesById)[k.matchId];
+  };
+  /** Whose card, said before its status: a side by its player; another match by its pairing; this match's holes by nothing. */
+  const keptName = (key: string) => {
+    const k = keptKey(key);
+    const m = k ? matchOf(k.matchId) : undefined;
+    if (!k || !m) return "";
+    if (k.kind === "side") return k.slot === "A" ? m.aName : m.bName;
+    return m.id === selectedId ? "" : `${m.aName} v ${m.bName}`;
+  };
+  const keptLine = keptCardsLine(
+    pushed
+      .filter((key) => queueIds.includes(key))
+      .map((key) => {
+        const q = queueState[key];
+        return {
+          name: keptName(key),
+          // Until the queue says it has been given THIS tap, it has not (`keptCardsLine` reads null as "Saving…").
+          status: q && q.seq === (outbox[key]?.seq ?? 0) ? q.status : null,
+          asHanded: !refusals[key] && JSON.stringify(onScreen(key)) === pushedAs.current[key],
+        };
+      }),
+  );
+  const refusalNote = Object.entries(refusals)
+    .filter(([, why]) => why)
+    .map(([key, why]) => (keptName(key) ? `${keptName(key)}: ${why}` : why))
+    .join(" ");
+  // Scores only on this phone ask before the page is left. A "Saving…" is a moment, and its holes are on the phone already.
+  useWarnBeforeLeaving(keptLine.onlyOnPhone);
+
+  /**
+   * A COPY THIS PHONE KEPT FROM BEFORE. A match's holes follow the rule the player's match card follows
+   * (`recoveredMatchCard`): sent when they only add holes the club does not have, forgotten when it has them all,
+   * and forgotten and SAID when the club's card has moved on. A side's gross card is offered back beside the club's
+   * (the recovered chooser, below); one that says what the club holds is simply dropped.
+   */
+  useEffect(() => {
+    for (const key of queueIds) {
+      const rec = queueState[key]?.recovered;
+      const k = keptKey(key);
+      const m = k ? matchOf(k.matchId) : undefined;
+      if (!rec || !k || !m) continue;
+      if (k.kind === "side") {
+        const drawn = sideRead.current[`${m.id}:${k.slot}`] ?? (k.slot === "A" ? m.aStrokes : m.bStrokes);
+        if (sameCard(rec, drawn)) queues.current[key]?.clearRecovered();
+        continue;
+      }
+      const count = m.holes.length || 18;
+      const drawn = Array.from({ length: count }, (_, i) => m.holes[i] ?? null);
+      const card = Array.from({ length: count }, (_, i) => (rec as HoleResult[])[i] ?? null);
+      // Only into an open or in-play match is a kept card sent by itself: over a finished, conceded, signed-off or
+      // disputed one it would undo what somebody did there (`matchIsSettledAtClub`).
+      const settledAtClub = matchIsSettledAtClub(statusById[m.id] ?? m.status, m.forfeitedBy, drawn, count);
+      const fate = recoveredMatchCard(card, drawn, count, settledAtClub);
+      queues.current[key]?.clearRecovered();
+      if (fate === "send") {
+        latestHoles.current[m.id] = card;
+        setHolesById((prev) => ({ ...prev, [m.id]: card }));
+        setStatusById((prev) => ({ ...prev, [m.id]: "pending" }));
+        handOver(key, card);
+      } else if (fate === "conflict") {
+        setRefusals((prev) => ({ ...prev, [key]: settledAtClub ? RECOVERED_MATCH_SETTLED : RECOVERED_MATCH_SUPERSEDED }));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queueState, queueIds]);
+
+  /**
    * WHERE THIS MATCH WAS PLAYED, which is a score edit wearing a dropdown.
    *
    * The venue decides par and stroke index, so it decides the result. Both
@@ -798,7 +979,8 @@ export function ScoreEntryClient({
       unknownHoles.current[id] = unknown.filter((u) => u.seq > seq);
     } else if (outcome === "unknown") {
       // Room for the acknowledged card and the card before the next tap.
-      unknownHoles.current[id] = [...unknown, { seq, card }].slice(-(MAX_STARTING_CARDS - 2));
+      // Once per card, however often the queue retries it (`recordUnknownCard`).
+      unknownHoles.current[id] = recordUnknownCard(unknown, { seq, card }, MAX_STARTING_CARDS - 2);
     }
   };
 
@@ -819,14 +1001,61 @@ export function ScoreEntryClient({
     });
   };
 
+  /** A tap: on screen now, onto this phone and to the server through the match's queue (see `queueIds`). */
   const persist = (id: string, next: HoleResult[]) => {
-    // Read before `writeHoles`, which makes `next` the latest.
-    const before = latestHoles.current[id] ?? holesById[id] ?? matches.find((m) => m.id === id)?.holes ?? [];
-    const from = startingCards(id, before);
-    const seq = ++saveSeq.current;
     writeHoles(id, next);
     setStatusById((prev) => ({ ...prev, [id]: "pending" }));
-    save(() => saveMatchHoles(id, next, from), (outcome) => settle(id, seq, next, outcome));
+    handOver(holesKey(id), next);
+  };
+
+  /**
+   * What a queued send of the match's holes names as the cards it may have started from (`startingCards`), and its
+   * place in the order. `before` is the card the last send carried: the server holds it once that one lands, and
+   * the queue sends one at a time, so it has landed or failed by now — unless it was given up on as lost.
+   */
+  const holesGoing = (id: string, card: HoleResult[]) => {
+    const before = lastSentHoles.current[id] ?? ackedHoles.current[id] ?? [];
+    const from = startingCards(id, before);
+    lastSentHoles.current[id] = card;
+    return { from, seq: ++saveSeq.current };
+  };
+  /** The server answered the match's holes: stored, or refused in words (not stored, and said). */
+  const holesAnswered = (
+    key: string,
+    id: string,
+    seq: number,
+    card: HoleResult[],
+    res: { ok: true } | { ok: false; error: string },
+    queue: PendingCard<KeptMatchCard>,
+  ): SendOutcome<KeptMatchCard> => {
+    settle(id, seq, card, res.ok ? "ok" : "refused");
+    if (res.ok) return { serverHolds: card };
+    return refusedHere(key, res.error, queue, ackedHoles.current[id] ?? []);
+  };
+  /** No answer: it may be stored (`settle`). With no signal it stays queued; anything else the server said is a refusal. */
+  const holesFailed = (key: string, id: string, seq: number, card: HoleResult[], err: unknown, queue: PendingCard<KeptMatchCard>) => {
+    settle(id, seq, card, "unknown");
+    if (noSignal(err, navigator.onLine !== false)) throw err;
+    return refusedHere(key, err instanceof Error ? err.message : "", queue, ackedHoles.current[id] ?? []);
+  };
+  /** The server answered a side's gross card: stored, or refused in words — the card then shows what is stored. */
+  const sideAnswered = (
+    key: string,
+    matchId: string,
+    slot: "A" | "B",
+    strokes: (number | null)[],
+    res: { ok: true } | { ok: false; error: string; theirs: (number | null)[] },
+    queue: PendingCard<KeptMatchCard>,
+  ): SendOutcome<KeptMatchCard> => {
+    const readKey = `${matchId}:${slot}`;
+    if (res.ok) {
+      sideRead.current[readKey] = strokes;
+      return { serverHolds: strokes };
+    }
+    // Refused in words (the note says which hole and what is there now); the card shows what is stored.
+    sideRead.current[readKey] = res.theirs;
+    (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [matchId]: res.theirs }));
+    return refusedHere(key, res.error, queue, res.theirs);
   };
 
   const setStatus = (id: string, s: string) => setStatusById((prev) => ({ ...prev, [id]: s }));
@@ -977,7 +1206,17 @@ export function ScoreEntryClient({
     const card = marginToHoles(winner, margin, total);
     const seq = ++saveSeq.current;
     writeHoles(id, card);
-    save(() => applyMatchResult(id, winner, margin), (outcome) => settle(id, seq, card, outcome));
+    save(
+      () => applyMatchResult(id, winner, margin),
+      (outcome) => {
+        settle(id, seq, card, outcome);
+        // A result replaces the card: holes still waiting on this phone must not be sent over it.
+        if (outcome === "ok") {
+          queues.current[holesKey(id)]?.settle(card);
+          delete lastSentHoles.current[id];
+        }
+      },
+    );
   };
 
   const doClear = () => {
@@ -1001,6 +1240,9 @@ export function ScoreEntryClient({
           return;
         }
         settle(id, seq, empty, "ok");
+        // Cleared at the club: holes still waiting on this phone must not put the match back.
+        queues.current[holesKey(id)]?.settle(empty);
+        delete lastSentHoles.current[id];
         writeHoles(id, empty);
         setStatus(id, "pending");
         setSaveState("saved");
@@ -1056,23 +1298,8 @@ export function ScoreEntryClient({
     const derived = deriveNetHoles(nextA, nextB, effAHandicap, effBHandicap, strokeIndex.length ? strokeIndex : new Array(totalHoles).fill(18));
     writeHoles(active.id, derived);
     setStatusById((prev) => ({ ...prev, [active.id]: "pending" }));
-    const key = `${active.id}:${slot}`;
-    const initial = slot === "A" ? active.aStrokes : active.bStrokes;
-    const run = async () => {
-      const res = await saveMatchScorecard(active.id, slot, next, sideRead.current[key] ?? initial);
-      if (res.ok) {
-        sideRead.current[key] = next;
-      } else {
-        // Refused in words (the note says which hole and what is there now); the card shows what is stored.
-        sideRead.current[key] = res.theirs;
-        (slot === "A" ? setAStrokesById : setBStrokesById)((prev) => ({ ...prev, [active.id]: res.theirs }));
-      }
-      return res;
-    };
-    // A network failure must not stall the ones behind it.
-    const turn = sideChain.current.then(run, run);
-    sideChain.current = turn.catch(() => undefined);
-    save(() => turn);
+    // Onto this phone and to the server through the side's queue (see `queueIds`).
+    handOver(sideKey(active.id, slot), next);
   };
 
   /**
@@ -1213,8 +1440,81 @@ export function ScoreEntryClient({
     </div>
   );
 
+  /** A side's gross card this phone kept from before that is not what the club holds: offered back on its match. */
+  const recoveredSide = (["A", "B"] as const)
+    .map((slot) => ({
+      slot,
+      key: sideKey(active.id, slot),
+      drawn: sideRead.current[`${active.id}:${slot}`] ?? (slot === "A" ? active.aStrokes : active.bStrokes),
+    }))
+    .find(({ key, drawn }) => {
+      const rec = queueState[key]?.recovered;
+      return !!rec && !sameCard(rec, drawn);
+    });
+
   return (
     <>
+      {/* One queue per card this phone keeps (never one per match of the round): see `queueIds`. A match's holes and a
+          side's gross card are each sent by their own queue, in the queue's order, one at a time. */}
+      {queueIds.map((key) => {
+        const k = keptKey(key);
+        const m = k ? matchOf(k.matchId) : undefined;
+        if (!k || !m) return null;
+        if (k.kind === "holes") {
+          return (
+            <StaffCardQueue<KeptMatchCard>
+              key={key}
+              stageId={MATCH_CARDS_KEPT}
+              cardKey={key}
+              drawnFrom={m.holes}
+              outgoing={outbox[key]}
+              cells={(v) => v}
+              // A card that saves on every tap gathers a run of taps, as the player's match card does.
+              debounceMs={600}
+              send={async (value, queue) => {
+                const card = value as HoleResult[];
+                const going = holesGoing(m.id, card);
+                try {
+                  const res = await saveMatchHoles(m.id, card, going.from);
+                  return holesAnswered(key, m.id, going.seq, card, res, queue);
+                } catch (err) {
+                  return holesFailed(key, m.id, going.seq, card, err, queue);
+                }
+              }}
+              report={reportQueue}
+              registry={queues}
+            />
+          );
+        }
+        const slot = k.slot;
+        const drawnSide = slot === "A" ? m.aStrokes : m.bStrokes;
+        return (
+          <StaffCardQueue<KeptMatchCard>
+            key={key}
+            stageId={MATCH_CARDS_KEPT}
+            cardKey={key}
+            drawnFrom={drawnSide}
+            outgoing={outbox[key]}
+            cells={(v) => v}
+            debounceMs={600}
+            send={async (value, queue) => {
+              const strokes = value as (number | null)[];
+              const run = () => saveMatchScorecard(m.id, slot, strokes, sideRead.current[`${m.id}:${slot}`] ?? drawnSide);
+              // One side-card save at a time across both sides, in the order sent: each names the card the one before left.
+              const turn = sideChain.current.then(run, run);
+              sideChain.current = turn.catch(() => undefined);
+              try {
+                return sideAnswered(key, m.id, slot, strokes, await turn, queue);
+              } catch (err) {
+                if (noSignal(err, navigator.onLine !== false)) throw err;
+                return refusedHere(key, err instanceof Error ? err.message : "", queue, sideRead.current[`${m.id}:${slot}`] ?? drawnSide);
+              }
+            }}
+            report={reportQueue}
+            registry={queues}
+          />
+        );
+      })}
       {!hideHeader && (
         <div style={{ marginBottom: 20 }}>
           <div className="page-kicker">Manage</div>
@@ -1472,8 +1772,46 @@ export function ScoreEntryClient({
               {/* Sits under the score the eye is already on — for a press on
                   the card. See `noteAt` for the presses at its foot. */}
               {noteAt === "card" && statusLine}
+              {/* WHERE THE TAPS HAVE GOT TO, from each card's own queue (`StaffCardStatus`, the stroke card's line too):
+                  kept on this phone and said so in the warning colour while there is no signal, and "Saved." only once
+                  the club has them — that last only while the card is where the last press was. */}
+              {(keptLine.unsent ||
+                refusalNote ||
+                // "Saved." only under a match that was tapped: it is not said of a match nobody touched.
+                (noteAt === "card" && saveState === "idle" && pushed.some((key) => keptKey(key)?.matchId === active.id))) && (
+                <StaffCardStatus line={keptLine} notes={refusalNote} style={{ marginTop: 4 }} />
+              )}
             </div>
           </div>
+
+          {/* A side's gross card this phone kept and never sent, beside the club's: the recovered chooser every card uses. */}
+          {recoveredSide && (
+            <div style={{ margin: "12px 0" }}>
+              <p className="text-muted" style={{ fontSize: 13, margin: "0 0 6px" }}>
+                {recoveredSide.slot === "A" ? active.aName : active.bName}
+              </p>
+              <CardConflict
+                kind="recovered"
+                mine={queueState[recoveredSide.key]?.recovered as (number | null)[]}
+                theirs={recoveredSide.drawn}
+                pars={pars}
+                firstHole={firstHole}
+                onKeepMine={() => {
+                  // Strokes this phone kept that the server never saw: back on the card, and straight into the queue.
+                  const mine = Array.from(
+                    { length: Math.max(totalHoles, recoveredSide.drawn.length) },
+                    (_, i) => (queueState[recoveredSide.key]?.recovered as (number | null)[])[i] ?? null,
+                  );
+                  queues.current[recoveredSide.key]?.clearRecovered();
+                  applyStrokes(recoveredSide.slot, mine);
+                }}
+                onTakeTheirs={() => {
+                  // The card on screen is the one the club holds; nothing is left to send.
+                  queues.current[recoveredSide.key]?.settle(recoveredSide.drawn);
+                }}
+              />
+            </div>
+          )}
 
           {/* On a casual round this row is empty unless the round is a nine
               or the scorer has asked for another way to write it down — and an

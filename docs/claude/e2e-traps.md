@@ -249,6 +249,19 @@ requests the stub answered (`stubbed > 0`) so a stub that never fired fails inst
 first half by `src/lib/__tests__/e2e-stubs-block-service-workers.test.ts` (B100): any spec with `.route(` and no
 `serviceWorkers: "block"` fails.
 
+## A tab closed with no signal is closing, not gone: put the phone away whole (8 Dec 2026)
+
+A spec that proves "kept on the phone, offered back after the tab is lost" used to cut the signal, save, `page.close()`,
+`setOffline(false)` and open a new page. `page.close()` answers once the tab is CLOSING; it is then no longer one of
+the context's pages, so the offline switch and the trace have let go of it, and its queue can send the card on its
+way out once the signal returns. **Signature:** the closed tab's only recorded save failed `ERR_INTERNET_DISCONNECTED`,
+yet the next page's own server HTML already holds the card, so the recovered chooser never comes and the screen is
+RIGHT not to show it (`staff-card-offline.spec.ts:129`, runs 48021983542 and 47975081525). **Rule:** while the signal
+is cut, put the phone away whole: `const kept = await context.storageState(); await context.close();` (the context's
+network goes with it), assert the row is still empty, then open a new context with `storageState: kept`
+(`putThePhoneAway` in that spec). Enforced by `src/lib/__tests__/a-closed-tab-spec-closes-the-browser.test.ts`: a
+spec that closes a page while its context is offline fails.
+
 ## A phone folds sections: open through the page object, locate inside the section (G1)
 
 On a phone (`max-width: 767px`; the `phone` project is a Pixel 5, 393px) the kit's `SectionFold`

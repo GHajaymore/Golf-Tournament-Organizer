@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   holeSyncs,
   mayStartSend,
+  noSignal,
   pendingKey,
   refusalWords,
   RETRY_EVERY_MS,
@@ -271,9 +272,7 @@ export function usePendingCard<T>({
        * promise nothing can keep. A network error leaves `refused` false and
        * stays in the queue.
        */
-      const networkish =
-        e instanceof TypeError ||
-        (typeof navigator !== "undefined" && navigator.onLine === false);
+      const networkish = noSignal(e, typeof navigator === "undefined" || navigator.onLine !== false);
       setRefused(!networkish);
       // The server's own sentence, said at the hole — when it gave one a golfer can act on.
       setRefusal(networkish ? "" : refusalWords(e instanceof Error ? e.message : ""));
