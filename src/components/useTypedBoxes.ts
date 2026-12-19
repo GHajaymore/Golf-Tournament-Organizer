@@ -58,6 +58,8 @@ export interface TypedBoxes<V> {
   putBack: (row: string, el: HTMLInputElement) => V;
   /** The words that say this row is not saved, or null. */
   notSaved: (row: string) => string | null;
+  /** Those words say the club may hold it all the same (its answer was lost), so a short label beside the box may not say Not saved. */
+  maybeSaved: (row: string) => boolean;
   /** Some row on the screen is not saved, so the screen may not say Saved. */
   anyNotSaved: boolean;
   /**
@@ -192,6 +194,8 @@ export function useTypedBoxes<V extends string | number>(
       if (!onScreen.current.has(row)) keep(row, withoutWords(now(row)));
     },
     notSaved: words,
+    // Unsure is also said of a press that never left the phone, so that it is sent again; `inWords` opens that one's words with "Not saved".
+    maybeSaved: (row) => (drawn.get(row)?.notSaved?.unsure ?? false) && !words(row)?.startsWith("Not saved"),
     anyNotSaved: [...stored.keys()].some((row) => words(row) !== null),
     notKept,
   };
