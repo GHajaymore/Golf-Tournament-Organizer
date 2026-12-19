@@ -129,6 +129,26 @@ for (const [door, save] of [
       expect((await stored())?.dates).toBe("Spring meeting, first week");
     });
 
+    it("an event made without a day is given its closing day with its first one, and the press says it; one moved later keeps the organizer's (Q5)", async () => {
+      const closes = async () => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { regDeadline: true } })).regDeadline;
+      const fresh = { startOn: "", endOn: "", dates: "", regDeadline: "", registrationOpen: false };
+      try {
+        await prisma.event.update({ where: { id: eventId }, data: fresh });
+        const said = await save("2027-12-28", "2027-12-28");
+        expect(await closes(), "the day before the first day").toBe("2027-12-27");
+        expect(said.said).toMatch(/Entries close .*27.*Change it on Entries\./);
+        // Moved a week: the closing day is theirs now, and stays where it was.
+        expect((await save("2028-01-04", "2028-01-04")).ok).toBe(true);
+        expect(await closes()).toBe("2027-12-27");
+        // CONTROL: entries the organizer opened with no closing day are never given one behind their back.
+        await prisma.event.update({ where: { id: eventId }, data: { ...fresh, registrationOpen: true } });
+        expect((await save("2027-12-28", "2027-12-28")).said ?? "").not.toContain("Entries close");
+        expect(await closes()).toBe("");
+      } finally {
+        await prisma.event.update({ where: { id: eventId }, data: { regDeadline: "", registrationOpen: false } });
+      }
+    });
+
     it("moved a week on, its round goes with it and the press says so", async () => {
       const r = await round(0, "2027-12-21", "2027-12-23");
       const said = await save("2027-12-28", "2027-12-28");

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { approveSignup, removeSignup, setGuestEntry } from "@/app/actions/tournament";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
 import { readHandicapIndex } from "@/lib/domain/handicap-label";
+import { STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { useCaughtUp } from "./useAction";
@@ -124,7 +125,12 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
   const figureBad = typed.kind === "unreadable" || typed.kind === "out-of-range";
   // In a net event no figure, no approval: said in words beside the box, not a bare grey button.
   const needsFigure = netEvent && figureValue === null;
-  const hint = !netEvent ? W.grossOnly : row.declared ? W.theyGave(row.declared) : W.noFigure;
+  // A figure that cannot be read says so here, in the words Entries and Members use: Approve is grey for it.
+  const hint = !netEvent ? W.grossOnly
+    : typed.kind === "unreadable" ? STAFF_HANDICAP_REFUSAL["not-a-number"]
+    : typed.kind === "out-of-range" ? STAFF_HANDICAP_REFUSAL["out-of-range"]
+    : row.declared ? (typed.kind === "blank" ? W.figureNeeded(row.declared) : W.theyGave(row.declared)) : W.noFigure;
+  const hintId = `fig-hint-${row.id}`;
 
   if (approved) {
     return (
@@ -153,16 +159,17 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
           <input
             id={`fig-${row.id}`}
             className="input"
-            inputMode="decimal"
+            inputMode="text"
             autoComplete="off"
             maxLength={12}
             value={figure}
             onChange={(e) => setFigure(e.target.value)}
+            aria-describedby={hintId}
             style={{ fontSize: 16, minHeight: 48, maxWidth: 160 }}
           />
         </div>
       )}
-      <p className="text-muted" style={{ fontSize: 14, margin: 0 }} data-testid="figure-hint">
+      <p id={hintId} className="text-muted" style={{ fontSize: 14, margin: 0 }} data-testid="figure-hint">
         {hint}
       </p>
       {error && (
@@ -176,6 +183,7 @@ function GuestRow({ row, netEvent, approveDoor, withdrawDoor }: { row: GuestWait
           className="btn btn-primary"
           style={{ minHeight: 48, minWidth: 120, fontSize: 15 }}
           disabled={pending || !!approveDoor || needsFigure || figureBad}
+          aria-describedby={needsFigure || figureBad ? hintId : undefined}
           onClick={() =>
             start(async () => {
               setError("");

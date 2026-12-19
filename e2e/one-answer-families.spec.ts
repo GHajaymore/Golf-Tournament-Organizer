@@ -14,9 +14,9 @@ import { addDays } from "../src/lib/domain/round-dates";
  * every state, and that the count and the words are the family's own. This walks the redesigned dashboard
  * (`/dashboard?stepper=1&build=1`) as the secretary, in each family, through set up, ready, upcoming, live, closed and final:
  *
- *   knockout   eight players, a straight draw: set up, ready, upcoming, two quarter-finals in, the Final decided, completed
+ *   knockout   eight players, a straight draw: set up (entries open, then shut by hand), ready, upcoming, two quarter-finals in, the Final decided, completed
  *   league     three weeks, opt-out: ... week 1 under way (2 of 6 cards, then all in), week 1 closed between weeks, the season closed, completed
- *   team cup   two Team Sessions, two teams: ... a match under way, every match of session 1 finished, both sessions closed, completed
+ *   team cup   two Team Sessions, two teams: ... a match under way, every match of session 1 finished, both sessions closed (4 results not signed off, then signed off), completed
  *
  * THE FAMILY'S WORDS: a league closes a "Week", a cup a "Session", a medal or a knockout a "Round". Any "Close <word> N" said by any
  * surface in a family must use that family's word. No stop reads "To do" under a lock; a final event has no open stop.
@@ -25,21 +25,12 @@ import { addDays } from "../src/lib/domain/round-dates";
  * job at each state is written from the decided order, and where the sequence leaves a choice (a club with no tee sheet, a cup with
  * no lineup yet) the list names the choices; the agreement of the four surfaces is the claim and is never loosened.
  *
- * KNOWN RED, as the medal's spec is (same cause, same date): the surfaces still disagree, and the close words ("Close Round 1" in a
- * league or a cup) wait for #1692 SLICE B (event-next, dashboard/page, entry/page, tournament-status: the files that hold the button and
- * card words; slice A changed only round-label.ts and two tests, no screen words). If slice B has not landed by `KNOWN_RED_UNTIL`,
- * the red on that day is true: the answer is a dated extension with an owner, never deleting the check. Only the collected FINDINGS are the expected red; a crash, a missing element, a page error or a short walk still FAILS,
- * and once a family has no findings its test goes RED, the cue to delete `KNOWN_RED`. It expires on `KNOWN_RED_UNTIL`.
- *
  * THE CONTROL: the last test swaps one surface's text in a Read (no browser, no fixture) and requires the judge to name it, and
  * requires a consistent Read to pass, so the judge cannot go quiet unseen.
  *
  * Fixtures: `zz-status-oneanswer<family>-<size>`, invented names, `@example.invalid`, removed in a `finally`. The club's zone is
  * `E2E_TZ`, so the day is the club's, not the server's. Added spec time: about 3 minutes in the full tier (three walks of 7-8 reads).
  */
-
-const KNOWN_RED = true;
-const KNOWN_RED_UNTIL = "2026-12-20";
 
 /** Every "Close <word> N" any surface says must use the family's word. */
 function wordFindings(r: Read, state: string, word: "Round" | "Week" | "Session"): string[] {
@@ -60,6 +51,19 @@ function closeButtonFindings(r: Read, state: string, word: "Round" | "Week" | "S
   const names = r.primaries.map((p) => p.name);
   if (names.some((n) => new RegExp(`Close ${word} 1`, "i").test(n))) return [];
   return [`${state}: the ${word.toLowerCase()} family's close button does not say "Close ${word} 1": ${names.join(" | ")}`];
+}
+
+/**
+ * Results nobody has signed off hold the finish, so the organizer is told of them on BOTH surfaces while they wait, and on neither once
+ * they are signed off. Agreeing on the job is not enough: a card that drew a plain "Make results final" would agree and not say why not.
+ */
+function signOffFindings(r: Read, state: string, waiting: boolean): string[] {
+  const out: string[] = [];
+  for (const [who, said] of [["track's Now", r.trackNowText], ["status card", r.cardText]] as const) {
+    if (/waiting to be signed off/i.test(said) === waiting) continue;
+    out.push(`${state}: the ${who} ${waiting ? "does not say the results still to be signed off" : "still asks for results to be signed off"} ("${said.slice(0, 200)}")`);
+  }
+  return out;
 }
 
 function sheet(ids: string[]) {
@@ -90,17 +94,12 @@ function walker(page: Page, f: StatusFixture, word: "Round" | "Week" | "Session"
       if (opts.final) findings.push(...judgeFinal(r, state));
       return r;
     },
-    /** The ending every walk shares: the whole walk happened, then the findings are asserted (as known red until the slices land). */
+    /** The ending every walk shares: the whole walk happened, then the findings are asserted. */
     verdict(errors: string[], want: number, family: string) {
       expect(errors).toEqual([]);
       expect(reads, `the ${family} walk stopped early`).toBe(want);
       const report = `the four surfaces disagree in the ${family}, or a rule of the sequence is broken:\n${findings.join("\n")}`;
-      if (KNOWN_RED && clubToday(ZONE) <= KNOWN_RED_UNTIL) {
-        expect(findings.length, `NO findings in the ${family}: #1692 slice B and the navigation slices have landed. Delete KNOWN_RED here and in the other families once all are clean (docs/testing.md, known-red specs).`).toBeGreaterThan(0);
-        console.log(`[known red] ${family}: ${findings.length} findings:\n${report}`);
-      } else {
-        expect(findings, report).toEqual([]);
-      }
+      expect(findings, report).toEqual([]);
     },
   };
 }
@@ -113,7 +112,7 @@ test("one answer in a knockout: set up, ready, upcoming, live, the Final decided
     family: "oneanswerko",
     players: 8,
     event: {
-      dates: "Club knockout", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3),
+      dates: "Club knockout", startOn: addDays(today, 6), endOn: addDays(today, 6), regDeadline: addDays(today, 3), registrationOpen: true,
       shape: "knockout", qualifyMode: "overall", qualifyOverall: 8, bracketMode: "single",
     },
     rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
@@ -127,7 +126,11 @@ test("one answer in a knockout: set up, ready, upcoming, live, the Final decided
     const win = (key: string, winnerId: string, result: string) => prisma.bracketWinner.create({ data: { eventId: f.eventId, key, winnerId, result } });
 
     await w.at("knockout S1 set up", ["entries", "wait", "publish"]);
-    await prisma.event.update({ where: { id: f.eventId }, data: { regDeadline: addDays(today, -1) } });
+    // S1b: entries shut by hand while their closing day is still ahead, and no draw made. A draw nobody made holds nothing, so it is Publish.
+    await prisma.event.update({ where: { id: f.eventId }, data: { registrationOpen: false } });
+    await w.at("knockout S1b set up, entries shut by hand, no draw", ["publish"]);
+    // S2: entries closed by their own day.
+    await prisma.event.update({ where: { id: f.eventId }, data: { registrationOpen: true, regDeadline: addDays(today, -1) } });
     await w.at("knockout S2 ready", ["publish", "draw"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await w.at("knockout S3 upcoming", ["wait", "none"], { locked: true });
@@ -145,7 +148,7 @@ test("one answer in a knockout: set up, ready, upcoming, live, the Final decided
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     await w.at("knockout S6 final", ["none"], { locked: true, final: true });
 
-    w.verdict(errors, 6, "knockout");
+    w.verdict(errors, 7, "knockout");
   } finally {
     await f.done();
   }
@@ -158,7 +161,7 @@ test("one answer in a club league: set up, ready, upcoming, a week live, a week 
   const f = await statusFixture(browser, baseURL, testInfo, {
     family: "oneanswerlg",
     players: 6,
-    event: { dates: "Autumn league", startOn: addDays(today, 6), endOn: addDays(today, 20), regDeadline: addDays(today, 3), attendanceMode: "opt-out" },
+    event: { dates: "Autumn league", startOn: addDays(today, 6), endOn: addDays(today, 20), regDeadline: addDays(today, 3), registrationOpen: true, attendanceMode: "opt-out" },
     rounds: [
       { type: "Stroke Play Round", format: "Stroke Play", playedOn: addDays(today, 6) },
       { type: "Stroke Play Round", format: "Stroke Play", playedOn: addDays(today, 13) },
@@ -212,7 +215,7 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
   const f = await statusFixture(browser, baseURL, testInfo, {
     family: "oneanswercup",
     players: 8,
-    event: { dates: "Autumn cup", startOn: addDays(today, 6), endOn: addDays(today, 7), regDeadline: addDays(today, 3), format: "match" },
+    event: { dates: "Autumn cup", startOn: addDays(today, 6), endOn: addDays(today, 7), regDeadline: addDays(today, 3), registrationOpen: true, format: "match" },
     rounds: [
       { type: "Team Session", format: "Match Play", scoringBasis: "net", playedOn: addDays(today, 6) },
       { type: "Team Session", format: "Match Play", scoringBasis: "net", playedOn: addDays(today, 7) },
@@ -251,11 +254,16 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     // Session 1's lineup announced, as the press that makes results final needs: results nobody was shown give the cup no points.
     await prisma.stage.update({ where: { id: s1 }, data: { lineupPublished: true } });
     await prisma.stage.updateMany({ where: { eventId: f.eventId }, data: { closedAt: new Date() } });
-    await w.at("cup S5 both sessions closed", ["final"], { locked: true });
+    // The four results are in and nobody has signed them off: the job is the finish, refused, and both surfaces say what holds it.
+    const held = await w.at("cup S5 both sessions closed, 4 results not signed off", ["final"], { locked: true });
+    w.findings.push(...signOffFindings(held, "cup S5 both sessions closed, 4 results not signed off", true));
+    await prisma.match.updateMany({ where: { eventId: f.eventId, stageId: s1 }, data: { scoreStatus: "confirmed" } });
+    const ready = await w.at("cup S5b both sessions closed, every result signed off", ["final"], { locked: true });
+    w.findings.push(...signOffFindings(ready, "cup S5b both sessions closed, every result signed off", false));
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "completed", completedAt: new Date() } });
     await w.at("cup S6 final", ["none"], { locked: true, final: true });
 
-    w.verdict(errors, 7, "team cup");
+    w.verdict(errors, 8, "team cup");
   } finally {
     await f.done();
   }
@@ -299,6 +307,15 @@ test("one answer control: a surface that names another job is a finding, and a c
   const noClose = consistent();
   noClose.primaries = [{ key: "score", name: "Open score entry" }];
   expect(noClose.primaries.some((p) => p.key === "close")).toBe(false);
+
+  // Results not signed off: the surface that leaves them out is named, and one that still asks after they are signed off is too.
+  const waiting = consistent();
+  waiting.trackNowText = "4 results are still waiting to be signed off, so the result is not settled yet.";
+  const f4 = signOffFindings(waiting, "control sign-off", true);
+  expect(f4.length, f4.join(" | ")).toBe(1);
+  expect(f4[0]).toContain("status card");
+  expect(signOffFindings(waiting, "control sign-off", false)[0]).toContain("track's Now");
+  expect(signOffFindings(consistent(), "control sign-off", false)).toEqual([]);
 
   const wrongWord = consistent();
   wrongWord.primaries = [{ key: "close", name: "Close Round 1" }];
