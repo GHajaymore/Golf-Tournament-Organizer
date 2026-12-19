@@ -130,6 +130,7 @@ help and guide; events already running or finished; and other open pull requests
 unaffected, or a follow-up with an owner. "None" names the search that shows it. The Principal Engineer checks the list against
 the code, the QA Director checks that each affected screen has a test that visits it, and a process or navigation change goes to
 the Golf Product Lead and the Service Designer before it is built. No Impact section, no GO at gate 1.
+Size it to the change: a word or a test needs one line; a shared rule, a process, money or scoring needs the full list.
 *Why:* Ajay, 18 Dec 2026, asked whether the team assesses the impact on other screens and processes before a change. Reviews
 did look, but no rule asked for it and none of six finished pull requests had a section saying what else it touched.
 *Enforced:* by the Principal Engineer's review and gate 1; no hook checks it.
