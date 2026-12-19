@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { resultOver, refusedOver } from "@/lib/domain/result-over-holes";
-import { pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
+import { MATCH_CHANGED_ELSEWHERE, pendingKey, RECOVERED_MATCH_SUPERSEDED } from "@/lib/domain/pending-card";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
@@ -38,7 +38,7 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   if (!club.answers) throw new TypeError("Failed to fetch");
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(verdict.conflicts), holes: club.holes };
 };
-type SaveHoles = (id: string, holes: HoleResult[], read: HoleResult[]) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] }>;
+type SaveHoles = (id: string, holes: HoleResult[], read: HoleResult[]) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[]; replaced?: HoleResult[] }>;
 const screen = (saveHoles: SaveHoles = save): ReactElement => (
   <MatchKeeper
     match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes }}
@@ -240,6 +240,21 @@ describe("each time the signal comes back", () => {
     expect([club.saves, phone.kept.size]).toEqual([2, 0]);
   });
 
+  it("CONTROL: a hole on this card, sent when it comes back, and the other phone changes the match before it comes back twice more: theirs stands", async () => {
+    club.signal = false;
+    await tap(1, "A");
+    club.holes = [n, "B", n, n, n, n]; // the other phone
+    club.signal = true;
+    await signalBack();
+    expect([club.holes, shown()], "CONTROL: both are in").toEqual([["A", "B", n, n, n, n], ["A", "B", n, n, n, n]]);
+    const since = [n, "H", "B", n, n, n] as HoleResult[]; // it clears the 1st, puts the 2nd right and taps the 3rd
+    club.holes = since;
+    await signalBack();
+    await signalBack();
+    await wait(1_000);
+    expect([club.holes, club.saves]).toEqual([since, 1]);
+  });
+
   it("CONTROL: a tap so slow it was given up on reaches the club after it was taken off here: it is taken off there too", async () => {
     let arrives = () => {};
     const onItsWay = new Promise<void>((r) => (arrives = r));
@@ -273,16 +288,18 @@ describe("a match entered as a final result", () => {
     const radio = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.type === "radio" && x.props.name === "playmode")[0];
     act(() => (radio.props.onChange as () => void)());
   };
-  const result = (resultOnly: ResultOnly | null, saveHoles = save): ReactElement => (
+  type SaveResult = Parameters<typeof MatchKeeper>[0]["saveResult"];
+  const typedHere: SaveResult = async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true });
+  const result = (resultOnly: ResultOnly | null, saveHoles: SaveHoles = save, saveResult = typedHere): ReactElement => (
     <MatchKeeper
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes, resultOnly }}
       holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={saveHoles}
-      saveResult={async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true })}
+      saveResult={saveResult}
     />
   );
-  const openOn = async (resultOnly: ResultOnly | null) => {
+  const openOn = async (resultOnly: ResultOnly | null, saveHoles: SaveHoles = save, saveResult = typedHere) => {
     phone.show(<i />);
-    phone.show(result(resultOnly));
+    phone.show(result(resultOnly, saveHoles, saveResult));
     await wait(10);
   };
 
@@ -490,5 +507,193 @@ describe("a match entered as a final result", () => {
     expect([club.holes, held.mark]).toEqual([TWO_AND_ONE, mark]);
     expect(phone.kept.size, "nothing is left waiting on the phone").toBe(0);
     expect(shown()).toEqual([n, n, n, n, n, n]);
+  });
+
+  /**
+   * ANOTHER PHONE HAS PUT HOLES WHERE THE RESULT WAS, AND THIS ONE STILL SHOWS THE RESULT (19 Dec 2026). Its card is blank, and the
+   * result it read is written out with every hole given to somebody. So its own blanks read as holes taken off, and wherever the
+   * other phone had given a hole what the result had there, the club's was wiped. Nobody taps a blank over a result: by hand, the
+   * other phone's holes stand, this one's go in beside them, and only a hole both tapped is asked about.
+   */
+  describe("that another phone has put holes over since", () => {
+    /** The 3rd halved, which is what 2&1 is written out with there. */
+    const THEIRS: HoleResult[] = [n, n, "H", n, n, n];
+    /** The club as it answers now: the result a phone says it read is gone, so nothing is written and the match as it stands comes back. */
+    const now: SaveHoles = async (id, holes, read) => {
+      const differs = (card: HoleResult[]) => card.some((h, i) => h !== club.holes[i]);
+      if (!club.signal || read.some((h, i) => h !== TWO_AND_ONE[i]) || !differs(read) || !differs(holes)) return save(id, holes, read);
+      club.saves += 1;
+      return { ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: [...club.holes] };
+    };
+    const CLUBS: Array<[string, SaveHoles]> = [["a club that answers as it did before", save], ["the club as it answers now", now]];
+    const openOver = async (saveHoles: SaveHoles, saveResult = typedHere) => {
+      club.holes = TWO_AND_ONE;
+      await openOn(NO_NINES, saveHoles, saveResult);
+      hole();
+    };
+
+    it.each(CLUBS)("one tap, %s: theirs comes onto this card and both stand, with nothing asked", async (_club, saveHoles) => {
+      await openOver(saveHoles);
+      club.holes = THEIRS;
+      await tap(1, "B");
+      await wait(1_000);
+      expect(club.holes).toEqual(["B", n, "H", n, n, n]);
+      expect(shown()).toEqual(["B", n, "H", n, n, n]);
+      expect(phone.text()).not.toContain("different result");
+      expect(phone.kept.size, "a landed save left its copy on the phone").toBe(0);
+    });
+
+    it("one tap that gives a hole what the result had there: it goes in, and theirs stands", async () => {
+      await openOver(now);
+      club.holes = THEIRS;
+      await tap(4, "A");
+      await wait(1_000);
+      expect(club.holes).toEqual([n, n, "H", "A", n, n]);
+      expect(shown()).toEqual([n, n, "H", "A", n, n]);
+    });
+
+    const FINISHED: HoleResult[] = ["H", "H", "A", "A", "A", n]; // 3&1, every hole of it tapped
+    const ANSWERS: Array<[string, HoleResult[]]> = [["Keep mine", ["B", "H", "A", "A", "A", n]], ["Use theirs", FINISHED]];
+    it.each(CLUBS.flatMap(([name, saveHoles]) => ANSWERS.map(([answer, after]) => [answer, name, saveHoles, after] as const)))(
+      "a hole both tapped in a match they finished, %s, %s: only that hole is in question, and the match stays finished",
+      async (answer, _club, saveHoles, after) => {
+        await openOver(saveHoles);
+        club.holes = FINISHED;
+        await tap(1, "B");
+        expect(club.holes, "CONTROL: nothing is written while it is asked").toEqual(FINISHED);
+        expect(phone.text()).toContain("Somebody else has a different result");
+        phone.press(phone.button(answer));
+        await wait(1_000);
+        expect(club.holes).toEqual(after);
+        expect(shown()).toEqual(after);
+        expect(phone.text()).not.toContain("Somebody else has a different result");
+      },
+    );
+
+    it.each([
+      ["nothing tapped here", false, THEIRS],
+      ["a hole tapped here and not sent", true, ["B", n, "H", n, n, n] as HoleResult[]],
+    ])("Save result, then Cancel, %s: theirs stands", async (_what, tappedHere, after) => {
+      const asked: string[] = [];
+      const was = window.confirm;
+      // The first question is whether the result replaces the hole tapped here; the last is whether it replaces theirs.
+      window.confirm = (words?: string) => (asked.push(String(words)), tappedHere && asked.length === 1);
+      try {
+        await openOver(save, async () => refusedOver({ holes: club.holes, result: false }));
+        club.holes = THEIRS;
+        if (tappedHere) {
+          club.signal = false;
+          await tap(1, "B");
+          club.signal = true;
+        }
+        const [, asResult] = phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playmode");
+        act(() => (asResult.props.onChange as () => void)());
+        phone.press(phone.button("Save result"));
+        await wait(2_000);
+        expect(asked.at(-1), "CONTROL: asked about theirs").toContain("entered somewhere else");
+        expect(club.holes).toEqual(after);
+        hole();
+        expect(shown()).toEqual(after);
+      } finally {
+        window.confirm = was;
+      }
+    });
+
+    it.each(CLUBS)("tapped with no signal, and the page opened again, %s: theirs stands beside the tap", async (_club, saveHoles) => {
+      for (const [at, v, after] of [[1, "B", ["B", n, "H", n, n, n]], [4, "A", [n, n, "H", "A", n, n]]] as Array<[number, HoleResult, HoleResult[]]>) {
+        await openOver(saveHoles);
+        club.signal = false;
+        await tap(at, v);
+        expect(phone.kept.size, "CONTROL: its copy is on the phone").toBe(1);
+        club.holes = THEIRS;
+        club.signal = true;
+        await openOn(null, saveHoles);
+        await wait(1_000);
+        expect([club.holes, shown()], `hole ${at}`).toEqual([after, after]);
+        expect(phone.text()).not.toContain("different result");
+      }
+    });
+
+    it("a copy an older page kept over the result, which does not say so: the same, and one with every hole taken off again writes nothing", async () => {
+      for (const [strokes, after, said] of [
+        [["B", n, n, n, n, n], ["B", n, "H", n, n, n], false],
+        [[n, n, n, "A", n, n], [n, n, "H", "A", n, n], false],
+        [[n, n, n, n, n, n], THEIRS, true],
+      ] as Array<[HoleResult[], HoleResult[], boolean]>) {
+        club.holes = THEIRS;
+        phone.kept.set(pendingKey("s1", "match-a:m1"), JSON.stringify({ strokes, read: TWO_AND_ONE }));
+        await openOn(null);
+        await wait(1_000);
+        expect([club.holes, shown()], JSON.stringify(strokes)).toEqual([after, after]);
+        expect(phone.text().includes(RECOVERED_MATCH_SUPERSEDED), JSON.stringify(strokes)).toBe(said);
+      }
+    });
+
+    it("CONTROL: a match played out to the very holes a result is written with is a card: a hole put right on it is kept, and nothing is asked", async () => {
+      club.holes = TWO_AND_ONE;
+      await openOn(null);
+      club.signal = false;
+      await tap(5, "H");
+      club.holes = ["H", "H", "H", "A", "A", "B"]; // the other phone taps the 6th
+      club.signal = true;
+      await openOn(null);
+      await wait(1_000);
+      expect(club.holes).toEqual(["H", "H", "H", "A", "H", "B"]);
+      expect(phone.text()).not.toContain("different result");
+    });
+
+    it.each(CLUBS)("the signal comes back, and back again after they change a hole, %s: every hole of theirs stands", async (_club, saveHoles) => {
+      await openOver(saveHoles);
+      club.signal = false;
+      await tap(1, "B");
+      club.holes = THEIRS;
+      club.signal = true;
+      phone.heard("online");
+      await wait(1_000);
+      expect(club.holes).toEqual(["B", n, "H", n, n, n]);
+      const since: HoleResult[] = ["B", n, "A", "H", n, n];
+      club.holes = since;
+      const saves = club.saves;
+      for (let i = 0; i < 2; i += 1) {
+        phone.heard("online");
+        await wait(1_000);
+      }
+      expect([club.holes, club.saves], "something nobody tapped was sent").toEqual([since, saves]);
+    });
+
+    /** The first save lands, and its answer takes three seconds. */
+    const slowToAnswer = (): SaveHoles => {
+      let first = true;
+      return async (id, holes, read) => {
+        const answer = await save(id, holes, read);
+        if (first) {
+          first = false;
+          await new Promise((r) => setTimeout(r, 3_000));
+        }
+        return answer;
+      };
+    };
+
+    it("a hole tapped, and taken off while it is on its way: the result goes again as the result, and nothing is asked", async () => {
+      await openOver(slowToAnswer());
+      await tap(1, "B");
+      expect(club.holes, "CONTROL: it has landed").toEqual(["B", n, n, n, n, n]);
+      await tap(1, "B");
+      expect(shown(), "CONTROL: tapped off").toEqual([n, n, n, n, n, n]);
+      await wait(5_000);
+      expect(phone.text()).not.toContain("different result");
+      expect([club.holes, shown()]).toEqual([TWO_AND_ONE, [n, n, n, n, n, n]]);
+    });
+
+    it("a second hole tapped while the first is on its way, as the result had it: both go in, and theirs stands", async () => {
+      await openOver(slowToAnswer());
+      await tap(1, "B");
+      expect(club.holes, "CONTROL: the first has landed").toEqual(["B", n, n, n, n, n]);
+      club.holes = ["B", n, "H", n, n, n]; // the other phone
+      await tap(5, "A");
+      await wait(5_000);
+      expect(club.holes).toEqual(["B", n, "H", n, "A", n]);
+      expect(shown()).toEqual(["B", n, "H", n, "A", n]);
+    });
   });
 });
