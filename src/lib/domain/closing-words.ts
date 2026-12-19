@@ -66,11 +66,14 @@ export function windowWords(kind: ClosingKind): { extended: string; keptOpen: st
 }
 
 /**
- * Whether a round has the "This round is finished" tick at all: not a bracket, and not a round of match points, where
+ * Whether a round has the "This round is finished" tick at all: not a bracket, and not an OPEN round of match points, where
  * there is no place for closing to take (the question `RoundOnTheDay` has always asked, said once for both screens).
+ *
+ * A CLOSED one has it, to be opened with. Completing the tournament closes every round still open, and reopening the tournament
+ * leaves them closed. The refusals that say "untick This round is finished" then asked for a tick a singles round did not draw.
  */
-export function closingTickShown(stage: { type: string; format: string; scoringBasis: string }): boolean {
-  return stage.type !== "Bracket Stage" && standingsUnit(stage.format, stage.scoringBasis) !== "match points";
+export function closingTickShown(stage: { type: string; format: string; scoringBasis: string; closed: boolean }): boolean {
+  return stage.type !== "Bracket Stage" && (stage.closed || standingsUnit(stage.format, stage.scoringBasis) !== "match points");
 }
 
 /**

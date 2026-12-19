@@ -77,9 +77,17 @@ describe("what the tick says about itself", () => {
   });
 
   it("is offered for a round with a place to take, and not for a bracket or a round of match points", () => {
-    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" })).toBe(true);
-    expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" })).toBe(false);
-    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross" })).toBe(false);
+    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: false })).toBe(true);
+    expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+  });
+
+  it("is there on a CLOSED round of match points, which completing the tournament closes, so it can be unticked as the refusals ask", () => {
+    for (const scoringBasis of ["gross", "net"]) {
+      expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis, closed: true }), scoringBasis).toBe(true);
+    }
+    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: true })).toBe(true);
+    expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", closed: true }), "a bracket has none either way").toBe(false);
   });
 });
 

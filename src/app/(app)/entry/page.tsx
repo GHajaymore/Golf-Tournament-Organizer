@@ -308,18 +308,20 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         new Set(markedOut),
       );
     }
+    const closed = activeStage.closedAt !== null;
+    const tick = closingTickShown({ ...activeStage, closed });
     return (
       <CloseThisRound
         stageId={activeStage.id}
         label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
-        closed={activeStage.closedAt !== null}
-        tick={closingTickShown(activeStage)}
+        closed={closed}
+        tick={tick}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
         // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
         // `resolveMatch(...).complete`).
         matches={
-          closingKind(activeStage) === "match" && closingTickShown(activeStage)
+          closingKind(activeStage) === "match" && tick
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
                 return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
