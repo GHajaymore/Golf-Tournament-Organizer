@@ -128,7 +128,7 @@ import {
   type ShownResult,
   type StrokesSeen,
 } from "@/lib/domain/match-started-from";
-import { CardChangedMeanwhile, cardsOnTheMatch, heldMatch, judgedMeanwhile, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
+import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
@@ -3946,8 +3946,7 @@ export async function applyMatchResult(
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
   if (over === "already") {
-    // Pressed again over a score on its way to it: the result is the newest entry, so it is not one kept under scores.
-    if (match.under !== "") await prisma.match.updateMany({ where: { id: matchId, eventId, ...asRead(match) }, data: { under: "" } });
+    await enteredAgain(match);
     return startedFrom === undefined ? { ok: true } : { ok: true, match: await heldMatch(matchId) };
   }
   if (over !== "write") return { ...refusedOver(over), match: heldAs(match) };

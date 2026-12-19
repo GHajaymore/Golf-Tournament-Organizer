@@ -98,7 +98,7 @@ export type RuledOnACard =
  * other, each on what the other stored. Without it the last score could come off while the other side's went on, each seeing
  * no other, and the result would stand over a score. LOCK ORDER: Event, then Team (`side-in-round.ts`), then Match, then cards.
  */
-export async function ruleOnTheCard(tx: Db, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
+export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
   const { match, startedFrom, stands } = over;
   const sides: Sides = { teamAId: match.teamAId, teamBId: match.teamBId };
   await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${match.id} FOR UPDATE`;
@@ -128,6 +128,11 @@ export async function ruleOnTheCard(tx: Db, over: OverAMatch, key: string, now: 
 export async function heldMatch(matchId: string): Promise<HeldMatch | undefined> {
   const row = await prisma.match.findUnique({ where: { id: matchId }, select: ROW_HELD });
   return row ? heldAs(row) : undefined;
+}
+
+/** The same result pressed again, over a score on its way to it: it is the newest entry now, so it is not one kept under scores. */
+export async function enteredAgain(match: MatchStands & { id: string; eventId: string; under: string }): Promise<void> {
+  if (match.under !== "") await prisma.match.updateMany({ where: { id: match.id, eventId: match.eventId, ...asRead(match) }, data: { under: "" } });
 }
 
 /** What stands for this match now, in words, or null where it has no result. */

@@ -34,7 +34,7 @@ import { FINAL_RESULT_ELSEWHERE, scoreOverConcession, storedHoles, writeTappedHo
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead, type SeenResult } from "@/lib/domain/match-started-from";
-import { heldMatch, judgedMeanwhile, whyNotJudged, type OverAMatch } from "@/lib/services/match-started-from";
+import { enteredAgain, heldMatch, judgedMeanwhile, whyNotJudged, type OverAMatch } from "@/lib/services/match-started-from";
 import { readResultOnly } from "@/lib/domain/result-only";
 import type { CardCell } from "@/lib/domain/card-write";
 import { markScoreDay } from "@/lib/services/score-day";
@@ -544,8 +544,7 @@ export async function savePlayMatchResult(
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
   if (over === "already") {
-    // As at the desk (`applyMatchResult`): entered again, it is not one kept under scores.
-    if (match.under !== "") await prisma.match.updateMany({ where: { id: matchId, eventId: session.eventId, ...asRead(match) }, data: { under: "" } });
+    await enteredAgain(match);
     return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
   if (over !== "write") return refusedOver(over);

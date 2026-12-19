@@ -68,6 +68,14 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
 };
 
+/**
+ * A card's save, handed a transaction that holds the Event row FOR KEY SHARE before anything else. It is the score writers' lock:
+ * it waits for every press that took `lockEventFirst`, and makes every such press wait, so the Match row below it is never held
+ * while the Event is wanted. Two saves of two matches still pass each other. Held of each caller below.
+ */
+const HANDED_A_SAVE: Record<string, string> = { "src/lib/services/match-started-from.ts": "ruleOnTheCard" };
+const SHARED = /FROM "Event" WHERE (?:id|"id") = [^`]* FOR KEY SHARE/;
+
 /** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
 export function callsWithoutTheLock(src: string, name: string): number {
   const call = new RegExp(`(?<!function )\\b${name}\\(`, "g");
@@ -126,7 +134,7 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
       let src = readSource(f);
       for (const body of [...transactionBodies(src), ...writesHandedOver(src)]) src = src.replace(body, "");
       for (const m of src.matchAll(/\b(\w+)\.(match|team)\.(create|createMany|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)\b/g)) {
-        if (m[1] !== "prisma" && !HANDED_THE_LOCK[f]) found.push(`${f}: ${m[0]}`);
+        if (m[1] !== "prisma" && !HANDED_THE_LOCK[f] && !HANDED_A_SAVE[f]) found.push(`${f}: ${m[0]}`);
       }
     }
     expect(found, "name the helper in the lock order, or call it only inside a body that locks first").toEqual([]);
@@ -145,6 +153,41 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     expect(writesHandedOver('await takeBackAwardsWith(e, C, async (tx) => { await tx.match.update({}); }); await tx.team.update({});'), "CONTROL: only what is inside the call").toEqual(["(e, C, async (tx) => { await tx.match.update({}); }"]);
     const planted = "async function h(db: X) { await db.match.deleteMany({}); } await prisma.match.count();";
     expect([...planted.matchAll(/\b(\w+)\.(match|team)\.(deleteMany)\b/g)].filter((m) => m[1] !== "prisma")).toHaveLength(1);
+  });
+
+  it("a card's save takes the Event row for its own kind before it asks the match, whichever door it came by", () => {
+    for (const [home, name] of Object.entries(HANDED_A_SAVE)) {
+      const src = readSource(home);
+      const from = src.indexOf(`export async function ${name}(`);
+      const next = src.indexOf("\nexport ", from + 1);
+      expect(from, name).toBeGreaterThan(-1);
+      expect((src.slice(0, from) + src.slice(next)).match(/\btx\.(match|team)\.(create|update|upsert|delete)/g), `only ${name} writes a match there`).toBeNull();
+      const callers = [...files("src/app/actions"), ...files("src/lib/services")].filter((f) => f !== home && readSource(f).includes(`${name}(`));
+      expect(callers, "a new caller says here how it holds the Event").toEqual(["src/lib/services/match-side-card.ts", "src/lib/services/team-card-write.ts"]);
+    }
+    // A player's card for a match: the whole save is inside `whileSidesStand`.
+    const one = readSource("src/lib/services/match-side-card.ts");
+    expect(one.match(/\bruleOnTheCard\(/g)).toHaveLength(1);
+    expect(callsFrom(one, /\bwhileSidesStand\(/g).filter((b) => b.includes("ruleOnTheCard(")), "asked inside the save").toHaveLength(1);
+    // A side's card: asked through `rule`, inside `scoreWrite`, which is told there is a match.
+    const side = readSource("src/lib/services/team-card-write.ts");
+    expect(side.match(/\bruleOnTheCard\(/g)).toHaveLength(1);
+    expect(side).toContain("overAMatch: over !== null");
+    const asked = callsFrom(side, /\bscoreWrite\(/g).filter((b) => b.includes("await rule(db,"));
+    expect(asked, "both of its saves").toHaveLength(2);
+    expect(side.match(/\bawait rule\(/g), "and nowhere else").toHaveLength(2);
+    // The two transactions a card is saved in: the Event first, in each.
+    const wrap = readSource("src/lib/services/side-in-round.ts");
+    expect(wrap).toContain("scored.overAMatch ? await whileSidesStand(eventId, save)");
+    const [best] = transactionBodies(wrap).filter((b) => b.includes("await write(tx)"));
+    expect(best.indexOf("await oneSaveASide(tx,"), "Best Ball").toBeGreaterThan(-1);
+    expect(best.indexOf("await oneSaveASide(tx,")).toBeLessThan(best.indexOf("await scored.before(tx)"));
+    const locks = wrap.slice(wrap.indexOf("async function oneSaveASide("));
+    expect(locks.search(SHARED)).toBeGreaterThan(-1);
+    expect(locks.search(SHARED)).toBeLessThan(locks.indexOf('FROM "Team"'));
+    const [stand] = transactionBodies(readSource("src/lib/services/round-cards.ts")).filter((b) => b.includes("return work(tx)"));
+    expect(stand.search(SHARED)).toBeGreaterThan(-1);
+    expect(stand.search(SHARED)).toBeLessThan(stand.indexOf("return work(tx)"));
   });
 
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {
