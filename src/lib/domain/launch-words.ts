@@ -19,9 +19,9 @@ export const LAUNCH_WORDS = {
 
 /**
  * ONE ROUND'S TEE TIMES, NOT OUT YET ON A PUBLISHED TOURNAMENT (the Golf Product Lead, 9 Dec, point 6): the same words on the Now
- * line, What's next, the status card and the button, so a sheet taken back has one way forward. "Round 2" is the round's label;
+ * line, What's next, the status card and the button, so a sheet taken back has one way forward. "Round 2" ("Week 2", "Session 2") is the round's label;
  * anything else (a one-round tournament has none) is said without it.
  */
 export function publishTimesAct(round: string): string {
-  return /^Round \d+$/.test(round) ? `Publish ${round}'s tee times` : "Publish the tee times";
+  return /^(Round|Week|Session) \d+$/.test(round) ? `Publish ${round}'s tee times` : "Publish the tee times";
 }
