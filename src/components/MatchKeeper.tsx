@@ -21,12 +21,15 @@ import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
 import type { KeptMatch } from "@/lib/services/match-card";
 import { NassauNinesField } from "./NassauNinesField";
 import { NO_NINES, RESULT_ONLY_NO_CARD, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
-import { typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
+import { isResultWrittenOut, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 
-/** A save's answer: its refusal in words, whether the club may hold the holes all the same (`notTaken`), and the holes the row holds now (A-relative), after the save or beside a refusal. */
-type Saved = { ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[] };
-/** The holes as they were tapped, and what this phone had heard the club hold when they were. */
-type QueuedTaps = QueuedMatchCard<HoleResult>;
+/**
+ * A save's answer: its refusal in words, whether the club may hold the holes all the same (`notTaken`), and the holes the row holds now
+ * (A-relative), after the save or beside a refusal. `replaced`: refused, because the Final result this phone read is gone.
+ */
+type Saved = { ok: boolean; error?: string; mayHold?: boolean; holes?: HoleResult[]; replaced?: HoleResult[] };
+/** The holes as they were tapped, and what this phone had heard the club hold when they were. `over`: that was a Final result, so the card was blank. */
+type QueuedTaps = QueuedMatchCard<HoleResult> & { over?: boolean };
 
 export interface MatchKeeperProps {
   match: KeptMatch;
@@ -204,6 +207,8 @@ function TapCard(props: MatchKeeperProps) {
         const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current]);
         if (back.ok) {
           sentOver.current = [];
+          // Told to the sender too: the hole the result has replaced is this phone's own no more, and the same one from another phone is asked about.
+          sender.holds(stands.card);
           return { serverHolds: { strokes: fitCard<HoleResult>([], holeCount), read: stands.card } };
         }
         if (!back.changed || back.changed.result) throw new Error(back.error);
@@ -227,13 +232,17 @@ function TapCard(props: MatchKeeperProps) {
         value,
         overResult: over,
         save: async (id, cells, read) => {
-          const { ok, error: why, mayHold, holes: held } = await props.saveHoles(id, cells, read);
-          return ok ? { ok, card: held } : { ok, error: why, mayHold, theirs: held };
+          const { ok, error: why, mayHold, holes: held, replaced } = await props.saveHoles(id, cells, read);
+          return ok ? { ok, card: held } : { ok, error: why, mayHold, theirs: held ?? replaced };
         },
       });
       if (!res.ok && res.theirs) {
-        const { cells } = now.current;
-        const base = readFor(cells, now.current.base);
+        // Every hole taken off while it was out: the result goes again as the result, and the club says if it holds another's holes.
+        if (standsOn(now.current.cells, now.current.base)) {
+          queue(now.current.cells, now.current.base);
+          return "held";
+        }
+        const { cells, base } = tappedHere();
         if (twoAnswers<HoleResult>({ shown: cells, base, stored: res.theirs })) setTheirs(res.theirs);
         // Tapped to agree while it was out: there is nothing to ask, and the rest goes on from the match as it stands.
         else goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);
@@ -241,9 +250,17 @@ function TapCard(props: MatchKeeperProps) {
       }
       if (!res.ok) throw new Error(res.error);
       setTheirs(null);
-      under.current = null;
       // READ BACK: the match as the row now holds it, another phone's holes with it.
-      take({ cells: res.adopt(now.current.cells), base: res.serverHolds ?? now.current.base });
+      const cells = res.adopt(now.current.cells);
+      const held = res.serverHolds;
+      const tappedSince = over && held !== null && cells.some((h, i) => h !== held[i]);
+      // Tapped off again while it was out, and no hole is left: the result stays under the card, and goes again (`standsOn`).
+      if (!tappedSince || cells.some((h) => h !== null)) {
+        under.current = null;
+        // The result is gone now, so a hole tapped since is sent as read from the holes, never from the result they replaced.
+        if (tappedSince) goOn(cells, held);
+        else take({ cells, base: held ?? now.current.base });
+      }
       return res.serverHolds ? { serverHolds: { strokes: res.serverHolds, read: res.serverHolds }, theirsWins: res.theirsWins } : "sent";
     },
   });
@@ -274,16 +291,25 @@ function TapCard(props: MatchKeeperProps) {
       return;
     }
     const cells = fitCard<HoleResult>(recovered.strokes, holeCount);
-    const base = fitCard<HoleResult>(recovered.read, holeCount);
+    const read = fitCard<HoleResult>(recovered.read, holeCount);
+    const moved = drawn.some((h, i) => h !== read[i]);
     // Holes tapped before the match came in as a final result: they are not added to one (`writeTappedHoles`).
-    if (phoned && drawn.some((h, i) => h !== base[i])) {
+    if (phoned && moved) {
       setError(RECOVERED_MATCH_SUPERSEDED);
+      return;
+    }
+    // Tapped over a Final result that is gone: the card was blank, so only what is on it was tapped (`tappedHere`). A copy from a
+    // page before 19 Dec 2026 does not say, and is told by the card it had read.
+    const over = !phoned && (recovered.over ?? (moved && isResultWrittenOut(read)));
+    const base = over ? fitCard<HoleResult>([], holeCount) : read;
+    if (over && cells.every((h) => h === null)) {
+      if (drawn.some((h) => h !== null)) setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
     if (differsOnlyWhereUntouched(cells, base, drawn)) return;
     if (twoAnswers<HoleResult>({ shown: cells, base, stored: drawn })) goOn(cells, base);
     else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn);
-    // `goOn` reads nothing of this render but `push`, which is named.
+    // `goOn` reads nothing of this render but `push`, which is named, and a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovered, clearRecovered, push, drawn, holeCount]);
 
@@ -291,7 +317,23 @@ function TapCard(props: MatchKeeperProps) {
   function goOn(cells: HoleResult[], read: HoleResult[]) {
     setTheirs(null);
     take({ cells, base: read });
-    push({ strokes: cells, read });
+    queue(cells, read);
+  }
+  /** Onto the phone and on its way: the holes, what they have read, and whether that is the Final result they were tapped over. */
+  function queue(strokes: HoleResult[], read: HoleResult[]) {
+    push({ strokes, read, over: overResult(read) });
+  }
+  /**
+   * WHAT THIS PHONE HAS TAPPED, AND WHAT TO SET IT AGAINST, once the club holds another match (19 Dec 2026). Over a Final result
+   * the card opened blank, and blank is what its holes are compared with from here: set against the result written out, every
+   * hole nobody had tapped read as one taken off, and the other phone's went. `under` stays, for the card still queued over it.
+   */
+  function tappedHere() {
+    const { cells, base } = now.current;
+    if (!overResult(base)) return { cells, base: readFor(cells, base) };
+    const blank = fitCard<HoleResult>([], holeCount);
+    take({ cells, base: blank });
+    return { cells, base: readFor(cells, blank) };
   }
   /** The same from the club's own match, which this person has now seen: nothing sent before it is in doubt any more. */
   function goOnFrom(cells: HoleResult[], held: HoleResult[]) {
@@ -308,14 +350,14 @@ function TapCard(props: MatchKeeperProps) {
     next[i] = next[i] === value ? null : value;
     take({ cells: next, base });
     // Onto the phone now, to the server a moment later — see matchQueue. The read goes with the holes.
-    matchQueue.push({ strokes: next, read: readFor(next, base) });
+    queue(next, readFor(next, base));
   };
 
   // Try again THROUGH THE QUEUE, so it is kept, sent, read back and marked like any tap.
   const save = () => {
     setError("");
     const { cells, base } = now.current;
-    matchQueue.push({ strokes: cells, read: readFor(cells, base) });
+    queue(cells, readFor(cells, base));
   };
 
   // The nines are asked where a Nassau reads this match, and never of a halve:
@@ -330,8 +372,7 @@ function TapCard(props: MatchKeeperProps) {
 
   /** Holes entered somewhere else come onto the card, with any of this phone's own the club has not got. */
   const takeInTheirs = (held: HoleResult[]) => {
-    const { cells } = now.current;
-    const base = readFor(cells, now.current.base);
+    const { cells, base } = tappedHere();
     if (twoAnswers<HoleResult>({ shown: cells, base, stored: held })) return setTheirs(held);
     const next = adoptStored<HoleResult>(cells, base, held);
     if (next.some((h, i) => h !== held[i])) return goOnFrom(next, held);

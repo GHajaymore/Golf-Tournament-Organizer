@@ -134,7 +134,13 @@ export function readAfterOwnSaves<C extends AnyHole>(input: {
   });
 }
 
-/** After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own. */
+/**
+ * After a save landed: the holes it changed against its read, and the row now holds as sent, are this phone's own.
+ *
+ * One the row holds as something else is its own no more: somebody changed it, and this screen shows theirs from here on. It
+ * stayed this phone's own, so when the other phone put it back the read was lifted to it, the value on the screen looked
+ * tapped, and it was written over theirs with nobody asked (19 Dec 2026).
+ */
 export function ownWritesAfter<C extends AnyHole>(input: {
   own: OwnWrites<C>;
   sent: readonly (C | null)[];
@@ -144,7 +150,7 @@ export function ownWritesAfter<C extends AnyHole>(input: {
   const { own, sent, read, stored } = input;
   return stored.map((v, i) => {
     const s = sent[i] ?? null;
-    return s !== (read[i] ?? null) && (v ?? null) === s ? s : own[i];
+    return s !== (read[i] ?? null) && (v ?? null) === s ? s : own[i] === (v ?? null) ? own[i] : undefined;
   });
 }
 
@@ -156,19 +162,22 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * It also remembers the cards sent and not answered (`ClubCard`), and `reading` says what a card on the screen has read once
  * they are counted: a hole put back while a save was out, or after its answer was lost, still goes. The keeper hands that to
  * the phone's own copy too, so it is still known after the page is opened again. `overResult`: holes tapped over a Final
- * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`).
+ * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`). Not even this
+ * phone's own hole over it is named: a result going back may have landed with its answer lost, and every later tap was refused.
  *
  * `holds`: the person has the club's own card in front of them, chosen or agreed with, so nothing sent before it is in doubt.
- * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted.
+ * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted. Nor is any
+ * hole of it this phone's own from then on: somebody else giving a hole the same answer later is theirs, and is asked about.
  */
 export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
   let own: OwnWrites<C> = new Array<C | null | undefined>(holes).fill(undefined);
-  const reading = (cells: readonly (C | null)[], read: readonly (C | null)[]): (C | null)[] => cardToSend<C>(cells, { read, unanswered: club.unanswered }).read;
+  const reading = (cells: readonly (C | null)[], read: readonly (C | null)[]): (C | null)[] =>
+    cardToSend<C>(cells, { read: readAfterOwnSaves<C>({ read, heard: club.read, own }), unanswered: club.unanswered }).read;
   const send = async (input: { save: MatchCardSave<C>; matchId: string; value: QueuedMatchCard<C>; overResult?: boolean }): Promise<MatchCardSent<C>> => {
     const sent = fitCard<C | null>(input.value.strokes, holes);
-    const lifted = readAfterOwnSaves<C>({ read: fitCard<C | null>(input.value.read, holes), heard: club.read, own });
-    const read = input.overResult ? lifted : reading(sent, lifted);
+    const asRead = fitCard<C | null>(input.value.read, holes);
+    const read = input.overResult ? asRead : reading(sent, asRead);
     club = cardSent<C>(club, sent);
     let res: MatchCardSent<C>;
     try {
@@ -189,6 +198,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
   };
   const holds = (card: readonly (C | null)[]): void => {
     club = clubHolds<C>(fitCard<C | null>(card, holes));
+    own = new Array<C | null | undefined>(holes).fill(undefined);
   };
   return Object.assign(send, { reading, holds });
 }
