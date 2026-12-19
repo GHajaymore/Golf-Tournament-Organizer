@@ -1,0 +1,833 @@
+import "dotenv/config";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { asShown } from "./as-shown";
+import { PRIZE_CONFIRM_AGAIN } from "@/lib/domain/confirm-again";
+
+/**
+ * A MATCH SOMEBODY ENTERED IS KEPT, AND PUT BACK, BY THE CLUB IN ONE SAVE (19 Dec 2026), ON REAL ROWS.
+ *
+ * A result (or a few holes) is entered, one score goes onto a stroke card, the match is worked from the cards, and the score is
+ * taken off again. The entry was gone for good: the screen that had shown it sent it again by itself, from memory, and another
+ * phone's newer entry, a Clear or a reload in between made that memory wrong. Now the club holds the entry beside the match while
+ * a score stands over it, and puts it back in the save that takes the last of those scores off.
+ *
+ * Every row follows the doors a person presses, and prints what went wrong in the words of the design.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts
+ */
+/** Run once, just before the first write of a match's HOLES: the gap between a card being stored and its match being worked. */
+const gap = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/db", async () => {
+  const { PrismaClient: Client } = await import("@prisma/client");
+  const first = async (data: object) => {
+    const run = gap.run;
+    if (!run || !("holes" in data)) return;
+    gap.run = null;
+    gap.ran += 1;
+    await run();
+  };
+  return {
+    prisma: new Client().$extends({
+      query: {
+        match: {
+          async update({ args, query }) {
+            await first(args.data);
+            return query(args);
+          },
+          async updateMany({ args, query }) {
+            await first(args.data);
+            return query(args);
+          },
+        },
+      },
+    }),
+  };
+});
+
+const TAG = "ZZ-AUDIT-PUTBACK";
+const at = (who: string) => `${TAG}.${who}@example.invalid`.toLowerCase();
+const session = { email: at("sec"), name: `${TAG} secretary`, eventId: "", role: "admin", viewRole: "admin" };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
+
+const { prisma } = await import("@/lib/db");
+const actions = await import("@/app/actions/tournament");
+const { savePlayMatchHoles, savePlayMatchCard, savePlayMatchResult, confirmPlayMatch } = await import("@/app/actions/play");
+const { setMatchCourse } = await import("@/app/actions/courses");
+const { markAbsentPair } = await import("@/app/actions/league");
+const { absentPairChanged } = await import("@/lib/domain/absent-pair");
+const { readResultOnly } = await import("@/lib/domain/result-only");
+const { effectiveScoreStatus } = await import("@/lib/services/tournament");
+
+/** What each row says when it is red. */
+const BACK = "one save should bring 2&1 back; the club holds no result";
+const TWO_HOLES_BACK = "one save should bring the two holes back; the club does not hold them";
+const NOTHING_CHANGED = "nothing changed on the card, and the match did";
+const OFF_TOOK_IT = "taking a score off took the result";
+const AFTER_A_CLEAR = "2&1 came back after a Clear";
+const STILL_ON = "2&1 came back with a score still on the card";
+const NEWER_ENTRY = "the club held what another phone entered, and the older entry went over it";
+
+type Won = "A" | "B" | "H" | null;
+type Card = (number | null)[];
+type Cell = number | "P" | null;
+type Answer = { ok: boolean; error?: string };
+type Said = { ok: boolean; error: string };
+const OK: Said = { ok: true, error: "" };
+
+const NONE: Won[] = new Array<Won>(18).fill(null);
+const EMPTY: Card = new Array<number | null>(18).fill(null);
+const NO_PICKS: boolean[] = new Array<boolean>(18).fill(false);
+/** A card with these strokes on these holes: `on({ 5: 4 })` is a 4 on the 5th. */
+const on = (strokes: Record<number, number>, holes = 18): Card => Array.from({ length: holes }, (_, i) => strokes[i + 1] ?? null);
+const won = (...first: Won[]): Won[] => NONE.map((_, i) => first[i] ?? null);
+const FIVE = on({ 5: 5 });
+
+let eventId = "";
+let groupId = "";
+let orgId = "";
+let rounds = 0;
+const p: Record<string, string> = {};
+/** The round most rows play: ann against bea, 18 holes gross, off the 1st. */
+let one = { stage: "", match: "" };
+const racer = new PrismaClient();
+
+async function scrub() {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+}
+
+/** A round of one singles match, ann against bea. */
+async function singles(data: Record<string, unknown> = {}, holes = 18, round = 1): Promise<{ stage: string; match: string }> {
+  const stage = await prisma.stage.create({
+    data: { eventId, position: rounds++, type: "Round Robin", format: "Match Play", holes, scoringBasis: "gross", lineupPublished: true, ...data },
+  });
+  const match = await prisma.match.create({
+    data: { eventId, stageId: stage.id, groupId, round, playerAId: p.ann, playerBId: p.bea, holes: JSON.stringify(NONE.slice(0, holes)) },
+  });
+  return { stage: stage.id, match: match.id };
+}
+type Pairs = { stage: string; match: string; blues: string; whites: string };
+/** A cup session of one match: cal and dee, the blues, against eve and fay, the whites. */
+async function pairs(format: string, data: Record<string, unknown> = {}): Promise<Pairs> {
+  const position = rounds++;
+  const stage = (await prisma.stage.create({ data: { eventId, position, type: "Team Session", format, holes: 18, scoringBasis: "gross", lineupPublished: true, ...data } })).id;
+  const carrier = await prisma.group.create({ data: { eventId, name: `${format} ${position}`, position, stageId: stage, isCarrier: true } });
+  const side = async (name: string, members: string[]) =>
+    (await prisma.team.create({ data: { eventId, stageId: stage, name, clubGroupId: groupId, members: { create: members.map((playerId, i) => ({ playerId, position: i })) } } })).id;
+  const blues = await side(`${TAG} blues`, [p.cal, p.dee]);
+  const whites = await side(`${TAG} whites`, [p.eve, p.fay]);
+  const match = await prisma.match.create({
+    data: { eventId, stageId: stage, groupId: carrier.id, round: 1, playerAId: "", playerBId: "", teamAId: blues, teamBId: whites, holes: JSON.stringify(NONE) },
+  });
+  return { stage, match: match.id, blues, whites };
+}
+
+beforeAll(async () => {
+  await scrub();
+  orgId = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } })).id;
+  const event = await prisma.event.create({
+    data: {
+      organizationId: orgId, name: `${TAG} day`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
+      shareToken: `${TAG}-${process.pid}`, format: "stroke", status: "live", scoreEntryBy: "players", scoreEntryWindow: "during", playerAccess: "code",
+      scoreApproval: "players", attestBy: "marker",
+      customPars: JSON.stringify(new Array(18).fill(4)), customYards: JSON.stringify(new Array(18).fill(400)),
+      customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+    },
+  });
+  eventId = session.eventId = event.id;
+  groupId = (await prisma.group.create({ data: { eventId, name: "A", position: 0 } })).id;
+  for (const [i, who] of ["ann", "bea", "cal", "dee", "eve", "fay"].entries()) {
+    p[who] = (await prisma.player.create({ data: { eventId, groupId, name: `${TAG} ${who}`, email: at(who), handicap: 0, seed: i + 1, status: "confirmed" } })).id;
+    await prisma.account.create({ data: { eventId, email: at(who), name: who, role: "player" } });
+  }
+  one = await singles();
+}, 120_000);
+
+beforeEach(async () => {
+  gap.run = null;
+  gap.ran = 0;
+  play = null;
+  desk();
+  await prisma.matchScorecard.deleteMany({ where: { eventId } });
+  await prisma.teamScorecard.deleteMany({ where: { eventId } });
+  await blank(one.match, 18);
+});
+
+afterAll(async () => {
+  try {
+    await scrub();
+  } finally {
+    await prisma.$disconnect();
+    await racer.$disconnect();
+  }
+});
+
+function desk() {
+  Object.assign(session, { email: at("sec"), name: `${TAG} secretary`, role: "admin", viewRole: "admin" });
+}
+function withCode(who: string, stageId: string) {
+  play = { eventId, stageId, playerId: p[who], playerName: `${TAG} ${who}`, roundLabel: "Round 1" };
+}
+
+/** What a press answered, whether it returned its words or threw them. */
+async function said(press: () => Promise<Answer>): Promise<Said> {
+  try {
+    const res = await press();
+    return { ok: res.ok, error: res.error ?? "" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** A match nobody has played yet, by the club's own Clear, so nothing of the row before is left on it. */
+async function blank(id: string, holes: number) {
+  await prisma.matchScorecard.deleteMany({ where: { matchId: id } });
+  await prisma.teamScorecard.deleteMany({ where: { matchId: id } });
+  await prisma.match.update({
+    where: { id },
+    data: { holes: JSON.stringify(NONE.slice(0, holes)), resultOnly: "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", scoredAt: null, confirmedBy: "", confirmedById: null, attestedBy: "[]", enteredBy: "", enteredById: "" },
+  });
+}
+
+type Standing = { holes: string; resultOnly: string; scoreStatus: string; forfeitedBy: string; absentSide: string; enteredBy: string; enteredById: string };
+/** The match as anybody reads it: what it says, how it stands, and whose it is. */
+const standing = (id: string): Promise<Standing> =>
+  prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, resultOnly: true, scoreStatus: true, forfeitedBy: true, absentSide: true, enteredBy: true, enteredById: true } });
+const holesOf = async (id: string): Promise<Won[]> => JSON.parse((await standing(id)).holes) as Won[];
+const isBlank = async (id: string) => (await holesOf(id)).every((h) => h === null);
+
+/** 2&1 to side A, entered at the desk as a result. */
+async function twoAndOne(id: string): Promise<Standing> {
+  desk();
+  const entered = await said(() => actions.applyMatchResult(id, "A", "2&1"));
+  expect(entered, "CONTROL: the club took 2&1").toEqual(OK);
+  const row = await standing(id);
+  expect(readResultOnly(row), "CONTROL: it is a result and not a card").not.toBeNull();
+  return row;
+}
+const cardOf = (row: Standing): Won[] => JSON.parse(row.holes) as Won[];
+
+/** One stroke card saved at the desk, naming what its screen shows and whatever else is handed to it. */
+async function deskSaves(id: string, slot: "A" | "B", card: Card, read: Card, ...alsoNames: Won[][]): Promise<Said> {
+  desk();
+  const named = [await holesOf(id), ...alsoNames];
+  return said(() => actions.saveMatchScorecard(id, slot, card, read, named));
+}
+/** The same, on a round code: a player's own card, which says nothing of the match it was looking at. */
+async function phoneSaves(who: string, round: { stage: string; match: string }, card: Cell[], read: Cell[]): Promise<Said> {
+  withCode(who, round.stage);
+  return said(() => savePlayMatchCard(round.match, card, { read }));
+}
+async function phoneTaps(who: string, round: { stage: string; match: string }, holes: Won[], readHoles: Won[]): Promise<Said> {
+  withCode(who, round.stage);
+  return said(() => savePlayMatchHoles(round.match, holes, { readHoles }));
+}
+const cardHeld = async (id: string, slot: "A" | "B"): Promise<Card> => {
+  const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: id, slot } }, select: { strokes: true } });
+  return row ? (JSON.parse(row.strokes) as Card) : EMPTY;
+};
+
+/** A transaction that holds the match's row until it is let go. */
+function holding(matchId: string) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let ready!: (pid: number) => void;
+  const pid = new Promise<number>((r) => (ready = r));
+  const done = racer.$transaction(
+    async (t) => {
+      const [{ pid: mine }] = await t.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await t.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR UPDATE`;
+      ready(mine);
+      await gate;
+    },
+    { timeout: 20_000 },
+  );
+  done.catch(() => ready(0));
+  return { pid, release, done };
+}
+/** Until this many saves wait behind `pid`, one behind another counted; at most 5 s, then it fails in words. */
+async function waitingBehind(pid: number, count: number) {
+  const end = Date.now() + 5000;
+  let behind = new Set<number>();
+  while (Date.now() < end) {
+    const rows = await prisma.$queryRaw<{ pid: number; by: number[] }[]>`
+      SELECT a.pid, pg_blocking_pids(a.pid) AS by FROM pg_stat_activity a WHERE cardinality(pg_blocking_pids(a.pid)) > 0`;
+    behind = new Set([pid]);
+    for (let again = true; again; ) {
+      const next = rows.filter((r) => !behind.has(r.pid) && r.by.some((b) => behind.has(b)));
+      next.forEach((r) => behind.add(r.pid));
+      again = next.length > 0;
+    }
+    if (behind.size - 1 >= count) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`${behind.size - 1} of ${count} saves were waiting on the match within 5 s: this step did not run.`);
+}
+
+/* ------------------------------------------------------------------ the locks, first */
+
+describe("two phones' scores, saved in the same moment", () => {
+  const doors = [
+    { name: "a singles match", format: "" },
+    { name: "a four-ball", format: "Four-Ball" },
+    { name: "Best Ball, whose card has a transaction of its own", format: "Best Ball" },
+  ];
+  it.each(doors)("$name: both are kept, neither waits for ever, and the match is what the two cards make it", async ({ format }) => {
+    const side = format ? await pairs(format) : null;
+    const id = side?.match ?? one.match;
+    const save = (who: "A" | "B", card: Card, read: Card): Promise<Said> => {
+      if (!side) return said(() => actions.saveMatchScorecard(id, who, card, read));
+      return said(() => actions.saveTeamScorecard(who === "A" ? side.blues : side.whites, who === "A" ? p.cal : p.eve, id, card, NO_PICKS, read));
+    };
+    let [a, b] = [EMPTY, EMPTY];
+    // The first score each side has, then one hole more each time: a first card and a card there before are two different writes.
+    for (let hole = 1; hole <= 6; hole += 1) {
+      const next = [a.map((s, i) => (i === hole - 1 ? 4 : s)), b.map((s, i) => (i === hole - 1 ? 5 : s))];
+      const answers = await Promise.all([save("A", next[0], a), save("B", next[1], b)]);
+      expect(answers, `hole ${hole}: the locks are taken in two orders`).toEqual([OK, OK]);
+      [a, b] = next;
+      expect(await holesOf(id), `hole ${hole}`).toEqual(NONE.map((_, i) => (i < hole ? "A" : null)));
+    }
+    // And both taken off together.
+    expect(await Promise.all([save("A", EMPTY, a), save("B", EMPTY, b)])).toEqual([OK, OK]);
+    expect(await isBlank(id)).toBe(true);
+  });
+
+  it("the last score comes off while the other side's goes on: the result never stands over a score", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await isBlank(one.match), "CONTROL: one score decides no hole").toBe(true);
+    const held = holding(one.match);
+    const saving: Promise<Said>[] = [];
+    try {
+      const pid = await held.pid;
+      saving.push(said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, [NONE, cardOf(entered)])));
+      await waitingBehind(pid, 1);
+      saving.push(said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, [NONE, cardOf(entered)])));
+      await waitingBehind(pid, 2);
+    } finally {
+      held.release();
+      await held.done.catch(() => {});
+    }
+    expect(await Promise.all(saving)).toEqual([OK, OK]);
+    expect(await cardHeld(one.match, "B")).toEqual(FIVE);
+    expect(await isBlank(one.match), STILL_ON).toBe(true);
+    expect(await deskSaves(one.match, "B", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+});
+
+/* ------------------------------------------------------------------ the rule, in one save */
+
+describe("a result, one score on, the score off again", () => {
+  it("comes back in the save that takes it off, as it was entered, and waits for approval", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await isBlank(one.match), "the match is worked from the cards while the score is on").toBe(true);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+    expect(await cardHeld(one.match, "A")).toEqual(EMPTY);
+  });
+
+  it("put on at the desk and taken off by the player's own phone, which names no match", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("ann", one, EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("a finished result no save names is not written over: the score is refused", async () => {
+    const entered = await twoAndOne(one.match);
+    const answer = await phoneSaves("ann", one, FIVE, EMPTY);
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain(`${TAG} ann won 2&1`);
+    expect([await standing(one.match), await cardHeld(one.match, "A")]).toEqual([entered, EMPTY]);
+  });
+
+  it("holes another phone tapped, on a screen that shows the match blank: the score is refused, and nothing is written", async () => {
+    expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(one.match);
+    desk();
+    const answer = await said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, [NONE]));
+    expect(await standing(one.match), "a score went over holes this screen had not seen").toEqual(entered);
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toContain("you have not seen");
+    expect(await cardHeld(one.match, "A")).toEqual(EMPTY);
+  });
+
+  it("the answer says what the club now holds, so a screen need remember nothing", async () => {
+    const entered = await twoAndOne(one.match);
+    type Carries = Answer & { match?: { holes: string; kept: { holes: string } | null } };
+    const save = (card: Card, read: Card, named: Won[]): Promise<Carries> => actions.saveMatchScorecard(one.match, "A", card, read, [named]);
+    const after = await save(FIVE, EMPTY, cardOf(entered));
+    expect(after.match?.holes, "the answer does not carry the match").toBe(JSON.stringify(NONE));
+    expect(after.match?.kept?.holes, "nor the result kept under it").toBe(entered.holes);
+    const back = await save(EMPTY, FIVE, NONE);
+    expect(back.match).toMatchObject({ holes: entered.holes, kept: null });
+  });
+
+  /** Two scores over the result: it comes back with the second of them, whichever that is. */
+  it.each([
+    { order: "the 5th, then the 6th", first: on({ 6: 6 }) },
+    { order: "the 6th, then the 5th", first: FIVE },
+  ])("two scores on, and off: $order", async ({ first }) => {
+    const entered = await twoAndOne(one.match);
+    const two = on({ 5: 5, 6: 6 });
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", two, FIVE)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", first, two)).toEqual(OK);
+    expect(await isBlank(one.match), STILL_ON).toBe(true);
+    expect(await deskSaves(one.match, "A", EMPTY, first)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("both players' scores on, one phone after another, and both off", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("bea", one, on({ 5: 4 }), EMPTY)).toEqual(OK);
+    expect(await holesOf(one.match)).toEqual(won(null, null, null, null, "B"));
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(one.match), STILL_ON).toBe(true);
+    expect(await phoneSaves("bea", one, EMPTY, on({ 5: 4 }))).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("a score corrected under it and put back to what it was: 5 to 6 to 5 over an old 5", async () => {
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", on({ 5: 6 }), FIVE)).toEqual(OK);
+    expect(await isBlank(one.match), "the new 6 is a new score").toBe(true);
+    expect(await deskSaves(one.match, "A", FIVE, on({ 5: 6 }))).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("an old score taken off under it and typed again is a new score: worked, and kept", async () => {
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), OFF_TOOK_IT).toEqual(entered);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await isBlank(one.match), "typed again it counts as new").toBe(true);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+});
+
+describe("a save that puts no new score on leaves the match alone", () => {
+  const FOUR = on({ 5: 4 });
+
+  it("the same card sent again under a result", async () => {
+    expect(await deskSaves(one.match, "A", FOUR, EMPTY)).toEqual(OK);
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", FOUR, FOUR)).toEqual(OK);
+    expect(await standing(one.match), NOTHING_CHANGED).toEqual(entered);
+  });
+
+  it("the same card sent again under two holes somebody tapped", async () => {
+    expect(await deskSaves(one.match, "A", FOUR, EMPTY)).toEqual(OK);
+    expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(one.match);
+    expect(await deskSaves(one.match, "A", FOUR, FOUR)).toEqual(OK);
+    expect(await standing(one.match), NOTHING_CHANGED).toEqual(entered);
+  });
+
+  it("an old score taken off under a result nobody on this phone has seen", async () => {
+    expect(await deskSaves(one.match, "A", FOUR, EMPTY)).toEqual(OK);
+    const entered = await twoAndOne(one.match);
+    expect(await phoneSaves("ann", one, EMPTY, FOUR), OFF_TOOK_IT).toEqual(OK);
+    expect(await standing(one.match), OFF_TOOK_IT).toEqual(entered);
+    expect(await cardHeld(one.match, "A")).toEqual(EMPTY);
+  });
+
+  it("a score put on that never reached the club, then taken off", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await deskSaves(one.match, "A", EMPTY, EMPTY)).toEqual(OK);
+    expect(await standing(one.match), NOTHING_CHANGED).toEqual(entered);
+  });
+});
+
+/* ------------------------------------------------------------------ every kind of match and round */
+
+describe("every kind of round gives its result back", () => {
+  const shotgun = () =>
+    JSON.stringify({ savedAt: "2026-12-10T18:00:00.000Z", startType: "shotgun", groups: [{ name: "Group 1", startHole: 10, time: "9:00 AM", half: "", playerIds: [p.ann, p.bea] }] });
+  const kinds: Array<{ name: string; holes: number; data: () => Record<string, unknown>; round?: number }> = [
+    { name: "nine holes", holes: 9, data: () => ({}) },
+    { name: "the back nine", holes: 9, data: () => ({ nine: "back" }) },
+    { name: "a shotgun start off the 10th", holes: 18, data: () => ({ teeSheet: shotgun() }) },
+    { name: "a net round", holes: 18, data: () => ({ scoringBasis: "net" }) },
+    { name: "a play-off for third", holes: 18, data: () => ({ type: "Bracket Stage", thirdPlace: true }), round: 0 },
+    { name: "a singles session of a cup", holes: 18, data: () => ({ type: "Team Session" }) },
+  ];
+  it.each(kinds)("$name", async ({ name, holes, data, round }) => {
+    const { match } = await singles(data(), holes, round ?? 1);
+    const entered = await twoAndOne(match);
+    const [none, five] = [on({}, holes), on({ 5: 5 }, holes)];
+    expect(await deskSaves(match, "B", five, none)).toEqual(OK);
+    expect(await isBlank(match), "CONTROL: the score went over it").toBe(true);
+    expect(await deskSaves(match, "B", none, five)).toEqual(OK);
+    expect(await standing(match), `${name}: did not come back. ${BACK}`).toEqual(entered);
+  });
+
+  it("a Nassau, with who won each nine", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "nassau" } });
+    try {
+      expect(await said(() => actions.applyMatchResult(one.match, "A", "2&1", { front: "A", back: "H" }))).toEqual(OK);
+      const entered = await standing(one.match);
+      expect(readResultOnly(entered), "CONTROL: the nines were kept").toMatchObject({ front: "A", back: "H" });
+      expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+      expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+      expect(await standing(one.match), `the nines did not come back. ${BACK}`).toEqual(entered);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "" } });
+    }
+  });
+
+  it("two holes tapped on one phone, under a score from the other's, which says nothing of them", async () => {
+    expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+    const entered = await standing(one.match);
+    expect(entered.enteredById, "CONTROL: they are bea's").toBe(p.bea);
+    expect(await phoneSaves("ann", one, FIVE, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("ann", one, EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), TWO_HOLES_BACK).toEqual(entered);
+  });
+
+  const sides = [
+    { name: "a four-ball, with a score", format: "Four-Ball", cell: 5 as Cell },
+    { name: "a four-ball, with the ball picked up", format: "Four-Ball", cell: "P" as Cell },
+    { name: "Best Ball", format: "Best Ball", cell: 5 as Cell },
+    { name: "foursomes, one card for the side", format: "Foursomes", cell: 5 as Cell },
+  ];
+  describe.each(sides)("$name", ({ name, format, cell }) => {
+    const ball: Cell[] = NONE.map((_, i) => (i === 4 ? cell : null));
+    const picks = ball.map((c) => c === "P");
+    const strokes: Card = ball.map((c) => (c === "P" ? null : c));
+    const member = format === "Foursomes" ? "" : "cal";
+
+    it("at the team entry", async () => {
+      const m = await pairs(format);
+      expect(await phoneTaps("eve", m, won("A", "B"), NONE)).toEqual(OK);
+      const entered = await standing(m.match);
+      desk();
+      const save = (card: Card, picked: boolean[], read: Cell[]) => said(() => actions.saveTeamScorecard(m.blues, member ? p[member] : "", m.match, card, member ? picked : undefined, read));
+      expect(await save(strokes, picks, EMPTY)).toEqual(OK);
+      expect(await isBlank(m.match), "CONTROL: the score went over it").toBe(true);
+      expect(await save(EMPTY, NO_PICKS, ball)).toEqual(OK);
+      expect(await standing(m.match), `${name}: did not come back. ${TWO_HOLES_BACK}`).toEqual(entered);
+    });
+
+    it("on a partner's round code", async () => {
+      const m = await pairs(format);
+      expect(await phoneTaps("eve", m, won("A", "B"), NONE)).toEqual(OK);
+      const entered = await standing(m.match);
+      expect(await phoneSaves("cal", m, ball, EMPTY)).toEqual(OK);
+      expect(await isBlank(m.match), "CONTROL: the score went over it").toBe(true);
+      expect(await phoneSaves("cal", m, EMPTY, ball)).toEqual(OK);
+      expect(await standing(m.match), `${name}: did not come back. ${TWO_HOLES_BACK}`).toEqual(entered);
+    });
+  });
+
+  it("a match halved because a pair did not turn up: the halves and the reason both come back", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "holes-and-match", leagueAbsentPair: absentPairChanged("", "halve", []) } });
+    try {
+      const m = await pairs("Four-Ball", { type: "Round Robin" });
+      await prisma.match.update({ where: { id: m.match }, data: { groupId } });
+      desk();
+      expect(await markAbsentPair(m.match, m.whites), "CONTROL: the league took the absence").toEqual({ ok: true });
+      const halved = await standing(m.match);
+      expect(halved.absentSide, "CONTROL: with the reason beside it").toBe(m.whites);
+      expect(await phoneSaves("cal", m, FIVE, EMPTY)).toEqual(OK);
+      expect((await standing(m.match)).absentSide).toBe("");
+      expect(await phoneSaves("cal", m, EMPTY, FIVE)).toEqual(OK);
+      expect(await standing(m.match), "the halve by absence did not come back").toEqual(halved);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { leaguePoints: "", leagueAbsentPair: "" } });
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ what ends it */
+
+describe("what somebody else did in between stands", () => {
+  const score = async (entered: Standing) => {
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY, cardOf(entered))).toEqual(OK);
+  };
+
+  it("a Clear on another screen: the match stays blank", async () => {
+    await score(await twoAndOne(one.match));
+    expect(await said(() => actions.clearMatch(one.match, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(one.match), AFTER_A_CLEAR).toBe(true);
+  });
+
+  it("a Clear, and then the score typed again and taken off: still blank", async () => {
+    await score(await twoAndOne(one.match));
+    expect(await said(() => actions.clearMatch(one.match, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(one.match), AFTER_A_CLEAR).toBe(true);
+  });
+
+  it("two holes another phone entered, over a score that never reached the club", async () => {
+    await twoAndOne(one.match);
+    expect(await said(() => actions.clearMatch(one.match, [await holesOf(one.match)], ""))).toEqual(OK);
+    expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+    const theirs = await standing(one.match);
+    expect(await deskSaves(one.match, "A", EMPTY, EMPTY)).toEqual(OK);
+    expect(await standing(one.match), NEWER_ENTRY).toEqual(theirs);
+  });
+
+  it("a hole another phone tapped while the score was on: that hole stands", async () => {
+    await score(await twoAndOne(one.match));
+    expect(await phoneTaps("bea", one, won(null, null, "B"), NONE)).toEqual(OK);
+    const theirs = await standing(one.match);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), NEWER_ENTRY).toEqual(theirs);
+  });
+
+  it("another result entered while the score was on, which this screen has not seen: the score comes off, and that result stands", async () => {
+    await score(await twoAndOne(one.match));
+    withCode("bea", one.stage);
+    expect(await said(() => savePlayMatchResult(one.match, "B", "1 UP", { readHoles: NONE }))).toEqual(OK);
+    const theirs = await standing(one.match);
+    desk();
+    expect(await said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, [NONE])), NEWER_ENTRY).toEqual(OK);
+    expect(await standing(one.match), NEWER_ENTRY).toEqual(theirs);
+  });
+
+  it("a file of cards names no match: it replaces the result, and the one kept does not come back", async () => {
+    const round = await singles({ scoreInput: "gross-cards" });
+    const entered = await twoAndOne(round.match);
+    expect(await deskSaves(round.match, "A", FIVE, EMPTY)).toEqual(OK);
+    const [fours, fives]: Card[] = [new Array<number>(18).fill(4), new Array<number>(18).fill(5)];
+    expect(await actions.importScores(round.stage, "strokes", [{ playerId: p.ann, strokes: fours }, { playerId: p.bea, strokes: fives }])).toMatchObject({ ok: true, written: 2 });
+    expect(await holesOf(round.match)).toEqual(new Array(18).fill("A"));
+    expect(await deskSaves(round.match, "A", EMPTY, fours)).toEqual(OK);
+    expect(await deskSaves(round.match, "B", EMPTY, fives)).toEqual(OK);
+    expect(await standing(round.match), "2&1 came back over a file of cards").not.toMatchObject({ holes: entered.holes });
+    expect(await isBlank(round.match)).toBe(true);
+  });
+
+  it.each(["hole-results", "match-results"] as const)("a file of %s over a kept result is the result now", async (shape) => {
+    const round = await singles();
+    await twoAndOne(round.match);
+    expect(await deskSaves(round.match, "A", FIVE, EMPTY)).toEqual(OK);
+    const row = { aId: p.ann, bId: p.bea, winner: "B" as const, margin: "3&2", holes: won("B", "B") };
+    expect(await actions.importScores(round.stage, shape, [row])).toMatchObject({ ok: true, written: 1 });
+    const theirs = await standing(round.match);
+    expect(await deskSaves(round.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(round.match), NEWER_ENTRY).toEqual(theirs);
+  });
+
+  it("the first signature on what the cards made of it: the result kept is gone with it", async () => {
+    const round = await singles({ scoreKeeping: "group", endCheck: "on" });
+    await prisma.event.update({ where: { id: eventId }, data: { attestBy: "all" } });
+    try {
+      const entered = await twoAndOne(round.match);
+      const tenOf = (n: number): Card => on(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, n])));
+      expect(await deskSaves(round.match, "A", tenOf(4), EMPTY, cardOf(entered))).toEqual(OK);
+      expect(await deskSaves(round.match, "B", tenOf(5), EMPTY, cardOf(entered))).toEqual(OK);
+      withCode("bea", round.stage);
+      const signed = await confirmPlayMatch(round.match, await asShown(round.match));
+      expect(signed, "CONTROL: one of two has signed").toMatchObject({ ok: true, status: "pending" });
+      expect(await deskSaves(round.match, "A", EMPTY, tenOf(4))).toEqual(OK);
+      expect(await deskSaves(round.match, "B", EMPTY, tenOf(5))).toEqual(OK);
+      expect(await isBlank(round.match), "2&1 came back after somebody signed another result").toBe(true);
+    } finally {
+      await prisma.event.update({ where: { id: eventId }, data: { attestBy: "marker" } });
+    }
+  });
+
+  it("the match's course corrected while the score is on: the result is kept through it", async () => {
+    const entered = await twoAndOne(one.match);
+    await score(entered);
+    const course = await prisma.course.create({
+      data: {
+        organizationId: orgId, name: `${TAG} links`, city: "", pars: JSON.stringify(new Array(18).fill(4)), yards: "",
+        strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)), source: "imported",
+      },
+    });
+    desk();
+    try {
+      expect(await said(() => setMatchCourse(one.match, course.id))).toEqual(OK);
+      expect((await prisma.match.findUniqueOrThrow({ where: { id: one.match }, select: { courseId: true } })).courseId, "CONTROL: it moved").toBe(course.id);
+      expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+      expect(await standing(one.match), BACK).toEqual(entered);
+    } finally {
+      await prisma.match.update({ where: { id: one.match }, data: { courseId: null, teeId: null, nine: "full" } });
+    }
+  });
+});
+
+/* ------------------------------------------------------------------ holes over a result */
+
+describe("a hole tapped at the desk over a result", () => {
+  const tap = async (holes: Won[], ...alsoNames: Won[][]): Promise<Said> => {
+    desk();
+    const named = [await holesOf(one.match), ...alsoNames];
+    return said(() => actions.saveMatchHoles(one.match, holes, named));
+  };
+
+  it("a card with no hole on it writes nothing over the result", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await tap(NONE)).toEqual(OK);
+    expect(await standing(one.match), NOTHING_CHANGED).toEqual(entered);
+  });
+
+  it("the hole taken off again brings it back", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await tap(won("B"))).toEqual(OK);
+    expect(await holesOf(one.match)).toEqual(won("B"));
+    expect(await tap(NONE, cardOf(entered))).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("a second hole that names the result carries it on, and both off bring it back", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await tap(won("B"))).toEqual(OK);
+    expect(await tap(won("B", "A"), cardOf(entered))).toEqual(OK);
+    expect(await tap(won("B"), cardOf(entered))).toEqual(OK);
+    expect(await holesOf(one.match), STILL_ON).toEqual(won("B"));
+    expect(await tap(NONE, cardOf(entered))).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("another phone's tap ends it: what that phone entered stands, and the result does not come back", async () => {
+    const entered = await twoAndOne(one.match);
+    expect(await tap(won("B"))).toEqual(OK);
+    expect(await phoneTaps("bea", one, won("B", "A"), won("B"))).toEqual(OK);
+    expect(await tap(NONE, cardOf(entered))).toEqual(OK);
+    expect(await isBlank(one.match), NEWER_ENTRY).toBe(true);
+  });
+});
+
+/* ------------------------------------------------------------------ the gap between the card and the match */
+
+describe("the score is stored, and the match is not worked yet", () => {
+  it("the score comes off in that moment: the working-out that lands after it finds nothing to write over", async () => {
+    const entered = await twoAndOne(one.match);
+    let off: Said = { ok: false, error: "never pressed" };
+    gap.run = async () => {
+      off = await deskSaves(one.match, "A", EMPTY, FIVE, cardOf(entered));
+    };
+    await deskSaves(one.match, "A", FIVE, EMPTY);
+    expect([gap.ran, off]).toEqual([1, OK]);
+    expect(await cardHeld(one.match, "A")).toEqual(EMPTY);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("the other side's score lands in that moment: the result comes back with the second of them off, and not the first", async () => {
+    const entered = await twoAndOne(one.match);
+    let theirs: Said = { ok: false, error: "never pressed" };
+    gap.run = async () => {
+      theirs = await deskSaves(one.match, "B", FIVE, EMPTY, cardOf(entered));
+    };
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect([gap.ran, theirs]).toEqual([1, OK]);
+    expect(await holesOf(one.match), "both are in, and the hole is halved").toEqual(won(null, null, null, null, "H"));
+    expect(await deskSaves(one.match, "B", EMPTY, FIVE)).toEqual(OK);
+    expect(await isBlank(one.match), STILL_ON).toBe(true);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("another result is entered in that moment: it stands, and the score taken off later leaves it", async () => {
+    const entered = await twoAndOne(one.match);
+    let theirs: Said = { ok: false, error: "never pressed" };
+    gap.run = async () => {
+      theirs = await said(() => actions.applyMatchResult(one.match, "B", "3&2", null, [cardOf(entered)]));
+    };
+    await deskSaves(one.match, "A", FIVE, EMPTY);
+    expect([gap.ran, theirs]).toEqual([1, OK]);
+    const now = await standing(one.match);
+    expect(now.holes, "CONTROL: it is not 2&1").not.toBe(entered.holes);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), NEWER_ENTRY).toEqual(now);
+  });
+
+  it("the app stops there: the same card sent again finishes the match, and the score off brings the result back", async () => {
+    const entered = await twoAndOne(one.match);
+    gap.run = async () => {
+      throw new Error("The app stopped.");
+    };
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual({ ok: false, error: "The app stopped." });
+    expect([gap.ran, await cardHeld(one.match, "A")], "CONTROL: the card is in").toEqual([1, FIVE]);
+    expect(await standing(one.match), "CONTROL: and the result still stands").toEqual(entered);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await isBlank(one.match), "the same card sent again did not finish the match").toBe(true);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+  });
+
+  it("a net round with no stroke index: refused, then the index is added and the same card finishes it", async () => {
+    const course = await prisma.course.create({
+      data: { organizationId: orgId, name: `${TAG} no index`, city: "", pars: JSON.stringify(new Array(18).fill(4)), yards: "", strokeIndex: JSON.stringify(new Array(18).fill(0)), source: "imported" },
+    });
+    const { match } = await singles({ scoringBasis: "net", courseId: course.id });
+    const entered = await twoAndOne(match);
+    const refused = await deskSaves(match, "A", FIVE, EMPTY);
+    expect(refused.error).toContain("stroke index");
+    expect([await standing(match), await cardHeld(match, "A")], "CONTROL: the card is in, the result stands").toEqual([entered, FIVE]);
+    await prisma.course.update({ where: { id: course.id }, data: { strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)) } });
+    expect(await deskSaves(match, "A", FIVE, FIVE)).toEqual(OK);
+    expect(await isBlank(match), "the same card sent again did not finish the match").toBe(true);
+    expect(await deskSaves(match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(match), BACK).toEqual(entered);
+  });
+});
+
+/* ------------------------------------------------------------------ how it stands when it is back */
+
+describe("how the result stands when it is back", () => {
+  it("it was signed off: it waits for approval again, with nobody's name on it", async () => {
+    const entered = await twoAndOne(one.match);
+    expect((await said(async () => actions.confirmMatch(one.match, await asShown(one.match)))).ok).toBe(true);
+    expect((await standing(one.match)).scoreStatus, "CONTROL: signed off").toBe("confirmed");
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+    const row = await prisma.match.findUniqueOrThrow({ where: { id: one.match }, select: { confirmedBy: true, confirmedById: true, attestedBy: true } });
+    expect(row).toEqual({ confirmedBy: "", confirmedById: null, attestedBy: "[]" });
+  });
+
+  it("it was entered yesterday: it is not signed off by the clock the moment it is back", async () => {
+    const entered = await twoAndOne(one.match);
+    await prisma.match.update({ where: { id: one.match }, data: { scoredAt: new Date(Date.now() - 30 * 3_600_000) } });
+    const read = async () => effectiveScoreStatus(await prisma.match.findUniqueOrThrow({ where: { id: one.match } }), true);
+    expect(await read(), "CONTROL: left alone it confirms itself").toBe("auto-confirmed");
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual(entered);
+    expect(await read(), "it came back signed off by the clock").toBe("pending");
+  });
+
+  it("it was disputed: it is disputed still", async () => {
+    const entered = await twoAndOne(one.match);
+    expect((await said(async () => actions.disputeMatch(one.match, await asShown(one.match)))).ok).toBe(true);
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), BACK).toEqual({ ...entered, scoreStatus: "disputed" });
+  });
+
+  it("a prize given on it is taken back once, and not again when it returns", async () => {
+    const entered = await twoAndOne(one.match);
+    const prize = await prisma.prize.create({ data: { eventId, category: `${TAG} best gross`, winnerId: p.ann } });
+    const lines = () => prisma.auditLog.count({ where: { eventId, action: PRIZE_CONFIRM_AGAIN } });
+    const before = await lines();
+    try {
+      expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
+      expect((await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).winnerId).toBeNull();
+      expect((await lines()) - before).toBe(1);
+      expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+      expect(await standing(one.match), BACK).toEqual(entered);
+      expect((await lines()) - before, "the prize was taken back twice").toBe(1);
+    } finally {
+      await prisma.prize.delete({ where: { id: prize.id } });
+    }
+  });
+});
