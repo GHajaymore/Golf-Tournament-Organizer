@@ -312,6 +312,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const [all, setAll] = useState(false);
   const facts = useStoredFacts(storedFacts(p));
   const known = (fact: string): string => facts.now[fact] ?? "";
+  const knownFigure = (fact: string): number => Number(known(fact));
   const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : null;
 
   const completed = locks.some((l) => l.by === "completed");
@@ -471,7 +472,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const [carryPick, setCarryPick] = useState<CarryDraft | null>(null);
   const over = useDraft(known("over"));
   const [qualifyHow, qualifyOverall] = JSON.parse(known("who")) as [DrawDraft["how"], number];
-  const shape = useDraft<DrawDraft>({ mode: (known("mode") || newEventDefaults().bracketMode) as BracketMode, how: qualifyHow, perFlight: Number(known("per-flight")), overall: String(qualifyOverall) });
+  const shape = useDraft<DrawDraft>({ mode: (known("mode") || newEventDefaults().bracketMode) as BracketMode, how: qualifyHow, perFlight: knownFigure("per-flight"), overall: String(qualifyOverall) });
   const [cupTarget, cupHolder] = JSON.parse(known("cup")) as [number, string];
   const cup = useDraft({ target: cupTarget > 0 ? String(cupTarget) : "", holder: cupHolder });
   const unplayed = unplayedRounds(cards, { today, published: launched });
@@ -708,7 +709,7 @@ export function RoundsCard(p: RoundsCardProps) {
       const [formatFact, holesFact] = [`${r.id} format`, `${r.id} holes`];
       // What she did not choose is left as the round has it, and sent only where it is not known to be kept.
       const format = every.draft.format || known(formatFact);
-      const holes = every.draft.holes || Number(known(holesFact));
+      const holes = every.draft.holes || knownFigure(holesFact);
       const formatLeft = facts.owes(formatFact, format) ? leftByApply(await facts.send({ [formatFact]: format }, () => setStageFormat(r.id, format))) : null;
       const answer = facts.owes(holesFact, String(holes)) ? await facts.send({ [holesFact]: String(holes) }, () => setStageHoles(r.id, holes)) : null;
       if (answer?.said) also.add(answer.nine ? `${r.label}: ${answer.said}` : answer.said);

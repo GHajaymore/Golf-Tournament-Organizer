@@ -119,20 +119,20 @@ const placeOf = (e: { course: string; courseId: string; city: string; address: s
 const signInOf = (s: TournamentSettings) => ({ playerAccess: s.playerAccess, attendanceMode: s.attendanceMode });
 const inOrder = (ids: readonly string[]): string[] => [...new Set(ids)].sort();
 /** What the club holds of the event, each fact as it is stored. */
-const heldOf = (p: EventDetailsProps) => ({
-  name: p.event.name,
-  format: p.event.format,
-  playKind: p.event.playKind,
-  place: placeOf(p.event),
-  courseMode: p.event.courseMode,
-  days: { start: p.event.startOn, end: p.event.endOn, tentative: p.event.datesTentative },
-  venues: inOrder(p.venueIds),
-  teeId: p.rows.tees.chosenId,
-  teePolicy: p.settings.teePolicy,
-  scores: scoreSettingsOf(p.settings),
-  board: p.settings.leaderboardVisibility,
-  signIn: signInOf(p.settings),
-  money: { loc: p.money.localeOverride, cur: p.money.currencyOverride },
+const heldOf = ({ event: stored, rows, settings, venueIds, money }: EventDetailsProps) => ({
+  name: stored.name,
+  format: stored.format,
+  playKind: stored.playKind,
+  place: placeOf(stored),
+  courseMode: stored.courseMode,
+  days: { start: stored.startOn, end: stored.endOn, tentative: stored.datesTentative },
+  venues: inOrder(venueIds),
+  teeId: rows.tees.chosenId,
+  teePolicy: settings.teePolicy,
+  scores: scoreSettingsOf(settings),
+  board: settings.leaderboardVisibility,
+  signIn: signInOf(settings),
+  money: { loc: money.localeOverride, cur: money.currencyOverride },
 });
 type Held = ReturnType<typeof heldOf>;
 /** What each line keeps. */

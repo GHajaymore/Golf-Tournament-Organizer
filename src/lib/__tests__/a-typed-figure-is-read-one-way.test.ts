@@ -362,7 +362,10 @@ describe("no screen reads a typed number its own way", () => {
     ["fromV = Number(range.value);", "the front door's slider, where a finger takes its knob"],
     ["indexFigure(Number(r.exact.toFixed(2)))", "a figure the app computed, shortened to print"],
     // The rounds screen (RD-08, 2026-12-14): none of these is a box.
-    ["holes: Number(same(unplayed.map((r) => String(r.holes))) || 0)", "the stored holes of the rounds, 9 or 18, read back from their own strings"],
+    ["holes: Number(same(unplayed.map((r) => known(`${r.id} holes`))) || 0)", "the stored holes of the rounds, 9 or 18, read back from their own strings"],
+    ["const knownFigure = (fact: string): number => Number(known(fact));", "a figure the club holds, kept as text, read back from its own string"],
+    ["to.figure : Number(was.count);", "the cut the club holds, kept as text, read back from its own string"],
+    ["to.figure : Number(was.percent);", "the same, for a share of the field"],
     ["const recommended = Number(same(shareAim.changes.map((r) =>", "the stored recommended allowance of the rounds, read back from its own string"],
     ["onPick={(v) => onChange({ ...draft, perFlight: Number(v) })}", "a picked option: its value is the number the option was made with"],
     ["onPick={(v) => onChange({ ...draft, every: Number(v) })}", "a picked option: its value is the days the option was made with"],
