@@ -411,3 +411,12 @@ tens of ms after the press and answered after the crawl looked, it is this and n
 Fixed at the root in `e2e/navigation-settle.ts`: `exercise()` waits, bounded to 10 s, for every non-prefetch RSC
 request the press started, and an unanswered one is `STUCK` with the address. A SILENT that remains has no
 such request in its trace, so it is a real silent control. After the answer it also waits (5 s) for the address the request went to, so an answer that landed just before the judge looked is not missed. Background polls (`router.refresh` in LiveRefresh and the like) are RSC requests too: a hung one reads STUCK on the control pressed, with its address in the note. Do not raise the 700 ms.
+
+## Moved here from CLAUDE.md (18 Dec 2026), verbatim
+
+- **A red CI job your change cannot explain** is one of five known faults — Chromium `SEGV_MAPERR` (signal 11,
+  desktop), `Could not find the module … in the React Client Manifest`, `next/font`, the `offline.spec.ts`
+  card-chooser click, or React #418. Open the log, name which, and `gh run rerun <id> --failed`; do NOT add
+  `retries` and do not edit application code on the strength of one. After the hydration backport a
+  `[hydration #418]` line is a REAL mismatch — fix the element it names. See `docs/claude/ci-failure-signatures.md`,
+  `docs/claude/offline-chooser-flake.md`, `docs/claude/hydration-418.md`.

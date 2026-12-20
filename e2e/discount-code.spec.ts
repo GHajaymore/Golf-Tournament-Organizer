@@ -66,7 +66,7 @@ test("a club's Commissioner applies a discount code on the plan panel and is tol
     const box = page.getByLabel(/^Discount code/);
     await expect(box, "the plan panel has no discount box for the club's Commissioner").toBeVisible({ timeout: 20_000 });
     const apply = page.getByRole("button", { name: "Apply" });
-    const note = page.locator("#plan-discount-note");
+    const note = page.locator("main").locator("#plan-discount-note");
     // Where somebody typing a code has it: in the middle of the screen. A click
     // only scrolls as far as the button, and at 1280x900 that left the box on
     // the bottom edge, with the answer drawn under it — beside the box, and a

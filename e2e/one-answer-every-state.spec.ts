@@ -115,7 +115,7 @@ test("one answer at every state: set up, ready, upcoming, live, round closed, fi
     if (liveWord > 0) findings.push(`S3 upcoming: ${liveWord} chip(s) read "Live" before the club's day`);
 
     // S4 LIVE: the round's day is today, 2 of 8 cards in; then every card in.
-    await prisma.stage.update({ where: { id: r1 }, data: { playedOn: today } });
+    await prisma.stage.update({ where: { id: r1 }, data: { playedOn: clubToday(ZONE) } });
     const card18 = (playerId: string) =>
       prisma.scorecard.create({
         data: {
