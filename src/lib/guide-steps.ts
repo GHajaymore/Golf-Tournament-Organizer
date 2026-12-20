@@ -55,7 +55,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       },
       {
         kind: "p",
-        text: "The sign-up page asks how you will use TourneyHQ. A golf club or course, a league or {golfGroup}, and a one-off game each make the club your tournaments belong to. Somebody who only plays picks **I play, I don't run a club or league**: no club is made, and they land on their own Events instead.",
+        text: "The sign-up page asks how you will use TourneyHQ. A golf club or course, a league or {golfGroup}, and a one-off game each make the club your tournaments belong to. Somebody who only plays picks **I play, I don't run a club or league**: no club is made, and they land on their own Events, or in the tournament you have already put them in.",
       },
       { kind: "h", text: "Club settings" },
       { kind: "where", text: "Club → Club settings (or {Community} settings)" },
