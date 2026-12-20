@@ -459,6 +459,8 @@ export const FULL_ONLY = [
   "e2e/right-event-right-dates.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
   "e2e/a-failed-press-keeps-the-screen.spec.ts",
+  // The words of a refusal are inside the phone's window with nothing over them, beside what was pressed: Manage on a deleted event, a handicap that is no number, a Start that is shut.
+  "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
   // R3 gate 1 F3, RD-07: the courses refused as busy are said over their Save and store nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
