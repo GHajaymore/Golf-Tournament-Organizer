@@ -3,6 +3,7 @@ import { openScreen } from "./console";
 import { overflowing } from "./overflow";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound, saidBeside } from "./rounds-fixture";
+import { serializeBracketDraw } from "../src/lib/domain/bracket";
 
 /**
  * A SEMI-FINAL CORRECTED WHILE THE PLAY-OFF FOR THIRD HAS A SCORE ON IT, walked as the secretary (QA's missing test 6,
@@ -61,6 +62,8 @@ test("a semi-final whose play-off for third has a score on it is corrected by th
     const [one, two, three, four] = players;
     // Set-up, not the thing under test: both semi-finals recorded, the play-off made, and 4's first score on it.
     await prisma.stage.update({ where: { id: ko.id }, data: { thirdPlace: true } });
+    // The app stores the draw with the first result, so a result written without one is a state it never makes.
+    await prisma.event.update({ where: { id: event.id }, data: { bracketDraw: serializeBracketDraw([one.id, two.id, three.id, four.id]) } });
     await prisma.bracketWinner.createMany({
       data: [
         { eventId: event.id, key: "winners-0-0", winnerId: one.id, result: "3&2" },
