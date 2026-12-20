@@ -13,8 +13,8 @@ import type { LockDb } from "./tournament-facts";
  * with them. The ladies' set was the one nobody saw, because a woman is put on it by the app and no set is written on her.
  *
  * So it is not judged by the set's name on a round, a flight or a player. Each player with a score is worked out as the board works him
- * (`roundCourseHandicaps`, the one resolver), and it is asked which set that was. A round before a match that has a course or tees of
- * its own, each in its own tournament's order.
+ * (`roundCourseHandicaps`, the one resolver), and it is asked which set that was: a set and never a figure, so a match's frozen rows
+ * (`playersInMatch`) are not asked for. A round before a match that has a course or tees of its own, each in its own tournament's order.
  *
  * `tournaments` is every one with the set's course, locked. A casual round is kept in the player's own name: counted, and never named.
  */
