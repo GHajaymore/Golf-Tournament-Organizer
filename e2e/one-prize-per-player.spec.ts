@@ -37,11 +37,12 @@ let myMark = "";
 let clubOf: rf.Club;
 const data = { eventId: "" };
 const MARK = "zz-oneprize";
-const GROSS = `${MARK} Best gross`;
-const NET = `${MARK} Best net`;
+// The mark stands last: first, it is the name of a flight there is not ("Seniors Best gross"), and such a line puts nobody next in line.
+const GROSS = `Best gross of ${MARK}`;
+const NET = `Best net of ${MARK}`;
 const PIN = `${MARK} Nearest the pin`;
 const prisma = new PrismaClient();
-const sweep = () => prisma.prize.deleteMany({ where: { eventId: data.eventId, category: { startsWith: MARK } } });
+const sweep = () => prisma.prize.deleteMany({ where: { eventId: data.eventId, category: { contains: MARK } } });
 const ruleOff = () => prisma.event.update({ where: { id: data.eventId }, data: { onePrizePerPlayer: false } });
 const line = (category: string) => prisma.prize.findFirst({ where: { eventId: data.eventId, category } });
 

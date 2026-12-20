@@ -234,7 +234,8 @@ test("a flight renamed after its prize is won says the prize's new name, and its
 /**
  * GENERATE FLIGHTS GIVES A FLIGHT ITS PLAIN NAME BACK, AND ITS PRIZE GOES WITH IT (19 Dec 2026). The line followed the flight to
  * "Seniors" and was left there, the prize of nobody. Journey: before the event, the secretary has named the flights and listed the
- * prizes, then draws the flights again; next she reads the prize list. Drawn by handicap in two, so the same four are Flight B.
+ * prizes, then draws the flights again; next she reads the prize list. Drawn by handicap in two, so the same four are Flight B. A
+ * line typed with no dash goes too, and is named beside the press (QA ruling, 20 Dec 2026).
  */
 test("a flight's prize follows it when the flights are generated again, and one already won keeps its name", async ({ page }) => {
   test.setTimeout(150_000);
@@ -254,7 +255,7 @@ test("a flight's prize follows it when the flights are generated again, and one 
   await page.getByRole("button", { name: "Generate flights" }).click();
   const said = page.locator("[data-prizes-said]");
   await expect(said, "the press did not say what it did to the prizes").toHaveText(
-    "The prize “Seniors — Winner” is now “Flight B — Winner”. The prize “Seniors — Best gross” already has a winner, so it keeps its name. The prize “Seniors best net” was left as typed. Check its name on Prizes.",
+    "2 prize lines now carry the new flight names. Check them on Prizes. The prize “Seniors best net” is now “Flight B best net”. The prize “Seniors — Best gross” already has a winner, so it keeps its name.",
     { timeout: 30_000 },
   );
   await expect(said, "what it did is not on screen where the press was").toBeInViewport();
@@ -262,7 +263,7 @@ test("a flight's prize follows it when the flights are generated again, and one 
   const stored = async (id: string) => prisma.prize.findUniqueOrThrow({ where: { id }, select: { category: true, winnerId: true, amount: true } });
   expect(await stored(follows.id)).toEqual({ category: "Flight B — Winner", winnerId: null, amount: 20 });
   expect(await stored(won.id), "a prize already won was changed").toEqual({ category: "Seniors — Best gross", winnerId: ids.players.Elm, amount: 20 });
-  expect(await stored(noDash.id), "the club's own words were written over").toEqual({ category: "Seniors best net", winnerId: null, amount: 20 });
+  expect(await stored(noDash.id), "a line typed with no dash was left behind").toEqual({ category: "Flight B best net", winnerId: null, amount: 20 });
 
   await page.goto(`/prizes?bust=${Date.now()}`);
   const amountFor = (category: string) => page.getByLabel(`Amount for ${category}`).locator("visible=true");
