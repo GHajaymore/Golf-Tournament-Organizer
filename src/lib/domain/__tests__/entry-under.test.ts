@@ -6,6 +6,7 @@ import {
   cardsUnderOf,
   heldAs,
   keptUnder,
+  leftOnTheRow,
   newScore,
   putBack,
   rulingOnACard,
@@ -61,7 +62,7 @@ function store(at: Club, key: string, now: CardCell[], over: Parameters<typeof j
   if (ruling.may === "no") return ruling;
   at.cards = { ...at.cards, [key]: now };
   if (ruling.then === "back") Object.assign(at.row, putBack(ruling.entry, new Date()));
-  else at.row.under = ruling.under;
+  else Object.assign(at.row, leftOnTheRow(at.row, ruling));
   return ruling;
 }
 /** The match worked from its cards, which give these holes. False: what is there stands. */
@@ -237,6 +238,72 @@ describe("the card is in, and the match not worked from it yet", () => {
     expect(work(at, BLANK)).toBe(true);
     expect(keptUnder(at.row)?.entry).toMatchObject({ holes: halved, absentSide: "TB" });
     expect(save(at, CAL, OFF)).toBe("back");
+  });
+});
+
+/**
+ * A MATCH WITH NO MARK, as it was stored before 19 Dec 2026: what its cards made is told from what somebody entered by asking the
+ * cards, and the save that takes the last score off a hole is the one that changes their answer. A won the 1st and B the 2nd.
+ */
+describe("a match with no mark of where its holes came from", () => {
+  const A_CARD: CardCell[] = [4, 5, n, n];
+  const B_CARD: CardCell[] = [5, 4, n, n];
+  const DEE = sideCardKey("TA", "dee");
+  const unmarked = (sides: Sides): Club =>
+    sides === PAIRS ? club(row({ holes: J(TWO_HOLES) }), { [CAL]: [...A_CARD], [EVE]: [...B_CARD] }, PAIRS) : club(row({ holes: J(TWO_HOLES) }), { A: [...A_CARD], B: [...B_CARD] });
+
+  it.each<[string, Sides, string]>([["between two players", PLAYERS, "A"], ["between sides", PAIRS, CAL]])("%s: a score on, changed or taken off, and the match is worked again", (_, sides, key) => {
+    const says: [CardCell[], HoleResult[]][] = [
+      [[4, 5, 4, n], TWO_HOLES],
+      [[6, 5, n, n], ["B", "B", n, n]],
+      [[n, 5, n, n], [n, "B", n, n]],
+    ];
+    for (const [card, gives] of says) {
+      const at = unmarked(sides);
+      expect(then(store(at, key, card)), J(card)).toBe("work");
+      expect(at.row, "its cards still made these holes when it was asked, and it says so").toMatchObject({ holes: J(TWO_HOLES), resultOnly: workedFromCardsColumn(TWO_HOLES), under: "" });
+      expect(work(at, gives), `${J(card)}: what nobody entered stood`).toBe(true);
+      expect(at.row.holes).toBe(J(gives));
+    }
+  });
+
+  it("signed off as the save read it: the mark is in what it may write over", () => {
+    const at = unmarked(PLAYERS);
+    at.row.scoreStatus = "confirmed";
+    expect(then(store(at, "A", [n, 5, n, n]))).toBe("work");
+    expect(work(at, [n, "B", n, n]), "CONTROL: one it did not read").toBe(false);
+    expect(work(at, [n, "B", n, n], [standsKey(at.row)])).toBe(true);
+  });
+
+  it("what is entered in between stands: a hole tapped, and a Final result of the very same holes", () => {
+    const tap = unmarked(PLAYERS);
+    store(tap, "A", [n, 5, n, n]);
+    tap.row.holes = J(["A", "A", n, n]);
+    expect(work(tap, [n, "B", n, n]), "another hole tapped").toBe(false);
+    const typed = unmarked(PLAYERS);
+    store(typed, "A", [n, 5, n, n]);
+    typed.row.resultOnly = resultOnlyColumn(TWO_HOLES, NO_NINES);
+    expect(work(typed, [n, "B", n, n]), "a Final result").toBe(false);
+  });
+
+  it("only what the cards made is marked: not a match nobody has begun, a hole somebody tapped, nor an entry left alone", () => {
+    const begun = club(row());
+    store(begun, "A", on(5));
+    expect(begun.row.resultOnly).toBe("");
+    const mine = club(tapped());
+    expect(then(store(mine, "A", on(5, 3), { startedFrom: undefined }))).toBe("work");
+    expect([mine.row.resultOnly, keptUnder(mine.row)?.entry.holes], "kept as somebody's").toEqual(["", J(TWO_HOLES)]);
+    const left = club(tapped());
+    expect(then(store(left, "A", OFF))).toBe("leave");
+    expect(left.row.resultOnly).toBe("");
+  });
+
+  it("between sides, the other partner's score is still under the hole; without it the hole goes too", () => {
+    const at = unmarked(PAIRS);
+    at.cards = { ...at.cards, [DEE]: [5, n, n, n] };
+    expect(save(at, CAL, [n, 5, n, n], ["H", "B", n, n])).toBe("work");
+    expect(save(at, DEE, OFF, [n, "B", n, n])).toBe("work");
+    expect(at.row).toMatchObject({ holes: J([n, "B", n, n]), under: "" });
   });
 });
 

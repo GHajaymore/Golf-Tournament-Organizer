@@ -1,7 +1,7 @@
 import { halvedByAbsence } from "./absent-pair";
 import type { CardCell } from "./card-write";
 import { MATCH_STANDS, entered, enteredByHand, holesIn, namesTheMatch, standsKey, type CardsUnder, type MatchStands } from "./match-started-from";
-import { readResultOnly } from "./result-only";
+import { isWorkedFromCards, readResultOnly, workedFromCardsColumn } from "./result-only";
 
 /**
  * AN ENTRY UNDER SCORES (19 Dec 2026): a match somebody entered is kept, and put back, by the club in one save.
@@ -212,6 +212,18 @@ export function rulingOnACard(input: {
   if (input.stands === true && named) return { may: "yes", then: "leave", under: "" };
   if (unnamed) return refused;
   return { may: "yes", then: "work", under: store({ by: "cards", entry: entryOf(row), cards, over: null }) };
+}
+
+/**
+ * WHAT A CARD'S SAVE LEAVES ON ITS MATCH'S ROW, written with the card: the entry kept; and, where it was ruled that the cards made
+ * these holes, the mark that says so. A match stored before 19 Dec 2026 has no such mark, so its cards are asked; and once this
+ * card is in they answer otherwise, for a hole whose score it took off. The ruling was made while they still said it, so it is
+ * written down, and `underOnceWorked` reads it there. Whatever anybody enters in between writes holes or a mark of its own.
+ */
+export function leftOnTheRow(row: RowHeld, ruling: Extract<CardRuling, { then: "leave" | "work" }>): Pick<RowHeld, "under" | "resultOnly"> {
+  const byTheCards = ruling.then === "work" && ruling.under === "" ? holesIn(row.holes) : [];
+  const toMark = byTheCards.some((h) => h !== null) && !isWorkedFromCards(row);
+  return { under: ruling.under, resultOnly: toMark ? workedFromCardsColumn(byTheCards) : row.resultOnly };
 }
 
 /**

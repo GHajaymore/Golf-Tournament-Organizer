@@ -5,6 +5,7 @@ import type { CardCell } from "@/lib/domain/card-write";
 import {
   ROW_HELD,
   heldAs,
+  leftOnTheRow,
   putBack,
   rulingOnACard,
   sideCardKey,
@@ -113,13 +114,16 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
     if (ruling.why === "holes") return { may: "no", words: strokesNotSavedOverHolesWords(holesWithScores(row.holes, [])) };
     return { may: "no", words: strokesNotSavedWords(resultInWords(row.holes, startHole, await matchSideNames(match, tx)), sides.teamAId && sides.teamBId ? "sides" : "players") };
   }
+  const left = ruling.then === "back" ? row : leftOnTheRow(row, ruling);
   return {
     may: "yes",
     then: ruling.then,
-    over: standsKey(row),
+    over: standsKey({ ...row, resultOnly: left.resultOnly }),
     finish: async () => {
       if (ruling.then === "back") await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: putBack(ruling.entry, new Date()) });
-      else if (ruling.under !== row.under) await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: { under: ruling.under } });
+      else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
+        await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: { under: left.under, resultOnly: left.resultOnly } });
+      }
     },
   };
 }

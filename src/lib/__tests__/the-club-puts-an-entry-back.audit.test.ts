@@ -968,6 +968,48 @@ describe("a match its cards made before the club marked such a match", () => {
     expect(matchIsOver(nine)).toBe(false);
   });
 
+  /** Every kind of match, and every way a card changes. Side B has a score on one hole more, so one put on for side A decides it. */
+  const kinds = [
+    { kind: "singles", make: async () => ({ match: (await singles()).match, side: null }) },
+    { kind: "singles in a cup", make: async () => ({ match: (await singles({ type: "Team Session" })).match, side: null }) },
+    { kind: "a play-off for third", make: async () => ({ match: (await singles({ type: "Bracket Stage", thirdPlace: true }, 18, 0)).match, side: null }) },
+    { kind: "sides", make: async () => { const side = await pairs("Four-Ball"); return { match: side.match, side }; } },
+  ];
+  const tenA = new Array<Won>(10).fill("A");
+  const stages = [
+    {
+      stage: "not finished", a: A, b: on({ 1: 5, 2: 4, 3: 5 }), gives: won("A", "B"),
+      presses: [
+        { press: "a score put on", card: on({ 1: 4, 2: 5, 3: 4 }), makes: won("A", "B", "A") },
+        { press: "a score changed", card: on({ 1: 6, 2: 5 }), makes: won("B", "B") },
+        { press: "a score taken off", card: A_FIRST_OFF, makes: won(null, "B") },
+      ],
+    },
+    {
+      stage: "finished, 10&8", a: toTheTenth(4), b: toTheTenth(5, 11), gives: won(...tenA),
+      presses: [
+        { press: "a score put on", card: toTheTenth(4, 11), makes: won(...tenA, "A") },
+        { press: "a score changed", card: toTheTenth(4).map((s, i) => (i === 9 ? 6 : s)), makes: won(...tenA.slice(1), "B") },
+        { press: "a score taken off", card: toTheTenth(4, 9), makes: won(...tenA.slice(1)) },
+      ],
+    },
+  ];
+  const table = kinds.flatMap((k) => stages.flatMap(({ presses, ...s }) => presses.map((row) => ({ ...k, ...s, ...row }))));
+  it.each(table)("$kind, $stage: $press", async ({ make, a, b, gives, card, makes }) => {
+    const { match, side } = await make();
+    const save = (slot: "A" | "B", now: Card, read: Card): Promise<Said> => {
+      if (!side) return deskSaves(match, slot, now, read);
+      desk();
+      return said(() => actions.saveTeamScorecard(slot === "A" ? side.blues : side.whites, slot === "A" ? p.cal : p.eve, match, now, NO_PICKS, read));
+    };
+    expect([await save("A", a, EMPTY), await save("B", b, EMPTY)]).toEqual([OK, OK]);
+    expect(await holesOf(match), "CONTROL: what the two cards make").toEqual(gives);
+    await withNoMark(match);
+    expect(await save("A", card, a), FROM_THE_CARDS).toEqual(OK);
+    expect(await holesOf(match), FROM_THE_CARDS).toEqual(makes);
+    expect([isWorkedFromCards(await standing(match)), await underOf(match)]).toEqual([true, ""]);
+  });
+
   it("CONTROL: a hole tapped with no score under it is somebody's still, when a card for another hole arrives", async () => {
     expect(await phoneTaps("ann", one, won("A"), NONE)).toEqual(OK);
     const tapped = await standing(one.match);

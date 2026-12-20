@@ -1,5 +1,5 @@
 import { cardConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
-import { heldAs, putBack, rulingOnACard, rulingOnTappedHoles, underOnceWorked, type HeldMatch, type RowHeld } from "@/lib/domain/entry-under";
+import { heldAs, leftOnTheRow, putBack, rulingOnACard, rulingOnTappedHoles, underOnceWorked, type HeldMatch, type RowHeld } from "@/lib/domain/entry-under";
 import {
   RESULT_STANDS_MEANWHILE, holesIn, holesWithScores, notClearedWords, resultInWords, scoresNotClearedWords, standsKey, strokesNotSavedOverHolesWords, strokesNotSavedWords, unnamedByClear,
 } from "@/lib/domain/match-started-from";
@@ -83,7 +83,7 @@ export function clubTakesCard(
   }
   m.sides = { ...m.sides, [slot]: wrote.card };
   if (ruling.then === "back") write(m, putBack(ruling.entry, new Date()));
-  else m.under = ruling.under || undefined;
+  else write(m, { ...row, ...leftOnTheRow(row, ruling) });
   if (ruling.then === "work") clubWorksTheCards(m, works);
   return answer(m, { ok: true });
 }
