@@ -59,7 +59,8 @@ const { savePlayMatchHoles, savePlayMatchCard, savePlayMatchResult, confirmPlayM
 const { setMatchCourse } = await import("@/app/actions/courses");
 const { markAbsentPair } = await import("@/app/actions/league");
 const { absentPairChanged } = await import("@/lib/domain/absent-pair");
-const { readResultOnly } = await import("@/lib/domain/result-only");
+const { isWorkedFromCards, readResultOnly } = await import("@/lib/domain/result-only");
+const { matchIsOver } = await import("@/lib/domain/match");
 const { effectiveScoreStatus } = await import("@/lib/services/tournament");
 
 /** What each row says when it is red. */
@@ -923,6 +924,62 @@ describe("the score is stored, and the match is not worked yet", () => {
     expect(await isBlank(match), "the same card sent again did not finish the match").toBe(true);
     expect(await deskSaves(match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await standing(match), BACK).toEqual(entered);
+  });
+});
+
+/* ------------------------------------------------------------------ a match worked before the release */
+
+/** The match as it is stored by the version before this one, which wrote the holes its cards made and no mark of where they came from. */
+const withNoMark = (id: string) => prisma.match.update({ where: { id }, data: { resultOnly: "" } });
+const FROM_THE_CARDS = "nobody entered that hole, and it stands without its scores";
+
+describe("a match its cards made before the club marked such a match", () => {
+  const [A, B] = [on({ 1: 4, 2: 5 }), on({ 1: 5, 2: 4 })];
+  const A_FIRST_OFF = on({ 2: 5 });
+  const toTheTenth = (strokes: number, last = 10): Card => on(Object.fromEntries(Array.from({ length: last }, (_, i) => [i + 1, strokes])));
+  const played = async (a: Card, b: Card, gives: Won[]) => {
+    expect(await deskSaves(one.match, "A", a, EMPTY)).toEqual(OK);
+    expect(await deskSaves(one.match, "B", b, EMPTY)).toEqual(OK);
+    expect(await holesOf(one.match), "CONTROL: what the two cards make").toEqual(gives);
+    await withNoMark(one.match);
+  };
+  const theirMark = async () => isWorkedFromCards(await standing(one.match));
+
+  it("the desk takes a score off: its hole is won by nobody, and the match says its cards made it", async () => {
+    await played(A, B, won("A", "B"));
+    expect(await deskSaves(one.match, "A", A_FIRST_OFF, A), FROM_THE_CARDS).toEqual(OK);
+    expect(await holesOf(one.match), FROM_THE_CARDS).toEqual(won(null, "B"));
+    expect([await theirMark(), await underOf(one.match)]).toEqual([true, ""]);
+  });
+
+  it("a player's round code does", async () => {
+    await played(A, B, won("A", "B"));
+    expect(await phoneSaves("ann", one, A_FIRST_OFF, A), FROM_THE_CARDS).toEqual(OK);
+    expect(await holesOf(one.match), FROM_THE_CARDS).toEqual(won(null, "B"));
+    expect([await theirMark(), await underOf(one.match)]).toEqual([true, ""]);
+  });
+
+  it("a finished match, 10&8, with the 10th taken off: 9 up with 9 to play, and not over", async () => {
+    const nine = won(...new Array<Won>(9).fill("A"));
+    await played(toTheTenth(4), toTheTenth(5), won(...new Array<Won>(10).fill("A")));
+    expect(matchIsOver(await holesOf(one.match)), "CONTROL: it was over").toBe(true);
+    expect(await deskSaves(one.match, "A", toTheTenth(4, 9), toTheTenth(4)), FROM_THE_CARDS).toEqual(OK);
+    expect(await holesOf(one.match), FROM_THE_CARDS).toEqual(nine);
+    expect(matchIsOver(nine)).toBe(false);
+  });
+
+  it("CONTROL: a hole tapped with no score under it is somebody's still, when a card for another hole arrives", async () => {
+    expect(await phoneTaps("ann", one, won("A"), NONE)).toEqual(OK);
+    const tapped = await standing(one.match);
+    expect(tapped.resultOnly, "CONTROL: a tap leaves no mark").toBe("");
+    desk();
+    const unnamed = await said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, [NONE]));
+    expect(unnamed.ok, "the desk was not shown the hole, and its card went over it").toBe(false);
+    expect([await standing(one.match), await cardHeld(one.match, "B")]).toEqual([tapped, EMPTY]);
+    // A player's own card may go over it, and the hole is kept as entered: it is back when the score is off.
+    expect(await phoneSaves("bea", one, FIVE, EMPTY)).toEqual(OK);
+    expect(await phoneSaves("bea", one, EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), "the hole somebody tapped was taken for one the cards made").toEqual(tapped);
   });
 });
 
