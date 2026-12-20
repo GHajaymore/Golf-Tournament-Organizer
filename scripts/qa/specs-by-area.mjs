@@ -95,6 +95,8 @@ export const AREAS = {
       "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
       // G1 addendum (13 Dec 2026): a qualifier disqualified for his card, the round closed again, the next player in.
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
+      // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
+      "e2e/the-knockout-draw-stays.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
