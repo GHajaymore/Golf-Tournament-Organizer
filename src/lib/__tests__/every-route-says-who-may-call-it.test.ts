@@ -28,6 +28,7 @@ import { readSource, stripComments } from "./source";
 /** Routes with no gate, and why that is right. A `FINDING:` is wrong and waiting to be placed. */
 const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/health/route.ts": "uptime probe: answers {ok} from SELECT 1, returns nothing about anyone",
+  "src/app/api/keep-signed-in/route.ts": "\"nobody is signed in\" is an ordinary caller: 204 and no body whoever asks, and the only thing it can write is the caller's own session cookie",
   "src/app/api/logo/[org]/route.ts": "a club's own mark, already shown on every public board; a non-logo id is a 404",
   "src/app/api/press-check/route.ts": "\"not signed in\" is one of its answers: two booleans about the caller's own session, the same for another club's event as for an id that never existed",
 };

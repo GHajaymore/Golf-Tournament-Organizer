@@ -9,7 +9,7 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
-import { getSession } from "@/lib/auth";
+import { getSession, renewSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -1398,6 +1398,8 @@ export async function importCourseFromDirectory(directoryId: string): Promise<Di
   // event, so without this the course went into a personal organization it
   // CREATED for them: a press that reported success and showed nothing.
   const clubAccess = session.eventId === "" ? await organizationAccess(session) : null;
+  // First, while they may still be a player: a library of their own is an organization, and makes them staff, whose sign-in is shorter.
+  await renewSession();
   const organizationId = clubAccess?.canEdit ? clubAccess.organizationId : await libraryOrganizationFor(session);
 
   /**

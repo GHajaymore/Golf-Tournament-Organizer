@@ -20,7 +20,7 @@ const TAG = "ZZ-AUDIT-KIND";
 let n = 0;
 const session = { email: "", name: "", eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { createEvent } = await import("@/app/actions/tournament");

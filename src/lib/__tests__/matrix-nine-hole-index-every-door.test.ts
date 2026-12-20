@@ -19,7 +19,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
-vi.mock("@/lib/auth", async (o) => ({ ...(await o<object>()), getSession: async () => session }));
+vi.mock("@/lib/auth", async (o) => ({ ...(await o<object>()), getSession: async () => session, renewSession: async () => false }));
 vi.mock("@/lib/services/shown-event", async (o) => ({ ...(await o<object>()), sessionOnScreen: async () => session, sessionOrRefusal: async () => ({ session }) }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 // A club that plays off its association's indexes only is one whose association answers: off, as it is today, unless a test says so.

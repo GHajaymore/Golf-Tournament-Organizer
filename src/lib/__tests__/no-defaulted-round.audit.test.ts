@@ -34,7 +34,7 @@ const EMAIL = "zz-audit-no-default@example.invalid";
 
 const session = { email: EMAIL, name: `${TAG} organizer`, eventId: "", role: "admin" };
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { createEvent } = await import("@/app/actions/tournament");

@@ -9,7 +9,7 @@ import { effectiveAccess } from "@/lib/services/access";
  *
  * ANYBODY MAY CALL IT, because "you are not signed in" is one of its two answers. It answers two booleans and nothing else, always
  * with a 200, and writes nothing:
- *   signedIn   this browser's own session, by the one reader of it (`getSession`: the sign-in hold, the seven days, a reset password)
+ *   signedIn   this browser's own session, by the one reader of it (`getSession`: the sign-in hold, how long a sign-in lasts, a reset password)
  *   reaches    whether THAT person may open the event asked about (`effectiveAccess`). An event of another club and an id that never
  *              existed get the same `false`, so it cannot be used to find out which ids are real.
  */

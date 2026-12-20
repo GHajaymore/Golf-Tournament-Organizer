@@ -13,7 +13,7 @@ import { hashBrowserValue } from "../src/lib/domain/email-code-hash";
  *
  * The tournament director's case: the one person who must get in, at the one
  * time nobody is around to help. Their last sign-in was over a week ago, so the
- * server has ended it (`session-token.ts` holds a sign-in to seven days), and
+ * server has ended it (`session-token.ts` holds club staff's to seven days), and
  * they have picked up the clubhouse tablet — a device that has never seen them.
  * Every other spec starts already signed in, with a cookie made a second ago.
  *

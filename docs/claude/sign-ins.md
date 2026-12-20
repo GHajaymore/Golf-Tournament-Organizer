@@ -74,6 +74,30 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   STAFF member in through the password form in a fresh context gets the code step: pass it with
   `verifyByCode`, or sign in with `signedInNow` instead.
 
+## How long a sign-in lasts (2026-12-19)
+
+- **A player stays signed in for 30 days, club staff for seven.** `sessionSecondsFor({ staff })` in
+  `domain/session-token.ts` is the one place the lengths are written; the cookie's max-age and the server both
+  use it. Which of the two somebody is (`isClubStaff`, `services/club-staff.ts`) is asked when the cookie is
+  READ, and only for a sign-in more than seven days old, so a player made staff since is asked to sign in again
+  and an ordinary request costs no extra read.
+- **A visit renews a player's sign-in.** The player's app asks `POST /api/keep-signed-in` once
+  (`components/KeepSignedIn.tsx`, drawn only when the sign-in is over a day old); `renewSession` in `lib/auth.ts`
+  decides, and the answer is 204 whoever asks. Never for staff, and never past 180 days from the day the person
+  really signed in: the cookie carries that day beside its issue time.
+- **A press of a player's own that makes them staff renews first.** A casual round (`createMatch`), a first
+  tournament (`createTournament`) and a course added for either (`importCourseFromDirectory`) each make the
+  person a club of their own, so each calls `renewSession()` before it, while they are still a player. Without it
+  the next screen asks them to sign in. A seat given by somebody else does not: that person is asked to sign in
+  again. A new door that makes such a club fails `the-session-asks-for-a-proved-address.test.ts` until it does.
+- **`renewSession` is not `createSession`.** It reads the clock before any row, writes the sign-in and nothing
+  else, and leaves `ng_active_event` alone (that cookie has a life of its own, 180 days).
+- **Deleting a club is not a sign-in**: `createSession(id, { carryOn: true })` writes the cookie again with both
+  its times as they were.
+- **A new Sign out button in the player's app calls `stopKeeping()` first**, as `PlayerSignOut` does: a renewal
+  still on its way would otherwise answer after the sign-out.
+- The cases: `a-player-stays-signed-in.audit.test.ts`, `e2e/a-player-who-signs-out-stays-out.spec.ts`.
+
 ## Security sweep, mediums (2026-11-13)
 
 - **The platform owner is staff for the device rule** (`isClubStaff` is true for an `OWNER_EMAILS`
@@ -187,7 +211,7 @@ keep their own), the board, Help. Design: `TourneyHQ Documents/Design - Guest pl
 **A fixture that signs itself in signs `signedInNow(user.id)`**, from
 `scripts/session-cookie.mjs` — never the bare user id. Since 2026-10-11 a session cookie
 carries when it was issued (`src/lib/domain/session-token.ts`): the server holds a sign-in to
-seven days itself, and a password reset ends every earlier one. A cookie made the old way is
+its length itself (a player's 30 days, club staff's seven), and a password reset ends every earlier one. A cookie made the old way is
 refused, and a refused fixture does not fail loudly — every screen answers 307 to the sign-in
 page, which a route walk reads as the app working. `session-token.test.ts` sweeps `e2e/` and
 `scripts/` for the old spellings.

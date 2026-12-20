@@ -28,6 +28,10 @@ const SCOPE_TABLE: Record<string, Entry> = {
       title: "club A's staff, with the active-event cookie aimed at club B's tournament, still get A's answer and none of B's",
     },
   },
+  "src/app/api/keep-signed-in/route.ts": {
+    exempt:
+      "takes no id and answers 204 with no body whoever asks; the person is the caller's own signed cookie, the event it resolves is not read, and nothing a club owns is read out or written (a-player-stays-signed-in.audit.test.ts)",
+  },
   "src/app/api/logo/[org]/route.ts": {
     audit: { file: AUDIT_FILE, title: "CONTROL: club B's uploaded logo is served as an image to anyone, including club A's staff" },
   },

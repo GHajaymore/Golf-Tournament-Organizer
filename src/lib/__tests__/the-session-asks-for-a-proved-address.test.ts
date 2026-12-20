@@ -76,6 +76,14 @@ describe("a session is made only for a proved address", () => {
     expect(create).toMatch(/Promise<boolean>/);
   });
 
+  it("renewSession, which is not createSession, asks it for itself before it writes", () => {
+    const renew = body(readSource("src/lib/auth.ts"), "export async function renewSession(");
+    const refusal = renew.indexOf("if (!who?.emailVerifiedAt) return false;");
+    expect(refusal, "renewSession no longer asks whether the address is proved").toBeGreaterThan(-1);
+    expect(refusal).toBeLessThan(renew.indexOf("writeSignIn("));
+    expect(renew, "a renewal is not a sign-in").not.toContain("createSession(");
+  });
+
   it("nothing but lib/auth.ts writes the session cookie or makes its value", () => {
     const allowed = new Set(["src/lib/auth.ts", "src/lib/domain/session-token.ts"]);
     const minting = files.filter((f) => !allowed.has(f.rel) && mintsASession(f.src)).map((f) => f.rel);
@@ -91,13 +99,30 @@ describe("a session is made only for a proved address", () => {
   /** Every place a session is asked for, and why it may be. */
   const CALLERS: Record<string, string> = {
     "src/app/actions/auth.ts": "startSessionFor, which every sign-in door goes through, and which reads the answer",
-    "src/app/actions/club-deletion.ts": "re-issues the session of somebody already signed in, after their club is deleted",
+    "src/app/actions/club-deletion.ts": "writes again the sign-in somebody already holds, no newer than it was, after their club is deleted",
   };
 
   it("every caller of createSession is listed, and a new one fails here until it is", () => {
     const callers = files.filter((f) => f.rel !== "src/lib/auth.ts" && f.src.includes("createSession(")).map((f) => f.rel);
     expect(callers.length, "found no callers — the sweep would pass on nothing").toBeGreaterThan(0);
     expect(callers.sort()).toEqual(Object.keys(CALLERS).sort());
+  });
+
+  /** These three make a club for somebody who has none, and whoever has one is staff (`isClubStaff`). */
+  const MAKES_STAFF = /\bawait (?:personalOrganizationFor|organizationForNewEvent|libraryOrganizationFor)\(/;
+  const STAFF_BY_THEIR_OWN_PRESS = ["src/app/actions/courses.ts", "src/app/actions/match-setup.ts", "src/app/actions/tournament.ts"];
+
+  it("a press that can make a player staff renews their sign-in first, and a new one fails here until it does", () => {
+    const pressed = files.filter((f) => f.rel !== "src/lib/services/organization.ts" && MAKES_STAFF.test(f.src));
+    expect(pressed.map((f) => f.rel).sort()).toEqual(STAFF_BY_THEIR_OWN_PRESS);
+    for (const { rel, src } of pressed) {
+      const lines = src.split("\n");
+      const makes = lines.flatMap((line, i) => (MAKES_STAFF.test(line) ? [i] : []));
+      expect(makes.length, rel).toBe(1);
+      const opens = lines.flatMap((line, i) => (i < makes[0] && /^(?:export )?async function /.test(line) ? [i] : []));
+      const before = lines.slice(opens[opens.length - 1], makes[0]).join("\n");
+      expect(before, `${rel}: makes a player staff without renewing their sign-in first, so their own press signs them out`).toContain("await renewSession();");
+    }
   });
 
   it("the sign-in doors read createSession's answer rather than assume it", () => {

@@ -22,7 +22,7 @@ const TAG = "ZZ-AUDIT-ROUNDS";
 const EMAIL = "zz-audit-rounds@example.invalid";
 const session = { email: EMAIL, name: `${TAG} organizer`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { createEvent, addStage, setStageFormat } = await import("@/app/actions/tournament");

@@ -36,6 +36,7 @@ let session: { email: string; name: string; eventId: string; role: string; userI
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth")>()),
   getSession: async () => session,
+  renewSession: async () => false,
   setActiveEvent: async () => {},
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));

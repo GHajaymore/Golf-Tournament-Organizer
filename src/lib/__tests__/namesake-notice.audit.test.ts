@@ -27,6 +27,7 @@ const LEAGUE = `${TAG} Thursday Night League`;
 const session = { email: "", name: "", eventId: "", role: "admin", viewRole: "admin" };
 vi.mock("@/lib/auth", () => ({
   getSession: async () => session,
+  renewSession: async () => false,
   setActiveEvent: async () => {},
   requireStaff: async () => session.eventId,
 }));

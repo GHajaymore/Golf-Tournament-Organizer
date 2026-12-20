@@ -19,7 +19,7 @@ import { NextResponse, type NextRequest } from "next/server";
  *     file that runs first would be the one nobody thinks to check.
  *
  *   - A cookie-presence check here would also be wrong in the common case. A
- *     session lasts seven days, so an EXPIRED cookie is present and invalid —
+ *     sign-in has an end (`session-token.ts`), so an EXPIRED cookie is present and invalid —
  *     middleware would wave it through and the page would redirect without a
  *     destination, which is exactly the bug being fixed.
  *
