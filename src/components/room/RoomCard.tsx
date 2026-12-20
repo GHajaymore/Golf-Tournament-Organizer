@@ -32,6 +32,8 @@ export interface RowSave {
   label: string;
   /** Is there a change here that closing would lose? */
   dirty: boolean;
+  /** An answer to a save of this row was lost: the club may hold it or not. */
+  unsure?: boolean;
   /** The progressive words ("Saving…") while it is at work. Cancel is off too. */
   busy?: string | null;
   /** Why it was not saved, word for word. The row stays open and what was chosen stays chosen. */
@@ -89,6 +91,8 @@ const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, b
 export const FIXED_WHILE_OPEN = "That line was fixed while you had it open.";
 /** And when there was a change in it. */
 export const CHANGE_LOST = "Your change was not saved.";
+/** And when its save was sent and the answer lost. */
+export const CHANGE_UNSURE = "Your change may not have been saved.";
 
 const RoomContext = createContext<Room | null>(null);
 
@@ -193,7 +197,7 @@ export function RoomCard({
       saved,
       say,
       fixed: (row, seen) => {
-        const words = saves[row]?.dirty ? `${FIXED_WHILE_OPEN} ${CHANGE_LOST}` : FIXED_WHILE_OPEN;
+        const words = saves[row]?.dirty ? `${FIXED_WHILE_OPEN} ${saves[row].unsure ? CHANGE_UNSURE : CHANGE_LOST}` : FIXED_WHILE_OPEN;
         saves[row]?.onCancel();
         setCard((s) => (s.open === row ? { ...SHUT, said: seen ? words : null, lost: seen } : s));
         if (seen) status.current?.focus();

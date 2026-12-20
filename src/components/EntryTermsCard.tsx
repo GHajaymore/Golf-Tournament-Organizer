@@ -2,10 +2,12 @@
 import { useId, useState, useTransition } from "react";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
+import { useStoredFacts } from "./useStoredFacts";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 
 /**
  * ENTRY TERMS — ONE PLACE FOR "ARE ENTRIES OPEN, UNTIL WHEN, HOW MANY, WITH
@@ -60,14 +62,18 @@ export function EntryTermsCard({
   const fid = useId();
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
-  const [opens, setOpens] = useState(parseDeadlineIso(regOpens));
+  // Saved together, so they are one fact. Any number of places below one is an open field.
+  const facts = useStoredFacts({ terms: { opens: parseDeadlineIso(regOpens), closes: regDeadline, cap: Math.max(0, capacity) } });
+  /** What has been changed here and not saved: the rest follows what the club holds. */
+  const [edit, setEdit] = useState<Partial<typeof facts.now.terms>>({});
   // A deadline saved before the date picker existed is free text and shows empty; it is kept unless a day is picked.
-  const [closes, setCloses] = useState(regDeadline);
-  const [cap, setCap] = useState(capacity);
-  const [saved, setSaved] = useState({ opens: parseDeadlineIso(regOpens), closes: regDeadline, cap: capacity });
+  const { opens, closes, cap } = { ...facts.now.terms, ...edit };
+  const setOpens = (v: string) => setEdit((was) => ({ ...was, opens: v }));
+  const setCloses = (v: string) => setEdit((was) => ({ ...was, closes: v }));
+  const setCap = (v: number) => setEdit((was) => ({ ...was, cap: Math.max(0, v) }));
   const [error, setError] = useState("");
   const [saidSaved, setSaidSaved] = useState(false);
-  const dirty = opens !== saved.opens || closes !== saved.closes || cap !== saved.cap;
+  const dirty = facts.owes("terms", { opens, closes, cap });
   const closed = !entries.open;
   // The terms are read-only for the setup lock and for anyone who is not an admin.
   const termsLocked = locked || !isAdmin;
@@ -103,15 +109,15 @@ export function EntryTermsCard({
       setError("");
       setSaidSaved(false);
       try {
-        const res = caughtUp(await saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap }));
+        const res = caughtUp(await facts.send({ terms: { opens, closes, cap } }, () => saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap })));
         if (!res.ok) {
           setError(res.error ?? "That didn’t save. Try again.");
           return;
         }
-        setSaved({ opens, closes, cap });
+        setEdit({});
         setSaidSaved(true);
       } catch (e) {
-        setError(pressFailure(e, "That change was not saved. Check the connection."));
+        setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
       }
     });
 

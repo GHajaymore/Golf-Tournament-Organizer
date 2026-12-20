@@ -10,6 +10,7 @@ import { CopyThisEvent } from "./create/CopyThisEvent";
 import { CopyDayFields } from "./CopyDayFields";
 import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import "./events-table.css";
@@ -140,8 +141,22 @@ export function EventSwitcher({
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const openIn = (eventId: string, to: string) =>
+  /** A press on one row that failed, said in that row: the rest of the list, and a name being typed below it, stay. */
+  const [rowRefused, setRowRefused] = useState<{ id: string; words: string } | null>(null);
+  const onRow = (eventId: string, not: string, press: () => Promise<void>) =>
     startTransition(async () => {
+      setRowRefused(null);
+      const res = await inWords(
+        async () => {
+          await press();
+          return { ok: true } as const;
+        },
+        { not, nothingTyped: true, event: eventId, anyEventOpen: true },
+      );
+      if (!res.ok) setRowRefused({ id: eventId, words: res.error });
+    });
+  const openIn = (eventId: string, to: string) =>
+    onRow(eventId, "Not opened", async () => {
       await switchEvent(eventId);
       router.push(keep(to));
     });
@@ -188,6 +203,31 @@ export function EventSwitcher({
     ? `Copies the settings, rounds, courses and side games from ${copyFrom.name || "that tournament"} — never its players, scores, money or access codes. Its entry window and rounds move with the day you pick, and everything stays editable.`
     : templateFor(source).blurb + " Every setting stays editable afterwards.";
 
+  const ready = !(!name.trim() || (!copyFrom && !shape) || (!!copyFrom && !startOn));
+  /** Create, from the button or from Enter in the name box (not the Enter that only finishes an accented or Japanese word). */
+  const create = () => {
+    if (pending || !ready) return;
+    const copyId = copiedEventId(source);
+    setError("");
+    startTransition(async () => {
+      const res = await inWords(
+        async (): Promise<{ ok: boolean; error?: string }> =>
+          copyId
+            ? await cloneEvent(copyId, name, { startOn, endOn })
+            : ((await createEvent(name, source, shape, undefined, organizationId || undefined)) ?? { ok: true }),
+        { not: "Not created", anyEventOpen: true, ...(copyId ? { event: copyId } : {}) },
+      );
+      // Refused, or never answered: the name stays in the box (2026-11-01). A refused name offers a free one, and the organizer
+      // edits what they typed rather than typing it all again.
+      if (!res.ok) setError(res.error ?? "Could not create the tournament.");
+      // Into the tournament just made — see the note on `openIn`.
+      else {
+        setName("");
+        router.push(keep(landingAfterCreate(copyId ? "copied" : "created")));
+      }
+    });
+  };
+
   return (
     <>
     <div className="card elev-sm" style={{ marginBottom: 16 }}>
@@ -228,6 +268,9 @@ export function EventSwitcher({
                         {ONLY_THE_ORGANIZER}
                       </div>
                     )}
+                    {rowRefused?.id === e.id && (
+                      <p className="form-error" role="alert" style={{ fontWeight: 400, marginTop: 4 }} ref={bringIntoView}>{rowRefused.words}</p>
+                    )}
                   </td>
                   <td><span className={`tag ${s.tag}`}>{s.label}</span></td>
                   <td className="text-muted" data-label="Course">{e.course || "—"}</td>
@@ -251,7 +294,7 @@ export function EventSwitcher({
                               "Delete tournament" buttons to anyone reading by
                               name, and a "Confirm delete" that destroys a
                               tournament without saying which. */}
-                          <button type="button" className="btn btn-icon" title={`Delete ${e.name || "this tournament"} for good`} aria-label={`Delete ${e.name || "this tournament"} for good`} disabled={pending} style={{ color: "var(--color-danger)" }} onClick={() => startTransition(() => deleteEvent(e.id))}>
+                          <button type="button" className="btn btn-icon" title={`Delete ${e.name || "this tournament"} for good`} aria-label={`Delete ${e.name || "this tournament"} for good`} disabled={pending} style={{ color: "var(--color-danger)" }} onClick={() => onRow(e.id, "Not deleted", () => deleteEvent(e.id))}>
                             <Icon name="check" />
                           </button>
                           <button type="button" className="btn btn-icon" title={`Keep ${e.name || "this tournament"}`} aria-label={`Keep ${e.name || "this tournament"}`} onClick={() => setConfirmingId("")}>
@@ -367,7 +410,7 @@ export function EventSwitcher({
                       aria-label={`Delete ${e.name || "this round"} for good`}
                       disabled={pending}
                       style={{ color: "var(--color-accent-200)" }}
-                      onClick={() => startTransition(() => deleteEvent(e.id))}
+                      onClick={() => onRow(e.id, "Not deleted", () => deleteEvent(e.id))}
                     >
                       <Icon name="check" />
                     </button>
@@ -375,6 +418,9 @@ export function EventSwitcher({
                       <Icon name="x" />
                     </button>
                   </div>
+                )}
+                {rowRefused?.id === e.id && (
+                  <p className="form-error" role="alert" style={{ width: "100%" }} ref={bringIntoView}>{rowRefused.words}</p>
                 )}
               </div>
             ))}
@@ -387,7 +433,7 @@ export function EventSwitcher({
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-name`}>Create a new tournament</label>
-          <input id={`${fid}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Club Championship 2026" />
+          <input id={`${fid}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && create()} placeholder="e.g. Club Championship 2026" />
         </div>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-source`}>Start from</label>
@@ -451,24 +497,8 @@ export function EventSwitcher({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={pending || !name.trim() || (!copyFrom && !shape) || (!!copyFrom && !startOn)}
-          onClick={() => {
-            const copyId = copiedEventId(source);
-            setError("");
-            startTransition(async () => {
-              const res = copyId
-                ? await cloneEvent(copyId, name, { startOn, endOn })
-                : await createEvent(name, source, shape, undefined, organizationId || undefined);
-              // A refused name stays in the box (2026-11-01): the refusal offers a free one, and
-              // the organizer edits what they typed rather than typing it all again.
-              if (res && !res.ok) setError(res.error ?? "Could not create the tournament.");
-              // Into the tournament just made — see the note on `openIn`.
-              else {
-                setName("");
-                router.push(keep(landingAfterCreate(copyId ? "copied" : "created")));
-              }
-            });
-          }}
+          disabled={pending || !ready}
+          onClick={create}
         >
           <Icon name="plus" /> Create tournament
         </button>
@@ -476,7 +506,7 @@ export function EventSwitcher({
       {/* Why the button is dead, naming the step that is actually outstanding.
           Create used to be enabled with an empty name and silently made
           "New Tournament"; now it says what it wants. */}
-      {!pending && (!name.trim() || (!copyFrom && !shape) || (!!copyFrom && !startOn)) && (
+      {!pending && !ready && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
           {!name.trim()
             ? "Name it first."

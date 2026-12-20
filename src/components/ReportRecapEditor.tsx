@@ -2,6 +2,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveReportRecap } from "@/app/actions/cup";
+import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED, STILL_TO_SAVE } from "@/lib/domain/typed-box";
+import { useStoredFacts } from "./useStoredFacts";
 
 /**
  * The organizer writes the final report's story in their own words: the
@@ -10,22 +13,31 @@ import { saveReportRecap } from "@/app/actions/cup";
  */
 export function ReportRecapEditor({ recap }: { recap: string }) {
   const router = useRouter();
-  const [text, setText] = useState(recap);
-  const [saved, setSaved] = useState(recap);
+  // Kept without the spaces round it.
+  const facts = useStoredFacts({ story: recap.trim() });
+  /** What is being written, or null: the box holds what the club does. */
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? facts.now.story;
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
-  const changed = text.trim() !== saved.trim();
+  const changed = facts.owes("story", text.trim());
 
   const save = (value: string) =>
     start(async () => {
       setMessage(null);
-      const r = await saveReportRecap(value);
+      let r: { ok: boolean; error?: string };
+      try {
+        r = await facts.send({ story: value.trim() }, () => saveReportRecap(value));
+      } catch (e) {
+        setMessage({ ok: false, text: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) });
+        return;
+      }
       if (!r.ok) {
         setMessage({ ok: false, text: r.error ?? "The story wasn't saved. Try again." });
         return;
       }
-      setSaved(value);
-      setText(value);
+      // What was written while it was saving stays in the box.
+      setTyped((now) => (now === typed ? null : now));
       setMessage({ ok: true, text: value.trim() ? "Story saved." : "The report tells the story from the results again." });
       router.refresh();
     });
@@ -42,7 +54,10 @@ export function ReportRecapEditor({ recap }: { recap: string }) {
       <textarea
         id="report-recap"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          setMessage((said) => (said?.ok ? null : said));
+        }}
         rows={7}
         maxLength={4000}
         style={{ width: "100%", fontSize: 15, lineHeight: 1.55 }}
@@ -51,7 +66,7 @@ export function ReportRecapEditor({ recap }: { recap: string }) {
         <button type="button" className="btn btn-primary" disabled={pending || !changed} style={{ minHeight: 44 }} onClick={() => save(text)}>
           {pending ? "Saving…" : "Save the story"}
         </button>
-        {saved.trim() && (
+        {(facts.now.story || facts.unsure("story")) && (
           <button type="button" className="btn" disabled={pending} style={{ minHeight: 44 }} onClick={() => save("")}>
             Use the results&rsquo; story
           </button>
@@ -59,6 +74,7 @@ export function ReportRecapEditor({ recap }: { recap: string }) {
         {message && (
           <span role={message.ok ? "status" : "alert"} style={{ fontSize: 13.5, color: message.ok ? "var(--color-text)" : "var(--color-danger)" }}>
             {message.text}
+            {message.ok && changed && ` ${STILL_TO_SAVE}`}
           </span>
         )}
       </div>

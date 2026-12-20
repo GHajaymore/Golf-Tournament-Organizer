@@ -75,6 +75,14 @@ export function roundCardStatus(input: {
   return source?.unchecked ? "unchecked" : "ready";
 }
 
+/**
+ * The sentence a move refuses with, once the tournament is published: launch's question (`roundCardStatus`) asked again,
+ * because a round moved to a course with no card is scored on the tournament's own card, which nobody played.
+ */
+export function movedCardRefusal({ label, course }: { label: string; course: string }): string {
+  return `${label} stays where it is: ${course || "the tournament's own course"} has no course card its format can score against — par and stroke index. Add the card in the course library on Event details, then choose the course again.`;
+}
+
 /** The sentence launch refuses with, naming every round that stops it. */
 export function missingCardsRefusal(rounds: readonly { label: string; course: string }[]): string | null {
   if (rounds.length === 0) return null;
