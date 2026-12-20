@@ -611,7 +611,7 @@ export function CourseLibrary({
                           label="Remove"
                           title="Remove this course"
                           confirmLabel="Remove the course"
-                          note="Rounds and matches played here keep their results."
+                          note="A course with scores on it can't be removed."
                           disabled={pending}
                           onConfirm={() =>
                             startTransition(async () => {

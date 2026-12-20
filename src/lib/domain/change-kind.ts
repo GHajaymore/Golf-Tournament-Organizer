@@ -83,6 +83,8 @@ const ROUND_ACTIONS = [
   // A term of a round changed after play — allowance, split, basis, tees — with what was
   // worked out again; and a drawn round's format changed (J12, state machine PR 7b).
   "round.recomputed", "round.format",
+  // A published round now played at another course (20 Dec 2026).
+  "round.course-changed",
   // A player with no handicap index given strokes after a round's first card, with the reason (lane N).
   "strokes-corrected",
   // The course of a round scored with none, chosen afterwards, with every player's strokes before and after.
@@ -105,6 +107,8 @@ const SETTINGS_ACTIONS = [
   "tournament-launched", "tournament-completed", "tournament-reopened", "committee-correction",
   // Somebody who left the club's staff no longer runs this event, and who organizes it now (14 Dec 2026).
   "staff.ended",
+  // The tournament's course: another one chosen, a typed one given another name, or one removed from the club's list (20 Dec 2026).
+  "course.changed", "course.renamed", "course.removed",
 ];
 
 export function changeKind(action: string): ChangeKind {

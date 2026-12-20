@@ -205,3 +205,29 @@ given (`teeForPlay`). `saveTee` and `nameMatchVenue` both ask `nextTeePosition`;
 for one match could become the whole field's.
 
 Tested: `a-corrected-card-works-its-matches-again.test.ts`.
+
+## A course with scores on it is not removed (20 Dec 2026)
+
+`deleteClubCourse` used to copy the card onto each tournament that would lose it. The copy kept the pars and the stroke index and
+lost the tees, so a live tournament's next card was worked off no rating; and a round of a tournament with two courses has no card of
+its own to copy to, so it was read off the other course. Nothing is copied now. The golf ruling is to refuse:
+
+- **A round or a match scored there**, in any tournament, finished or not. Its scores are worked out from this card. Renaming the
+  course is always open.
+- **A closed round, or a completed tournament, scored with no course**, that would be given a card because the course goes (two
+  courses become one).
+- **A round or a match a PUBLISHED tournament is still to play there.** A draft does not stop it, nor a completed or an archived one.
+- **A casual round set up in the last day.** It is kept in the player's own organization, so the tournaments are looked for in EVERY
+  organization, not only the club's. It is counted and never named: it is private.
+
+The order, the reasons and the round named are `deletionRefusal` (`services/course-after-scores.ts`); the sentences are in
+`domain/course-after-scores-words.ts`. It is asked after every tournament using the course is locked, by id, and then the course, so a
+score that lands during the press is seen. Each tournament of the club's that had the course gets a line in Recent changes.
+
+**The same rule holds at the other three doors: a round with scores stays on the course and card it was scored on.** A card typed on
+Score entry (`typedCardAnswer`), a round's own course (`setStageCourse`) and the tournament's course on Event details
+(`detailsAnswer`), which saves where it can write the old course on each scored round and answers which stayed and which moved.
+"Which card a round reads" is worked out before and after the change by one function, `readingOf`, not by the name on the round.
+
+Tested: `a-course-changed-or-taken-away-after-scores.audit.test.ts`, `what-a-course-refusal-says-and-keeps.audit.test.ts`,
+`a-round-keeps-its-course-when-another-moves.audit.test.ts`.

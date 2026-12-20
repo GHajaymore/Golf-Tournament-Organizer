@@ -41,7 +41,8 @@ function byHand({ facts, parsAt }: (typeof every)[number]): CourseStanding {
     case "not-chosen":
       return "offered";
     case "typed-card":
-      return "own-card";
+      // Scored with none and the card typed afterwards: still asked where it was played (golf ruling, 20 Dec 2026).
+      return facts.record === "without" ? "offered" : "own-card";
     case "course":
       return READS_A_COURSE[facts.record ?? "nothing"][facts.rated ? "rated" : "unrated"][parsAt];
   }

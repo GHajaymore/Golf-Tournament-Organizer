@@ -178,7 +178,7 @@ export async function courseStillToChoose(stageId: string, db: LockDb = prisma):
   // A casual round has its own prompt, and gross match play needs no card.
   const asked = !isMatch(event.shape) && needsCourseData([stage]) && !eachMatchIsAsked(stage) && !(await everyMatchNamesItsCourse(stage, db));
   const scored = asked && (await enteredCardCount(eventId, stageId, db)) > 0;
-  const facts = answer.at === "course" && scored ? await whatWasWrittenDown(eventId, stageId, answer.courseId, db) : { record: null, pars: [], rated: false };
+  const facts = scored ? await factsOf(answer, eventId, stageId, db) : NOTHING_WRITTEN;
   switch (courseStanding({ at: answer.at, scored, ...facts })) {
     case "unscored":
       return { refused: nothingToPutRightRefusal(round) };
@@ -190,6 +190,16 @@ export async function courseStillToChoose(stageId: string, db: LockDb = prisma):
     case "offered":
       return { offered: { eventId, stageId, round, gross, said: answer.at === "course" ? scoredBeforeItsCourse(round, gross) : scoredWithNoCourse(round, gross) } };
   }
+}
+
+const NOTHING_WRITTEN: Pick<CourseStandingFacts, "record" | "pars" | "rated"> = { record: null, pars: [], rated: false };
+
+/** On a card typed for the tournament only the record is asked: its strokes say nothing of a course, since a typed card has no tees. */
+async function factsOf(answer: ReturnType<typeof answerFor>, eventId: string, stageId: string, db: LockDb): Promise<typeof NOTHING_WRITTEN> {
+  if (answer.at === "course") return whatWasWrittenDown(eventId, stageId, answer.courseId, db);
+  if (answer.at !== "typed-card") return NOTHING_WRITTEN;
+  const froze = await db.roundHandicap.findMany({ where: { eventId, stageId, frozen: { not: null } }, select: { frozenAt: true } });
+  return { ...NOTHING_WRITTEN, record: await newestLine(eventId, stageId, froze.map((r) => r.frozenAt), db) };
 }
 
 async function everyMatchNamesItsCourse(stage: TheRound, db: LockDb): Promise<boolean> {
@@ -272,28 +282,32 @@ function answersOf({ event, stages }: LoadedTournament): { id: string; at: Cours
  *
  * ASKED ON HOME AND ON EVERY DRAW OF SCORE ENTRY, so from the tournament already loaded. A round with no course is asked for itself.
  * Those that read one are asked only where something says they were scored before it, and two reads say that for all of them: a figure
- * worked from no par, or the line written when the tournament's courses changed under them.
+ * worked from no par, or the line written when the tournament's courses changed under them. On a card typed for the tournament only the
+ * line says it.
  */
 export async function roundsToPutRight(loaded: LoadedTournament): Promise<RoundToPutRight[]> {
   const { event, roundsWithResults } = loaded;
-  const rounds = answersOf(loaded).filter((r) => roundsWithResults.has(r.id) && r.at !== "typed-card");
+  const rounds = answersOf(loaded).filter((r) => roundsWithResults.has(r.id));
   const reading = rounds.filter((r) => r.at === "course").map((r) => r.id);
+  const onACard = rounds.filter((r) => r.at === "course" || r.at === "typed-card").map((r) => r.id);
   const before = new Set<string>();
-  if (reading.length > 0) {
+  if (onACard.length > 0) {
     const [figures, lines] = await Promise.all([
-      prisma.roundHandicap.findMany({
-        where: { eventId: event.id, stageId: { in: reading }, frozen: { not: null }, frozenPar: 0, override: null },
-        distinct: ["stageId"],
-        select: { stageId: true },
-      }),
-      prisma.auditLog.findMany({ where: { eventId: event.id, matchId: { in: reading }, action: ROUND_SCORED_WITHOUT }, select: { matchId: true } }),
+      reading.length === 0
+        ? []
+        : prisma.roundHandicap.findMany({
+            where: { eventId: event.id, stageId: { in: reading }, frozen: { not: null }, frozenPar: 0, override: null },
+            distinct: ["stageId"],
+            select: { stageId: true },
+          }),
+      prisma.auditLog.findMany({ where: { eventId: event.id, matchId: { in: onACard }, action: ROUND_SCORED_WITHOUT }, select: { matchId: true } }),
     ]);
     for (const f of figures) before.add(f.stageId);
     for (const l of lines) if (l.matchId !== null) before.add(l.matchId);
   }
   const found: RoundToPutRight[] = [];
   for (const { id, at } of rounds) {
-    if (at === "course" && !before.has(id)) continue;
+    if ((at === "course" || at === "typed-card") && !before.has(id)) continue;
     const round = await roundToPutRight(id);
     if (round) found.push(round);
   }

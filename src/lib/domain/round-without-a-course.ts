@@ -45,7 +45,7 @@ export function scoredWithNoCourse(round: string, gross: boolean): string {
 export type CourseStanding =
   /** No score in it. Its course is chosen in the ordinary way. */
   | "unscored"
-  /** The tournament has a card of its own, and the round reads it. */
+  /** The tournament has a card of its own, and the round was scored on it. */
   | "own-card"
   /** Any course of the club may be chosen for it. */
   | "offered"
@@ -68,7 +68,8 @@ export interface CourseStandingFacts {
 
 export function courseStanding({ at, scored, record, pars, rated }: CourseStandingFacts): CourseStanding {
   if (!scored) return "unscored";
-  if (at === "typed-card") return "own-card";
+  // Scored with none, and the card typed afterwards: it was typed for the tournament, and says nothing about where this round was played.
+  if (at === "typed-card") return record === "without" ? "offered" : "own-card";
   if (at !== "course") return "offered";
   if (record !== null) return record === "chosen" ? "finished" : "offered";
   return rated && pars.includes(0) ? "offered" : "priced";

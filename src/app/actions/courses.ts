@@ -2,10 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
-import { noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
+import { noteRoundsScoredWithNoCourse, otherRoundsGivenACard } from "@/lib/services/course-not-chosen";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
+import { coursePlayedAt, deletionRefusal, tournamentRead, tournamentsRead } from "@/lib/services/course-after-scores";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { addVenue, keepTheSetInUse, nameWhereAResultWasPlayed, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
@@ -33,7 +34,7 @@ import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
+import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -52,11 +53,11 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { courseModeOf, importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
-import { roundKicker } from "@/lib/domain/round-label";
+import { alreadyRemoved, courseJustRemovedFor, courseRemovedLine, justScored, roundMovedLine, roundsCourseClosedRound } from "@/lib/domain/course-after-scores-words";
 import { markCourseCardChecked } from "@/lib/services/course-card-checked";
 import { organizationAccess, organizationAccessFor } from "@/lib/services/org-access";
 import {
@@ -654,12 +655,10 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
      * "level par", the club corrected the 1st from a 4 to a 5, and the same
      * finished tournament read "-1".
      *
-     * `deleteClubCourse` already states the rule — "correcting a member's
-     * index today must not rewrite a tournament played last season. A venue
-     * is a live record; the card a round was scored against is history" —
-     * and snapshots the card onto the events that would lose it. Deleting
-     * did that silently because there is only one sane answer. Editing has
-     * two, so it asks.
+     * A venue is a live record; the card a round was scored against is
+     * history. `deleteClubCourse` keeps to the same rule by refusing: a
+     * course with scores on it cannot be removed. Editing one has two sane
+     * answers, so it asks.
      *
      * ONLY THE SCORING HALF COUNTS. A rename, a city, or a yardage cannot
      * change a result — `cardRefusal` says yardage is never scored off — so
@@ -687,34 +686,31 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
   return { ok: true, courseId: added.courseId };
 }
 
+/** Every tournament that names this course, has it among its own, or has a round or a match at it, in ANY organization. */
+async function tournamentsWithTheCourse(tx: Prisma.TransactionClient, courseId: string): Promise<string[]> {
+  const rows = await tx.event.findMany({
+    where: { OR: [{ courseId }, { courses: { some: { courseId } } }, { stages: { some: { courseId } } }, { matches: { some: { courseId } } }] },
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+  return rows.map((e) => e.id);
+}
+
 /**
  * Remove a course from the library.
  *
- * Rounds and matches played on it keep their results — and now actually do.
+ * A COURSE WITH SCORES ON IT IS NOT REMOVED, AND NEITHER IS ONE A PUBLISHED TOURNAMENT IS STILL TO PLAY (golf ruling, 2026-12-20).
+ * What it is refused over, in which order and in which words, is `deletionRefusal`.
  *
- * `Event.courseId` is SET NULL, which preserves the ROWS and used to lose the
- * CARD. An event that picked a stored course has no card of its own, so after
- * the delete `resolveCourse` fell all the way through to `UNKNOWN_COURSE`:
- * pars `[]`, stroke index `[]`. Measured — 18 pars before, 0 after.
+ * Until then its card was copied onto each tournament that would lose it, so that the strokes lived on and the course did not. The
+ * copy saved the par and the stroke index and lost the tees: a live tournament's next card was worked off no rating at all, and a
+ * round of a tournament with two courses, which has no card of its own to copy to, was read off the other one. Nothing is copied now.
  *
- * Everything derived from the card goes with it. To-par is computed against
- * nothing, so a 70 on a par 72 reads "+70" on the public board; handicap
- * allocation has no stroke index to allocate down. The strokes survive and
- * every number made from them is wrong, which is worse than a visible loss.
+ * A CASUAL ROUND IS KEPT IN THE PLAYER'S OWN NAME, in an organization of its own, so the tournaments are looked for everywhere and
+ * not only in the club. Those are counted and never named.
  *
- * So the card is SNAPSHOT onto the event first, which is what this comment
- * claimed all along and the same rule `Player.handicap` already follows:
- * correcting a member's index today must not rewrite a tournament played last
- * season. A venue is a live record; the card a round was scored against is
- * history.
- *
- * Only events with no card of their own are touched — a deliberate custom
- * card outranks the club's, and overwriting it would be this function
- * deciding it knows better.
- *
- * AND ONLY WHERE SOMETHING WAS SCORED ON IT (19 Dec 2026), whether the tournament names the course or only has it. A tournament's
- * own card is read before its courses, so on one nobody has played the deleted card stood in front of the next course: B's tees
- * against A's par, 26 strokes for 25.
+ * ASKED WITH EVERY ONE OF THEM LOCKED, in one order, and then the course: a score, or a round given this course, that lands while the
+ * Organizer is pressing is seen. A tournament that took the course in between was not locked, so the press is told to try again.
  */
 export async function deleteClubCourse(courseId: string): Promise<CourseResult> {
   const gate = await requireCourseKeeper("change");
@@ -723,96 +719,29 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
   if (!course) return { ok: false, error: "Course not found." };
 
-  /**
-   * A ROUND played here is refused, because there is nowhere to put its card.
-   *
-   * The snapshot below saves events, which carry their own card fields. A
-   * Stage does not: `courseForRound` falls back to the EVENT's course, so
-   * deleting the venue of one round in a rotating league re-scores that round
-   * against a different course. Measured on a two-course league — par 5 and
-   * stroke index 10 before, par 4 and stroke index 1 after.
-   *
-   * That is worse than #195's missing card. A missing card is visibly wrong;
-   * a DIFFERENT course's card is plausible and silent. Handicap totals survive
-   * — `RoundHandicap.frozen` holds them — but the stroke index decides which
-   * holes those shots fall on, and skins recompute from that. It moves money.
-   *
-   * Refused only where the round HAS BEEN PLAYED. A round with no cards has no
-   * history to protect and loses its venue harmlessly, so ordinary tidying up
-   * still works; this guards what has happened, not what is scheduled.
-   */
-  const playedHere = await prisma.stage.findMany({
-    where: { courseId, event: { organizationId } },
-    select: { id: true, eventId: true, description: true, type: true, event: { select: { name: true } } },
-  });
-  if (playedHere.length > 0) {
-    const withCards = await prisma.scorecard.findMany({
-      where: { stageId: { in: playedHere.map((s) => s.id) } },
-      select: { stageId: true },
-      distinct: ["stageId"],
-    });
-    const played = new Set(withCards.map((c) => c.stageId));
-    // A round of matches keeps its results on the match and its side cards, not on a medal card.
-    for (const s of playedHere) if (!played.has(s.id) && (await enteredCardCount(s.eventId, s.id)) > 0) played.add(s.id);
-    const blocked = playedHere.filter((s) => played.has(s.id));
-    if (blocked.length > 0) {
-      const first = blocked[0];
-      const round = roundKicker(first.description, first.type);
-      return {
-        ok: false,
-        error:
-          blocked.length === 1
-            ? `${round} of ${first.event.name} was played here, and its scores are worked out from this card. Point that round at another course first.`
-            : `${blocked.length} rounds were played here, and their scores are worked out from this card. Point them at another course first.`,
-      };
-    }
-  }
-
-  // Nor a match played here under a course of its own: it would be read off its round's card instead.
-  const ofMatch = (await playedOnCourse(courseId, organizationId)).find((e) => e.routes.includes("match"));
-  if (ofMatch) {
-    return { ok: false, error: `A match in ${ofMatch.name} was played here, and its result is worked out from this card. Change where that match was played first.` };
-  }
-
-  // One transaction: an event that kept the reference but lost the snapshot,
-  // or a snapshot written against a course that then failed to delete, are
-  // both worse than either outcome alone.
-  const card = { customPars: course.pars, customYards: course.yards, customStrokeIndex: course.strokeIndex };
-  const busy = await refusedIfBusy(
+  const actor = (await getSession())?.name || "system";
+  const refused = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx) => {
-          /**
-           * EVERY TOURNAMENT READ OFF THIS CARD: the one that names the course, and the one that names none and has only this.
-           * ONLY WITH A SCORE ON IT: a round at another course that has a card is scored on that one, so its scores are not counted.
-           * Where that course has none the round is read off this card, so they are (`courseForRound`). Never where players
-           * choose: each match says where it was played, and a card here would stop the question being asked.
-           */
-          const readHere = await tx.event.findMany({
-            where: { OR: [{ courseId }, { courseId: null, courses: { some: { courseId }, every: { courseId } } }] },
-            select: {
-              id: true,
-              courseMode: true,
-              customPars: true,
-              customStrokeIndex: true,
-              stages: { where: { courseId: { not: null } }, select: { id: true, course: { select: { pars: true, strokeIndex: true } } } },
-            },
-            orderBy: { id: "asc" },
-          });
-          for (const e of isWholeCard(course.pars, course.strokeIndex) ? readHere : []) {
-            if (courseModeOf(e.courseMode) === "open") continue;
-            if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;
-            await lockEventFirst(tx, e.id);
-            let scored = await enteredCardCount(e.id, undefined, tx);
-            for (const s of e.stages) {
-              if (!s.course || !isWholeCard(s.course.pars, s.course.strokeIndex)) continue;
-              scored -= await enteredCardCount(e.id, s.id, tx);
-            }
-            if (scored === 0) continue;
-            await tx.event.update({ where: { id: e.id }, data: card });
+        async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+          const locked = await tournamentsWithTheCourse(tx, courseId);
+          for (const id of locked) await lockEventFirst(tx, id);
+          await tx.$queryRaw`SELECT id FROM "Course" WHERE id = ${courseId} FOR UPDATE`;
+          const there = await tx.course.findUnique({ where: { id: courseId }, select: { id: true } });
+          if (!there) return { ok: false, error: alreadyRemoved(course.name) };
+          const now = await tournamentsWithTheCourse(tx, courseId);
+          if (now.some((id) => !locked.includes(id))) return { ok: false, error: EVENT_BUSY_REFUSAL };
+
+          const tournaments = await tournamentsRead(tx, { id: { in: now } });
+          const why = deletionRefusal(tournaments, courseId, organizationId, new Date());
+          if (why) return { ok: false, error: why };
+
+          for (const t of tournaments) {
+            // One of two courses with none chosen: the rounds scored with neither read the one that is left.
+            if (t.said.venues.includes(courseId)) await noteRoundsScoredWithNoCourse(tx, t.id, null);
+            if (t.archived || t.casual) continue;
+            await tx.auditLog.create({ data: { eventId: t.id, matchId: null, actor, action: "course.removed", detail: courseRemovedLine(course.name) } });
           }
-          // One of two courses with none chosen: the rounds scored with neither read the one that is left.
-          for (const { eventId } of await tx.eventCourse.findMany({ where: { courseId }, select: { eventId: true } })) await noteRoundsScoredWithNoCourse(tx, eventId, null);
           await tx.course.delete({ where: { id: courseId } });
           return null;
         },
@@ -820,12 +749,10 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
       ),
     EVENT_BUSY_REFUSAL,
   );
-  if (busy) return busy;
-
+  // Refreshed after a refusal too: where somebody else has removed it, the list on screen still shows it.
   await refresh();
-  return { ok: true };
+  return refused ?? { ok: true };
 }
-
 
 /**
  * Set the club's own course.
@@ -979,11 +906,46 @@ export async function setStageCourse(
   const refused = changed ? await roundRefusal(eventId, stageId, { kind: "round-tees" }) : null;
   if (refused) return { ok: false, error: refused };
 
-  const busy = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
+  const session = await getSession();
+  const going = changed && courseId ? await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: { id: true, name: true } }) : null;
+  const busy = await refusedIfBusy(() => prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | "ask-again" | null> => {
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
-    return writeRoundVenue(tx, eventId, stageId, venue);
-  }), EVENT_BUSY_REFUSAL);
+    const before = changed ? await tournamentRead(tx, eventId) : null;
+    const round = before?.rounds.find((r) => r.id === stageId);
+    if (!before || !round) return writeRoundVenue(tx, eventId, stageId, venue);
+
+    // ASKED AGAIN NOW THAT NOBODY ELSE CAN WRITE: what another desk did while this one was pressing (golf ruling, 2026-12-20).
+    const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 0;
+    if (before.completed || (round.closed && justPlayed)) return "ask-again";
+    const from = coursePlayedAt(before, stageId);
+    if (justPlayed) {
+      const at = { round: round.name, course: from, knockout: round.knockout, published: before.published };
+      return { ok: false, error: justScored(at, session?.role === "assistant") };
+    }
+    if (going) {
+      // Held until this is saved, so it cannot be removed from the club's list in between.
+      await tx.$queryRaw`SELECT id FROM "Course" WHERE id = ${going.id} FOR KEY SHARE`;
+      const there = await tx.course.findUnique({ where: { id: going.id }, select: { id: true } });
+      if (!there) return { ok: false, error: courseJustRemovedFor(round.name, going.name) };
+      // The tournament's first course is read by every round that names none: a closed one scored without would be given a card.
+      const closed = new Set(before.rounds.filter((r) => r.closed).map((r) => r.id));
+      const inTheWay = (await otherRoundsGivenACard(eventId, stageId, tx)).find((r) => closed.has(r.stageId));
+      if (inTheWay) return { ok: false, error: roundsCourseClosedRound(round.name, inTheWay.round) };
+    }
+    const off = await writeRoundVenue(tx, eventId, stageId, venue);
+    if (off) return off;
+
+    // On the record once the field has been told where it plays. Its nine and its tees are not a move.
+    const after = before.published && !before.casual ? await tournamentRead(tx, eventId) : null;
+    const to = after && coursePlayedAt(after, stageId);
+    if (to && to !== from) {
+      const detail = roundMovedLine(round.name, from, to);
+      await tx.auditLog.create({ data: { eventId, matchId: null, actor: session?.name || "system", action: "round.course-changed", detail } });
+    }
+    return null;
+  }, { maxWait: 5_000, timeout: 15_000 }), EVENT_BUSY_REFUSAL);
+  if (busy === "ask-again") return { ok: false, error: (await roundRefusal(eventId, stageId, { kind: "round-tees" })) ?? EVENT_BUSY_REFUSAL };
   if (busy) return busy;
   await refresh();
   return { ok: true };
