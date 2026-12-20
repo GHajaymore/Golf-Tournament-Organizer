@@ -84,9 +84,10 @@ export type EmailCodeRefusal = "wrong" | "expired" | "too-many" | "today";
  * Whether a stored code can be tried at all, before anything is compared.
  *
  * Nothing stored — no code was ever sent to this browser for this address, or
- * it was replaced — reads as EXPIRED, not as wrong: the remedy is the same
- * (send a new one), and "isn't right" would send somebody back to re-type a
- * code that can never work. A used code is spent the same way.
+ * it was replaced — reads as EXPIRED, not as wrong: the remedy is a new one,
+ * never re-typing. A used code is spent the same way. The reasons are for the
+ * server and the tests; the person is told one sentence for all of them
+ * (`EMAIL_CODE_WORDS.refusal`).
  */
 export function codeUnusable(stored: StoredEmailCode | null, now: Date): EmailCodeRefusal | null {
   if (!stored || stored.usedAt) return "expired";
@@ -96,12 +97,20 @@ export function codeUnusable(stored: StoredEmailCode | null, now: Date): EmailCo
 }
 
 /**
- * A wrong guess, counted: the fifth wrong one is told it has run out rather
- * than to check it, since checking it again cannot help.
+ * A wrong guess, counted: the fifth wrong one has run out, since checking it
+ * again cannot help.
  */
 export function afterWrongGuess(attemptsNow: number): EmailCodeRefusal {
   return attemptsNow >= EMAIL_CODE_MAX_TRIES ? "too-many" : "wrong";
 }
+
+/**
+ * ONE SENTENCE for a code that was not right, has run out, was tried too often or
+ * was never sent (2026-12-20). Which of them it was is true of some addresses
+ * and not others, so the screen never says; the two things to do are the same for
+ * all of them, and the second is the button under the box (`resend`, below).
+ */
+const CODE_DID_NOT_WORK = "That code didn't work, or it has run out. Check it against our newest email, or press Send a new code.";
 
 /**
  * THE WORDS — the marketing panel's, final (2026-10-21). One copy, read by the
@@ -130,9 +139,10 @@ export const EMAIL_CODE_WORDS = {
   resent: "Sent — check your inbox",
   startAgain: "Wrong address? Start again",
   refusal: {
-    wrong: "That code isn't right. Check it, or send a new one.",
-    expired: "That code has expired. Send a new one.",
-    "too-many": "Too many tries. Send a new code to carry on.",
+    wrong: CODE_DID_NOT_WORK,
+    expired: CODE_DID_NOT_WORK,
+    "too-many": CODE_DID_NOT_WORK,
+    // Its own words: a new code would not help today.
     today: "Too many tries for this address today. Try again tomorrow.",
   } satisfies Record<EmailCodeRefusal, string>,
   /** `wait` is worded by `retryAfterText` — "4 minutes". */

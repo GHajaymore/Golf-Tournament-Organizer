@@ -14,9 +14,9 @@ import { KNOWN_CODE, codeBox, setKnownCode, verifyByCode } from "./verify-by-cod
  *
  *   a stranger claims an invited Admin's address: no session, no password,
  *     the console turns them away, and guessing is refused in words
- *   the code step's refusals — empty, wrong, expired, too many — are each said
- *     UNDER THE BOX, on the screen of the person who pressed; "Send a new
- *     code" says it sent; "Wrong address? Start again" goes back
+ *   the code step's refusals — empty, wrong, expired, too many — are one
+ *     sentence, said each time UNDER THE BOX, on the screen of the person who
+ *     pressed; "Send a new code" says it sent; "Wrong address? Start again" goes back
  *
  * The rows behind it (the browser binding, single use, the owner taking the
  * seat back) are held in `an-address-is-proved-before-it-signs-in.audit.test.ts`.
@@ -24,11 +24,7 @@ import { KNOWN_CODE, codeBox, setKnownCode, verifyByCode } from "./verify-by-cod
 
 const prisma = new PrismaClient();
 const STEM = "zz-prove-e2e";
-const W = {
-  wrong: "That code isn't right. Check it, or send a new one.",
-  expired: "That code has expired. Send a new one.",
-  tooMany: "Too many tries. Send a new code to carry on.",
-};
+const DID_NOT_WORK = "That code didn't work, or it has run out. Check it against our newest email, or press Send a new code.";
 
 let mark = "";
 
@@ -55,6 +51,14 @@ async function saidUnderTheBox(page: Page, words: string) {
   expect(box && said, "the box or the refusal has no place on the page").toBeTruthy();
   expect(said!.y, `"${words}" is above the box, not under it`).toBeGreaterThanOrEqual(box!.y + box!.height - 1);
   expect(said!.y - (box!.y + box!.height), `"${words}" is far from the box`).toBeLessThan(80);
+}
+
+/** Press Confirm email and wait for the server's own answer: the words before it may be the same, left from the last press. */
+async function refusedByTheServer(page: Page) {
+  const answered = page.waitForResponse((r) => r.request().method() === "POST" && "next-action" in r.request().headers(), { timeout: 60_000 });
+  await page.getByRole("button", { name: "Confirm email" }).click();
+  await answered;
+  await saidUnderTheBox(page, DID_NOT_WORK);
 }
 
 async function panel(page: Page, tab: "Log in" | "Sign up") {
@@ -106,8 +110,7 @@ test("a stranger who claims an invited Admin's address gets no way in", async ({
   await setKnownCode(victim);
   expect(KNOWN_CODE, "CONTROL: the guess must not be the code").not.toBe("000000");
   await codeBox(page).fill("000000");
-  await page.getByRole("button", { name: "Confirm email" }).click();
-  await saidUnderTheBox(page, W.wrong);
+  await refusedByTheServer(page);
   expect(await signedIn(page)).toBe(false);
 
   // The console turns them away, and so does the player app.
@@ -148,19 +151,17 @@ test("the code step says every refusal under the box, and lets them start again"
 
   // Empty: said before anything is sent.
   await page.getByRole("button", { name: "Confirm email" }).click();
-  await saidUnderTheBox(page, W.wrong);
+  await saidUnderTheBox(page, DID_NOT_WORK);
 
   // Wrong.
   await setKnownCode(email);
   await codeBox(page).fill("135791");
-  await page.getByRole("button", { name: "Confirm email" }).click();
-  await saidUnderTheBox(page, W.wrong);
+  await refusedByTheServer(page);
 
   // Expired: the right code, too late.
   await prisma.emailCode.updateMany({ where: { userId: user.id, usedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
   await codeBox(page).fill(KNOWN_CODE);
-  await page.getByRole("button", { name: "Confirm email" }).click();
-  await saidUnderTheBox(page, W.expired);
+  await refusedByTheServer(page);
 
   // A new code: said sent, and the old trouble cleared.
   await page.getByRole("button", { name: "Send a new code" }).click();
@@ -171,8 +172,7 @@ test("the code step says every refusal under the box, and lets them start again"
   await prisma.emailCode.updateMany({ where: { userId: user.id, usedAt: null }, data: { attempts: 5 } });
   await setKnownCode(email);
   await codeBox(page).fill(KNOWN_CODE);
-  await page.getByRole("button", { name: "Confirm email" }).click();
-  await saidUnderTheBox(page, W.tooMany);
+  await refusedByTheServer(page);
   expect(await signedIn(page), "a refused code signed somebody in").toBe(false);
 
   // Wrong address? Start again — back to the form, what they typed still there.

@@ -109,12 +109,15 @@ describe("when a code can be tried", () => {
 
 describe("the words are the panel's", () => {
   it("every refusal and the throttle", () => {
+    const didNotWork = "That code didn't work, or it has run out. Check it against our newest email, or press Send a new code.";
     expect(EMAIL_CODE_WORDS.refusal).toEqual({
-      wrong: "That code isn't right. Check it, or send a new one.",
-      expired: "That code has expired. Send a new one.",
-      "too-many": "Too many tries. Send a new code to carry on.",
+      wrong: didNotWork,
+      expired: didNotWork,
+      "too-many": didNotWork,
       today: "Too many tries for this address today. Try again tomorrow.",
     });
+    // It names the button under the box, by the words on it.
+    expect(didNotWork).toContain(`press ${EMAIL_CODE_WORDS.resend}.`);
     expect(throttleMessage("email-code-send", 240)).toBe(
       "We've sent three codes in the last few minutes. You can ask for another in 4 minutes.",
     );

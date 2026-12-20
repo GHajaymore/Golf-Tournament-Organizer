@@ -10,7 +10,8 @@ import { PrismaClient } from "@prisma/client";
  *      kind of code that has its own day
  *   2  "Send a new code" sends one to somebody whose address is proved and who has no password yet
  *      (they proved it by entering a tournament), and the code works; every address is answered alike,
- *      in about the time a send takes
+ *      in about the time a send takes; a finished claim is followed by a plain sign-in code, and one
+ *      asked for more than an hour ago by nothing
  *   3  "Send a new code" counts against the connection, as every other way of sending a code does
  *   4  the hard cases: the code typed twice, run out while the screen is open, two browsers, a slow
  *      mail, an answer lost after the code was accepted, an entry code asked for in between
@@ -265,7 +266,7 @@ describe("2: Send a new code sends one", () => {
     await typedAndIn(browser, email, codesTo(email)[1].code);
   });
 
-  it("an address nobody has used, and one that has its password, are answered the same, in about the time a send takes, and sent nothing", async () => {
+  it("an address nobody has used and one that has its password are answered the same, in about the time a send takes; only the second is sent one, to sign in with", async () => {
     const unknown = newBrowser(IP.resend);
     let began = performance.now();
     expect(await as(unknown, () => resendEmailCode(at("nobody")))).toEqual({ ok: true });
@@ -292,7 +293,26 @@ describe("2: Send a new code sends one", () => {
     began = performance.now();
     expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
     expect(performance.now() - began).toBeGreaterThanOrEqual(280);
-    expect(codesTo(email)).toEqual([]);
+    expect(codesTo(email).map((m) => m.purpose)).toEqual(["asked"]);
+    await typedAndIn(browser, email, codesTo(email)[0].code);
+    const after = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(after.password).toBe(user.password);
+  });
+
+  it("a code asked for more than an hour ago is not sent again, though this browser has asked for another address since", async () => {
+    const { email, userId } = await inTheField("long-ago", false);
+    const browser = newBrowser(IP.resend);
+    expect(await as(browser, () => claimPassword(email, PASSWORD))).toEqual({ ok: false, needsCode: true });
+    const asked = (minutes: number) =>
+      prisma.emailCode.updateMany({ where: { userId }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } });
+
+    await asked(61);
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email)).toHaveLength(1);
+
+    await asked(59);
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email).map((m) => m.purpose)).toEqual(["claim", "claim"]);
   });
 });
 

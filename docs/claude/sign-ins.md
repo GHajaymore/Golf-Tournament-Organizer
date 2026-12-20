@@ -116,14 +116,25 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
 - **The day's twenty tries are read twice** (`checkEmailCode`): before a try is counted, so a spent day
   costs the code nothing, and again with the try in, so tries sent together are counted too.
 - **Send a new code** (`resendEmailCode`) counts against the address and the connection like every other
-  send (`codeBudgetRefusal`), sends to a proved address that has no password yet, and gives every address
-  the same answer in about the time a send takes (`DECOY_SEND_MS`, as a claim does).
-  It repeats this browser's last sign-in, sign-up or claim code and passes over an entry code, which belongs to the
-  tournament's own form.
+  send (`codeBudgetRefusal`) and sends to a proved address that has no password yet.
+  It repeats this browser's last sign-in, sign-up or claim code of the past hour (the code's age, not the cookie's) and
+  passes over an entry code, which belongs to the tournament's own form.
+- **After a lost answer** (the code was accepted, the signal dropped) the address is proved and its password set, so the
+  old claim or sign-up is finished: Send a new code sends an `asked` code with nothing waiting on it, and typing it signs
+  them in. Never the old row again: the password on it may have been reset since.
+- **Set your password and Send a new code answer every address alike** (`answerAsIfSent`): the same words, the same
+  cookie (`markCodeBrowser`, set again for an hour on every ask, before anybody is looked up), and no sooner than
+  `CODE_ANSWER_MS`. A mail that failed is recorded for the club and answered as sent; a server that can mail nobody
+  (`canEmailCodes`) says so to everybody first. Sign-up, a new device and an entry mail every address and say honestly
+  when a mail could not go. A new door that sends some addresses nothing goes through `answerAsIfSent`.
+- **One refusal at the code box**: not right, run out, tried too often and never sent are one sentence
+  (`EMAIL_CODE_WORDS.refusal`), never sooner than `REFUSAL_MS`. Only "try again tomorrow" has its own words.
 - **The newest code is the one that works.** A send retires only the codes made BEFORE it (`sendEmailCode`), so a slow
   mail that finishes after a newer one was sent leaves the newer code good.
 - All of it is held by `code-tries-are-counted-reliably.audit.test.ts`, with the hard cases: the code typed twice, run
-  out while the screen is open, two browsers, a slow mail, and an answer lost after the code was accepted.
+  out while the screen is open, two browsers, a slow mail, and an answer lost after the code was accepted; and by
+  `the-code-step-answers-every-address-alike.audit.test.ts` and
+  `a-code-is-asked-for-only-where-mail-is-set-up.audit.test.ts`.
 
 ## A guest's personal player link (J39/J40 PR 1, 2026-11-13)
 

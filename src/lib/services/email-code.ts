@@ -39,8 +39,21 @@ import { hashBrowserValue, hashEmailCode, newBrowserValue, newEmailCode, sameCod
  */
 
 const BROWSER_COOKIE = "ng_code_browser";
-/** Longer than a code lives, so a code asked for in the last minute still works. */
+/** Longer than a code lives, so a code asked for in the last minute still works. Counted from the LAST ask. */
 const BROWSER_COOKIE_SECONDS = 60 * 60;
+
+/**
+ * No refusal of a code comes back sooner than this. What is looked up on the way
+ * differs from one refusal to another, and how long it took is nobody's business.
+ * Well above those few reads, and short for somebody who mistyped a digit.
+ */
+const REFUSAL_MS = 400;
+
+/** Wait until `ms` have passed since `began` (`performance.now()`): a floor under the work, not a pause after it. */
+export async function noSoonerThan(ms: number, began: number): Promise<void> {
+  const left = ms - (performance.now() - began);
+  if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+}
 
 /** What takes effect when the code is right. Every field optional: a sign-in by
  *  somebody who already holds a password proves the address and changes nothing. */
@@ -56,21 +69,29 @@ export interface PendingProof {
   entry?: { token: string; person: Record<string, unknown> };
 }
 
-/** This browser's code value, hashed — made (and set) when asked to. */
-async function browserHash(make: boolean): Promise<string | null> {
+/** This browser's code value, hashed; null when it has asked for no code lately. */
+async function browserHash(): Promise<string | null> {
+  const value = (await cookies()).get(BROWSER_COOKIE)?.value;
+  return value ? hashBrowserValue(value) : null;
+}
+
+/**
+ * This browser is asking for a code: its value is set again for a full hour from
+ * now, the same value while it has one, and handed back hashed. Set on EVERY ask,
+ * whether or not anything will be sent, so it says nothing about the address; and
+ * once per ask, so a caller that has looked nobody up yet hands what it got to
+ * `sendEmailCode`.
+ */
+export async function markCodeBrowser(): Promise<string> {
   const jar = await cookies();
-  let value = jar.get(BROWSER_COOKIE)?.value;
-  if (!value) {
-    if (!make) return null;
-    value = newBrowserValue();
-    jar.set(BROWSER_COOKIE, value, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: SECURE_COOKIES,
-      path: "/",
-      maxAge: BROWSER_COOKIE_SECONDS,
-    });
-  }
+  const value = jar.get(BROWSER_COOKIE)?.value || newBrowserValue();
+  jar.set(BROWSER_COOKIE, value, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: SECURE_COOKIES,
+    path: "/",
+    maxAge: BROWSER_COOKIE_SECONDS,
+  });
   return hashBrowserValue(value);
 }
 
@@ -105,9 +126,10 @@ export async function sendEmailCode(input: {
   pending: PendingProof | null;
   /** For an entry code's email: the tournament it is for. */
   eventName?: string;
+  /** What `markCodeBrowser` gave a caller that marked the browser itself. */
+  browser?: string;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const browser = await browserHash(true);
-  if (!browser) return { ok: false, error: EMAIL_CODE_WORDS.couldNotSend };
+  const browser = input.browser ?? (await markCodeBrowser());
   const code = newEmailCode();
   const now = new Date();
   const row = await prisma.emailCode.create({
@@ -135,15 +157,18 @@ export async function sendEmailCode(input: {
 
 /**
  * This browser's newest code for this user, for sending a fresh one of the
- * same kind ("Send a new code"). Null when this browser never asked. An ENTRY
- * code is passed over: it belongs to a tournament's own form, so one asked for
- * in another tab does not hide the sign-in, sign-up or claim being finished here.
+ * same kind ("Send a new code"). Null when this browser never asked, or asked
+ * more than an hour ago: the age is the CODE's, because an ask for any other
+ * address keeps the browser's cookie alive. An ENTRY code is passed over: it
+ * belongs to a tournament's own form, so one asked for in another tab does not
+ * hide the sign-in, sign-up or claim being finished here.
  */
 export async function latestCodeHere(userId: string): Promise<{ purpose: EmailCodePurpose; pending: PendingProof } | null> {
-  const browser = await browserHash(false);
+  const browser = await browserHash();
   if (!browser) return null;
+  const anHourAgo = new Date(Date.now() - BROWSER_COOKIE_SECONDS * 1000);
   const row = await prisma.emailCode.findFirst({
-    where: { userId, browserHash: browser, purpose: { not: "entry" } },
+    where: { userId, browserHash: browser, purpose: { not: "entry" }, createdAt: { gt: anHourAgo } },
     orderBy: { createdAt: "desc" },
     select: { purpose: true, pending: true },
   });
@@ -173,14 +198,22 @@ export type CheckedCode =
 /**
  * Is this the code this browser was sent for this address? Right, it is spent
  * at once (single use) and what it was for is handed back; wrong, the try is
- * counted. Refusals are the panel's sentences, said under the box.
+ * counted. Refused, it says one sentence for every address (`EMAIL_CODE_WORDS`)
+ * in about the same time (`REFUSAL_MS`), whether or not a code was ever sent.
  */
 export async function checkEmailCode(email: string, typed: unknown): Promise<CheckedCode> {
+  const began = performance.now();
+  const checked = await compareCode(email, typed);
+  if (!checked.ok) await noSoonerThan(REFUSAL_MS, began);
+  return checked;
+}
+
+async function compareCode(email: string, typed: unknown): Promise<CheckedCode> {
   const refusal = EMAIL_CODE_WORDS.refusal;
   const code = codeFromTyped(typed);
   if (!code) return { ok: false, error: refusal.wrong };
 
-  const browser = await browserHash(false);
+  const browser = await browserHash();
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   const row =
     user && browser

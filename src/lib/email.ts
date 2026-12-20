@@ -320,6 +320,16 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
 }
 
 /**
+ * Whether a code can leave this server at all: a mail provider, or anywhere but
+ * Vercel's production, where the code goes to the log (see below). A fact about
+ * the installation and nobody's address, so a door can ask it before it looks
+ * anybody up and tell everybody the same.
+ */
+export function canEmailCodes(): boolean {
+  return !!resend || process.env.VERCEL_ENV !== "production";
+}
+
+/**
  * THE SIX-DIGIT CODE THAT PROVES AN ADDRESS (2026-10-21) — the marketing
  * panel's words, `EMAIL_CODE_WORDS.email`. Same sender and reply-to as a reset.
  *
@@ -337,11 +347,11 @@ export async function sendEmailCodeEmail(
   eventName?: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const words = EMAIL_CODE_WORDS.email;
+  if (!canEmailCodes()) {
+    console.warn("[email] RESEND_API_KEY not set — email code not sent.");
+    return { ok: false, error: "Email isn't configured on this server." };
+  }
   if (!resend) {
-    if (process.env.VERCEL_ENV === "production") {
-      console.warn("[email] RESEND_API_KEY not set — email code not sent.");
-      return { ok: false, error: "Email isn't configured on this server." };
-    }
     console.warn(`[email] RESEND_API_KEY not set — the ${purpose} code for ${maskEmail(to)} is ${code}`);
     return { ok: true };
   }

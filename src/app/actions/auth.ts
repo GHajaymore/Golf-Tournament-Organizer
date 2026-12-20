@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { randomBytes, createHash } from "node:crypto";
 import { createSession, destroySession, setPreviewRole, setActiveEvent, getSession, hashPassword, verifyPasswordHash } from "@/lib/auth";
-import { emailConfig, sendNewSignInEmail, sendPasswordResetEmail } from "@/lib/email";
+import { canEmailCodes, emailConfig, sendNewSignInEmail, sendPasswordResetEmail } from "@/lib/email";
 import { isClubStaff, isKnownDevice, rememberDevice } from "@/lib/services/known-device";
 import { DEFAULT_LOCALE, formatClock, formatDayAt } from "@/lib/domain/locale";
 import { checkRateLimit, clearRateLimit, clientGuessGate } from "@/lib/rate-limit";
@@ -28,6 +28,8 @@ import {
   checkEmailCode,
   latestCodeHere,
   latestSignupPending,
+  markCodeBrowser,
+  noSoonerThan,
   proveAddress,
   sendEmailCode,
   type PendingProof,
@@ -110,12 +112,32 @@ async function codeBudgetRefusal(email: string): Promise<string | null> {
   return limit.allowed ? null : limit.message;
 }
 
-/** About what a real send costs (one insert and one call to the mail provider). */
-const DECOY_SEND_MS = 300;
+/** Longer than the lookups, one password hash and an ordinary call to the mail provider. */
+const CODE_ANSWER_MS = 1000;
+
+/**
+ * THE ONE ANSWER of the two doors that send some addresses nothing: "Set your
+ * password" and "Send a new code". `send` looks the address up and sends, or finds
+ * nothing to send; the caller then says the same thing either way, and no sooner
+ * than `CODE_ANSWER_MS`.
+ *
+ * A mail that could not go is answered the same: only an address that is sent
+ * codes could ever be told so. It is recorded for the club where the mail is sent
+ * (`sendEmailCodeEmail`), the code before it still works, and the next press tries
+ * again. Sign-up, a new device and an entry mail every address, so they say it
+ * could not be sent (`askForCode`). A server that can mail nobody is asked about
+ * first, by the door itself (`canEmailCodes`).
+ */
+async function answerAsIfSent(send: () => Promise<unknown>): Promise<void> {
+  const began = performance.now();
+  await send();
+  await noSoonerThan(CODE_ANSWER_MS, began);
+}
 
 /**
  * Send a code to prove this address, counted against the address first.
- * `needsCode` turns the panel into "Enter your code".
+ * `needsCode` turns the panel into "Enter your code". For the doors that mail
+ * EVERY address; the ones that do not go through `answerAsIfSent`.
  */
 async function askForCode(input: {
   userId: string;
@@ -272,6 +294,7 @@ export async function claimPassword(
   const clean = email.trim().toLowerCase();
   if (!clean || !EMAIL_RE.test(clean)) return { ok: false, error: "Enter a valid email address." };
   if (!(await maySignInNow(clean))) return { ok: false, error: SIGNINS_CLOSED_MESSAGE };
+  if (!canEmailCodes()) return { ok: false, error: EMAIL_CODE_WORDS.couldNotSend };
 
   const limit = await checkRateLimit("claim-password", clean);
   if (!limit.allowed) return { ok: false, error: limit.message };
@@ -290,44 +313,48 @@ export async function claimPassword(
    * password, are answered exactly as one that can claim: "check your inbox".
    * The code goes out only to an address that can use it; the person who
    * cannot is told what to do by the panel's own words, not by this answer.
+   * So everything that could differ happens inside `answerAsIfSent`: the budget
+   * is counted and the browser marked before anybody is looked up.
    * Club staff have no Account row until they are added to a specific event,
    * so `hasAccess` asks the seats as well as the Accounts.
    */
-  const existing = await prisma.user.findUnique({ where: { email: clean } });
-  if (!(await hasAccess(clean)) || hasProvedPassword(existing)) {
-    // The hash the other path spends on the password chosen here, spent anyway;
-    // the same send budget counted, and about the time a send takes (no mail goes).
-    spendAHash(password);
-    const refused = await codeBudgetRefusal(clean);
-    if (refused) return { ok: false, error: refused };
-    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
-    return { ok: false, needsCode: true };
-  }
+  const refused = await codeBudgetRefusal(clean);
+  if (refused) return { ok: false, error: refused };
+  const browser = await markCodeBrowser();
+  await answerAsIfSent(async () => {
+    const existing = await prisma.user.findUnique({ where: { email: clean } });
+    if (!(await hasAccess(clean)) || hasProvedPassword(existing)) {
+      // The hash the other path spends on the password chosen here, spent anyway.
+      spendAHash(password);
+      return;
+    }
 
-  /**
-   * A name to file them under, when there is no User row yet.
-   *
-   * Only the `create` branch needs it, and only an event-provisioned person can
-   * reach it: club staff already have a User row from `addOrganizationMember`,
-   * so they take `update`. Falling back to the empty string rather than
-   * asserting a row exists — `hasAccess` may have been satisfied by an
-   * organization membership, in which case there is no Account to read a name
-   * from and the old `accounts[0].name` would have thrown.
-   */
-  const provisioned = await prisma.account.findFirst({
-    where: { email: clean },
-    select: { name: true },
-  });
+    /**
+     * A name to file them under, when there is no User row yet.
+     *
+     * Only the `create` branch needs it, and only an event-provisioned person can
+     * reach it: club staff already have a User row from `addOrganizationMember`,
+     * so they take `update`. Falling back to the empty string rather than
+     * asserting a row exists — `hasAccess` may have been satisfied by an
+     * organization membership, in which case there is no Account to read a name
+     * from and the old `accounts[0].name` would have thrown.
+     */
+    const provisioned = await prisma.account.findFirst({
+      where: { email: clean },
+      select: { name: true },
+    });
 
-  // A row to hang the code on, and NO password on it: the one chosen here is
-  // held, hashed, on the code's row until the code comes back.
-  const user = await prisma.user.upsert({
-    where: { email: clean },
-    update: {},
-    create: { email: clean, name: provisioned?.name ?? "" },
-    select: { id: true },
+    // A row to hang the code on, and NO password on it: the one chosen here is
+    // held, hashed, on the code's row until the code comes back.
+    const user = await prisma.user.upsert({
+      where: { email: clean },
+      update: {},
+      create: { email: clean, name: provisioned?.name ?? "" },
+      select: { id: true },
+    });
+    await sendEmailCode({ userId: user.id, email: clean, purpose: "claim", pending: { passwordHash: hashPassword(password) }, browser });
   });
-  return askForCode({ userId: user.id, email: clean, purpose: "claim", pending: { passwordHash: hashPassword(password) } });
+  return { ok: false, needsCode: true };
 }
 
 /**
@@ -388,35 +415,39 @@ export async function verifyEmailCode(
 
 /**
  * "Send a new code": another code of the same kind to the same address, from
- * this browser's last one. Counted BEFORE anything is looked up, against the
- * connection and the address as every code is (`codeBudgetRefusal`), and the
- * same answer, in about the same time, whether or not there was anything to resend.
+ * this browser's last one of the past hour. Counted BEFORE anything is looked up,
+ * against the connection and the address as every code is (`codeBudgetRefusal`),
+ * and the same answer, in about the same time (`answerAsIfSent`), whether or not
+ * there was anything to resend.
+ *
+ * AFTER A LOST ANSWER (2026-12-20). The code was right, the password was set, and
+ * the signal dropped before this browser heard. The code is spent, so typing it
+ * again cannot work, and the old claim or sign-up has nothing left to set: what is
+ * sent is a plain sign-in code (`asked`), which `signUp` sends an account that
+ * exists. NEVER the old row again: the password waiting on it may have been
+ * replaced since.
  */
 export async function resendEmailCode(email: string): Promise<{ ok: boolean; error?: string }> {
   const clean = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!clean || !EMAIL_RE.test(clean)) return { ok: false, error: "Enter a valid email address." };
   if (!(await maySignInNow(clean))) return { ok: false, error: SIGNINS_CLOSED_MESSAGE };
+  if (!canEmailCodes()) return { ok: false, error: EMAIL_CODE_WORDS.couldNotSend };
 
   const refused = await codeBudgetRefusal(clean);
   if (refused) return { ok: false, error: refused };
-
-  const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true, password: true } });
-  const last = user ? await latestCodeHere(user.id) : null;
-  if (!user || !last) {
-    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
-    return { ok: true };
-  }
-  // A proved address that HAS a password is sent a new code only for a new device
-  // or a sign-in it asked for; an old claim or sign-up has nothing left to set.
-  // One with no password yet (somebody who proved the address by entering a
-  // tournament) is still choosing it, so their claim or sign-up code goes again.
-  const choosingAPassword = !user.password && (last.purpose === "claim" || last.purpose === "signup");
-  if (user.emailVerifiedAt && last.purpose !== "device" && last.purpose !== "asked" && !choosingAPassword) {
-    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));
-    return { ok: true };
-  }
-  const sent = await sendEmailCode({ userId: user.id, email: clean, purpose: last.purpose, pending: last.pending });
-  return sent.ok ? { ok: true } : { ok: false, error: sent.error };
+  const browser = await markCodeBrowser();
+  await answerAsIfSent(async () => {
+    const user = await prisma.user.findUnique({ where: { email: clean }, select: { id: true, emailVerifiedAt: true, password: true } });
+    const last = user ? await latestCodeHere(user.id) : null;
+    if (!user || !last) return;
+    // Proved, and its password set: that claim or sign-up is finished. With no
+    // password yet (somebody who proved the address by entering a tournament) it
+    // is still being chosen, so the same code goes again.
+    const finished = hasProvedPassword(user) && (last.purpose === "claim" || last.purpose === "signup");
+    const again = finished ? { purpose: "asked" as const, pending: null } : last;
+    await sendEmailCode({ userId: user.id, email: clean, purpose: again.purpose, pending: again.pending, browser });
+  });
+  return { ok: true };
 }
 
 /**
