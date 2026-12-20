@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
+import { expectFitsAt320, overflowing, pageSidewaysPx } from "./overflow";
 import { statusCard } from "./end-early";
 import { clubZoneFor } from "./club-zone";
 import { keepCardOf } from "./keep-on-play";
@@ -18,6 +19,7 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    none on the club's card. She chooses the course, and the same three go in with nothing pressed on the phone.
  *   a closed round   no course on the tournament at all, and Round 2 is closed gross singles with a birdie pot: the choice for Round 1
  *                    is refused and names what to untick. She unticks it on Score entry, under its course prompt, and the choice goes in.
+ *                    That prompt fits a screen 320 wide with a long course name on it, its boxes folded and open, and Round 2's line takes a press.
  *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
  *                    still be pressed, and Not now leaves the strokes and the round as they were.
  *
@@ -404,6 +406,70 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       const section = await screen.openClose();
       await expect(screen.finishedTick(section), "an open round of singles has the tick").toHaveCount(0);
       expect(await closedAt(), "choosing Round 1's course closed Round 2").toBeNull();
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("Score entry's course prompt fits a screen 320 wide, its boxes folded and open, and the closed round's line takes a press", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("narrow", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    await prisma.eventCourse.deleteMany({ where: { eventId: t.eventId } });
+    // Longer than a phone is wide on every screen size this runs on, with a town after it.
+    const longName = `${mark} Old Links at Upper Hollins Moss and Ardmore`;
+    await prisma.course.update({ where: { id: t.ardmore.id }, data: { name: longName, city: "Lower Ardmoreshire" } });
+    await scoredOnBareIndexes(t);
+    const two = await closedSinglesToo(t);
+    ctx = await browser.newContext({
+      ...testInfo.project.use, viewport: { width: 320, height: 568 }, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] },
+    });
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const screen = new ScoreEntryPage(page);
+    const main = page.getByRole("main");
+    const city = main.getByLabel("City", { exact: true });
+    const nothingPastTheEdge = async (when: string) => {
+      expect(await overflowing(page), `${when}: something runs past the edge at 320px`).toEqual([]);
+      expect(await pageSidewaysPx(page), `${when}: the page scrolls sideways at 320px`).toBeLessThanOrEqual(0);
+    };
+
+    await test.step("with the card's boxes folded", async () => {
+      await screen.open(two);
+      await expect(main.getByText("Set up this course"), "fixture: Score entry has a course to score on").toBeVisible();
+      await expectFitsAt320(page, main, "Score entry's course prompt", [
+        main.getByRole("combobox", { name: "Search for a course by name or town" }),
+        main.getByRole("button", { name: longName }),
+        main.getByLabel("Course name", { exact: true }),
+        city,
+        main.getByLabel(/^Paste the card/),
+        main.getByRole("button", { name: "Save course & start scoring" }),
+        screen.closeLine(),
+      ]);
+    });
+
+    await test.step("with the card's boxes open, and the ninth hole can be reached", async () => {
+      await live(city);
+      await main.getByText("Or type the card in by hand", { exact: true }).click();
+      const ninth = main.getByLabel("Par, hole 9", { exact: true });
+      await expect(ninth, "the boxes did not open").toBeVisible();
+      await nothingPastTheEdge("the card's boxes open");
+      await ninth.scrollIntoViewIfNeeded();
+      await expect(ninth, "the ninth hole's box cannot be reached").toBeInViewport({ ratio: 0.9 });
+      await nothingPastTheEdge("at the ninth hole");
+    });
+
+    await test.step("Round 2's line takes a press, and what it opens fits too", async () => {
+      await expect(screen.closeLine()).toContainText("Round 2 is closed");
+      const section = await screen.openClose();
+      await expect(screen.finishedTick(section)).toBeChecked();
+      await nothingPastTheEdge("the closed round's section open");
     });
     expect(errors).toEqual([]);
   } finally {
