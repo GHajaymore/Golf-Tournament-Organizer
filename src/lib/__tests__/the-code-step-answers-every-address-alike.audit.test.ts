@@ -202,11 +202,9 @@ async function passwordIs(email: string, password: string): Promise<boolean> {
 async function sweep() {
   const people = await prisma.user.findMany({ where: { email: { startsWith: STEM } }, select: { id: true } });
   const seats = await prisma.organizationMember.findMany({ where: { userId: { in: people.map((p) => p.id) } }, select: { organizationId: true } });
-  const clubs = await prisma.organization.findMany({
-    where: { OR: [{ name: { startsWith: STEM } }, { id: { in: seats.map((s) => s.organizationId) } }] },
-    select: { id: true },
-  });
-  const ids = clubs.map((c) => c.id);
+  // By the mark, and by the seats as well: a person signing up makes a club under a name of its own.
+  const marked = await prisma.organization.findMany({ where: { name: { startsWith: STEM } }, select: { id: true } });
+  const ids = [...marked.map((c) => c.id), ...seats.map((s) => s.organizationId)];
   await prisma.emailFailure.deleteMany({ where: { organizationId: { in: ids } } });
   await prisma.organization.deleteMany({ where: { id: { in: ids } } });
   await prisma.user.deleteMany({ where: { email: { startsWith: STEM } } });
