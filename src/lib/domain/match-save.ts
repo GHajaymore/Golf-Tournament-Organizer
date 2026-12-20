@@ -58,7 +58,7 @@ const asMatch = ({ card, result }: MatchCard): MatchCard => ({ card, result });
 const wholeCard = <C extends KeptCell>(unheard: Unheard<C>, card: readonly (C | null)[], n: number, other: C): Unheard<C> =>
   cardSent<C>({ read: [], unheard }, { sent: card, read: card.map((h) => (h === null ? other : null)), n }).unheard;
 /** These saves of the match by hole, as the club may hold them. */
-export const matchesUnheard = (sent: readonly SentMatch[]): Unheard<HoleResult> =>
+const matchesUnheard = (sent: readonly SentMatch[]): Unheard<HoleResult> =>
   sent.reduce<Unheard<HoleResult>>((unheard, { card, seq }) => wholeCard<HoleResult>(unheard, card, seq, "H"), new Map());
 
 /** What the club holds once a save is answered. Taken, it stands for every save before it; refused, nothing has changed. */
@@ -173,6 +173,8 @@ interface SideNow {
   readonly said: Strokes;
   readonly unanswered: readonly Strokes[];
   readonly unheard: Unheard<number>;
+  /** The card on its way to the club, from the moment it goes until it is answered: it may land after the page is left. */
+  readonly out: { readonly sent: Strokes; readonly read: Strokes } | null;
 }
 /** What a stroke or a hole went over, with the two sides' cards as they were, until the club has taken something in its place (`since`: saves sent after it). */
 interface Covered extends OnScreen {
@@ -216,8 +218,11 @@ export type MatchEvent =
   /** What is waiting of the match, sent again: by the button, or after a side's card the club worked it away with. */
   | { is: "again" }
   | { is: "answered"; seq: number; answer: SaveAnswer }
+  /** One side's card goes, and then one of four answers: taken; refused, with the club's card; refused in words, nothing stored; or none came. */
+  | { is: "side-sent"; slot: Slot; sent: Strokes; read: Strokes }
   | { is: "side-taken"; slot: Slot; sent: Strokes }
   | { is: "side-refused"; slot: Slot; sent: Strokes; read: Strokes; theirs: Strokes }
+  | { is: "side-turned-away"; slot: Slot }
   | { is: "side-lost"; slot: Slot; sent: Strokes }
   | { is: "shut" }
   | { is: "cleared"; answer: SaveAnswer }
@@ -246,7 +251,7 @@ const onScreen = ({ card, result, tapped }: OnScreen): OnScreen => ({ card, resu
 
 /** The match as the page was served it. Holes the two cards cannot have made were tapped, and stay by hand. */
 export function matchAtStart({ holes, result, A, B }: { holes: HoleResult[]; result: TypedResult | null; A: Strokes; B: Strokes }): MatchNow {
-  const side = (card: Strokes): SideNow => ({ now: card, read: card, said: card, unanswered: [], unheard: new Map() });
+  const side = (card: Strokes): SideNow => ({ now: card, read: card, said: card, unanswered: [], unheard: new Map(), out: null });
   const tapped = result === null && holes.some((h, i) => h !== null && ((A[i] ?? null) === null || (B[i] ?? null) === null));
   return {
     shown: { card: holes, result, tapped }, held: { card: holes, result }, unanswered: [], unheard: new Map(),
@@ -264,9 +269,9 @@ export function sideToSend(now: MatchNow, slot: Slot): { card: Strokes; read: St
  * One side's card for this device's own copy (`useKeptTyping`): with every score sent and not heard about, the save that is still
  * `out` included. The page may be left before it is answered, and it may land after that.
  */
-export function sideToKeep(now: MatchNow, slot: Slot, out: { sent: Strokes; read: Strokes } | null): { now: Strokes; read: Strokes; unheard: Unheard<number> } {
+export function sideToKeep(now: MatchNow, slot: Slot): { now: Strokes; read: Strokes; unheard: Unheard<number> } {
   const side = now.sides[slot];
-  return { now: side.now, read: side.read, unheard: (out ? cardSent<number>(side, { ...out, n: now.seq }) : side).unheard };
+  return { now: side.now, read: side.read, unheard: (side.out ? cardSent<number>(side, { ...side.out, n: now.seq }) : side).unheard };
 }
 /** Those scores as cards, as `SideNow.unanswered` has them: the first sent for each hole, then the second, and so on. */
 const cardsUnheard = (unheard: Unheard<number>, read: Strokes): Strokes[] => {
@@ -411,6 +416,7 @@ function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchE
     // Beside what the club last said, not `read`: that names a score of this desk's own where one is in doubt.
     unheard: clubAgreed<number>(was, theirs, was.read, was.said).unheard,
     said: theirs,
+    out: null,
   });
   if (notAtTheClub(theirs, was.read).length === 0) return settled(redraw(put, works), works);
   const ours = was.unanswered.some((card) => notAtTheClub(theirs, card).length === 0);
@@ -487,11 +493,15 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
     }
     case "answered":
       return answered(now, event.seq, event.answer, works);
+    case "side-sent":
+      return quiet(withSide(now, event.slot, { out: { sent: event.sent, read: event.read } }));
+    case "side-turned-away":
+      return quiet(withSide(now, event.slot, { out: null }));
     case "side-taken": {
       const was = now.sides[event.slot].read;
       // A stroke the club has taken is in the place of what it was typed over.
       const over = now.covered && strokeOver({ now: event.sent, covered: now.covered[event.slot], held: was });
-      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, said: event.sent, unanswered: [], unheard: new Map() });
+      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, said: event.sent, unanswered: [], unheard: new Map(), out: null });
       // Drawn again: after a change of course the screen has the club's match, without the stroke that has just been taken.
       return settled(redraw(workedAtTheClub(put, works), works), works);
     }
@@ -501,7 +511,7 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       // It named as read what `sideToSend` says of that card: nothing of this side is answered while it is out.
       const side = now.sides[event.slot];
       const { unheard } = cardSent<number>(side, { sent: event.sent, read: cardToSend<number>(event.sent, side).read, n: now.seq });
-      return quiet(withSide(now, event.slot, { unanswered: [...side.unanswered, event.sent], unheard }));
+      return quiet(withSide(now, event.slot, { unanswered: [...side.unanswered, event.sent], unheard, out: null }));
     }
     case "shut":
       return quiet({ ...now, shut: true });
