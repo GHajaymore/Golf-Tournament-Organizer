@@ -472,7 +472,8 @@ describe("a transaction stays on its own connection", () => {
         "src/lib/services/billing.ts",
         "src/app/actions/tournament.ts",
         "src/app/actions/owner.ts",
-        "src/app/actions/courses.ts",
+        "src/lib/services/corrected-card.ts",
+        "src/lib/services/match-played-at.ts",
         "src/app/actions/player-index.ts",
       ]),
     );
