@@ -146,7 +146,7 @@ describe("every write over a match asks for the row it read", () => {
     const body = bodyOf("src/lib/services/team-card-write.ts", "writeTeamCard");
     expect(body.match(/\bruleOnTheCard\(/g), "one question, which the two saves share").toHaveLength(1);
     // Both `scoreWrite` calls: the question, then the card.
-    const saves = body.split("await scoreWrite(").slice(1);
+    const saves = body.split("scoreWrite(").slice(1);
     expect(saves).toHaveLength(2);
     for (const save of saves) {
       const card = save.search(/\bteamScorecard\.(?:upsert|updateMany|createMany)\(/);

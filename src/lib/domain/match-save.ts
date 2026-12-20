@@ -474,12 +474,14 @@ export const goesOnceMore = (was: MatchNow, next: MatchNow, slot: Slot, refused:
 
 /**
  * What was entered here and waits, where the club's card that has come now has a score over it: somebody else's, so it goes, and is
- * said. One still out was sent over that card, and its own answer says what became of it: it has the card under it till then.
+ * said. So is one with a score typed here over it that theirs came in place of. One still out was sent over that card, and its
+ * own answer says what became of it: it has the card under it till then.
  */
 function underTheirs(was: MatchNow, { next, gone = [] }: Changed): Changed {
   const under = (m: SentMatch | null): m is SentMatch => m !== null && !isOver(m, was.sides) && isOver(m, next.sides);
   const isOut = (m: SentMatch) => next.out.some((o) => o.sent.seq === m.seq);
-  const off = [next.typed, next.holes].filter(under).filter((m) => !isOut(m));
+  const came = (slot: Slot): SideNow => ({ ...next.sides[slot], now: next.sides[slot].now.map((v, i) => (sameHole(v, was.sides[slot].now[i] ?? null) ? null : v)) });
+  const off = [next.typed, next.holes].filter((m): m is SentMatch => m !== null && !isOut(m) && (under(m) || isOver(m, { A: came("A"), B: came("B") })));
   const { typed, holes } = keepMine(next, (m) => !off.includes(m));
   const over = (m: SentMatch | null) => (under(m) ? { ...m, cards: onTheScreen(next.sides) } : m);
   return {
