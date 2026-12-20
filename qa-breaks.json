@@ -1,0 +1,119 @@
+[
+ {
+  "what": "T1 a box hidden by the turn is not taken as left (a browser that says nothing): typed and not left",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "          const typed = readAmount(e.target);",
+  "to": "          if (e.target.offsetParent === null) return;\n          const typed = readAmount(e.target);",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "typed and not left, the phone turned"
+ },
+ {
+  "what": "T2 the same: half typed, then typed on",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "          const typed = readAmount(e.target);",
+  "to": "          if (e.target.offsetParent === null) return;\n          const typed = readAmount(e.target);",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "half typed, then typed on"
+ },
+ {
+  "what": "T3 the same: a second amount typed while the first is on its way",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "          const typed = readAmount(e.target);",
+  "to": "          if (e.target.offsetParent === null) return;\n          const typed = readAmount(e.target);",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "a second amount typed and not left"
+ },
+ {
+  "what": "T4 while a save is on its way the boxes show the stored amount",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0) return box.onWay[box.onWay.length - 1];",
+  "to": "  if (box.onWay.length > 99) return box.onWay[box.onWay.length - 1];",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its save still on its way"
+ },
+ {
+  "what": "T5 after a lost answer the boxes show the stored amount",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.notSaved) return box.notSaved.value;",
+  "to": "  if (box.notSaved) return stored;",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "it never reached the club"
+ },
+ {
+  "what": "T6 the wide table's box is not kept the same as the phone's, so the old amount is in it",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "        ref={amounts.box(p.id)}",
+  "to": "        ref={asCells ? undefined : amounts.box(p.id)}",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its save still on its way, the phone turned sideways"
+ },
+ {
+  "what": "T7 the phone list's box is not kept the same as the table's",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "        ref={amounts.box(p.id)}",
+  "to": "        ref={asCells ? amounts.box(p.id) : undefined}",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its save still on its way, the phone turned upright"
+ },
+ {
+  "what": "T8 the words that it may not be saved are only in the phone's list",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "        {notSaved && (",
+  "to": "        {notSaved && !asCells && (",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its answer lost .*turned sideways"
+ },
+ {
+  "what": "T9 the words that it may not be saved are only in the wide table",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "        {notSaved && (",
+  "to": "        {notSaved && asCells && (",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its answer lost .*turned upright"
+ },
+ {
+  "what": "T10 a second amount is dropped while the first is on its way",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "return typed === box.onWay[box.onWay.length - 1] ? { box, send: false } : sent;",
+  "to": "return typed === box.onWay[box.onWay.length - 1] ? { box, send: false } : sent && { box, send: false };",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "a second amount typed and not left"
+ },
+ {
+  "what": "T11 the amount sent is the one the screen was drawn with",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "updatePrize(p.id, { amount: typed })",
+  "to": "updatePrize(p.id, { amount: p.amount })",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "typed and not left, the phone turned"
+ },
+ {
+  "what": "T12 after a lost answer the same amount is never sent again",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.notSaved?.unsure) return sent;",
+  "to": "  if (box.notSaved?.unsure) return { box, send: false };",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its answer lost"
+ },
+ {
+  "what": "T13 the list says Saved beside an amount that may not be saved",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "rowRefused || amounts.anyNotSaved);",
+  "to": "rowRefused);",
+  "spec": "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
+  "project": "phone",
+  "grep": "its answer lost"
+ }
+]
