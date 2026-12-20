@@ -1,0 +1,251 @@
+[
+ {
+  "what": "a batch takes nine",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "TESTS_PER_BATCH = 8",
+  "to": "TESTS_PER_BATCH = 9",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a browser test already in the batch is not counted",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "entry.browser || open?.breaks.some((x) => x.browser) ?",
+  "to": "entry.browser ?",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a long spec shares its machine",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "const alone = whole > ALONE_SECONDS;",
+  "to": "const alone = whole > ALONE_SECONDS * 1000;",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "two breaks of one line under different unit tests are called one",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "b.unit ?? [], b.audit ?? []]);",
+  "to": "b.audit ?? []]);",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a repeat is dropped without a word",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "      earlier.same.push({ index: entry.index, what: b.what });\n",
+  "to": "      earlier.same.slice();\n",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a machine that was not put back is used all the same",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "      if (why) result.detail = why;\n      else {",
+  "to": "      if (why) result.detail = why;\n      {",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a crash stops the batch",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "    } catch (e) {\n      result = { index: b.index, what: b.what, verdict: \"DID NOT RUN\"",
+  "to": "    } catch (e) {\n      if (e) throw e;\n      result = { index: b.index, what: b.what, verdict: \"DID NOT RUN\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a break with no verdict counts as caught",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "if (!VERDICTS.includes(said?.verdict)) throw new Error(\"it gave no verdict\");",
+  "to": "if (!VERDICTS.includes(said?.verdict)) { result.verdict = \"CAUGHT\"; throw new Error(\"it gave no verdict\"); }",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ],
+  "also": [
+   {
+    "from": "result = { index: b.index, what: b.what, verdict: \"DID NOT RUN\", detail: `the tool",
+    "to": "result = { index: b.index, what: b.what, verdict: result.verdict, detail: `the tool"
+   }
+  ]
+ },
+ {
+  "what": "the batch's time is never used up",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "const why = now() >= until ?",
+  "to": "const why = now() < 0 ?",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "leftovers in the code are not seen",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "return lines.length ? `the code was not",
+  "to": "return lines.length > 99 ? `the code was not",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "git failing to answer reads as clean",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "if (status.status !== 0) return `git could",
+  "to": "if (status.status === 1) return `git could",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "rows left in the database are not seen",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "filter((t) => before[t] !== after[t])",
+  "to": "filter((t) => (before[t] ?? 0) > (after[t] ?? 0))",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a desk may run a batch",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "env.GITHUB_ACTIONS !== \"true\"",
+  "to": "env.GITHUB_ACTIONS === \"false\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "any database may be replaced",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "url.pathname !== `/${CI_DATABASE}`",
+  "to": "url.pathname === \"/\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "one over its time is not stopped",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "timedOut: r.error?.code === \"ETIMEDOUT\"",
+  "to": "timedOut: r.error?.code === \"NEVER\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "what a killed command left running goes on",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "\"utf8\").split(\"\\0\").includes(RUN_MARK)",
+  "to": "\"utf8\").split(\"\\0\").includes(\"nothing\")",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "the folder is not put back between breaks",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "const code = (turn > 0 && putFolderBack()) || ",
+  "to": "const code = (turn < 0 && putFolderBack()) || ",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "the fault is left in the file",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "    sh(`git checkout -- \"${b.file}\"`);",
+  "to": "    sh(`git status -- \"${b.file}\"`);",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a red test before the time ran out is called caught",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "return { ...result, verdict: \"DID NOT RUN\", detail: `timed out",
+  "to": "return { ...result, verdict: \"CAUGHT\", detail: `timed out",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "one that never reported is not missed",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "caught === total && missing === 0 &&",
+  "to": "caught === results.length &&",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a second result makes up the number",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "if (results.some((x) => x.index === r.index)) problems.push(`break ${r.index} was reported twice`);\n    else if",
+  "to": "if",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a result under another name is taken",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "list[r.index - 1].what !== r.what",
+  "to": "list[r.index - 1].what === \"\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a batch with a miss is green",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "results.every((r) => r.verdict === \"CAUGHT\") ? 0 : 1;",
+  "to": "results.some((r) => r.verdict === \"CAUGHT\") ? 0 : 1;",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a red that is the machine's is called the break's",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "red.every((r) => MACHINE.test(r))",
+  "to": "red.every(() => false)",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a run that names no failed test is not called stopped",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "if (red.length === 0)",
+  "to": "if (red.length < 0)",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "the database is not put back before a later break",
+  "file": "scripts/qa/breaks.mjs",
+  "from": ": database.putBack()",
+  "to": ": \"\"",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "the baseline is not asked to have passed",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "base?.verdict === \"PASSES UNBROKEN\"",
+  "to": "base !== null",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ }
+]
