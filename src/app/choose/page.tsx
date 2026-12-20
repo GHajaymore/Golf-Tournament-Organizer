@@ -50,7 +50,7 @@ export default async function ChooseTournamentPage({
   const access = await accessibleEvents(session.email);
   const events = await prisma.event.findMany({
     where: { id: { in: access.map((a) => a.eventId) } },
-    include: { _count: { select: { players: true } }, organization: { select: { name: true, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true } } },
+    include: { _count: { select: { players: true } }, organization: { select: { name: true, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true, seasonStartsOn: true, seasonEndsOn: true } } },
     orderBy: { createdAt: "desc" },
   });
   // Two of one name — only completed ones may share it — are told apart by their date (`tellApart`).

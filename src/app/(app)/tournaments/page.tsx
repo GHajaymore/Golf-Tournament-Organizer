@@ -105,8 +105,8 @@ export default async function TournamentsPage() {
       // dashboard header's fallback, so the list and the header agree.
       courses: { select: { course: { select: { name: true } } } },
       // The club's clock and words: "dates passed" is the CLUB's day, and the
-      // day a tournament was created is written the club's way.
-      organization: { select: { timeZone: true, locale: true } },
+      // day a tournament was created is written the club's way. And what a copy's season is asked with (`copySeasonsFor`).
+      organization: { select: { timeZone: true, locale: true, kind: true, country: true, communityNoun: true, seasonStartsOn: true, seasonEndsOn: true } },
     },
   });
   const accessible = new Map(accessList.map((a) => [a.eventId, a.role]));

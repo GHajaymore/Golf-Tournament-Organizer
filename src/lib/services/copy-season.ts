@@ -1,4 +1,5 @@
 import "server-only";
+import type { Organization } from "@prisma/client";
 import { prisma } from "../db";
 import { savedSeasonWindow } from "../domain/club-season";
 import { orgProfile } from "../domain/org-profile";
@@ -16,18 +17,21 @@ function daysOf(row: { id: string; name: string; status: string; events: { start
   return { id: row.id, name: row.name, status: row.status, first: days[0] ?? "", last: days[days.length - 1] ?? "" };
 }
 
-type ClubSeasons = { id: string; timeZone: string; locale: string; series: (Parameters<typeof daysOf>[0] & { createdAt: Date })[] };
+/** What is asked of the club itself. Every screen with a copy on it has read its club already, so it hands this over. */
+type SeasonClub = Readonly<Pick<Organization, "kind" | "country" | "communityNoun" | "timeZone" | "locale" | "seasonStartsOn" | "seasonEndsOn">>;
+
+type SeasonRow = Parameters<typeof daysOf>[0] & { createdAt: Date };
 
 /**
  * A club's seasons, each named so it can be told from another of the same name: "Order of Merit" every year, never marked
  * finished, read twice in one question. The rule is the tournaments' own (`tellApart`), asked of ALL the club's seasons; a
  * name nobody else uses is left as it is. Only what is read: the log and the server's refusals keep the stored name.
  */
-function seasonsOf(club: ClubSeasons): CopySeason[] {
-  const rows = club.series.map((row) => ({ row, season: daysOf(row) }));
+function seasonsOf(clubId: string, club: SeasonClub, series: readonly SeasonRow[]): CopySeason[] {
+  const rows = series.map((row) => ({ row, season: daysOf(row) }));
   const apart = tellApart(
     rows.map(({ row, season }) => ({
-      id: season.id, organizationId: club.id, name: season.name, startOn: season.first, endOn: season.last, dates: "",
+      id: season.id, organizationId: clubId, name: season.name, startOn: season.first, endOn: season.last, dates: "",
       createdAt: row.createdAt, organization: { timeZone: club.timeZone, locale: club.locale },
     })),
   );
@@ -35,30 +39,29 @@ function seasonsOf(club: ClubSeasons): CopySeason[] {
 }
 
 /**
- * What the form is told about each tournament that may be copied, in ONE read however many there are. A tournament is
- * left out when there is nothing to ask: its club has no season running and it counted for none itself, or it is a
- * casual round.
+ * What the form is told about each tournament that may be copied, in ONE reading of the seasons however many there are.
+ * Each brings its club's row with it (the dashboard's reads are counted: `e2e/read-budgets.ts`). A tournament is left out
+ * when there is nothing to ask: its club has no season running and it counted for none itself, or it is a casual round.
  */
 export async function copySeasonsFor(
-  sources: readonly { id: string; organizationId: string; seriesId: string | null; shape: string }[],
+  sources: readonly { id: string; organizationId: string; seriesId: string | null; shape: string; organization: SeasonClub }[],
 ): Promise<Map<string, CopySeasonAsk>> {
   const asks = new Map<string, CopySeasonAsk>();
   const asked = sources.filter((s) => !isMatch(s.shape));
   if (asked.length === 0) return asks;
-  const clubs = await prisma.organization.findMany({
-    where: { id: { in: [...new Set(asked.map((s) => s.organizationId))] } },
-    select: {
-      id: true, kind: true, country: true, communityNoun: true, timeZone: true, locale: true, seasonStartsOn: true, seasonEndsOn: true,
-      series: { orderBy: { createdAt: "desc" }, select: { ...SEASON, createdAt: true } },
-    },
+  const clubs = new Map(asked.map((s) => [s.organizationId, s.organization]));
+  const rows = await prisma.series.findMany({
+    where: { organizationId: { in: [...clubs.keys()] } },
+    orderBy: { createdAt: "desc" },
+    select: { ...SEASON, createdAt: true, organizationId: true },
   });
   const of = new Map(
-    clubs.map((c) => [
-      c.id,
+    [...clubs].map(([id, c]) => [
+      id,
       {
         window: savedSeasonWindow(c.seasonStartsOn, c.seasonEndsOn),
         settings: orgProfile(c.kind, c.country, c.communityNoun).settingsLabel,
-        seasons: seasonsOf(c),
+        seasons: seasonsOf(id, c, rows.filter((r) => r.organizationId === id)),
       },
     ]),
   );

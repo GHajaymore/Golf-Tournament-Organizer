@@ -114,12 +114,16 @@ const copyNamed = (name: string) => prisma.event.findFirstOrThrow({ where: { org
 const copy = (source: string, name: string, startOn: string, countsFor?: unknown) =>
   cloneEvent(source, `${MARK} ${name}`, { startOn, countsFor });
 
+/** What the form is told about one tournament, its row and its club's read as they stand now, as a screen reads them. */
+const askOf = async (id: string) =>
+  (await copySeasonsFor([await prisma.event.findUniqueOrThrow({ where: { id }, include: { organization: true } })])).get(id);
+
 const seasonDates = (seasonStartsOn: string, seasonEndsOn: string) =>
   prisma.organization.update({ where: { id: ids.org }, data: { seasonStartsOn, seasonEndsOn } });
 
 describe("what the form is told", () => {
   it("each tournament: the club's running seasons, its own season, and its years; nothing for a casual round", async () => {
-    const rows = await prisma.event.findMany({ where: { organizationId: ids.org } });
+    const rows = await prisma.event.findMany({ where: { organizationId: { in: [ids.org, ids.other] } }, include: { organization: true } });
     const asks = await copySeasonsFor(rows);
     const medal = asks.get(ids.medal)!;
     expect(medal.original).toBe(ids.merit);
@@ -131,8 +135,10 @@ describe("what the form is told", () => {
     // The finished one is told only to the tournament that is in it, so the form can say why.
     expect(asks.get(ids.old)!.seasons.map((s) => s.id)).toContain(ids.over);
     expect(asks.has(ids.casual)).toBe(false);
-    // Another club's is in nobody's list here.
-    for (const ask of asks.values()) expect(ask.seasons.map((s) => s.id)).not.toContain(ids.theirs);
+    // Two clubs in one asking, as on Tournaments for somebody who runs both: each is told its own club's seasons and no other's.
+    const theirs = rows.filter((r) => r.organizationId === ids.other);
+    expect(theirs.map((r) => asks.get(r.id)?.seasons.map((s) => s.id))).toEqual([[ids.theirs]]);
+    for (const r of rows.filter((x) => x.organizationId === ids.org)) expect(asks.get(r.id)?.seasons.map((s) => s.id) ?? [], r.name).not.toContain(ids.theirs);
   });
 
   it("the home hands it to Copy last event, and says what the open tournament counts for", async () => {
@@ -290,7 +296,7 @@ describe("two seasons of one name", () => {
     const alone = await season("Seniors Cup", "2026-01-07");
     const medal = await tournament(org, "Twin Medal", day("03-06"), { seriesId: dated });
 
-    const ask = (await copySeasonsFor([medal])).get(medal.id)!;
+    const ask = (await askOf(medal.id))!;
     const told = new Map(ask.seasons.map((s) => [s.id, s.name]));
     expect(told.get(dated)).toBe(`${MARK} Order of Merit (6 Mar ${YEAR})`);
     expect(told.get(empty)).toBe(`${MARK} Order of Merit (created 5 Feb 2026)`);
@@ -318,7 +324,7 @@ describe("a season's own days", () => {
     await tournament(org, "Second May Medal", day("05-01", YEAR + 1), { seriesId: league });
     const source = await tournament(org, "First May Medal", day("05-03"), { seriesId: league });
 
-    expect((await copySeasonsFor([source])).get(source.id)!.seasons).toEqual([
+    expect((await askOf(source.id))!.seasons).toEqual([
       { id: league, name: `${MARK} Long League`, status: "active", first: day("05-03"), last: day("05-01", YEAR + 1) },
     ]);
 
@@ -354,7 +360,7 @@ describe("season dates saved or not, the same year or the next, the original's s
       const said: string[] = [];
       await prisma.organization.update({ where: { id: org }, data: dates === "saved" ? { seasonStartsOn: "01-01", seasonEndsOn: "12-31" } : { seasonStartsOn: "", seasonEndsOn: "" } });
       await prisma.series.update({ where: { id: league }, data: { status } });
-      const form = copySeasonQuestion((await copySeasonsFor([source])).get(source.id), on);
+      const form = copySeasonQuestion(await askOf(source.id), on);
       for (const season of seasons) {
         await signInAs(users.owner, source.id);
         const res = await copy(source.id, "From the table", on, season);

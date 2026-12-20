@@ -3,7 +3,8 @@ import { cache } from "react";
 import { prisma } from "../db";
 import type { Session } from "../auth";
 import { accessibleEvents } from "./access";
-import { organizationAccess } from "./org-access";
+import { organizationAccessFor } from "./org-access";
+import { clubOfEvent } from "./event-club";
 import { loadEventState } from "./tournament";
 import { todayForEvent, zoneOfEvent } from "./club-clock";
 import { clubToday } from "../domain/club-clock";
@@ -63,10 +64,11 @@ export interface SecretaryHome {
 
 export async function secretaryHomeFor(session: Session): Promise<SecretaryHome> {
   const today = await todayForEvent(session.eventId);
-  const open = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organizationId: true } });
+  // The draw's one reading of the tournament and its club (`event-club.ts`), so nothing below asks for either again.
+  const open = await clubOfEvent(session.eventId);
   if (!open) return { jobs: [], mayAct: false, copyable: [], season: "", today };
 
-  const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccess(session)]);
+  const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccessFor(session.email, open.organizationId, session.role)]);
   const staffOf = new Map(reach.filter((r) => r.role === "admin" || r.role === "assistant").map((r) => [r.eventId, r.role]));
   const mayAct = !!club?.canEdit;
 
@@ -101,7 +103,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   });
 
   // What "Counts for <Season>?" is asked with, for each one and for the open tournament's own line.
-  const seasons = mayAct ? await copySeasonsFor(events) : new Map<string, CopySeasonAsk>();
+  const seasons = mayAct ? await copySeasonsFor(events.map((e) => ({ ...e, organization: open.organization }))) : new Map<string, CopySeasonAsk>();
   const season = homeSeasonWords(seasons.get(session.eventId), events.find((e) => e.id === session.eventId)?.startOn ?? "");
   const copyable = mayAct
     ? events
