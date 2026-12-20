@@ -5,6 +5,7 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { organizationIdForEvent } from "@/lib/services/roster";
 import { DEFAULT_POINTS_TABLE } from "@/lib/domain/series";
+import { seasonEntryRefusal } from "@/lib/domain/season-entry";
 import { isMatch } from "@/lib/tournament-shape";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { SEASON_LOCKED } from "@/lib/plans";
@@ -144,20 +145,16 @@ export async function setEventSeries(eventId: string, seriesId: string | null): 
    * deletes itself in a day. Attaching one would score season points off a
    * Sunday fourball and then remove the round the points came from.
    *
-   * Refused here, at the only place `seriesId` is written, rather than
-   * filtered in `seriesTable` — a round that must not be in a season must not
+   * Refused where `seriesId` is written (here, and by a copy: `copySeasonAnswer`,
+   * which asks the same `seasonEntryRefusal`), rather than filtered in `seriesTable` — a round that must not be in a season must not
    * be ATTACHABLE to one, or the link sits in the database waiting for the
    * next reader that forgets.
    */
-  if (isMatch(event.shape)) {
-    return { ok: false, error: "A quick round isn't part of a season — it's one game, and it deletes itself." };
-  }
-  if (seriesId) {
-    const series = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
-    if (!series) return { ok: false, error: "Season not found." };
-    if (series.status === "complete") {
-      return { ok: false, error: `${series.name} is finished. Reopen it before adding rounds.` };
-    }
+  // Taking one OUT of a season asks only the first of these: a casual round is in none to be taken out of.
+  if (seriesId || isMatch(event.shape)) {
+    const series = seriesId ? await prisma.series.findFirst({ where: { id: seriesId, organizationId } }) : null;
+    const refused = seasonEntryRefusal({ shape: event.shape, season: series });
+    if (refused) return { ok: false, error: refused };
   }
   await prisma.event.update({ where: { id: eventId }, data: { seriesId } });
   refresh();

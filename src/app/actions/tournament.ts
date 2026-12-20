@@ -13,6 +13,7 @@ import {
   CLONED_SKINS_POT_FIELDS,
 } from "@/lib/services/clone";
 import { copiedCalendar } from "@/lib/domain/copy-dates";
+import { copySeasonAnswer } from "@/lib/services/copy-season";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { clubToday } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
@@ -5641,7 +5642,8 @@ export async function switchEvent(eventId: string) {
 export async function cloneEvent(
   sourceEventId: string,
   name: string,
-  when?: { startOn?: unknown; endOn?: unknown },
+  /** The copy's days, and `countsFor`: the season it counts for, as the form asked. Nothing sent is no season. */
+  when?: { startOn?: unknown; endOn?: unknown; countsFor?: unknown },
 ): Promise<{ ok: boolean; error?: string }> {
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
@@ -5704,6 +5706,10 @@ export async function cloneEvent(
     today: clubToday(source.organization?.timeZone),
   });
   if (!calendar.ok) return { ok: false, error: calendar.error };
+
+  // Asked, never carried over (`NOT_CLONED_EVENT_FIELDS.seriesId`): the answer is checked against the source's own club.
+  const counts = await copySeasonAnswer({ countsFor: when?.countsFor, organizationId: source.organizationId, shape: source.shape, startOn: calendar.startOn });
+  if (!counts.ok) return { ok: false, error: counts.error };
 
   // The copy keeps to the Par week, as a new tournament does. Asked of the club's plan and never of the source
   // (`wipesOnCloseFor`): an archived season is off the Par terms, and its copy is on them.
@@ -5788,6 +5794,7 @@ export async function cloneEvent(
         : "",
       regDeadline: calendar.regDeadline,
       regOpens: calendar.regOpens,
+      seriesId: counts.season?.id ?? null,
       status: "draft",
       // A fresh token: unique index aside, the copy must not inherit the
       // original's public link.
@@ -5893,7 +5900,8 @@ export async function cloneEvent(
     created.id,
     "copy-tournament",
     `${by} copied this tournament from ${source.name.trim() || "another tournament"}` +
-      (games > 0 ? `, with its side games and nobody entered in them` : ""),
+      (games > 0 ? `, with its side games and nobody entered in them` : "") +
+      (counts.season ? `. It counts for ${counts.season.name}` : ""),
   );
 
   // The creator is the organizer of the copy.

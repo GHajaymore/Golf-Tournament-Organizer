@@ -604,6 +604,8 @@ export const FULL_ONLY = [
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
+  // A copy asks whether it counts for the club's season (19 Dec 2026), at 320, 393 and 1280 px.
+  "e2e/copy-asks-its-season.spec.ts",
   "e2e/secretary-first-event.spec.ts",
   "e2e/security.spec.ts",
   "e2e/seo.spec.ts",

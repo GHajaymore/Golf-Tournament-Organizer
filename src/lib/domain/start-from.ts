@@ -1,5 +1,6 @@
 import { TOURNAMENT_TEMPLATES, suggestedFor, type TournamentTemplate } from "../tournament-templates";
 import { TOURNAMENT_SHAPES } from "../tournament-shape";
+import type { CopySeasonAsk } from "./season-entry";
 
 /**
  * WHAT "START FROM" OFFERS, FOR BOTH FORMS THAT ASK IT.
@@ -66,6 +67,8 @@ export interface CopyableEvent {
   name: string;
   /** Its dates (and "#2"), where another tournament shares its name — `tellApart`. */
   toldApart?: string;
+  /** The seasons its copy could count for (`domain/season-entry.ts`); left out when there is nothing to ask. */
+  season?: CopySeasonAsk;
 }
 
 export interface StartFromOption {

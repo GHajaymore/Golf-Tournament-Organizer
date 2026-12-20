@@ -32,6 +32,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { Icon } from "@/components/Icon";
 import { sinceWords } from "@/lib/domain/since";
 import { tellApart } from "@/lib/domain/tournament-name";
+import { copySeasonsFor } from "@/lib/services/copy-season";
 import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { DeletedNotice } from "@/components/DeletedNotice";
 
@@ -124,6 +125,8 @@ export default async function ChooseTournamentPage({
    */
   const lastOpen = accounts.length === 0 ? verify((await cookies()).get("ng_active_event")?.value) : null;
   const gone = lastOpen ? !(await prisma.event.findUnique({ where: { id: lastOpen }, select: { id: true } })) : false;
+  /** What "Counts for <Season>?" is asked with, for each one this person may copy. */
+  const seasons = await copySeasonsFor(accounts.filter((a) => a.role === "admin").map((a) => a.event));
   const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null });
 
   return (
@@ -393,7 +396,7 @@ export default async function ChooseTournamentPage({
              the tournament somebody repeats is nearly always the last one. */
           copyable={accounts
             .filter((a) => a.role === "admin" && !isMatch(a.event.shape))
-            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "" }))}
+            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "", season: seasons.get(a.event.id) }))}
           /* Only asked when there is more than one — see the prop. Each one
              carries its own plan, so the retention warning follows the pick. */
           organizations={await organizationsForOrganizer(session.email)}

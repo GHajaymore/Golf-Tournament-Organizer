@@ -16,6 +16,7 @@ import { listWordOf, type TournamentStep } from "@/lib/domain/tournament-step";
 import { tournamentStepsFor } from "@/lib/services/tournament-facts";
 import { tellApart } from "@/lib/domain/tournament-name";
 import { eventNextForMany } from "@/lib/services/event-next";
+import { copySeasonsFor } from "@/lib/services/copy-season";
 import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { cookies } from "next/headers";
 import { DeletedNotice } from "@/components/DeletedNotice";
@@ -117,6 +118,8 @@ export default async function TournamentsPage() {
    * (`tellApart`, the one rule).
    */
   const toldApart = tellApart(allEvents);
+  /** What "Counts for <Season>?" is asked with, for each one this person may copy. */
+  const seasons = await copySeasonsFor(allEvents.filter((ev) => accessible.get(ev.id) === "admin"));
 
   /**
    * THE STATUS WORD IS THE MACHINE'S (state machine PR 6): each tournament's
@@ -172,6 +175,7 @@ export default async function TournamentsPage() {
      */
     isCasual: isMatch(ev.shape),
     toldApart: toldApart.get(ev.id) ?? "",
+    season: seasons.get(ev.id),
   }));
 
   // The sidebar's section word for the organization it is describing — the
