@@ -52,7 +52,7 @@ const club = vi.hoisted(() => ({
   send: null as null | ((sent: Sent) => Promise<Said>),
   marked: null as null | MarkedClub,
 }));
-export { act, club, drawn };
+export { club, drawn };
 export const n = null;
 const Page = createContext(0);
 drawn.page = Page;
@@ -288,6 +288,13 @@ const sideEntry = (casual: boolean) => (
 );
 export const DESK_SIDE: Door = { ...STROKES, key: "desk side", name: "Score entry's side card that saves by itself", id: "ta::ann", screen: () => sideEntry(true) };
 export const TEAM: Door = { ...STROKES, key: "team", name: "the team card with its Save button", id: "ta::ann", screen: () => sideEntry(false), save: /Save scores|Save card/ };
+const tappedAtTheDesk = (casual: boolean) => {
+  const match: EntryMatch = {
+    id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
+    holes: club.held as HoleResult[], status: "pending", aStrokes: [n, n, n, n], bStrokes: [n, n, n, n],
+  };
+  return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[match]} format="Match Play" isStaff scoreInput="hole-results" casual={casual} />;
+};
 export const DESK_TAPPED: Door = {
   ...WON,
   key: "desk tapped",
@@ -295,14 +302,10 @@ export const DESK_TAPPED: Door = {
   id: "",
   // There is no choice of the two on this screen: it says the match was changed, and nothing is written.
   asks: /changed elsewhere/i,
-  screen: () => {
-    const match: EntryMatch = {
-      id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
-      holes: club.held as HoleResult[], status: "pending", aStrokes: [n, n, n, n], bStrokes: [n, n, n, n],
-    };
-    return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[match]} format="Match Play" isStaff scoreInput="hole-results" casual />;
-  },
+  screen: () => tappedAtTheDesk(true),
 };
+/** The same match at a club's desk, where the whole card is buttons and Clear is beside it. Pressed by name: there is no one-hole card to `enter` on. */
+export const DESK_GRID: Door = { ...DESK_TAPPED, key: "desk grid", name: "Score entry's tapped match with its Clear button", screen: () => tappedAtTheDesk(false) };
 /** A partner's card kept on this phone, by round code: theirs stands and is said, and the marker presses again to put it back. */
 export const PARTNER: Door = {
   ...STROKES,

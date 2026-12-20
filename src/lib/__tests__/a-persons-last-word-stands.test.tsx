@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  act, aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_SAVED, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
+  aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_GRID, DESK_SAVED, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
   ON_A_PHONE, onTab, open, out, PARTNER, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
+import { act } from "./pressable";
 import { PlayCardStep } from "@/components/PlayCardStep";
 import type { PlayProps } from "@/components/PlayShell";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
@@ -187,6 +188,8 @@ describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
     const five = await sends(1, d.other);
     club.held = [d.mine, n, d.other, n];
     await enter(1, d.mine);
+    // A phone sends a second save beside the first only for a score entered over twenty seconds after the first went.
+    await wait(21_000);
     await enter(3, d.three);
     let second = await secondOut(five);
     if (!second) {
@@ -216,14 +219,18 @@ describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
     expect(end()).toEqual(stands([d.mine, n, d.three, n]));
   });
 
-  it("case 36 (Part 1) STAY: refused over the other phone's figure, which they then take off, and the same card goes again: it is written", async () => {
+  it.each([{ again: "on Keep mine, asked once more at most", reloaded: false }, { again: "from the page loaded again", reloaded: true }])("case 36 (Part 1) STAY: refused over the other phone's figure, which they then take off, and the same card goes again $again: it is written", async ({ reloaded }) => {
     await start(d);
     club.held = [d.mine, n, d.other, n];
     await doing((await sends(3, d.three)).answer);
     expect([asking(), club.held[2]], "CONTROL: asked, and nothing written over").toEqual([true, d.other]);
     club.held = [d.mine, n, n, n];
-    await press("Keep mine");
-    await settle();
+    if (reloaded) await reload();
+    for (let t = 0; t < 2; t++) {
+      if (asking()) await press(/^(Keep mine|Send these holes)$/);
+      else await pressSave();
+      await settle();
+    }
     expect(end()).toEqual(stands([d.mine, n, d.three, n]));
   });
 });
@@ -233,6 +240,7 @@ describe.each(ON_A_PHONE)("one phone, two saves out at once, $name", (d) => {
   const twoOut = async (lands: "in order" | "second first", heard: "in order" | "second first") => {
     await start(d);
     const five = await sends(1, d.other);
+    await wait(21_000);
     await enter(1, d.mine);
     const four = await secondOut(five);
     const went = four !== undefined;
@@ -254,6 +262,7 @@ describe.each(ON_A_PHONE)("one phone, two saves out at once, $name", (d) => {
     async ({ hole, card }) => {
       await open(d, card());
       const first = await sends(1, d.other);
+      await wait(21_000);
       await enter(hole, d.oneAgain);
       const second = await secondOut(first);
       expect(second !== undefined, "CONTROL: a second save went while the first was out").toBe(true);
@@ -309,24 +318,39 @@ describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", 
   });
 });
 
-/** What a page of the release before this one left on the phone, as that page writes it: `mine` read, `other` entered, not sent. */
-const LEFT: { d: Door; kept: Record<string, unknown> }[] = [
+/**
+ * What a page of the release before this one left on the phone, as that page writes it: `mine` read, `other` entered, not sent.
+ * The partner's card never puts an old copy over a score the club has: it says it. So there the copy is of a hole still blank.
+ */
+const LEFT: { d: Door; kept: Record<string, unknown>; from?: null }[] = [
   { d: TAPPED, kept: { "pending-card:s1:match-a:m1": { strokes: ["A", n, n, n], read: ["B", n, n, n] } } },
   { d: MATCH_CARD, kept: { "pending-card:s1:ann:m1": { strokes: [6, n, n, n], read: [4, n, n, n] } } },
   { d: ROUND_CODE, kept: { "pending-card:s1:ann": ["H6", n, n, n], "club-held:s1:ann": [4, n, n, n] } },
-  { d: PARTNER, kept: { "pending-card:s1:ben": ["H6", n, n, n], "club-held:s1:ben": ["H4", n, n, n] } },
+  { d: PARTNER, kept: { "pending-card:s1:ben": ["H6", n, n, n], "club-held:s1:ben": [n, n, n, n] }, from: n },
   { d: MY_CARD, kept: { "pending-card:s1:ann": ["H6", n, n, n], "club-held:s1:ann": ["H4", n, n, n] } },
   { d: DESK_SAVED, kept: { "typed-card:s1:ann": { cells: ["H6", n, n, n], read: ["H4", n, n, n] } } },
 ];
-describe.each(LEFT.map((l) => ({ ...l, name: l.d.name })))("a copy the release before left on the phone, $name", ({ d, kept }) => {
+describe.each(LEFT.map((l) => ({ ...l, name: l.d.name })))("a copy the release before left on the phone, $name", ({ d, kept, from }) => {
   it("case 11b (Part 1) STAY: its score is sent, and not lost", async () => {
     for (const [key, copy] of Object.entries(kept)) localStorage.setItem(`tourneyhq:${key}`, JSON.stringify(copy));
-    await start(d);
+    await start(d, from === undefined ? d.mine : from);
     expect(screen()[0], "CONTROL: the copy is read").toBe(d.other);
-    if (asking()) await press(/^(Keep mine|Send these holes)$/);
-    await pressSave();
-    await settle();
+    // An old copy does not say what it had read, so the two figures may be put to the person: this one is kept.
+    for (let t = 0; t < 2; t++) {
+      if (asking()) await press(/^(Keep mine|Send these holes)$/);
+      await pressSave();
+      await settle();
+    }
     expect(end()).toEqual(stands([d.other, n, n, n]));
+  });
+});
+describe("a copy the release before left on the phone, a partner's card with another score at the club", () => {
+  it("case 11b (Part 1) STAY: the club's is shown, and the one not sent is said with its hole", async () => {
+    localStorage.setItem("tourneyhq:pending-card:s1:ben", JSON.stringify(["H6", n, n, n]));
+    localStorage.setItem("tourneyhq:club-held:s1:ben", JSON.stringify(["H4", n, n, n]));
+    await start(PARTNER);
+    await settle();
+    expect({ club: club.held, screen: screen(), said: /not sent, for hole 1 \(6\)/.test(says()) }).toEqual({ club: [4, n, n, n], screen: [4, n, n, n], said: true });
   });
 });
 
@@ -394,13 +418,13 @@ describe("Clear pressed, and its answer lost", () => {
   it.each([{ there: "nobody else acted", asked: false }, { there: "the other phone has since given the hole a score", asked: true }])(
     "case 63 (Part 2) NEW: then hole 1 is given a score, and $there",
     async ({ asked }) => {
-      const d = DESK_TAPPED;
+      const d = DESK_GRID;
       await open(d, [d.mine, d.third, n, n]);
       await press("Clear");
       await unheard(await nextOut());
       expect(club.held, "CONTROL: the club has cleared the match").toEqual([n, n, n, n]);
       if (asked) club.held = [d.other, n, n, n];
-      await enter(1, d.oneAgain);
+      await press("Hole 1 halved");
       await settle();
       expect({ club: club.held, asked: asking() }).toEqual({ club: [asked ? d.other : d.oneAgain, n, n, n], asked });
     },

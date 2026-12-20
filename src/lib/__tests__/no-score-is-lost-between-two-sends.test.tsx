@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  act, aFreshPhoneForEachRow, asking, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, enter, MATCH_CARD, n, nextOut, open, pair, phone, post, press, ROUND_CODE, screen, settle, SIDE_CARD, TAPPED, wait,
+  aFreshPhoneForEachRow, asking, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, enter, MATCH_CARD, n, nextOut, open, pair, phone, post, press, ROUND_CODE, screen, settle, SIDE_CARD, TAPPED, wait,
   type Cell, type Door,
 } from "./lost-score-doors";
+import { act } from "./pressable";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
