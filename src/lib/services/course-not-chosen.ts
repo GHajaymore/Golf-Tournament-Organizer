@@ -163,6 +163,8 @@ export interface RoundToPutRight {
   said: string;
 }
 
+const NOTHING_WRITTEN: Pick<CourseStandingFacts, "record" | "pars" | "rated"> = { record: null, pars: [], rated: false };
+
 /**
  * MAY THIS ROUND'S COURSE STILL BE CHOSEN, or why not, in words. Null where there is no such round.
  *
@@ -191,8 +193,6 @@ export async function courseStillToChoose(stageId: string, db: LockDb = prisma):
       return { offered: { eventId, stageId, round, gross, said: answer.at === "course" ? scoredBeforeItsCourse(round, gross) : scoredWithNoCourse(round, gross) } };
   }
 }
-
-const NOTHING_WRITTEN: Pick<CourseStandingFacts, "record" | "pars" | "rated"> = { record: null, pars: [], rated: false };
 
 /** On a card typed for the tournament only the record is asked: its strokes say nothing of a course, since a typed card has no tees. */
 async function factsOf(answer: ReturnType<typeof answerFor>, eventId: string, stageId: string, db: LockDb): Promise<typeof NOTHING_WRITTEN> {
