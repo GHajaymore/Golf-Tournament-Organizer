@@ -420,7 +420,7 @@ describe("one phone and its own saves", () => {
     it.each<[string, boolean, boolean]>([
       ["a 5 holed, its answer lost, then a 5 picked up", false, true],
       ["a 5 picked up, its answer lost, then a 5 holed", true, false],
-    ])("case 15 (Part 1) RED: %s", async (_what, first, last) => {
+    ])("case 15 (Part 2) RED: %s", async (_what, first, last) => {
       await holding([FOURS, null, null, null]);
       expect((await says(5, first)).ok).toBe(true);
       expect(await holeOne(), "CONTROL: the first one is stored").toEqual({ figure: 5, pickedUp: first });
@@ -430,7 +430,7 @@ describe("one phone and its own saves", () => {
     it.each<[string, number | "P", number | "P"]>([
       ["a 5 holed, its answer lost, then picked up", 5, "P"],
       ["picked up, its answer lost, then a 5 holed", "P", 5],
-    ])("case 15 (Part 1) RED: a side's own ball: %s", async (_what, first, last) => {
+    ])("case 15 (Part 2) RED: a side's own ball: %s", async (_what, first, last) => {
       await standing(ownBalls, NO_HOLES, { mine: FOURS, theirs: FOURS });
       const ball = async (cell: number | "P") => {
         phoneOf(ownBalls, ownBalls.me);
