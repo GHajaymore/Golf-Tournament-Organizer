@@ -80,7 +80,7 @@ test("the plan panel: a refused code stops a plan button, and Manage billing say
       const buy = page.getByRole("button", { name: /\/(yr|mo)$/ }).first();
       await centre(buy);
       await pressAndWait(page, () => buy.click());
-      const note = page.locator("#plan-discount-note");
+      const note = page.locator("main").locator("#plan-discount-note");
       await expect(note, "the refused code is not said at the code box").toHaveText(/That isn.t a discount code we know/, { timeout: 20_000 });
       await expect(note, "the refusal is not where the press was").toBeInViewport();
       expect(new URL(page.url()).pathname, "a refused code still sent the person to a payment page").toBe("/organization");
