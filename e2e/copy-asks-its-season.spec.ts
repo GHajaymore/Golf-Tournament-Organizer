@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, type Club } from "./rounds-fixture";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 
 /**
  * A COPY ASKS WHETHER IT COUNTS FOR THE CLUB'S SEASON (journey decision 10a, 19 Dec 2026).
@@ -57,7 +58,7 @@ async function fits(page: Page, asked: Locator) {
   const wide = page.viewportSize()!.width;
   for (const answer of await asked.locator("label").all()) {
     const box = (await answer.boundingBox())!;
-    expect(box.height, "an answer is too small to press").toBeGreaterThanOrEqual(44);
+    expectAtLeastPx(box.height, 44, "an answer to the season question");
     expect(box.x, "an answer starts off the screen").toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, "an answer runs off the screen").toBeLessThanOrEqual(wide);
   }
@@ -106,7 +107,9 @@ test("Copy last event asks whether the copy counts for the season, and Home says
     await test.step("No: the copy counts for no season, said before the press and on Home after it", async () => {
       const name = `${mark} Medal, friendly`;
       const card = await fillTheCard(page, medal.name, name, day);
-      await question(card).getByRole("radio", { name: "No", exact: true }).check();
+      // The words, never the radio (docs/claude/e2e-traps.md).
+      await question(card).getByText("No", { exact: true }).click();
+      await expect(question(card).getByRole("radio", { name: "No", exact: true })).toBeChecked();
       await expect(says(card)).toHaveText(`The copy will count for no season. The original counts for ${SEASON}.`);
       await create(page, card, name);
       expect(await countsFor(club, name), "No was answered and the copy counts").toBeNull();
@@ -120,7 +123,8 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       await expect(question(card).getByRole("radio", { checked: true }), "an answer was chosen that the original never gave").toHaveCount(0);
       await expect(card.getByText(`Say whether the copy counts for ${SEASON}.`)).toBeVisible();
       await expect(card.getByRole("button", { name: "Create the copy" })).toBeDisabled();
-      await question(card).getByRole("radio", { name: "Yes", exact: true }).check();
+      await question(card).getByText("Yes", { exact: true }).click();
+      await expect(question(card).getByRole("radio", { name: "Yes", exact: true })).toBeChecked();
       await expect(card.getByRole("button", { name: "Create the copy" })).toBeEnabled();
     });
 
@@ -157,7 +161,8 @@ test("Start from on Tournaments asks the same, and a lost answer keeps the form 
     await expect(question(page).getByRole("radio", { name: "Yes", exact: true })).toBeChecked();
     await fits(page, question(page));
     const no = question(page).getByRole("radio", { name: "No", exact: true });
-    await no.check();
+    await question(page).getByText("No", { exact: true }).click();
+    await expect(no).toBeChecked();
     await expect(says(page)).toHaveText(`The copy will count for no season. The original counts for ${SEASON}.`);
 
     // The club stores the copy and answers; the connection drops before the answer arrives. Once.
