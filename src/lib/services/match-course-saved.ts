@@ -3,11 +3,12 @@ import { matchResultStored } from "../domain/committee-figure";
 import { THIS_MATCH } from "../domain/course-after-scores-words";
 import { closedRefusal } from "../domain/course-put-right";
 import { movedCardRefusal, roundCardStatus } from "../domain/round-card-status";
-import { matchCourseRefusal, tournamentsRead, type CourseNamer, type TournamentRead } from "./course-after-scores";
+import { matchCourseRefusal, type CourseNamer } from "./course-after-scores";
 import { courseAnswer } from "./course-resolution";
 import { cardSourceOf } from "./round-card-lines";
 import { courseGoneSince } from "./round-course-saved";
 import type { LockDb } from "./tournament-facts";
+import { tournamentsRead, type TournamentRead } from "./tournament-read";
 
 /**
  * WHERE A MATCH WAS PLAYED, asked under the lock and before anything is written (golf ruling, 20 Dec 2026).

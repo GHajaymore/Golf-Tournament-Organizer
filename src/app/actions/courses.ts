@@ -1,11 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
 import { playedOnBy } from "@/lib/services/courses";
 import { prisma } from "@/lib/db";
-import { canKeepHistory, keepsItsCourse, playedOnCourse, type PlayedOnCourse } from "@/lib/services/course-played";
+import { keepsItsCourse } from "@/lib/services/course-played";
+import { CARD_CHANGED, settlePlayedCards, writeScoringCard } from "@/lib/services/corrected-card";
 import {
   cardsBefore,
   closedRoundGivenACard,
@@ -13,18 +13,16 @@ import {
   deletionRefusal,
   flightTeeRefusal,
   leftWithNoCard,
-  roundsToPlayOn,
-  tournamentRead,
-  tournamentsRead,
-  type CourseNamer,
 } from "@/lib/services/course-after-scores";
-import { matchMayBeAt, matchMayLeaveItsCourse, type CourseForAMatch } from "@/lib/services/match-course-saved";
+import type { CourseForAMatch } from "@/lib/services/match-course-saved";
+import { matchLeavesItsCourse, matchPlayedAt, matchVenueRefusal, type PlayedWhere } from "@/lib/services/match-played-at";
 import { courseGoneSince, recordMovedRound, roundMayMove } from "@/lib/services/round-course-saved";
 import { scoredOffTheSet } from "@/lib/services/set-of-tees-in-use";
+import { tournamentRead, tournamentsRead } from "@/lib/services/tournament-read";
 import { holdEveryTournamentAt } from "@/lib/services/tournaments-at-a-course";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
-import { addVenue, keepTheSetInUse, nameWhereAResultWasPlayed, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -34,22 +32,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { settingsOf } from "@/lib/services/tournament";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
-import { playsInMatch } from "@/lib/services/match-access";
-import { assertOwnMatch } from "@/lib/services/match-membership";
-import { cardsCannotBeScoredAt, moveMatchTo, workAgainOnTheNewCard, type PlayedAt } from "@/lib/services/match-from-cards";
-import { drawAgainIfClosed } from "@/lib/services/knockout-result";
-import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
-import { myPlayerIdsFor } from "@/lib/services/me";
-import { logAudit } from "@/lib/services/action-shared";
-import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
-import { keepOnRecord, roundsToWork, takeOffRecord } from "@/lib/services/card-correction";
-import type { CardCorrected } from "@/lib/domain/card-corrected-words";
-import { NO_LONGER_IN_DISPUTE } from "@/lib/domain/course-put-right";
-import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
-import type { HoleResult } from "@/lib/domain/types";
-import type { Session } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
-import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
+import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -80,6 +64,7 @@ import {
   courseInputProblem,
   playedChoice,
   teeInputProblem,
+  type CourseResult,
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
@@ -91,26 +76,6 @@ import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
  * was first entered for. Assigning one to a round or a match is how a
  * rotating or venue-less event says where play actually happened.
  */
-
-/** With `CardCorrected`: what a corrected card left unfinished, and the completed or archived tournaments it did not touch, by name. */
-export interface CourseResult extends CardCorrected {
-  ok: boolean;
-  error?: string;
-  /** Set when the change would re-score a round that already holds cards.
-   *  Not an error: the organizer may well mean it, and comes back with
-   *  force once they have been told what it costs. */
-  needsConfirm?: boolean;
-  cards?: number;
-  /** The tournaments those cards belong to, so the question names them. */
-  events?: string[];
-  /** Some of those results are on a round or match, which cannot keep the old card. */
-  cannotKeep?: boolean;
-  courseId?: string;
-  /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
-  reworked?: HoleResult[];
-  /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
-  keptOwnIndex?: boolean;
-}
 
 const NINES = ["full", "front", "back"] as const;
 const cleanNine = (n: string) => (NINES.includes(n as (typeof NINES)[number]) ? n : "full");
@@ -132,129 +97,6 @@ async function refresh() {
   if (session?.eventId) boardChanged(session.eventId);
 }
 
-/** A match, and who plays in it. */
-interface MatchOfTheirs {
-  id: string;
-  stageId: string;
-  playerAId: string;
-  playerBId: string;
-  teamAId: string;
-  teamBId: string;
-}
-
-/**
- * MAY THIS MATCH'S COURSE BE CORRECTED NOW, in words, or null (F5, 13 Dec 2026).
- *
- * The course decides who won each hole, so correcting it is a score write and asks what a card save asks: nobody once the
- * tournament is completed; and a player, as ever, only in their own match, in an open round, on a result not signed off.
- */
-async function matchVenueRefusal(session: Session, match: MatchOfTheirs): Promise<string | null> {
-  if (session.role === "player") {
-    // S5. Any signed-in player could repoint ANYBODY's match at another course, which silently rescores it.
-    if (!(await playsInMatch(session.eventId, session.email, match))) return "That isn't your match.";
-    try {
-      await assertOwnMatch(session, session.eventId, match.id);
-    } catch (e) {
-      unstable_rethrow(e);
-      return e instanceof Error ? e.message : "That isn't your match.";
-    }
-  }
-  return refuseScoreWriteIfCompleted(session.eventId, "change where a match was played");
-}
-
-/** Who is naming a match's course, for the way out a refusal gives him. */
-const namerOf = (session: Session): CourseNamer => (session.role === "player" ? "player" : session.role === "assistant" ? "assistant" : "organizer");
-
-/** Where a match is said to have been played, worked out with nothing written yet. */
-interface PlayedWhere {
-  course: CourseForAMatch;
-  /** The course's card was typed with this press: the club had only its name. */
-  typedItsCard: boolean;
-  nine: string;
-  /** What is stored beside the match, once nothing is in the way: a course new to the club, the card typed for one that had none, a set of tees. */
-  write: (tx: Prisma.TransactionClient) => Promise<{ ok: true; courseId: string; teeId: string | null } | { ok: false; error: string }>;
-}
-
-/**
- * Where a match was played: the one door behind both presses. A result with no course to its name has the course written down and
- * keeps everything else (`nameWhereAResultWasPlayed`). Any other match is moved there and worked again (`putMatchAt`).
- *
- * The course is made one of the tournament's either way, and a round that names none keeps its own (`addVenue`).
- *
- * ASKED WITH THE EVENT LOCKED, and before anything at all is written (golf ruling, 20 Dec 2026): what else the course would be read by
- * (`matchMayBeAt`). A card typed for a course of the club's reaches every tournament with it, so all of them are held.
- */
-async function matchPlayedAt(session: Session, match: MatchOfTheirs, to: PlayedWhere): Promise<CourseResult> {
-  const { eventId } = session;
-  const { course, nine } = to;
-  const cards = course.id !== null && !to.typedItsCard ? await cardsCannotBeScoredAt(eventId, match.id, course.id) : null;
-  if (cards) return { ok: false, error: cards };
-
-  type Done = { ok: true; named: boolean; courseId: string; teeId: string | null };
-  const done = await refusedIfBusy(
-    () =>
-      prisma.$transaction(
-        async (tx: Prisma.TransactionClient): Promise<Done | { ok: false; error: string } | "ask-again"> => {
-          let typedOnto: string[] | null = null;
-          if (to.typedItsCard && course.id !== null) {
-            typedOnto = await holdEveryTournamentAt(tx, course.id, [eventId]);
-            if (typedOnto === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
-          } else await lockEventFirst(tx, eventId);
-          const no = await matchMayBeAt(tx, eventId, match, course, namerOf(session), typedOnto);
-          if (no) return no;
-          const at = await to.write(tx);
-          if (!at.ok) return at;
-          const { courseId, teeId } = at;
-          const named = await nameWhereAResultWasPlayed(tx, eventId, match.id, { courseId, teeId, nine });
-          if (!named) await addVenue(tx, eventId, courseId, null);
-          return { ok: true, named, courseId, teeId };
-        },
-        { maxWait: 5_000, timeout: 15_000 },
-      ),
-    EVENT_BUSY_REFUSAL,
-  );
-  if (done === "ask-again") return { ok: false, error: (await matchVenueRefusal(session, match)) ?? EVENT_BUSY_REFUSAL };
-  if (!done.ok) return done;
-  if (!done.named) return putMatchAt(session, match, { courseId: done.courseId, teeId: done.teeId, nine });
-  await logAudit(eventId, "score", "Where it was played was written down; the result and the strokes stay as they were", { matchId: match.id });
-  await refresh();
-  return { ok: true };
-}
-
-/** A match put back to no course of its own. Its tees go with the course it had. */
-async function matchLeavesItsCourse(session: Session, match: MatchOfTheirs, at: { teeId: string | null; nine: string }): Promise<CourseResult> {
-  const { eventId } = session;
-  const no = await refusedIfBusy(
-    () =>
-      prisma.$transaction(async (tx) => {
-        await lockEventFirst(tx, eventId);
-        return matchMayLeaveItsCourse(tx, eventId, match.stageId, namerOf(session));
-      }),
-    EVENT_BUSY_REFUSAL,
-  );
-  if (no === "ask-again") return { ok: false, error: (await matchVenueRefusal(session, match)) ?? EVENT_BUSY_REFUSAL };
-  return no ?? putMatchAt(session, match, { courseId: null, ...at });
-}
-
-/** The one write behind both doors: the match moves, its result is worked again from its cards, and a closed round's draw is asked. */
-async function putMatchAt(session: Session, match: { id: string; stageId: string }, to: Omit<PlayedAt, "courseKept">): Promise<CourseResult> {
-  const { eventId } = session;
-  const author = session.role === "player" ? ([...(await myPlayerIdsFor(session, eventId))][0] ?? "") : "";
-  // The course decides who won each hole, so a correction can change a result prizes were given on: they are taken back
-  // where it did, as after a corrected score, and asked for again from the result that now stands.
-  const stood = await resultsUnderAwards(eventId, match.stageId);
-  const moved = await moveMatchTo(eventId, match.id, to, { name: session.name, playerId: author });
-  if (!moved.ok) return { ok: false, error: moved.error };
-  if (moved.holes) {
-    const said = "Where it was played was corrected; result worked again from the cards";
-    await logAudit(eventId, "score", moved.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said, { matchId: match.id });
-    await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED, session.role === "player" ? session.name : undefined);
-    await drawAgainIfClosed(eventId, match.stageId);
-  }
-  await refresh();
-  return { ok: true, ...(moved.holes ? { reworked: moved.holes } : {}) };
-}
-
 /** Organizer of the open tournament, plus the club that owns it. */
 async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId: string }> {
   const session = await sessionOnScreen();
@@ -274,9 +116,6 @@ async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId:
 
 /** Why a press on the club's courses was refused, said where the press was. */
 const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's courses.";
-
-/** A card corrected by somebody else between this save's reading of it and its writing. */
-const CARD_CHANGED = "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card.";
 
 /**
  * WHO MAY KEEP THE CLUB'S COURSES (R2a, Security Lead S3).
@@ -396,254 +235,6 @@ function strokeIndexProblem(values: number[], holes = 18): string | null {
 
 /** What an organizer has decided about the rounds already scored on a card. */
 export type { PlayedCardChoice };
-
-/** The half of a card that scores a round. */
-interface ScoringCard {
-  pars: string;
-  strokeIndex: string;
-}
-
-/**
- * What stops a card being written over one these results were scored on, or null: the question nobody has answered yet, or an answer
- * that would leave them nothing to be scored against. Asked before the press does anything, and again with every tournament locked.
- */
-function playedCardQuestion(old: ScoringCard, next: ScoringCard, scoredOn: readonly PlayedOnCourse[], mode: PlayedCardChoice): CourseResult | null {
-  if (scoredOn.length === 0) return null;
-  /**
-   * "Rescore" applies the new card to every round already scored, so it may not TAKE AWAY what those
-   * rounds were scored with: a course left with no pars, or no stroke index, resolves to no card at
-   * all and finished results would read against nothing. Only "keep-history" (the old card is copied
-   * onto those events first) may proceed.
-   */
-  if (mode === "rescore") {
-    const hadPars = parseHoleArray(old.pars) !== null;
-    const hadIndex = parseHoleArray(old.strokeIndex) !== null;
-    if ((hadPars && parseHoleArray(next.pars) === null) || (hadIndex && parseHoleArray(next.strokeIndex) === null)) {
-      return {
-        ok: false,
-        error:
-          "Rounds have already been scored on this course, and this save would take away its pars or stroke index, which would leave those results with nothing to be scored against. Keep the old card for those results, or fill in every hole.",
-      };
-    }
-  }
-  if (mode !== "ask") return null;
-  return {
-    ok: false,
-    needsConfirm: true,
-    cards: scoredOn.reduce((n, e) => n + e.cards, 0),
-    events: scoredOn.map((e) => e.name),
-    cannotKeep: scoredOn.some((e) => !canKeepHistory(e)),
-  };
-}
-
-/**
- * Deal with the rounds already scored on a card that is about to change.
- *
- * Returns a refusal to hand straight back on the first attempt, or null
- * once the organizer has chosen — having snapshotted the old card onto the
- * played events when they chose to keep those results.
- *
- * Shared, because the club library has TWO ways to overwrite a card —
- * editing it by hand and taking the directory's — and a rule enforced in
- * one of them is a rule with a second door beside it.
- *
- * `kept` are the tournaments whose results were put on the old card, for `writeScoringCard`, which asks once more under the lock.
- */
-async function settlePlayedCards(
-  course: { id: string; pars: string; yards: string; strokeIndex: string },
-  organizationId: string,
-  mode: PlayedCardChoice,
-  /** What the course will hold after this save. */
-  next: ScoringCard,
-): Promise<{ refused: CourseResult } | { kept: string[] }> {
-  // EVERY way a round or match can reach this course (`playedOnCourse`), not
-  // only the tournament's own: the question and "keep history" ask the same one.
-  const scoredOn = await playedOnCourse(course.id, organizationId);
-  if (scoredOn.length === 0) return { kept: [] };
-  const cannotKeep = scoredOn.filter((e) => !canKeepHistory(e));
-  const asked = playedCardQuestion(course, next, scoredOn, mode);
-  if (asked) return { refused: asked };
-
-  if (mode === "keep-history" && cannotKeep.length > 0) {
-    /**
-     * A round or a match carries no card of its own, so the old card cannot be
-     * copied onto it, and cutting its course would score it on another one.
-     * Refused whole, writing nothing: keeping SOME results and re-scoring the
-     * rest is the silent half-answer this exists to stop.
-     */
-    const error = `Some rounds or matches were played on this course away from the tournament's own course (${cannotKeep.map((e) => e.name).join(", ")}), and they cannot keep the old card. Re-score them on the new card, or leave this course as it is and add the corrected card as a new course.`;
-    return { refused: { ok: false, error } };
-  }
-
-  if (mode === "keep-history") {
-    /**
-     * The OLD card onto the played events, and the link cut with it —
-     * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
-     * live reference would change nothing at all.
-     *
-     * An event that ALSO holds a card of its own is scored on the course's, because
-     * the link is read first; so the course's card replaces that custom card, which
-     * was never the one in use.
-     *
-     * AND ITS TEES, kept before the link is cut: with a second course on the tournament, a round not yet played had no course
-     * to find them at and fell to the first set in the list (21 strokes for 22, 19 Dec).
-     *
-     * ONE TRANSACTION, every tournament locked before anything is read or written: tees chosen on Event details between the keeping
-     * and the cut were written over, and a press that stopped half way left a tournament with its tees kept and its course still on.
-     * Locked in the order of their ids, so two cards corrected at once cannot each wait for the other.
-     *
-     * A ROUND STILL TO PLAY IS PLAYED ON THE CORRECTED CARD (20 Dec 2026), so it is given the course by name (`roundsToPlayOn`). It
-     * named none, and read the old card from the tournament with the rounds that were played on it. Not where either card is not a
-     * whole one: the old card would not answer for those results, or the new one for this round.
-     */
-    const bothWhole = isWholeCard(course.pars, course.strokeIndex) && isWholeCard(next.pars, next.strokeIndex);
-    const ids = scoredOn.map((e) => e.id).sort();
-    const refused = await refusedIfBusy(
-      () =>
-        prisma.$transaction(
-          async (tx) => {
-            for (const id of ids) await lockEventFirst(tx, id);
-            // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
-            const still = await tx.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
-            if (still === 0) return { ok: false as const, error: CARD_CHANGED };
-            const read = bothWhole ? await tournamentsRead(tx, { id: { in: ids } }) : [];
-            for (const id of ids) await keepTheSetInUse(tx, id, course.id);
-            await tx.event.updateMany({
-              where: { id: { in: ids } },
-              data: {
-                customPars: course.pars,
-                customYards: course.yards,
-                customStrokeIndex: course.strokeIndex,
-                courseId: null,
-              },
-            });
-            for (const t of read) {
-              const toPlay = roundsToPlayOn(t, course.id);
-              if (toPlay.length === 0) continue;
-              if (!t.said.venues.includes(course.id)) await addVenue(tx, t.id, course.id, null);
-              await tx.stage.updateMany({ where: { id: { in: toPlay } }, data: { courseId: course.id } });
-            }
-            return null;
-          },
-          { maxWait: 5_000, timeout: 15_000 },
-        ),
-      EVENT_BUSY_REFUSAL,
-    );
-    if (refused) return { refused };
-    return { kept: ids };
-  }
-  return { kept: [] };
-}
-
-/**
- * THE ONE WRITE OF A CARD THAT SCORES ROUNDS (H13-2, 18 Dec 2026): both ways to overwrite a card come through here, once
- * `settlePlayedCards` has its answer.
- *
- * A medal is added up as it is read, so the new card re-scored it. A match is stored hole by hole, so "Re-score" left it as
- * the old stroke index gave it: the stroke had moved and the winner of the hole had not. Each match whose result came from
- * its cards is worked again, as when the course it was played on is corrected (`putMatchAt`): prizes given on the old result
- * are taken back and a closed round's draw is asked again. Results kept on the old card no longer point here.
- *
- * IT CAN STOP PART WAY, so what is to be worked is on record before the card is written (`card-correction.ts`). Each round is
- * finished on its own: a match that fails stops neither the others nor their prizes and draw. What was not finished is
- * answered by name and stays on record, and the next save of this course finishes it, whether or not the card changes again.
- *
- * THE CARD IS WRITTEN ONLY OVER THE ONE THE LIST WAS MADE FROM. A second correction saved in between worked the matches on
- * its own card; written over it, this one would look for results that are no longer there and leave them on the other's card.
- *
- * A SCORE THAT LANDED MEANWHILE WAS MADE ON THE OLD CARD (20 Dec 2026), and nobody has said what to do with it: the first scores of a
- * round, saved while its course's card was being corrected, were read off the new one. So with every tournament at the course locked
- * the question is asked again, and the card is not written until it has its answer.
- *
- * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
- * Nor is one in a lapsed club's ARCHIVE (`archiveRefusalFor`), which is read-only whether or not it was finished.
- */
-async function writeScoringCard(
-  /** The course as this save read it. */
-  old: { id: string; pars: string; strokeIndex: string },
-  organizationId: string,
-  data: Prisma.CourseUncheckedUpdateManyInput & ScoringCard,
-  /** What was answered for the rounds scored on it, or null where this save changes nothing they are scored with. */
-  answer: { mode: PlayedCardChoice; kept: readonly string[] } | null,
-): Promise<CourseResult> {
-  const courseId = old.id;
-  const { rounds, completed } = await roundsToWork(courseId, organizationId, answer !== null);
-  for (const round of rounds) await keepOnRecord(courseId, round);
-
-  const onto = { where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data };
-  const write = async (tx: Prisma.TransactionClient): Promise<CourseResult | null> => {
-    if (answer) {
-      if ((await holdEveryTournamentAt(tx, courseId)) === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
-      const now = await playedOnCourse(courseId, organizationId, tx);
-      const keeping = answer.mode === "keep-history";
-      // The results just kept are answered for. A round of theirs given the course by name is not, once it has a score.
-      const unanswered = keeping ? now.filter((e) => !answer.kept.includes(e.id) || !canKeepHistory(e)) : now;
-      const no = playedCardQuestion(old, data, unanswered, keeping ? "ask" : answer.mode);
-      if (no) return no;
-    }
-    const { count } = await tx.course.updateMany(onto);
-    return count === 0 ? { ok: false, error: CARD_CHANGED } : null;
-  };
-  const refused = await refusedIfBusy(() => prisma.$transaction(write, { maxWait: 5_000, timeout: 15_000 }), EVENT_BUSY_REFUSAL);
-  if (refused) {
-    // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
-    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
-    return refused;
-  }
-
-  const leftAsTheyWere = new Set(completed);
-  const notFinished: string[] = [];
-  const couldNot = (what: string, e: unknown) => {
-    unstable_rethrow(e);
-    console.error(`[courses] a corrected card did not finish: ${e instanceof Error ? e.message : "unknown"}`);
-    notFinished.push(what);
-  };
-  for (const round of rounds) {
-    const { eventId, stageId } = round;
-    const failed: typeof round.matches = [];
-    try {
-      // Completed since it was put on record: its results are final now, and Reopen is the way back. Read fresh, not from this request's first look.
-      if (await refuseScoreWriteIfCompleted(eventId, "correct a card", prisma)) {
-        leftAsTheyWere.add(round.tournament);
-        await takeOffRecord(round);
-        continue;
-      }
-      // In a lapsed club's archive: read-only. It stays on record, and a save after the club renews finishes it.
-      if (await archiveRefusalFor(eventId)) {
-        leftAsTheyWere.add(round.tournament);
-        continue;
-      }
-      let moved = round.resumed;
-      for (const m of round.matches) {
-        try {
-          const worked = await workAgainOnTheNewCard({ eventId, stageId, ...m });
-          if (!worked) continue;
-          moved = true;
-          const said = "The course card was corrected; result worked again from the cards";
-          await logAudit(eventId, "score", worked.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said, { matchId: m.matchId });
-        } catch (e) {
-          couldNot(`${round.words}: ${round.names.get(m.matchId) ?? "a match"}`, e);
-          failed.push(m);
-        }
-      }
-      if (moved) {
-        boardChanged(eventId);
-        await takeBackAwardsIfChanged(eventId, stageId, round.stood, SCORE_CORRECTED);
-        await drawAgainIfClosed(eventId, stageId);
-      }
-      if (failed.length === 0) await takeOffRecord(round);
-      // The prizes are settled for what moved. They may be given again before the rest is worked, so they are read afresh then.
-      else await keepOnRecord(courseId, { ...round, stood: null, matches: failed });
-    } catch (e) {
-      couldNot(`${round.words}: its prizes and draw`, e);
-    }
-  }
-  return {
-    ok: true,
-    ...(notFinished.length > 0 ? { notFinished } : {}),
-    ...(leftAsTheyWere.size > 0 ? { leftAsTheyWere: [...leftAsTheyWere] } : {}),
-  };
-}
 
 /** The place after a course's last set of tees. The first set is what a player with no tees chosen is given, so a set added never ties with it. */
 async function nextTeePosition(courseId: string, db: Prisma.TransactionClient = prisma): Promise<number> {
@@ -1140,9 +731,9 @@ export async function setMatchCourse(
    */
   const matchTee = teeAfterVenue({ courseId: match.courseId, teeId: match.teeId }, { courseId });
   const at = { nine: cleanNine(nine), teeId: matchTee };
-  if (!course) return matchLeavesItsCourse(session, match, at);
+  if (!course) return matchLeavesItsCourse(session, match, at, refresh);
   const stored = { ok: true as const, courseId: course.id, teeId: at.teeId };
-  return matchPlayedAt(session, match, { course, typedItsCard: false, nine: at.nine, write: async () => stored });
+  return matchPlayedAt(session, match, { course, typedItsCard: false, nine: at.nine, write: async () => stored }, refresh);
 }
 
 /* ── Tees, and the ratings that make a handicap mean something ──────────── */
@@ -2141,5 +1732,5 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     // quietly unprice the card. A set of another course goes with it (`teeAfterVenue`).
     return { ok: true, courseId: at, teeId: teeId ?? teeAfterVenue({ courseId: match.courseId, teeId: match.teeId }, { courseId: at }) };
   };
-  return matchPlayedAt(session, match, { course, typedItsCard: typed !== null, nine: cleanNine(input.nine ?? "full"), write });
+  return matchPlayedAt(session, match, { course, typedItsCard: typed !== null, nine: cleanNine(input.nine ?? "full"), write }, refresh);
 }

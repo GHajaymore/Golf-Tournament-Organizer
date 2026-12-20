@@ -189,7 +189,8 @@ import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-his
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
 import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
-import { cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, tournamentRead, typedCardAnswer } from "@/lib/services/course-after-scores";
+import { cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
+import { tournamentRead } from "@/lib/services/tournament-read";
 import { courseJustRemovedFor, type CardCorrector } from "@/lib/domain/course-after-scores-words";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";

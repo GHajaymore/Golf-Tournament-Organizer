@@ -164,14 +164,14 @@ describe("every result writer asks the one completed-tournament check", () => {
     // One save for a round: each part it holds is asked of the rounds rule, and a refusal is returned before the transaction opens.
     const whole = body("saveRound");
     for (const kind of ["format", "holes", "round-tees", "day"]) expect(whole, kind).toMatch(new RegExp(`no\\(\\{ kind: "${kind}"[\\s\\S]*if \\(refused\\) return \\{ ok: false, error: refused \\};[\\s\\S]*\\$transaction\\(`));
-    expect(readSource("src/app/actions/courses.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
+    expect(readSource("src/lib/services/match-played-at.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
   });
 
   it("a corrected course card asks for EACH tournament before it works a match of it, and lists none that is completed", () => {
     const inside = (file: string, name: string) => readSource(file).split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
-    const card = inside("src/app/actions/courses.ts", "writeScoringCard");
+    const card = inside("src/lib/services/corrected-card.ts", "writeScoringCard");
     expect(card).toMatch(/for \(const round of rounds\) \{[\s\S]*if \(await refuseScoreWriteIfCompleted\(eventId, [^)]*\)\) \{[^}]*continue;\s*\}[\s\S]*workAgainOnTheNewCard\(/);
     expect(inside("src/lib/services/match-from-cards.ts", "scoredFromCardsOn")).toMatch(/refuseScoreWriteIfCompleted\(eventId\)[\s\S]*continue;[\s\S]*found\.push\(/);
   });

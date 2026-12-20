@@ -1,9 +1,10 @@
 import "server-only";
 import { courseJustRemovedFor, justScored, roundMovedLine, roundsCourseClosedRound } from "../domain/course-after-scores-words";
-import { coursePlayedAt, tournamentRead } from "./course-after-scores";
+import { coursePlayedAt } from "./course-after-scores";
 import { otherRoundsGivenACard } from "./course-not-chosen";
 import { enteredCardCount } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
+import { tournamentRead } from "./tournament-read";
 
 /**
  * A ROUND'S COURSE SAVED, under the lock: what is asked again, the write, and the line on the record (golf ruling, 20 Dec 2026).

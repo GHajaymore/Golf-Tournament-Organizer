@@ -13,9 +13,10 @@ import {
 import { courseHandicapMap, type TeeRating } from "@/lib/domain/handicap";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-const { closedRoundGivenACard, flightTeeRefusal, matchCourseRefusal, roundsToPlayOn } = await import("@/lib/services/course-after-scores");
-type TournamentRead = import("@/lib/services/course-after-scores").TournamentRead;
-type StoredCard = import("@/lib/services/course-after-scores").StoredCard;
+const { closedRoundGivenACard, flightTeeRefusal, matchCourseRefusal } = await import("@/lib/services/course-after-scores");
+const { roundsToPlayOn } = await import("@/lib/services/tournament-read");
+type TournamentRead = import("@/lib/services/tournament-read").TournamentRead;
+type StoredCard = import("@/lib/services/tournament-read").StoredCard;
 
 /**
  * A COURSE UNDER A SCORE IS NOT MOVED: the second golf ruling of 20 Dec 2026, where no database is needed. Which round a course, a card
@@ -31,7 +32,7 @@ const cards = (...all: StoredCard[]) => new Map(all.map((c) => [c.id, c] as cons
 
 type Round = TournamentRead["rounds"][number];
 const round = (n: number, more: Partial<Round> = {}): Round => ({
-  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, matches: [], ...more,
+  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, scoredOffItsCard: false, readsACard: true, matches: [], ...more,
 });
 const NO_COURSE: TournamentRead["said"] = { courseId: null, course: "", customPars: "", customStrokeIndex: "", venues: [] };
 const TYPED_ON_IT: TournamentRead["said"] = { ...NO_COURSE, course: "zz typed links", customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(INDEX) };

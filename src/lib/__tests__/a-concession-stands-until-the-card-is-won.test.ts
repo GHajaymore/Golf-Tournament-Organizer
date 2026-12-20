@@ -183,6 +183,6 @@ describe("the one rule", () => {
     };
     expect(spreads("src/app/actions/play.ts")).toEqual(["savePlayMatchResult"]);
     expect(spreads("src/app/actions/tournament.ts")).toEqual(["applyMatchResult", "importScores"]);
-    for (const file of ["src/lib/services/match-from-cards.ts", "src/lib/services/tapped-holes-write.ts", "src/app/actions/courses.ts"]) expect(spreads(file), file).toEqual([]);
+    for (const file of ["src/lib/services/match-from-cards.ts", "src/lib/services/tapped-holes-write.ts", "src/app/actions/courses.ts", "src/lib/services/corrected-card.ts", "src/lib/services/match-played-at.ts"]) expect(spreads(file), file).toEqual([]);
   });
 });

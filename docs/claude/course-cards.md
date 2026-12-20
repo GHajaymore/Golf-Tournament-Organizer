@@ -176,7 +176,7 @@ by a shorter one) or a hole holds the stored 0.
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)
 
 "Re-score them on the new card" was true of a medal, which is added up as it is read, and not of a match: `Match.holes`
-stores who won each hole, and those winners came from the old stroke index. `writeScoringCard` (`app/actions/courses.ts`)
+stores who won each hole, and those winners came from the old stroke index. `writeScoringCard` (`services/corrected-card.ts`)
 is now the one write of a course's pars and index on a course already held, from the editor and from the directory.
 
 - The list is read BEFORE the card is written (`scoredFromCardsOn`): afterwards a result worked from cards cannot be told

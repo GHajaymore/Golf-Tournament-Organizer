@@ -1,6 +1,6 @@
 import "server-only";
 import { matchesPlayedOff, roundsPlayedOff } from "../domain/course-after-scores-words";
-import type { TournamentRead } from "./course-after-scores";
+import type { TournamentRead } from "./tournament-read";
 import { playedOnBy } from "./courses";
 import { EVENT_CARD, FIELD_PLAYER, flightTeeByPlayer, roundCourseHandicaps, TEE_CARD } from "./handicaps";
 import { hasAStroke, playedOf } from "./round-cards";

@@ -48,10 +48,11 @@ function sinksOf(services: Fn[]): Set<string> {
   return sinks;
 }
 
-function writers(files: Record<string, string>, sinks: ReadonlySet<string> = new Set()) {
+/** `beside` is what the doors were parted from: services read with a door that calls them, as a helper of its own file is. */
+function writers(files: Record<string, string>, sinks: ReadonlySet<string> = new Set(), beside: Fn[] = []) {
   return Object.entries(files).flatMap(([file, src]) => {
     const all = functionsOf(file, src);
-    const helpers = new Map(all.filter((f) => !f.exported).map((f) => [f.name, f]));
+    const helpers = new Map([...beside, ...all.filter((f) => !f.exported)].map((f) => [f.name, f]));
     const whole = (f: Fn): string => {
       const seen = new Set<string>();
       const bodies = [f.body];
@@ -121,7 +122,9 @@ describe("a score corrected after its round is closed asks the knockout draw aga
   const read = (dir: string) => Object.fromEntries(readdirSync(dir).filter((n) => n.endsWith(".ts")).map((n) => [n, readSource(`${dir}/${n}`)]));
   const services = Object.entries(read("src/lib/services")).flatMap(([file, src]) => functionsOf(file, src));
   const sinks = sinksOf(services);
-  const all = writers(read("src/app/actions"), sinks);
+  // Parted from `courses.ts` on 20 Dec 2026: they ask for their doors, so a door is still read with them.
+  const beside = ["corrected-card.ts", "match-played-at.ts"].flatMap((file) => functionsOf(file, readSource(`src/lib/services/${file}`)));
+  const all = writers(read("src/app/actions"), sinks, beside);
 
   it("CONTROL: the sweep finds the score writers, and sees a planted one that does not ask", () => {
     const names = all.map((w) => w.name);
@@ -143,6 +146,17 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     const door = (helper: string) => writers({ "zz.ts": `export async function zzFix(id) {\n  return zzPut(id);\n}\nexport async function zzLook(id) {\n  return id;\n}\nasync function zzPut(id) {\n  ${helper}\n}\n` }, moved);
     expect(door("await zzMove(id);").map((w) => [w.name, TAKES_BACK.test(w.body)])).toEqual([["zz.ts zzFix", false]]);
     expect(door("await zzMove(id);\n  await takeBackAwardsIfChanged(e, s, stood, C);").map((w) => [w.name, TAKES_BACK.test(w.body)])).toEqual([["zz.ts zzFix", true]]);
+  });
+
+  it("CONTROL: a door whose asking is done in a service beside it is seen, and asks only while that service does", () => {
+    // Read without them each still writes a result, and no longer asks.
+    const parted = writers(read("src/app/actions"), sinks);
+    for (const door of ["saveClubCourse", "applySourceCard", "setMatchCourse", "nameMatchVenue"]) {
+      const together = all.find((w) => w.name === `courses.ts ${door}`);
+      expect(together && ASKS.test(together.body) && TAKES_BACK.test(together.body), door).toBe(true);
+      const alone = parted.find((w) => w.name === `courses.ts ${door}`);
+      expect(alone && !ASKS.test(alone.body), door).toBe(true);
+    }
   });
 
   it("each one asks, or says why it need not", () => {
@@ -185,7 +199,7 @@ describe("a score corrected after its round is closed asks the knockout draw aga
   });
 
   it("a match's venue corrected asks, through the one write behind both its doors", () => {
-    const put = readSource("src/app/actions/courses.ts").split("async function putMatchAt(")[1].split(/\n\}\r?\n/)[0];
+    const put = readSource("src/lib/services/match-played-at.ts").split("async function putMatchAt(")[1].split(/\n\}\r?\n/)[0];
     // The prizes and the draw are asked of what the correction CHANGED: read before the match moves, compared after it.
     expect(put).toMatch(/const stood = await resultsUnderAwards\(eventId, match\.stageId\);\s*const moved = await moveMatchTo\([\s\S]*if \(moved\.holes\) \{[\s\S]*takeBackAwardsIfChanged\(eventId, match\.stageId, stood, SCORE_CORRECTED[\s\S]*drawAgainIfClosed\(/);
   });
