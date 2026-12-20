@@ -26,15 +26,19 @@ import { prisma } from "../db";
  * the lock and the race is back. Work that does not touch the count (looking up
  * the member, resolving a tee) belongs OUTSIDE this, before the call, to keep the
  * locked section short.
+ *
+ * `limits` is for a caller that writes many rows in one go (a whole roster): how long it may wait to start and to finish.
+ * Left out, they are Prisma's own, which suit one entry.
  */
 export async function withEventIntakeLock<T>(
   eventId: string,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  limits?: { maxWait: number; timeout: number },
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
     // `hashtext` maps the cuid to the integer key the advisory-lock API takes.
     // The lock is advisory (nothing else reads it) and scoped to this xact.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${eventId}))`;
     return fn(tx);
-  });
+  }, limits);
 }

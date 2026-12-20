@@ -29,7 +29,10 @@ export function keepsSidebar(pathname: string | null, keeps: Readonly<Record<str
  * what is next is said once (RD-01, section 8). An address joins this list in the pull request that gives its room a Dock;
  * `the-frame-says-it-once.test.ts` finds every room that draws one and refuses a room that is not named here.
  */
-export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event", "/stages"];
+export const DOCKED_ROOMS: readonly string[] = ["/tournaments", "/event", "/stages", "/dashboard"];
+
+/* Home (`/dashboard`) is here for the one create it draws while nothing is on at the club (20 Dec 2026). Nothing moves on it: the rail and the
+   phone's foot were quiet on Home already, whose own job card says what is next (`stepperOpenOn`), and neither is drawn on the older look. */
 
 /** The rail's last group: rooms of the event that are no step of it. */
 export const MORE_FOR_EVENT = "More for this event";
