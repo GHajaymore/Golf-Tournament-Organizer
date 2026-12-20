@@ -631,6 +631,8 @@ export const FULL_ONLY = [
   "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",
   "e2e/a-sides-score-put-back-is-what-the-club-holds.spec.ts",
   "e2e/a-side-drawn-later-keeps-its-scores.spec.ts",
+  // 20 Dec 2026: a score said to be waiting is sent by the press the screen asks for, whoever is shown; a refused card is named with its reason.
+  "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
