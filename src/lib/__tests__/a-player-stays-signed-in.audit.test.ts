@@ -81,7 +81,7 @@ vi.mock("@/lib/db", async (importOriginal) => {
 });
 
 import { createSession, getSession, setActiveEvent, sign } from "@/lib/auth";
-import { resetPassword, signOutEverywhereAction } from "@/app/actions/auth";
+import { resetPassword, signOutAction, signOutEverywhereAction } from "@/app/actions/auth";
 import { createMatch } from "@/app/actions/match-setup";
 import { createEvent } from "@/app/actions/tournament";
 import { importCourseFromDirectory } from "@/app/actions/courses";
@@ -348,6 +348,48 @@ describe("2: visiting renews a player's sign-in", () => {
     });
   }
 
+  /** Two who ran something and stop, by the row that made them staff. Neither is left with a seat anywhere. */
+  const STOPPED: Array<[string, (p: { id: string; email: string }) => Promise<unknown>, (p: { id: string; email: string }) => Promise<unknown>]> = [
+    ["a club's admin", (p) => seated(p.id, "admin"), (p) => prisma.organizationMember.deleteMany({ where: { userId: p.id } })],
+    [
+      "one tournament's assistant",
+      (p) => entered(p.email, events[0], "assistant"),
+      (p) => prisma.account.update({ where: { eventId_email: { eventId: events[0], email: p.email } }, data: { role: "player" } }),
+    ],
+  ];
+  for (const [who, makeStaff, stop] of STOPPED) {
+    it(`${who} who stops on day three and visits on day four has a player's thirty days from that visit`, async () => {
+      const person = await somebody();
+      await makeStaff(person);
+      const browser = newBrowser();
+      await signIn(browser, person.id);
+      at(2 * DAY);
+      expect((await renew(browser)).set, "CONTROL: still staff").toEqual([]);
+      at(3 * DAY);
+      await stop(person);
+      at(4 * DAY);
+      expect((await renew(browser)).set, "they are a player now").toEqual(["ng_session"]);
+      const cookie = held(browser, "ng_session");
+      at(33 * DAY);
+      expect(await whoIsIn(browser)).toBe(person.id);
+      at(35 * DAY);
+      expect(await serverLetsIn(cookie)).toBeNull();
+    });
+
+    it(`${who} who stops on day three and does not visit is asked to sign in after the seven days they were given`, async () => {
+      const person = await somebody();
+      await makeStaff(person);
+      const browser = newBrowser();
+      await signIn(browser, person.id);
+      at(3 * DAY);
+      await stop(person);
+      at(7 * DAY - MINUTE);
+      expect(await whoIsIn(browser), "CONTROL").toBe(person.id);
+      at(7 * DAY + MINUTE);
+      expect(await whoIsIn(browser)).toBeNull();
+    });
+  }
+
   it("visited every 25 days, a sign-in still ends 180 days after it began", async () => {
     const { id, phone } = await playerSignedIn();
     for (let day = 25; day <= 175; day += 25) {
@@ -509,10 +551,19 @@ describe("4: a renewal leaves the open tournament alone", () => {
     expect(await eventOpen(phone)).toBe(shownFirst);
   });
 
-  it("signing in or out still clears it", async () => {
+  it("signing in still clears it", async () => {
     const { id, phone, shownFirst } = await withTheOtherOneOpen();
     await signIn(phone, id);
     expect(await eventOpen(phone)).toBe(shownFirst);
+  });
+
+  it("signing out still clears it, from the browser itself", async () => {
+    const { phone } = await withTheOtherOneOpen();
+    expect(held(phone, "ng_active_event"), "CONTROL: the browser holds no open tournament to clear").not.toBe("");
+    await request(phone, () => signOutAction());
+    expect(held(phone, "ng_session"), "CONTROL: they were not signed out").toBe("");
+    // Asked of the browser: signing in clears it as well, so the next person's first screen cannot tell the two apart.
+    expect(held(phone, "ng_active_event"), "signing out left the open tournament behind").toBe("");
   });
 });
 
