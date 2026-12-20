@@ -288,6 +288,13 @@ describe("the matches Score entry names with a stroke or a Clear", () => {
     expect(at(blank, { unanswered: [{ card: ONE_UP_AFTER_TWO }, { card: blank }], out: [{ sent: { card: TWO_AND_ONE } }] })).toEqual([blank, ONE_UP_AFTER_TWO, TWO_AND_ONE]);
   });
 
+  it("the entry the club keeps under the scores: it is back where the last of them was taken off and the answer was lost", () => {
+    expect(at(ONE_UP_AFTER_TWO, { held: { card: ONE_UP_AFTER_TWO, kept: { card: TWO_AND_ONE } } })).toEqual([ONE_UP_AFTER_TWO, TWO_AND_ONE]);
+    // The same under holes tapped over it.
+    expect(at(blank, { held: { card: blank, kept: null, laid: { card: TWO_AND_ONE } } })).toEqual([blank, TWO_AND_ONE]);
+    expect(at(blank, { held: { card: blank, kept: null, laid: null } })).toEqual([blank]);
+  });
+
   it("never one the club holds that nobody here was shown", () => {
     expect(at(TWO_AND_ONE, { unseen: true })).toBeUndefined();
     expect(at(TWO_AND_ONE, { unseen: true, unanswered: [{ card: blank }] })).toEqual([blank]);

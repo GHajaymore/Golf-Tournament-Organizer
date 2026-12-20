@@ -316,8 +316,10 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
   it("a Clear from the older picture clears nothing, and says so; after a reload it clears", async () => {
     await open("gross-cards", cards());
     entered();
+    expect(phone.text(), "CONTROL: the result is not on this screen yet").not.toContain("3 played · 1 to play");
     await press("Clear");
     stands();
+    expect(phone.text(), "the answer says what the club holds, and that is drawn").toContain("3 played · 1 to play");
     expect(club.held.m1.sides.A, "the cards under it stay too").toEqual([4, n, n, n]);
     expect(phone.text()).toContain("This match has a result you have not seen: Ann Zz won 2&1. Nothing was cleared.");
     await open("gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES, aStrokes: [4, n, n, n], bStrokes: [5, n, n, n] }));
