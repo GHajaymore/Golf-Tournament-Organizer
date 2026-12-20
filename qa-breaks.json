@@ -1,0 +1,83 @@
+[
+ {
+  "what": "a round of cards where players choose is called ready with nobody having said which course",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  if (input.openCourse) return input.matchVenues === null && input.unchosen ? \"missing\" : \"ready\";",
+  "to": "  if (input.openCourse) return \"ready\";",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round of matches is published when one of its matches names a course and another does not",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "matches.length > 0 && matches.every(usable)",
+  "to": "matches.length > 0 && matches.some(usable)",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "a round with no course chosen is told it needs a card typed, and sent to the course library",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  const unchosen = all.filter((r) => r.unchosen);",
+  "to": "  const unchosen = all.filter((r) => r.unchosen && r.label === \"\");",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "320 A long course name keeps its button on one line, so Score entry's course prompt slides sideways on a phone",
+  "file": "src/components/CourseSetupPrompt.tsx",
+  "from": "style={{ fontSize: 13, whiteSpace: \"normal\", overflowWrap: \"anywhere\", maxWidth: \"100%\", textAlign: \"left\", paddingTop: 6, paddingBottom: 6 }}",
+  "to": "style={{ fontSize: 13 }}",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "course prompt fits a screen 320 wide"
+ },
+ {
+  "what": "CI1 the gross scoring line is kept on one line, so an open round's screen slides sideways on a phone 320 wide",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "style={{ fontSize: 13, whiteSpace: \"normal\", maxWidth: \"100%\" }}>",
+  "to": "style={{ fontSize: 13 }}>",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "a closed round of singles in the way"
+ },
+ {
+  "what": "CI2 the matches are read for every tournament again, whether or not they decide anything",
+  "file": "src/lib/services/round-card-lines.ts",
+  "from": "const matches = asked.length === 0 ? [] :",
+  "to": "const matches = asked.length < 0 ? [] :",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "grep": "organizer's dashboard, counted"
+ },
+ {
+  "what": "CI3 the matches are never read, so a round whose every match names its course cannot be published",
+  "file": "src/lib/services/round-card-lines.ts",
+  "from": "const matches = asked.length === 0 ? [] :",
+  "to": "const matches = asked.length >= 0 ? [] :",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "CI4 a net round whose card has no stroke index is not asked for its matches' courses, and is called ready",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "roundVenue === null && !usableFor(round)(eventCard);",
+  "to": "roundVenue === null && !eventCard?.hasCard;",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "CI5 the matches are asked where players choose the course as they score",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  return needsCourseData([round]) && !openCourse && roundVenue === null",
+  "to": "  return needsCourseData([round]) && (!openCourse || openCourse) && roundVenue === null",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ }
+]
