@@ -736,7 +736,8 @@ export function keptHolesOver(
  * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
  * goes. Where the club holds ANOTHER score, or has cleared the one it held (`clearedSince`), the player is asked, and until then the card shows their own: every press goes
  * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
- * without asking, so there every hole the two disagree on is asked about.
+ * without asking, so there every hole the two disagree on is asked about, and every other hole is the club's own value, its
+ * mark included: a mark sent alone takes the signature off.
  */
 export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean; ours: (hole: number) => boolean }): {
   card: KeptHole[];
@@ -745,7 +746,7 @@ export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readon
   const { kept, club, had, holes, signed, ours } = input;
   const put = keptHolesOver(kept, club, holes, had, ours);
   const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
-  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
+  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : signed ? (club[i] ?? null) : v)), asked };
 }
 
 /**

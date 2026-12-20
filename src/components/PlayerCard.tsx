@@ -424,8 +424,8 @@ function OneCard({
     // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
     card.clearRecovered(back.asked.length > 0);
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
-    // figure is the same score, and still goes (`saysMore`). So does a card the same as the club's with a hole an older save
-    // may still change: nothing was sent for it, and the 5 landed under a 4 marked "Sent" (20 Dec 2026).
+    // figure is the same score, and still goes, unless the card is signed (`saysMore`). So does a card the same as the club's
+    // with a hole an older save may still change: nothing was sent for it, and the 5 landed under a 4 marked "Sent" (20 Dec 2026).
     const waits = !locked && state !== "certified" && card.inDoubt(back.card);
     if (!waits && cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
     const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked, cleared: back.asked.some((i) => clearedSince(card.recoveredOver?.[i], clubs[i])) } : null;

@@ -357,12 +357,14 @@ export const PARTNER_SIGNED_IN: Door = {
   screen: () => partnersCard(undefined),
   signed: () => partnersCard(undefined, "certified"),
 };
-const myCard = (status: string) => (
+const myCard = (status: string, strokes: KeptHole[] = holed()) => (
   <PlayerCard
     stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" holes={4} pars={four.pars} yards={[]} strokeIndex={four.strokeIndex}
-    shotsPerHole={[0, 0, 0, 0]} status={status} initialStrokes={holed()} initialRevision={cardRevision(figures())}
+    shotsPerHole={[0, 0, 0, 0]} status={status} initialStrokes={strokes} initialRevision={cardRevision(figures())}
   />
 );
+/** The same card signed, with figures from before the mark: nothing is said of any hole. */
+export const mySignedCardUnmarked = () => myCard("certified", figures());
 export const MY_CARD: Door = {
   ...STROKES,
   key: "my card",

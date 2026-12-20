@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, doing, drawn, DESK_CASUAL, DESK_SAVED, DESK_SIDE, enter, MATCH_CARD, MY_CARD, n,
+  aFreshPhoneForEachRow, asking, backTo, byRoundCode, club, doing, drawn, DESK_CASUAL, DESK_SAVED, DESK_SIDE, enter, MATCH_CARD, MY_CARD, mySignedCardUnmarked, n,
   nextOut, open, out, PARTNER, PARTNER_SIGNED_IN, phone, press, put,
   ROUND_CODE, says, screen, settle, shut, SIDE_CARD, TAPPED, TEAM, wait, type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
@@ -621,6 +621,8 @@ describe.each(OWN)("signing, with a hole set aside, $name", (d) => {
 const THEIRS = /^(Use theirs|Discard them)$/;
 const MINE = /^(Keep mine|Send these holes)$/;
 const whole: Card = [4, 4, 4, 4];
+/** Signed, and the club's figures say nothing of how each hole was finished. By round code the card is drawn so already. */
+const signedUnmarked = (d: Door) => (d === MY_CARD ? mySignedCardUnmarked() : d.signed!());
 describe.each(OWN)("a score put back, nobody answered, and the card signed since, $name", (d) => {
   const now = () => ({ sent: sent(), club: [...club.held], screen: screen(), asked: asking() });
   const opensSigned = async () => {
@@ -682,6 +684,29 @@ describe.each(OWN)("a score put back, nobody answered, and the card signed since
     await opensSigned();
     expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right(whole, whole, "") });
   });
+
+  it("M1, \"Use theirs\", and the 2nd pressed again at the club's own figure: nothing is sent", async () => {
+    await starts(d, whole);
+    await lands(await unheard([1, 5], [2, 4]), 5);
+    await unheard([1, 4]);
+    await opensAgain(signedUnmarked(d));
+    await quiet();
+    expect(asking(), "CONTROL: the 1st is asked about").toBe(true);
+    await press(THEIRS);
+    await settle();
+    expect({ sent: sent(), club: [...club.held] }).toEqual({ sent: [], club: five });
+  });
+
+  it("S1, and the club's card says nothing of how a hole was finished: nothing is sent, then and the next time", async () => {
+    await starts(d, whole);
+    await unheard([1, 5]);
+    await put(1, 4);
+    for (const time of ["first", "second"]) {
+      await opensAgain(signedUnmarked(d));
+      await quiet();
+      expect({ time, sent: sent(), ...ends("") }).toEqual({ time, sent: [], ...right(whole, whole, "") });
+    }
+  });
 });
 
 describe.each(FOUR)("a score put back to the club's own, and the card signed since, $name", (d) => {
@@ -698,7 +723,7 @@ describe.each(FOUR)("a score put back to the club's own, and the card signed sin
 });
 
 describe.each(FOUR)("the card forgotten on this phone while the page that was left is still sending, $name", (d) => {
-  it("what that page goes on to send is not remembered: nothing is sent or named when the page is opened again", async () => {
+  it("what that page goes on to send is not remembered, and the page opened again sends and names nothing", async () => {
     await starts(d);
     await put(1, 5);
     const first = await nextOut();
@@ -709,6 +734,12 @@ describe.each(FOUR)("the card forgotten on this phone while the page that was le
     const behind = await nextOut();
     expect(club.carried.at(-1)?.card, "CONTROL: the 2nd left behind the 1st, from the page that was left").toEqual([5, 5, n, n]);
     await doing(behind.lose);
+    expect(phone.kept.has(unansweredKey("s1", keeps(d))), "nothing is remembered as sent").toBe(false);
+    // Its last try, 0.6 seconds after the press. A page that was left may still make it: it is the last hole's only one where the
+    // save before was lost. After a hand-over the club refuses it (`mayKeep`); here it is lost, so that all it had is over.
+    await wait(1_000);
+    await loseAll();
+    expect(out(), "CONTROL: the page that was left has nothing more to send").toEqual([]);
     expect(phone.kept.has(unansweredKey("s1", keeps(d))), "nothing is remembered as sent").toBe(false);
     await opensAgain();
     await quiet();
