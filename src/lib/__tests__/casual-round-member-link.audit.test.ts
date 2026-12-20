@@ -35,6 +35,7 @@ let session: { email: string; name: string; eventId: string; role: string } | nu
 
 vi.mock("@/lib/auth", () => ({
   getSession: async () => session,
+  renewSession: async () => false,
   setActiveEvent: async () => {},
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));

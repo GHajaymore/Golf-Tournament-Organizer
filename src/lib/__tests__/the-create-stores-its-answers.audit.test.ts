@@ -21,7 +21,7 @@ const TAG = "zz-std-tees-stored";
 const EMAIL = `${TAG}@example.invalid`;
 const session = { email: EMAIL, name: `${TAG} Rowan`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
 const keep = vi.hoisted(() => ({ fails: false }));
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/standing-tees", async (original) => {
   const real = await original<typeof import("@/lib/services/standing-tees")>();

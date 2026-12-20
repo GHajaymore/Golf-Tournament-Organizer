@@ -37,7 +37,7 @@ const SECRETARY = `${TAG}-secretary@example.invalid`.toLowerCase();
 const DERIVED = `${TAG} secretary`;
 
 const session = { email: SECRETARY, name: DERIVED, eventId: "", role: "admin" };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { createEvent } = await import("@/app/actions/tournament");

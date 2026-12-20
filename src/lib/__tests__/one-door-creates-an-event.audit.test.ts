@@ -31,7 +31,7 @@ const CLUB_SECRETARY = `${TAG}-club@example.invalid`.toLowerCase();
 const NEWCOMER = `${TAG}-newcomer@example.invalid`.toLowerCase();
 
 const session = { email: CLUB_SECRETARY, name: `${TAG} Rowan`, eventId: "", role: "admin" };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { createEventFromAnswers } = await import("@/app/actions/tournament");

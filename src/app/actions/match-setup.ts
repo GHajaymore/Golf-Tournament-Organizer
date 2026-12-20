@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { getSession, setActiveEvent } from "@/lib/auth";
+import { getSession, renewSession, setActiveEvent } from "@/lib/auth";
 import { logAudit } from "@/lib/services/action-shared";
 import { storedIndex } from "@/lib/domain/stored-index";
 import { basisFor } from "@/lib/domain/week-basis";
@@ -102,6 +102,8 @@ export async function createMatch(input: MatchSetupInput): Promise<CreateMatchRe
    * said. A club secretary is the same person on Sunday as on Saturday, and
    * their Sunday fourball is theirs.
    */
+  // First, while they are still a player: an organization of their own makes them staff, whose sign-in is shorter.
+  await renewSession();
   const organizationId = await personalOrganizationFor(session.email, session.name);
 
   /**

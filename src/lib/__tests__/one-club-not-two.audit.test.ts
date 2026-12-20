@@ -40,6 +40,7 @@ const session = {
 };
 vi.mock("@/lib/auth", () => ({
   getSession: async () => session,
+  renewSession: async () => false,
   setActiveEvent: async () => {},
   requireStaff: async () => session.eventId,
 }));

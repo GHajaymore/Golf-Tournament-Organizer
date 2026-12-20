@@ -246,8 +246,11 @@ export async function signInIsDueForRenewal(): Promise<boolean> {
 }
 
 /**
- * A VISIT KEEPS A PLAYER SIGNED IN (2026-12-19). Called by `POST /api/keep-signed-in` and by nothing else. Answers whether it
- * renewed the sign-in.
+ * A VISIT KEEPS A PLAYER SIGNED IN (2026-12-19). Answers whether it renewed the sign-in. Called by `POST /api/keep-signed-in`,
+ * and by the presses with which a player makes themselves staff: a casual round, a first tournament, a course added for either
+ * (`createMatch`, `createTournament`, `importCourseFromDirectory`). Each makes them a club of their own, and from then on seven
+ * days is how long theirs lasts, so each renews first, while they are still a player. Without it their own press asks them to
+ * sign in on the next screen. Nobody else's press calls it: a player made staff by somebody else is asked to sign in again.
  *
  * Never `createSession`: this is not a sign-in. It keeps the day the person signed in, so 180 days from it is still the end; it
  * leaves the tournament they have open alone, because choosing another may be on its way at the same moment; and it writes

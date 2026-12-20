@@ -29,7 +29,7 @@ const MARK = "zz-s5door";
 const PID = process.pid;
 
 let session: Record<string, string> | null = null;
-vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const actions = await import("@/app/actions/courses");

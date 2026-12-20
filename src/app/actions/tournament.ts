@@ -30,7 +30,7 @@ import { prisma } from "@/lib/db";
 // No `createSession` or `destroySession` here on purpose: deleting a
 // tournament moves the active event and must never re-sign or drop the
 // session — see deleteEvent.
-import { getSession, setActiveEvent } from "@/lib/auth";
+import { getSession, renewSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { ScoreBeforePublish } from "@/lib/services/score-refusal";
 import { screensShownForAction } from "@/lib/services/screens-shown";
@@ -6169,6 +6169,8 @@ async function createTournament(
     }
   }
 
+  // First, while they may still be a player: an organization of their own makes them staff, whose sign-in is shorter.
+  await renewSession();
   const organizationId = await organizationForNewEvent(
     session.email,
     session.name,

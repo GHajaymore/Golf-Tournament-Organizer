@@ -85,6 +85,11 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
   (`components/KeepSignedIn.tsx`, drawn only when the sign-in is over a day old); `renewSession` in `lib/auth.ts`
   decides, and the answer is 204 whoever asks. Never for staff, and never past 180 days from the day the person
   really signed in: the cookie carries that day beside its issue time.
+- **A press of a player's own that makes them staff renews first.** A casual round (`createMatch`), a first
+  tournament (`createTournament`) and a course added for either (`importCourseFromDirectory`) each make the
+  person a club of their own, so each calls `renewSession()` before it, while they are still a player. Without it
+  the next screen asks them to sign in. A seat given by somebody else does not: that person is asked to sign in
+  again. A new door that makes such a club fails `the-session-asks-for-a-proved-address.test.ts` until it does.
 - **`renewSession` is not `createSession`.** It reads the clock before any row, writes the sign-in and nothing
   else, and leaves `ng_active_event` alone (that cookie has a life of its own, 180 days).
 - **Deleting a club is not a sign-in**: `createSession(id, { carryOn: true })` writes the cookie again with both

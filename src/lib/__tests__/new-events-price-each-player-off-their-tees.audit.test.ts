@@ -20,7 +20,7 @@ const prisma = new PrismaClient();
 const TAG = "zz-std-tees-own";
 const EMAIL = `${TAG}@example.invalid`;
 const session = { email: EMAIL, name: `${TAG} Rowan`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, renewSession: async () => false, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 const { createEvent, cloneEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("@/lib/services/tournament");
