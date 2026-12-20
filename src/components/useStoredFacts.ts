@@ -1,0 +1,102 @@
+"use client";
+import { useLayoutEffect, useRef, useState } from "react";
+import { isOtherEventError, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import {
+  answeredNo,
+  answeredYes,
+  answerLost,
+  boxKnown,
+  boxLeft,
+  boxOwes,
+  boxUnsure,
+  FORM_MAY_NOT_HAVE_SAVED,
+  NOTHING_SENT,
+  rowGone,
+  screenIsUp,
+  type TypedBox,
+} from "@/lib/domain/typed-box";
+
+type Answer = { ok: boolean; error?: string };
+
+/**
+ * WHAT A FORM WITH A SAVE BUTTON KNOWS OF THE CLUB (19 Dec 2026): `domain/typed-box.ts` is the rule, this is the one place that applies
+ * it to a form, as `useTypedBoxes` is for a box that saves when it is left.
+ *
+ * A form never compares what is typed with the figure its screen was drawn with: after a save, before the screen has caught up, and
+ * after a save whose answer was lost, that is not what the club holds. It asks `owes`.
+ *
+ * Each fact is ONE thing the club stores, EXACTLY AS IT WILL BE STORED (a name trimmed, a day as a day). An object is compared as it
+ * is written out, so it is made in one place, its keys in one order.
+ */
+export interface StoredFacts<F extends object> {
+  /** What the club is known to hold: what it last said yes to, else what the screen says. A form is started from this. */
+  now: F;
+  /** Must this be sent? Only what the club is KNOWN to hold is not, and nothing on its way is known to be held yet. */
+  owes: <K extends keyof F & string>(fact: K, value: F[K]) => boolean;
+  /** An answer about one of these was lost, and no yes has come since. */
+  unsure: (...facts: readonly (keyof F & string)[]) => boolean;
+  /**
+   * Sends the press, which stores `values`, and keeps how it was answered. No answer is thrown on, for the form to say. One at a time:
+   * a form is shut, or its Save is, while one is on its way. The action answers yes only when it stored them.
+   */
+  send: <R extends Answer>(values: Partial<F>, act: () => Promise<R>) => Promise<R>;
+}
+
+const text = (value: unknown): string => JSON.stringify(value) ?? "";
+
+export function useStoredFacts<F extends object>(stored: F): StoredFacts<F> {
+  /** What each fact knows, for a press: always the newest. Written when something happens, NEVER while a screen is being drawn. */
+  const facts = useRef(new Map<string, TypedBox<string>>());
+  /** The same, for drawing the form. */
+  const [drawn, setDrawn] = useState<ReadonlyMap<string, TypedBox<string>>>(() => new Map());
+  /** What the screen that is UP says is stored. A screen being drawn is not up yet. */
+  const onScreen = useRef(stored);
+
+  const keep = (fact: string, next: TypedBox<string>) => {
+    if (next === (facts.current.get(fact) ?? NOTHING_SENT)) return;
+    facts.current.set(fact, next);
+    setDrawn(new Map(facts.current));
+  };
+  const shown = (fact: string) => text(onScreen.current[fact as keyof F]);
+
+  // No list of what it depends on: every screen that goes up may show what the club said yes to.
+  useLayoutEffect(() => {
+    onScreen.current = stored;
+    for (const [fact, box] of [...facts.current]) keep(fact, fact in stored ? screenIsUp(box, shown(fact)) : rowGone(box));
+  });
+
+  const now = { ...stored };
+  for (const [fact, box] of drawn) {
+    const key = fact as keyof F;
+    if (box.held && fact in stored) now[key] = JSON.parse(boxKnown(box, text(stored[key]))) as F[keyof F];
+  }
+
+  return {
+    now,
+    owes: (fact, value) => boxOwes(drawn.get(fact) ?? NOTHING_SENT, text(value), text(stored[fact])),
+    unsure: (...names) => names.some((fact) => boxUnsure(drawn.get(fact) ?? NOTHING_SENT)),
+    send: async (values, act) => {
+      const onWay = Object.keys(values).filter((fact) => {
+        const left = boxLeft(facts.current.get(fact) ?? NOTHING_SENT, text(values[fact as keyof F]), shown(fact));
+        keep(fact, left.box);
+        return left.send;
+      });
+      const each = (next: (box: TypedBox<string>, fact: string) => TypedBox<string>) => {
+        for (const fact of onWay) keep(fact, next(facts.current.get(fact) ?? NOTHING_SENT, fact));
+      };
+      try {
+        const answer = await act();
+        // Next answers with nothing at all when a redirect brought no screen with it. Nothing is not a yes.
+        if (!answer) throw new Error("The press was not answered.");
+        if (answer.ok) each((box, fact) => answeredYes(box, shown(fact)));
+        else each((box) => answeredNo(box, answer.error ?? ""));
+        return answer;
+      } catch (e) {
+        // A screen out of date is the club's own no: nothing was changed.
+        if (isOtherEventError(e)) each((box) => answeredNo(box, OTHER_EVENT_WORDS));
+        else each((box) => answerLost(box, FORM_MAY_NOT_HAVE_SAVED));
+        throw e;
+      }
+    },
+  };
+}

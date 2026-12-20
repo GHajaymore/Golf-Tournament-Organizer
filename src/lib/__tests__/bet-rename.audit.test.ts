@@ -216,6 +216,14 @@ describe("renaming a bet keeps the money and the record of it", () => {
     expect(await namesOn()).toEqual([OURS, OURS]);
   });
 
+  it("does not say yes to the old name put back once the club holds the new one", async () => {
+    // The first rename's answer was lost on its way, so the screen still names the game as it was: a yes here
+    // would show one name while every other screen has the other.
+    expect(await renameBet(stageId, OURS, FIXED), "the first one was stored").toEqual({ ok: true });
+    expect(await renameBet(stageId, OURS, OURS)).toEqual({ ok: false, error: `No game on this round is called ${OURS} now. Reload the page to see its name.` });
+    expect(await namesOn()).toEqual([FIXED, FIXED]);
+  });
+
   it("writes it down, because it moved somebody's money to a new label", async () => {
     await renameBet(stageId, OURS, FIXED);
     const log = await prisma.auditLog.findFirst({

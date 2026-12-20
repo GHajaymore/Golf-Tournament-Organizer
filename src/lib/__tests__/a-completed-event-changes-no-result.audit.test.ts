@@ -133,14 +133,14 @@ describe("a completed knockout keeps its result", () => {
 
     await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion), () => winnerRows(eventId), closed("change a tie's result"));
     await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up"), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up", champion), () => winnerRows(eventId), closed("change a tie's result"));
     await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final) }), () => winnerRows(eventId), closed("take back a tie's result"));
     expect((await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].winnerId, "the draw still has its champion").toBe(champion);
 
     // Reopened: the same presses go through again (Undo, then the margin the secretary meant).
     expect((await undoTieResult({ key: final.key, players: pairOf(final) })).ok).toBe(true);
     expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: runnerUp, how: "played", margin: "1 up" })).ok).toBe(true);
-    expect((await setBracketResult(final.key, "2 up")).ok).toBe(true);
+    expect((await setBracketResult(final.key, "2 up", runnerUp)).ok).toBe(true);
     expect((await winnerRows(eventId)).find((r) => r.key === final.key)).toMatchObject({ winnerId: runnerUp, result: "2 up" });
   });
 

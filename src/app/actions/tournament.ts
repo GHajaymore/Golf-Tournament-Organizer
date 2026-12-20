@@ -5281,22 +5281,31 @@ async function writeBracketWinner(db: Prisma.TransactionClient, eventId: string,
   }
 }
 
-export async function setBracketResult(key: string, result: string): Promise<{ ok: boolean; error?: string }> {
+/**
+ * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
+ * a yes and says "Saved" (`useTypedBoxes`). The winner is asked of the row in the same write, because a margin is one player's win:
+ * typed for a winner since changed or taken back, it would be a false result.
+ */
+export async function setBracketResult(key: string, result: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  const before = await prisma.bracketWinner.findFirst({ where: { eventId, key }, select: { result: true } });
+  // Strings, whatever a request sends: an object here would be a filter of its own.
+  const [tie, winner] = [String(key), String(winnerId)];
+  const before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
   const now = cleanMargin(result);
   const moved = await prisma.bracketWinner.updateMany({
-    where: { eventId, key },
+    where: { eventId, key: tie, winnerId: winner },
     data: { result: now },
   });
+  if (moved.count === 0)
+    return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
-  if (moved.count > 0 && before && before.result !== now) {
+  if (before && before.result !== now) {
     const { tieRoundWords } = await import("@/lib/services/knockout-result");
     const state = await loadEventState(eventId);
-    const round = (state && tieRoundWords(state, key)) || "A knockout tie";
+    const round = (state && tieRoundWords(state, tie)) || "A knockout tie";
     // Worded "was … now …": the sweeps that read source take `from "…"` for an import.
     await logAudit(eventId, "knockout.margin", `${round}: the result's margin was ${before.result || "none"}, now ${now || "none"}, changed on the draw`);
   }
