@@ -625,6 +625,13 @@ describe("the parts the runs above do not reach", () => {
     expect(whatIsWaiting({ ...club, shown: { ...BLANK, tapped: true }, strokesWaiting: false }).waiting).toBe(true);
   });
 
+  /** One thing after another to a match, with no match made by the cards. */
+  const after = (held: MatchCard, ...events: MatchEvent[]): MatchStep => {
+    const blank = [n, n, n, n];
+    const start = matchAtStart({ holes: held.card, result: held.result, A: blank, B: blank });
+    return events.reduce<MatchStep>((step, event) => nextMatch(step.next, event, () => [n, n, n, n]), { next: start, send: null, gone: null, refused: false });
+  };
+
   it("a stroke refused for another phone's score on the next hole: an older one of this desk's, still unheard, stays in doubt", () => {
     const run: MatchEvent[] = [
       { is: "strokes", slot: "A", card: [5, n, n, n] },
@@ -637,13 +644,6 @@ describe("the parts the runs above do not reach", () => {
     // The 5 may land after the 7 did. Taken off here, it is to come off there.
     expect(sideToSend(next, "A")).toEqual({ card: [n, 7, n, n], read: [5, 7, n, n], waits: true });
   });
-
-  /** One thing after another to a match, with no match made by the cards. */
-  const after = (held: MatchCard, ...events: MatchEvent[]): MatchStep => {
-    const blank = [n, n, n, n];
-    const start = matchAtStart({ holes: held.card, result: held.result, A: blank, B: blank });
-    return events.reduce<MatchStep>((step, event) => nextMatch(step.next, event, () => [n, n, n, n]), { next: start, send: null, gone: null, refused: false });
-  };
 
   it("a stroke typed over a waiting result, and refused for another phone's card: the result it was over is said, not only the stroke", () => {
     const { next, gone } = after(

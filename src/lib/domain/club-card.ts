@@ -51,8 +51,11 @@ export const clubHolds = <C extends KeptCell>(read: readonly (C | null)[]): Club
  */
 export const clubNow = <C extends KeptCell>(club: ClubCard<C>, read: readonly (C | null)[]): ClubCard<C> => ({ read, unheard: club.unheard });
 
+/** Does the club hold, on this hole, a value this phone sent there and was never answered about? */
+const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean => (unheard.get(hole) ?? []).some((e) => sameHole(e.v, held));
+
 /**
- * The same, where the person has the club's card in front of them: chosen, or agreed with. A hole SOMEBODY ELSE has scored since
+ * `clubNow`, where the person has the club's card in front of them: chosen, or agreed with. A hole SOMEBODY ELSE has scored since
  * `base`, the card this screen had read, is out of doubt. It holds neither what was read here nor anything sent from here, so no
  * older save can still change it (each names the score it replaced, and the club refuses it), and putting this phone's own old
  * score back would write over the one just chosen. On every other hole the older save can land, and stays in doubt.
@@ -156,9 +159,6 @@ export function memoryFound<C extends KeptCell>(raw: unknown): Unheard<C> {
   }
   return found;
 }
-
-/** Does the club hold, on this hole, a value this phone sent there and was never answered about? */
-const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean => (unheard.get(hole) ?? []).some((e) => sameHole(e.v, held));
 
 /** The club's card is not the one this phone read: is every hole that differs one this phone may have put there itself? */
 export const onlyOurs = <C extends KeptCell>(unheard: Unheard<C>, held: readonly (C | null)[], read: readonly (C | null)[]): boolean =>
