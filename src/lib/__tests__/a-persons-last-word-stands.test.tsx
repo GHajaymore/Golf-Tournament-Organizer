@@ -360,14 +360,14 @@ describe("picked up, and holed", () => {
     act(() => drawn.pages[0].onPickUp!(id, 0, true));
     await wait(0);
   };
-  it("case 15 (Part 1) RED: a side's ball holed, unheard, then picked up: picked up", async () => {
+  it("case 15 (Part 2) RED: a side's ball holed, unheard, then picked up: picked up", async () => {
     await open(SIDE_CARD, [n, n, n, n]);
     await unheard(await sends(1, 5));
     await pickUp("me");
     await settle();
     expect({ club: club.held, asked: asking() }).toEqual({ club: ["P", n, n, n], asked: false });
   });
-  it("case 15 (Part 1) RED: a side's ball picked up, unheard, then holed: holed", async () => {
+  it("case 15 (Part 2) RED: a side's ball picked up, unheard, then holed: holed", async () => {
     await open(SIDE_CARD, [n, n, n, n]);
     await pickUp("me");
     await unheard(await nextOut());
