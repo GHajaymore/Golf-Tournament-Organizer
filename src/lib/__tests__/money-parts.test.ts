@@ -33,8 +33,7 @@ const all = Object.values(sources).join("\n");
 
 /**
  * The body of each exported action, by name: up to the next function of the file, exported or not. A helper written below an
- * action is not that action's: `renameFlightAndPrizes` asks the money lock for the two renames of a flight that has prizes,
- * and stands under `setBracketMode`, which has nothing to do with money.
+ * action is not that action's, whatever lock it asks.
  */
 function bodies(srcs: Record<string, string> = sources): Map<string, string> {
   const out = new Map<string, string>();
@@ -243,6 +242,13 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
     expect(moneyPage).toContain("settleHalfFor(");
     expect(moneyPage).toContain("prizeFieldFor(state,");
     expect(prizesPage).toContain("prizeFieldFor(state,");
+    // Both know every name the tournament has, so a prize for a flight there is not is told the same; and a completed one is
+    // advised of nothing (`nameNotHereSaid`).
+    for (const page of [moneyPage, prizesPage]) {
+      expect(page).toContain("names={prizeField.names}");
+      expect(page).toContain("locked={moneyLocked}");
+      expect(page).toMatch(/screenLocksFor\(session\.eventId, \["money"\]\)/);
+    }
     // The statement of how money works is above what it decides, here as on Prizes.
     for (const after of ["<PrizesClient", "<SettleHalf", "<GroupGames"]) expect(moneyPage.indexOf("<MoneyModeLine"), after).toBeLessThan(moneyPage.indexOf(after));
   });

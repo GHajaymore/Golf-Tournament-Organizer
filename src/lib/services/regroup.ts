@@ -408,7 +408,7 @@ export async function regenerateGroupsAndSchedule(
     const staying = spare.length === 0 ? [] : await tx.match.findMany({
       where: { groupId: { in: spare }, stageId: { notIn: rrStages.map((s) => s.id) } }, select: { groupId: true }, distinct: ["groupId"],
     });
-    const prizes = await carryPrizeLines(tx, eventId, { staying: staying.map((m) => m.groupId) }, "make the flights again");
+    const prizes = await carryPrizeLines(tx, eventId, { made: groups.length, staying: staying.map((m) => m.groupId) }, "make the flights again");
     if ("ok" in prizes) return prizes;
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });

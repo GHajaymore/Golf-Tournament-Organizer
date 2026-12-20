@@ -552,6 +552,8 @@ export interface EventState {
 
   waitlist: DbPlayer[];
   groups: DbGroup[];
+  /** The names of the sides of its rounds (`Team`): a prize may be named for one (`prizeNamesOf`). */
+  sideNames?: string[];
   stages: DbStage[];
   matches: StartedMatch[];
   /**
@@ -1458,7 +1460,7 @@ export async function loadEventStateUncached(
      */
     db.team.findMany({
       where: { eventId },
-      select: { id: true, stageId: true, clubGroupId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
+      select: { id: true, stageId: true, name: true, clubGroupId: true, members: { select: { playerId: true, player: { select: { status: true } } } } },
     }),
     // The tournament's venues, so a round played at another club is scored
     // against that club's card rather than the first round's.
@@ -3828,6 +3830,7 @@ export async function loadEventStateUncached(
 
     waitlist,
     groups,
+    sideNames: teamSides.map((t) => t.name),
     stages,
     matches,
     /**

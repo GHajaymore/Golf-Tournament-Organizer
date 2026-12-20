@@ -49,6 +49,11 @@ function canned(model: string, method: string, args: Row[]): unknown {
     return { archivedAt: null, status: "active", organization: { timeZone: "", locale: "" }, onePrizePerPlayer: true };
   }
   if (model === "event" && method === "update") return {};
+  // Every name the tournament has, read to say whose prize a line is (`prizeNamesNow`): no flight, no round, no side.
+  if (model === "event" && method === "findUniqueOrThrow") {
+    return { name: "zz Prize tx", playKind: "", leaguePoints: "", attendanceMode: "", bracketMode: "single", bracketDraw: "" };
+  }
+  if ((model === "group" || model === "stage" || model === "team") && method === "findMany") return [];
   if (model === "prize" && method === "findMany") return prizes;
   if (model === "prize" && method === "updateMany") return { count: 1 };
   if (model === "player" && method === "findMany") {

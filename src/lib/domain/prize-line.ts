@@ -1,4 +1,6 @@
 import { placesByValue } from "./flight-places";
+import { looksLikeSkillPrize } from "./skill-prize";
+import { nameKey } from "./tournament-name";
 
 /**
  * WHO A PRIZE LINE IS FOR, read from the words the committee typed (H12-2, 18 Dec 2026).
@@ -8,8 +10,9 @@ import { placesByValue } from "./flight-places";
  * structures spell it: "Flight C - Winner" offered the winner of the tournament, "Flight C — Best gross" the best gross in the
  * whole field, "Best nett" the leader on gross, and a round's own prize the total of every round.
  *
- * One reader of the name (`prizeLineOf`) and one order for it (`prizeOrder`). What is not recognised opens on the finishing
- * order, as it always did. Nobody is ever left out of a list: the committee may know something the name does not say.
+ * One reader of the name (`prizeLineOf`), one of gross or net (`prizeBasis`), one of a name the event does not have
+ * (`nameNotHere`) and one order for it (`prizeOrder`). What is not recognised opens on the finishing order, as it always did.
+ * Nobody is ever left out of a list: the committee may know something the name does not say.
  */
 export interface PrizePerson {
   id: string;
@@ -29,11 +32,31 @@ export interface PrizeRound {
   byScore: PrizeScoreOrders;
 }
 
+/** Every name the event has, read once by `prizeNamesOf` for the prize pages and the prize actions. */
+export interface PrizeNames {
+  /** Every flight's label, the knockout's own as well, even where there is only one. */
+  flights: readonly string[];
+  /** Every playing round's label, and a knockout's names for its rounds. */
+  rounds: readonly string[];
+  /** The sides of a round and the sessions of a cup. */
+  others: readonly string[];
+  /** The whole field by another word: "Overall", "Team", "Stableford". */
+  whole: readonly string[];
+  tournament: string;
+  /** In a cup the flights are the two teams, and one letter is not a flight's name. */
+  isCup: boolean;
+}
+
+/** An event whose names nobody has read. */
+export const NO_NAMES: PrizeNames = { flights: [], rounds: [], others: [], whole: [], tournament: "", isCup: false };
+
 export interface PrizeOrders {
   players: PrizePerson[];
   flights: ReadonlyArray<{ label: string; players: PrizePerson[] }>;
   byScore?: PrizeScoreOrders;
   rounds?: readonly PrizeRound[];
+  /** The event's own names. Without them a name the event does not have opens on the finishing order. */
+  names?: PrizeNames | null;
 }
 
 export interface PrizeLine {
@@ -45,60 +68,242 @@ export interface PrizeLine {
 }
 
 const isWordCharacter = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+const sameName = (a: string, b: string): boolean => nameKey(a) === nameKey(b);
 
-/** Every place `label` stands in `text` as whole words, whatever its letters' case: "Flight 1" is not in "Flight 10". */
-function wholeWordsAt(text: string, label: string): number[] {
-  const inText = text.toLowerCase();
-  const wanted = label.trim().toLowerCase();
-  const found: number[] = [];
-  if (!wanted) return found;
-  for (let at = inText.indexOf(wanted); at >= 0; at = inText.indexOf(wanted, at + 1)) {
-    if (!isWordCharacter(inText[at - 1]) && !isWordCharacter(inText[at + wanted.length])) found.push(at);
+/** Where a name stands in a line, and how many of the line's own characters it takes: two spaces for one are still the name. */
+interface Span {
+  at: number;
+  length: number;
+}
+
+/** Every place `label` stands in `text` as whole words, whatever its capitals and spaces: "Flight 1" is not in "Flight 10". */
+function wordsAt(text: string, label: string): Span[] {
+  const found: Span[] = [];
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return found;
+  const wanted = new RegExp(words.map((w) => w.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")).join("\\s+"), "gi");
+  for (let m = wanted.exec(text); m; m = wanted.exec(text)) {
+    const length = m[0].length;
+    if (!isWordCharacter(text[m.index - 1]) && !isWordCharacter(text[m.index + length])) found.push({ at: m.index, length });
+    wanted.lastIndex = m.index + 1;
   }
   return found;
 }
 
+/** The line with a name taken out of it and everything else where it was. */
+const without = (line: string, { at, length }: Span): string => line.slice(0, at) + " ".repeat(length) + line.slice(at + length);
+
+const PLACES = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\\d+(?:st|nd|rd|th)";
+const A_PLACE = new RegExp(`^(?:${PLACES})$`, "i");
 /**
- * Where a flight is NAMED in a prize's name, or -1. "Flight C" is a flight wherever it stands. A flight the club named itself
- * may be an ordinary word ("Championship"), so it counts at the start of the name or after a mark that sets it apart
- * ("Best net — Seniors", "Best net (Seniors)"), and "Club Championship" is not the Championship flight's.
+ * THE WORDS A PRIZE IS MADE OF (QA ruling, 20 Dec 2026). A line that is a name and these says nothing else, so it may take the
+ * name's new words; a line with any other word is the club's own ("Gold medal").
  */
-function flightNamedAt(category: string, label: string): number {
-  return wholeWordsAt(category, label).find((i) => setApartBefore(category, i, label)) ?? -1;
+const PRIZE_WORD = new RegExp(`^(?:best|lowest|low|nett?|gross|winner|champion|runner-up|place|score|pair|${PLACES})$`, "i");
+/** The marks that set one part of a line apart from another; a hyphen only with a space before it. */
+const MARKS = /[—–:,()/·]|\s-/;
+
+/** A part's words, "runner up" as one of them. */
+const wordsOf = (part: string): string[] => part.replace(/\brunner[\s-]+up\b/gi, "runner-up").split(/\s+/).filter(Boolean);
+const onlyPrizeWords = (part: string): boolean => wordsOf(part).every((w) => PRIZE_WORD.test(w));
+/** The same of a whole text, where a round or a week may be named as well: "Flight 1 best gross round 10". */
+const onlyAPrize = (text: string): boolean => text.replace(/\b(?:round|week)\s+\d+\b/gi, " ").split(MARKS).every(onlyPrizeWords);
+
+/** Whether a name standing here is at the start of the line, or after a mark that sets it apart. */
+function setApartBefore(line: string, at: number): boolean {
+  const before = line.slice(0, at).trimEnd();
+  return before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
+}
+const setApartAfter = (rest: string): boolean => /^(\s*($|[—–:,)/·])|\s+-)/.test(rest);
+
+/** The word flight straight after a name, with the space before it. */
+const THEN_FLIGHT = /^\s+flight(?![\p{L}\p{N}])/iu;
+const saysFlight = (label: string): boolean => /(^|\s)flight(\s|$)/i.test(label);
+
+/** The "C" of Flight C, or null: one or two letters and numbers, which the boards print with the word flight (`flightLabel`). */
+function shortOf(label: string): string | null {
+  const short = /^(?:flight\s+)?([a-z0-9]{1,2})$/i.exec(label.trim())?.[1];
+  return short && /[a-z]/i.test(short) ? short : null;
 }
 
-function setApartBefore(category: string, at: number, label: string): boolean {
-  const before = category.slice(0, at).trimEnd();
-  return /^flight\s/i.test(label.trim()) || before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
+/** The name as a line has to say it: a flight of the draw called just "2" is Flight 2. */
+const inFull = (label: string): string => (/^[a-z0-9]{1,2}$/i.test(label.trim()) ? `Flight ${label.trim()}` : label.trim());
+
+/**
+ * Whether a flight's full name, standing here, NAMES the flight. "Flight C" is a flight wherever it stands. A flight the club
+ * named itself may be an ordinary word ("Championship"), so it counts at the start of the name or after a mark that sets it apart
+ * ("Best net — Seniors", "Best net (Seniors)"), and "Club Championship" is not the Championship flight's. A name that ends in the
+ * word flight counts after a prize's words too ("Best net First flight").
+ */
+function countsAt(line: string, at: number, full: string): boolean {
+  return /^flight\s/i.test(full) || setApartBefore(line, at) || (/\sflight$/i.test(full) && onlyAPrize(line.slice(0, at)));
 }
 
 /**
- * Where the name may be WRITTEN OVER, or -1: stricter than reading it. Opening a list on the wrong people is put right by
- * looking down it; a line reworded is the club's own words lost, and "Gold medal" is a medal whatever the Gold flight is called.
- * So a club's own word must be set apart on both sides ("Gold — Winner", "Best net (Gold)") or be followed by the word flight.
- * A name that has the word flight in it can mean nothing else.
+ * The SHORT name standing as a flight's (Golf ruling, 20 Dec 2026): "C — Winner", "C: Winner", "Winner (C)", "C Flight — Winner".
+ * Set apart on both sides, so never "C best net", "C) Winner", "A/B — Winner" or "A prize for the youngest"; and never a bare
+ * number (`shortOf`), which is a list being counted ("1 — Winner").
  */
-function flightToRenameAt(category: string, label: string): number {
-  const saysFlight = /^flight\s|\sflight$/i.test(label.trim());
-  const at = wholeWordsAt(category, label).find((i) => {
-    const after = category.slice(i + label.trim().length);
-    return setApartBefore(category, i, label) && (saysFlight || /^(\s*($|[—–:,)/·])|\s+-|\s+flight(\s|$))/i.test(after));
-  });
-  return at ?? -1;
+function shortNameAt(line: string, short: string): Span | null {
+  for (const span of wordsAt(line, short)) {
+    const before = line.slice(0, span.at).trimEnd();
+    const rest = line.slice(span.at + span.length);
+    if (before !== "" && !/[—–:(]$/.test(before) && !before.endsWith(" -")) continue;
+    const flight = THEN_FLIGHT.exec(rest);
+    if (flight) return { at: span.at, length: span.length + flight[0].length };
+    const inBrackets = /^\s*\)/.test(rest) && before.endsWith("(") && before.slice(0, -1).trim() !== "";
+    if (inBrackets || /^(\s*[—–:]|\s+-)/.test(rest) || (before !== "" && rest.trim() === "")) return span;
+  }
+  return null;
 }
 
-/** The longest label a finder knows in the name: "Senior Ladies" before "Senior". */
-function longestNamed(labels: readonly string[], isNamed: (label: string) => boolean): string | null {
-  return [...labels].sort((a, b) => b.trim().length - a.trim().length).find(isNamed) ?? null;
+interface FlightNamed {
+  label: string;
+  span: Span;
+  /** Known by its short name only. */
+  short: boolean;
+}
+
+/**
+ * The flight a line names, and where: a full name first, the longest of them ("Senior Ladies" before "Senior"), then a short one,
+ * so "B — Best net (Flight C)" is Flight C's.
+ */
+function flightNamed(line: string, flights: readonly string[]): FlightNamed | null {
+  const known = flights.map((label) => ({ label, full: inFull(label) })).sort((a, b) => b.full.length - a.full.length);
+  for (const { label, full } of known) {
+    const span = wordsAt(line, full).find((s) => countsAt(line, s.at, full));
+    if (span) return { label, span, short: false };
+  }
+  for (const { label } of known) {
+    const short = shortOf(label);
+    const span = short ? shortNameAt(line, short) : null;
+    if (span) return { label, span, short: true };
+  }
+  return null;
+}
+
+/**
+ * GROSS OR NET, AS THE PRIZE SAYS IT (QA ruling, 20 Dec 2026). The names of the flights, rounds and teams are taken out of the line
+ * first, so "Gross division — Best net" is a net prize and "Gross division — Winner" is neither. Both words, or no word, is
+ * neither. The one reader of it: the winner list, the gross prizes given first and what the refusal says all ask here.
+ */
+export function prizeBasis(category: string, names: Pick<PrizeNames, "flights" | "rounds"> & Partial<PrizeNames>): "gross" | "net" | null {
+  const taken = [
+    ...names.flights.map((label) => flightNamed(category, [label])?.span),
+    ...names.rounds.map((label) => wordsAt(category, label)[0]),
+    ...(names.others ?? []).map((label) => wordsAt(category, label).find((s) => setApartBefore(category, s.at))),
+  ];
+  const rest = taken.reduce<string>((line, span) => (span ? without(line, span) : line), category);
+  const gross = /\bgross\b/i.test(rest);
+  if (gross === /\bnett?\b/i.test(rest)) return null;
+  return gross ? "gross" : "net";
 }
 
 /** What a prize's name says of whose it is. `flights` and `rounds` are the event's own labels, as its boards print them. */
 export function prizeLineOf(category: string, flights: readonly string[], rounds: readonly string[]): PrizeLine {
   return {
-    flight: longestNamed(flights, (l) => flightNamedAt(category, l) >= 0),
-    round: longestNamed(rounds, (l) => wholeWordsAt(category, l).length > 0),
-    basis: /\bgross\b/i.test(category) ? "gross" : /\bnett?\b/i.test(category) ? "net" : null,
+    flight: flightNamed(category, flights)?.label ?? null,
+    round: [...rounds].sort((a, b) => b.trim().length - a.trim().length).find((l) => wordsAt(category, l).length > 0) ?? null,
+    basis: prizeBasis(category, { flights, rounds }),
   };
+}
+
+/** A name on a line that nothing in the event answers to: a flight that is not there, or a word the app does not know. */
+export type NameNotHere = { flight: string } | { name: string };
+
+/** Never a flight's letters, nor part of a name the app would ask about. */
+const ORDINARY_WORD = /^(?:the|a|an|of|for|to|and|in|on|at|by|or|is|no|with|from|per|each|every|any|all|own|prizes?|troph(?:y|ies)|medals?)$/i;
+
+/** "Flight" with a letter or a number, as "Flight D", or null: never "Flight of the day", "Flight winners dinner" or "In flight meal". */
+function flightInWords(category: string): string | null {
+  const said = /(?:^|[^\p{L}\p{N}])flight\s+([a-z0-9]{1,2})(?![\p{L}\p{N}])/giu;
+  for (let m = said.exec(category); m; m = said.exec(category)) {
+    const sure = /^[A-Z0-9]+$/.test(m[1]) || setApartAfter(category.slice(m.index + m[0].length));
+    if (sure && !(m[1].length > 1 && ORDINARY_WORD.test(m[1]))) return `Flight ${m[1].toUpperCase()}`;
+  }
+  return null;
+}
+
+/** "Second flight" in "Second flight — Winner" or "Best net Second flight": a flight by its own words, and the rest a prize's. */
+function flightByItsWords(category: string): string | null {
+  const parts = category.split(MARKS);
+  const at = parts.findIndex((p) => /\S\s+flight(?![\p{L}\p{N}])/iu.test(p));
+  if (at < 0 || !parts.every((p, i) => i === at || onlyAPrize(p))) return null;
+  const words = wordsOf(parts[at]);
+  const flight = words.findIndex((w, i) => i > 0 && /^flight$/i.test(w));
+  if (flight < 0 || !onlyAPrize(words.slice(flight + 1).join(" "))) return null;
+  let from = 0;
+  while (from < flight - 1 && PRIZE_WORD.test(words[from])) from += 1;
+  const name = words.slice(from, flight);
+  if (name.length === 1 && /^([a-z]|\d{1,2})$/i.test(name[0])) return `Flight ${name[0].toUpperCase()}`;
+  if (name.some((w) => ORDINARY_WORD.test(w) || (PRIZE_WORD.test(w) && !A_PLACE.test(w)))) return null;
+  return words.slice(from, flight + 1).join(" ");
+}
+
+/** "C" in "C — Winner", as "Flight C": one capital set apart, where the event plays in flights that have none of that name. */
+function flightByItsLetter(category: string): string | null {
+  const letter = (category.match(/[A-Z]/g) ?? []).find((l) => {
+    const span = shortNameAt(category, l);
+    return span !== null && category[span.at] === l;
+  });
+  return letter ? `Flight ${letter}` : null;
+}
+
+/** Whether a name is made only of words for the whole field, one or more: "Team Stableford", "stroke-play". */
+function isTheWholeField(name: string, whole: readonly string[]): boolean {
+  const words = (text: string): string[] => text.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const said = words(name);
+  const phrases = whole.map(words).filter((p) => p.length > 0);
+  const madeFrom = (at: number): boolean => at === said.length || phrases.some((p) => p.every((w, i) => said[at + i] === w) && madeFrom(at + p.length));
+  return madeFrom(0);
+}
+
+/** A name no flight, team or round has, in a line that is otherwise only a prize's words ("Seniors" in "Seniors — Winner"), or null. */
+function unknownNameIn(category: string, names: PrizeNames): string | null {
+  if (looksLikeSkillPrize(category) || !category.split(MARKS).flatMap(wordsOf).some((w) => PRIZE_WORD.test(w))) return null;
+  if ([names.tournament, ...names.others].some((n) => wordsAt(category, n).some((s) => setApartBefore(category, s.at)))) return null;
+  // "Chapman / Pinehurst" has a mark of its own, so it goes before the line is taken apart.
+  const gone = [...names.rounds, ...names.whole.filter((w) => MARKS.test(w))].flatMap((n) => wordsAt(category, n));
+  const rest = gone.reduce<string>((line, span) => without(line, span), category);
+  const unknown = rest.split(MARKS).filter((p) => !onlyPrizeWords(p));
+  if (unknown.length !== 1) return null;
+  const words = wordsOf(unknown[0]);
+  while (PRIZE_WORD.test(words[words.length - 1])) words.pop();
+  const name = words.join(" ");
+  if (name.length < 3 || /^\d+$/.test(name) || isTheWholeField(name, names.whole)) return null;
+  return words.some((w) => PRIZE_WORD.test(w) || ORDINARY_WORD.test(w)) ? null : name;
+}
+
+/**
+ * A NAME THE EVENT DOES NOT HAVE, or null (QA ruling, 20 Dec 2026): "Flight D — Winner" with no Flight D, "Seniors — Winner" with
+ * no Seniors. Such a line opened on the best of the whole field, who may never have played for it.
+ *
+ * A flight is missing whatever else the line says. Any other word is asked about only where all the rest is a prize's words and
+ * the event knows none of it. IN DOUBT, NULL: the list opens as it always did, and a false note on a good prize is the worse fault.
+ */
+export function nameNotHere(category: string, names: PrizeNames): NameNotHere | null {
+  const known = flightNamed(category, names.flights);
+  if (known && !known.short) return null;
+  const inWords = flightInWords(category);
+  if (inWords) return { flight: inWords };
+  if (known) return null;
+  const flight = flightByItsWords(category) ?? (names.flights.length > 1 && !names.isCup ? flightByItsLetter(category) : null);
+  if (flight) return { flight };
+  const name = unknownNameIn(category, names);
+  return name ? { name } : null;
+}
+
+/**
+ * The note beside the winner list of such a line, or null. `advise` adds what to do about the name. It is false where that would
+ * be wrong: the tournament is completed, so its prizes are locked; or the prize waits for its winner to be confirmed again, and
+ * removing it would lose who had it.
+ */
+export function nameNotHereSaid(category: string, names: PrizeNames, advise: boolean): string | null {
+  const not = nameNotHere(category, names);
+  if (!not) return null;
+  const what = "flight" in not ? `There is no ${not.flight} in this tournament` : `“${not.name}” is not a flight, team or round in this tournament`;
+  const note = `${what}, so nobody is put first. Choose the winner from everyone.`;
+  return advise ? `${note} If the name is wrong, remove this prize on Prizes and add it again with the right name.` : note;
 }
 
 /** These players first, then everybody else with no place, so the list never loses a name. */
@@ -116,11 +321,16 @@ function amongTheFlight(order: readonly PrizePerson[], inFlight: ReadonlySet<str
 
 /** The winner list for one prize: in the order its own name asks for, the whole field in it. */
 export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
-  const line = prizeLineOf(category, orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
+  const { names } = orders;
+  // Nobody is put first for a flight that is not there: the best of the field may never have played in it.
+  if (names && nameNotHere(category, names)) return orders.players.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
+  const line = prizeLineOf(category, names?.flights ?? orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
+  const basis = names ? prizeBasis(category, names) : line.basis;
   const round = orders.rounds?.find((r) => r.label === line.round);
-  const flight = orders.flights.find((f) => f.label === line.flight);
+  const named = line.flight;
+  const flight = named === null ? undefined : orders.flights.find((f) => sameName(f.label, named));
   const scores = round ? round.byScore : orders.byScore;
-  const onScore = line.basis ? (scores?.[line.basis] ?? null) : null;
+  const onScore = basis ? (scores?.[basis] ?? null) : null;
   const ofField = onScore ?? round?.players ?? null;
   if (!flight) return !ofField ? orders.players : round ? thenTheRest(ofField, orders.players) : ofField;
   const ids = new Set(flight.players.map((p) => p.id));
@@ -129,54 +339,47 @@ export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[]
 }
 
 /**
- * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the
- * line is not that flight's, or only opens with the same word ("Gold medal", `flightToRenameAt`). `flights` holds every flight's
- * label as it was before. Null as well where the new name would not fit.
+ * A line given its flight's new name, or null where the line is not that flight's, or where it may not be WRITTEN OVER. That is
+ * stricter than reading it. Opening a list on the wrong people is put right by looking down it; a line reworded is the club's own
+ * words lost. So the name has to be set apart after itself ("Gold — Winner", "Best net (Gold)"), or have only a prize's words after
+ * it ("Seniors best net"): "Flight C Gold medal" is left. And the new line has to fit, and to be read back as the same flight's:
+ * "Best net Flight C" is left when Flight C is called Seniors, for "Best net Seniors" would be nobody's.
+ *
+ * `noDash` is the second kind: the club typed it, so the press shows it the new words.
  */
-export function prizeLineRenamed(category: string, flights: readonly string[], was: string, now: string, max: number): string | null {
-  if (prizeLineOf(category, flights, []).flight !== was) return null;
-  const at = flightToRenameAt(category, was);
-  if (at < 0) return null;
-  const renamed = category.slice(0, at) + now + category.slice(at + was.trim().length);
-  return renamed.length > max ? null : renamed;
+function reworded(category: string, was: string, now: string, max: number, before: readonly string[], after: readonly string[]): { to: string; noDash: boolean } | null {
+  const named = flightNamed(category, before);
+  if (!named || !sameName(named.label, was)) return null;
+  const full = inFull(was);
+  const called = inFull(now);
+  const spans = named.short ? [named.span] : wordsAt(category, full).filter((s) => countsAt(category, s.at, full));
+  for (const span of spans) {
+    const follows = category.slice(span.at + span.length);
+    // "Seniors flight — Winner" is "Masters flight — Winner", and never "Flight C flight — Winner".
+    const flight = THEN_FLIGHT.exec(follows)?.[0] ?? "";
+    const rest = follows.slice(flight.length);
+    const apart = setApartAfter(rest);
+    if (!apart && !onlyAPrize(rest)) continue;
+    const renamed = category.slice(0, span.at) + called + (saysFlight(full) || saysFlight(called) ? "" : flight) + rest;
+    const readBack = flightNamed(renamed, after)?.label;
+    if (renamed.length <= max && readBack !== undefined && sameName(readBack, now)) return { to: renamed, noDash: !apart };
+  }
+  return null;
 }
 
 /**
- * What happened to the prize lines when the flights were made again: the lines reworded, the ones somebody has already won, and the
- * ones nobody has won that name a flight in words `prizeLineRenamed` will not write over ("Seniors best net").
+ * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the line is
+ * left as it is (`reworded`). `flights` holds every flight's label as it was before.
  */
-export interface PrizeLinesMoved {
-  lines: ReadonlyArray<{ id: string; from: string; to: string }>;
-  awarded: readonly string[];
-  left: readonly string[];
+export function prizeLineRenamed(category: string, flights: readonly string[], was: string, now: string, max: number): string | null {
+  return reworded(category, was, now, max, flights, flights.map((f) => (sameName(f, was) ? now : f)))?.to ?? null;
 }
 
-const PRIZE_LINES = (n: number) => `${n} prize ${n === 1 ? "line" : "lines"}`;
-
-/** Said beside the press that made the flights again, or "" when no prize line was touched or left behind. */
-export function prizeLinesSaid({ lines, awarded, left }: PrizeLinesMoved): string {
-  const moved =
-    lines.length === 0 ? "" : lines.length === 1 ? `The prize “${lines[0].from}” is now “${lines[0].to}”.` : `${PRIZE_LINES(lines.length)} now carry the new flight names. Check them on Prizes.`;
-  const won =
-    awarded.length === 0
-      ? ""
-      : awarded.length === 1
-        ? `The prize “${awarded[0]}” already has a winner, so it keeps its name.`
-        : `${PRIZE_LINES(awarded.length)} named after a flight already have a winner, so they keep their names.`;
-  const asTyped =
-    left.length === 0
-      ? ""
-      : left.length === 1
-        ? `The prize “${left[0]}” was left as typed. Check its name on Prizes.`
-        : `${PRIZE_LINES(left.length)} named after a flight were left as typed. Check their names on Prizes.`;
-  return [moved, won, asTyped].filter(Boolean).join(" ");
-}
-
-/** The same for the tournament's record, to stand after what the press did, or "". */
-export function prizeLinesRecorded({ lines, awarded, left }: PrizeLinesMoved): string {
-  const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)} reworded`;
-  const won = awarded.length === 0 ? "" : `, and ${PRIZE_LINES(awarded.length)} already won left as typed`;
-  return moved + won + (left.length === 0 ? "" : `, and ${PRIZE_LINES(left.length)} not won left as typed`);
+/** A prize as the presses that rename a flight read it. */
+export interface PrizeRow {
+  id: string;
+  category: string;
+  winnerId: string | null;
 }
 
 /** A prize line that took its flight's new name, and whether somebody has already won it. */
@@ -184,24 +387,209 @@ export interface PrizeLineRenamed {
   from: string;
   to: string;
   won: boolean;
+  /** Typed with no dash after the name, so its new words are shown to whoever typed it. */
+  noDash?: boolean;
 }
 
-const nowCalled = (lines: readonly PrizeLineRenamed[]) => lines.map((l) => `“${l.from}” is now “${l.to}”`).join(", ");
+/** Prizes that had different names before a press and have one after it. */
+export interface PrizesMadeEqual {
+  name: string;
+  count: number;
+  won: boolean;
+}
+
+/** What one press that renames a flight, or a cup team, does to the prize lines. */
+export interface PrizeLinesRenamed {
+  lines: ({ id: string } & PrizeLineRenamed)[];
+  /** Won by somebody who is in another flight now, so it keeps its name. */
+  elsewhere: string[];
+  /** Named beside the press and not changed: the app will not write over the club's own words. */
+  left: string[];
+  equal: PrizesMadeEqual[];
+}
+
+/** A line that opens with the flight's short name in the same capitals: "C best net", "A/B — Winner". */
+function opensWithShort(category: string, label: string): boolean {
+  const short = shortOf(label);
+  const line = category.replace(/^\s*\(?\s*/, "");
+  return short !== null && line.startsWith(short) && !isWordCharacter(line[short.length]);
+}
+
+/** Each name that two prizes or more have once the lines have moved, where they did not all have it before, as the moved line has it. */
+function madeEqual(prizes: readonly PrizeRow[], lines: ReadonlyArray<{ id: string; to: string }>): PrizesMadeEqual[] {
+  const to = new Map(lines.map((l) => [l.id, l.to]));
+  const keys = [...new Set(lines.map((l) => nameKey(l.to)))];
+  return keys.flatMap((key) => {
+    const its = prizes.filter((p) => nameKey(to.get(p.id) ?? p.category) === key);
+    if (its.length < 2 || new Set(its.map((p) => nameKey(p.category))).size < 2) return [];
+    const name = lines.find((l) => nameKey(l.to) === key)?.to ?? "";
+    return [{ name, count: its.length, won: its.some((p) => p.winnerId !== null) }];
+  });
+}
 
 /**
- * Said beside the press that RENAMED a flight where a prize somebody has won took the new name with it, or "". The flight and its
- * players are the same, so the words follow it; but a prize already announced has changed its name, and nobody else would say so.
+ * THE PRIZE LINES WHEN ONE FLIGHT IS RENAMED (QA and Golf rulings, 20 Dec 2026). Every line that names it goes with it or is named
+ * beside the press, never neither. A line somebody has won goes too, for it is the same flight with the same players, unless its
+ * winner is in ANOTHER flight now. A line that says a flight there is not ("Flight 7 Gold medal") is named as well while nobody has
+ * won it: this press is the one moment somebody is thinking of what the flights are called.
  */
-export function wonPrizesRenamedSaid(lines: readonly PrizeLineRenamed[]): string {
+export function linesWhenRenamed(
+  prizes: readonly PrizeRow[],
+  flight: { was: string; now: string; before: readonly string[]; after: readonly string[]; max: number; inAnother: (playerId: string) => boolean },
+): PrizeLinesRenamed {
+  const { was, now, before, after, max, inAnother } = flight;
+  const done: PrizeLinesRenamed = { lines: [], elsewhere: [], left: [], equal: [] };
+  for (const { id, category, winnerId } of prizes) {
+    const named = flightNamed(category, before);
+    if (named && sameName(named.label, was)) {
+      const next = reworded(category, was, now, max, before, after);
+      if (winnerId !== null && inAnother(winnerId)) done.elsewhere.push(category);
+      else if (!next) done.left.push(category);
+      else if (next.to !== category) done.lines.push({ id, from: category, to: next.to, won: winnerId !== null, noDash: next.noDash });
+    } else if (!named) {
+      const says = winnerId === null ? flightInWords(category) : null;
+      const noSuchFlight = says !== null && ![...before, ...after].some((l) => sameName(inFull(l), says));
+      if (noSuchFlight || opensWithShort(category, was)) done.left.push(category);
+    }
+  }
+  return { ...done, equal: madeEqual(prizes, done.lines) };
+}
+
+/**
+ * The lines of a flight that goes by another flight's name on the way to changing over. None of them moves: they could not be told
+ * from the other flight's a press later, and they are right again when the change is done. One somebody has WON is named.
+ */
+export function wonLinesOf(prizes: readonly PrizeRow[], was: string, before: readonly string[]): PrizeLinesRenamed {
+  const its = prizes.filter((p) => p.winnerId !== null && sameName(flightNamed(p.category, before)?.label ?? "", was));
+  return { lines: [], elsewhere: [], left: its.map((p) => p.category), equal: [] };
+}
+
+/**
+ * What happened to the prize lines when the flights were made again: the lines reworded, the ones somebody has already won, and the
+ * ones nobody has won that name a flight in words the app will not write over ("Seniors Gold medal").
+ */
+export interface PrizeLinesMoved {
+  lines: ReadonlyArray<{ id: string; from: string; to: string; noDash?: boolean }>;
+  awarded: readonly string[];
+  left: readonly string[];
+  equal?: readonly PrizesMadeEqual[];
+}
+
+/**
+ * THE PRIZE LINES WHEN THE FLIGHTS ARE MADE AGAIN. `changes` are the flights that get another name; `shared` the old names that two
+ * flights went by, whose lines are nobody's own. A line somebody has won keeps its name whichever it is, and is named.
+ * A flight that is `gone`, for its place is not made again, and was called by a word for the `whole` field ("Team") leaves its line to
+ * the field: the line keeps its words.
+ */
+export function linesWhenMadeAgain(
+  prizes: readonly PrizeRow[],
+  flights: {
+    changes: ReadonlyArray<{ was: string; to: string; gone: boolean }>;
+    shared: readonly string[];
+    before: readonly string[];
+    after: readonly string[];
+    max: number;
+    whole: readonly string[];
+  },
+): PrizeLinesMoved {
+  const { changes, shared, before, after, max, whole } = flights;
+  const lines: { id: string; from: string; to: string; noDash?: boolean }[] = [];
+  const awarded: string[] = [];
+  const left: string[] = [];
+  for (const { id, category, winnerId } of prizes) {
+    const named = flightNamed(category, before)?.label;
+    const change = changes.find((c) => (named === undefined ? opensWithShort(category, c.was) : sameName(c.was, named)));
+    if (winnerId !== null) {
+      if (change || (named !== undefined && shared.some((s) => sameName(s, named)))) awarded.push(category);
+      continue;
+    }
+    if (!change || (change.gone && isTheWholeField(change.was, whole))) continue;
+    const next = reworded(category, change.was, change.to, max, before, after);
+    if (!next) left.push(category);
+    else if (next.to !== category) lines.push({ id, from: category, to: next.to, noDash: next.noDash });
+  }
+  return { lines, awarded, left, equal: madeEqual(prizes, lines) };
+}
+
+type Moved = ReadonlyArray<{ from: string; to: string }>;
+const PRIZE_LINES = (n: number) => `${n} prize ${n === 1 ? "line" : "lines"}`;
+const quoted = (categories: readonly string[]) => categories.map((c) => `“${c}”`).join(", ");
+const nowCalled = (lines: Moved) => lines.map((l) => `“${l.from}” is now “${l.to}”`).join(", ");
+
+/** One for each line typed with no dash: its name has changed, and whoever typed it has to see what it reads now. */
+const noDashSaid = (lines: Moved) => lines.map((l) => `The prize ${nowCalled([l])}.`);
+const noDashRecorded = (lines: Moved) => (lines.length === 0 ? "" : `; typed with no dash: ${nowCalled(lines)}`);
+
+function leftSaid(left: readonly string[]): string {
+  if (left.length === 0) return "";
+  if (left.length === 1) return `The prize “${left[0]}” was left as typed. Check its name on Prizes.`;
+  return `${left.length} prizes were left as typed: ${quoted(left)}. Check their names on Prizes.`;
+}
+const leftRecorded = (left: readonly string[]) => (left.length === 0 ? "" : `, and ${PRIZE_LINES(left.length)} left as typed: ${quoted(left)}`);
+
+/** Never "remove it" where one of them is won: removing a prize removes its award. */
+const equalSaid = (equal: readonly PrizesMadeEqual[], inACup: boolean) =>
+  equal.map(({ name, count, won }) => {
+    const are = `${count === 2 ? "Two" : count} prizes are now called “${name}”.`;
+    if (won) return `${are} Each keeps its own amount and winner.`;
+    return `${are} Each keeps its own amount. If one is not for this ${inACup ? "team" : "flight"}, remove it on Prizes and add it again under another name.`;
+  });
+const equalRecorded = (equal: readonly PrizesMadeEqual[]) => equal.map((e) => `, and ${e.count} prizes now called “${e.name}”`).join("");
+
+/** Said beside the press that made the flights again, or "" when no prize line was touched or left behind. */
+export function prizeLinesSaid({ lines, awarded, left, equal = [] }: PrizeLinesMoved): string {
+  const moved =
+    lines.length === 0 ? "" : lines.length === 1 ? noDashSaid(lines)[0] : `${PRIZE_LINES(lines.length)} now carry the new flight names. Check them on Prizes.`;
+  const won =
+    awarded.length === 0
+      ? ""
+      : awarded.length === 1
+        ? `The prize “${awarded[0]}” already has a winner, so it keeps its name.`
+        : `${PRIZE_LINES(awarded.length)} named after a flight already have a winner, so they keep their names.`;
+  const typed = lines.length > 1 ? noDashSaid(lines.filter((l) => l.noDash)) : [];
+  return [moved, ...typed, won, leftSaid(left), ...equalSaid(equal, false)].filter(Boolean).join(" ");
+}
+
+/** The same for the tournament's record, to stand after what the press did, or "". */
+export function prizeLinesRecorded({ lines, awarded, left, equal = [] }: PrizeLinesMoved): string {
+  const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)} reworded`;
+  const won = awarded.length === 0 ? "" : `, and ${PRIZE_LINES(awarded.length)} already won left as typed`;
+  return moved + noDashRecorded(lines.filter((l) => l.noDash)) + won + leftRecorded(left) + equalRecorded(equal);
+}
+
+/**
+ * Where prizes somebody has won took the new name with them, or "". The flight and its players are the same, so the words follow it;
+ * but a prize already announced has changed its name, and nobody else would say so.
+ */
+function wonSaid(lines: readonly PrizeLineRenamed[]): string {
   const won = lines.filter((l) => l.won);
   if (won.length === 0) return "";
   if (won.length === 1) return `The prize ${nowCalled(won)}. Its winner and amount have not changed.`;
   return `${won.length} prizes already won have new names: ${nowCalled(won)}. Their winners and amounts have not changed.`;
 }
 
-/** The same for the tournament's record: how many lines went with the flight, and the old and new words of each one already won. */
-export function prizesRenamedRecorded(lines: readonly PrizeLineRenamed[]): string {
+/**
+ * Said beside the press that RENAMED a flight, or a cup team, or "". A line nobody has won that was typed with a dash goes without a
+ * word: it reads as the app would have written it.
+ */
+export function prizesRenamedSaid({ lines, elsewhere, left, equal }: PrizeLinesRenamed, inACup: boolean): string {
+  const where = inACup ? "the other team" : "another flight";
+  const kept =
+    elsewhere.length === 0
+      ? ""
+      : elsewhere.length === 1
+        ? `The prize “${elsewhere[0]}” was won by somebody in ${where}, so it keeps its name.`
+        : `${elsewhere.length} prizes were won by somebody in ${where}, so they keep their names: ${quoted(elsewhere)}.`;
+  const typed = noDashSaid(lines.filter((l) => l.noDash && !l.won));
+  return [wonSaid(lines), ...typed, kept, leftSaid(left), ...equalSaid(equal, inACup)].filter(Boolean).join(" ");
+}
+
+/** The same for the tournament's record: how many lines went with the flight, and the words of every one that was named. */
+export function prizesRenamedRecorded({ lines, elsewhere, left, equal }: PrizeLinesRenamed, inACup: boolean): string {
   const won = lines.filter((l) => l.won);
   const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)}`;
-  return moved + (won.length === 0 ? "" : ` reworded (already won: ${nowCalled(won)})`);
+  const named = won.length === 0 ? "" : ` reworded (already won: ${nowCalled(won)})`;
+  const where = inACup ? "by the other team" : "in another flight";
+  const kept = elsewhere.length === 0 ? "" : `, and ${elsewhere.length} ${elsewhere.length === 1 ? "prize" : "prizes"} won ${where} left as typed`;
+  return moved + named + noDashRecorded(lines.filter((l) => l.noDash && !l.won)) + kept + leftRecorded(left) + equalRecorded(equal);
 }

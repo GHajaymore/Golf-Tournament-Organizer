@@ -117,8 +117,9 @@ import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, renameFlightAndPrizes } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeNamesNow } from "@/lib/services/prize-names";
+import { NO_NAMES, prizeLinesRecorded, prizeLinesSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -7112,6 +7113,8 @@ export async function setPrizeWinner(
             prizeId,
             playerId: id,
             playerName: awardedTo?.name ?? "",
+            // Only the rule asks which prizes are gross ones.
+            names: event?.onePrizePerPlayer ? await prizeNamesNow(tx, eventId) : NO_NAMES,
           });
           if (refusal) return { ok: false, error: refusal, choose: true };
           await tx.prize.updateMany({ where: { id: prizeId, eventId }, data: { winnerId: id || null } });
@@ -7223,6 +7226,7 @@ export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<
         prizeId,
         playerId: prize.winnerId,
         playerName: names.get(prize.winnerId) ?? "",
+        names: await prizeNamesNow(tx, eventId),
       });
       if (refusal) {
         const held = holdings.find((p) => p.id !== prizeId && p.counts && p.winnerId === prize.winnerId);
@@ -7465,43 +7469,6 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
   });
 }
 
-type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
-
-/**
- * GIVE A FLIGHT A NEW NAME, AND ITS PRIZE LINES WITH IT (H12-2): the one way, for a flight of the field and one of the draw.
- *
- * A prize line is tied to its flight by the flight's name (`prizeLinesToRename`). What is on offer is money's, whatever lock the
- * flight itself is under, so the money lock is asked as well, but only where a line would be reworded: a name that touches no
- * prize is no business of it. It is asked again on the transaction, and the lines are read there, under the event's lock: the
- * tournament may be completed, or a line typed, while this waits. `write` keeps the flight's own name on that transaction.
- * A prize already won takes the new name too, its winner and amount as they were; `said` is for beside the press, `moved` for the record.
- */
-async function renameFlightAndPrizes(
-  eventId: string,
-  flight: RenamedFlight,
-  name: string,
-  write: (tx: PrizeTx) => Promise<{ ok: boolean; error?: string }>,
-): Promise<FlightRenamed> {
-  const what = "rename a flight that has prizes";
-  if ((await prizeLinesToRename(prisma, eventId, flight, name)).lines.length > 0) {
-    const money = await refuseIfLocked(eventId, "money", what);
-    if (money) return money;
-  }
-  return prisma.$transaction(async (tx) => {
-    await lockEventForPrizes(tx, eventId);
-    const { was, now, lines } = await prizeLinesToRename(tx, eventId, flight, name);
-    if (lines.length > 0) {
-      const completed = await refuseIfCompleted(eventId, "money", what, tx);
-      if (completed) return completed;
-    }
-    const kept = await write(tx);
-    if (!kept.ok) return { ok: false as const, error: kept.error };
-    for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });
-    const said = wonPrizesRenamedSaid(lines);
-    return { ok: true as const, was, now, moved: prizesRenamedRecorded(lines), ...(said ? { said } : {}) };
-  });
-}
-
 async function keepFlights(eventId: string, result: FlightPlanResult, said: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string }> {
   if (!result.ok) return { ok: false, error: result.error };
   await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: serializeFlightPlan(result.plan) } });
@@ -7610,7 +7577,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
   const plan = parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof flight !== "number" || !Number.isInteger(flight) || typeof name !== "string") return { ok: false, error: "Give the bracket a name." };
-  const clean = name.slice(0, 40);
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   const asked = planRenamed(plan, flight, clean);
   if (!asked.ok) return { ok: false, error: asked.error };
   const done = await renameFlightAndPrizes(open.eventId, { draw: flight }, clean, async (tx) => {
@@ -7643,7 +7610,8 @@ export async function renameGroup(groupId: string, name: string): Promise<{ ok: 
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
-  const clean = name.trim().slice(0, 40);
+  // Spaces as `nameKey` reads them: a name kept with two where a prize line has one would still be one name.
+  const clean = name.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!clean) return { ok: false, error: "Give the flight a name." };
 
   // A flight, not a match carrier — see `Group.stageId`. Renaming a carrier

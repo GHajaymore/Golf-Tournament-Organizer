@@ -283,17 +283,20 @@ describe("money and the cup: which side each action is on (PR L)", () => {
   });
 
   /**
-   * A FLIGHT'S NAME IS NOT MONEY'S, BUT THE PRIZE LINE THAT TAKES IT IS (H12-2): both rename actions go through one helper. It
-   * asks `money` where a line would be reworded, and again on the transaction, under the event's lock and before any write.
+   * A FLIGHT'S NAME IS NOT MONEY'S, BUT THE PRIZE LINE THAT TAKES IT IS (H12-2): all three rename actions, a cup team's with them,
+   * go through one helper, which stands in a service because it is not an action. It asks `money` where a line would be reworded, and again on the transaction, under the event's lock and before any write.
    */
   it("renaming a flight asks money when its prize lines move, before its transaction and again inside it", () => {
-    const file = sources["tournament.ts"];
-    const helper = file.slice(file.indexOf("async function renameFlightAndPrizes("), file.indexOf("async function keepFlights("));
-    expect(helper).toMatch(/\.lines\.length > 0\) \{\s*const money = await refuseIfLocked\(eventId, "money", what\);\s*if \(money\) return money;\s*\}\s*return prisma\.\$transaction\(/);
+    const file = readSource("src/lib/services/prize-lines-follow-a-flight.ts");
+    const helper = file.slice(file.indexOf("export async function renameFlightAndPrizes("), file.indexOf("export type FlightsMadeAgain"));
     expect(helper).toMatch(
-      /lockEventForPrizes\(tx, eventId\);[\s\S]*?prizeLinesToRename\(tx,[\s\S]*?await refuseIfCompleted\(eventId, "money", what, tx\);\s*if \(completed\) return completed;\s*\}[\s\S]*?await write\(tx\);[\s\S]*?tx\.prize\.updateMany\(/,
+      /\.lines\.length > 0\) \{\s*const money = await refuseIfLocked\(eventId, "money", what\);\s*if \(money\) return money;\s*\}\s*return refusedIfBusy\(\s*\(\) =>\s*prisma\.\$transaction\(/,
+    );
+    expect(helper).toMatch(
+      /lockEventFirst\(tx, eventId\);[\s\S]*?linesOfTheRename\(tx,[\s\S]*?await refuseIfCompleted\(eventId, "money", what, tx\);\s*if \(completed\) return completed;\s*\}[\s\S]*?await write\(tx\);[\s\S]*?tx\.prize\.updateMany\(/,
     );
     for (const name of ["renameFlight", "renameGroup"]) expect(body("tournament.ts", name), name).toContain("await renameFlightAndPrizes(");
+    expect(body("cup.ts", "renameCupTeam")).toContain("await renameFlightAndPrizes(");
   });
 
   it("every exported action of the money and cup files is classified, once", () => {

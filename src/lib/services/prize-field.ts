@@ -10,6 +10,9 @@ import { hasKnockoutStage, isPlayingRound } from "@/lib/stage-types";
 import { ranksPlayersAlone } from "@/lib/domain/overall-rounds";
 import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { leagueOf } from "@/lib/domain/league-of";
+import type { PrizeNames } from "@/lib/domain/prize-line";
+import { prizeNamesOf } from "@/lib/domain/prize-names";
+import { nameKey } from "@/lib/domain/tournament-name";
 
 /**
  * THE FIELD A PRIZE IS AWARDED FROM, in the orders the winner picker opens on (moved out of `prizes/page.tsx` in R8b so
@@ -57,6 +60,8 @@ export interface PrizeField {
    * winner picker is drawn disabled with this beside it.
    */
   awardRefusal: string | null;
+  /** Every name the event has, for a line that names a flight, team or round there is not (`nameNotHere`). */
+  names: PrizeNames;
 }
 
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
@@ -64,11 +69,12 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   const drawn = flightDrawPlaces(state);
   const field = fieldFor(state, drawn);
   const rounds = roundsOf(state, awardRefusal === null);
+  const names = prizeNamesOf({ event: state.event, groups: state.groups, stages: state.stages, sides: state.sideNames ?? [] });
   // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`), or where its rounds make
   // no total (`decidedBy`).
   const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far";
   const nobody = decidedBy(state) === "nothing";
-  if (!noPlaces && !nobody) return { ...field, rounds, awardRefusal };
+  if (!noPlaces && !nobody) return { ...field, rounds, awardRefusal, names };
   // Nobody is first where the final named nobody. A flight's prize is still the rounds' or its own final's, and the prizes for
   // the best gross and net are the rounds': no final was played for them.
   const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
@@ -82,11 +88,12 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
     byScore: flightsStand ? field.byScore : base.byScore,
     rounds,
     awardRefusal,
+    names,
   };
 }
 
-/** Everything but the rounds' own lists and the refusal: what the EVENT's result orders. */
-type EventOrders = Omit<PrizeField, "awardRefusal" | "rounds">;
+/** Everything but the rounds' own lists, the refusal and the names: what the EVENT's result orders. */
+type EventOrders = Omit<PrizeField, "awardRefusal" | "rounds" | "names">;
 
 /** A table's rows as the picker lists them: a row the table gives no place holds none here. */
 const asEntries = (rows: EventState["strokeStandings"]): PrizeFieldEntry[] =>
@@ -132,7 +139,7 @@ function fieldFor(board: EventState, drawn: ReturnType<typeof flightDrawPlaces>)
       ? new Map(standingRows(state).filter(holdsPosition).map((r) => [r.id, r.rank]))
       : new Map<string, number>();
   const nameById = new Map(state.confirmed.map((p) => [p.id, p.name]));
-  const drawnLabels = new Set(drawn.map((d) => d.label.toLowerCase()));
+  const drawnLabels = new Set(drawn.map((d) => nameKey(d.label)));
   const ofTheField =
     state.groups.length > 1
       ? flightStandings(state).map((f) => ({
@@ -144,7 +151,7 @@ function fieldFor(board: EventState, drawn: ReturnType<typeof flightDrawPlaces>)
       : [];
   const flights = [
     ...drawn.map((d) => ({ label: d.label, players: d.players.filter((p) => nameById.has(p.id)) })),
-    ...ofTheField.filter((f) => !drawnLabels.has(f.label.toLowerCase())),
+    ...ofTheField.filter((f) => !drawnLabels.has(nameKey(f.label))),
   ];
   // Placed as the board places, by the board's own sort and countback on that basis (`strokeStandingsOn`): a tie for Best
   // gross in a net medal is broken on the gross cards' last nine, six, three and one, as a committee breaks it.

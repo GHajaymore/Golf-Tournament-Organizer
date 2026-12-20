@@ -113,7 +113,15 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
   // Saving… then Saved for every press on this card (rename, captain, add, take off), as the other screens do.
   const saveStatus = useSaveStatus(acting, error);
   const [name, setName] = useState(team.name);
-  const renamed = name.trim() !== team.name && name.trim() !== "";
+  /** What a new name did to the prizes named for this team, as the server says it, until the next press on this card. */
+  const [said, setSaid] = useState("");
+  const press = (work: Parameters<typeof run>[0]) => {
+    setSaid("");
+    run(work);
+  };
+  // Spaces as the server keeps them, or a name saved with one where two were typed would read as still to be saved.
+  const typed = name.replace(/\s+/g, " ").trim();
+  const renamed = typed !== team.name && typed !== "";
   return (
     <div className="card elev-sm" role="group" aria-label={`Team ${team.name}`} style={{ display: "grid", gap: 10 }}>
       {error && (
@@ -140,7 +148,13 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
           type="button"
           className="btn btn-secondary"
           disabled={pending || !renamed}
-          onClick={() => run(() => renameCupTeam(team.id, name))}
+          onClick={() =>
+            press(async () => {
+              const res = await renameCupTeam(team.id, name);
+              if (res.ok) setSaid(res.said ?? "");
+              return res;
+            })
+          }
         >
           Save name
         </button>
@@ -153,6 +167,11 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
           </p>
         )}
       </div>
+      {said && (
+        <p role="status" data-prizes-said ref={bringIntoView} style={{ fontSize: 13, margin: 0, minWidth: 0, overflowWrap: "anywhere" }}>
+          {said}
+        </p>
+      )}
 
       <div className="field" style={{ margin: 0 }}>
         <label htmlFor={`cup-captain-${team.id}`}>Captain</label>
@@ -161,7 +180,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
           className="input"
           value={team.captainId}
           disabled={acting || team.players.length === 0}
-          onChange={(e) => run(() => setFlightCaptain(team.id, e.target.value || null))}
+          onChange={(e) => press(() => setFlightCaptain(team.id, e.target.value || null))}
         >
           <option value="">{team.players.length ? "No captain yet" : "Add players first"}</option>
           {team.players.map((p) => (
@@ -188,7 +207,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
                 className="btn btn-secondary"
                 aria-label={`Take ${p.name} off ${team.name}`}
                 disabled={pending}
-                onClick={() => run(() => setCupPlayerTeam(p.id, ""))}
+                onClick={() => press(() => setCupPlayerTeam(p.id, ""))}
               >
                 Take off
               </button>
@@ -205,7 +224,7 @@ function TeamCard({ team, unplaced, busy, locked }: { team: Team; unplaced: Pers
             className="input"
             value=""
             disabled={pending}
-            onChange={(e) => e.target.value && run(() => setCupPlayerTeam(e.target.value, team.id))}
+            onChange={(e) => e.target.value && press(() => setCupPlayerTeam(e.target.value, team.id))}
           >
             <option value="">Add to {team.name}…</option>
             {unplaced.map((p) => (
