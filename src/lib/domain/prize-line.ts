@@ -339,16 +339,23 @@ export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[]
 }
 
 /**
- * A line given its flight's new name, or null where the line is not that flight's, or where it may not be WRITTEN OVER. That is
- * stricter than reading it. Opening a list on the wrong people is put right by looking down it; a line reworded is the club's own
+ * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the line is
+ * not that flight's, or where it may not be WRITTEN OVER. `flights` holds every flight's label as it was, `after` as it will be.
+ *
+ * That is stricter than reading it. Opening a list on the wrong people is put right by looking down it; a line reworded is the club's own
  * words lost. So the name has to be set apart after itself ("Gold — Winner", "Best net (Gold)"), or have only a prize's words after
  * it ("Seniors best net"): "Flight C Gold medal" is left. And the new line has to fit, and to be read back as the same flight's:
  * "Best net Flight C" is left when Flight C is called Seniors, for "Best net Seniors" would be nobody's.
- *
- * `noDash` is the second kind: the club typed it, so the press shows it the new words.
  */
-function reworded(category: string, was: string, now: string, max: number, before: readonly string[], after: readonly string[]): { to: string; noDash: boolean } | null {
-  const named = flightNamed(category, before);
+export function prizeLineRenamed(
+  category: string,
+  flights: readonly string[],
+  was: string,
+  now: string,
+  max: number,
+  after: readonly string[] = flights.map((f) => (sameName(f, was) ? now : f)),
+): string | null {
+  const named = flightNamed(category, flights);
   if (!named || !sameName(named.label, was)) return null;
   const full = inFull(was);
   const called = inFull(now);
@@ -358,21 +365,18 @@ function reworded(category: string, was: string, now: string, max: number, befor
     // "Seniors flight — Winner" is "Masters flight — Winner", and never "Flight C flight — Winner".
     const flight = THEN_FLIGHT.exec(follows)?.[0] ?? "";
     const rest = follows.slice(flight.length);
-    const apart = setApartAfter(rest);
-    if (!apart && !onlyAPrize(rest)) continue;
+    if (!setApartAfter(rest) && !onlyAPrize(rest)) continue;
     const renamed = category.slice(0, span.at) + called + (saysFlight(full) || saysFlight(called) ? "" : flight) + rest;
     const readBack = flightNamed(renamed, after)?.label;
-    if (renamed.length <= max && readBack !== undefined && sameName(readBack, now)) return { to: renamed, noDash: !apart };
+    if (renamed.length <= max && readBack !== undefined && sameName(readBack, now)) return renamed;
   }
   return null;
 }
 
-/**
- * The same prize after its flight is given another name ("Flight C — Winner" is now "Seniors — Winner"), or null where the line is
- * left as it is (`reworded`). `flights` holds every flight's label as it was before.
- */
-export function prizeLineRenamed(category: string, flights: readonly string[], was: string, now: string, max: number): string | null {
-  return reworded(category, was, now, max, flights, flights.map((f) => (sameName(f, was) ? now : f)))?.to ?? null;
+/** Whether a line has its flight's name with nothing after it to set it apart ("Seniors best net"): its new words are shown to the club. */
+function hasNoDash(category: string, flights: readonly string[]): boolean {
+  const named = flightNamed(category, flights);
+  return named !== null && !setApartAfter(category.slice(named.span.at + named.span.length).replace(THEN_FLIGHT, ""));
 }
 
 /** A prize as the presses that rename a flight read it. */
@@ -442,10 +446,10 @@ export function linesWhenRenamed(
   for (const { id, category, winnerId } of prizes) {
     const named = flightNamed(category, before);
     if (named && sameName(named.label, was)) {
-      const next = reworded(category, was, now, max, before, after);
+      const to = prizeLineRenamed(category, before, was, now, max, after);
       if (winnerId !== null && inAnother(winnerId)) done.elsewhere.push(category);
-      else if (!next) done.left.push(category);
-      else if (next.to !== category) done.lines.push({ id, from: category, to: next.to, won: winnerId !== null, noDash: next.noDash });
+      else if (to === null) done.left.push(category);
+      else if (to !== category) done.lines.push({ id, from: category, to, won: winnerId !== null, noDash: hasNoDash(to, after) });
     } else if (!named) {
       const says = winnerId === null ? flightInWords(category) : null;
       const noSuchFlight = says !== null && ![...before, ...after].some((l) => sameName(inFull(l), says));
@@ -504,9 +508,9 @@ export function linesWhenMadeAgain(
       continue;
     }
     if (!change || (change.gone && isTheWholeField(change.was, whole))) continue;
-    const next = reworded(category, change.was, change.to, max, before, after);
-    if (!next) left.push(category);
-    else if (next.to !== category) lines.push({ id, from: category, to: next.to, noDash: next.noDash });
+    const to = prizeLineRenamed(category, before, change.was, change.to, max, after);
+    if (to === null) left.push(category);
+    else if (to !== category) lines.push({ id, from: category, to, noDash: hasNoDash(to, after) });
   }
   return { lines, awarded, left, equal: madeEqual(prizes, lines) };
 }
