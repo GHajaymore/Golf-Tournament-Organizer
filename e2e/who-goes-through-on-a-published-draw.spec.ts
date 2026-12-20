@@ -158,7 +158,9 @@ async function theTieIsWon(desk: Page, eventId: string) {
   const won = tie.getByRole("radio", { name: `${WINNER} won`, exact: true });
   await expect(won).toBeVisible({ timeout: 30_000 });
   await live(won);
-  await won.check();
+  // Pressed by its words, as a person does.
+  await tie.getByText(`${WINNER} won`, { exact: true }).click();
+  await expect(won).toBeChecked();
   await andItsAnswer(desk, () => tie.getByRole("button", { name: "Record result", exact: true }).click());
   await expect(main.getByRole("list", { name: "Just recorded" })).toContainText(`${WINNER} beat ${LOSER}`);
   expect((await stored(eventId)).bracketWinners, "one tie has a result").toHaveLength(1);
