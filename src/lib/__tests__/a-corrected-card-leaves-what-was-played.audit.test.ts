@@ -90,7 +90,7 @@ const { loadEventState } = await import("../services/tournament");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
 const { moneyFor } = await import("../services/expenses");
 const { CARD_CHANGED } = await import("../services/corrected-card");
-const { afterKeepWords, cannotKeepWords } = await import("../domain/card-corrected-words");
+const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, staysWords } = await import("../domain/card-corrected-words");
 
 const prisma = new PrismaClient();
 const TAG = "zz-leaves";
@@ -124,12 +124,12 @@ const at = (eventId: string) => {
   session.current = { email: f.email, name: `${TAG} secretary`, eventId, role: "admin", viewRole: "admin" };
 };
 
-/** A course of the club's, with a set of White tees at 70.1 / 125. */
-async function course(name: string, card: Card | null): Promise<string> {
+/** A course of the club's, with a set of White tees at 70.1 / 125; or with none, so that each is given the figure they are entered with. */
+async function course(name: string, card: Card | null, tees: "White" | "no tees" = "White"): Promise<string> {
   const { id } = await prisma.course.create({
     data: { organizationId: f.org, name: `${TAG} ${name}`, city: "", sourceUrl: `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}`, ...stored(card) },
   });
-  await prisma.tee.create({ data: { courseId: id, name: `${TAG} White`, courseRating: 70.1, slopeRating: 125, par: card ? sum(card.pars) : 72 } });
+  if (tees === "White") await prisma.tee.create({ data: { courseId: id, name: `${TAG} White`, courseRating: 70.1, slopeRating: 125, par: card ? sum(card.pars) : 72 } });
   return id;
 }
 
@@ -355,7 +355,7 @@ describe("what lands while the results are being kept", () => {
 
   inAClub("a net match scored from its cards keeps its holes and its prize, and nothing is left to be worked again", async () => {
     // Off 1 and 0 the one stroke is on the hole of index 1: the 4th on the old card and the 11th on the new one. All fours: the 4th is won.
-    const links = await course("links", OLD);
+    const links = await course("links", OLD, "no tees");
     const t = await tournament("singles", { course: links, players: [1, 0], rounds: [{ more: { type: "Round Robin", format: "Match Play" } }] });
     const m = await match(t);
     at(t.event);
@@ -532,7 +532,7 @@ describe("a casual round on the club's course, and what it paid", () => {
     for (const door of DOORS) {
       for (const answer of ["keep-history", "rescore"] as const) {
         inAClub(`${game}, through ${door}, where the club's own results there are ${answer === "rescore" ? "scored again" : "kept"}: she stays 15 up, and settled`, async () => {
-          const links = await course("links", CARD);
+          const links = await course("links", CARD, "no tees");
           const club = await tournament("medal", { course: links, rounds: [{ cards: [CARD.pars, CARD.pars] }] });
           const t = await casual(links, game);
           const { corrected } = FOUR_BALL[game];
@@ -546,7 +546,7 @@ describe("a casual round on the club's course, and what it paid", () => {
       }
     }
     inAClub(`${game}, where nothing of the club's was scored there and nobody is asked: she stays 15 up, and settled`, async () => {
-      const links = await course("links", CARD);
+      const links = await course("links", CARD, "no tees");
       const t = await casual(links, game);
       expect(await correct(links, FOUR_BALL[game].corrected)).toMatchObject({ ok: true });
       await stays(t, game);
@@ -554,7 +554,7 @@ describe("a casual round on the club's course, and what it paid", () => {
   }
 
   inAClub("the round's own course is not its tournament's: it keeps the card it was scored on, and not the other course's", async () => {
-    const [links, home] = [await course("links", CARD), await course("home", OLD)];
+    const [links, home] = [await course("links", CARD, "no tees"), await course("home", OLD, "no tees")];
     const t = await casual(links, "birdies", { course: home, venues: [home, links] });
     expect(await correct(links, FOUR_BALL.birdies.corrected)).toMatchObject({ ok: true });
     await stays(t, "birdies");
@@ -562,10 +562,143 @@ describe("a casual round on the club's course, and what it paid", () => {
   });
 
   inAClub("a birdie pot needs the pars and no stroke index: played on a directory's card that had none, she stays 15 up", async () => {
-    const links = await course("links", { pars: CARD.pars, index: ZEROS });
+    const links = await course("links", { pars: CARD.pars, index: ZEROS }, "no tees");
     const gross = { more: { courseId: links, scoringBasis: "gross" }, cards: [FOUR_BALL.birdies.ann, CARD.pars, CARD.pars, CARD.pars] };
     const t = await casual(links, "birdies", { players: [0, 0, 0, 0], rounds: [gross] });
     expect(await correct(links, FOUR_BALL.birdies.corrected)).toMatchObject({ ok: true });
     expect([await won(t), await owed(t)]).toEqual([SHE_WON, SQUARE]);
+  });
+});
+
+/**
+ * Eighteen par 4s, 10 each in a birdie pot and 10 each in net skins. Ann off 0 takes a 3 on the 10th and fours: 71. Ben off 9 takes a 5 on
+ * 1, 3, 5, 7, 10, 11, 13, 15 and 17: 81, net 72. Cal off 0 takes fours: 72.
+ *
+ * As played. Ann's 3 is the only birdie: 30, so +20, -10, -10. Ben has a stroke on the 9th (index 9) and none on the 10th (index 10): his
+ * net 3 takes the 9th and the eight halved before it, Ann's 3 the 10th. Ben 27 and Ann 3, so -7, +17, -10. Together +13, +7, -20.
+ *
+ * Corrected: the 4th is a par 5, and the 9th and the 10th change indexes. Three more birdies on the 4th: Ann has two of the four and 15,
+ * the others 7.50. Ben's 5 on the 10th is now net 4 and his 4 on the 9th no better than theirs, so Ann's 3 is the only skin, and 30.
+ * Together +25, -12.50, -12.50.
+ */
+describe("a completed or archived tournament, where the results there are scored again", () => {
+  const PLAYED: Card = { pars: FOURS, index: [7, 15, 3, 11, 1, 17, 5, 13, 9, 10, 4, 16, 2, 12, 8, 18, 6, 14] };
+  const FIXED: Card = { pars: changed(FOURS, { 4: 5 }), index: changed(PLAYED.index, { 9: 10, 10: 9 }) };
+  const ROUND = {
+    more: { closedAt: new Date() },
+    cards: [changed(FOURS, { 10: 3 }), FOURS.map((s, i) => ([1, 3, 5, 7, 10, 11, 13, 15, 17].includes(i + 1) ? 5 : s)), FOURS],
+  };
+  const AS_PLAYED = { toPars: [-1, 0, 0], won: [1300, 700, -2000] };
+  const CORRECTED = { toPars: [-2, -1, -1], won: [2500, -1250, -1250] };
+  const stands = async (t: Made) => ({ toPars: await toPars(t), won: await won(t) });
+
+  const medal = async (called: string, links: string, want: Wanted = {}) => {
+    const t = await tournament(called, { course: links, players: [0, 9, 0], rounds: [ROUND], ...want });
+    await playedFor(t, ["birdies", "net skins"]);
+    expect(await stands(t), "CONTROL: as played").toEqual(AS_PLAYED);
+    return t;
+  };
+  const completed = (t: Made) => prisma.event.update({ where: { id: t.event }, data: { status: "completed", completedAt: new Date() } });
+  const archived = (t: Made) => prisma.event.update({ where: { id: t.event }, data: { archivedAt: new Date() } });
+  const reopened = (t: Made) => prisma.event.update({ where: { id: t.event }, data: { status: "live", completedAt: null } });
+
+  it("CONTROL: both cards have every index once, and only the 4th, the 9th and the 10th differ", () => {
+    for (const c of [PLAYED, FIXED]) expect([...c.index].sort((a, b) => a - b)).toEqual(ONE_TO_18);
+    const differ = ONE_TO_18.filter((_, i) => PLAYED.pars[i] !== FIXED.pars[i] || PLAYED.index[i] !== FIXED.index[i]);
+    expect(differ).toEqual([4, 9, 10]);
+  });
+
+  describe.each(DOORS)("through %s", (door) => {
+    for (const [why, over] of [["completed", completed], ["archived", archived]] as const) {
+      inAClub(`${why}: its totals, its places, its birdie pot and its net skins stay, and the live medal beside it moves`, async () => {
+        const links = await course("links", PLAYED, "no tees");
+        const [old, live] = [await medal("spring", links), await medal("autumn", links)];
+        await over(old);
+        const before = await board(old);
+        const stays = [{ name: old.name, why, moves: false as const }];
+
+        const asked = await correct(links, FIXED, undefined, door);
+        expect(asked).toMatchObject({ ok: false, needsConfirm: true, cards: 6, rescores: [live.name], stays, cannotKeep: { away: [], noCard: [] } });
+        expect(staysWords(asked.stays)).toEqual([
+          `${old.name} is ${why}, so its results, prizes, side games and season points stay as they are${
+            why === "completed" ? ", on the card it was played on. If that card was wrong on the day, reopen the tournament first." : "."
+          }`,
+        ]);
+
+        const answer = await correct(links, FIXED, "rescore", door);
+        expect(answer).toMatchObject({ ok: true, leftAsTheyWere: stays });
+        expect(leftAsTheyWereWords(answer)).toBe(`Nothing changed in ${old.name}: it is ${why}.`);
+        expect(await stands(live), "CONTROL: the live one moves").toEqual(CORRECTED);
+        expect.soft(await stands(old), "what it paid, or its totals, moved").toEqual(AS_PLAYED);
+        expect.soft(await board(old)).toEqual(before);
+        expect.soft(await reads(old)).toEqual({ par: 72, index: PLAYED.index, strokes: [0, 9, 0] });
+      });
+    }
+
+    inAClub("reopened before the press: it is scored again with the rest, and nothing is said to have stayed", async () => {
+      const links = await course("links", PLAYED, "no tees");
+      const t = await medal("spring", links);
+      await completed(t);
+      await reopened(t);
+      expect(await correct(links, FIXED, undefined, door)).toMatchObject({ needsConfirm: true, rescores: [t.name], stays: [] });
+      const answer = await correct(links, FIXED, "rescore", door);
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer.leftAsTheyWere).toBeUndefined();
+      expect(await stands(t)).toEqual(CORRECTED);
+    });
+
+    inAClub("completed and settled up: every payment marked is as it was, and nobody owes again", async () => {
+      const links = await course("links", PLAYED, "no tees");
+      const t = await medal("spring", links);
+      await paid(t, [3], 1, [1300]);
+      await paid(t, [3], 2, [700]);
+      await completed(t);
+      const marks = () => prisma.settlement.findMany({ where: { eventId: t.event }, orderBy: { id: "asc" } });
+      const before = await marks();
+      expect([before.length, await owed(t)], "CONTROL: two payments, and all square").toEqual([2, [0, 0, 0]]);
+      expect(await correct(links, FIXED, "rescore", door)).toMatchObject({ ok: true });
+      expect.soft(await marks()).toEqual(before);
+      expect.soft(await owed(t), "somebody owes again").toEqual([0, 0, 0]);
+    });
+
+    inAClub("completed, and played there away from its own course: it cannot be kept, and both sentences say what moves", async () => {
+      const [links, home] = [await course("links", PLAYED, "no tees"), await course("home", OLD, "no tees")];
+      const cup = await medal("autumn cup", links, { course: home, venues: [home, links], rounds: [{ ...ROUND, more: { ...ROUND.more, courseId: links } }] });
+      await completed(cup);
+      const stays = [{ name: cup.name, why: "completed", moves: "away" }];
+      const asked = await correct(links, FIXED, undefined, door);
+      expect(asked).toMatchObject({ needsConfirm: true, rescores: [], stays });
+      expect(staysWords(asked.stays)).toEqual([
+        `${cup.name} is completed, but it was played on this course away from its own course. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.`,
+      ]);
+      const answer = await correct(links, FIXED, "rescore", door);
+      expect(answer).toMatchObject({ ok: true, leftAsTheyWere: stays });
+      expect(leftAsTheyWereWords(answer)).toBe(
+        `${cup.name} is completed. Its match results stay as they were. Its other results, prizes and side games are now worked out on the new card.`,
+      );
+      expect(await stands(cup), "and so they are").toEqual(CORRECTED);
+    });
+
+    inAClub("reopened after the press: it stays on the card it was played on, and the next correction does not ask about it", async () => {
+      const links = await course("links", PLAYED, "no tees");
+      const t = await medal("spring", links);
+      await completed(t);
+      expect(await correct(links, FIXED, "rescore", door)).toMatchObject({ ok: true });
+      await reopened(t);
+      expect(await stands(t)).toEqual(AS_PLAYED);
+      const answer = await correct(links, NEW, undefined, door);
+      expect(answer, "asked about a tournament that is not scored on it").toMatchObject({ ok: true });
+      expect(await parsOf(links), "CONTROL: the second correction is saved").toBe(JSON.stringify(NEW.pars));
+      expect(await stands(t)).toEqual(AS_PLAYED);
+    });
+
+    inAClub("completed, at a course by name only and on a card typed for it: it keeps the typed one", async () => {
+      const links = await course("links", null, "no tees");
+      const t = await medal("spring", links, { typed: PLAYED });
+      await completed(t);
+      expect(await correct(links, FIXED, "rescore", door)).toMatchObject({ ok: true, leftAsTheyWere: [{ name: t.name, why: "completed", moves: false }] });
+      expect.soft(await stands(t)).toEqual(AS_PLAYED);
+      expect.soft(await holds(t)).toMatchObject({ courseId: null, customPars: JSON.stringify(PLAYED.pars), customStrokeIndex: JSON.stringify(PLAYED.index) });
+    });
   });
 });

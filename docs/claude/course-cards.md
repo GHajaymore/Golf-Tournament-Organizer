@@ -184,11 +184,14 @@ is now the one write of a course's pars and index on a course already held, from
 - Each is worked again after (`workAgainOnTheNewCard`). The same holes again keep their signatures. A changed result goes
   back to be confirmed, prizes given on it are asked about again, and a closed round's draw is asked, as after a
   corrected score. One the new card cannot score stays as it stands.
-- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one: its
-  match results, signatures and prizes stay as they were (`refuseScoreWriteIfCompleted`, as for every writer of a score),
-  and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
-- A tournament in a lapsed club's ARCHIVE is left the same way and named with them (`archiveRefusalFor`), finished or not,
-  because the archive is read-only. Its matches stay on record, so a save of that course after the club renews works them.
+- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one, and one
+  in a lapsed club's ARCHIVE, finished or not. Nothing in those moves (20 Dec 2026): when the live ones are scored again,
+  each is kept on the card it was scored on, as Keep keeps the rest, in the same transaction, and is named. Before that only
+  its matches stayed, and its medals, birdie pots and net skins were worked out again on the new card after people had been paid.
+- If the card was wrong on the day, reopen the tournament FIRST, then correct the card. Reopened afterwards it stands on the
+  old card, and there is no way back to the corrected one but to clear its scores.
+- One whose card cannot be kept (played there away from its own course, or scored with no card) keeps its match results
+  (`refuseScoreWriteIfCompleted`, `archiveRefusalFor`), and the rest of it follows the new card. The question and the answer say so.
 - The card is written only over the one the save read, and the results are kept in the same transaction, every tournament locked
   first (20 Dec 2026): all of it is stored or none. A second correction saved in between is refused in words, and the screen is
   refreshed, so opening the course again shows the other person's card.

@@ -72,9 +72,9 @@ async function scoredThere(db: LockDb, courseId: string, organizationId: string,
 function staysAsItIs({ t, keeping }: ScoredThere): TournamentLeft | null {
   if (!t.completed && !t.archived) return null;
   const why = t.archived ? "archived" : "completed";
-  if (keeping.how === "nothing") return { name: t.name, why, moves: false };
-  // Its match results are final and stay. What is added up from its cards as it is read follows the new card.
-  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : "no-card" };
+  // Kept whole on the card it was scored on. Where that cannot be, its match results are final and stay, and what is added up from its
+  // cards as it is read follows the new card.
+  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : false };
 }
 
 /** The tournaments whose old card cannot be kept, by why. */
@@ -164,7 +164,7 @@ class CardMoved extends Error {}
 type Written =
   | { refused: CourseResult }
   | {
-      /** Kept on the card they were scored on, and every casual round: no match of theirs is worked again. */
+      /** Kept on the card they were scored on, whichever was answered, and every casual round: no match of theirs is worked again. */
       kept: ReadonlySet<string>;
       /** The completed and archived ones, by id, where the results were to be scored again. */
       stays: ReadonlyMap<string, TournamentLeft>;
@@ -195,8 +195,9 @@ type Written =
  * left a tournament cut from its course beside a card that was never saved. A round still to play that named no course read the old card
  * from the tournament, so it is given the course by name, and plays the corrected one, wherever the new card is a whole one.
  *
- * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
- * Nor is one in a lapsed club's ARCHIVE (`archiveRefusalFor`), which is read-only whether or not it was finished.
+ * A COMPLETED tournament is not scored again, and nor is one in a lapsed club's ARCHIVE, finished or not: under "Re-score" each is kept
+ * on the card it was scored on, as Keep keeps the rest, and named. Their matches are asked about as well (`refuseScoreWriteIfCompleted`,
+ * `archiveRefusalFor`), for one completed or archived since, and for one whose card cannot be kept.
  */
 export async function writeScoringCard(
   /** The course as this save read it. */
@@ -234,11 +235,12 @@ export async function writeScoringCard(
               const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, data, scoredOn, answer.mode);
               if (again) return { refused: again };
 
+              // Under Keep, everyone. Under Re-score, whoever is over or archived: the new card would move results that are final.
               const toKeep: { t: TournamentRead; keeping: Keeping }[] = [];
               for (const e of scoredOn) {
                 const over = staysAsItIs(e);
                 if (!keeping && over) stays.set(e.t.id, over);
-                if (keeping) toKeep.push(e);
+                if (keeping || over) toKeep.push(e);
               }
               for (const t of read) {
                 if (!t.casual) continue;

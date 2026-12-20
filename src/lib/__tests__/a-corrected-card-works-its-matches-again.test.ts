@@ -290,12 +290,25 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
   it("a completed tournament's match, its signature and its prize stand, and it is named; the live one beside it moves", async () => {
     secondTournament({ status: "completed" });
-    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "completed", moves: "no-card" }] });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "completed", moves: false }] });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
+    // Whole, on the card it was played on: the live one is still at the course, and the completed one holds the old card itself.
+    const held = (id: string) => fake.db.Event.find((e) => e.id === id);
+    expect(held("e")).toMatchObject({ courseId: "home", customPars: "" });
+    expect(held("e2")).toMatchObject({ courseId: null, customPars: JSON.stringify(PAR71), customStrokeIndex: JSON.stringify(SI) });
     // A save that changes nothing a result stands on names nobody.
     expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+  });
+
+  it("completed and in a lapsed club's archive, both: it is said to be archived, for nobody can reopen it there", async () => {
+    secondTournament({ status: "completed", archivedAt: new Date("2026-12-01T10:00:00Z") });
+    const stays = [{ name: "zz autumn", why: "archived", moves: false }];
+    expect(await correct(PAR71, NEW)).toMatchObject({ ok: false, needsConfirm: true, rescores: ["zz medal"], stays });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: stays });
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(owed()).toEqual([]);
   });
 
   it("a tournament completed before its match could be finished: the match stands, it is named, and nothing more is owed", async () => {
@@ -309,19 +322,19 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
-  it("a tournament in a lapsed club's archive stands as it was and is named, and the same save after the club renews works it", async () => {
+  it("a tournament in a lapsed club's archive stands as it was and is named, and it still does when the club has renewed", async () => {
     secondTournament({ archivedAt: new Date("2026-12-01T10:00:00Z") });
-    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: "no-card" }] });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: false }] });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
-    expect(owed().map((l) => l.eventId)).toEqual(["e2"]);
+    // Kept on the card it was signed on, so nothing in it is left to be worked.
+    expect(owed()).toEqual([]);
 
     Object.assign(fake.db.Event.find((e) => e.id === "e2")!, { archivedAt: null });
     expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
-    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
-    expect(prizes()).toEqual([null, "Q", null]);
-    expect(owed()).toEqual([]);
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual([null, "Q", "Q2"]);
   });
 
   it("the old card kept: no match is listed, worked or left on record, and the tournament holds the card it was signed on", async () => {

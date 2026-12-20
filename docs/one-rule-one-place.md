@@ -282,7 +282,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `writeScoringCard` in `services/corrected-card.ts`, behind the editor and the
   directory's corrections. It works the matches decided on the old card again
   (`scoredFromCardsOn`, `workAgainOnTheNewCard` in `match-from-cards.ts`), or keeps their results in the same transaction,
-  leaves completed and archived tournaments as they were, and keeps what it has not finished
+  leaves completed and archived tournaments as they were, on the card they were played on, and keeps what it has not finished
   on record (`services/card-correction.ts`) for the next save of that course.
 - **How results are kept when the card under them is corrected** (20 Dec 2026): `howItIsKept` in `services/card-kept.ts` for a
   tournament of the club's and `howACasualRoundIsKept` for a casual round, both asked of the card each scored round READS
