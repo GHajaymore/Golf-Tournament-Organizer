@@ -19,7 +19,7 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL } from "@/lib/domain/pending-card";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, setAsideWords } from "@/lib/domain/pending-card";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
@@ -153,25 +153,25 @@ export function PlayCardStep(props: PlayProps) {
    * surface that is the whole point of keeping it, so it is picked up where it
    * was left, and goes by itself. Where the club holds another score for one of
    * those holes the player is asked (`takeUp`): the copy may be from before the
-   * committee's correction.
+   * committee's correction. A hole cleared here shows the club's score again, and
+   * is named and not sent until it is pressed (`reopen`).
    */
-  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, overOurOwn, settle: settleCard } = cardQueue;
+  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, reopen, forgetSent, settle: settleCard } = cardQueue;
   useEffect(() => {
-    if (!cardRecovered) return;
     // A phone following the group keeps nothing to send: what it had left was
     // never saved, and sending it now would write over the scorer's card.
     if (following) {
-      clearCardRecovered();
+      forgetSent();
+      if (cardRecovered) clearCardRecovered();
       return;
     }
+    if (!cardRecovered) return;
     const had = cardRecoveredOver ?? [];
-    // Left blank, the club's is shown: unless that is this phone's own score, taken off here before its answer came.
-    const takenOff = overOurOwn(Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? null), had);
-    const back = Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? (takenOff(i) ? null : (drawnCard[i] ?? null)));
+    const back = reopen(cardRecovered, had, false).card;
     putCard(back);
     clearCardRecovered();
     takeUp(back, had);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, overOurOwn, putCard, holeCount0, following, drawnCard]);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —
@@ -183,6 +183,7 @@ export function PlayCardStep(props: PlayProps) {
   useEffect(() => {
     if (refusedBy === null) return;
     settleCard(drawnCard);
+    forgetSent();
     forgetUnsent(props.stageId ?? "play", [
       props.playerId ?? "code",
       ...(props.partners ?? []).map((p) => p.id),
@@ -268,6 +269,7 @@ export function PlayCardStep(props: PlayProps) {
         return;
       }
       setClubChanged("");
+      cardQueue.signed();
       setCertified(true);
     });
   };
@@ -290,7 +292,7 @@ export function PlayCardStep(props: PlayProps) {
     putCard(next);
     setClubChanged("");
     // Onto the phone now, to the server a moment later.
-    cardQueue.push(next);
+    cardQueue.pressed(hole, next);
   };
 
   /**
@@ -448,6 +450,12 @@ export function PlayCardStep(props: PlayProps) {
             {clubChanged}
           </p>
         )}
+        {/* Its own line, which a press on another hole does not take away: it stays until this hole is pressed. */}
+        {setAsideWords(cardQueue.aside, null, props.firstHole ?? 1).map((line) => (
+          <p key={line} role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+            {line}
+          </p>
+        ))}
 
         {/* Where the card is — the same words the signed-in card uses, and the
             same words as the marks on each hole above. */}

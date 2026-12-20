@@ -23,11 +23,25 @@ import { refusedOnPurpose } from "@/lib/domain/score-refusal";
  * lost card's blank. And it was cut at 24 cards, so after 25 tries with no signal the one value that mattered was forgotten.
  */
 
+/**
+ * A HOLE SET ASIDE (QA's rulings U1 to U6, 20 Dec 2026). The page was opened again and put the club's score on the card where this
+ * phone had another, or had cleared the hole. Nobody pressed it there, so what the card shows is nobody's word: it is never sent by
+ * itself, and it is named until somebody presses the hole or the club is heard on it. Unmarked, the 4 the page had drawn looked
+ * like a 4 the scorer had put back, and went over the 6 they had really entered.
+ *
+ *   1  this phone changed the hole: what it may have sent is remembered, and counts again as soon as the hole is pressed
+ *   2  it was the club that changed the hole: the score is there to be named, and was never sent from here
+ *
+ * The mark is on every value of the hole, so whoever reads one sees it.
+ */
+export type Aside = 1 | 2;
+
 /** A value sent for one hole and not answered for. `first` and `last` are the numbers of the saves that carried it. */
 export interface UnheardValue<C extends KeptCell> {
   readonly v: C | null;
   readonly first: number;
   readonly last: number;
+  readonly aside?: Aside;
 }
 
 /** By hole, each value the club may hold there, the latest sent last. A hole no unheard save changed has no entry. */
@@ -51,8 +65,18 @@ export const clubHolds = <C extends KeptCell>(read: readonly (C | null)[]): Club
  */
 export const clubNow = <C extends KeptCell>(club: ClubCard<C>, read: readonly (C | null)[]): ClubCard<C> => ({ read, unheard: club.unheard });
 
-/** Does the club hold, on this hole, a value this phone sent there and was never answered about? */
-const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean => (unheard.get(hole) ?? []).some((e) => sameHole(e.v, held));
+/** Is this hole set aside? */
+export const isAside = <C extends KeptCell>(unheard: Unheard<C>, hole: number): boolean => (unheard.get(hole) ?? []).some((e) => e.aside !== undefined);
+
+/** Is this one of the values remembered for the hole, set aside or not? */
+const remembered = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean => (unheard.get(hole) ?? []).some((e) => sameHole(e.v, held));
+
+/**
+ * Does the club hold, on this hole, a value this phone sent there and was never answered about? Never on a hole set aside: the
+ * card shows the club's own score there, and to go over what the club has now is for the person to say.
+ */
+const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: AnyHole | undefined): boolean =>
+  !isAside<C>(unheard, hole) && remembered<C>(unheard, hole, held);
 
 /**
  * `clubNow`, where the person has the club's card in front of them: chosen, or agreed with. A hole SOMEBODY ELSE has scored since
@@ -67,6 +91,8 @@ const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: 
  * that had been at the club all along looked like somebody else's: the 5 still on its way was forgotten, and landed under a
  * screen saying 4, "Sent". A hole the club was never heard on is `undefined` there, and keeps its memory.
  *
+ * A hole SET ASIDE is done with either way (U3): the club is heard holding the score this phone remembers, or somebody else's.
+ *
  * NOT SEEN FROM HERE until Part 2: a club that goes back to the very score an older save replaced. That save can then still land.
  */
 export function clubAgreed<C extends KeptCell>(
@@ -76,8 +102,9 @@ export function clubAgreed<C extends KeptCell>(
   said: readonly (C | null | undefined)[],
 ): ClubCard<C> {
   const moved = (hole: number) => said[hole] !== undefined && !sameHole(card[hole], said[hole]) && !sameHole(card[hole], base[hole]);
-  const theirs = (hole: number) => moved(hole) && !mayBeOurs<C>(club.unheard, hole, card[hole]);
-  return { read: card, unheard: new Map([...club.unheard].filter(([hole]) => !theirs(hole))) };
+  const ours = (hole: number) => remembered<C>(club.unheard, hole, card[hole]);
+  const answered = (hole: number) => (isAside<C>(club.unheard, hole) ? ours(hole) || moved(hole) : moved(hole) && !ours(hole));
+  return { read: card, unheard: new Map([...club.unheard].filter(([hole]) => !answered(hole))) };
 }
 
 /**
@@ -104,12 +131,88 @@ function without<C extends KeptCell>(unheard: Unheard<C>, gone: (e: UnheardValue
 /**
  * Taken, save `n` answers for every save before it too. Refused, only a value that save ALONE carried is known not to be at the
  * club: the same value in an older save that was never answered may be. Lost, nothing is known.
+ *
+ * A hole SET ASIDE was no part of the save, so a taken one says nothing of it (U5): unless the row it read back holds the score
+ * this phone remembers there. That one had landed, and there is nothing left to name.
  */
 export function cardAnswered<C extends KeptCell>(club: ClubCard<C>, n: number, answer: CardAnswer<C>): ClubCard<C> {
   if (answer.is === "lost") return club;
   if (answer.is === "refused") return { read: club.read, unheard: without(club.unheard, (e) => e.first === n && e.last === n) };
-  return { read: answer.stored, unheard: without(club.unheard, (e) => e.last <= n) };
+  const { stored } = answer;
+  const landed = (hole: number) => hole < stored.length && remembered<C>(club.unheard, hole, stored[hole]);
+  const left = without(club.unheard, (e) => e.aside === undefined && e.last <= n);
+  return { read: stored, unheard: new Map([...left].filter(([hole]) => !isAside<C>(left, hole) || !landed(hole))) };
 }
+
+/**
+ * THE PAGE IS OPENED AGAIN: which holes are set aside, and what is remembered of each. The one place a hole is marked.
+ *
+ * `drawn` is the club's card on the page, `shown` the card put on the screen. `kept` is the copy found on the phone and `had` the
+ * club's card when it was made ([] where it does not say); no copy, `kept` is null. `asked`: the holes the player is being asked
+ * about, which stay as they are until the answer.
+ *
+ * Set aside is a hole where the screen does not show what this phone had: another score is drawn in its place, or it was cleared
+ * here and is not blank at the club. A copy that does not say what the club had says nothing with a blank. A hole the copy has as
+ * the card shows it is never set aside: the person put it there, and it goes. With no copy, every hole remembered is (U4): there
+ * is nothing to say who put the score on the card. Drawn holding what this phone remembers, a hole was heard of, and is forgotten.
+ *
+ * The copy's score joins the memory only where the hole is set aside, and is put last, because the last is the one named (U6).
+ */
+export function reopened<C extends KeptCell>(
+  unheard: Unheard<C>,
+  page: { kept: readonly (C | null)[] | null; had: readonly (C | null)[]; drawn: readonly (C | null)[]; shown: readonly (C | null)[]; asked: readonly number[] },
+): Unheard<C> {
+  const { kept, had, drawn, shown, asked } = page;
+  const now = new Map(unheard);
+  drawn.forEach((club, hole) => {
+    if (asked.includes(hole)) return;
+    const values = unheard.get(hole) ?? [];
+    if (kept === null || isAside<C>(unheard, hole)) {
+      if (remembered<C>(unheard, hole, club)) now.delete(hole);
+      else if (values.length > 0 && !isAside<C>(unheard, hole)) now.set(hole, values.map((e) => ({ ...e, aside: 1 as const })));
+      return;
+    }
+    const mine = kept[hole] ?? null;
+    const was = had[hole] ?? null;
+    const clearedHere = mine === null && was !== null;
+    if (sameHole(mine, club)) {
+      if (clearedHere || values.every((e) => sameHole(e.v, club))) now.delete(hole);
+      return;
+    }
+    if (sameHole(shown[hole], mine) || (mine === null && !clearedHere && values.length === 0)) return;
+    const changedHere = had[hole] === undefined || !sameHole(mine, was) || values.length > 0;
+    const others = values.filter((e) => !sameHole(e.v, club) && !sameHole(e.v, mine));
+    now.set(hole, [...others, { v: mine, first: 0, last: 0 }].map((e) => ({ ...e, aside: changedHere ? (1 as const) : (2 as const) })));
+  });
+  return now;
+}
+
+/**
+ * SOMEBODY PRESSED THE HOLE, the figure it already showed included: it is theirs again, and goes. What this phone may have sent
+ * counts as unheard from here on, so the press is sent naming it. `next` is the number of the next save: one that is out already
+ * was made before the press and cannot answer for the hole.
+ */
+export function pressedOn<C extends KeptCell>(unheard: Unheard<C>, hole: number, next: number): Unheard<C> {
+  if (!isAside<C>(unheard, hole)) return unheard;
+  const now = new Map(unheard);
+  const sent = (unheard.get(hole) ?? []).filter((e) => e.aside !== 2).map(({ v }) => ({ v, first: 0, last: next }));
+  if (sent.length > 0) now.set(hole, sent);
+  else now.delete(hole);
+  return now;
+}
+
+/** Each hole set aside, with the score to name it by: the last one, or null for a hole cleared here. In the order of the card. */
+export type AsideHole<C extends KeptCell> = readonly [hole: number, v: C | null];
+export const asideHoles = <C extends KeptCell>(unheard: Unheard<C>): AsideHole<C>[] =>
+  [...unheard]
+    .filter(([hole]) => isAside<C>(unheard, hole))
+    .map(([hole, values]): AsideHole<C> => [hole, values[values.length - 1].v])
+    .sort(([a], [b]) => a - b);
+
+/** The card is signed: the player has said these scores are right, so what was set aside is done with (U3). */
+export const asideForgotten = <C extends KeptCell>(unheard: Unheard<C>): Unheard<C> => new Map([...unheard].filter(([hole]) => !isAside<C>(unheard, hole)));
+/** Nothing is waiting: what is remembered says what the card says. Only the holes set aside are still to be named. */
+export const onlyAside = <C extends KeptCell>(unheard: Unheard<C>): Unheard<C> => new Map([...unheard].filter(([hole]) => isAside<C>(unheard, hole)));
 
 /**
  * R2b, A HOLE PUT BACK AFTER TWO UNHEARD SAVES (QA's ruling, 20 Dec 2026): what the question's `base` is, once the club has refused
@@ -183,10 +286,31 @@ export function cardToSend<C extends KeptCell>(now: readonly (C | null)[], club:
   return { read, waits: notAtTheClub<C | null>(now, read) };
 }
 
-/** The memory as it is written on the phone: each hole with its values, never a card with gaps in it. */
-export type KeptMemory<C extends KeptCell> = [hole: number, values: (C | null)[]][];
+/** The memory as it is written on the phone: each hole with its values, never a card with gaps in it, and its mark where it is set aside. */
+export type KeptMemory<C extends KeptCell> = [hole: number, values: (C | null)[], aside?: Aside][];
 
-export const memoryKept = <C extends KeptCell>(unheard: Unheard<C>): KeptMemory<C> => [...unheard].map(([hole, values]) => [hole, values.map((e) => e.v)]);
+export const memoryKept = <C extends KeptCell>(unheard: Unheard<C>): KeptMemory<C> =>
+  [...unheard].map(([hole, values]): KeptMemory<C>[number] => {
+    const aside = values.find((e) => e.aside !== undefined)?.aside;
+    const said = values.map((e) => e.v);
+    return aside === undefined ? [hole, said] : [hole, said, aside];
+  });
+
+/**
+ * THE MEMORY ON THE PHONE AFTER ITS SCREEN WAS LEFT. The last hole is sent as the screen goes, so a save and its answer may come
+ * now, while the card is open again with a memory of its own, or was handed over and forgotten. So only the step from `before` to
+ * `after` is made on what is THERE: a value answered for goes, and one just sent is added, unless the card's copy has gone too.
+ */
+export const memoryLeft = <C extends KeptCell>(there: Unheard<C>, before: Unheard<C>, after: Unheard<C>, copyThere: boolean): Unheard<C> => {
+  const answered = (hole: number, v: C | null) => remembered<C>(before, hole, v) && !remembered<C>(after, hole, v);
+  const left = new Map([...there].map(([hole, values]) => [hole, values.filter((e) => !answered(hole, e.v))] as const).filter(([, values]) => values.length > 0));
+  if (!copyThere) return left;
+  for (const [hole, values] of after) {
+    const sent = values.filter((e) => !remembered<C>(before, hole, e.v) && !remembered<C>(left, hole, e.v));
+    if (sent.length > 0) left.set(hole, [...(left.get(hole) ?? []), ...sent]);
+  }
+  return left;
+};
 
 /**
  * The memory as found on the phone. Numbered 0, so the first save the club takes answers for all of it. Anything that is not
@@ -198,7 +322,8 @@ export function memoryFound<C extends KeptCell>(raw: unknown): Unheard<C> {
   for (const one of raw as unknown[]) {
     if (!Array.isArray(one) || !Number.isInteger(one[0]) || one[0] < 0 || !Array.isArray(one[1])) continue;
     const values = (one[1] as unknown[]).filter((v): v is C | null => v === null || typeof v === "number" || typeof v === "string");
-    if (values.length > 0) found.set(one[0] as number, values.map((v) => ({ v, first: 0, last: 0 })));
+    const mark: { aside?: Aside } = one[2] === 1 || one[2] === 2 ? { aside: one[2] } : {};
+    if (values.length > 0) found.set(one[0] as number, values.map((v) => ({ v, first: 0, last: 0, ...mark })));
   }
   return found;
 }

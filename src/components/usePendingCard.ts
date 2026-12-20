@@ -18,7 +18,7 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
-import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, heardLate, memoryFound, TakenLate, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, heardLate, memoryFound, TakenLate, thrownAnswer, type ClubCard, type Unheard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 
@@ -106,6 +106,7 @@ export function usePendingCard<T>({
   send,
   drawnFrom,
   cells,
+  unheard,
   debounceMs = 600,
   enabled = true,
   holding = false,
@@ -127,6 +128,11 @@ export function usePendingCard<T>({
   drawnFrom: T | null;
   /** The card's holes, one value each, in order — what is compared hole by hole. */
   cells: (value: T) => readonly unknown[];
+  /**
+   * What the caller remembers of the scores sent and not answered for, where it keeps that itself (`useClubCard`): which holes
+   * wait, and which are "Sent", is then worked out from it. Two answers to that marked a hole set aside as "On your phone".
+   */
+  unheard?: () => Unheard<KeptCell>;
   debounceMs?: number;
   enabled?: boolean;
   /**
@@ -203,10 +209,15 @@ export function usePendingCard<T>({
   const known = useRef<ClubCard<KeptCell>>(clubHolds<KeptCell>([]));
   /** Sends are numbered: one given up on may be answered after a newer one was, and what it says of the club is then out of date. */
   const sends = useRef({ out: 0, answered: 0 });
+  // Through a ref, as `cells` is.
+  const callers = useRef(unheard);
+  callers.current = unheard;
+  /** The memory the holes are judged by: the caller's, where it keeps one. */
+  const judged = useCallback((): ClubCard<KeptCell> => (callers.current ? { ...known.current, unheard: callers.current() } : known.current), []);
   /** This card against the club's: its holes that wait, and the read they wait against. */
   const against = useCallback(
-    (card: T) => cardToSend<KeptCell>(holesOf(card), clubHoldsNow<KeptCell>(known.current, clubNow.current === null ? [] : holesOf(clubNow.current))),
-    [holesOf],
+    (card: T) => cardToSend<KeptCell>(holesOf(card), clubHoldsNow<KeptCell>(judged(), clubNow.current === null ? [] : holesOf(clubNow.current))),
+    [holesOf, judged],
   );
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
@@ -567,7 +578,7 @@ export function usePendingCard<T>({
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];
   // What the club holds, and where it may hold something else, that: such a hole is "On your phone", never "Sent".
   const serverCells =
-    onServer !== null ? cardToSend<KeptCell>(holesOf(onPhone ?? onServer), clubHoldsNow<KeptCell>(known.current, holesOf(onServer))).read : null;
+    onServer !== null ? cardToSend<KeptCell>(holesOf(onPhone ?? onServer), clubHoldsNow<KeptCell>(judged(), holesOf(onServer))).read : null;
   const holes = holeSyncs({
     onPhone: phoneCells,
     onServer: serverCells,

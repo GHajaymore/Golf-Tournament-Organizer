@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useStateHere } from "./useStateHere";
 import { keepingRole } from "@/lib/domain/keeping-words";
-import { clubHeldKey, pendingKey } from "@/lib/domain/pending-card";
+import { clubHeldKey, pendingKey, unansweredKey } from "@/lib/domain/pending-card";
 import type { GroupKeepingView } from "./PlayGroupKeeping";
 
 /**
@@ -54,6 +54,8 @@ export function forgetUnsent(stageId: string, keys: readonly string[]): void {
     try {
       window.localStorage.removeItem(pendingKey(stageId, k));
       window.localStorage.removeItem(clubHeldKey(stageId, k));
+      // What was sent and not answered for as well: left behind, it was named on the card as a score not sent.
+      window.localStorage.removeItem(unansweredKey(stageId, k));
     } catch {
       /* blocked storage holds nothing to forget */
     }

@@ -12,7 +12,7 @@ import { RuleCite } from "@/components/RuleCite";
 import { toParText } from "@/lib/domain/stroke";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
-import { cardRevision, clearedSince, foundOnThePhone, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, setAsideWords, stillAsked } from "@/lib/domain/pending-card";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
@@ -412,15 +412,15 @@ function OneCard({
    *
    * They used to wait in a question under the card, and nothing said so at the keys. A scorer who reloaded on the 7th tee
    * and went on scoring sent a card without the 6th, over the only copy of it. So they are on the card before anything
-   * can be pressed, and only a hole the club holds another score for is asked about (`foundOnThePhone`).
+   * can be pressed, and only a hole the club holds another score for is asked about (`foundOnThePhone`). One cleared here shows
+   * the club's score again, and is named and not sent until it is pressed (`reopen`).
    */
   useEffect(() => {
     if (!card.recovered) return;
     // The committee has approved the card: nothing on it moves here.
     if (locked && recoveredDiffers) return;
     const clubs = latest.current;
-    const had = card.recoveredOver ?? [];
-    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, had, holes, signed: state === "certified", ours: card.overOurOwn(recoveredFitted, had) });
+    const back = card.reopen(recoveredFitted, card.recoveredOver ?? [], state === "certified");
     // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
     card.clearRecovered(back.asked.length > 0);
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
@@ -507,7 +507,10 @@ function OneCard({
             card.push(recoveredFitted);
           },
           // The card on screen is the one the server held when it was drawn.
-          onTakeTheirs: () => card.settle(latest.current),
+          onTakeTheirs: () => {
+            card.settle(latest.current);
+            card.forgetSent();
+          },
         }
       : null;
 
@@ -553,7 +556,7 @@ function OneCard({
     const next = [...latest.current];
     next[hole] = value;
     putCard(next);
-    if (!locked) card.push(next);
+    if (!locked) card.pressed(hole, next);
   };
   /** A score tapped, typed or heard: the hole was holed out in it, whatever the figure (A063). */
   const setHole = (hole: number, value: number | null) => keepHole(hole, holedIn(value));
@@ -703,6 +706,7 @@ function OneCard({
           return;
         }
         setClubChanged("");
+        card.signed();
         setState("certified");
         setNote(certifiedNote(staffApproves));
       } catch (e) {
@@ -1112,6 +1116,14 @@ function OneCard({
               {clubChanged}
             </p>
           )}
+          {/* Its own line, which a press on another hole does not take away: it stays until this hole is pressed. An approved card
+              is the committee's, and nothing on it is the player's to put right here. */}
+          {!locked &&
+            setAsideWords(card.aside, null, firstHole).map((line) => (
+              <p key={line} role="status" style={{ fontSize: 14, margin: "6px 0 0", lineHeight: 1.5 }}>
+                {line}
+              </p>
+            ))}
 
           {/* CERTIFY ARRIVES WITH THE LAST HOLE (Ajay, 2026-10-05). A greyed
               button and "Certify once all 18 holes are in" sat under the pad

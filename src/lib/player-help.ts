@@ -112,6 +112,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A tap just after the card moves on is ignored. Tap again.",
       "Typed a 1, 2 or 3? The card waits for a second digit, such as 10.",
       "Group scores kept on this phone and not sent? Open Group to send them.",
+      "Says this phone had another score? Press the right one on that hole.",
+      "Says a hole was cleared on this phone? Clear it again if needed.",
       "With a round code? Scan your sign, or type the code.",
       "Tap your group, confirm it once, then pick your card.",
       "It saves as you go, even with no signal.",

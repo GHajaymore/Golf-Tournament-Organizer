@@ -22,7 +22,9 @@
  */
 
 import { takeInStored } from "@/lib/domain/card-write";
-import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import type { AsideHole } from "@/lib/domain/club-card";
+import { holeNumber } from "@/lib/domain/hole-number";
+import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
@@ -534,22 +536,6 @@ export function cardRevision(strokes: ReadonlyArray<number | string | null>): st
 export const NO_CARD_REVISION = cardRevision([]);
 
 /**
- * Whether a card this phone is keeping FOR SOMEBODY ELSE has changed since the
- * phone last knew it — the only thing that makes it worth sending.
- *
- * `lastKnown` is the revision of the card as this phone loaded it, or last
- * sent it: what it HELD, at the round's length. It is deliberately not the
- * revision the server gave. That one belongs to the conflict protocol, and for
- * a partner with no card it is `NO_CARD_REVISION` — which matches no card of
- * any length, so the eighteen blanks the phone holds for them always looked
- * "changed". Opening the Group view sent a blank card for every partner who
- * had not started (2026-10-11; found by the control crawl as a member).
- */
-export function keptCardChanged(strokes: readonly KeptHole[] | undefined, lastKnown: string): boolean {
-  return !!strokes && cardRevision(strokes) !== lastKnown;
-}
-
-/**
  * Whether a queued card is about to overwrite somebody else's work.
  *
  * A card is written WHOLE, so replaying one that was typed twenty minutes ago
@@ -762,14 +748,31 @@ export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readon
   return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
 }
 
+/**
+ * THE NOTE ABOUT THE HOLES SET ASIDE (`club-card.ts`; QA's ruling U6, 20 Dec 2026): each is named, with the score this phone had there,
+ * until it is pressed or the club is heard on it. A score and a cleared hole are two sentences. `partner`: whose card it is, where it
+ * is not the player's own.
+ */
+export function setAsideWords(aside: readonly AsideHole<KeptHole>[], partner: string | null, firstHole: number): string[] {
+  const scores = aside.filter(([, v]) => v !== null).map(([hole, v]) => `${holeNumber(hole, firstHole)} (${holeWords(v)})`);
+  const cleared = aside.filter(([, v]) => v === null).map(([hole]) => holeNumber(hole, firstHole));
+  const one = cleared.length === 1;
+  const holes = `${partner ? `${partner}: hole` : "Hole"}${one ? "" : "s"}`;
+  return [
+    ...(scores.length > 0 ? [`${partner ? `${partner}: this` : "This"} phone had another score, not sent, for hole ${scores.join(", ")}. The club’s is shown. Check it.`] : []),
+    ...(cleared.length > 0
+      ? [`${holes} ${cleared.join(", ")} ${one ? "was" : "were"} cleared on this phone, not sent. The club’s is shown. Clear ${one ? "it" : "them"} again if ${one ? "it" : "they"} should be blank.`]
+      : []),
+  ];
+}
+
 /** Is that question still open on this card? Typed to agree with the club, it is answered. */
 export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly number[] }, card: readonly KeptHole[]): boolean =>
   open.asked.some((i) => !sameAnswer(card[i], open.club[i]));
 
 /**
- * Where the cards sent from this phone and not yet answered are remembered, by
- * revision, for a card kept for somebody else (`GroupScoring`). Not under
- * `pendingKey`'s name: that one means "holes are still on this phone".
+ * Where the scores sent from this phone and not yet answered for are remembered, hole by hole (`memoryKept`), the holes set aside
+ * among them. Not under `pendingKey`'s name: that one means "holes are still on this phone", and this one sends nothing.
  */
 export function unansweredKey(stageId: string, playerId: string): string {
   return `tourneyhq:unanswered-card:${stageId}:${playerId}`;

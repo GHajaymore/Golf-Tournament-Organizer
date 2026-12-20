@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
 import {
-  cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, keptOverOurOwn, memoryFound, memoryKept, notOkAnswer, onlyOurs, readWherePutBack, thrownAnswer,
-  type ClubCard,
+  asideForgotten, asideHoles, cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, isAside, keptOverOurOwn, memoryFound, memoryKept, memoryLeft,
+  notOkAnswer, onlyAside, onlyOurs, pressedOn, readWherePutBack, reopened, thrownAnswer,
+  type ClubCard, type KeptMemory, type Unheard,
 } from "../club-card";
 import { MAX_STARTING_CARDS } from "../pending-card";
 import { notTaken, ScoreRefused } from "../score-refusal";
@@ -229,5 +230,101 @@ describe("a hole put back, and the club answers with its own card", () => {
   it("a hole beside it that another phone has scored stays a question of its own", () => {
     const two = [5, 6].reduce<ClubCard<number>>((c, v, i) => cardSent(c, { sent: [v, null], read: [4, null], n: i + 1 }), clubHolds<number>([4, null]));
     expect(readWherePutBack(two, { sent: [4, 3], shown: [4, 3], base: [4, null], stored: [5, 7] })).toEqual([5, null]);
+  });
+});
+
+/**
+ * A HOLE SET ASIDE (QA's rulings U1 to U6, 20 Dec 2026). One hole. The club had a 4 when the copy was made, the phone had a 6, and the
+ * page is opened again with whatever the club holds now. The card shows the club's score unless the row says otherwise. What a scorer
+ * sees of each of these, at every door, is in `what-a-reopened-page-sends.test.tsx`; here is the memory each one leaves.
+ */
+describe("a page opened again", () => {
+  const of = (...kept: KeptMemory<number>): Unheard<number> => memoryFound<number>(kept);
+  const open = (found: KeptMemory<number>, page: { kept: Hole | "no copy"; had?: Hole; drawn: Hole; shown?: Hole; asked?: boolean }) =>
+    memoryKept<number>(
+      reopened<number>(of(...found), {
+        kept: page.kept === "no copy" ? null : [page.kept],
+        had: page.had === undefined ? [] : [page.had],
+        drawn: [page.drawn],
+        shown: [page.shown === undefined ? page.drawn : page.shown],
+        asked: page.asked ? [0] : [],
+      }),
+    );
+
+  it.each<[string, KeptMemory<number>, Parameters<typeof open>[1], KeptMemory<number>]>([
+    ["the club changed the hole, and the copy had only the club's old score", [], { kept: 4, had: 4, drawn: 7 }, [[0, [4], 2]]],
+    ["both changed it", [], { kept: 6, had: 4, drawn: 7 }, [[0, [6], 1]]],
+    ["both changed it, and the 6 was sent", [[0, [6]]], { kept: 6, had: 4, drawn: 7 }, [[0, [6], 1]]],
+    ["a 5 was sent, and the 6 after it was not", [[0, [5]]], { kept: 6, had: 4, drawn: 7 }, [[0, [5, 6], 1]]],
+    ["cleared here, and the club has its score still", [], { kept: null, had: 4, drawn: 4 }, [[0, [null], 1]]],
+    ["cleared here over a 5 that landed", [[0, [5]]], { kept: null, had: 4, drawn: 5 }, [[0, [null], 1]]],
+    ["cleared here, and drawn blank", [[0, [null]]], { kept: null, had: 4, drawn: null }, []],
+    ["blank in a copy that does not say what the club had", [], { kept: null, drawn: 4 }, []],
+    ["the 6 is on the card again: it goes", [], { kept: 6, had: 4, drawn: 4, shown: 6 }, []],
+    ["the 6 is on the card again, over a 5 in doubt", [[0, [5]]], { kept: 6, had: 4, drawn: 5, shown: 6 }, [[0, [5]]]],
+    ["the player is being asked", [[0, [6]]], { kept: 6, had: 4, drawn: 7, asked: true }, [[0, [6]]]],
+    ["the 4 was put back here over a 6 in doubt, and the club says 4", [[0, [6]]], { kept: 4, had: 4, drawn: 4 }, [[0, [6]]]],
+    ["the 6 is at the club", [[0, [6]]], { kept: 6, had: 4, drawn: 6 }, []],
+    ["no copy, and the club has another score", [[0, [5, 6]]], { kept: "no copy", drawn: 4 }, [[0, [5, 6], 1]]],
+    ["no copy, and the club has one of them", [[0, [5, 6]]], { kept: "no copy", drawn: 5 }, []],
+    ["set aside before, and the club still has its own", [[0, [6], 1]], { kept: 4, had: 4, drawn: 4 }, [[0, [6], 1]]],
+    ["set aside before, and the club has the 6 now", [[0, [6], 1]], { kept: 4, had: 4, drawn: 6 }, []],
+  ])("%s", (_, found, page, left) => expect(open(found, page)).toEqual(left));
+
+  const marked = of([0, [5, 6], 1], [2, [null], 1], [1, [3], 2], [3, [8]]);
+
+  it("a hole set aside is not sent, and is not read as this phone's own; the same hole unmarked is both", () => {
+    const at = (unheard: Unheard<number>) => [cardToSend<number>([4], { read: [4], unheard }).waits, onlyOurs<number>(unheard, [6], [4])];
+    expect(at(of([0, [6], 1]))).toEqual([[], false]);
+    expect(at(of([0, [6]])), "CONTROL").toEqual([[0], true]);
+  });
+
+  it("is named by the last score this phone had there, in the order of the card; a hole that only waits is not named", () => {
+    expect(asideHoles<number>(marked)).toEqual([[0, 6], [1, 3], [2, null]]);
+    expect([0, 1, 2, 3].map((hole) => isAside<number>(marked, hole))).toEqual([true, true, true, false]);
+  });
+
+  it("pressed, it is in doubt again and goes; one the club had changed was never sent from here, so nothing is in doubt", () => {
+    const first = pressedOn<number>(marked, 0, 3);
+    expect(memoryKept<number>(first)).toEqual([[0, [5, 6]], [2, [null], 1], [1, [3], 2], [3, [8]]]);
+    expect(cardToSend<number>([4], { read: [4], unheard: first }), "the 4 goes, naming the 6").toMatchObject({ waits: [0], read: [6] });
+    expect(memoryKept<number>(pressedOn<number>(marked, 1, 3))).toEqual([[0, [5, 6], 1], [2, [null], 1], [3, [8]]]);
+    expect(pressedOn<number>(marked, 3, 3), "nothing was set aside there").toBe(marked);
+  });
+
+  it("pressed while a save is out: that save was made before the press, and does not answer for the hole", () => {
+    const pressed = pressedOn<number>(of([0, [6], 1]), 0, 3);
+    expect(memoryKept<number>(cardAnswered<number>({ read: [4], unheard: pressed }, 2, { is: "taken", stored: [4] }).unheard)).toEqual([[0, [6]]]);
+    expect(cardAnswered<number>({ read: [4], unheard: pressed }, 3, { is: "taken", stored: [4] }).unheard.size).toBe(0);
+  });
+
+  it("another hole's save is taken: the mark stays, unless the row it read back holds the score this phone had", () => {
+    const after = (stored: Hole) => memoryKept<number>(cardAnswered<number>({ read: [4], unheard: of([0, [6], 1]) }, 1, { is: "taken", stored: [stored] }).unheard);
+    expect([after(4), after(7), after(6)]).toEqual([[[0, [6], 1]], [[0, [6], 1]], []]);
+  });
+
+  it("the club's card is taken in: the mark goes where it holds the score this phone had, or somebody else's new one", () => {
+    const after = (held: Hole) => memoryKept<number>(clubAgreed<number>({ read: [4], unheard: of([0, [6], 1]) }, [held], [4], [4]).unheard);
+    expect([after(4), after(6), after(7)]).toEqual([[[0, [6], 1]], [], []]);
+  });
+
+  it("the player signs: nothing is set aside any more. Nothing waits: only what is set aside is remembered", () => {
+    expect(memoryKept<number>(asideForgotten<number>(marked))).toEqual([[3, [8]]]);
+    expect(memoryKept<number>(onlyAside<number>(marked))).toEqual([[0, [5, 6], 1], [2, [null], 1], [1, [3], 2]]);
+  });
+
+  it("the mark is written on the phone and found again; a mark that is not one is left out", () => {
+    const written = JSON.parse(JSON.stringify(memoryKept<number>(marked))) as unknown;
+    expect(memoryKept<number>(memoryFound<number>(written))).toEqual([[0, [5, 6], 1], [2, [null], 1], [1, [3], 2], [3, [8]]]);
+    for (const mark of [0, 3, "1", true, null]) expect(memoryKept<number>(memoryFound<number>([[0, [6], mark]])), JSON.stringify(mark)).toEqual([[0, [6]]]);
+  });
+
+  it("a save sent as the screen was left: only what it sent, and what it was told, is changed on the phone", () => {
+    const left = (there: KeptMemory<number>, before: KeptMemory<number>, after: KeptMemory<number>, copyThere = true) =>
+      memoryKept<number>(memoryLeft<number>(of(...there), of(...before), of(...after), copyThere));
+    expect(left([], [], [[0, [6]]]), "a 6 goes").toEqual([[0, [6]]]);
+    expect(left([], [], [[0, [6]]], false), "handed over meanwhile: nothing comes back").toEqual([]);
+    expect(left([[0, [6]], [1, [3]]], [[0, [6]]], []), "the 6 is in: the other page's 3 stays").toEqual([[1, [3]]]);
+    expect(left([[0, [5, 6], 1]], [[0, [5]]], []), "the 5 is in: the mark on the 6 stays").toEqual([[0, [6], 1]]);
   });
 });

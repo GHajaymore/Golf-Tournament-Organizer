@@ -33,10 +33,11 @@ export function notAtTheClub<C extends KeptCell>(now: readonly C[], read: readon
 
 /**
  * Which of the values sent for a hole and never answered for is named as read, where more than one differs from what is on the
- * screen: the latest sent. The one place this is chosen. Undefined: none differs, so the hole is not in doubt.
+ * screen: the latest sent. The one place this is chosen. Undefined: none differs, so the hole is not in doubt. Nor is a hole SET
+ * ASIDE (`Aside`): what it shows the page put there, so it does not wait to go over what this phone sent.
  */
 export const readOfTheUnheard = <C extends KeptCell>(here: C | null, values: readonly UnheardValue<C>[]): UnheardValue<C> | undefined =>
-  values.filter((sent) => !sameHole(sent.v, here)).at(-1);
+  values.filter((sent) => sent.aside === undefined && !sameHole(sent.v, here)).at(-1);
 
 /**
  * WHAT A CARD ON THE SCREEN IS COMPARED WITH, WHERE THE CLUB MAY HOLD SOMETHING ELSE (19 Dec 2026).
