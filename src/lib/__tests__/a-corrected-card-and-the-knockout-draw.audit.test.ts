@@ -31,6 +31,7 @@ import { divideIntoFlights, removeSignup, saveScorecard, saveScorecards, setBrac
 import { PROVISIONAL_WORDS } from "@/lib/domain/bracket-board-words";
 import { clubToday } from "@/lib/domain/club-clock";
 import { bracketViewFor } from "../services/bracket-view";
+import { SCORE_DAY_ACTION } from "../services/score-day";
 import { loadEventStateUncached } from "../services/tournament";
 
 const prisma = new PrismaClient();
@@ -181,14 +182,15 @@ const saidOf = (answer: unknown): string => {
 
 /**
  * ONE PRESS BY THE ORGANIZER: what he is told, and what it put on the record about the draw. The corrected card's own line and
- * the round's own "Closed ..." line are other records, and are left out. A press that was refused proves nothing, so it fails.
+ * the round's own "Closed ..." line are other records, and are left out; so is the app's own note that a score went on today
+ * (`score-day`, its detail the round's id), by its name, so any other line still counts. A refused press proves nothing: it fails.
  */
 async function press(t: Made, run: () => Promise<unknown>) {
   const lines = () => prisma.auditLog.findMany({ where: { eventId: t.eventId }, orderBy: { createdAt: "asc" }, select: { id: true, action: true, detail: true } });
   const before = new Set((await lines()).map((l) => l.id));
   const answer = await run();
   for (const a of Array.isArray(answer) ? (answer as unknown[]) : [answer]) expect((a as { ok?: boolean }).ok, "the press is taken").toBe(true);
-  const added = (await lines()).filter((l) => !before.has(l.id) && l.action !== "card.correct" && !l.detail.startsWith("Closed "));
+  const added = (await lines()).filter((l) => !before.has(l.id) && l.action !== "card.correct" && l.action !== SCORE_DAY_ACTION && !l.detail.startsWith("Closed "));
   return { said: saidOf(answer), recorded: added.map((l) => l.detail) };
 }
 const told = (words: string) => ({ said: words, recorded: [words] });
