@@ -586,14 +586,17 @@ describe("the card typed at Score entry (saveCustomCourse), once there are score
       if (scoringBasis === "net") expect(strokes, "fixture: no tees, so the index itself").toEqual([0, 9, 0]);
       const answer = await press(typeCard(LEVEL, INDEX));
       const now = await figures(t);
-      // Ann's seventeen 4s are 2 each and her 3 is 3. Gross, Ben has eight 5s, nine 4s and a 7: 8 and 18.
+      // Ann's seventeen 4s are 2 each and her 3 is 3.
+      // Stableford is played off handicap (ruling of 28 Sep 2026, `basisFor`). No screen stores one as gross, but a row older than the
+      // ruling may say so, and it is scored with its strokes all the same. So Ben has the 35 worked at the top of this file on both.
+      // With no strokes he would have 26: eight 5s at 1, nine 4s at 2 and nothing for the 7.
       asked[scoringBasis] = {
         answer, points: (now.places as { points: number }[]).map((p) => p.points), strokesMoved: JSON.stringify(strokes) !== JSON.stringify(now["round 1 strokes"]),
         stillAsked: (await roundToPutRight(t.rounds[0])) !== null,
       };
     }
     const saved = { answer: DONE, strokesMoved: false, stillAsked: true };
-    expect(asked).toEqual({ net: { ...saved, points: [37, 35, 34] }, gross: { ...saved, points: [37, 26, 34] } });
+    expect(asked).toEqual({ net: { ...saved, points: [37, 35, 34] }, gross: { ...saved, points: [37, 35, 34] } });
   });
 
   inAClub("the first scores land while the card is being saved: the round keeps the card it was scored on", async () => {

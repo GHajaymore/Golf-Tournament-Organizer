@@ -174,7 +174,8 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
       archived: e.archivedAt !== null,
       casual: isMatch(e.shape),
       open: courseModeOf(e.courseMode) === "open",
-      said: { courseId: e.courseId, course: e.course, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex, venues },
+      // The tournament's ROW, whole: `courseAnswer` is handed this, so a field it comes to read cannot be left behind here.
+      said: { ...e, venues },
       defaultTeeId: e.defaultTeeId,
       rounds,
       cards,
