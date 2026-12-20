@@ -87,6 +87,14 @@ describe("one member of the name is held", () => {
     expect(said([line(TOM, { email: at("b"), memberNumber: "101" })], [held("tom", TOM, { email: at("a"), memberNumber: "101" })])).toEqual(["tom by number"]);
   });
 
+  // What it does today. QA accepted it for one round (finding A): the same ID is to mean the same person, renumbered.
+  it("the same ID and a new number, and no email: two people, and the one held is named [QA behaviour 6]", () => {
+    const renumbered = [line(TOM, { memberNumber: "205", ghin: "7001" })];
+    const club = [held("a", TOM, { memberNumber: "101", ghin: "7001" })];
+    expect(said(renumbered, club)).toEqual(["new"]);
+    expect(whoIsWho(renumbered, club, () => false)).toMatchObject([{ is: "new", otherNumber: ["a"] }]);
+  });
+
   it("inactive: a name alone changes nobody, and their own email still finds them [H10, H11]", () => {
     expect(said([line(TOM)], [held("tom", TOM, { active: false })])).toEqual(["cannot tell: inactive"]);
     expect(said([line(TOM, { email: at("tom") })], [held("tom", TOM, { active: false, email: at("tom") })])).toEqual(["tom by email"]);
@@ -192,6 +200,18 @@ describe("one name and one email, and a number that is not the same", () => {
     expect(said([on(), on("205")], [numbered, other])).toEqual([doubt, "again 0, later"]);
     // The first one's own line is in the file too, so the other line can only be the second.
     expect(said([on("205"), line(TOM, { memberNumber: "101" })], [numbered, other])).toEqual([`b by number, email with ${TOM}`, "a by number"]);
+  });
+
+  it("the email's member has no number, and the number is that of another who has no email: nobody we can tell [QA behaviour 4]", () => {
+    expect(said([on("205")], [held("a", TOM, { email: x }), held("b", TOM, { memberNumber: "205" })])).toEqual([doubt]);
+    expect(said([on("", "7002")], [held("a", TOM, { email: x }), held("b", TOM, { ghin: "7002" })])).toEqual([doubt]);
+    // The way out: once the email's member has a number of his own, the line can only be the other one's.
+    expect(said([on("205")], [numbered, held("b", TOM, { memberNumber: "205" })])).toEqual([`b by number, email with ${TOM}`]);
+  });
+
+  it("the email and the ID are one member's, and the number is another's of the name: the first, by two signs of three [QA behaviour 5]", () => {
+    expect(said([on("102", "7001")], [father, noEmail])).toEqual(["a by email"]);
+    expect(said([on("102", "7001")], [father, { ...noEmail, email: z }])).toEqual(["a by email"]);
   });
 
   it("a bare line of the name beside a new number: either could be the one held, so neither is guessed", () => {
