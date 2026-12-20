@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { test, expect } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
@@ -15,7 +16,12 @@ import { verifyByCode } from "./verify-by-code";
  *     discount code, which belongs to a club;
  *   types the emailed code and lands on their own Events, which says where a
  *     club's tournaments will appear. No club was made;
- *   and, on the choose screen a later sign-in opens, is one press from Events.
+ *   presses Today, the next thing on the screen: with no tournament that is the
+ *     choose screen, and it is one press from Events.
+ *
+ * And what `/choose` hands the rule, on the page itself: it lets them stay when
+ * they ask, it tells them a tournament of theirs has gone, and (CONTROL) whoever
+ * runs a club keeps the create form.
  *
  * The projects are the widths: `small-phone` is 320 and `phone` is 393. That a
  * club IS made for the other answers, by the same two calls, is the control in
@@ -28,10 +34,12 @@ test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" }
 const prisma = new PrismaClient();
 const STEM = "zz-iplay-e2e";
 const LABEL = "I play, I don't run a club or league";
+/** A cookie the app will believe: its own signature (`verify`, lib/auth.ts). */
+const sign = (v: string) => `${v}.${createHmac("sha256", process.env.AUTH_SECRET ?? "dev-secret").update(v).digest("base64url")}`;
 
 test.afterAll(async () => {
   try {
-    // A club only if the rule under test is broken; found through its owner, so nothing else can be reached.
+    // The control's club, or one the rule under test made when broken; found through its owner, so nothing else can be reached.
     const made = await prisma.organizationMember.findMany({ where: { user: { email: { startsWith: STEM } } }, select: { organizationId: true } });
     await prisma.organization.deleteMany({ where: { id: { in: made.map((m) => m.organizationId) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: STEM } } });
@@ -40,7 +48,7 @@ test.afterAll(async () => {
   }
 });
 
-test("a golfer who runs nothing signs up to play, and lands on Events with no club made", async ({ page }, testInfo) => {
+test("a golfer who runs nothing signs up to play, and lands on Events with no club made", async ({ page, baseURL }, testInfo) => {
   test.skip(testInfo.project.name === "desktop", "asked of a phone: 320 (small-phone) and 393 (phone)");
   test.setTimeout(150_000);
   page.setDefaultTimeout(15_000);
@@ -63,8 +71,8 @@ test("a golfer who runs nothing signs up to play, and lands on Events with no cl
   await main.getByRole("button", { name: "Create account" }).click();
   await expect(main.getByText("To create your account, add how you'll use TourneyHQ.")).toBeVisible();
 
-  // The whole answer is inside the screen at this width.
-  const answer = main.locator("label").filter({ has: iPlay });
+  // The whole answer is inside the screen at this width. `has` is looked for INSIDE the label, so it starts at the page, not at main.
+  const answer = main.locator("label").filter({ has: page.getByRole("radio", { name: LABEL }) });
   await answer.scrollIntoViewIfNeeded();
   const box = (await answer.boundingBox())!;
   const width = page.viewportSize()!.width;
@@ -91,11 +99,31 @@ test("a golfer who runs nothing signs up to play, and lands on Events with no cl
   expect(user.emailVerifiedAt, "CONTROL: the sign-up went through").toBeInstanceOf(Date);
   expect(await prisma.organizationMember.count({ where: { userId: user.id } }), "a club was made for somebody who runs none").toBe(0);
 
-  // A later sign-in opens the choose screen: their events are one press away there too.
-  await page.goto("/choose");
+  // Today, the first tab, needs a tournament: somebody in none is sent to the choose screen, and their events are one press away there too.
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Today", exact: true }).click();
+  await page.waitForURL((u) => u.pathname === "/choose", { timeout: 30_000 });
   await expect(main.getByText(/Here to play\? Press See your events\./)).toBeVisible();
   await main.getByRole("link", { name: "See your events" }).click();
   await page.waitForURL((u) => u.pathname === "/me/events", { timeout: 30_000 });
   await expect(main.getByText("No tournaments yet")).toBeVisible();
+
+  // Asked to stay, they stay: without it, this address is sent on to Events.
+  await page.goto("/choose?stay=1&next=%2Fme");
+  await expect(main.getByText(/Here to play\? Press See your events\./)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/choose");
+
+  // The tournament they had open has gone: they are told so, not sent past it.
+  await page.context().addCookies([{ name: "ng_active_event", value: sign("zz-iplay-gone"), url: baseURL! }]);
+  await page.goto("/choose?next=%2Fme");
+  await expect(main.getByRole("heading", { name: "Welcome back", exact: true })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/choose");
+  await page.context().clearCookies({ name: "ng_active_event" });
+
+  // CONTROL, last because it changes who they are: once they run a club they keep the create form, and no second way round it.
+  await prisma.organization.create({ data: { name: `${STEM} Club`, kind: "club", members: { create: { userId: user.id, role: "owner" } } } });
+  await page.goto("/choose?next=%2Fme");
+  await expect(main.getByText(/otherwise create your own below/)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/choose");
+  await expect(main.getByRole("link", { name: "See your events" })).toHaveCount(0);
   expect(errors, errors.join("\n")).toEqual([]);
 });

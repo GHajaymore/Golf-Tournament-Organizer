@@ -46,6 +46,8 @@ describe("the sign-up form asks how somebody will use TourneyHQ", () => {
   it("offers I play first, beside the three kinds of club, with none chosen", () => {
     const html = render(<LoginPanel initialMode="signup" autoFocusFields={false} />);
     expect(plain(html)).toContain("How will you use TourneyHQ?");
+    // The line above the question is for them too, not only for a player somebody invited.
+    expect(plain(html)).toContain("For organizers running events, and for people who play in them.");
     expect(plain(html)).toContain(`${SIGNUP_PLAYER_WORDS.label} ${SIGNUP_PLAYER_WORDS.help}`);
     expect(answers(html).map(valueOf)).toEqual([SIGNUP_PLAYER, "club", "community", "personal"]);
     expect(answers(html).filter((a) => /\schecked/.test(a))).toEqual([]);
