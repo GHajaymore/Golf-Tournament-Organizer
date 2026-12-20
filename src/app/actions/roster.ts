@@ -560,6 +560,9 @@ export interface AddToEventResult extends RosterResult {
   codesTurnedOn?: boolean;
 }
 
+/** A whole roster is many rows, not one entry: it may take this long, and it is all written or none of it is. */
+const ROSTER_ENTRY_LIMITS = { maxWait: 10_000, timeout: 30_000 } as const;
+
 /**
  * Enter roster members in the current tournament.
  *
@@ -601,9 +604,6 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
   if (!("added" in placed)) return { ok: false, error: placed.error, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [] };
   return afterEntry(eventId, placed);
 }
-
-/** A whole roster is many rows, not one entry: it may take this long, and it is all written or none of it is. */
-const ROSTER_ENTRY_LIMITS = { maxWait: 10_000, timeout: 30_000 } as const;
 
 /** What the entry is decided by, read before the lock so the lock is held only for the writing. */
 async function entryTermsOf(event: Event) {
