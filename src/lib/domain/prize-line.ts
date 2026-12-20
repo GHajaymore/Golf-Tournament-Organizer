@@ -12,7 +12,9 @@ import { nameKey } from "./tournament-name";
  * whole field, "Best nett" the leader on gross, and a round's own prize the total of every round.
  *
  * One reader of the name (`prizeLineOf`), one of gross or net (`prizeBasis`), one of a name the event does not have
- * (`nameNotHere`) and one order for it (`prizeOrder`). What is not recognised opens on the finishing order, as it always did.
+ * (`nameNotHere`) and one order for it (`prizeOrder`). Nobody is put first where the name says that the field's order cannot: a
+ * flight there is not, some of the players, a part of the play, a game such as skins. The words that say so are listed once, below.
+ * Any other name, a sponsor's above all, opens on the finishing order as it always did, and the page says whose the prize is.
  * Nobody is ever left out of a list: the committee may know something the name does not say.
  */
 export interface PrizePerson {
@@ -93,6 +95,7 @@ function wordsAt(text: string, label: string): Span[] {
 
 /** The line with a name taken out of it and everything else where it was. */
 const without = (line: string, { at, length }: Span): string => line.slice(0, at) + " ".repeat(length) + line.slice(at + length);
+const withoutAll = (line: string, spans: ReadonlyArray<Span | undefined>): string => spans.reduce<string>((rest, span) => (span ? without(rest, span) : rest), line);
 
 const PLACES = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\\d+(?:st|nd|rd|th)";
 const A_PLACE = new RegExp(`^(?:${PLACES})$`, "i");
@@ -115,6 +118,8 @@ function setApartBefore(line: string, at: number): boolean {
   const before = line.slice(0, at).trimEnd();
   return before === "" || /[—–:,(/·]$/.test(before) || before.endsWith(" -");
 }
+/** Where one of the tournament's own names stands as a name: set apart before it, or with only a prize's words there ("Best net Eagles"). */
+const asAName = (line: string, name: string): Span | undefined => wordsAt(line, name).find((s) => setApartBefore(line, s.at) || onlyAPrize(line.slice(0, s.at)));
 const setApartAfter = (rest: string): boolean => /^(\s*($|[—–:,)/·])|\s+-)/.test(rest);
 
 /** The word flight straight after a name, with the space before it. */
@@ -183,18 +188,22 @@ function flightNamed(line: string, flights: readonly string[]): FlightNamed | nu
   return null;
 }
 
+type NamesToTakeOut = Pick<PrizeNames, "flights" | "rounds"> & Partial<PrizeNames>;
+
+/** Where each flight, round and side of the tournament is named in a line. */
+const namedIn = (category: string, names: NamesToTakeOut): (Span | undefined)[] => [
+  ...names.flights.map((label) => flightNamed(category, [label])?.span),
+  ...names.rounds.map((label) => wordsAt(category, label)[0]),
+  ...(names.others ?? []).map((label) => wordsAt(category, label).find((s) => setApartBefore(category, s.at))),
+];
+
 /**
  * GROSS OR NET, AS THE PRIZE SAYS IT (QA ruling, 20 Dec 2026). The names of the flights, rounds and teams are taken out of the line
  * first, so "Gross division — Best net" is a net prize and "Gross division — Winner" is neither. Both words, or no word, is
  * neither. The one reader of it: the winner list, the gross prizes given first and what the refusal says all ask here.
  */
-export function prizeBasis(category: string, names: Pick<PrizeNames, "flights" | "rounds"> & Partial<PrizeNames>): "gross" | "net" | null {
-  const taken = [
-    ...names.flights.map((label) => flightNamed(category, [label])?.span),
-    ...names.rounds.map((label) => wordsAt(category, label)[0]),
-    ...(names.others ?? []).map((label) => wordsAt(category, label).find((s) => setApartBefore(category, s.at))),
-  ];
-  const rest = taken.reduce<string>((line, span) => (span ? without(line, span) : line), category);
+export function prizeBasis(category: string, names: NamesToTakeOut): "gross" | "net" | null {
+  const rest = withoutAll(category, namedIn(category, names));
   const gross = /\bgross\b/i.test(rest);
   if (gross === /\bnett?\b/i.test(rest)) return null;
   return gross ? "gross" : "net";
@@ -209,11 +218,63 @@ export function prizeLineOf(category: string, flights: readonly string[], rounds
   };
 }
 
-/** A name on a line that nothing in the event answers to: a flight that is not there, or a word the app does not know. */
-export type NameNotHere = { flight: string } | { name: string };
+/**
+ * What a line is named for that nothing in the event answers to, in the line's own words: a flight that is not there; a game the order
+ * of the field does not decide; or a name the app does not know, with whether it says `some` of the players or a part of the play.
+ */
+export type NameNotHere = { flight: string } | { game: string } | { name: string; some: boolean };
+
+/** Whether the list puts nobody first. A name that says nothing of who may win, a sponsor's above all, is the whole field's. */
+const putsNobodyFirst = (not: NameNotHere): boolean => !("name" in not) || not.some;
 
 /** Never a flight's letters, nor part of a name the app would ask about. */
 const ORDINARY_WORD = /^(?:the|a|an|of|for|to|and|in|on|at|by|or|is|no|with|from|per|each|every|any|all|own|prizes?|troph(?:y|ies)|medals?)$/i;
+
+/**
+ * THE WORDS THAT SAY A PRIZE IS NOT DECIDED BY THE ORDER OF THE FIELD (QA rulings, 20 Dec 2026), here and nowhere else. They are
+ * compared word for word with the capitals, the accents, the apostrophe and its s taken off ("SÉNIORS", "Men’s"), never by their
+ * letters: Manning, Menés and Skinner are sponsors. The list is English.
+ *
+ * FIRST, SOME OF THE PLAYERS: one kind of player, with or without an s.
+ */
+const ONE_KIND = ["senior", "veteran", "vet", "junior", "youth", "boy", "girl", "gent", "male", "female", "member", "guest", "visitor", "novice", "beginner", "handicapper"];
+const ONE_KIND_IN_FULL = ["man", "men", "mens", "woman", "women", "womens", "gentleman", "gentlemen", "lady", "ladies", "mixed"];
+/** What a field is parted into, whatever else the name says: "Quillmere Division 2". */
+const PARTED_INTO = ["division", "section", "category", "class"];
+const SOME_OF_THE_PLAYERS = new Set([...ONE_KIND, ...ONE_KIND.map((w) => `${w}s`), ...ONE_KIND_IN_FULL, ...PARTED_INTO]);
+/** "Under 18s", "Over-50s", "U18". Never "over 36 holes". */
+const AN_AGE = /(?:^| )(?:(?:under|over) ?\d{1,2}|[uo] ?\d\d)s?(?= |$)(?! (?:hole|round|day|week)s?(?: |$))/;
+/** A company may be called a group, so that word needs a number or a letter after it ("Group 4"), or a place or one of these before it. */
+const BEFORE_A_GROUP = ["morning", "afternoon", "early", "late", "age", "handicap"];
+/** SECOND, A PART OF THE PLAY: a round, week or day by its number, a nine, or a day of the week and nothing more. */
+const PART_OF_THE_PLAY = /(?:^| )(?:(?:round|week|day) \d+|(?:front|back) (?:nine|9))(?= |$)|^(?:mon|tues|wednes|thurs|fri|satur|sun)day$/;
+/** THIRD, A GAME: these wherever they stand. "Birdies" and "eagles" only as the last word of a name, for "Spread Eagle" is a sponsor. */
+const A_GAME = /(?:^|[^\p{L}\p{N}])(skins?|nassau|(?:birdie|eagle)s?[\s-]+pot)(?![\p{L}\p{N}])/iu;
+const A_GAME_IF_LAST = /^(?:birdies|eagles)$/i;
+
+/** What a prize may be called after whoever it is for: "Ladies' Trophy". */
+const THE_PRIZE = /^(?:prizes?|troph(?:y|ies)|medals?|cups?)$/i;
+const isOfThePrize = (word: string): boolean => PRIZE_WORD.test(word) || THE_PRIZE.test(word);
+
+/** The words of a name as the list has them. */
+const asListed = (name: string): string[] =>
+  name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[‘’ʼ]/g, "'")
+    .split(/[^\p{L}\p{N}']+/u)
+    .map((word) => word.replace(/'s?$/, ""))
+    .filter(Boolean);
+const isAPart = (word: string | undefined): boolean => word !== undefined && [...PARTED_INTO, "group"].includes(asListed(word)[0]);
+
+function saysSomeOfThePlayers(words: readonly string[]): boolean {
+  if (AN_AGE.test(words.join(" "))) return true;
+  return words.some((word, i) => {
+    if (word !== "group") return SOME_OF_THE_PLAYERS.has(word);
+    return /^(?:\d+|[a-z])$/.test(words[i + 1] ?? "") || BEFORE_A_GROUP.includes(words[i - 1]) || A_PLACE.test(words[i - 1] ?? "");
+  });
+}
 
 /** "Flight" with a letter or a number, as "Flight D", or null: never "Flight of the day", "Flight winners dinner" or "In flight meal". */
 function flightInWords(category: string): string | null {
@@ -259,30 +320,78 @@ function isTheWholeField(name: string, whole: readonly string[]): boolean {
   return madeFrom(0);
 }
 
-/** A name no flight, team or round has, in a line that is otherwise only a prize's words ("Seniors" in "Seniors — Winner"), or null. */
-function unknownNameIn(category: string, names: PrizeNames): string | null {
-  if (looksLikeSkillPrize(category) || !category.split(MARKS).flatMap(wordsOf).some((w) => PRIZE_WORD.test(w))) return null;
-  if ([names.tournament, ...names.others].some((n) => wordsAt(category, n).some((s) => setApartBefore(category, s.at)))) return null;
+/**
+ * The game a line is for, or null. The tournament's own names are taken out first, so a flight called Eagles is no game; and what is
+ * left is asked before any flight, round or score is: "Net skins" is not the best net's, nor "Flight A Skins" the best of Flight A's.
+ */
+function gameIn(category: string, names: PrizeNames): string | null {
+  if (looksLikeSkillPrize(category)) return null;
+  const itsOwn = [names.tournament, ...names.others, ...names.flights.map(inFull)].map((n) => asAName(category, n));
+  const rest = withoutAll(category, [...namedIn(category, names), ...itsOwn]);
+  const game = A_GAME.exec(rest)?.[1];
+  if (game) return game;
+  const last = rest.split(MARKS).map((part) => wordsOf(part).filter((w) => !PRIZE_WORD.test(w)).slice(-1)[0] ?? "");
+  return last.find((word) => A_GAME_IF_LAST.test(word)) ?? null;
+}
+
+/**
+ * The name that says a line is for some of the players or a part of the play, as it was typed, or null. A prize's words may stand on
+ * either side of it, and what the prize is called after it ("Best net Seniors", "Ladies' Trophy"). A place, gross or net straight
+ * before a division belongs to the name: "Best net Second division" is the Second division's. Only "Best gross Division 2" has said
+ * with "best" whose word the gross is.
+ */
+function partOfTheFieldIn(parts: readonly string[]): string | null {
+  const named = parts.filter((p) => !wordsOf(p).every(isOfThePrize));
+  if (named.length !== 1) return null;
+  const words = wordsOf(named[0]);
+  const aScore = (at: number): boolean => /^(?:gross|nett?)$/i.test(words[at]) && !/^(?:best|lowest|low)$/i.test(words[at - 1] ?? "");
+  const ofTheName = (at: number): boolean => isAPart(words[at + 1]) && (A_PLACE.test(words[at]) || aScore(at));
+  let from = 0;
+  while (isOfThePrize(words[from]) && !ofTheName(from)) from += 1;
+  let to = words.length;
+  while (isOfThePrize(words[to - 1])) to -= 1;
+  const name = words.slice(from, to);
+  // A name and nothing else says nothing of a prize, so it opens as it always did.
+  if (name.length === words.length && parts.every((p) => p === named[0] || p.trim() === "")) return null;
+  // The A of "Group A" is its letter, not a word of the club's own sentence.
+  const itsLetter = (at: number): boolean => isAPart(words[at - 1]) && /^[a-z]$/i.test(words[at]);
+  if (name.some((w, i) => (ORDINARY_WORD.test(w) && !itsLetter(from + i)) || (PRIZE_WORD.test(w) && !ofTheName(from + i)))) return null;
+  const listed = asListed(name.join(" "));
+  return saysSomeOfThePlayers(listed) || PART_OF_THE_PLAY.test(listed.join(" ")) ? name.join(" ") : null;
+}
+
+/**
+ * A name no flight, team or round has, in a line that is otherwise only a prize's words, or null: "Seniors" in "Seniors — Winner", and
+ * a sponsor's. Whether it is only `some` of the players' is for the list of words to say; without one of them it is the field's.
+ */
+function unknownNameIn(category: string, names: PrizeNames): { name: string; some: boolean } | null {
+  if (looksLikeSkillPrize(category)) return null;
+  if ([names.tournament, ...names.others, ...names.flights.map(inFull)].some((n) => asAName(category, n))) return null;
   // "Chapman / Pinehurst" has a mark of its own, so it goes before the line is taken apart.
   const gone = [...names.rounds, ...names.whole.filter((w) => MARKS.test(w))].flatMap((n) => wordsAt(category, n));
-  const rest = gone.reduce<string>((line, span) => without(line, span), category);
-  const unknown = rest.split(MARKS).filter((p) => !onlyPrizeWords(p));
-  if (unknown.length !== 1) return null;
+  const parts = withoutAll(category, gone).split(MARKS);
+  const part = partOfTheFieldIn(parts);
+  if (part !== null) return { name: part, some: true };
+  const unknown = parts.filter((p) => !onlyPrizeWords(p));
+  if (unknown.length !== 1 || !category.split(MARKS).flatMap(wordsOf).some((w) => PRIZE_WORD.test(w))) return null;
   const words = wordsOf(unknown[0]);
   while (PRIZE_WORD.test(words[words.length - 1])) words.pop();
   const name = words.join(" ");
   if (name.length < 3 || /^\d+$/.test(name) || isTheWholeField(name, names.whole)) return null;
-  return words.some((w) => PRIZE_WORD.test(w) || ORDINARY_WORD.test(w)) ? null : name;
+  return words.some((w) => PRIZE_WORD.test(w) || ORDINARY_WORD.test(w)) ? null : { name, some: false };
 }
 
 /**
- * A NAME THE EVENT DOES NOT HAVE, or null (QA ruling, 20 Dec 2026): "Flight D — Winner" with no Flight D, "Seniors — Winner" with
- * no Seniors. Such a line opened on the best of the whole field, who may never have played for it.
+ * A NAME THE EVENT DOES NOT HAVE, or null (QA rulings, 20 Dec 2026): "Flight D — Winner" with no Flight D, "Seniors — Winner" with
+ * no Seniors, "Quillmere — Winner" for a sponsor. The first two opened on the best of the whole field, who may never have played for
+ * them. The sponsor's is the whole field's and still does, with a note that says so.
  *
- * A flight is missing whatever else the line says. Any other word is asked about only where all the rest is a prize's words and
- * the event knows none of it. IN DOUBT, NULL: the list opens as it always did, and a false note on a good prize is the worse fault.
+ * A game is asked first, then a flight, which is missing whatever else the line says. Any other word is asked about only where all the
+ * rest is a prize's words and the event knows none of it. IN DOUBT, NULL: the list opens as it always did, with no note.
  */
 export function nameNotHere(category: string, names: PrizeNames): NameNotHere | null {
+  const game = gameIn(category, names);
+  if (game) return { game };
   const known = flightNamed(category, names.flights);
   if (known && !known.short) return null;
   const inWords = flightInWords(category);
@@ -290,20 +399,23 @@ export function nameNotHere(category: string, names: PrizeNames): NameNotHere | 
   if (known) return null;
   const flight = flightByItsWords(category) ?? (names.flights.length > 1 && !names.isCup ? flightByItsLetter(category) : null);
   if (flight) return { flight };
-  const name = unknownNameIn(category, names);
-  return name ? { name } : null;
+  return unknownNameIn(category, names);
 }
 
 /**
- * The note beside the winner list of such a line, or null. `advise` adds what to do about the name. It is false where that would
- * be wrong: the tournament is completed, so its prizes are locked; or the prize waits for its winner to be confirmed again, and
- * removing it would lose who had it.
+ * The note beside the winner list of such a line, or null: why nobody is put first, or that the prize is the whole field's. `advise`
+ * adds what to do about the name, and only where the name may be wrong: never for a game, nor for a sponsor. It is false where that
+ * would be wrong as well: the tournament is completed, so its prizes are locked; or the prize waits for its winner to be confirmed
+ * again, and removing it would lose who had it.
  */
 export function nameNotHereSaid(category: string, names: PrizeNames, advise: boolean): string | null {
   const not = nameNotHere(category, names);
   if (!not) return null;
+  const nobodyFirst = "so nobody is put first. Choose the winner from everyone.";
+  if ("game" in not) return `The order of the field does not decide “${not.game}”, ${nobodyFirst}`;
   const what = "flight" in not ? `There is no ${not.flight} in this tournament` : `“${not.name}” is not a flight, team or round in this tournament`;
-  const note = `${what}, so nobody is put first. Choose the winner from everyone.`;
+  if (!putsNobodyFirst(not)) return `${what}, so this prize is offered to the whole field.`;
+  const note = `${what}, ${nobodyFirst}`;
   return advise ? `${note} If the name is wrong, remove this prize on Prizes and add it again with the right name.` : note;
 }
 
@@ -323,8 +435,9 @@ function amongTheFlight(order: readonly PrizePerson[], inFlight: ReadonlySet<str
 /** The winner list for one prize: in the order its own name asks for, the whole field in it. */
 export function prizeOrder(category: string, orders: PrizeOrders): PrizePerson[] {
   const { names } = orders;
-  // Nobody is put first for a flight that is not there: the best of the field may never have played in it.
-  if (names && nameNotHere(category, names)) return orders.players.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
+  // Nobody is put first for a flight that is not there, some of the players, a part of the play or a game: the best of the field may not be who won it.
+  const not = names ? nameNotHere(category, names) : null;
+  if (not && putsNobodyFirst(not)) return orders.players.map((p) => ({ ...p, place: null })).sort((a, b) => a.name.localeCompare(b.name));
   const line = prizeLineOf(category, names?.flights ?? orders.flights.map((f) => f.label), (orders.rounds ?? []).map((r) => r.label));
   const basis = names ? prizeBasis(category, names) : line.basis;
   const round = orders.rounds?.find((r) => r.label === line.round);

@@ -60,7 +60,7 @@ export interface PrizeField {
    * winner picker is drawn disabled with this beside it.
    */
   awardRefusal: string | null;
-  /** Every name the event has, for a line that names a flight, team or round there is not (`nameNotHere`). */
+  /** Every name the event has, so that a line named for anything else, a flight there is not or a sponsor, is told apart (`nameNotHere`). */
   names: PrizeNames;
 }
 

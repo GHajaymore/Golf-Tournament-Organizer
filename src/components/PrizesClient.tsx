@@ -128,8 +128,9 @@ export function PrizesClient({
   /** Each round's own result, for a prize named for a round ("Round 1 — Best gross"). Empty for an event of one round. */
   rounds?: readonly PrizeRound[];
   /**
-   * Every name the tournament has (`prizeNamesOf`). A line named for a flight, team or round there is not puts nobody first, and the
-   * note beside its picker says so (`nameNotHereSaid`). Optional for the old screen's render tests; `money-parts.test.ts` holds both
+   * Every name the tournament has (`prizeNamesOf`). A line named for a flight there is not, for some of the players, a part of the play
+   * or a game such as skins puts nobody first; a sponsor's keeps the field's order. The note beside its picker says which
+   * (`nameNotHereSaid`). Optional for the old screen's render tests; `money-parts.test.ts` holds both
    * pages to passing it.
    */
   names?: PrizeNames | null;
