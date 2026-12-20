@@ -539,7 +539,7 @@ describe("w: the sentence over the draw", () => {
   const says = async (t: Club) => {
     const state = (await loadEventStateUncached(t.eventId))!;
     const drawn = await BracketView({ view: await bracketViewFor(state, { isStaff: false }), readOnly: true, isStaff: false, setupMoved: false });
-    return renderToStaticMarkup(drawn).replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    return renderToStaticMarkup(drawn).replace(/<!--[^>]*-->|<[^>]+>/g, (found) => (found.startsWith("<!--") ? "" : " ")).replace(/\s+/g, " ");
   };
   const SENTENCES = {
     hand: "Round 1 is scored by hand, so the draw is by handicap, lowest first.",
