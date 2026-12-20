@@ -109,7 +109,7 @@ with one button that re-opens the round and closes it; it is advice, never a Wha
 that close take the draw down, and the close says so.
 
 **Looked at first, written after (20 Dec 2026).** A draw that is out is never emptied before there is another to put up: where fewer
-than two hold a qualifying place it is kept. The write itself asks again that no tie has a result, so a first result saved
+than two hold a qualifying place it is kept. The write itself asks again that no tie has a result, and that who goes through is still what was read, so a first result saved
 meanwhile keeps the draw it was saved in. Tests: `the-knockout-draw-stays.audit.test.ts`,
 `the-knockout-draw-and-the-rounds-around-it.audit.test.ts`.
 
