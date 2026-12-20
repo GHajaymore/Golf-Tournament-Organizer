@@ -7,7 +7,7 @@ import { PrismaClient } from "@prisma/client";
  *
  * One press decides for the secretary who goes in, so every decision is pressed here against real rows: who is left out and why,
  * the waiting list, who may press, a number that is not the one the button showed, a press while published, two presses at once,
- * and a press that fails part way. Who is sorted where, case by case, is `roster-entry.test.ts`; the press as the secretary is
+ * and a press that fails part way, one that waits while somebody publishes it, and one pressed again after its answer was lost. Who is sorted where, case by case, is `roster-entry.test.ts`; the press as the secretary is
  * `e2e/whole-roster-in-one-press.spec.ts`.
  *
  * Fixtures: a zz-marked club and tournament, invented names, @example.invalid, made again for each case and deleted at the end.
@@ -62,7 +62,7 @@ async function tournament(name: string, over: EventFields = {}) {
   return event;
 }
 
-const member = (who: string, over: { email?: string; phone?: string; status?: string; handicap?: number } = {}) =>
+const member = (who: string, over: { id?: string; email?: string; phone?: string; status?: string; handicap?: number; handicapSource?: string } = {}) =>
   prisma.member.create({ data: { organizationId: orgId, name: `${TAG} ${who}`, email: at(who), handicap: 9, handicapSource: "manual", ...over } });
 const entry = (who: string, seed: number, over: { memberId?: string; email?: string; status?: string; standing?: string; eventId?: string } = {}) =>
   prisma.player.create({ data: { eventId, name: `${TAG} ${who}`, email: at(who), seed, status: "confirmed", handicap: 9, ...over } });
@@ -72,6 +72,34 @@ const field = async () =>
   (await prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } })).map((p) => `${p.name.slice(TAG.length + 1)}:${p.status}`);
 /** What the button on the screen counts, the number it is pressed with. */
 const counted = async () => (await rosterForEvent(eventId)).filter((c) => !c.entered && !c.leftOut).length;
+/** Who the screen says goes in, by record. */
+const screenTakes = async () => (await rosterForEvent(eventId)).filter((c) => !c.entered && !c.leftOut).map((c) => c.id);
+
+/**
+ * `press` made while another entry holds the event's entry lock: it is SEEN waiting behind it, then `change` is made and committed, and
+ * only then is the lock let go. Held SHARED on purpose: a press asking for it exclusively waits behind that, and one that asked for a
+ * shared one would not, and two presses at once would both go in.
+ */
+async function pressedWhileHeld<T>(press: () => Promise<T>, change: () => Promise<unknown> = async () => {}): Promise<T> {
+  let pressed: Promise<T> | null = null;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${eventId}))`;
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      pressed = press();
+      pressed.catch(() => {});
+      let waiting = 0;
+      for (let i = 0; i < 200 && waiting === 0; i += 1) {
+        await new Promise((done) => setTimeout(done, 25));
+        [{ n: waiting }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND ${pid}::int = ANY(pg_blocking_pids(pid))`;
+      }
+      expect(waiting, "the press did not wait for the entry lock").toBeGreaterThan(0);
+      await change();
+    },
+    { timeout: 15_000 },
+  );
+  return pressed!;
+}
 const names = (l: { name: string; why: string }[]) => Object.fromEntries(l.map((x) => [x.name.slice(TAG.length + 1), x.why]));
 
 beforeEach(async () => {
@@ -194,6 +222,25 @@ describe("one press puts in everybody who can go in", () => {
     expect(await field()).toEqual(["ann:confirmed", "bea:confirmed"]);
   });
 
+  it("two records of one name and no email: the screen and the press choose the same one, whichever was made first", async () => {
+    // The later id is written first, so the order they were stored in is not the order of their ids.
+    for (const id of ["b", "a"]) await member("ann", { id: `${TAG}-${process.pid}-${id}`, email: "" });
+    const first = `${TAG}-${process.pid}-a`;
+    expect(await screenTakes(), "the screen counts the other record").toEqual([first]);
+    const res = await addWholeRosterToEvent(1);
+    expect(res).toMatchObject({ ok: true, added: 1 });
+    expect(names(res.leftOut)).toEqual({ ann: "twin" });
+    expect((await prisma.player.findMany({ where: { eventId } })).map((p) => p.memberId), "the press took the other record").toEqual([first]);
+  });
+
+  it("two records of one name and no email, and only one has an index: that one goes in", async () => {
+    await member("ann", { id: `${TAG}-${process.pid}-a`, email: "", handicap: 0, handicapSource: "none" });
+    const known = await member("ann", { id: `${TAG}-${process.pid}-b`, email: "", handicap: 14.2 });
+    expect(await screenTakes()).toEqual([known.id]);
+    expect((await addWholeRosterToEvent(1)).added).toBe(1);
+    expect((await prisma.player.findMany({ where: { eventId } })).map((p) => [p.memberId, p.handicap]), "she plays off nothing").toEqual([[known.id, 14.2]]);
+  });
+
   it("a member with no email goes in, is named, and round codes come on so they can score", async () => {
     await member("ann");
     await member("nomail", { email: "" });
@@ -274,6 +321,53 @@ describe("never more than the button said, never twice, never half of it", () =>
   });
 });
 
+/**
+ * "NOBODY GOES IN TWICE" IS WHAT THE SCREEN SAYS WHEN AN ANSWER IS LOST, so it is pressed again here, for both presses. The ticks are the
+ * hard case: a same name and a guest are put in because she ticked them, with no email to be known by.
+ */
+describe("pressed again after the answer was lost", () => {
+  it("the ticks: a same name with no email, and a guest, are in once each, and the second press skips them", async () => {
+    await entry("ann", 1, { email: "" });
+    const ann = await member("ann", { email: "" });
+    const visitor = await member("visitor", { email: "" });
+    await entry("visitor", 1, { memberId: visitor.id, email: "", standing: "guest", eventId: (await tournament("last year")).id });
+    const ticked = [ann.id, visitor.id];
+    expect(await addMembersToEvent(ticked)).toMatchObject({ ok: true, added: 2, skipped: 0 });
+    expect(await addMembersToEvent(ticked)).toMatchObject({ ok: true, added: 0, skipped: 2 });
+    expect((await prisma.player.findMany({ where: { eventId, memberId: { in: ticked } } })).map((p) => p.memberId).sort()).toEqual([...ticked].sort());
+    expect(await field()).toHaveLength(3);
+  });
+
+  it("the one press: everybody is in once, and the second press adds nobody", async () => {
+    for (const who of ["ann", "bea"]) await member(who, { email: "" });
+    expect(await addWholeRosterToEvent(2)).toMatchObject({ ok: true, added: 2 });
+    expect(await addWholeRosterToEvent(2)).toMatchObject({ ok: true, added: 0, alreadyIn: 2 });
+    expect(await field()).toEqual(["ann:confirmed", "bea:confirmed"]);
+  });
+});
+
+describe("a press that waited for another entry", () => {
+  it("published while it waited: nobody goes in, as if it had been pressed after", async () => {
+    for (const who of ["ann", "bea"]) await member(who);
+    const res = await pressedWhileHeld(() => addWholeRosterToEvent(2), () => prisma.event.update({ where: { id: eventId }, data: { status: "live" } }));
+    expect(res.ok, "the whole roster went into a published tournament").toBe(false);
+    expect(res.error).toBe("Nobody was added. This tournament is published now, so tick the players who are joining, then add them.");
+    expect(await field()).toEqual([]);
+  });
+
+  it("CONTROL: nothing changed while it waited, and everybody goes in", async () => {
+    for (const who of ["ann", "bea"]) await member(who);
+    expect(await pressedWhileHeld(() => addWholeRosterToEvent(2))).toMatchObject({ ok: true, added: 2 });
+  });
+
+  it("the ticks wait for it as well, and still take a late entry once it is published", async () => {
+    const ann = await member("ann");
+    const res = await pressedWhileHeld(() => addMembersToEvent([ann.id]), () => prisma.event.update({ where: { id: eventId }, data: { status: "live" } }));
+    expect(res).toMatchObject({ ok: true, added: 1 });
+    expect(await field()).toEqual(["ann:confirmed"]);
+  });
+});
+
 describe("where the one press is shut", () => {
   it("after publish it enters nobody and says to tick them; a tick still takes a late entry", async () => {
     const ann = await member("ann");
@@ -284,6 +378,15 @@ describe("where the one press is shut", () => {
     expect(await field()).toEqual([]);
     // CONTROL: the field itself is open, so it is the one press that is shut.
     expect((await addMembersToEvent([ann.id])).added).toBe(1);
+  });
+
+  it("CONTROL: published before the press, with a committee correction to the field open, it is open too", async () => {
+    await member("ann");
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { status: "live", correctionScope: "field", correctionReason: "The list came in late", correctionBy: `${TAG} secretary`, correctionUntil: new Date(Date.now() + 3_600_000) },
+    });
+    expect(await addWholeRosterToEvent(1)).toMatchObject({ ok: true, added: 1 });
   });
 
   it("a completed tournament and a casual round take nobody", async () => {

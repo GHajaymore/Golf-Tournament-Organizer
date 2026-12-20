@@ -5,13 +5,28 @@ import Link from "@/components/RoomLink";
 import { addMembersToEvent, addWholeRosterToEvent } from "@/app/actions/roster";
 import { listNames } from "@/lib/format";
 import { CODES_TURNED_ON, rosterNoEmailYet } from "@/lib/domain/entry-standing";
-import { afterWholeRoster, beforeWholeRoster, leftOutLines, wholeRosterButton, type LeftOut } from "@/lib/domain/roster-entry";
-import { inWords } from "@/lib/press-in-words";
+import {
+  afterWholeRoster,
+  beforeSelectAll,
+  beforeWholeRoster,
+  leftOutLines,
+  NOBODY_LEFT_TO_ADD,
+  notInTheField,
+  PRESS_IT_AGAIN,
+  rowWhy,
+  sharesAName,
+  wholeRosterButton,
+  type LeftOut,
+} from "@/lib/domain/roster-entry";
+import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { useGolfTerms } from "./GolfTermsProvider";
 import type { RosterCandidate } from "@/lib/services/roster";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { ImportMembersButton } from "./ImportMembers";
+
+/** What a press that did not go says first. The ticks are still on the screen, so nothing is said about copying anything. */
+const A_PRESS = { not: "Nobody was added", nothingTyped: true };
 
 /**
  * Fill a field from the club roster.
@@ -98,6 +113,9 @@ export function RosterPicker({
       return next;
     });
 
+  // Who "Select all" would put in beside somebody of their own name. The one press leaves them out; a tick does not.
+  const sameNames = offerWhole ? 0 : visible.filter((c) => !c.missing && sharesAName(c.leftOut)).length;
+
   const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
 
   const startAnswer = (beside: "whole" | "ticks") => {
@@ -114,12 +132,16 @@ export function RosterPicker({
       r.codesTurnedOn ? CODES_TURNED_ON : "",
     ].filter(Boolean);
 
+  /** A press that did not answer as expected. Where nobody can say whether they went in, pressing again is safe, and it says so. */
+  const notAdded = (r: { error?: string; failed?: PressFailure }) =>
+    setError(mayHaveGoneThrough(r.failed) ? PRESS_IT_AGAIN : (r.error ?? "Nobody was added. Press it again."));
+
   const addEverybody = () => {
     startAnswer("whole");
     startTransition(async () => {
-      const r = await inWords(() => addWholeRosterToEvent(everybody), { not: "Nobody was added", nothingTyped: true });
+      const r = await inWords(() => addWholeRosterToEvent(everybody), A_PRESS);
       if (!r.ok || !("added" in r)) {
-        setError(r.error ?? "Nobody was added. Press it again.");
+        notAdded(r);
         return;
       }
       setResult([afterWholeRoster(r), ...alsoSaid(r)].join(" "));
@@ -134,9 +156,9 @@ export function RosterPicker({
     const ids = [...selected];
     if (ids.length === 0) return;
     startTransition(async () => {
-      const r = await addMembersToEvent(ids);
-      if (!r.ok) {
-        setError(r.error ?? "Couldn't add those members.");
+      const r = await inWords(() => addMembersToEvent(ids), A_PRESS);
+      if (!r.ok || !("added" in r)) {
+        notAdded(r);
         return;
       }
       const bits = [`Added ${r.added}`];
@@ -239,9 +261,15 @@ export function RosterPicker({
           </p>
         </>
       ) : available.length === 0 ? (
-        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-          Every active member is already in this field.
-        </p>
+        <>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>{NOBODY_LEFT_TO_ADD}</p>
+          {/* Until the press that left them out says so itself, just above. */}
+          {wouldStayOut.length > 0 && !(result && leftOut.length > 0) && (
+            <MoreInfo short={notInTheField(wouldStayOut.length)}>
+              <StayedOut who={wouldStayOut} />
+            </MoreInfo>
+          )}
+        </>
       ) : (
         <>
           <input
@@ -267,6 +295,8 @@ export function RosterPicker({
               them here.
             </MoreInfo>
           )}
+
+          {sameNames > 0 && <p style={{ fontSize: 13, margin: 0, color: "var(--color-text)" }}>{beforeSelectAll(sameNames)}</p>}
 
           <label
             style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13 }}
@@ -302,16 +332,20 @@ export function RosterPicker({
                 }}
               >
                 <input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} />
-                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", overflowWrap: "anywhere" }}>
                   {c.name}
                   {c.memberNumber && (
                     <span className="text-muted" style={{ fontSize: 13, marginLeft: 5 }}>#{c.memberNumber}</span>
                   )}
-                  {/* Said BEFORE the tick — see `missingCount` above. */}
-                  {c.missing && (
+                  {/* Said BEFORE the tick — see `missingCount` above. One line each: what stops them, or else what to check first. */}
+                  {c.missing ? (
                     <span style={{ display: "block", fontSize: 13, color: "var(--color-accent-200)" }}>
                       Needs a mobile number
                     </span>
+                  ) : (
+                    rowWhy(c.leftOut) && (
+                      <span style={{ display: "block", fontSize: 13, color: "var(--color-text-muted)" }}>{rowWhy(c.leftOut)}</span>
+                    )
                   )}
                 </span>
                 <span className="text-muted" style={{ fontSize: 13, fontVariantNumeric: "tabular-nums" }}>

@@ -131,13 +131,14 @@ export interface RosterCandidate {
 
 /**
  * THE CLUB'S ACTIVE ROSTER AND THIS EVENT'S ENTRIES, READ ON ONE CLIENT, for `planWholeRoster`: the screen reads it to count
- * before the press, and `addWholeRosterToEvent` reads it again under the entry lock before it writes.
+ * before the press, and `addWholeRosterToEvent` reads it again under the entry lock before it writes. By name and then by id: of two
+ * records of one name only one goes in, and left to the database's own order the screen and the press could each choose another.
  */
 export async function wholeRosterOn(db: Prisma.TransactionClient, organizationId: string, eventId: string) {
   const members = await db.member.findMany({
     where: { organizationId, status: "active" },
     include: { entries: { select: { standing: true } } },
-    orderBy: { name: "asc" },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
   });
   const field = await db.player.findMany({ where: { eventId }, select: { memberId: true, name: true, email: true, status: true } });
   return { members, field };

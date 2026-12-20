@@ -11,6 +11,7 @@ import { syncPlayerAccountOn } from "@/lib/services/player-access";
 import { upsertMember, entryContactNeeds, wholeRosterOn } from "@/lib/services/roster";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { enteredIn, planWholeRoster, wholeRosterChanged, WHOLE_ROSTER_AFTER_PUBLISH, WHOLE_ROSTER_CASUAL, type LeftOut } from "@/lib/domain/roster-entry";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
 import { logAudit } from "@/lib/services/action-shared";
 import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
@@ -762,7 +763,8 @@ export interface WholeRosterResult extends AddToEventResult {
  * a ticked member goes in. Nobody is sent a message and no money is written.
  *
  * Before publish only ("bulk"): a whole roster entered by mistake is taken out again in one press on this screen, and after
- * publish it could not be. A second press, or the same press again after a lost answer, finds nobody left and says so.
+ * publish it could not be. Asked again under the lock, since the press may have waited there while somebody published it.
+ * A second press, or the same press again after a lost answer, finds nobody left and says so.
  */
 export async function addWholeRosterToEvent(said: number): Promise<WholeRosterResult> {
   const { organizationId, eventId } = await requireRosterOrg();
@@ -784,7 +786,11 @@ export async function addWholeRosterToEvent(said: number): Promise<WholeRosterRe
     () =>
       withEventIntakeLock(
         eventId,
-        async (tx): Promise<{ changedTo: number } | (EnteredMembers & Pick<WholeRosterResult, "alreadyIn" | "leftOut">)> => {
+        async (tx): Promise<{ changedTo: number } | { refused: string } | (EnteredMembers & Pick<WholeRosterResult, "alreadyIn" | "leftOut">)> => {
+          // On the lock's own connection, and only where it changed: a committee correction on a published one was answered above.
+          const now = await tx.event.findUnique({ where: { id: eventId }, select: { status: true } });
+          if (!now) return { refused: "Event not found." };
+          if (now.status !== event.status && isLaunched(now.status)) return { refused: WHOLE_ROSTER_AFTER_PUBLISH };
           const { members, field } = await wholeRosterOn(tx, organizationId, eventId);
           const { take, alreadyIn, leftOut } = planWholeRoster(members, field, terms.needs);
           const told = { alreadyIn, leftOut: leftOut.map(({ name, why }) => ({ name, why })) };
@@ -800,6 +806,7 @@ export async function addWholeRosterToEvent(said: number): Promise<WholeRosterRe
     await refresh();
     return nobody(wholeRosterChanged(placed.changedTo));
   }
+  if ("refused" in placed) return nobody(placed.refused);
   if (!("added" in placed)) return nobody(placed.error);
   const { alreadyIn, leftOut, ...entered } = placed;
   if (entered.added > 0) {

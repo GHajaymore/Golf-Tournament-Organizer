@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
   afterWholeRoster,
+  beforeSelectAll,
   beforeWholeRoster,
   enteredIn,
   leftOutLines,
+  notInTheField,
   planWholeRoster,
+  rowWhy,
+  sharesAName,
   wholeRosterButton,
   wholeRosterChanged,
   WHOLE_ROSTER_AFTER_PUBLISH,
@@ -20,7 +24,7 @@ import {
  * press are `the-whole-roster-in-one-press.audit.test.ts`; the press as the secretary is `e2e/whole-roster-in-one-press.spec.ts`.
  */
 const person = (id: string, over: Partial<RosterPerson> = {}): RosterPerson => ({
-  id, name: `Zz ${id}`, email: `zz.${id}@example.invalid`, phone: "", entries: [], ...over,
+  id, name: `Zz ${id}`, email: `zz.${id}@example.invalid`, phone: "", handicapSource: "manual", entries: [], ...over,
 });
 const entry = (over: Partial<FieldEntry>): FieldEntry => ({ memberId: null, name: "Zz somebody", email: "", status: "confirmed", ...over });
 const NONE = { phone: false };
@@ -86,6 +90,19 @@ describe("who one press puts in", () => {
     expect(sorted([same("one", "zz.one@example.invalid"), same("two", "zz.two@example.invalid")])).toEqual({ take: ["one", "two"], leftOut: [] });
   });
 
+  it("of two records of one name with no email, the one with an index goes; with nothing between them, the first", () => {
+    const sorted = (people: RosterPerson[]) => {
+      const plan = planWholeRoster(people, [], NONE);
+      return { take: plan.take.map((m) => m.id), leftOut: plan.leftOut.map((l) => [l.id, l.why]) };
+    };
+    const noEmail = (id: string, handicapSource: string) => person(id, { name: "Zz twin", email: "", handicapSource });
+    expect(sorted([noEmail("first", "none"), noEmail("second", "manual")]), "she would play off nothing").toEqual({ take: ["second"], leftOut: [["first", "twin"]] });
+    expect(sorted([noEmail("first", "manual"), noEmail("second", "none")])).toEqual({ take: ["first"], leftOut: [["second", "twin"]] });
+    expect(sorted([noEmail("first", "none"), noEmail("second", "none"), noEmail("third", "none")])).toEqual({ take: ["first"], leftOut: [["second", "twin"], ["third", "twin"]] });
+    // CONTROL: an email still comes first, index or not, since it is how they sign in.
+    expect(sorted([noEmail("first", "manual"), person("listed", { name: "Zz twin", handicapSource: "none" })])).toEqual({ take: ["listed"], leftOut: [["first", "twin"]] });
+  });
+
   it("a person who has only ever been a guest is left to a tick; one who has played as a member too goes in", () => {
     expect(why(person("a", { entries: [{ standing: "guest" }, { standing: "guest" }] }), [])).toBe("guest");
     expect(why(person("a", { entries: [{ standing: "guest" }, { standing: "member" }] }), [])).toBe("goes in");
@@ -126,10 +143,14 @@ describe("what the card says", () => {
   });
 
   it("after it: what the server counted", () => {
-    expect(afterWholeRoster({ added: 8, waitlisted: 0, alreadyIn: 0 })).toBe("Added 8 members to the field.");
-    expect(afterWholeRoster({ added: 8, waitlisted: 3, alreadyIn: 2 })).toBe("Added 5 members to the field and 3 to the waiting list. 2 are already in.");
-    expect(afterWholeRoster({ added: 1, waitlisted: 1, alreadyIn: 0 })).toBe("Added 1 member to the waiting list. The field is full.");
-    expect(afterWholeRoster({ added: 0, waitlisted: 0, alreadyIn: 8 })).toBe("Nobody was added. Everybody who can go in is already in.");
+    const leftOut = [{ name: "Zz a", why: "withdrawn" as const }];
+    expect(afterWholeRoster({ added: 8, waitlisted: 0, alreadyIn: 0, leftOut: [] })).toBe("Added 8 members to the field.");
+    expect(afterWholeRoster({ added: 8, waitlisted: 3, alreadyIn: 2, leftOut })).toBe("Added 5 members to the field and 3 to the waiting list. 2 are already in.");
+    expect(afterWholeRoster({ added: 1, waitlisted: 1, alreadyIn: 0, leftOut: [] })).toBe("Added 1 member to the waiting list. The field is full.");
+    expect(afterWholeRoster({ added: 0, waitlisted: 0, alreadyIn: 8, leftOut })).toBe("Nobody was added. Everybody who can go in is already in.");
+    // Nobody is in, so it never says they are: the reasons are drawn under it, or the roster has been emptied.
+    expect(afterWholeRoster({ added: 0, waitlisted: 0, alreadyIn: 0, leftOut })).toBe("Nobody was added. None of the members can go in, for the reasons below.");
+    expect(afterWholeRoster({ added: 0, waitlisted: 0, alreadyIn: 0, leftOut: [] })).toBe("Nobody was added. The roster has no active members now.");
     expect(wholeRosterChanged(7)).toContain("Nobody was added");
     expect(wholeRosterChanged(7)).toContain("It is 7 members now");
   });
@@ -142,6 +163,24 @@ describe("what the card says", () => {
 
   it("pressed after it was published, it says nothing happened and what to do instead", () => {
     expect(WHOLE_ROSTER_AFTER_PUBLISH).toBe("Nobody was added. This tournament is published now, so tick the players who are joining, then add them.");
+  });
+
+  it("the row she ticks: what to check first, for a name that is used twice or a person who has only been a guest", () => {
+    const every: LeftOutWhy[] = ["waiting", "withdrawn", "disqualified", "same-email", "same-name", "twin", "guest", "mobile"];
+    expect(Object.fromEntries(every.filter((w) => rowWhy(w)).map((w) => [w, rowWhy(w)]))).toEqual({
+      "same-name": "Same name as somebody already entered. Tick only if this is a different person.",
+      twin: "Same name as another member on the roster. Tick only if this is a different person.",
+      guest: "Has only played here as a guest. Tick if they are playing.",
+    });
+    expect(rowWhy(null)).toBe("");
+    expect(every.filter(sharesAName), "a guest alone is not a second entry").toEqual(["same-name", "twin"]);
+  });
+
+  it("before everybody is ticked at once, and when nobody is left to tick: one person, and more", () => {
+    expect(beforeSelectAll(1)).toBe("1 of these members shares a name with somebody else. Check the row before you select all.");
+    expect(beforeSelectAll(3)).toBe("3 of these members share a name with somebody else. Check their rows before you select all.");
+    expect(notInTheField(1)).toBe("1 is not in the field. See who, and why");
+    expect(notInTheField(2)).toBe("2 are not in the field. See who, and why");
   });
 
   it("names everybody left out, one line for each reason", () => {

@@ -1,6 +1,7 @@
 import { contactGap, type ContactNeeds } from "./registration-intake";
 import { hasLeftTheField } from "./left-the-field";
 import { isGuest } from "./entry-standing";
+import { hasIndex } from "./handicap-label";
 import { AWAITING_APPROVAL } from "../registration";
 
 /**
@@ -29,6 +30,8 @@ export interface RosterPerson {
   name: string;
   email: string;
   phone: string;
+  /** Where the index came from: "none" is nobody's figure yet (`hasIndex`). */
+  handicapSource: string;
   entries: readonly { standing: string }[];
 }
 
@@ -104,18 +107,18 @@ export function planWholeRoster<M extends RosterPerson>(members: readonly M[], f
 
 /**
  * The same question among the people going in: two records of one name on the roster are one entry, unless each has an email. The one
- * with the email goes in, since it can sign in and be written to; with no email on either, the first does.
+ * with the email goes in, since it can sign in and be written to. With no email on either, the one with an index does: the other would
+ * play off nothing. With nothing between them the first does, so the roster must be handed over in one fixed order (`wholeRosterOn`).
  */
 function oneOfEachName<M extends RosterPerson>(plan: WholeRosterPlan<M>): WholeRosterPlan<M> {
-  const going = new Set(plan.take.filter((m) => key(m.email)).map((m) => key(m.name)));
+  const withEmail = new Set(plan.take.filter((m) => key(m.email)).map((m) => key(m.name)));
+  const without = plan.take.filter((m) => !key(m.email));
+  const goes = new Map<string, string>();
+  for (const m of [...without.filter(hasIndex), ...without]) if (!goes.has(key(m.name))) goes.set(key(m.name), m.id);
   const take = plan.take.filter((m) => {
-    if (key(m.email)) return true;
-    if (going.has(key(m.name))) {
-      plan.leftOut.push({ id: m.id, name: m.name, why: "twin" });
-      return false;
-    }
-    going.add(key(m.name));
-    return true;
+    if (key(m.email) || (!withEmail.has(key(m.name)) && goes.get(key(m.name)) === m.id)) return true;
+    plan.leftOut.push({ id: m.id, name: m.name, why: "twin" });
+    return false;
   });
   return { ...plan, take };
 }
@@ -130,6 +133,35 @@ const WHY_WORDS: Record<LeftOutWhy, string> = {
   guest: "Has only played here as a guest. Tick them below if they are playing",
   mobile: "Needs a mobile number, which this tournament asks for",
 };
+
+/**
+ * The same three reasons on the member's own row, where she decides with a tick. Only these reach a row she can tick: a missing mobile
+ * has words of its own there, and everybody else left out is in the field's entries already.
+ */
+const ROW_WORDS: Partial<Record<LeftOutWhy, string>> = {
+  "same-name": "Same name as somebody already entered. Tick only if this is a different person.",
+  twin: "Same name as another member on the roster. Tick only if this is a different person.",
+  guest: "Has only played here as a guest. Tick if they are playing.",
+};
+export const rowWhy = (why: LeftOutWhy | null): string => (why && ROW_WORDS[why]) || "";
+
+/** Said above "Select all" once the one press is gone: ticking everybody would put these in too, and nothing else would stop it. */
+export const sharesAName = (why: LeftOutWhy | null): boolean => why === "same-name" || why === "twin";
+export const beforeSelectAll = (n: number): string =>
+  n === 1
+    ? "1 of these members shares a name with somebody else. Check the row before you select all."
+    : `${n} of these members share a name with somebody else. Check their rows before you select all.`;
+
+/** Nobody on the roster can be ticked: some may be left out rather than in, so it never says everybody is in. */
+export const NOBODY_LEFT_TO_ADD = "Nobody is left to add from the roster.";
+export const notInTheField = (n: number): string => `${n} ${n === 1 ? "is" : "are"} not in the field. See who, and why`;
+
+/**
+ * The answer to a press was lost, so it may have gone through. True of both presses: an entry made here is linked to the member, and
+ * neither press enters a member who is linked already.
+ */
+export const PRESS_IT_AGAIN =
+  "We cannot tell whether they went in. Press it again when you have a signal: nobody goes in twice.";
 
 /** Who was left out, one line for each reason, every name in full: the names are the next thing she acts on. */
 export function leftOutLines(leftOut: readonly LeftOut[]): { why: LeftOutWhy; words: string; names: string }[] {
@@ -159,9 +191,17 @@ export function beforeWholeRoster(n: number, places: number | null, alreadyIn: n
   return `${where}${alreadyInWords(alreadyIn)} Nobody is sent a message.`;
 }
 
-/** After the press: how many it really put in, from the server's own count. `added` is everybody put in, waiting or not. */
-export function afterWholeRoster({ added, waitlisted, alreadyIn }: { added: number; waitlisted: number; alreadyIn: number }): string {
-  if (added === 0) return "Nobody was added. Everybody who can go in is already in.";
+/**
+ * After the press: how many it really put in, from the server's own count. `added` is everybody put in, waiting or not. Where it is
+ * nobody, "already in" is said only of people who are: the rest were left out, and are named under it.
+ */
+export function afterWholeRoster({ added, waitlisted, alreadyIn, leftOut }: { added: number; waitlisted: number; alreadyIn: number; leftOut: readonly LeftOut[] }): string {
+  if (added === 0) {
+    if (alreadyIn > 0) return "Nobody was added. Everybody who can go in is already in.";
+    return leftOut.length > 0
+      ? "Nobody was added. None of the members can go in, for the reasons below."
+      : "Nobody was added. The roster has no active members now.";
+  }
   const now = added - waitlisted;
   const where =
     waitlisted === 0

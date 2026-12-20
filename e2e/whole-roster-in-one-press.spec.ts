@@ -12,8 +12,10 @@ import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
  * draws the tee sheet. At a small club the roster IS the field, so one press on Entries puts everybody in.
  *
  *   1. Entries says how many one press puts in, how many wait, and who is left out, all before it. With no signal the press says nobody
- *      was added and keeps the screen; published while the screen was open, it says nobody was added and to tick them. Otherwise it adds
- *      exactly that many, names who was left out with the reason, sends no message, and is gone on a fresh load.
+ *      was added and keeps the screen, and so does the ticks' own press, with the tick still there. Published while the screen was open,
+ *      it says nobody was added and to tick them, and on a fresh load the card is there without it. Otherwise it adds exactly that many,
+ *      names who was left out with the reason, sends no message, and on a fresh load is gone: nobody is left to add, and who is not in
+ *      the field is one press away. A second member of the same name is then on the list, with what to check before ticking them.
  *   2. With a tournament already on, Home's "Create tournament" goes to the form on Events, where a single round is already chosen: a
  *      name and one press make it, and it ends on that tournament's Entries.
  *
@@ -22,7 +24,7 @@ import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
  * Every project: a secretary does this on a phone too, 320 px included. Invented names, `@example.invalid`, a `zz-oneroster-*` club
  * dropped in a `finally`. Memory: one browser context and one page, about 150 MB.
  *
- * WHAT IT CANNOT SEE: two presses at once, a press that fails part way, and every reason somebody is left out (those are asked of real
+ * WHAT IT CANNOT SEE: two presses at once, a press that fails part way or waits while it is published, an answer that is lost, and every reason somebody is left out (those are asked of real
  * rows in `the-whole-roster-in-one-press.audit.test.ts`).
  */
 
@@ -61,7 +63,7 @@ const field = async (eventId: string) =>
   (await prisma.player.findMany({ where: { eventId }, orderBy: { name: "asc" }, select: { name: true, status: true } })).map((p) => `${p.name}: ${p.status}`);
 
 test("one press puts the whole roster in: said before, done once, and whoever is left out is named", async ({ page, context, baseURL }, testInfo) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const mark = `${MARK}-${testInfo.project.name}`;
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
@@ -75,6 +77,8 @@ test("one press puts the whole roster in: said before, done once, and whoever is
 
     const card = rosterCard(page);
     const press = card.getByRole("button", { name: /^Add all 4 members to / });
+    const tick = card.locator("label").filter({ hasText: GOES[0] }).getByRole("checkbox");
+    const addTicked = card.getByRole("button", { name: /^Add 1 member to / });
 
     await test.step("before the press: how many, where, who is left out, and that nobody is told", async () => {
       await page.goto(`/registration?bust=${Date.now()}`);
@@ -96,11 +100,29 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       expect(await field(event.id)).toEqual(before);
     });
 
+    await test.step("a tick and its own press with no signal say the same, and the tick stays", async () => {
+      await tick.check();
+      await context.setOffline(true);
+      await addTicked.click();
+      // Its own answer, under the ticks: pressing it took the other one's answer away.
+      const said = card.locator(".form-error").filter({ hasText: "Nobody was added, because there is no signal." });
+      await expect(said).toHaveCount(1, { timeout: 25_000 });
+      await expect.poll(async () => ((await said.boundingBox())?.y ?? 0) > ((await addTicked.boundingBox())?.y ?? Infinity), { message: "the answer is not under the press" }).toBe(true);
+      await context.setOffline(false);
+      await expect(tick, "the tick was lost").toBeChecked();
+      expect(await field(event.id)).toEqual(before);
+      await tick.uncheck();
+    });
+
     await test.step("published while this screen was open: nobody goes in, and it says so beside the button", async () => {
       await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
       await press.click();
       await expect(card.locator(".form-error").filter({ hasText: WHOLE_ROSTER_AFTER_PUBLISH })).toBeVisible({ timeout: 30_000 });
       expect(await field(event.id)).toEqual(before);
+      // A fresh load while it is published: the card is drawn, so the press that is not on it is not late.
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(card.getByText("Select all", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: /^Add all / }), "published, it still offers the whole roster in one press").toHaveCount(0);
       await prisma.event.update({ where: { id: event.id }, data: { status: "draft" } });
       await page.goto(`/registration?bust=${Date.now()}`);
       await expect(press).toBeVisible({ timeout: 30_000 });
@@ -129,6 +151,19 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await expect(page.locator("main")).toContainText(GOES[3], { timeout: 30_000 });
       await expect(rosterCard(page)).toBeVisible();
       await expect(page.getByRole("button", { name: /^Add all / }), "it still offers to add people who are in").toHaveCount(0);
+      await expect(card.getByText("Nobody is left to add from the roster.", { exact: true })).toBeVisible();
+      await card.getByText("2 are not in the field. See who, and why").click();
+      await expect(card.getByText(`Withdrew from this tournament: ${WITHDREW}`)).toBeVisible();
+    });
+
+    await test.step("a second member of that name is on the list, and the row says what to check before the tick", async () => {
+      await prisma.member.create({
+        data: { organizationId: club.orgId, name: GOES[0], email: "", handicap: 11.2, handicapType: "18", handicapSource: "manual", status: "active" },
+      });
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(card.locator("label").filter({ hasText: GOES[0] })).toContainText("Same name as somebody already entered. Tick only if this is a different person.", { timeout: 30_000 });
+      await expect(card.getByText("1 of these members shares a name with somebody else. Check the row before you select all.", { exact: true })).toBeVisible();
+      expect(await pageSidewaysPx(page), "Entries scrolls sideways, by this many pixels").toBeLessThanOrEqual(0);
     });
   } finally {
     await context.setOffline(false);
