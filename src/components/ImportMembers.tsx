@@ -1,10 +1,10 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
-import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
+import type { MemberImportResult } from "@/app/actions/roster";
 import { csvSizeRefusal } from "@/lib/csv";
-import { pressFailure } from "@/lib/domain/shown-event";
 import { ImportSummary } from "./RosterClient";
+import { importMembers } from "./import-press";
 import { Icon } from "./Icon";
 
 /**
@@ -34,12 +34,9 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
     } else {
       const text = await file.text();
       startTransition(async () => {
-        try {
-          // The action revalidates the whole layout, so the new names are on the screen it returns to.
-          setResult(await importCsvMembers(text));
-        } catch (e) {
-          setResult({ ...empty, error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added.") });
-        }
+        // The action revalidates the whole layout, so the new names are on the screen it returns to.
+        const said = await importMembers(text);
+        setResult("result" in said ? said.result : { ...empty, error: said.error });
       });
     }
   };

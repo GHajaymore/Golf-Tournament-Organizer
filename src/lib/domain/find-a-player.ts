@@ -16,6 +16,7 @@
  */
 
 import { hasLeftTheField } from "./left-the-field";
+import { norm } from "./name-norm";
 
 export const FIND_MIN_LETTERS = 2;
 /** Rows drawn, never more: on a 375px phone they sit above the keyboard. */
@@ -74,10 +75,6 @@ const ENTRIES: FindWay = { says: "See Entries", href: "/registration" };
 /** "9:20 AM" → "9:20": the starter reads a time, not a meridiem (the sheet itself says which). */
 function shortTime(time: string): string {
   return time.replace(/\s*[AP]M$/i, "");
-}
-
-function norm(s: string): string {
-  return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function teeWords(g: FindGroup): string {

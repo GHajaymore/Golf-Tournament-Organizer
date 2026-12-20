@@ -18,8 +18,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * and the file's own `const <name> = …` is read for an index put in by hand.
  */
 const HANDED_OVER: Record<string, { writes: number; why: string }> = {
-  "src/app/actions/roster.ts data": { writes: 3, why: "cleanMemberData, which holds no index; each write adds cleanIndex or storedIndex" },
-  "src/app/actions/roster.ts patch": { writes: 1, why: "the import's filled cells, and storedIndex where a figure was read" },
+  "src/app/actions/roster.ts data": { writes: 2, why: "cleanMemberData, which holds no index; each write adds cleanIndex" },
+  "src/app/actions/roster.ts patch": { writes: 1, why: "the import's changed cells, and the whole index from storedIndex where it changed" },
   "src/app/actions/tournament.ts data": { writes: 1, why: "updateSignup: the index by Object.assign(data, storedIndex(…))" },
   "src/lib/services/roster.ts fill": { writes: 1, why: "upsertMember's gaps: the index by Object.assign(fill, storedIndex(…))" },
 };

@@ -27,6 +27,11 @@ import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/r
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
+import { GUEST } from "@/lib/domain/entry-standing";
+import { hasIndex, indexLabel } from "@/lib/domain/handicap-label";
+import { importNotes, type ImportNote, type ImportNoteWhy } from "@/lib/domain/import-notes";
+import { movedFar, numberKey, numberToKeep, whoIsWho } from "@/lib/domain/who-is-who";
+import { withClubRosterLock } from "@/lib/services/club-roster-lock";
 
 /**
  * Club roster management.
@@ -202,6 +207,8 @@ export interface MemberImportResult {
   unknownColumns: string[];
   /** Members who had a nine-hole index and now have an 18-hole one only because the file does not say 9 or 18. */
   nineReplaced: number;
+  /** Who is worth a look, and why: one entry for each reason, with the names. */
+  notes?: ImportNote[];
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -227,14 +234,19 @@ export interface MemberImportResult {
  * Rows already on the roster are updated rather than skipped, so re-uploading
  * a corrected export is the natural way to bulk-edit handicaps — which is how
  * a club actually keeps this current, once a month when the new indexes land.
- * A row is "already on the roster" by email when it has one, and by name when
- * it doesn't; matching a nameless row on nothing would create a duplicate on
- * every upload.
+ *
+ * WHO EACH ROW IS is `whoIsWho`'s answer (`domain/who-is-who.ts`), worked out for
+ * the whole file before anything is written. This matched a row with no email by
+ * its name alone, so a father and son of one name became one member with the son's
+ * handicap. Here its answer is only carried out, in one save under the club's lock:
+ * everybody in the file, or nobody.
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
   const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
 
+  // PostgreSQL holds no zero character in any text, so one in a file refused the whole list.
+  csv = csv.replaceAll("\u0000", "");
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
   if (!hasNameColumn(table)) {
@@ -252,20 +264,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     .map((h) => h.replace(/^﻿/, "").trim())
     .filter(Boolean);
 
-  const existing = await prisma.member.findMany({
-    where: { organizationId },
-    select: { id: true, name: true, email: true, handicap: true, handicapType: true, handicapSource: true },
-  });
-  const heldById = new Map(existing.map((m) => [m.id, heldIndex(m)]));
-  const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
-  const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
-
-  let imported = 0;
-  let updated = 0;
-  let skippedDuplicates = 0;
   let skippedInvalid = 0;
-  let nineReplaced = 0;
-
+  const lines: ImportLine[] = [];
   for (const row of table.rows) {
     const name = nameFrom(table, row);
     if (!name) {
@@ -273,9 +273,11 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       continue;
     }
     const email = cell(table, row, "email").toLowerCase();
+    let refused = false;
     if (email && !EMAIL_RE.test(email)) {
+      // Not stored, and still one of the name when it is decided who the other lines are.
+      refused = true;
       skippedInvalid += 1;
-      continue;
     }
 
     // Not parseFloat: it reads "+2.4" as 2.4, and a plus handicap is 2.4
@@ -300,58 +302,234 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       memberNumber: cell(table, row, "memberNumber"),
       notes: cell(table, row, "notes"),
     });
-
-    const existingId = email ? byEmail.get(email) : byName.get(name.trim().toLowerCase());
-
-    if (existingId) {
-      // Don't overwrite a stored value with a blank cell — a narrower export
-      // would otherwise wipe phone numbers and GHIN numbers off the roster.
-      const held = heldById.get(existingId) ?? null;
-      const patch = {
-        ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "")),
-        // Only when the cell actually held a readable handicap: a blank one
-        // must not write a 0 over a stored index, and neither must "n/a".
-        // And the figure never without its kind: 14.2 imported over a nine-hole
-        // 6.8 kept the "9" and played off 28.4 (H13 6). A 9/18 cell beside no
-        // figure says nothing about the index on file, and changes nothing.
-        ...(figure === null
-          ? {}
-          : storedIndex(figure, kindOfFigure(figure, said, held), held?.handicapSource === "ghin" ? "ghin" : "manual")),
-      };
-      if (Object.keys(patch).length === 0) {
-        skippedDuplicates += 1;
-        continue;
-      }
-      const now = await prisma.member.update({ where: { id: existingId }, data: patch });
-      // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
-      if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
-      heldById.set(existingId, heldIndex(now));
-      updated += 1;
-      continue;
-    }
-
-    // "none" where the cell was blank or unreadable, so the roster shows an
-    // unknown index as unknown rather than as a scratch golfer.
-    const created = await prisma.member.create({
-      data: { ...data, ...storedIndex(figure, said ?? "18", "manual"), organizationId },
+    const written = row.map((c) => c.trim());
+    while (written.length && written[written.length - 1] === "") written.pop();
+    lines.push({
+      data,
+      // A blank cell says nothing: a narrower export would otherwise wipe phone numbers and GHIN numbers off the roster.
+      filled: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "")),
+      figure,
+      said,
+      refused,
+      asWritten: JSON.stringify(written),
     });
-    heldById.set(created.id, heldIndex(created));
-    // Keep the in-memory index current so two rows for the same person in one
-    // file update each other rather than creating a duplicate.
-    if (data.email) byEmail.set(data.email, created.id);
-    byName.set(data.name.trim().toLowerCase(), created.id);
-    imported += 1;
   }
 
+  const saved = await withClubRosterLock(organizationId, async (tx) => {
+    // Read after the lock: a second press waits here, then finds everybody the first one stored.
+    const held = await tx.member.findMany({ where: { organizationId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    const guests = await tx.member.findMany({
+      where: { organizationId, entries: { some: {}, none: { standing: { not: GUEST } } } },
+      select: { id: true },
+    });
+    const { added, changed, ...told } = whatToSave(lines, held, new Set(guests.map((g) => g.id)));
+    if (added.length) {
+      await tx.member.createMany({ data: added.map((p) => ({ ...p.cells, ...heldIndex(p.index), organizationId })) });
+    }
+    for (const { id, patch } of changed) await tx.member.updateMany({ where: { id, organizationId }, data: patch });
+    return { ...told, imported: added.length, updated: changed.length };
+  });
+
   await refresh();
-  return {
-    imported,
-    updated,
-    skippedDuplicates,
-    skippedInvalid,
-    unknownColumns,
-    nineReplaced,
-  };
+  return { ...saved, skippedInvalid, unknownColumns };
+}
+
+/** The two cells that say who somebody is, and what is said when one changes. */
+const NUMBER_CELLS = [["memberNumber", "number-changed"], ["ghin", "id-changed"]] as const;
+type NumberCell = (typeof NUMBER_CELLS)[number][0];
+
+/** What the file changes, and what the secretary is told of it. `held` is the club's whole list, oldest first. */
+function whatToSave(lines: readonly ImportLine[], held: readonly (HeldMember & { id: string; status: string })[], guestOnly: ReadonlySet<string>) {
+  const heldById = new Map(held.map((m) => [m.id, m]));
+
+  const who = whoIsWho(
+    lines.map((l) => ({ ...l.data, asWritten: l.asWritten, refused: l.refused })),
+    held.map((m) => ({ ...m, active: m.status === "active", guestOnly: guestOnly.has(m.id) })),
+    (i, id) => saysOnlyWhatIsHeld(lines[i], heldById.get(id)!),
+  );
+
+  const found = new Map<ImportNoteWhy, string[]>();
+  const say = (why: ImportNoteWhy, name: string) => found.set(why, [...(found.get(why) ?? []), name]);
+
+  const added: { cells: MemberCells; index: StoredIndex }[] = [];
+  const changed: { id: string; patch: Partial<MemberCells & StoredIndex> }[] = [];
+  let same = 0;
+  let nineReplaced = 0;
+
+  // The lines of one person, in the file's order: the later one wins.
+  const linesOf = new Map<number, ImportLine[]>(lines.map((l, i) => [i, [l]]));
+  who.forEach((w, i) => {
+    if (w.is === "again" && !w.wordForWord) linesOf.get(w.line)!.push(lines[i]);
+  });
+
+  /** Said once everybody is worked out: who else has the number then is not known before. */
+  const renumbered: { why: "number-changed" | "id-changed"; cell: NumberCell; id: string; name: string; from: string; to: string }[] = [];
+
+  who.forEach((w, i) => {
+    const { name } = lines[i].data;
+    if (lines[i].refused) {
+      say("left-out", name);
+      return;
+    }
+    if (w.is === "again") {
+      if (w.wordForWord) say("repeated", name);
+      return;
+    }
+    if (w.is === "cannot-tell") {
+      say(w.why, name);
+      return;
+    }
+
+    const was = w.is === "member" ? heldById.get(w.id)! : null;
+    const now = carriedOut(linesOf.get(i)!, was, w.emailHeldBy !== null, w.is === "member" && w.renamed);
+    if (linesOf.get(i)!.length > 1) say("later-line", hasIndex(now.index) ? `${name} (${indexLabel(now.index)})` : name);
+
+    if (!was) {
+      added.push(now);
+      if (w.is === "new" && w.beside) say(w.beside === "guest" ? "beside-guest" : "same-name", name);
+      if (w.is === "new" && w.otherNumber.length) say("other-number", besideNumber(now.cells, heldById.get(w.otherNumber[0])!));
+      if (w.emailHeldBy !== null) say("no-email", w.emailHeldBy === name ? name : `${name} (${w.emailHeldBy} has it)`);
+      return;
+    }
+
+    const index = heldIndex(was);
+    const patch = {
+      ...Object.fromEntries(Object.entries(now.cells).filter(([k, v]) => v !== was[k as keyof MemberCells])),
+      ...(sameIndex(now.index, index) ? {} : now.index),
+    };
+    const by = w.is === "member" ? w.by : "name";
+    // His own email and another's in the file. (A blank one is a couple sharing an email: said when he joined, not each month.)
+    if (w.emailHeldBy !== null && by === "number" && was.email) say("email-not-saved", `${name} (${w.emailHeldBy} has it)`);
+    if (Object.keys(patch).length === 0) {
+      same += 1;
+      return;
+    }
+    changed.push({ id: was.id, patch });
+    // From what is stored, whatever way they were known: the number held is not the one they have now.
+    const before = renumbered.length;
+    for (const [cell, why] of NUMBER_CELLS) {
+      const [from, to] = [was[cell], now.cells[cell]];
+      if (from && numberKey(from) !== numberKey(to)) renumbered.push({ why, cell, id: was.id, name: was.name, from, to });
+    }
+    if (now.cells.name !== was.name) say("renamed", `${was.name} is now ${now.cells.name}`);
+    if (now.cells.email !== was.email) say(was.email ? "email-changed" : "email-added", was.name);
+    if (was.status !== "active") say("still-inactive", was.name);
+    // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
+    if (now.kindAssumed && hasIndex(index) && index.handicapType === "9" && now.index.handicapType !== "9") nineReplaced += 1;
+    // Father out, son in: a name alone, or an email with a new number, was enough to save it, and this is what she looks at.
+    const unsure = by === "name" || renumbered.length > before;
+    if (unsure && hasIndex(index) && hasIndex(now.index) && movedFar(eighteenHoleFigure(index), eighteenHoleFigure(now.index))) {
+      say("big-move", `${was.name}: ${indexLabel(index)} to ${indexLabel(now.index)}`);
+    }
+  });
+
+  if (renumbered.length) {
+    // Everybody as the whole file leaves them: a number passed on further down is nobody's twice.
+    const patchOf = new Map(changed.map((c) => [c.id, c.patch]));
+    const everybody: { id: string | null; cells: MemberCells }[] = [
+      ...held.map((m) => ({ id: m.id, cells: { ...cellsOf(m), ...patchOf.get(m.id) } })),
+      ...added.map((p) => ({ id: null, cells: p.cells })),
+    ];
+    for (const [cell] of NUMBER_CELLS) {
+      const having = new Map<string, { id: string | null; name: string }[]>();
+      for (const { id, cells } of everybody) {
+        if (!cells[cell]) continue;
+        const those = having.get(numberKey(cells[cell])) ?? [];
+        those.push({ id, name: cells.name });
+        having.set(numberKey(cells[cell]), those);
+      }
+      for (const { why, id, name, from, to } of renumbered.filter((n) => n.cell === cell)) {
+        const [other, ...more] = (having.get(numberKey(to)) ?? []).filter((m) => m.id !== id);
+        const too = !other ? "" : more.length ? ` (${other.name} and ${more.length} more have ${to} too)` : ` (${other.name} has ${to} too)`;
+        say(why, `${name}, ${from} to ${to}${too}`);
+      }
+    }
+  }
+
+  return { added, changed, skippedDuplicates: same, nineReplaced, notes: importNotes(found) };
+}
+
+/** "Tom Hale, 205 beside 101": added beside a member of the name who has another number, or another ID. */
+function besideNumber(now: MemberCells, held: HeldMember): string {
+  const cell: NumberCell = now.memberNumber && held.memberNumber && numberKey(now.memberNumber) !== numberKey(held.memberNumber) ? "memberNumber" : "ghin";
+  return `${now.name}, ${now[cell]} beside ${held[cell]}`;
+}
+
+type MemberCells = ReturnType<typeof cleanMemberData>;
+
+/** One line of a member file, read. */
+interface ImportLine {
+  data: MemberCells;
+  /** The cells that hold something. */
+  filled: Partial<MemberCells>;
+  /** The handicap, where the cell held one that can be read. */
+  figure: number | null;
+  /** 9 or 18, where the file says which. */
+  said: "9" | "18" | null;
+  refused: boolean;
+  asWritten: string;
+}
+
+type HeldMember = MemberCells & { handicap: number; handicapType: string; handicapSource: string };
+
+function sameIndex(a: StoredIndex, b: StoredIndex): boolean {
+  return a.handicap === b.handicap && a.handicapType === b.handicapType && a.handicapSource === b.handicapSource;
+}
+
+/** The line would change nothing about this member. The name and the email are `whoIsWho`'s to compare. */
+function saysOnlyWhatIsHeld(line: ImportLine, held: HeldMember): boolean {
+  if (line.figure === null ? hasIndex(held) : !hasIndex(held) || line.figure !== held.handicap) return false;
+  if (line.figure !== null && kindOfFigure(line.figure, line.said, held) !== heldIndex(held).handicapType) return false;
+  return Object.entries(line.filled).every(([k, v]) => {
+    if (k === "name" || k === "email") return true;
+    const has = held[k as keyof MemberCells];
+    return k === "memberNumber" || k === "ghin" ? numberKey(v) === numberKey(has) : v === has;
+  });
+}
+
+/** One person as they stand once their lines are carried out, in order, over what the club held of them. */
+function carriedOut(
+  theirs: readonly ImportLine[],
+  was: HeldMember | null,
+  emailIsSomebodyElses: boolean,
+  renamed: boolean,
+): { cells: MemberCells; index: StoredIndex; kindAssumed: boolean } {
+  const [first] = theirs;
+  let cells = was ? cellsOf(was) : first.data;
+  let index = was ? heldIndex(was) : storedIndex(null, first.said ?? "18", "manual");
+  let kindAssumed = false;
+  for (const { filled, figure, said } of theirs) {
+    cells = {
+      ...cells,
+      ...filled,
+      // "42" over a "0042" on file is the same number with its zeros lost, and a blank cell says nothing.
+      memberNumber: numberToKeep(cells.memberNumber, filled.memberNumber ?? cells.memberNumber),
+      ghin: numberToKeep(cells.ghin, filled.ghin ?? cells.ghin),
+    };
+    // Only when the cell actually held a readable handicap: a blank one
+    // must not write a 0 over a stored index, and neither must "n/a".
+    // And the figure never without its kind: 14.2 imported over a nine-hole
+    // 6.8 kept the "9" and played off 28.4 (H13 6). A 9/18 cell beside no
+    // figure says nothing about the index on file, and changes nothing.
+    index = {
+      ...index,
+      ...(figure === null
+        ? {}
+        : storedIndex(figure, kindOfFigure(figure, said, index), was?.handicapSource === "ghin" ? "ghin" : "manual")),
+    };
+    if (figure !== null) kindAssumed = said === null;
+  }
+  // A member keeps the spelling the club holds: a file in capitals, or without the accents, renames nobody.
+  if (was && !renamed) cells = { ...cells, name: was.name };
+  // Theirs already, however its capitals are typed, or somebody else's: the email stays as it is.
+  if (emailIsSomebodyElses || cells.email === was?.email.toLowerCase()) cells = { ...cells, email: was?.email ?? "" };
+  return { cells, index, kindAssumed };
+}
+
+/** A member's own cells, without the rest of the row. */
+function cellsOf(m: HeldMember): MemberCells {
+  const { name, email, phone, ghin, handicapBodyId, homeClub, gender, preferredTee, memberNumber, notes } = m;
+  return { name, email, phone, ghin, handicapBodyId, homeClub, gender, preferredTee, memberNumber, notes };
 }
 
 export async function updateMember(memberId: string, input: MemberInput): Promise<RosterResult> {
