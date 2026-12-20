@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 
-vi.mock("@/app/actions/roster", () => ({ addMembersToEvent: async () => ({ ok: true }) }));
+vi.mock("@/app/actions/roster", () => ({ addMembersToEvent: async () => ({ ok: true }), addWholeRosterToEvent: async () => ({ ok: true }) }));
 
 import { RosterPicker } from "@/components/RosterPicker";
 import type { RosterCandidate } from "@/lib/services/roster";
@@ -29,6 +29,7 @@ const member = (id: string, missing: RosterCandidate["missing"]): RosterCandidat
   memberNumber: "",
   entered: false,
   missing,
+  leftOut: missing,
 });
 
 const render = (candidates: RosterCandidate[]) =>
@@ -63,5 +64,43 @@ describe("the roster picker", () => {
     expect(html).not.toContain("Needs a mobile number");
     expect(html).not.toContain("can be entered yet");
     expect(html).not.toContain("can&#x27;t be entered yet");
+  });
+});
+
+/**
+ * THE WHOLE ROSTER IN ONE PRESS, SAID BEFORE IT IS PRESSED (20 Dec 2026, a first event in five presses).
+ *
+ * One press decides for her who goes in, so the card says how many, where they go, who is left out and that nobody is
+ * sent a message, all above the button.
+ */
+describe("the one press for the whole roster", () => {
+  const whole = (candidates: RosterCandidate[], places: number | null, locked = false) =>
+    renderToStaticMarkup(<RosterPicker candidates={candidates} eventName="Saturday Stableford" locked={locked} whole={{ places }} />);
+  const four = [member("a", null), member("b", null), member("c", null), member("d", "mobile")];
+
+  it("counts who goes in, not who is on the roster, and names who is left out with the reason", () => {
+    const html = whole(four, null);
+    expect(html).toContain("Add all 3 members to Saturday Stableford");
+    expect(html).toContain("One press puts 3 members in the field. Nobody is sent a message.");
+    expect(html).toContain("1 will be left out");
+    expect(html).toContain("Needs a mobile number, which this tournament asks for: Member d");
+  });
+
+  it("says how many will wait when the field has fewer places than that", () => {
+    expect(whole(four, 2)).toContain("2 members in the field and 1 on the waiting list");
+    expect(whole(four, 0)).toContain("The field is full, so one press puts 3 members on the waiting list");
+  });
+
+  it("is the card's one main press until somebody is ticked", () => {
+    const html = whole(four, null);
+    expect(html.match(/btn btn-primary/g)).toHaveLength(1);
+    expect(html).toMatch(/btn btn-primary btn-block"[^>]*>(?:(?!<\/button>).)*Add all 3 members/);
+  });
+
+  it("is not drawn after publish, on a locked field, or for one person (control: the ticks stay)", () => {
+    for (const html of [render(four), whole(four, null, true), whole([member("a", null), member("d", "mobile")], null)]) {
+      expect(html).not.toContain("Add all");
+      expect(html).toContain("Select all");
+    }
   });
 });

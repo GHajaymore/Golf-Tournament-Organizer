@@ -34,6 +34,7 @@ vi.mock("@/app/actions/auth", actionModule);
 import { CreateEvent } from "@/components/create/CreateEvent";
 import { CreateGround } from "@/components/create/CreateGround";
 import { EventSwitcher } from "@/components/EventSwitcher";
+import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import type { CreateContext } from "@/lib/domain/create-context";
 import { createCourse } from "@/lib/domain/create-answers";
 import { cardCss, themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
@@ -96,6 +97,10 @@ describe("the create: one card of four lines, each already answered with its sou
     const events = draw({ door: "events" });
     expect(events).toContain('<h2 class="c-title">');
     expect(events).not.toContain("<h1");
+    // Home has an h1 of its own as well: the open tournament's.
+    const home = draw({ door: "home" });
+    expect(home).toContain('<h2 class="c-title">');
+    expect(home).not.toContain("<h1");
   });
 
   it("has one button, the Create, and the one line over it", () => {
@@ -403,6 +408,55 @@ describe("a set of tees that cannot be stored", () => {
     expect(card.text()).toContain(NOT_THESE);
     expect(card.text()).toContain("Autumn Medal");
   });
+});
+
+/**
+ * THE TWO OLDER FORMS OPEN ON A SINGLE ROUND (18 Dec 2026), as this one does: it follows the starting point until the organizer answers
+ * the question, and an answer they gave is never changed for them.
+ */
+describe("How is it played? on the two older forms", () => {
+  type Drawn = NonNullable<typeof drawn>;
+  const KEYS = ["single", "series", "knockout"];
+  const startFrom = (d: Drawn) => d.find("Start from", (n) => n.nodeName === "SELECT" && String(n.props.id).endsWith("-source"));
+  const FORMS = [
+    {
+      name: "Events",
+      form: <EventSwitcher events={[]} />,
+      said: (d: Drawn) => String(shapeBox(d).props.value),
+      answer: (d: Drawn, key: string) => d.fire(shapeBox(d), "onChange", { target: { value: key } }),
+    },
+    {
+      name: "the first tournament",
+      form: <CreateFirstTournament first plan="free" />,
+      said: (d: Drawn) => shapePresses(d).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => KEYS[shapePresses(d).indexOf(b)]).join(),
+      answer: (d: Drawn, key: string) => d.press(shapePresses(d)[KEYS.indexOf(key)]),
+    },
+  ];
+  function shapeBox(d: Drawn) {
+    return d.find("How is it played?", (n) => n.nodeName === "SELECT" && String(n.props.id).endsWith("-shape"));
+  }
+  function shapePresses(d: Drawn) {
+    return d.box.all().filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") !== null);
+  }
+  const choose = (d: Drawn, key: string) => d.fire(startFrom(d), "onChange", { target: { value: key } });
+
+  for (const { name, form, said, answer } of FORMS) {
+    it(`${name}: a single round is chosen already, and a knockout to start from is not filed as one`, async () => {
+      drawn = await pressable(form);
+      expect(said(drawn)).toBe("single");
+      choose(drawn, "knockout");
+      expect(said(drawn)).toBe("knockout");
+      choose(drawn, "custom");
+      expect(said(drawn)).toBe("single");
+    });
+
+    it(`${name}: an answer the organizer gave stays, whatever they start from`, async () => {
+      drawn = await pressable(form);
+      answer(drawn, "series");
+      choose(drawn, "knockout");
+      expect(said(drawn)).toBe("series");
+    });
+  }
 });
 
 describe("where the create stands", () => {

@@ -3317,9 +3317,10 @@ describe("every field action asks the one field rule", () => {
     applyManualCount: "the field limit, an entry term, never a lock",
   };
   // `tx` as well as `prisma` since J46: addSignup creates under the intake lock, on the transaction client.
-  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\bintoFlight\(/;
+  // `enterMembers` is the roster's one entry writer, shared by the ticks and the whole roster in one press.
+  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\bintoFlight\(|\benterMembers\(/;
   const fieldActions = [...actions("tournament.ts"), ...actions("roster.ts")].filter((a) => FIELD_WRITE.test(a.body));
-  const MUST = ["addSignup", "removeSignup", "removeSignups", "reinstateWithdrawn", "approveSignup", "movePlayerToGroup", "placeInFlight", "importCsvSignups", "addMembersToEvent"];
+  const MUST = ["addSignup", "removeSignup", "removeSignups", "reinstateWithdrawn", "approveSignup", "movePlayerToGroup", "placeInFlight", "importCsvSignups", "addMembersToEvent", "addWholeRosterToEvent"];
 
   it("finds the field actions it is about (the control)", () => {
     const names = fieldActions.map((a) => a.name);
