@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
-import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type ClubCard } from "../club-card";
+import {
+  cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, memoryFound, memoryKept, notOkAnswer, onlyOurs, readWherePutBack, thrownAnswer,
+  type ClubCard,
+} from "../club-card";
 import { MAX_STARTING_CARDS } from "../pending-card";
 import { notTaken, ScoreRefused } from "../score-refusal";
 
@@ -14,12 +17,12 @@ import { notTaken, ScoreRefused } from "../score-refusal";
  * and what is asked is what a scorer would ask. Is the hole on my screen the hole at the club, or have I been told?
  */
 type Hole = number | null;
-type Became = { wrote: boolean; then: (c: ClubCard<number>, sent: Hole[]) => ClubCard<number> };
+type Became = { wrote: boolean; then: (c: ClubCard<number>) => ClubCard<number> };
 const FATES: Record<string, Became> = {
-  "taken": { wrote: true, then: (c, sent) => cardAnswered(c, sent, { is: "taken", stored: [5] }) },
-  "refused": { wrote: false, then: (c, sent) => cardAnswered(c, sent, { is: "refused" }) },
-  "lost, and it had landed": { wrote: true, then: (c, sent) => cardAnswered(c, sent, { is: "lost" }) },
-  "lost, and it had not landed": { wrote: false, then: (c, sent) => cardAnswered(c, sent, { is: "lost" }) },
+  "taken": { wrote: true, then: (c) => cardAnswered(c, 1, { is: "taken", stored: [5] }) },
+  "refused": { wrote: false, then: (c) => cardAnswered(c, 1, { is: "refused" }) },
+  "lost, and it had landed": { wrote: true, then: (c) => cardAnswered(c, 1, { is: "lost" }) },
+  "lost, and it had not landed": { wrote: false, then: (c) => cardAnswered(c, 1, { is: "lost" }) },
   "still out, landed": { wrote: true, then: (c) => c },
   "still out, not landed": { wrote: false, then: (c) => c },
 };
@@ -28,10 +31,9 @@ const OTHER: Record<string, Hole | undefined> = { "nobody else": undefined, "ano
 
 function played(fate: string, left: Hole, other: Hole | undefined) {
   let atTheClub: Hole[] = [4];
-  const sent: Hole[] = [5];
-  const going = cardSent(clubHolds<number>([4]), sent);
+  const going = cardSent(clubHolds<number>([4]), { sent: [5], read: [4], n: 1 });
   if (FATES[fate].wrote) atTheClub = [5];
-  const club = FATES[fate].then(going, sent);
+  const club = FATES[fate].then(going);
   if (other !== undefined) atTheClub = [other];
   const { read, waits } = cardToSend<number>([left], club);
   const before = atTheClub[0];
@@ -68,40 +70,78 @@ describe("a hole after a save, whatever became of it", () => {
   });
 
   it("a hole never touched is never waiting, whatever is out", () => {
-    const club = cardSent(clubHolds<number>([4, 3]), [5, 3]);
+    const club = cardSent(clubHolds<number>([4, 3]), { sent: [5, 3], read: [4, 3], n: 1 });
     expect(cardToSend<number>([4, 3], club)).toEqual({ read: [5, 3], waits: [0] });
     expect(cardToSend<number>([4, 3], clubHolds<number>([4, 3])).waits).toEqual([]);
   });
 });
 
-describe("which cards stay in doubt", () => {
-  const [first, second, third]: Hole[][] = [[5], [6], [7]];
-  const out = [first, second, third].reduce((c, sent) => cardSent(c, sent), clubHolds<number>([4]));
+/** One hole, the club's word 4 or the one given, and these figures sent one after the other: numbered 1, 2, 3 and so on. */
+const sentInTurn = (values: Hole[], said: Hole = 4): ClubCard<number> =>
+  values.reduce<ClubCard<number>>((c, v, i) => cardSent(c, { sent: [v], read: cardToSend<number>([v], c).read, n: i + 1 }), clubHolds<number>([said]));
+/** What is remembered, hole by hole. */
+const remembered = (c: ClubCard<number>) => memoryKept<number>(c.unheard);
 
+describe("which scores stay in doubt", () => {
+  const out = sentInTurn([5, 6, 7]);
+
+  it("CONTROL: the three are there, the latest last", () => expect(remembered(out)).toEqual([[0, [5, 6, 7]]]));
   it("one that is taken answers for those before it, and not for those after", () => {
-    expect(cardAnswered(out, second, { is: "taken", stored: [6] })).toEqual({ read: [6], unanswered: [third] });
+    const club = cardAnswered(out, 2, { is: "taken", stored: [6] });
+    expect([club.read, remembered(club)]).toEqual([[6], [[0, [7]]]]);
   });
   it("one that is refused answers for itself alone", () => {
-    expect(cardAnswered(out, second, { is: "refused" })).toEqual({ read: [4], unanswered: [first, third] });
+    const club = cardAnswered(out, 2, { is: "refused" });
+    expect([club.read, remembered(club)]).toEqual([[4], [[0, [5, 7]]]]);
   });
   it("one that is lost answers for nothing", () => {
-    expect(cardAnswered(out, second, { is: "lost" })).toEqual(out);
+    expect(cardAnswered(out, 2, { is: "lost" })).toEqual(out);
+  });
+  it("a score sent again after another: the answer to the other does not settle it", () => {
+    const club = cardAnswered(sentInTurn([5, 6, 5]), 2, { is: "taken", stored: [6] });
+    expect(remembered(club)).toEqual([[0, [5]]]);
   });
   it("two lost one after the other, and the 4 put back: the LATER is the one named, and the club has the 4", () => {
-    const club = [first, second].reduce((c, sent) => cardAnswered(cardSent(c, sent), sent, { is: "lost" }), clubHolds<number>([4]));
-    const { read, waits } = cardToSend<number>([4], club);
+    const { read, waits } = cardToSend<number>([4], sentInTurn([5, 6]));
     expect({ read, waits }).toEqual({ read: [6], waits: [0] });
     expect(writeWhatChanged<Hole>({ read, sent: [4], stored: [6] })).toMatchObject({ ok: true, card: [4] });
   });
   it("one card sent twice, its first answer lost and the second a refusal: the club may hold the first still", () => {
-    const card: Hole[] = [5];
-    const lost = cardAnswered(cardSent(clubHolds<number>([4]), card), card, { is: "lost" });
-    const refused = cardAnswered(cardSent(lost, card), card, { is: "refused" });
+    const refused = cardAnswered(sentInTurn([5, 5]), 2, { is: "refused" });
     expect(cardToSend<number>([4], refused)).toEqual({ read: [5], waits: [0] });
   });
-  it("the newest are kept, and no more than a match names", () => {
-    const many = Array.from({ length: MAX_STARTING_CARDS + 3 }, (_, i): Hole[] => [i + 1]);
-    expect(many.reduce((c, sent) => cardSent(c, sent), clubHolds<number>([null])).unanswered).toEqual(many.slice(3));
+  it("none is cut by a count: a 5 that landed, the 4 put back, and more tries with no signal than a match names", () => {
+    const tries = Array.from({ length: MAX_STARTING_CARDS + 3 }, (): Hole => 4);
+    const { read, waits } = cardToSend<number>([4], sentInTurn([5, ...tries]));
+    expect({ read, waits }).toEqual({ read: [5], waits: [0] });
+  });
+  it("only a hole a save changed: another phone's score beside it, taken off here, was never this phone's blank", () => {
+    // The 5 goes on the 1st, the 2nd blank, and is not heard of. The club's card comes with another phone's 3 on the 2nd.
+    const club = clubNow(cardSent(clubHolds<number>([4, null]), { sent: [5, null], read: [4, null], n: 1 }), [5, 3]);
+    expect(remembered(club)).toEqual([[0, [5]]]);
+    expect(cardToSend<number>([5, 3], club), "nothing of theirs waits").toEqual({ read: [5, 3], waits: [] });
+    expect(cardToSend<number>([5, null], club)).toEqual({ read: [5, 3], waits: [1] });
+  });
+  it("the club's card read again ends no doubt; chosen by the person, only where somebody else has scored the hole", () => {
+    const club = sentInTurn([5, 6]);
+    expect(remembered(clubNow(club, [3]))).toEqual([[0, [5, 6]]]);
+    // `base` 4, what this screen had read. A 3 is nobody's here: theirs. The 4 itself, or a 5, says nothing about the save still out.
+    expect([3, null, 4, 5, 6].map((held) => remembered(clubAgreed(club, [held], [4])).length)).toEqual([0, 0, 1, 1, 1]);
+  });
+  it("the club's card differs only where this phone may have put it: a blank counts as a score, and a hole it never sent does not", () => {
+    const club = cardSent(clubHolds<number>([4, 4]), { sent: [5, 4], read: [4, 4], n: 1 });
+    expect(onlyOurs(club.unheard, [5, 4], [4, 4])).toBe(true);
+    expect(onlyOurs(club.unheard, [5, 5], [4, 4])).toBe(false);
+    expect(onlyOurs(club.unheard, [null, 4], [4, 4])).toBe(false);
+    expect(onlyOurs(sentInTurn([null]).unheard, [null], [4])).toBe(true);
+  });
+  it("kept on the phone and found again: the same holes, answered for by the first save the club takes", () => {
+    const found = memoryFound<number>(JSON.parse(JSON.stringify(memoryKept<number>(sentInTurn([5, null, 6]).unheard))));
+    expect(memoryKept<number>(found)).toEqual([[0, [5, null, 6]]]);
+    expect(cardAnswered({ read: [4], unheard: found }, 1, { is: "refused" }).unheard, "a refusal says nothing of them").toEqual(found);
+    expect(cardAnswered({ read: [4], unheard: found }, 1, { is: "taken", stored: [4] }).unheard.size).toBe(0);
+    // An older page kept a list of card revisions here; a damaged store holds anything.
+    for (const raw of [["a1b2", "c3d4"], null, {}, 7, [[-1, [5]]], [[0, []]], [[0]], [[1.5, [5]]], [[0, [{}]]]]) expect(memoryFound<number>(raw).size, JSON.stringify(raw)).toBe(0);
   });
   it("a refusal in words wrote nothing; anything else thrown is an answer that never came", () => {
     expect(thrownAnswer(new ScoreRefused("The round is closed."))).toEqual({ is: "refused" });
@@ -116,5 +156,45 @@ describe("which cards stay in doubt", () => {
     expect(after).toStrictEqual({ ok: false, error: "There is no course card for this round.", mayHold: true });
     expect(notOkAnswer(after)).toEqual({ is: "lost" });
     for (const said of [new Error(""), "no", null]) expect(notTaken(said, "Couldn't save.")).toStrictEqual({ ok: false, error: "Couldn't save.", mayHold: true });
+  });
+});
+
+/**
+ * PUT BACK AFTER TWO UNHEARD SAVES (QA's ruling R2b, 20 Dec 2026). The club said 4. A 5 and then a 6 were sent and not heard of, and
+ * the 4 was put back, so the save names the 6. The club refuses it with its card. By the Rules the player's last word on their own
+ * hole stands, but not over a score somebody else has entered that this player has not seen.
+ */
+describe("a hole put back, and the club answers with its own card", () => {
+  const club = sentInTurn([5, 6]);
+  const reads = (put: { sent?: Hole; shown?: Hole; holds: Hole; from?: ClubCard<number> }) =>
+    readWherePutBack(put.from ?? club, { sent: [put.sent ?? 4], shown: [put.shown ?? 4], base: [4], stored: [put.holds] });
+
+  it("the 5 landed and the 6 did not: read at the 5, so the 4 goes once more and nobody is asked", () => {
+    expect(cardToSend<number>([4], club).read, "CONTROL: the 6 is what the first save named").toEqual([6]);
+    const base = reads({ holds: 5 });
+    expect(base).toEqual([5]);
+    const second = cardToSend<number>([4], clubNow(club, [5]));
+    expect(second).toEqual({ read: [5], waits: [0] });
+    expect(writeWhatChanged<Hole>({ read: second.read, sent: [4], stored: [5] })).toMatchObject({ ok: true, card: [4] });
+  });
+  it("a figure this phone never sent is somebody else's: asked", () => {
+    for (const holds of [7, 3, null]) expect(reads({ holds }), String(holds)).toEqual([4]);
+  });
+  it("a new score is not a hole put back, though the club holds this phone's 5: asked", () => {
+    expect(reads({ sent: 7, shown: 7, holds: 5 })).toEqual([4]);
+  });
+  it("another score entered while the save was out: asked", () => {
+    expect(reads({ shown: 7, holds: 5 })).toEqual([4]);
+  });
+  it("refused a second time: the club's last word is now the 5, so the 4 is no hole put back, and it is asked", () => {
+    expect(reads({ holds: 6, from: clubNow(club, [5]) })).toEqual([4]);
+  });
+  it("a blank is a score like any other: put back to blank, and a blank this phone sent", () => {
+    expect(readWherePutBack(sentInTurn([5, 6], null), { sent: [null], shown: [null], base: [null], stored: [5] })).toEqual([5]);
+    expect(reads({ holds: null, from: sentInTurn([null, 6]) })).toEqual([null]);
+  });
+  it("a hole beside it that another phone has scored stays a question of its own", () => {
+    const two = [5, 6].reduce<ClubCard<number>>((c, v, i) => cardSent(c, { sent: [v, null], read: [4, null], n: i + 1 }), clubHolds<number>([4, null]));
+    expect(readWherePutBack(two, { sent: [4, 3], shown: [4, 3], base: [4, null], stored: [5, 7] })).toEqual([5, null]);
   });
 });

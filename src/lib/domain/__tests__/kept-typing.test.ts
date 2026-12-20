@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { twoAnswers, type CardCell } from "../card-write";
+import { memoryFound } from "../club-card";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
@@ -65,15 +66,17 @@ describe("what is typed and not at the club", () => {
   });
 
   it("a hole put back to what the club last said is still waiting where a save with its answer lost carried something else", () => {
+    /** The figures sent for each hole and not answered for, in turn. */
+    const unheard = (holes: Record<number, CardCell[]>) => memoryFound<CardCell>(Object.entries(holes).map(([hole, values]) => [Number(hole), values]));
     // The club said blank. A 5 on the 2nd was sent, its answer lost, and taken off again: the club may hold the 5.
-    expect(readInDoubt<CardCell>([4, n, n], [4, n, n], [[4, 5, n]])).toEqual([4, 5, n]);
-    // Two lost, the later one first: 5, then 6. Nothing lost, or lost with this very card in it: the club's own word.
-    expect(readInDoubt<CardCell>([n], [n], [[5], [6]])).toEqual([6]);
-    expect(readInDoubt<CardCell>([n], [n], [[5], [n]])).toEqual([5]);
-    expect(readInDoubt<CardCell>([4, 3], [4, 3], [[4, 3]])).toEqual([4, 3]);
-    expect(readInDoubt<CardCell>([4, 3], [4, 3], [])).toEqual([4, 3]);
+    expect(readInDoubt<CardCell>([4, n, n], [4, n, n], unheard({ 1: [5] }))).toEqual([4, 5, n]);
+    // Two lost: 5, then 6. Nothing lost, or lost with this very score in it: the club's own word.
+    expect(readInDoubt<CardCell>([n], [n], unheard({ 0: [5, 6] }))).toEqual([6]);
+    expect(readInDoubt<CardCell>([n], [n], unheard({ 0: [5, n] }))).toEqual([5]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], unheard({ 0: [4], 1: [3] }))).toEqual([4, 3]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], unheard({}))).toEqual([4, 3]);
     // A hole already different from the club's word is waiting whatever was sent, read as the club said it.
-    expect(readInDoubt<CardCell>([6], [4], [[5]])).toEqual([4]);
+    expect(readInDoubt<CardCell>([6], [4], unheard({ 0: [5] }))).toEqual([4]);
   });
 
   it("lives apart from the copy a phone sends by itself, and a damaged one is nothing kept", () => {

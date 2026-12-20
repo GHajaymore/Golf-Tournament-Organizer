@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
+import type { Unheard } from "../club-card";
 import {
-  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, matchAtStart, nextMatch, refusedOverOurOwn, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
+  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, matchAtStart, matchesUnheard, nextMatch, refusedOverOurOwn, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
   type MatchCard, type MatchEvent, type MatchNow, type MatchPress, type MatchStep, type OnScreen, type SaveAnswer, type SentMatch, type Slot,
 } from "../match-save";
 import { MAX_STARTING_CARDS, cardRevision, overwritesUnseenFromAll } from "../pending-card";
@@ -46,7 +47,7 @@ describe("one answer, every combination", () => {
         const before: OnScreen = { ...was, tapped };
         const sent: SentMatch = { ...next, tapped: true, seq: 9 };
         const typedSince: OnScreen | null = since && { ...since, tapped: true };
-        const after = afterMatchSave({ held, unanswered, before, sent, press, since: typedSince, answer, strokesWaiting });
+        const after = afterMatchSave({ held, unanswered, unheard: matchesUnheard(unanswered), before, sent, press, since: typedSince, answer, strokesWaiting });
         const { shown } = after;
         const wrong = (what: string) =>
           broken.push(`${what}: held ${read(held)}, unanswered [${unanswered.map(read).join(", ")}], before ${read(was)}${tapped ? "" : " (worked out)"}, ${press} sent ${read(next)}, since ${since ? read(since) : "nothing"}, ${answer}${strokesWaiting ? ", strokes waiting" : ""}`);
@@ -89,7 +90,7 @@ describe("one answer, every combination", () => {
 describe("run after run of presses", () => {
   type How = "ok" | "refused" | "nosignal" | "lost";
   type State = {
-    shown: OnScreen; held: MatchCard; unanswered: SentMatch[]; covered: MatchCard | null; seq: number;
+    shown: OnScreen; held: MatchCard; unanswered: SentMatch[]; unheard: ReturnType<typeof matchesUnheard>; covered: MatchCard | null; seq: number;
     /** What the club really has, and what a person keeping paper has: the match, and the result under the holes tapped over it. */
     club: MatchCard; paper: MatchCard; under: MatchCard | null;
     story: string[];
@@ -99,9 +100,9 @@ describe("run after run of presses", () => {
   const send = (s: State, next: MatchCard, press: MatchPress, how: How) => {
     const sent: SentMatch = { ...next, tapped: true, seq: s.seq + 1 };
     const answer: SaveAnswer = how === "ok" ? "saved" : how === "refused" ? "refused" : "lost";
-    const after = afterMatchSave({ held: s.held, unanswered: s.unanswered, before: s.shown, sent, press, since: null, answer, strokesWaiting: false });
+    const after = afterMatchSave({ held: s.held, unanswered: s.unanswered, unheard: s.unheard, before: s.shown, sent, press, since: null, answer, strokesWaiting: false });
     const landed = how === "ok" || how === "lost";
-    const state = { ...s, shown: after.shown, held: after.held, unanswered: after.unanswered, covered: how === "ok" ? null : s.covered, seq: sent.seq, club: landed ? next : s.club };
+    const state = { ...s, shown: after.shown, held: after.held, unanswered: after.unanswered, unheard: after.unheard, covered: how === "ok" ? null : s.covered, seq: sent.seq, club: landed ? next : s.club };
     return { state, after };
   };
 
@@ -118,7 +119,7 @@ describe("run after run of presses", () => {
     const broken: string[] = [];
     const seen = new Set<string>();
     const first = (held: MatchCard): State =>
-      ({ shown: { ...held, tapped: false }, held, unanswered: [], covered: null, seq: 0, club: held, paper: held, under: null, story: [`the club holds ${read(held)}`] });
+      ({ shown: { ...held, tapped: false }, held, unanswered: [], unheard: matchesUnheard([]), covered: null, seq: 0, club: held, paper: held, under: null, story: [`the club holds ${read(held)}`] });
     let now = [BLANK, ONE_HOLE, TWO_AND_ONE].map(first);
     for (let presses = 1; presses <= 4; presses += 1) {
       const next: State[] = [];
@@ -137,7 +138,7 @@ describe("run after run of presses", () => {
           done = send({ ...s, covered }, tap.next, tap.press, how);
           paper = onPaper(s, hole, how);
         } else {
-          const { again } = whatIsWaiting({ shown: s.shown, held: s.held, unanswered: s.unanswered, strokesWaiting: false });
+          const { again } = whatIsWaiting({ shown: s.shown, held: s.held, unanswered: s.unanswered, unheard: s.unheard, strokesWaiting: false });
           if (!again) continue;
           done = send(s, again, "again", how);
           if (how === "ok") paper = { ...paper, under: null };
@@ -465,7 +466,9 @@ describe("every press, every answer, and another phone at the club", () => {
   };
   /** Two ways of one state are walked once: saves are numbered from the last one, whatever came before. */
   const keyOf = ({ desk, club, out, queue, course, unheard, phoned }: World) =>
-    JSON.stringify([desk, club, out, queue, course, unheard, phoned], (k, v: unknown) => ((k === "seq" || k === "entered" || k === "since") && typeof v === "number" ? v - desk.seq : v));
+    JSON.stringify([desk, club, out, queue, course, unheard, phoned], (k, v: unknown) =>
+      v instanceof Map ? [...(v as Unheard<HoleResult | number>)].map(([hole, sent]) => [hole, sent.map((u) => u.v)])
+      : (k === "seq" || k === "entered" || k === "since") && typeof v === "number" ? v - desk.seq : v);
   const everyWay = (starts: World[], steps: number, waysFrom: (w: World) => World[]) => {
     const done = new Set(starts.map(keyOf));
     let now = starts;
@@ -577,24 +580,62 @@ describe("every press, every answer, and another phone at the club", () => {
 
 describe("the parts the runs above do not reach", () => {
   const held = TWO_AND_ONE;
+  const none = { unanswered: [], unheard: matchesUnheard([]) };
   it("a stroke waiting under a result the club holds: the result goes again with it, for the club works it away", () => {
     const shown: OnScreen = { ...TWO_AND_ONE, tapped: true };
-    expect(whatIsWaiting({ shown, held, unanswered: [], strokesWaiting: true })).toMatchObject({ waiting: false, again: TWO_AND_ONE });
-    expect(whatIsWaiting({ shown, held, unanswered: [], strokesWaiting: false }).again, "CONTROL: none waiting").toBeNull();
-    expect(whatIsWaiting({ shown: { ...ONE_HOLE, tapped: false }, held, unanswered: [], strokesWaiting: true }).again, "a match worked out from the strokes is not sent").toBeNull();
+    expect(whatIsWaiting({ shown, held, ...none, strokesWaiting: true })).toMatchObject({ waiting: false, again: TWO_AND_ONE });
+    expect(whatIsWaiting({ shown, held, ...none, strokesWaiting: false }).again, "CONTROL: none waiting").toBeNull();
+    expect(whatIsWaiting({ shown: { ...ONE_HOLE, tapped: false }, held, ...none, strokesWaiting: true }).again, "a match worked out from the strokes is not sent").toBeNull();
   });
 
   it("the nines are part of the result: the same margin with another nine is not the one the club holds", () => {
     const withFront: MatchCard = { ...TWO_AND_ONE, result: { ...TWO_AND_ONE.result!, nines: { front: "A", back: n } } };
-    expect(whatIsWaiting({ shown: { ...withFront, tapped: true }, held, unanswered: [], strokesWaiting: false }).again).toEqual(withFront);
+    expect(whatIsWaiting({ shown: { ...withFront, tapped: true }, held, ...none, strokesWaiting: false }).again).toEqual(withFront);
   });
 
   it("a save names no more cards than the club will read", () => {
-    let club = { held, unanswered: [] as SentMatch[] };
+    let club: ReturnType<typeof clubAfter> = { held, unanswered: [], unheard: matchesUnheard([]) };
     for (let seq = 1; seq <= 40; seq += 1) club = clubAfter({ ...club, sent: { ...ONE_HOLE, tapped: true, seq }, answer: "lost" });
     // With the card the club holds and the card before the next tap.
     expect(club.unanswered.length + 2).toBeLessThanOrEqual(MAX_STARTING_CARDS);
     expect(club.unanswered.at(-1)?.seq, "the latest are the ones kept").toBe(40);
+  });
+
+  /** The club holds the 5 of the first try. The 4 the desk put back waits however often it is tried, and names the 5 it may go over. */
+  it("a stroke that landed unheard, put back, and tried with no signal more often than a save names cards: it still waits", () => {
+    const four: (number | null)[] = [4, n, n, n];
+    const five: (number | null)[] = [5, n, n, n];
+    const works = () => [n, n, n, n];
+    let now = matchAtStart({ ...BLANK, holes: BLANK.card, A: four, B: [n, n, n, n] });
+    const happens = (event: MatchEvent) => void (now = nextMatch(now, event, works).next);
+    happens({ is: "strokes", slot: "A", card: five });
+    happens({ is: "side-lost", slot: "A", sent: five });
+    happens({ is: "strokes", slot: "A", card: four });
+    for (let i = 0; i < MAX_STARTING_CARDS + 5; i += 1) happens({ is: "side-lost", slot: "A", sent: four });
+    expect(sideToSend(now, "A")).toEqual({ card: four, read: five, waits: true });
+    happens({ is: "side-taken", slot: "A", sent: four });
+    expect(sideToSend(now, "A"), "answered, so nothing is in doubt").toEqual({ card: four, read: four, waits: false });
+  });
+
+  it("a hole tapped, unheard, and tapped off, tried as often: the match still waits", () => {
+    let club: ReturnType<typeof clubAfter> = { held: BLANK, unanswered: [], unheard: matchesUnheard([]) };
+    club = clubAfter({ ...club, sent: { ...ONE_HOLE, tapped: true, seq: 1 }, answer: "lost" });
+    for (let seq = 2; seq <= 40; seq += 1) club = clubAfter({ ...club, sent: { ...BLANK, tapped: true, seq }, answer: "lost" });
+    expect(club.unanswered.some((u) => u.card[0] === "A"), "CONTROL: the card that landed is no longer one a save names").toBe(false);
+    expect(whatIsWaiting({ ...club, shown: { ...BLANK, tapped: true }, strokesWaiting: false }).waiting).toBe(true);
+  });
+
+  it("a stroke refused for another phone's score on the next hole: an older one of this desk's, still unheard, stays in doubt", () => {
+    const run: MatchEvent[] = [
+      { is: "strokes", slot: "A", card: [5, n, n, n] },
+      { is: "side-lost", slot: "A", sent: [5, n, n, n] },
+      { is: "strokes", slot: "A", card: [n, n, n, n] },
+      { is: "strokes", slot: "A", card: [n, 6, n, n] },
+      { is: "side-refused", slot: "A", sent: [n, 6, n, n], read: [5, n, n, n], theirs: [n, 7, n, n] },
+    ];
+    const { next } = after(BLANK, ...run);
+    // The 5 may land after the 7 did. Taken off here, it is to come off there.
+    expect(sideToSend(next, "A")).toEqual({ card: [n, 7, n, n], read: [5, 7, n, n], waits: true });
   });
 
   /** One thing after another to a match, with no match made by the cards. */

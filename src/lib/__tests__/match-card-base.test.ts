@@ -12,6 +12,7 @@ import {
   type QueuedMatchCard,
 } from "@/lib/domain/match-card-base";
 import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
+import { TakenLate } from "@/lib/domain/club-card";
 import { readSource } from "./source";
 
 /**
@@ -55,8 +56,8 @@ describe("a stale phone's second save", () => {
     let base: QueuedMatchCard["read"] = blank();
     const first = await sendAgainstBase({ save: s.save, matchId: "m", sent: screen, base, holes: HOLES });
     if (!first.ok) throw new Error("refused");
+    screen = first.adopt(screen, base);
     base = first.base;
-    screen = first.adopt(screen);
     expect(screen).toEqual(at(blank(), [0, 4]));
     expect(base).toEqual(at(blank(), [0, 4]));
   });
@@ -68,8 +69,8 @@ describe("a stale phone's second save", () => {
     let base: QueuedMatchCard["read"] = blank();
     const first = await sendAgainstBase({ save: s.save, matchId: "m", sent: screen, base, holes: HOLES });
     if (!first.ok) throw new Error("refused");
+    screen = first.adopt(screen, base);
     base = first.base;
-    screen = first.adopt(screen);
     // HALF ONE: the screen shows A's holes now.
     expect(screen.slice(0, 5), "the screen never took in the card the server returned").toEqual([3, 5, null, null, 4]);
     // B types hole 6 and saves again.
@@ -87,7 +88,18 @@ describe("a stale phone's second save", () => {
     const sent = at(blank(), [4, 4]);
     const res = await sendAgainstBase({ save: s.save, matchId: "m", sent, base: blank(), holes: HOLES });
     if (!res.ok) throw new Error("refused");
-    expect(res.adopt(at(sent, [5, 6])).slice(0, 6)).toEqual([3, null, null, null, 4, 6]);
+    expect(res.adopt(at(sent, [5, 6]), blank()).slice(0, 6)).toEqual([3, null, null, null, 4, 6]);
+  });
+
+  /** The 4 on the 1st was on the card before this save. While it was out, an earlier answer turned the 1st to the other phone's 5, and the 4 was put back. */
+  it("a hole turned to the other phone's and put back while the save was out stays as it was put back", async () => {
+    const s = server(at(blank(), [0, 5]));
+    const before = at(blank(), [0, 4]);
+    const sent = at(before, [1, 3]);
+    const res = await sendAgainstBase({ save: s.save, matchId: "m", sent, base: before, holes: HOLES });
+    if (!res.ok) throw new Error("refused");
+    expect(res.adopt(sent, at(blank(), [0, 5])).slice(0, 2)).toEqual([4, 3]);
+    expect(res.adopt(sent, before).slice(0, 2), "CONTROL: never shown the 5, nobody here has touched it").toEqual([5, 3]);
   });
 
   it("a refusal moves nothing and says why", async () => {
@@ -214,7 +226,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     const s = realServer(blank());
     const send = matchCardSender<CardCell>(blank(), HOLES);
     await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
-    send.holds(at(blank(), [1, 4]));
+    send.holds(at(blank(), [1, 4]), at(blank(), [1, 4]));
     const res = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 5]), read: blank() } });
     expect(res.ok ? "" : res.error).toMatch(/hole 2 is now 4, you have 5/);
     expect(s.row()[1]).toBe(4);
@@ -296,7 +308,7 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     const second = at(blank(), [0, 4], [1, 4]);
     const landed = await send({ save, matchId: "m", value: { strokes: second, read: at(blank(), [0, 4]) } });
     if (!landed.ok) throw new Error(landed.error);
-    const screen = landed.adopt(second);
+    const screen = landed.adopt(second, at(blank(), [0, 4]));
     expect(screen.slice(0, 3), "CONTROL: the other phone's 5 is on this screen").toEqual([5, 4, null]);
     await s.save("m", at(blank(), [0, 4], [1, 4], [2, 5]), at(blank(), [0, 5], [1, 4])); // put back, and the 3rd
     const shown = at(screen as MatchCardCells, [2, 6]);
@@ -304,10 +316,153 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     if (refused.ok || !refused.theirs) throw new Error("CONTROL: the 3rd was not refused");
     const question = matchCardQuestion({ shown, base: send.reading(shown, landed.base), theirs: refused.theirs });
     if (!question) throw new Error("CONTROL: nobody was asked about the 3rd");
-    send.holds(question[button].read);
+    send.holds(question[button].read, landed.base);
     const after = await send({ save, matchId: "m", value: question[button] });
     expect(after.ok ? "" : after.error).toBe("");
     expect(s.row().slice(0, 3)).toEqual(card);
+  });
+
+  /** A save held on its way, and let through later: the club writes it then, and its answer comes after that. */
+  function heldUp(save: MatchCardSave) {
+    let letThrough: () => void = () => {};
+    const gate = new Promise<void>((resolve) => void (letThrough = resolve));
+    const late: MatchCardSave = async (m, sent, read) => {
+      await gate;
+      return save(m, sent, read);
+    };
+    return { late, letThrough: () => letThrough() };
+  }
+  /** The real server, saying with a refusal what it holds. */
+  function sayingWhatItHolds(s: ReturnType<typeof realServer>): MatchCardSave {
+    return async (m, sent, read) => {
+      const said = await s.save(m, sent, read);
+      return said.ok ? said : { ...said, theirs: [...s.row()] };
+    };
+  }
+  const noSignal: MatchCardSave = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  /** By hand: the 5 is held on its way, and taken off again. The blank is answered. Only then is the 5 stored. Nobody has a 5 there. */
+  it("a save taken after a newer one was: what it changed is in doubt again, and the hole taken off goes once more", async () => {
+    const s = realServer(blank());
+    const send = matchCardSender<CardCell>(blank(), HOLES);
+    const { late, letThrough } = heldUp(s.save);
+    const first = send({ save: late, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: blank() } });
+    const second = await send({ save: s.save, matchId: "m", value: { strokes: blank(), read: blank() } });
+    expect(second.ok).toBe(true);
+    expect(send.reading(blank(), blank()), "CONTROL: answered, so nothing is in doubt").toEqual(blank());
+    letThrough();
+    await expect(first).rejects.toBeInstanceOf(TakenLate);
+    expect(s.row()[0], "CONTROL: the 5 reached the club last").toBe(5);
+    expect(send.reading(blank(), blank())[0]).toBe(5);
+    await send({ save: s.save, matchId: "m", value: { strokes: blank(), read: blank() } });
+    expect(s.row()[0]).toBeNull();
+  });
+
+  it("a save refused after a newer one was answered says nothing: no answer, and no card to go back to", async () => {
+    const s = realServer(blank());
+    const send = matchCardSender<CardCell>(blank(), HOLES);
+    const { late, letThrough } = heldUp(async () => ({ ok: false, error: "This card was changed elsewhere.", theirs: at(blank(), [0, 7]) }));
+    const first = send({ save: late, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: blank() } });
+    const second = await send({ save: s.save, matchId: "m", value: { strokes: at(blank(), [1, 4]), read: blank() } });
+    if (!second.ok) throw new Error(second.error);
+    letThrough();
+    const said = await Promise.race([first.then(() => "answered", () => "thrown"), new Promise<string>((resolve) => setTimeout(() => resolve("nothing"), 20))]);
+    expect(said).toBe("nothing");
+    expect(send.reading(second.base, second.base), "the club is as the newer answer said").toEqual(second.base);
+  });
+
+  it("25 tries with no signal, and the score put back at the second: the first is still remembered", async () => {
+    const four = at(blank(), [0, 4]);
+    const s = realServer(four);
+    const send = matchCardSender<CardCell>(four, HOLES);
+    const landed: MatchCardSave = async (m, sent, read) => {
+      await s.save(m, sent, read);
+      return noSignal(m, sent, read);
+    };
+    await send({ save: landed, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: four } }).catch(() => {});
+    for (let i = 0; i < 25; i += 1) await send({ save: noSignal, matchId: "m", value: { strokes: at(four, [1, i + 1]), read: four } }).catch(() => {});
+    expect(s.row()[0], "CONTROL: the 5 landed").toBe(5);
+    const res = await send({ save: s.save, matchId: "m", value: { strokes: at(four, [1, 25]), read: four } });
+    expect(res.ok ? "" : res.error).toBe("");
+    expect(s.row().slice(0, 2)).toEqual([4, 25]);
+  });
+
+  /**
+   * Asked about the 3rd while the 5 of the 1st is still on its way, and the 4 is back there. Whichever answer is given about
+   * the 3rd, the 1st is still in doubt: the 5 is stored after the choice, and the next save puts it right.
+   */
+  it.each([["Keep mine", "keep", 6], ["Use theirs", "take", 5]] as const)("a choice about one hole does not forget another that is in doubt: %s", async (_answer, button, third) => {
+    const four = at(blank(), [0, 4]);
+    const s = realServer(four);
+    const save = sayingWhatItHolds(s);
+    const send = matchCardSender<CardCell>(four, HOLES);
+    await send({ save: noSignal, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: four } }).catch(() => {});
+    await s.save("m", at(four, [2, 5]), four); // the other phone's 3rd
+    const shown = at(four, [2, 6]);
+    const refused = await send({ save, matchId: "m", value: { strokes: shown, read: four } });
+    if (refused.ok || !refused.theirs) throw new Error("CONTROL: the 3rd was not refused");
+    const question = matchCardQuestion({ shown, base: send.reading(shown, four), theirs: refused.theirs });
+    if (!question) throw new Error("CONTROL: nobody was asked about the 3rd");
+    send.holds(question[button].read, four);
+    await s.save("m", at(blank(), [0, 5]), four); // the 5 arrives
+    expect(s.row()[0], "CONTROL: it landed after the choice").toBe(5);
+    const after = await send({ save, matchId: "m", value: question[button] });
+    expect(after.ok ? "" : after.error).toBe("");
+    expect(s.row().slice(0, 3)).toEqual([4, null, third]);
+  });
+
+  /** This phone's 4 is in. The other phone makes it a 5, or clears it. Every save after that has nothing to say about the hole. */
+  it.each([["a 5", 5], ["cleared", null]] as const)("a hole that landed and the other phone then changed is never sent again: %s", async (_what, other) => {
+    const s = realServer(blank());
+    const send = matchCardSender<CardCell>(blank(), HOLES);
+    let screen: { cells: MatchCardCells; base: MatchCardCells } = { cells: at(blank(), [0, 4]), base: blank() };
+    const saves = async () => {
+      const res = await send({ save: s.save, matchId: "m", value: { strokes: screen.cells, read: send.reading(screen.cells, screen.base) } });
+      if (!res.ok) throw new Error(res.error);
+      screen = { cells: res.adopt(screen.cells, screen.base), base: res.base };
+    };
+    await saves();
+    await s.save("m", at(blank(), [0, other]), at(blank(), [0, 4]));
+    for (const time of ["the signal is back", "and again", "and the other phone's figure on the screen"]) {
+      await saves();
+      expect(s.row()[0], time).toBe(other);
+      expect(screen.cells[0], time).toBe(other);
+      expect(send.reading(screen.cells, screen.base), `${time}: nothing is waiting`).toEqual(screen.cells);
+    }
+  });
+
+  /** QA's rule R2b. The 5 landed, the 6 did not, and the 4 is back. The first save names the 6; refused with a 5, the 4 goes once more. */
+  it("a hole put back after two unheard saves, only the first of them in: the second try is taken, and nobody is asked", async () => {
+    const four = at(blank(), [0, 4]);
+    const s = realServer(four);
+    const save = sayingWhatItHolds(s);
+    const send = matchCardSender<CardCell>(four, HOLES);
+    await send({ save: async (...a) => (await s.save(...a), noSignal(...a)), matchId: "m", value: { strokes: at(blank(), [0, 5]), read: four } }).catch(() => {});
+    await send({ save: noSignal, matchId: "m", value: { strokes: at(blank(), [0, 6]), read: four } }).catch(() => {});
+    const refused = await send({ save, matchId: "m", value: { strokes: four, read: four } });
+    if (refused.ok || !refused.theirs || !refused.putBack) throw new Error("CONTROL: the first try was not refused");
+    const base = refused.putBack(four, four);
+    expect(base[0]).toBe(5);
+    expect(matchCardQuestion({ shown: four, base: send.reading(four, base), theirs: refused.theirs })).toBeNull();
+    const again = await send({ save, matchId: "m", value: { strokes: four, read: refused.theirs } });
+    expect(again.ok ? "" : again.error).toBe("");
+    expect(s.row()[0]).toBe(4);
+    expect(s.reads.slice(-2).map((r) => r[0]), "the 6, and then the 5 the club said").toEqual([6, 5]);
+  });
+
+  it("the phone's copy carries what was sent and not heard of, and the page opened again knows it", async () => {
+    const four = at(blank(), [0, 4]);
+    const send = matchCardSender<CardCell>(four, HOLES);
+    await send({ save: noSignal, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: four } }).catch(() => {});
+    await send({ save: noSignal, matchId: "m", value: { strokes: at(blank(), [0, 6]), read: four } }).catch(() => {});
+    const copy = JSON.parse(JSON.stringify(send.copyOf({ strokes: four, read: send.reading(four, four) }))) as QueuedMatchCard;
+    expect(copy.unheard).toEqual([[0, [5, 6]]]);
+    const opened = matchCardSender<CardCell>(four, HOLES);
+    opened.remembers(copy);
+    expect(opened.reading(four, four)[0]).toBe(6);
+    expect(send.copyOf({ strokes: at(blank(), [0, 6]), read: four }).unheard, "less what the copy says by itself").toEqual([[0, [5]]]);
   });
 
   it("a hole the club has shown as somebody else's is this phone's own no more; one still as this phone left it is", () => {
@@ -332,7 +487,7 @@ describe("the keeper is wired to it (wiring)", () => {
   it("keeps the screen and its base in one state, queues each card WITH its read, and sends that read", () => {
     expect(src).toMatch(/useState(Here)?<\{ cells: CardCell\[\]; base: CardCell\[\] \}>/);
     // Counted with the saves that may have changed the hole meanwhile (`reading`), from the base it was pressed on.
-    expect(src).toMatch(/queue\.push\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)/);
+    expect(src).toMatch(/queue\.push\(sender\.copyOf\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
     expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount\)\)/);
@@ -345,7 +500,7 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).not.toMatch(/cells: nextCard, base: s\.base/);
   });
   it("moves the base on with the card the save returned, and sets its screen from it", () => {
-    expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells\), base: res\.serverHolds \?\? s\.base \}\)\)/);
+    expect(src).toMatch(/setScreen\(\(s\) => \(\{ cells: res\.adopt\(s\.cells, s\.base\), base: res\.serverHolds \?\? s\.base \}\)\)/);
   });
   it("tells the queue a save that brought back another phone's holes landed", () => {
     expect(src).toMatch(/theirsWins: res\.theirsWins/);

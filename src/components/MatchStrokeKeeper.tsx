@@ -95,7 +95,11 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok && res.theirs) {
         const { cells } = now.current;
-        const base = sender.reading(cells, now.current.base);
+        // A hole put back over this phone's own unheard score is nobody's question: it counts as read, and goes with either answer.
+        const read = res.putBack?.(cells, now.current.base) ?? now.current.base;
+        now.current = { cells, base: read };
+        setScreen(now.current);
+        const base = sender.reading(cells, read);
         if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) {
           setTheirs(res.theirs);
           return "held";
@@ -107,7 +111,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       if (!res.ok) throw new Error(res.error);
       setTheirs(null);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
-      setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
+      setScreen((s) => ({ cells: res.adopt(s.cells, s.base), base: res.serverHolds ?? s.base }));
       // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
       return res.serverHolds
         ? { serverHolds: { strokes: res.serverHolds, read: res.serverHolds }, theirsWins: res.theirsWins }
@@ -123,16 +127,17 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // Where the club already holds what was entered here, that is what has been read of it.
     const read = fitCard(kept.read ?? drawn, holeCount).map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
     setScreen({ cells: back, base: read });
+    sender.remembers({ ...kept, strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
     clearRecovered();
-    push({ strokes: back, read });
-  }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
+    push(sender.copyOf({ strokes: back, read }));
+  }, [recovered, clearRecovered, push, setScreen, sender, holeCount, drawn]);
 
   /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
-    sender.holds(next.read);
+    sender.holds(next.read, now.current.base);
     setTheirs(null);
     setScreen({ cells: next.strokes, base: next.read });
-    push(next);
+    push(sender.copyOf(next));
   }
   /** One hole of this card: a score, picked up, or nothing. */
   function put(hole: number, value: CardCell) {
@@ -144,7 +149,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     setScreen({ cells: nextCard, base: screen.base });
     now.current = { cells: nextCard, base: screen.base };
     // A save still out, or one whose answer was lost, may have changed the hole just put back: the read says so (`reading`).
-    queue.push({ strokes: nextCard, read: sender.reading(nextCard, screen.base) });
+    queue.push(sender.copyOf({ strokes: nextCard, read: sender.reading(nextCard, screen.base) }));
   }
   const question = theirs && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs });
 

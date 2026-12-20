@@ -1,5 +1,5 @@
 import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, memoryFound, memoryKept, notOkAnswer, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -36,9 +36,13 @@ export type MatchCardSent<C extends AnyHole = CardCell> =
       serverHolds: (C | null)[] | null;
       /** The stored card differs from the sent one only on holes this phone did not change: the save LANDED. */
       theirsWins: boolean;
-      adopt: (current: readonly (C | null)[]) => (C | null)[];
+      /** The stored card taken into `current`, the screen now. `base`: the card that screen had read, before this answer. */
+      adopt: (current: readonly (C | null)[], base: readonly (C | null)[]) => (C | null)[];
     }
-  | { ok: false; error: string; /** It failed once the card was in: the club may hold it. */ mayHold?: boolean; /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */ theirs?: (C | null)[] };
+  | { ok: false; error: string; /** It failed once the card was in: the club may hold it. */ mayHold?: boolean; /** The card as it stands, where it changed since it was read (`matchCardQuestion`). */ theirs?: (C | null)[];
+      /** `base` with each hole put back over this phone's own unheard score read as the club has it, so it is not asked about (`readWherePutBack`). */
+      putBack?: (shown: readonly (C | null)[], base: readonly (C | null)[]) => (C | null)[];
+    };
 
 /**
  * A QUEUED CARD TRAVELS WITH THE READ IT WAS BUILT ON (7 Dec 2026, QA ruling).
@@ -46,8 +50,11 @@ export type MatchCardSent<C extends AnyHole = CardCell> =
  * The strokes are what the screen held when the person pressed; the read is the base the screen held at that same
  * moment. They are sent as a pair, never the strokes with a newer read, because a hole the person did not touch
  * reads as "unchanged" only against the read they started from.
+ *
+ * `unheard`: the values sent before it and not answered for (`ClubCard`), so a page opened again still knows them. Left out
+ * where there is none.
  */
-export type QueuedMatchCard<C extends AnyHole = CardCell> = { strokes: (C | null)[]; read: (C | null)[] };
+export type QueuedMatchCard<C extends AnyHole = CardCell> = { strokes: (C | null)[]; read: (C | null)[]; unheard?: KeptMemory<C> };
 
 /**
  * TWO SCORES FOR ONE HOLE OF A MATCH CARD (12 Dec 2026): what each answer puts on the screen, and what it has then read.
@@ -165,45 +172,102 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * result name the result and nothing else, because the club refuses any other read of one (`writeTappedHoles`). Not even this
  * phone's own hole over it is named: a result going back may have landed with its answer lost, and every later tap was refused.
  *
- * `holds`: the person has the club's own card in front of them, chosen or agreed with, so nothing sent before it is in doubt.
- * An older save with its answer lost stayed in doubt instead, and its score went back over the one just accepted. Nor is any
- * hole of it this phone's own from then on: somebody else giving a hole the same answer later is theirs, and is asked about.
+ * `holds`: the person has the club's own card in front of them, chosen or agreed with. No hole of it is this phone's own from
+ * then on: somebody else giving a hole the same answer later is theirs, and is asked about. What was sent and never answered
+ * stays in doubt (20 Dec 2026), because an older save still on its way lands whatever was chosen here; all but a hole somebody
+ * else has scored since `base`, the card this screen had read (`clubAgreed`).
+ *
+ * `replaced`: the club took a Final result over every hole sent from here. It answers for all of them, as a taken save does.
+ *
+ * SENDS ARE NUMBERED. A save given up on may be answered after a newer one was, and what it says of the club is then out of
+ * date: it moves nothing. It used to turn the screen back to the card before. One that was TAKEN may have reached the club last,
+ * though, so what it changed is in doubt again and the queue is told (`TakenLate`): a hole put back over it goes once more.
+ *
+ * `copyOf` puts the memory into the phone's own copy of a card, less what the copy says by itself, and `remembers` takes both up.
  */
 export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
-  let own: OwnWrites<C> = new Array<C | null | undefined>(holes).fill(undefined);
+  const noneOwn = (): OwnWrites<C> => new Array<C | null | undefined>(holes).fill(undefined);
+  let own: OwnWrites<C> = noneOwn();
+  const sends = { out: 0, answered: 0 };
+  const oldNews = () => new Promise<never>(() => {});
   const reading = (cells: readonly (C | null)[], read: readonly (C | null)[]): (C | null)[] =>
-    cardToSend<C>(cells, { read: readAfterOwnSaves<C>({ read, heard: club.read, own }), unanswered: club.unanswered }).read;
+    cardToSend<C>(cells, clubNow<C>(club, readAfterOwnSaves<C>({ read, heard: club.read, own }))).read;
   const send = async (input: { save: MatchCardSave<C>; matchId: string; value: QueuedMatchCard<C>; overResult?: boolean }): Promise<MatchCardSent<C>> => {
     const sent = fitCard<C | null>(input.value.strokes, holes);
     const asRead = fitCard<C | null>(input.value.read, holes);
     const read = input.overResult ? asRead : reading(sent, asRead);
-    club = cardSent<C>(club, sent);
+    sends.out += 1;
+    const n = sends.out;
+    // Over a Final result the card was blank, so what was tapped is what this save changes, the same as the result or not.
+    const changed = { sent, read: input.overResult ? fitCard<C | null>([], holes) : read, n };
+    club = cardSent<C>(club, changed);
     let res: MatchCardSent<C>;
     try {
       res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, holes });
     } catch (e) {
-      club = cardAnswered<C>(club, sent, thrownAnswer(e));
+      if (n < sends.answered) return oldNews();
+      const was = thrownAnswer(e);
+      if (was.is === "refused") sends.answered = n;
+      club = cardAnswered<C>(club, n, was);
       throw e;
     }
+    if (n < sends.answered) {
+      if (!res.ok) return oldNews();
+      club = cardSent<C>(club, changed);
+      throw new TakenLate();
+    }
     if (res.ok) {
+      sends.answered = n;
       if (res.serverHolds) own = ownWritesAfter<C>({ own, sent, read, stored: res.serverHolds });
-      club = cardAnswered<C>(club, sent, { is: "taken", stored: res.serverHolds ?? club.read });
+      club = cardAnswered<C>(club, n, { is: "taken", stored: res.serverHolds ?? club.read });
       return res;
     }
-    club = cardAnswered<C>(club, sent, notOkAnswer(res));
+    const was = notOkAnswer(res);
+    if (was.is === "refused") sends.answered = n;
+    const asItWas = club;
+    club = cardAnswered<C>(club, n, was);
+    if (!res.theirs) return res;
     // Changed by somebody else since: what this phone wrote there is no longer what the card holds, so no read is lifted to it.
-    if (res.theirs) club = { ...club, read: fitCard<C | null>(res.theirs, holes) };
-    return res;
+    const stored = fitCard<C | null>(res.theirs, holes);
+    club = clubNow<C>(club, stored);
+    return { ...res, putBack: (shown, base) => readWherePutBack<C>(asItWas, { sent, shown, base: fitCard<C | null>(base, holes), stored }) };
   };
-  const holds = (card: readonly (C | null)[]): void => {
-    club = clubHolds<C>(fitCard<C | null>(card, holes));
-    own = new Array<C | null | undefined>(holes).fill(undefined);
+  const holds = (card: readonly (C | null)[], base: readonly (C | null)[]): void => {
+    club = clubAgreed<C>(club, fitCard<C | null>(card, holes), fitCard<C | null>(base, holes));
+    own = noneOwn();
   };
-  return Object.assign(send, { reading, holds });
+  const replaced = (by: readonly (C | null)[]): void => {
+    // The result went after them all, so it takes the next number: any save still out is then old news.
+    sends.out += 1;
+    sends.answered = sends.out;
+    club = cardAnswered<C>(club, sends.out, { is: "taken", stored: fitCard<C | null>(by, holes) });
+    own = noneOwn();
+  };
+  /** `over`: tapped over a Final result, so every hole on the copy was tapped, the same as the result or not. */
+  const copyOf = <Q extends QueuedMatchCard<C> & { over?: boolean }>(copy: Q): Q => {
+    const { strokes, read, over } = copy;
+    const said = (hole: number, v: C | null) => sameHole(v, strokes[hole]) && !sameHole(strokes[hole], over ? null : read[hole]);
+    const unheard: KeptMemory<C> = memoryKept<C>(club.unheard)
+      .map(([hole, values]): KeptMemory<C>[number] => [hole, values.filter((v) => !said(hole, v))])
+      .filter(([, values]) => values.length > 0);
+    return unheard.length > 0 ? { ...copy, unheard } : copy;
+  };
+  const remembers = (copy: QueuedMatchCard<C>): void => {
+    // The copy itself may have been sent, and the answer not come: what it changed is in doubt with the rest.
+    const found: ClubCard<C> = { read: club.read, unheard: memoryFound<C>(copy.unheard) };
+    club = cardSent<C>(found, { sent: fitCard<C | null>(copy.strokes, holes), read: fitCard<C | null>(copy.read, holes), n: 0 });
+  };
+  return Object.assign(send, { reading, holds, replaced, copyOf, remembers });
 }
 
-/** One save of `sent` against `base`: what the next base is, and how the screen takes in the stored card. */
+/**
+ * One save of `sent` against `base`: what the next base is, and how the screen takes in the stored card.
+ *
+ * A hole is the person's own since the send where the screen differs from what it had read, with the holes this save changed at
+ * what it sent (20 Dec 2026). It was "differs from what was sent": a hole turned to the other phone's by the last answer and
+ * put back while this save was out was exactly what was sent, so it read as untouched and turned to theirs again.
+ */
 export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
   save: MatchCardSave<C>;
   matchId: string;
@@ -222,6 +286,9 @@ export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
     base: stored,
     serverHolds: stored,
     theirsWins: differsOnlyWhereUntouched(sent, base, stored),
-    adopt: (current) => adoptStored<C | null>(fitCard<C | null>(current, holes), sent, stored),
+    adopt: (current, screenBase) => {
+      const known = Array.from({ length: holes }, (_, i) => (sameHole(sent[i], base[i]) ? (screenBase[i] ?? null) : (sent[i] ?? null)));
+      return adoptStored<C | null>(fitCard<C | null>(current, holes), known, stored);
+    },
   };
 }

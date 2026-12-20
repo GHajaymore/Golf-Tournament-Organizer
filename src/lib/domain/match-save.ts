@@ -1,5 +1,5 @@
 import { sameHole, takeInStored } from "@/lib/domain/card-write";
-import { cardToSend } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, type Unheard } from "@/lib/domain/club-card";
 import { notAtTheClub, readInDoubt, type KeptCell } from "@/lib/domain/kept-typing";
 import { MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { cardToTapFrom } from "@/lib/domain/result-only";
@@ -37,10 +37,15 @@ export type SaveAnswer = "saved" | "refused" | "lost";
 /** Which words go with it. `enter-again`: a result that is off the screen; `save-now`: the button that sends what is waiting. */
 export type SaveWords = "saved" | "enter-again" | "save-now" | "nothing-waiting";
 
-/** What the club last said it holds, and the saves it has not answered: it may hold any of those. */
+/**
+ * What the club last said it holds, and the saves it has not answered: it may hold any of those. They are named to the club whole,
+ * as the cards a save may have started from, and only so many of them fit. `unheard` is the same by hole (`ClubCard`), and none
+ * of it is cut: after 25 tries with no signal, the one value a hole was put back from still counts.
+ */
 export interface AtTheClub {
   held: MatchCard;
   unanswered: readonly SentMatch[];
+  unheard: Unheard<HoleResult>;
 }
 /** A card as `useKeptTyping` compares it: what is on the screen, and what it was read as. */
 type Compared = { now: KeptCell[]; read: KeptCell[] };
@@ -49,22 +54,31 @@ const NOTHING_KEPT: Compared = { now: [], read: [] };
 const differs = (c: Compared) => notAtTheClub(c.now, c.read).length > 0;
 const asMatch = ({ card, result }: MatchCard): MatchCard => ({ card, result });
 
+/** A save that may have changed every hole of its card: a match, which the club takes whole, or a Clear. `other` is any score at all. */
+const wholeCard = <C extends KeptCell>(unheard: Unheard<C>, card: readonly (C | null)[], n: number, other: C): Unheard<C> =>
+  cardSent<C>({ read: [], unheard }, { sent: card, read: card.map((h) => (h === null ? other : null)), n }).unheard;
+/** These saves of the match by hole, as the club may hold them. */
+export const matchesUnheard = (sent: readonly SentMatch[]): Unheard<HoleResult> =>
+  sent.reduce<Unheard<HoleResult>>((unheard, { card, seq }) => wholeCard<HoleResult>(unheard, card, seq, "H"), new Map());
+
 /** What the club holds once a save is answered. Taken, it stands for every save before it; refused, nothing has changed. */
-export function clubAfter({ held, unanswered, sent, answer }: AtTheClub & { sent: SentMatch; answer: SaveAnswer }): { held: MatchCard; unanswered: SentMatch[] } {
-  if (answer === "saved") return { held: asMatch(sent), unanswered: unanswered.filter((u) => u.seq > sent.seq) };
-  if (answer === "refused") return { held, unanswered: [...unanswered] };
+export function clubAfter({ held, unanswered, unheard, sent, answer }: AtTheClub & { sent: SentMatch; answer: SaveAnswer }): { held: MatchCard; unanswered: SentMatch[]; unheard: Unheard<HoleResult> } {
+  if (answer === "saved") {
+    const left = cardAnswered<HoleResult>({ read: [], unheard }, sent.seq, { is: "taken", stored: sent.card }).unheard;
+    return { held: asMatch(sent), unanswered: unanswered.filter((u) => u.seq > sent.seq), unheard: left };
+  }
+  if (answer === "refused") return { held, unanswered: [...unanswered], unheard };
   // Room for the card the club holds and the card before the next tap.
-  return { held, unanswered: [...unanswered, sent].slice(-(MAX_STARTING_CARDS - 2)) };
+  return { held, unanswered: [...unanswered, sent].slice(-(MAX_STARTING_CARDS - 2)), unheard: wholeCard<HoleResult>(unheard, sent.card, sent.seq, "H") };
 }
 
 /** The holes tapped, beside what the club holds or may hold. A result it holds is no card: each hole tapped over one is new. */
-function holesWaiting(now: HoleResult[], { held, unanswered }: AtTheClub): Compared {
+function holesWaiting(now: HoleResult[], { held, unanswered, unheard }: AtTheClub): Compared {
   const club: HoleResult[] = held.result ? [] : held.card;
-  const cards = unanswered.map((u) => u.card);
   const reads: KeptCell[][] = [
-    readInDoubt(now, club, unanswered.filter((u) => u.result === null).map((u) => u.card)),
-    readInDoubt(now, club, cards),
-    readInDoubt(now, held.card, cards),
+    readInDoubt<HoleResult>(now, club, matchesUnheard(unanswered.filter((u) => u.result === null))),
+    readInDoubt<HoleResult>(now, club, unheard),
+    readInDoubt<HoleResult>(now, held.card, unheard),
     // The very holes a result is written out in, and these were played.
     held.result || unanswered.some((u) => u.result) ? [] : held.card,
   ];
@@ -77,7 +91,7 @@ function holesWaiting(now: HoleResult[], { held, unanswered }: AtTheClub): Compa
  * Strokes waiting under a result, or under holes tapped since, take the match with them: the club works it out again from
  * the two cards at every save of one, and would put that over what stands here.
  */
-export function whatIsWaiting({ shown, held, unanswered, strokesWaiting }: AtTheClub & { shown: OnScreen; strokesWaiting: boolean }): {
+export function whatIsWaiting({ shown, held, unanswered, unheard, strokesWaiting }: AtTheClub & { shown: OnScreen; strokesWaiting: boolean }): {
   holes: Compared;
   result: Compared;
   waiting: boolean;
@@ -90,7 +104,7 @@ export function whatIsWaiting({ shown, held, unanswered, strokesWaiting }: AtThe
       result = { now: resultCells(shown.result, shown.card), read: [...new Array<null>(RESULT_CELLS).fill(null), ...held.card] };
     }
   } else if (shown.tapped || (unanswered.length > 0 && !strokesWaiting)) {
-    holes = holesWaiting(shown.card, { held, unanswered });
+    holes = holesWaiting(shown.card, { held, unanswered, unheard });
   }
   const waiting = differs(holes) || differs(result);
   const under = strokesWaiting && (shown.result !== null || shown.tapped);
@@ -117,7 +131,7 @@ export function afterMatchSave(input: AtTheClub & {
   since: OnScreen | null;
   answer: SaveAnswer;
   strokesWaiting: boolean;
-}): { shown: OnScreen; held: MatchCard; unanswered: SentMatch[]; waiting: boolean; again: MatchCard | null; words: SaveWords } {
+}): { shown: OnScreen; held: MatchCard; unanswered: SentMatch[]; unheard: Unheard<HoleResult>; waiting: boolean; again: MatchCard | null; words: SaveWords } {
   const { before, sent, press, since, answer, strokesWaiting } = input;
   const shown = since ?? (answer === "refused" && press === "result" ? before : sent);
   const club = clubAfter(input);
@@ -148,11 +162,15 @@ type Strokes = (number | null)[];
 export type Slot = "A" | "B";
 export const SLOTS: readonly Slot[] = ["A", "B"];
 
-/** One side's strokes: on the screen, as the club last said it held them, and the cards sent with the answer lost. */
+/**
+ * One side's strokes: on the screen, as the club last said it held them, and the cards sent with the answer lost. Those are kept
+ * whole for what this screen has had on a hole (`ownDoing`), and by hole, only where a save changed one, for what may be there now.
+ */
 interface SideNow {
   readonly now: Strokes;
   readonly read: Strokes;
   readonly unanswered: readonly Strokes[];
+  readonly unheard: Unheard<number>;
 }
 /** What a stroke or a hole went over, with the two sides' cards as they were, until the club has taken something in its place (`since`: saves sent after it). */
 interface Covered extends OnScreen {
@@ -226,10 +244,10 @@ const onScreen = ({ card, result, tapped }: OnScreen): OnScreen => ({ card, resu
 
 /** The match as the page was served it. Holes the two cards cannot have made were tapped, and stay by hand. */
 export function matchAtStart({ holes, result, A, B }: { holes: HoleResult[]; result: TypedResult | null; A: Strokes; B: Strokes }): MatchNow {
-  const side = (card: Strokes): SideNow => ({ now: card, read: card, unanswered: [] });
+  const side = (card: Strokes): SideNow => ({ now: card, read: card, unanswered: [], unheard: new Map() });
   const tapped = result === null && holes.some((h, i) => h !== null && ((A[i] ?? null) === null || (B[i] ?? null) === null));
   return {
-    shown: { card: holes, result, tapped }, held: { card: holes, result }, unanswered: [],
+    shown: { card: holes, result, tapped }, held: { card: holes, result }, unanswered: [], unheard: new Map(),
     sides: { A: side(A), B: side(B) }, covered: null, seq: 0, entered: 0, out: [], unseen: false, shut: false,
   };
 }
@@ -243,7 +261,7 @@ export function sideToSend(now: MatchNow, slot: Slot): { card: Strokes; read: St
 const sidesAsHeld = (now: MatchNow) => SLOTS.every((slot) => !sideToSend(now, slot).waits);
 
 /** What of the match is waiting, and what goes again for it: the button, the device's copy and the next save all ask this. */
-export const waitingNow = (now: MatchNow) => whatIsWaiting({ shown: now.shown, held: now.held, unanswered: now.unanswered, strokesWaiting: !sidesAsHeld(now) });
+export const waitingNow = (now: MatchNow) => whatIsWaiting({ shown: now.shown, held: now.held, unanswered: now.unanswered, unheard: now.unheard, strokesWaiting: !sidesAsHeld(now) });
 
 /** The match by hand with nothing of this side's left to send: a save of its card would only work that match away. */
 export const standsOver = (now: MatchNow, slot: Slot) => byHand(now.shown) && !sideToSend(now, slot).waits;
@@ -311,6 +329,7 @@ const workedAtTheClub = (now: MatchNow, works: Works): MatchNow => ({
   ...now,
   held: { card: works(now.sides.A.read, now.sides.B.read), result: null },
   unanswered: [],
+  unheard: new Map(),
 });
 const withSide = (now: MatchNow, slot: Slot, side: Partial<SideNow>): MatchNow => ({ ...now, sides: { ...now.sides, [slot]: { ...now.sides[slot], ...side } } });
 
@@ -319,13 +338,13 @@ function answered(now: MatchNow, seq: number, answer: SaveAnswer, works: Works):
   const mine = now.out.find((o) => o.sent.seq === seq);
   if (!mine) return quiet(now);
   const since = now.entered === seq ? null : now.shown;
-  const { shown, held, unanswered } = afterMatchSave({ ...now, ...mine, since, answer, strokesWaiting: !sidesAsHeld(now) });
+  const { shown, held, unanswered, unheard } = afterMatchSave({ ...now, ...mine, since, answer, strokesWaiting: !sidesAsHeld(now) });
   // A result refused is never what the next one puts back: the match under it is.
   const under = (before: OnScreen) => (answer === "refused" && mine.press === "result" && sameMatch(before, mine.sent) ? mine.before : before);
   const taken = answer === "saved";
   return settled(
     {
-      ...now, held, unanswered, shown: onScreen(shown),
+      ...now, held, unanswered, unheard, shown: onScreen(shown),
       out: now.out.filter((o) => o !== mine).map((o) => ({ ...o, before: under(o.before) })),
       covered: taken && now.covered && seq > now.covered.since ? null : now.covered,
       unseen: now.unseen && !taken,
@@ -355,6 +374,8 @@ export const refusedOverOurOwn = (now: MatchNow, slot: Slot, { sent, read, their
  * The refusal names the holes that were SENT. A stroke typed since stays where it was typed, against what it was typed over: its
  * own save is then refused if the club has another, and names it. Taken off with the rest, it went without a word. One typed over
  * this screen's own doing (`ownDoing`) stays as well: it is the latest anybody has entered there.
+ *
+ * This save is refused; an older one whose answer was lost may still land, and stays in doubt (`clubAgreed`).
  */
 function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchEvent, { is: "side-refused" }>, works: Works): MatchStep {
   const was = now.sides[slot];
@@ -368,6 +389,8 @@ function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchE
     now: card.map((v, i) => (since.includes(i) || own.includes(i) ? (was.now[i] ?? null) : v)),
     read: theirs.map((v, i) => (since.includes(i) && !own.includes(i) ? (read[i] ?? null) : v)),
     unanswered: [],
+    // Beside what the club last said, not `read`: that names a score of this desk's own where one is in doubt.
+    unheard: clubAgreed<number>(was, theirs, was.read).unheard,
   });
   if (notAtTheClub(theirs, was.read).length === 0) return settled(redraw(put, works), works);
   const ours = was.unanswered.some((card) => notAtTheClub(theirs, card).length === 0);
@@ -395,7 +418,7 @@ function cleared(now: MatchNow, answer: SaveAnswer, works: Works): MatchStep {
   }
   const seq = now.seq + 1;
   const club = clubAfter({ ...now, sent: { card: none, result: null, tapped: true, seq }, answer });
-  const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none] }), { ...now, ...club, seq });
+  const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none], unheard: wholeCard<number>(n.sides[slot].unheard, none, seq, 1) }), { ...now, ...club, seq });
   // With no stroke here, and none the club has or may have, the match is all there is to wait.
   const strokes = SLOTS.some((slot) => [now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card) => !blank(card)));
   return settled(strokes ? next : { ...next, shown: { ...next.shown, tapped: true } }, works);
@@ -406,7 +429,7 @@ function moved(now: MatchNow, reworked: HoleResult[] | null, works: Works): Matc
   if (!reworked) return settled(now, works);
   const held: MatchCard = { card: reworked, result: null };
   const hand = byHand(now.shown);
-  const next = { ...now, held, unanswered: [], covered: null, unseen: now.unseen || (hand && !blank(reworked)) };
+  const next: MatchNow = { ...now, held, unanswered: [], unheard: new Map(), covered: null, unseen: now.unseen || (hand && !blank(reworked)) };
   if (hand) return settled(next, works, "moved");
   // What strokes were typed over was not at the club either, or the club would have left it as it was given.
   const gone = now.covered ? { match: onScreen(now.covered), why: "moved" as const } : null;
@@ -448,14 +471,18 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       const was = now.sides[event.slot].read;
       // A stroke the club has taken is in the place of what it was typed over.
       const over = now.covered && strokeOver({ now: event.sent, covered: now.covered[event.slot], held: was });
-      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, unanswered: [] });
+      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, unanswered: [], unheard: new Map() });
       // Drawn again: after a change of course the screen has the club's match, without the stroke that has just been taken.
       return settled(redraw(workedAtTheClub(put, works), works), works);
     }
     case "side-refused":
       return sideRefused(now, event, works);
-    case "side-lost":
-      return quiet(withSide(now, event.slot, { unanswered: [...now.sides[event.slot].unanswered, event.sent] }));
+    case "side-lost": {
+      // It named as read what `sideToSend` says of that card: nothing of this side is answered while it is out.
+      const side = now.sides[event.slot];
+      const { unheard } = cardSent<number>(side, { sent: event.sent, read: cardToSend<number>(event.sent, side).read, n: now.seq });
+      return quiet(withSide(now, event.slot, { unanswered: [...side.unanswered, event.sent], unheard }));
+    }
     case "shut":
       return quiet({ ...now, shut: true });
     case "cleared":

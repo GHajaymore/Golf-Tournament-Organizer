@@ -13,7 +13,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   cardToSend       the rule itself (`domain/club-card.ts`)
  *   sideToSend       the same, inside Score entry's one state (`domain/match-save.ts`)
  *   matchCardSender  the same, for a match kept on a phone (`domain/match-card-base.ts`)
- *   useClubCard      a player's own card and a partner's: it names every REVISION the club may hold, so nothing is read as saved
+ *   useClubCard      a player's own card and a partner's, with the questions and the words that go with them
  *
  * Going red on a new score screen? Give it one of the four doors and its line here.
  *
