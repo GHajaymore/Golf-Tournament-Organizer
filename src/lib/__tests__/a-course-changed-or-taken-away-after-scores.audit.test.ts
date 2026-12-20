@@ -5,12 +5,14 @@ import { randomBytes } from "node:crypto";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { resolveMatch } from "@/lib/domain/match";
 import { openCorrectionOn } from "./correction-fixture";
+import { everyRowOf, tablesWritten } from "./every-row-of-a-club";
 
 /**
  * A COURSE IS CHANGED OR TAKEN AWAY AFTER THE SCORES EXIST, on real rows (20 Dec 2026): the hard cases for the first group of course
  * piece 3, written before it is built. Four doors: the card typed at Score entry (`saveCustomCourse`), a round's course
  * (`setStageCourse`), a course deleted from the club's list (`deleteClubCourse`) and the tournament's course on Event details
- * (`saveEvent`). The last has no ruled words yet: only what is refused, the round it names and what is kept are asked of it.
+ * (`saveEvent`). The last has a golf ruling of its own, also of 20 Dec 2026: a scored round is kept where it was and the rounds still to
+ * play move, and where none is left to move, or the card is a typed one, the press is refused and no row of the club is written.
  *
  * WHAT IS ASKED OF EACH. Strokes and results follow one course. A score belongs to the course and tees it was made on, so a round with
  * scores keeps its card: the press is refused, in the words of the golf ruling of 20 Dec 2026, and a refusal writes nothing. A closed
@@ -103,6 +105,7 @@ const { applyMatchResult, clearRoundScores, saveCustomCourse, saveEvent, saveMat
   await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { roundToPutRight } = await import("../services/course-not-chosen");
+const { recentChanges } = await import("../services/recent-changes");
 const { skinsPotFor } = await import("../services/skins-pot");
 const { sidePotOutcomes } = await import("../services/expenses");
 const { teamsByMatch } = await import("../services/teams");
@@ -375,19 +378,22 @@ async function noFigureMoves(t: Made, act: Act): Promise<Answer> {
   return answer;
 }
 
-/** The press, with another desk's write landing between its read and its write: its answer, and what moved after that write. */
+/** The press, with another desk's write landing between its read and its write: its answer, and what moved and was written after that. */
 async function whilePressed(t: Made, act: Act, landing: () => Promise<unknown>) {
   let stood: Figures = {};
+  let held = new Set<string>();
   lands.ran = 0;
   lands.failed = "";
   lands.run = async () => {
     await landing();
     stood = await figures(t);
+    held = await everyRowOf(prisma, f.club);
   };
   const answer = await press(act);
   lands.run = null;
   expect({ landed: lands.ran, failed: lands.failed }, "fixture: the other desk's write landed").toEqual({ landed: 1, failed: "" });
-  return { answer, after: moved(stood, await figures(t)) };
+  const written = tablesWritten(held, await everyRowOf(prisma, f.club));
+  return { answer, after: moved(stood, await figures(t)), written };
 }
 
 const close = (stageId: string) => prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
@@ -911,8 +917,10 @@ describe("a course deleted from the club's list (deleteClubCourse)", () => {
 
 describe("the tournament's course on Event details (saveEvent), once there are scores", () => {
   type Details = Partial<Parameters<typeof saveEvent>[0]>;
+  type Saves = () => ReturnType<typeof saveEvent>;
+  type Said = Answer & { said: string };
   /** Event details saved with the change given. Every other field is sent as it stands, as both of its screens send them. */
-  const details = (t: Made, change: Details = {}): Act => async () => {
+  const details = (t: Made, change: Details = {}): Saves => async () => {
     const { name, format, course: called, courseId, city, address, playerCountMode, courseMode } = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
     return saveEvent({ name, format, course: called, courseId: courseId ?? "", city, address, playerCountMode, courseMode, ...change });
   };
@@ -920,6 +928,79 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   /** A published tournament's details are locked, so the Organizer has a committee correction open. */
   const correcting = (t: Made) => openCorrectionOn(prisma, t.event, "details");
   const rowOf = (t: Made) => prisma.event.findUniqueOrThrow({ where: { id: t.event } });
+  const roundRow = (t: Made, round: number) => prisma.stage.findUniqueOrThrow({ where: { id: t.rounds[round - 1] } });
+  /** At its own course, with the club's other one on it too, and the rounds asked for. */
+  const atTheFirst = (...rounds: Record<string, unknown>[]): Wanted => ({ event: ownCourse(), venues: [f.first, f.second], rounds: rounds.length > 0 ? rounds : [{}] });
+
+  /**
+   * THE WORDS OF THE GOLF RULING ON EVENT DETAILS, 20 Dec 2026, each a whole sentence. What the screen says after "Course saved for this
+   * event." is the answer's `said`. A refusal opens with the round and its card, and ends with the one way out that fits.
+   */
+  const ON_THE_TYPED = `the card typed for ${TYPED.course}`;
+  const ON_A_NAMELESS = "a card typed by hand";
+  const AT_FIRST = `${FIRST}'s card`;
+  const refusedFor = (card: string, ending: string, round = "Round 1") =>
+    `${round} is scored on ${card}, so the tournament's course was not changed. Nothing was saved. ${ending}`;
+  /** The last sentence goes where the tournament is not published. */
+  const EACH = ` Each needs a committee correction, ${NEEDS}`;
+  const CLEARING_AND_CHOOSING = ` Clearing and choosing each need a committee correction, ${NEEDS}`;
+  const CHOOSING = ` Choosing it needs a committee correction, ${NEEDS}`;
+  const openWay = (round = "Round 1", last = EACH) =>
+    `If that is the wrong course, clear ${round}'s scores on Score entry first, then choose the right course here.${last}`;
+  const closedWay = (last = CLEARING_AND_CHOOSING) =>
+    `If that is the wrong course, untick “This round is finished” on Round 1 first. Then clear Round 1's scores on Score entry and choose the right course here.${last}`;
+  const EVERY_ROUND_OPEN = `If that is the wrong course, clear the scores of every round scored on that card first, then choose the right course here.${EACH}`;
+  const EVERY_ROUND_ONE_CLOSED = `If that is the wrong course, untick “This round is finished” on every round scored on that card first. Then clear their scores and choose the right course here.${CLEARING_AND_CHOOSING}`;
+  const BRACKET_OPEN = `If that is the wrong course, clear Round 1's results on the Bracket first, then choose the right course here.${CHOOSING}`;
+  const BRACKET_CLOSED = `If that is the wrong course, untick “This round is finished” on Round 1 first. Then clear Round 1's results on the Bracket and choose the right course here.${CHOOSING}`;
+  const CASUAL_WAY = "If that is the wrong course, start a new round with the right course.";
+  const STILL_ASKED = "If that is the wrong course, choose the course Round 1 was played on, on Rounds & formats.";
+  const PLAYERS_CHOOSE = "Letting players choose the course is possible only before there is a score on that card.";
+  const CLEARED = "A tournament with scores on that card needs its course.";
+  const TYPED_A_NAME = "Choose a course from the club's list, or add it there, so the rounds still to play have a card.";
+  const PUT_IT_BACK = " Put the course back as it was to save your other changes.";
+  const CLOSED_HERE_WITH_NONE =
+    "Round 2 is closed and was scored with no course, so choosing the tournament's course would change its results. Nothing was saved. Untick “This round is finished” on Round 2 first.";
+  const ROUND_1_STAYS = `Round 1 stays at ${FIRST}, because it already has scores. Round 2 is now at ${SECOND}.`;
+  const CARD_KEPT = "The card you typed is kept. If this is a different course, choose it from the club's list instead, or add it there.";
+  const CHANGED = `The tournament's course changed from ${FIRST} to ${SECOND}.`;
+
+  /** The answer with what it says beside it: nothing extra is "". */
+  async function saved(act: Saves): Promise<Said> {
+    let said = "";
+    const answer = await press(async () => {
+      const r = await act();
+      said = r.said ?? "";
+      return r;
+    });
+    return { ...answer, said };
+  }
+  const doneSaying = (said = ""): Said => ({ ...DONE, said });
+
+  /** Refused in the sentence given, the whole of it, and nothing at all is written: no golf figure moves, and no row of the club does. */
+  async function refusedWhole(t: Made, act: Act, says: string | RegExp) {
+    const golf = await figures(t);
+    const held = await everyRowOf(prisma, f.club);
+    const { ok, error } = await press(act);
+    const written = tablesWritten(held, await everyRowOf(prisma, f.club));
+    const said = typeof says !== "string" && says.test(error) ? String(says) : error;
+    expect({ refused: !ok, says: said, written, moved: moved(golf, await figures(t)) }, `it answered: ${error || "saved"}`).toEqual({
+      refused: true, says: String(says), written: [], moved: [],
+    });
+  }
+  /** What moved apart from the rounds given, which are still to play and follow the tournament. */
+  const movedBesides = (was: Figures, now: Figures, ...toPlay: number[]) => moved(was, now).filter((m) => !toPlay.some((n) => m.startsWith(`round ${n} `)));
+  const cardsOf = (now: Figures, ...rounds: number[]) => rounds.map((n) => [now[`round ${n} par`], now[`round ${n} strokes`]]);
+
+  /** The press, and each line it put in Recent changes: its action, its heading, and what the Organizer reads. */
+  async function recorded(t: Made, act: Saves) {
+    const before = new Set((await recentChanges(t.event)).map((c) => c.id));
+    const answer = await saved(act);
+    const actions = new Map((await prisma.auditLog.findMany({ where: { eventId: t.event }, select: { id: true, action: true } })).map((l) => [l.id, l.action]));
+    const lines = (await recentChanges(t.event)).filter((c) => !before.has(c.id)).map(({ id, kind, what }) => ({ action: actions.get(id), kind, what }));
+    return { answer, lines };
+  }
+  const settingsLine = (action: "course.changed" | "course.renamed", what: string) => ({ action, kind: "Settings", what });
 
   /** Four in a knockout, and the first tie has its winner, as the Bracket records him. */
   async function knockout(want: Wanted): Promise<Made> {
@@ -937,32 +1018,36 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     }
     return t;
   }
-  /** On the tournament's own course: the round keeps its par, index and strokes. A refusal is in words, and names the round. */
-  async function staysAtTheFirst(t: Made, act: Act, round: RegExp = THE_ROUND) {
-    expect((await figures(t))["round 1 par"], "fixture: it is played at the first links").toBe(71);
-    const answer = await noFigureMoves(t, act);
-    if (!answer.ok) expect(answer.error, "a refusal names the round").toMatch(round);
+  /** From here on the presses are an assistant's. */
+  async function anAssistantPresses(t: Made) {
+    const email = `${TAG}-asst-${made}-${RUN}@example.invalid`;
+    const name = `${TAG} assistant`;
+    await prisma.account.create({ data: { eventId: t.event, email, name, role: "assistant" } });
+    session.current = { email, name, eventId: t.event, role: "assistant", viewRole: "assistant" };
   }
+  const isAtTheFirst = async (t: Made) => expect((await figures(t))["round 1 par"], "fixture: it is played at the first links").toBe(71);
 
   // A typed card belongs to the tournament and to no round, so choosing a course would take it from the round scored on it.
   for (const kind of KINDS) {
+    const round = kind === "pairs" ? "Session 1" : "Round 1";
     inAClub(`a ${kind} round was scored on the typed card: choosing a course is refused, and the card and every figure stay`, async () => {
       const t = await scored(kind);
       await asWorkedByHand(kind, t);
       await correcting(t);
-      await isRefused(t, details(t, toTheSecond()), THE_ROUND);
+      await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, openWay(round), round));
     });
 
     // Strokes are fixed by the first card: Ann and Cal, index 0, have -1 and Ben, index 9, has 9. What a move would take from the round
     // is its par, 71 to 72, and the holes those strokes fall on: the second links run 18 to 1 where the first run 1 to 18.
-    inAClub(`a ${kind} round was scored on the tournament's own course: another is chosen, and its par, index and strokes stay`, async () => {
+    inAClub(`a ${kind} round was scored on the tournament's own course, and none is left to play: another is refused, and its par, index and strokes stay`, async () => {
       const t = await scored(kind, undefined, true);
       if (kind !== "pairs") {
         const given = t.players.map((_, i) => (ANN_BEN_CAL[i].handicap === 9 ? 9 : -1));
         expect((await figures(t))["round 1 strokes"], "fixture: strokes at the first links").toEqual(given);
       }
+      await isAtTheFirst(t);
       await correcting(t);
-      await staysAtTheFirst(t, details(t, toTheSecond()));
+      await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, openWay(round), round));
     });
   }
 
@@ -971,13 +1056,14 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     const was = await figures(t);
     expect([was["pot: birdies"], was["pot: skins"]], "fixture: the pots as worked by hand").toEqual([[2000, -1000, -1000], [1, 9, 0]]);
     await correcting(t);
-    await isRefused(t, details(t, toTheSecond()), THE_ROUND);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, closedWay()));
   });
 
-  inAClub("a closed medal on the tournament's own course keeps its par, strokes, places, pots, prize and payment", async () => {
-    const t = await settledMedal({ event: ownCourse(), venues: [f.first, f.second] });
+  inAClub("a closed medal on the tournament's own course: another is refused, and its par, strokes, places, pots, prize and payment stay", async () => {
+    const t = await settledMedal(atTheFirst());
+    await isAtTheFirst(t);
     await correcting(t);
-    await staysAtTheFirst(t, details(t, toTheSecond()));
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, closedWay()));
   });
 
   const FINISHED_ON: [string, () => Wanted][] = [
@@ -997,38 +1083,45 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   // Publishing locks nothing of a casual round, so here not even a correction stands between the press and the scores.
   inAClub("a casual round was scored on the typed card: choosing a course is refused, and the card stays", async () => {
     const t = await casual({ event: TYPED });
-    await isRefused(t, details(t, toTheSecond()), THE_ROUND);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, CASUAL_WAY));
   });
 
-  inAClub("a casual round was scored on its own course: another is chosen, and its par, index and strokes stay", async () => {
-    const t = await casual({ event: ownCourse(), venues: [f.first, f.second] });
+  inAClub("a casual round was scored on its own course: another is refused, and its par, index and strokes stay", async () => {
+    const t = await casual(atTheFirst());
     expect((await figures(t))["round 1 strokes"], "fixture: strokes at the first links").toEqual([22, 22]);
-    await staysAtTheFirst(t, details(t, toTheSecond()));
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, CASUAL_WAY));
   });
 
-  inAClub("a knockout on the typed card has one result: choosing a course is refused, and the card and the result stay", async () => {
-    const t = await knockout({ event: TYPED });
-    await correcting(t);
-    await isRefused(t, details(t, toTheSecond()), THE_ROUND);
-    expect(await prisma.bracketWinner.count({ where: { eventId: t.event } })).toBe(1);
-  });
+  const DRAWS: [string, (t: Made) => Promise<unknown>, string][] = [
+    ["", async () => {}, BRACKET_OPEN],
+    [", closed,", (t) => close(t.rounds[0]), BRACKET_CLOSED],
+  ];
+  for (const [state, then, ending] of DRAWS) {
+    inAClub(`a knockout${state} on the typed card has one result: choosing a course is refused, and the card and the result stay`, async () => {
+      const t = await knockout({ event: TYPED });
+      await then(t);
+      await correcting(t);
+      await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, ending));
+    });
+  }
 
-  inAClub("a knockout on the tournament's own course has one result: another is chosen, and its par, index and strokes stay", async () => {
-    const t = await knockout({ event: ownCourse(), venues: [f.first, f.second] });
+  inAClub("a knockout on the tournament's own course has one result: another is refused, and its par, index and strokes stay", async () => {
+    const t = await knockout(atTheFirst());
+    await isAtTheFirst(t);
     await correcting(t);
-    await staysAtTheFirst(t, details(t, toTheSecond()));
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, BRACKET_OPEN));
   });
 
   inAClub("a closed Stableford round scored with no course is not given the tournament's first one", async () => {
     const t = await closedPointsWithNoCourse();
     await correcting(t);
-    await isRefused(t, details(t, toTheSecond()), ...OPEN_ROUND_2);
+    await refusedWhole(t, details(t, toTheSecond()), CLOSED_HERE_WITH_NONE);
   });
 
   inAClub("closed gross singles scored with no course keep what their birdie pot paid when the tournament is given its course", async () => {
     const t = await closedSinglesWithNoCourse();
     await correcting(t);
-    await isRefused(t, details(t, toTheSecond()), ...OPEN_ROUND_2);
+    await refusedWhole(t, details(t, toTheSecond()), CLOSED_HERE_WITH_NONE);
   });
 
   inAClub("CONTROL: an open round scored with no course: the tournament is given one, the strokes stay 21, and the round is still asked for its own", async () => {
@@ -1052,11 +1145,12 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     expect([now["round 1 par"], now["round 1 strokes"], now["round 2 par"], now["round 2 strokes"]]).toEqual([71, [22, 22], 72, [25, 25]]);
   });
 
-  inAClub("both are played, and only Round 2 follows the tournament: neither moves, and a refusal names Round 2, not Round 1", async () => {
-    const t = await tournament({ event: ownCourse(), venues: [f.first, f.second], rounds: [{ courseId: f.first }, {}] });
+  inAClub("both are played, and only Round 2 follows the tournament: neither moves, and the refusal names Round 2, not Round 1", async () => {
+    const t = await tournament(atTheFirst({ courseId: f.first }, {}));
     for (const stageId of t.rounds) await play(t, stageId);
+    await isAtTheFirst(t);
     await correcting(t);
-    await staysAtTheFirst(t, details(t, toTheSecond()), /Round 2/);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, openWay("Round 2"), "Round 2"));
   });
 
   const BEFORE: [string, () => Wanted, number[]][] = [
@@ -1098,48 +1192,75 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   }
 
   // A name scores nothing, so it may be put right at any time, and it is not another course.
-  inAClub("the typed course's name is put right with scores in: it is saved, the card is kept, and no figure moves", async () => {
+  const ANOTHER_NAME = "zz typed links, harbour";
+  inAClub("the typed course's name is put right with scores in: it is saved, the card is kept, no figure moves, and the record says so", async () => {
     const t = await settledMedal({ event: TYPED });
     const was = await figures(t);
     await correcting(t);
-    const answer = await press(details(t, { course: "zz typed links, harbour" }));
+    const { answer, lines } = await recorded(t, details(t, { course: ANOTHER_NAME }));
     const { course: called, customPars } = await rowOf(t);
-    expect({ answer, called, customPars, moved: moved(was, await figures(t)) }).toEqual({
-      answer: DONE, called: "zz typed links, harbour", customPars: TYPED.customPars, moved: [],
+    expect({ answer, called, customPars, moved: moved(was, await figures(t)), lines }).toEqual({
+      answer: doneSaying(), called: ANOTHER_NAME, customPars: TYPED.customPars, moved: [],
+      lines: [settingsLine("course.renamed", `Course renamed from ${TYPED.course} to ${ANOTHER_NAME}. No score changed.`)],
     });
   });
 
-  inAClub("the first scores land while another course is being saved: the round keeps the typed card it was scored on", async () => {
-    const t = await tournament({ event: TYPED, golfers: ANN_BEN_CAL });
+  const RENAMED: [string, string][] = [
+    ["put right", TYPED.course],
+    ["given to a card that had none", ""],
+  ];
+  for (const [how, from] of RENAMED) {
+    inAClub(`36: the typed course's name is ${how} before any score: the card is kept, 21 stays 21, and she is told it is`, async () => {
+      const t = await tournament({ event: { ...TYPED, course: from } });
+      const was = await figures(t);
+      expect(was["round 1 strokes"], "fixture: on the typed card").toEqual([21, 21]);
+      await correcting(t);
+      const answer = await saved(details(t, { course: ANOTHER_NAME }));
+      const { course: called, customPars, customStrokeIndex } = await rowOf(t);
+      expect({ answer, called, customPars, customStrokeIndex, moved: moved(was, await figures(t)) }).toEqual({
+        answer: doneSaying(CARD_KEPT), called: ANOTHER_NAME, customPars: TYPED.customPars, customStrokeIndex: TYPED.customStrokeIndex, moved: [],
+      });
+    });
+  }
+
+  inAClub("CONTROL 36: the typed course's name is cleared before any score: the card goes with it", async () => {
+    const t = await tournament({ event: TYPED });
     await correcting(t);
-    const { answer, after } = await whilePressed(t, details(t, toTheSecond()), () => play(t, t.rounds[0], [ANN, BEN, CAL]));
-    expect({ refused: !answer.ok, after }, `it answered: ${answer.error || "saved"}`).toEqual({ refused: true, after: [] });
-    expect(answer.error, "in words for a person").not.toMatch(RAW);
+    expect(await press(details(t, { course: "" }))).toEqual(DONE);
+    const { course: called, customPars } = await rowOf(t);
+    expect({ called, customPars }).toEqual({ called: "", customPars: "" });
   });
 
-  inAClub("the first scores land while another course is being saved: the round keeps the tournament's own course it was scored at", async () => {
-    const t = await tournament({ event: ownCourse(), venues: [f.first, f.second] });
+  inAClub("the first scores land while another course is being saved: it is refused, and the round keeps the typed card it was scored on", async () => {
+    const t = await tournament({ event: TYPED, golfers: ANN_BEN_CAL });
     await correcting(t);
-    const { answer, after } = await whilePressed(t, details(t, toTheSecond()), () => play(t, t.rounds[0]));
-    expect(after, `it answered: ${answer.error || "saved"}`).toEqual([]);
-    expect(answer.error, "in words for a person").not.toMatch(RAW);
+    const { answer, after, written } = await whilePressed(t, details(t, toTheSecond()), () => play(t, t.rounds[0], [ANN, BEN, CAL]));
+    expect({ answer, after, written }).toEqual({ answer: { ok: false, error: refusedFor(ON_THE_TYPED, openWay()) }, after: [], written: [] });
+  });
+
+  inAClub("the first scores land while another course is being saved: it is refused, and the round keeps the tournament's own course it was scored at", async () => {
+    const t = await tournament(atTheFirst());
+    await correcting(t);
+    const { answer, after, written } = await whilePressed(t, details(t, toTheSecond()), () => play(t, t.rounds[0]));
+    expect({ answer, after, written }).toEqual({ answer: { ok: false, error: refusedFor(AT_FIRST, openWay()) }, after: [], written: [] });
   });
 
   inAClub("players are to choose the course from now on: a round scored on the typed card keeps it", async () => {
     const t = await scored("medal");
     await correcting(t);
-    await isRefused(t, details(t, { courseMode: "open" }), THE_ROUND);
+    await refusedWhole(t, details(t, { courseMode: "open" }), refusedFor(ON_THE_TYPED, PLAYERS_CHOOSE));
   });
 
-  const TAKEN_AWAY: [string, Details][] = [
-    ["players are to choose the course from now on", { courseMode: "open" }],
-    ["the course is cleared", { course: "", courseId: "" }],
+  const TAKEN_AWAY: [string, Details, string][] = [
+    ["players are to choose the course from now on", { courseMode: "open" }, PLAYERS_CHOOSE],
+    ["the course is cleared", { course: "", courseId: "" }, CLEARED],
   ];
-  for (const [how, change] of TAKEN_AWAY) {
-    inAClub(`${how}: a round scored on the tournament's own course stays there`, async () => {
+  for (const [how, change, ending] of TAKEN_AWAY) {
+    inAClub(`${how}: refused, and a round scored on the tournament's own course stays there`, async () => {
       const t = await scored("medal", undefined, true);
+      await isAtTheFirst(t);
       await correcting(t);
-      await staysAtTheFirst(t, details(t, change));
+      await refusedWhole(t, details(t, change), refusedFor(AT_FIRST, ending));
     });
   }
 
@@ -1158,4 +1279,277 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     expect(await prisma.scorecard.count({ where: { eventId: t.event } }), "no score is left").toBe(0);
     expect((await rowOf(t)).customPars, "the typed card went with the course it was typed for").toBe("");
   });
+
+  // ---- The rows of the golf ruling on Event details, 20 Dec 2026, by its own numbers.
+
+  inAClub("24: Round 1 is scored at the tournament's own course and Round 2 is to play: saved, Round 1 is kept with par 71 and 22, and Round 2 has par 72 and 25", async () => {
+    const t = await tournament(atTheFirst({}, {}));
+    await prisma.eventCourse.deleteMany({ where: { eventId: t.event, courseId: f.second } });
+    await play(t, t.rounds[0]);
+    const was = await figures(t);
+    expect(cardsOf(was, 1, 2), "fixture: both at the first links").toEqual([[71, [22, 22]], [71, [22, 22]]]);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    const now = await figures(t);
+    const offered = (await prisma.eventCourse.findMany({ where: { eventId: t.event } })).map((c) => c.courseId).sort();
+    expect({ cards: cardsOf(now, 1, 2), besides: movedBesides(was, now, 2), kept: (await roundRow(t, 1)).courseId, tournament: (await rowOf(t)).courseId, offered, answer }).toEqual({
+      cards: [[71, [22, 22]], [72, [25, 25]]], besides: [], kept: f.first, tournament: f.second, offered: [f.first, f.second].sort(), answer: doneSaying(ROUND_1_STAYS),
+    });
+  });
+
+  inAClub("25: the same with Round 1 closed: its places, birdie pot, net skins, prize and payment stay, and it is still closed", async () => {
+    const t = await settledMedal(atTheFirst({}, {}));
+    const was = await figures(t);
+    const { closedAt } = await roundRow(t, 1);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    const now = await figures(t);
+    const row = await roundRow(t, 1);
+    expect({ besides: movedBesides(was, now, 2), par: [now["round 1 par"], now["round 2 par"]], closed: row.closedAt, kept: row.courseId, answer }).toEqual({
+      besides: [], par: [71, 72], closed: closedAt, kept: f.first, answer: doneSaying(ROUND_1_STAYS),
+    });
+  });
+
+  const SEVERAL: [string, () => Record<string, unknown>[], number[], number[], string][] = [
+    ["Rounds 1 and 2 are scored and Round 3 is to play", () => [{}, {}, {}], [1, 2], [3],
+      `2 rounds stay at ${FIRST}, because they already have scores, starting with Round 1. Round 3 is now at ${SECOND}.`],
+    ["three of five are scored", () => [{}, {}, {}, {}, {}], [1, 2, 3], [4, 5],
+      `3 rounds stay at ${FIRST}, because they already have scores, starting with Round 1. 2 rounds are now at ${SECOND}, starting with Round 4.`],
+    ["only Round 2 is scored", () => [{}, {}], [2], [1], `Round 2 stays at ${FIRST}, because it already has scores. Round 1 is now at ${SECOND}.`],
+    // It does not follow the tournament, so it does not move and is not counted.
+    ["Round 3, to play, names the first links itself", () => [{}, {}, { courseId: f.first }], [1], [2], ROUND_1_STAYS],
+  ];
+  for (const [what, rounds, played, toPlay, says] of SEVERAL) {
+    inAClub(`26: ${what}: what is scored is kept, the rest moves, and it is counted as it happened`, async () => {
+      const t = await tournament(atTheFirst(...rounds()));
+      for (const n of played) await play(t, t.rounds[n - 1]);
+      const was = await figures(t);
+      await correcting(t);
+      const answer = await saved(details(t, toTheSecond()));
+      const now = await figures(t);
+      const kept = await Promise.all(played.map(async (n) => (await roundRow(t, n)).courseId));
+      expect({ cards: cardsOf(now, ...played, ...toPlay), besides: movedBesides(was, now, ...toPlay), kept, answer }).toEqual({
+        cards: [...played.map(() => [71, [22, 22]]), ...toPlay.map(() => [72, [25, 25]])], besides: [], kept: played.map(() => f.first), answer: doneSaying(says),
+      });
+    });
+  }
+
+  inAClub("27: one match of Round 1's three is scored: all three stay at the first links, and Round 2 moves", async () => {
+    const t = await tournament({ ...atTheFirst(SINGLES, {}), golfers: [{}, {}, {}, {}, {}, {}] });
+    const matches = await singles(t, t.rounds[0]);
+    expect(matches, "fixture: three matches").toHaveLength(3);
+    await playMatch(matches[0], ANN, BEN);
+    const was = await figures(t);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    const now = await figures(t);
+    expect({ par: [now["round 1 par"], now["round 2 par"]], besides: movedBesides(was, now, 2), answer }).toEqual({ par: [71, 72], besides: [], answer: doneSaying(ROUND_1_STAYS) });
+  });
+
+  inAClub("28: a late card in the Round 1 that was kept, from a player in the field and from one who is added afterwards: 22 each, not 25", async () => {
+    const t = await tournament({ ...atTheFirst({}, {}), golfers: [{}, {}, {}] });
+    await play(t, t.rounds[0], [FIVES, FIVES]);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    t.players.push(await golfer(t.event, 4));
+    for (const p of t.players.slice(2)) expect(await press(() => saveScorecard(t.rounds[0], p, FIVES)), "a late card is taken").toEqual(DONE);
+    expect({ cards: cardsOf(await figures(t), 1, 2), answer }).toEqual({ cards: [[71, [22, 22, 22, 22]], [72, [25, 25, 25, 25]]], answer: doneSaying(ROUND_1_STAYS) });
+  });
+
+  inAClub("29: Round 1 is scored on the typed card and Round 2 is to play: refused, because no round can hold a typed card", async () => {
+    const t = await tournament({ event: TYPED, rounds: [{}, {}] });
+    await play(t, t.rounds[0]);
+    await correcting(t);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, openWay()));
+  });
+
+  inAClub("30: Round 1 names a course with no card, so it was scored on the tournament's own; Round 2 is to play: refused", async () => {
+    const bare = await course(f.org, "bare links", [], [], []);
+    const t = await tournament({ event: ownCourse(), venues: [bare, f.first, f.second], rounds: [{ courseId: bare }, {}] });
+    await play(t, t.rounds[0]);
+    const was = await figures(t);
+    expect([was["round 1 par"], was["round 1 index"]], "fixture: read from the tournament's own card").toEqual([71, ONE_TO_18.join(" ")]);
+    await correcting(t);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, openWay()));
+  });
+
+  // With a round to play, what it lacks is a card. With none, the way out is the ordinary one.
+  const NAME_TYPED: [string, Record<string, unknown>[], string][] = [
+    ["Round 2 is to play", [{}, {}], TYPED_A_NAME],
+    ["no round is left to play", [{}], openWay()],
+  ];
+  for (const [what, rounds, ending] of NAME_TYPED) {
+    inAClub(`31: a name is typed in place of the tournament's own course, Round 1 is scored and ${what}: refused`, async () => {
+      const t = await tournament(atTheFirst(...rounds));
+      await play(t, t.rounds[0]);
+      await isAtTheFirst(t);
+      await correcting(t);
+      await refusedWhole(t, details(t, { course: "zz harbour links", courseId: "" }), refusedFor(AT_FIRST, ending));
+    });
+  }
+
+  inAClub("CONTROL 32: the only score is in a match with its own course: saved, the match does not move, and its round does", async () => {
+    const t = await tournament({ ...atTheFirst(SINGLES), golfers: [{}, {}, {}, {}] });
+    const [own] = await singles(t, t.rounds[0]);
+    await prisma.match.update({ where: { id: own }, data: { courseId: f.first } });
+    await playMatch(own, ANN, BEN);
+    const was = await figures(t);
+    expect(was["round 1 par"], "fixture: the round is at the first links too").toBe(71);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    const now = await figures(t);
+    expect({ answer, par: now["round 1 par"], at: (await matchRow(own)).courseId, match: now["match 1"] }).toEqual({ answer: doneSaying(), par: 72, at: f.first, match: was["match 1"] });
+  });
+
+  inAClub("33: the way out from the tournament's own course: refused, its scores cleared, then chosen, and everybody has 25 strokes", async () => {
+    const t = await tournament(atTheFirst());
+    await play(t, t.rounds[0]);
+    await correcting(t);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, openWay()));
+    await openCorrectionOn(prisma, t.event, "rounds");
+    expect(await press(() => clearRoundScores(t.rounds[0])), "cleared").toEqual(DONE);
+    await correcting(t);
+    expect(await saved(details(t, toTheSecond())), "chosen, and no round was kept").toEqual(doneSaying());
+    expect(cardsOf(await figures(t), 1)).toEqual([[72, [25, 25]]]);
+  });
+
+  inAClub("34: the first scores land in Round 1 of two while another course is being saved: Round 1 is kept, and it is said", async () => {
+    const t = await tournament(atTheFirst({}, {}));
+    await correcting(t);
+    let said = "";
+    const choose: Saves = async () => {
+      const r = await details(t, toTheSecond())();
+      said = r.said ?? "";
+      return r;
+    };
+    const { answer, after } = await whilePressed(t, choose, () => play(t, t.rounds[0]));
+    expect({ answer, said, besides: after.filter((m) => !m.startsWith("round 2 ")), cards: cardsOf(await figures(t), 1, 2) }).toEqual({
+      answer: DONE, said: ROUND_1_STAYS, besides: [], cards: [[71, [22, 22]], [72, [25, 25]]],
+    });
+  });
+
+  // A form half saved is worse than one refused. The city and the address go with the course, so they are no other change.
+  const IN_THE_SAME_PRESS: [string, () => Details, string][] = [
+    ["the tournament's name", () => ({ name: `${TAG} summer weekend ${made} ${RUN}` }), PUT_IT_BACK],
+    ["how the overall result is worked out", () => ({ format: "match" }), PUT_IT_BACK],
+    ["only the city and the address", () => ({ city: "zz Harbour", address: "1 Links Road" }), ""],
+  ];
+  for (const [what, change, last] of IN_THE_SAME_PRESS) {
+    inAClub(`35: the course is refused and ${what} changed in the same press: neither is saved`, async () => {
+      const t = await tournament(atTheFirst());
+      await play(t, t.rounds[0]);
+      await correcting(t);
+      await refusedWhole(t, details(t, { ...toTheSecond(), ...change() }), `${refusedFor(AT_FIRST, openWay())}${last}`);
+    });
+  }
+
+  // Only an Organizer changes the tournament's course, and an archived tournament is read-only, whatever is scored.
+  const NOT_HERS: [string, () => Wanted, () => Details][] = [
+    ["its own course, for another", () => atTheFirst({}, {}), toTheSecond],
+    ["the typed card's name", () => ({ event: TYPED }), () => ({ course: ANOTHER_NAME })],
+  ];
+  for (const [what, want, change] of NOT_HERS) {
+    for (const played of [true, false]) {
+      const state = played ? "Round 1 scored" : "nothing scored";
+      inAClub(`CONTROL 37: an assistant changes ${what}, with ${state}: refused, and nothing is written`, async () => {
+        const t = await tournament(want());
+        if (played) await play(t, t.rounds[0]);
+        await correcting(t);
+        await anAssistantPresses(t);
+        await refusedWhole(t, details(t, change()), "Organizer access required");
+      });
+
+      inAClub(`CONTROL 38: ${what}, changed on an archived tournament with ${state}: refused in the archive's words, and nothing is written`, async () => {
+        const t = await tournament(want());
+        if (played) await play(t, t.rounds[0]);
+        await correcting(t);
+        await prisma.event.update({ where: { id: t.event }, data: { archivedAt: new Date() } });
+        await refusedWhole(t, details(t, change()), /read-only/);
+      });
+    }
+  }
+
+  // ---- 39: Recent changes. One line for the press, under Settings, and none for a round that only follows.
+  const ON_THE_RECORD: [string, () => Wanted, () => Details, ReturnType<typeof settingsLine>][] = [
+    ["another course is chosen", () => atTheFirst(), toTheSecond, settingsLine("course.changed", CHANGED)],
+    ["its first course is chosen", () => ({}), toTheSecond, settingsLine("course.changed", `The tournament's course is now ${SECOND}.`)],
+    ["its course is cleared", () => atTheFirst(), () => ({ course: "", courseId: "" }), settingsLine("course.changed", `The tournament no longer has a course. It was ${FIRST}.`)],
+    ["players choose from now on", () => atTheFirst(), () => ({ courseMode: "open" }), settingsLine("course.changed", `Players now choose the course. It was ${FIRST}.`)],
+    ["its typed course is renamed", () => ({ event: TYPED }), () => ({ course: ANOTHER_NAME }), settingsLine("course.renamed", `Course renamed from ${TYPED.course} to ${ANOTHER_NAME}.`)],
+  ];
+  for (const [what, want, change, line] of ON_THE_RECORD) {
+    inAClub(`39: a published tournament with nothing scored, and ${what}: one line in Recent changes`, async () => {
+      const t = await tournament(want());
+      await correcting(t);
+      const { answer, lines } = await recorded(t, details(t, change()));
+      expect({ ok: answer.ok, lines }).toEqual({ ok: true, lines: [line] });
+    });
+  }
+
+  for (const status of ["live", "draft"]) {
+    inAClub(`39: a round is kept, and the tournament is ${status === "live" ? "published" : "a draft with a score"}: one line, with what stayed and what moved`, async () => {
+      const t = await tournament(atTheFirst({}, {}));
+      await play(t, t.rounds[0]);
+      await prisma.event.update({ where: { id: t.event }, data: { status } });
+      if (status === "live") await correcting(t);
+      expect(await recorded(t, details(t, toTheSecond()))).toEqual({ answer: doneSaying(ROUND_1_STAYS), lines: [settingsLine("course.changed", `${CHANGED} ${ROUND_1_STAYS}`)] });
+    });
+  }
+
+  inAClub("CONTROL 39: no line for a draft with no scores, nor where only the city changes", async () => {
+    const draft = await tournament({ ...atTheFirst(), event: { ...ownCourse(), ...another(), status: "draft" } });
+    const moves = await recorded(draft, details(draft, toTheSecond()));
+    const t = await tournament(atTheFirst());
+    await correcting(t);
+    const city = await recorded(t, details(t, { city: "zz Harbour" }));
+    expect([moves, city]).toEqual([{ answer: doneSaying(), lines: [] }, { answer: doneSaying(), lines: [] }]);
+  });
+
+  // ---- The endings no numbered row reaches.
+  const SEVERAL_SCORED: [string, (t: Made) => Promise<unknown>, string][] = [
+    ["both open", async () => {}, EVERY_ROUND_OPEN],
+    ["only Round 2 closed", (t) => close(t.rounds[1]), EVERY_ROUND_ONE_CLOSED],
+  ];
+  const ON_WHICH_CARD: [string, () => Wanted, string][] = [
+    ["the typed card", () => ({ event: TYPED, rounds: [{}, {}] }), ON_THE_TYPED],
+    ["its own course", () => atTheFirst({}, {}), AT_FIRST],
+  ];
+  for (const [state, then, ending] of SEVERAL_SCORED) {
+    for (const [on, want, card] of ON_WHICH_CARD) {
+      inAClub(`two rounds are scored on ${on}, ${state}, and none is left to play: refused, Round 1 is named, and the way out is for both`, async () => {
+        const t = await tournament(want());
+        for (const stageId of t.rounds) await play(t, stageId);
+        await then(t);
+        await correcting(t);
+        await refusedWhole(t, details(t, toTheSecond()), refusedFor(card, ending));
+      });
+    }
+  }
+
+  inAClub("Round 1 was scored with no course and a card was typed after it, so it is still asked for its course: refused, and sent there", async () => {
+    const t = await tournament();
+    await play(t, t.rounds[0]);
+    expect(await press(typeCard(LEVEL, INDEX)), "fixture: the card is typed").toEqual(DONE);
+    expect((await rowOf(t)).customPars, "fixture: and stored").toBe(TYPED.customPars);
+    expect(await roundToPutRight(t.rounds[0]), "fixture: the round is waiting for its course").not.toBeNull();
+    await correcting(t);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_THE_TYPED, STILL_ASKED));
+  });
+
+  inAClub("the typed card has no name: the refusal says it was typed by hand", async () => {
+    const t = await tournament({ event: { ...TYPED, course: "" } });
+    await play(t, t.rounds[0]);
+    await correcting(t);
+    await refusedWhole(t, details(t, toTheSecond()), refusedFor(ON_A_NAMELESS, openWay()));
+  });
+
+  for (const closed of [false, true]) {
+    inAClub(`the tournament is not published and Round 1 is ${closed ? "closed" : "open"}: refused, and no correction is asked for`, async () => {
+      const t = await tournament(atTheFirst());
+      await play(t, t.rounds[0]);
+      if (closed) await close(t.rounds[0]);
+      await prisma.event.update({ where: { id: t.event }, data: { status: "draft" } });
+      await refusedWhole(t, details(t, toTheSecond()), refusedFor(AT_FIRST, closed ? closedWay("") : openWay("Round 1", "")));
+    });
+  }
 });

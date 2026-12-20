@@ -1,8 +1,9 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { resolveMatch } from "@/lib/domain/match";
+import { everyRowOf, tablesWritten as written } from "./every-row-of-a-club";
 
 /**
  * WHAT IS SAID, AND WHAT IS KEPT, WHEN A COURSE IS CHANGED OR TAKEN AWAY AFTER THE SCORES EXIST, on real rows (20 Dec 2026). The rows
@@ -294,35 +295,8 @@ const offer = async (t: Made, ...courses: string[]) => {
   for (const courseId of courses) await prisma.eventCourse.create({ data: { eventId: t.event, courseId } });
 };
 
-type Reader = { findMany: (args: { where: object }) => Promise<object[]> };
-/** Every row the club has, its tournaments' and its members' own, each as its table's name and the whole of it. */
-async function everything(): Promise<Set<string>> {
-  const orgs = (await prisma.organization.findMany({ where: { name: { startsWith: f.club } }, select: { id: true } })).map((o) => o.id);
-  const events = (await prisma.event.findMany({ where: { organizationId: { in: orgs } }, select: { id: true } })).map((e) => e.id);
-  const tables: Record<string, object> = {
-    Organization: { id: { in: orgs } },
-    Tee: { course: { organizationId: { in: orgs } } },
-    TeamMember: { team: { eventId: { in: events } } },
-    SkinsEntry: { pot: { eventId: { in: events } } },
-    SideGameEntry: { sideGame: { eventId: { in: events } } },
-  };
-  for (const { name, fields } of Prisma.dmmf.datamodel.models) {
-    const has = (column: string) => fields.some((field) => field.name === column);
-    const theirs = [...(has("eventId") ? [{ eventId: { in: events } }] : []), ...(has("organizationId") ? [{ organizationId: { in: orgs } }] : [])];
-    if (theirs.length > 0) tables[name] = { OR: theirs };
-  }
-  const found = new Set<string>();
-  for (const [table, where] of Object.entries(tables)) {
-    const reader = (prisma as unknown as Record<string, Reader>)[table.charAt(0).toLowerCase() + table.slice(1)];
-    for (const row of await reader.findMany({ where })) found.add(`${table} ${JSON.stringify(row)}`);
-  }
-  return found;
-}
-/** The tables in which a row was added, changed or taken away. */
-function written(was: Set<string>, now: Set<string>): string[] {
-  const moved = [...[...was].filter((row) => !now.has(row)), ...[...now].filter((row) => !was.has(row))];
-  return [...new Set(moved.map((row) => row.slice(0, row.indexOf(" "))))].sort();
-}
+/** Every row the club has, its tournaments' and its members' own. */
+const everything = () => everyRowOf(prisma, f.club);
 
 /** The press is refused, says why (a whole sentence, or a piece of one), and nothing at all is written. */
 async function isRefused(act: Act, ...says: (RegExp | string)[]) {

@@ -3,7 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { expectFitsAt320, overflowing, pageSidewaysPx } from "./overflow";
 import { statusCard } from "./end-early";
-import { CORRECTION_REASON, keepFixtureCorrectionsOpen } from "./committee-correction";
+import { CORRECTION_REASON, keepFixtureCorrectionsOpen, openCorrectionFor } from "./committee-correction";
 import { clubZoneFor } from "./club-zone";
 import { keepCardOf } from "./keep-on-play";
 import { EventScreen } from "./console/event";
@@ -26,6 +26,8 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *   a typed card     her typing box is still open when another desk saves a card, Round 1 is scored on it and closed: her card is refused in the
  *                    words of the ruling of 20 Dec 2026 and the stored one stays. Then those words are followed, each press as a person makes it:
  *                    untick, a correction, clear Round 1, a correction, choose the course. She ends at that course with no scores.
+ *   one round kept   Round 1 is scored at the tournament's own course and Round 2 is to play. On a screen 320 wide she chooses another course on
+ *                    Event details: one press, and the same line says Round 1 stays and Round 2 has moved (the ruling of 20 Dec 2026, row 40).
  *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
  *                    still be pressed, and Not now leaves the strokes and the round as they were.
  *
@@ -693,6 +695,71 @@ test("the way out of a wrong typed card can be pressed from the first step to th
       await expect(holeOneBox(page), "Score entry draws no card at the course she chose").toBeVisible({ timeout: 30_000 });
       expect(await cards()).toBe(0);
       expect((await stage()).closedAt).toBeNull();
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("the tournament's course is changed with Round 1 scored and Round 2 to play: at 320 wide Event details says what stayed and what moved", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("kept", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    const { eventId, stageId, ardmore, brae } = t;
+    // One course on the tournament, its own: with two on it the Course line sends her to Courses and has nothing to choose from.
+    await prisma.eventCourse.deleteMany({ where: { eventId, courseId: brae.id } });
+    await prisma.event.update({ where: { id: eventId }, data: { courseId: ardmore.id, course: ardmore.name } });
+    const { id: two } = await prisma.stage.create({
+      data: { eventId, position: 1, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, playedOn: dayIn(ZONE) },
+    });
+    for (const [i, p] of t.players.entries()) {
+      await returnCard(eventId, stageId, p.id);
+      await prisma.roundHandicap.create({
+        data: { eventId, stageId, playerId: p.id, frozen: AT_WHITE[i], frozenExact: AT_WHITE[i], frozenParStrokes: 0, frozenPar: PAR, frozenIndex: p.handicap, frozenAt: new Date() },
+      });
+    }
+    await openCorrectionFor(prisma, eventId, "details");
+    ctx = await browser.newContext({
+      ...testInfo.project.use, viewport: { width: 320, height: 568 }, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] },
+    });
+    await signIn(ctx, baseURL!, t.club, eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const details = new EventScreen(page);
+
+    await test.step("she chooses the other course, and it is saved", async () => {
+      await details.open();
+      await expect(details.row("course"), "fixture: the tournament is not at its own course").toContainText(ardmore.name);
+      const where = await details.change("course");
+      await where.getByRole("combobox", { name: "Golf course" }).click();
+      await page.getByRole("option").filter({ hasText: brae.name }).click();
+      await details.saveAndWait("course");
+    });
+
+    await test.step("the line says what stayed and what moved, and it fits", async () => {
+      await expect(details.said(), "it is not said once").toHaveCount(1);
+      await expect(details.said(), "nothing says which round stayed and which moved").toHaveText(
+        `Course saved for this event. Round 1 stays at ${ardmore.name}, because it already has scores. Round 2 is now at ${brae.name}.`,
+      );
+      await expect(details.refusal(), "it is said to be saved and refused at once").toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(details.row("course"), "she is not left on Event details").toContainText(brae.name);
+      expect(await overflowing(page), "something runs past the edge at 320px").toEqual([]);
+      expect(await pageSidewaysPx(page), "the page scrolls sideways at 320px").toBeLessThanOrEqual(0);
+    });
+
+    await test.step("Round 1 is stored at the course it was scored at, and Round 2 follows the tournament", async () => {
+      const rounds = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, courseId: true } });
+      const { courseId } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { courseId: true } });
+      const offered = await prisma.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
+      expect({ rounds, courseId, offered: offered.map((c) => c.courseId).sort() }).toEqual({
+        rounds: [{ id: stageId, courseId: ardmore.id }, { id: two, courseId: null }], courseId: brae.id, offered: [ardmore.id, brae.id].sort(),
+      });
+      expect(await strokesNow(t), "a player's strokes moved in the round that stayed").toEqual(AT_WHITE);
     });
     expect(errors).toEqual([]);
   } finally {
