@@ -1,0 +1,155 @@
+import { contactGap, type ContactNeeds } from "./registration-intake";
+import { hasLeftTheField } from "./left-the-field";
+import { isGuest } from "./entry-standing";
+import { AWAITING_APPROVAL } from "../registration";
+
+/**
+ * THE WHOLE ROSTER IN ONE PRESS: WHO GOES IN, AND WHO IS LEFT OUT (20 Dec 2026).
+ *
+ * The secretary's first event cost two presses here, "Select all" and then "Add". One press does it now, so the app and
+ * not her ticks decides who goes in, and that has to be one answer: the screen counts it before the press, and the server
+ * works it out again under the entry lock before it writes a row. Both read `planWholeRoster`, and each question in it is
+ * asked of the function that already owns it (`contactGap`, `hasLeftTheField`, `isGuest`).
+ *
+ * A name is left out where putting them in is somebody's DECISION, or would be a second entry: an entry waiting for an
+ * answer, a withdrawal, a ruling, a guest, an address already used. Each is named with the reason, never dropped.
+ */
+
+/** One entry of this event, as far as "are they already in?" needs it. */
+export interface FieldEntry {
+  memberId: string | null;
+  name: string;
+  email: string;
+  status: string;
+}
+
+/** A roster person, in the fields the plan reads. `entries` is every entry they ever had, for `isGuest`. */
+export interface RosterPerson {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  entries: readonly { standing: string }[];
+}
+
+/** Why somebody on the roster is not put in by the one press. */
+export type LeftOutWhy = "waiting" | "withdrawn" | "disqualified" | "same-email" | "same-name" | "guest" | "mobile";
+
+export interface LeftOut {
+  name: string;
+  why: LeftOutWhy;
+}
+
+const key = (s: string): string => s.trim().toLowerCase();
+
+/**
+ * Is this member already in the field, by the member link or by the email? By the email too, so an entry added before
+ * the roster existed (or imported without a link) reads as "already in" and is never entered twice.
+ */
+export function enteredIn(field: readonly Pick<FieldEntry, "memberId" | "email">[]): (member: { id: string; email: string }) => boolean {
+  const ids = new Set(field.map((p) => p.memberId).filter(Boolean));
+  const emails = new Set(field.map((p) => key(p.email)).filter(Boolean));
+  return (m) => ids.has(m.id) || (!!key(m.email) && emails.has(key(m.email)));
+}
+
+/** What an entry of this person's own says: in the field (or on its waiting list), or the reason one press leaves it alone. */
+function ownEntry(entries: readonly FieldEntry[]): LeftOutWhy | null {
+  if (entries.some((e) => e.status !== AWAITING_APPROVAL && !hasLeftTheField(e.status))) return null;
+  if (entries.some((e) => e.status === AWAITING_APPROVAL)) return "waiting";
+  return entries.some((e) => e.status === "disqualified") ? "disqualified" : "withdrawn";
+}
+
+export interface WholeRosterPlan<M> {
+  /** Who goes in, in the order they were given (the roster's, by name): the first go into the field, the rest wait. */
+  take: M[];
+  /** How many are in the field or on its waiting list already. */
+  alreadyIn: number;
+  leftOut: (LeftOut & { id: string })[];
+}
+
+/** Everybody active on the roster, sorted into who the one press puts in and who it leaves out, and why. */
+export function planWholeRoster<M extends RosterPerson>(members: readonly M[], field: readonly FieldEntry[], needs: ContactNeeds): WholeRosterPlan<M> {
+  const plan: WholeRosterPlan<M> = { take: [], alreadyIn: 0, leftOut: [] };
+  for (const m of members) {
+    const linked = field.filter((p) => p.memberId === m.id);
+    const sameEmail = key(m.email) ? field.filter((p) => key(p.email) === key(m.email)) : [];
+    // An entry under their address is their own where nobody else's record is on it and the name is theirs.
+    const own = linked.length > 0 ? linked : sameEmail.filter((p) => !p.memberId && key(p.name) === key(m.name));
+    const why: LeftOutWhy | null | "in" =
+      own.length > 0
+        ? (ownEntry(own) ?? "in")
+        : sameEmail.length > 0
+          ? "same-email"
+          : !key(m.email) && field.some((p) => !p.memberId && key(p.name) === key(m.name))
+            ? "same-name"
+            : m.entries.length > 0 && m.entries.every((e) => isGuest(e))
+              ? "guest"
+              : contactGap(m, needs);
+    if (why === "in") plan.alreadyIn += 1;
+    else if (why) plan.leftOut.push({ id: m.id, name: m.name, why });
+    else plan.take.push(m);
+  }
+  return plan;
+}
+
+const WHY_WORDS: Record<LeftOutWhy, string> = {
+  waiting: "Waiting for your approval",
+  withdrawn: "Withdrew from this tournament",
+  disqualified: "Disqualified from this tournament",
+  "same-email": "Same email as somebody already entered",
+  "same-name": "Same name as somebody already entered, and no email to tell them apart",
+  guest: "Has only played here as a guest. Tick them below if they are playing",
+  mobile: "Needs a mobile number, which this tournament asks for",
+};
+
+/** Who was left out, one line for each reason, every name in full: the names are the next thing she acts on. */
+export function leftOutLines(leftOut: readonly LeftOut[]): { why: LeftOutWhy; words: string; names: string }[] {
+  return (Object.keys(WHY_WORDS) as LeftOutWhy[])
+    .map((why) => ({ why, words: WHY_WORDS[why], names: leftOut.filter((l) => l.why === why).map((l) => l.name).join(", ") }))
+    .filter((l) => l.names !== "");
+}
+
+const nMembers = (n: number): string => `${n} ${n === 1 ? "member" : "members"}`;
+const alreadyInWords = (n: number): string => (n > 0 ? ` ${n} ${n === 1 ? "is" : "are"} already in.` : "");
+
+/** The button: how many one press puts in, and where. */
+export const wholeRosterButton = (n: number, eventName: string): string => `Add all ${nMembers(n)} to ${eventName}`;
+
+/**
+ * Before the press: how many go in, where, and that nobody is told. `places` is what is left in the field, null where it
+ * has no limit.
+ */
+export function beforeWholeRoster(n: number, places: number | null, alreadyIn: number): string {
+  const now = places === null ? n : Math.min(n, Math.max(0, places));
+  const where =
+    now === n
+      ? `One press puts ${nMembers(n)} in the field.`
+      : now === 0
+        ? `The field is full, so one press puts ${nMembers(n)} on the waiting list.`
+        : `One press puts ${nMembers(now)} in the field and ${n - now} on the waiting list, in name order.`;
+  return `${where}${alreadyInWords(alreadyIn)} Nobody is sent a message.`;
+}
+
+/** After the press: how many it really put in, from the server's own count. `added` is everybody put in, waiting or not. */
+export function afterWholeRoster({ added, waitlisted, alreadyIn }: { added: number; waitlisted: number; alreadyIn: number }): string {
+  if (added === 0) return "Nobody was added. Everybody who can go in is already in.";
+  const now = added - waitlisted;
+  const where =
+    waitlisted === 0
+      ? `Added ${nMembers(now)} to the field.`
+      : now === 0
+        ? `Added ${nMembers(waitlisted)} to the waiting list. The field is full.`
+        : `Added ${nMembers(now)} to the field and ${waitlisted} to the waiting list.`;
+  return `${where}${alreadyInWords(alreadyIn)}`;
+}
+
+/** The roster or the field changed under the screen: nothing is added, and the press is asked for again with the number as it is now. */
+export const wholeRosterChanged = (n: number): string =>
+  `Nobody was added, because the roster or the entries changed after this screen was opened. It is ${nMembers(n)} now. Check the list, then press again.`;
+
+/** Once the tournament is published, the one press is shut: it could not be undone in one press either. */
+export const WHOLE_ROSTER_AFTER_PUBLISH =
+  "Adding the whole roster in one press is for before you publish. Tick the players who are joining now and add them.";
+
+/** A casual round has a handful of players and no entry list. */
+export const WHOLE_ROSTER_CASUAL = "A casual round takes its players by name. Tick the ones who are playing.";

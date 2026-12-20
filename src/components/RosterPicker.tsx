@@ -2,9 +2,11 @@
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { useMemo, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
-import { addMembersToEvent } from "@/app/actions/roster";
+import { addMembersToEvent, addWholeRosterToEvent } from "@/app/actions/roster";
 import { listNames } from "@/lib/format";
 import { CODES_TURNED_ON, rosterNoEmailYet } from "@/lib/domain/entry-standing";
+import { afterWholeRoster, beforeWholeRoster, leftOutLines, wholeRosterButton, type LeftOut } from "@/lib/domain/roster-entry";
+import { inWords } from "@/lib/press-in-words";
 import { useGolfTerms } from "./GolfTermsProvider";
 import type { RosterCandidate } from "@/lib/services/roster";
 import { Icon } from "./Icon";
@@ -17,15 +19,21 @@ import { ImportMembersButton } from "./ImportMembers";
  * The point of a roster is that the second tournament of a season shouldn't
  * mean retyping the first one's field — so this sits above the manual add form
  * and is the fastest path in: search, tick, add.
+ *
+ * Or everybody at once (20 Dec 2026): at a small club the roster IS the field, and "Select all, then Add" was two presses
+ * of a first event. One press puts in everybody who can go in, and says how many before it and who was left out after it.
  */
 export function RosterPicker({
   candidates,
   eventName,
   locked,
+  whole = null,
 }: {
   candidates: RosterCandidate[];
   eventName: string;
   locked: boolean;
+  /** The one press for the whole roster: `places` left in the field (null: no limit). Null where it is not offered, after publish. */
+  whole?: { places: number | null } | null;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -45,6 +53,9 @@ export function RosterPicker({
    */
   const [entered, setEntered] = useState(true);
   const [error, setError] = useState("");
+  /** Who the one press left out, named under its answer; and which button the answer belongs beside. */
+  const [leftOut, setLeftOut] = useState<LeftOut[]>([]);
+  const [answerFor, setAnswerFor] = useState<"whole" | "ticks">("ticks");
   const [pending, startTransition] = useTransition();
   // The club's golf words: a {cart} is a buggy in Britain.
   const golfWords = useGolfTerms();
@@ -62,6 +73,11 @@ export function RosterPicker({
    */
   // Only a mobile, since 2026-11-07: a member without an email is entered (`ContactNeeds`).
   const missingCount = available.filter((c) => c.missing).length;
+
+  // Who the one press would put in, as the server will answer it (`planWholeRoster`). One member alone is a tick.
+  const everybody = available.filter((c) => !c.leftOut).length;
+  const wouldStayOut = candidates.flatMap((c) => (c.leftOut ? [{ name: c.name, why: c.leftOut }] : []));
+  const offerWhole = whole !== null && !locked && everybody >= 2;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,9 +100,37 @@ export function RosterPicker({
 
   const allVisibleSelected = visible.length > 0 && visible.every((c) => selected.has(c.id));
 
-  const add = () => {
+  const startAnswer = (beside: "whole" | "ticks") => {
     setError("");
     setResult("");
+    setLeftOut([]);
+    setAnswerFor(beside);
+  };
+
+  /** Entered, and said: a member may play without an email (2026-11-07). */
+  const alsoSaid = (r: { noEmailYet: string[]; codesTurnedOn?: boolean }) =>
+    [
+      r.noEmailYet.length ? rosterNoEmailYet(listNames(r.noEmailYet), golfWords) : "",
+      r.codesTurnedOn ? CODES_TURNED_ON : "",
+    ].filter(Boolean);
+
+  const addEverybody = () => {
+    startAnswer("whole");
+    startTransition(async () => {
+      const r = await inWords(() => addWholeRosterToEvent(everybody), { not: "Nobody was added", nothingTyped: true });
+      if (!r.ok || !("added" in r)) {
+        setError(r.error ?? "Nobody was added. Press it again.");
+        return;
+      }
+      setResult([afterWholeRoster(r), ...alsoSaid(r)].join(" "));
+      setEntered(r.added > 0);
+      setLeftOut(r.leftOut);
+      setSelected(new Set());
+    });
+  };
+
+  const add = () => {
+    startAnswer("ticks");
     const ids = [...selected];
     if (ids.length === 0) return;
     startTransition(async () => {
@@ -112,12 +156,7 @@ export function RosterPicker({
       if (r.added === 0 && r.needPhone.length) {
         bits.push("add their details under Manage members, then pick them again");
       }
-      // Entered, and said: a member may play without an email (2026-11-07).
-      const after = [
-        r.noEmailYet.length ? rosterNoEmailYet(listNames(r.noEmailYet), golfWords) : "",
-        r.codesTurnedOn ? CODES_TURNED_ON : "",
-      ].filter(Boolean);
-      setResult([`${bits.join(" · ")}.`, ...after].join(" "));
+      setResult([`${bits.join(" · ")}.`, ...alsoSaid(r)].join(" "));
       setEntered(r.added > 0 || r.waitlisted > 0);
       // Only what was actually entered clears. Leaving the refused members
       // ticked is the difference between "pick those four again" and "which
@@ -131,6 +170,35 @@ export function RosterPicker({
     });
   };
 
+  // What the last press did, or why it did not, drawn beside the button that was pressed.
+  const answer = (
+    <>
+      {error && (
+        <p className="form-error">
+          <Icon name="warning-circle" /> {error}
+        </p>
+      )}
+      {result && (
+        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {/* The mark follows the sentence. See `entered` above for the run
+              this was written for. */}
+          {entered ? (
+            <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} />
+          ) : (
+            <Icon name="warning-circle" style={{ color: "var(--color-danger)" }} />
+          )}{" "}
+          {result}
+        </p>
+      )}
+      {result && leftOut.length > 0 && (
+        <div style={{ fontSize: 13 }}>
+          <strong>Not added</strong>
+          <StayedOut who={leftOut} />
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="card elev-sm" style={{ gap: 10 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
@@ -139,6 +207,28 @@ export function RosterPicker({
           Manage members <Icon name="arrow-right" />
         </Link>
       </div>
+
+      {offerWhole && whole && (
+        <div style={{ display: "grid", gap: 8 }}>
+          <p style={{ fontSize: 13, margin: 0 }}>
+            {beforeWholeRoster(everybody, whole.places, candidates.filter((c) => c.entered && !c.leftOut).length)}
+          </p>
+          {wouldStayOut.length > 0 && (
+            <MoreInfo short={`${wouldStayOut.length} will be left out. See who, and why`}>
+              <StayedOut who={wouldStayOut} />
+            </MoreInfo>
+          )}
+          <button
+            type="button"
+            className={`btn ${selected.size === 0 ? "btn-primary" : "btn-secondary"} btn-block`}
+            disabled={pending}
+            onClick={addEverybody}
+          >
+            <Icon name="users" /> {pending && answerFor === "whole" ? "Adding…" : wholeRosterButton(everybody, eventName)}
+          </button>
+        </div>
+      )}
+      {answerFor === "whole" && answer}
 
       {candidates.length === 0 ? (
         <>
@@ -239,12 +329,12 @@ export function RosterPicker({
 
           <button
             type="button"
-            className="btn btn-primary btn-block"
+            className={`btn ${offerWhole && selected.size === 0 ? "btn-secondary" : "btn-primary"} btn-block`}
             disabled={pending || locked || selected.size === 0}
             onClick={add}
           >
             <Icon name="user-plus" />{" "}
-            {pending
+            {pending && answerFor === "ticks"
               ? "Adding…"
               : selected.size === 0
                 ? `Add to ${eventName}`
@@ -258,23 +348,20 @@ export function RosterPicker({
           its answer stays on screen when the list it fills replaces "empty". */}
       <ImportMembersButton />
 
-      {error && (
-        <p className="form-error">
-          <Icon name="warning-circle" /> {error}
-        </p>
-      )}
-      {result && (
-        <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-          {/* The mark follows the sentence. See `entered` above for the run
-              this was written for. */}
-          {entered ? (
-            <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} />
-          ) : (
-            <Icon name="warning-circle" style={{ color: "var(--color-danger)" }} />
-          )}{" "}
-          {result}
-        </p>
-      )}
+      {answerFor === "ticks" && answer}
     </div>
+  );
+}
+
+/** Who one press leaves out: a line for each reason, every name in full. */
+function StayedOut({ who }: { who: readonly LeftOut[] }) {
+  return (
+    <ul style={{ margin: "4px 0 0", paddingLeft: 18, overflowWrap: "anywhere" }}>
+      {leftOutLines(who).map((l) => (
+        <li key={l.why}>
+          {l.words}: {l.names}
+        </li>
+      ))}
+    </ul>
   );
 }
