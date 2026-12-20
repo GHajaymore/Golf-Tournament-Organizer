@@ -6,6 +6,7 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { pressRadio } from "./press-radio";
 import { live } from "./live";
 import { keepCardOf } from "./keep-on-play";
+import { readResultOnly } from "../src/lib/domain/result-only";
 
 /**
  * TWO PHONES ON ONE MATCH: A PRESS IS ABOUT THE RESULT ITS OWN SCREEN SHOWS (19 Dec 2026).
@@ -573,8 +574,9 @@ test("a result comes back when the stroke or the hole put over it is taken off, 
   /** The 3&2 as the match's own head has it. */
   const onTheScreen = a.getByText("16 played · 2 to play");
   const held = async () => {
-    const { resultOnly } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { resultOnly: true } });
-    return { ...(await row()), isAResult: resultOnly !== "" };
+    // The mark holds only while the card is the one it names, so it is asked the way the app asks it.
+    const mark = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true, resultOnly: true } });
+    return { ...(await row()), isAResult: readResultOnly(mark) !== null };
   };
   const RESULT = { ...IS_3_AND_2, isAResult: true };
   const firstStroke = a.locator("main input[data-score-cell]").first();
