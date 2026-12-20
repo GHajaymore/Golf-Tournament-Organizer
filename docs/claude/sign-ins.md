@@ -118,7 +118,12 @@ Ajay, 2026-10-21: "go with your recommendations". Three rules, each held at one 
 - **Send a new code** (`resendEmailCode`) counts against the address and the connection like every other
   send (`codeBudgetRefusal`), sends to a proved address that has no password yet, and gives every address
   the same answer in about the time a send takes (`DECOY_SEND_MS`, as a claim does).
-  Both are held by `code-tries-are-counted-reliably.audit.test.ts`.
+  It repeats this browser's last sign-in, sign-up or claim code and passes over an entry code, which belongs to the
+  tournament's own form.
+- **The newest code is the one that works.** A send retires only the codes made BEFORE it (`sendEmailCode`), so a slow
+  mail that finishes after a newer one was sent leaves the newer code good.
+- All of it is held by `code-tries-are-counted-reliably.audit.test.ts`, with the hard cases: the code typed twice, run
+  out while the screen is open, two browsers, a slow mail, and an answer lost after the code was accepted.
 
 ## A guest's personal player link (J39/J40 PR 1, 2026-11-13)
 

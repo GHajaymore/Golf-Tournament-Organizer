@@ -12,6 +12,8 @@ import { PrismaClient } from "@prisma/client";
  *      (they proved it by entering a tournament), and the code works; every address is answered alike,
  *      in about the time a send takes
  *   3  "Send a new code" counts against the connection, as every other way of sending a code does
+ *   4  the hard cases: the code typed twice, run out while the screen is open, two browsers, a slow
+ *      mail, an answer lost after the code was accepted, an entry code asked for in between
  *
  * Each browser is its own cookie jar (AsyncLocalStorage), so several can really act at once.
  *
@@ -21,7 +23,8 @@ import { PrismaClient } from "@prisma/client";
 type Browser = { jar: Map<string, string>; ip: string };
 const als = await vi.hoisted(async () => new (await import("node:async_hooks")).AsyncLocalStorage<Browser>());
 const went = vi.hoisted(() => ({ to: "" }));
-const mail = vi.hoisted(() => ({ codes: [] as Array<{ to: string; code: string; purpose: string }> }));
+/** `hold`: the next mail is taken by the provider, which answers only when this resolves. */
+const mail = vi.hoisted(() => ({ codes: [] as Array<{ to: string; code: string; purpose: string }>, hold: null as Promise<void> | null }));
 const compared = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock("next/headers", () => ({
@@ -46,6 +49,9 @@ vi.mock("@/lib/email", async (importOriginal) => {
     ...real,
     sendEmailCodeEmail: async (to: string, code: string, purpose: string) => {
       mail.codes.push({ to, code, purpose });
+      const { hold } = mail;
+      mail.hold = null;
+      if (hold) await hold;
       return { ok: true };
     },
     sendNewSignInEmail: async () => ({ ok: true }),
@@ -67,8 +73,8 @@ import { hashPassword, verifyPasswordHash } from "@/lib/auth";
 import { EMAIL_CODE_WORDS } from "@/lib/domain/email-code";
 import { hashBrowserValue, hashEmailCode, newBrowserValue } from "@/lib/domain/email-code-hash";
 import { clientKeyFor } from "@/lib/rate-limit";
-import { checkEmailCode } from "@/lib/services/email-code";
-import { claimPassword, resendEmailCode, verifyEmailCode } from "@/app/actions/auth";
+import { checkEmailCode, sendEmailCode } from "@/lib/services/email-code";
+import { claimPassword, resendEmailCode, signInWithPassword, verifyEmailCode } from "@/app/actions/auth";
 import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
@@ -86,20 +92,23 @@ const { refusal } = EMAIL_CODE_WORDS;
 /** The day's tries and one code's tries, as the panel settled them: written here, not read from the code under test. */
 const DAY = 20;
 const PER_CODE = 5;
-const IP = { tries: "203.0.113.41", resend: "203.0.113.42", busy: "203.0.113.43", other: "203.0.113.44" };
+const IP = { tries: "203.0.113.41", resend: "203.0.113.42", busy: "203.0.113.43", other: "203.0.113.44", hard: "203.0.113.45" };
 
 const newBrowser = (ip: string): Browser => ({ jar: new Map(), ip });
 const as = <T>(browser: Browser, f: () => Promise<T>) => als.run(browser, f);
 const codesTo = (to: string) => mail.codes.filter((m) => m.to === to);
 const counted: string[] = [];
+let eventId = "";
 
 /** Every count this file made on the limiter, whichever quarter-hour it fell in. */
 async function clearLimiter() {
   const ends = [...counted, at("invited"), at("has-one-set"), at("nobody")].map((a) => createHash("sha256").update(a).digest("hex"));
   for (const hash of ends) await prisma.rateLimitHit.deleteMany({ where: { key: { contains: hash } } });
   for (const ip of Object.values(IP)) {
-    const key = clientKeyFor("code-send-client", ip, Date.now());
-    await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: key.slice(0, key.lastIndexOf(":") + 1) } } });
+    for (const kind of ["code-send-client", "signin-client"] as const) {
+      const key = clientKeyFor(kind, ip, Date.now());
+      await prisma.rateLimitHit.deleteMany({ where: { key: { startsWith: key.slice(0, key.lastIndexOf(":") + 1) } } });
+    }
   }
 }
 
@@ -107,6 +116,25 @@ async function sweep() {
   await prisma.event.deleteMany({ where: { name: { startsWith: STEM } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: STEM } } });
   await prisma.user.deleteMany({ where: { email: { startsWith: STEM } } });
+}
+
+/** Somebody a tournament knows, with no password yet; `proved` when they entered it with a code from their inbox. */
+async function inTheField(who: string, proved = true) {
+  const email = at(who);
+  counted.push(email);
+  const user = await prisma.user.create({ data: { email, name: `Zz ${who}`, password: "", emailVerifiedAt: proved ? new Date() : null } });
+  await prisma.account.create({ data: { eventId, email, name: `Zz ${who}`, role: "player" } });
+  return { email, userId: user.id };
+}
+
+/** The code typed on the sign-in panel, and that it signed them in with the password they chose. */
+async function typedAndIn(browser: Browser, email: string, code: string) {
+  went.to = "";
+  expect(await as(browser, () => verifyEmailCode(email, code))).toBeUndefined();
+  expect(went.to).not.toBe("");
+  expect(browser.jar.get("ng_session") ?? "").not.toBe("");
+  const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+  expect(verifyPasswordHash(PASSWORD, user.password)).toBe(true);
 }
 
 /** Somebody with a good code waiting in each of `purposes.length` browsers, one of each kind named. */
@@ -147,9 +175,9 @@ beforeAll(async () => {
       shareToken: `${MARK}-tok`,
     },
   });
+  eventId = event.id;
   // Entered the tournament with a code from their inbox: the address is proved, and no password was ever set.
-  await prisma.user.create({ data: { email: at("invited"), name: "Zz Invited", password: "", emailVerifiedAt: new Date() } });
-  await prisma.account.create({ data: { eventId: event.id, email: at("invited"), name: "Zz Invited", role: "player" } });
+  await inTheField("invited");
   await prisma.user.create({
     data: { email: at("has-one-set"), name: "Zz Has", password: hashPassword(PASSWORD), emailVerifiedAt: new Date() },
   });
@@ -234,12 +262,7 @@ describe("2: Send a new code sends one", () => {
     expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
     expect(codesTo(email).map((m) => m.purpose)).toEqual(["claim", "claim"]);
 
-    went.to = "";
-    await as(browser, () => verifyEmailCode(email, codesTo(email)[1].code));
-    expect(went.to).not.toBe("");
-    expect(browser.jar.get("ng_session") ?? "").not.toBe("");
-    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
-    expect(verifyPasswordHash(PASSWORD, user.password)).toBe(true);
+    await typedAndIn(browser, email, codesTo(email)[1].code);
   });
 
   it("an address nobody has used, and one that has its password, are answered the same, in about the time a send takes, and sent nothing", async () => {
@@ -288,5 +311,95 @@ describe("3: Send a new code counts against the connection", () => {
     expect(next.error).toMatch(/several codes from this connection/i);
 
     expect(await as(newBrowser(IP.other), () => resendEmailCode(ask(62)))).toEqual({ ok: true });
+  });
+});
+
+describe("4: the hard cases", () => {
+  /** A first password chosen, and its code on the way: what the person is looking at in every case below. */
+  async function choosing(who: string, proved = true) {
+    const { email, userId } = await inTheField(who, proved);
+    const browser = newBrowser(IP.hard);
+    expect(await as(browser, () => claimPassword(email, PASSWORD))).toEqual({ ok: false, needsCode: true });
+    expect(codesTo(email)).toHaveLength(1);
+    return { email, userId, browser };
+  }
+
+  it("the same code sent twice at the same moment is accepted once", async () => {
+    const { email, browser } = await choosing("twice");
+    const { code } = codesTo(email)[0];
+    const answers = await Promise.all([1, 2].map(() => as(browser, () => checkEmailCode(email, code))));
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+  });
+
+  it("a code that ran out while the screen was open is said to have expired, and the new one works", async () => {
+    const { email, userId, browser } = await choosing("ran-out");
+    await prisma.emailCode.updateMany({ where: { userId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect(await as(browser, () => verifyEmailCode(email, codesTo(email)[0].code))).toEqual({ ok: false, error: refusal.expired });
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email)).toHaveLength(2);
+    await typedAndIn(browser, email, codesTo(email)[1].code);
+  });
+
+  it("two browsers: a new code for one leaves the other's alone, and neither takes the other's", async () => {
+    const { email, browser: phone } = await choosing("two-browsers");
+    const laptop = newBrowser(IP.hard);
+    expect(await as(laptop, () => claimPassword(email, "another-Choice-made-here"))).toEqual({ ok: false, needsCode: true });
+    expect(await as(laptop, () => resendEmailCode(email))).toEqual({ ok: true });
+    const [phones, , laptops] = codesTo(email);
+    expect(await as(phone, () => verifyEmailCode(email, laptops.code))).toEqual({ ok: false, error: refusal.wrong });
+    await typedAndIn(phone, email, phones.code);
+    // The password is set now, so nothing the laptop holds or asks for may replace it.
+    expect(await as(laptop, () => verifyEmailCode(email, laptops.code))).toEqual({ ok: false, error: refusal.expired });
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(verifyPasswordHash(PASSWORD, user.password)).toBe(true);
+  });
+
+  it("a slow mail: an older send that finishes last does not spend the newest code", async () => {
+    const { email, browser } = await choosing("slow-mail");
+    let delivered = () => {};
+    mail.hold = new Promise<void>((resolve) => void (delivered = resolve));
+    const slow = as(browser, () => resendEmailCode(email));
+    await vi.waitFor(() => expect(codesTo(email)).toHaveLength(2), { timeout: 10_000 });
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    delivered();
+    expect(await slow).toEqual({ ok: true });
+
+    const [, older, newest] = codesTo(email);
+    expect(await as(browser, () => verifyEmailCode(email, older.code))).toEqual({ ok: false, error: refusal.wrong });
+    await typedAndIn(browser, email, newest.code);
+  });
+
+  it("an answer lost after the code was accepted: the code is spent, and the password they chose signs them in", async () => {
+    const { email, browser } = await choosing("lost-answer");
+    const { code } = codesTo(email)[0];
+    // The server took it; this copy of the browser is the one its answer went to, and the person's never saw it.
+    const unheard: Browser = { jar: new Map(browser.jar), ip: browser.ip };
+    await typedAndIn(unheard, email, code);
+    expect(browser.jar.has("ng_session")).toBe(false);
+
+    expect(await as(browser, () => verifyEmailCode(email, code))).toEqual({ ok: false, error: refusal.expired });
+    expect(browser.jar.has("ng_session")).toBe(false);
+    went.to = "";
+    expect(await as(browser, () => signInWithPassword(email, PASSWORD))).toBeUndefined();
+    expect(went.to).not.toBe("");
+    expect(browser.jar.get("ng_session") ?? "").not.toBe("");
+  });
+
+  it("an entry code asked for in another tab does not hide the password being chosen here", async () => {
+    const { email, userId, browser } = await choosing("entry-between");
+    const entry = { userId, email, purpose: "entry" as const, pending: { entry: { token: `${MARK}-link`, person: {} } }, eventName: "Zz Open" };
+    expect(await as(browser, () => sendEmailCode(entry))).toEqual({ ok: true });
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email).map((m) => m.purpose)).toEqual(["claim", "entry", "claim"]);
+    await typedAndIn(browser, email, codesTo(email)[2].code);
+  });
+
+  it("a browser that asked only for an entry code has nothing for Send a new code to repeat", async () => {
+    const { email, userId } = await inTheField("entry-only", false);
+    const browser = newBrowser(IP.hard);
+    const entry = { userId, email, purpose: "entry" as const, pending: { entry: { token: `${MARK}-link`, person: {} } }, eventName: "Zz Open" };
+    expect(await as(browser, () => sendEmailCode(entry))).toEqual({ ok: true });
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email).map((m) => m.purpose)).toEqual(["entry"]);
   });
 });

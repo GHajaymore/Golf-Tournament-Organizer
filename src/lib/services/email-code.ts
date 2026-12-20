@@ -95,6 +95,8 @@ function readPending(value: Prisma.JsonValue | null): PendingProof {
  * A send that fails takes its row with it, so the code before it — if this
  * browser had one — still works; one that succeeds retires this browser's
  * earlier codes, because the newest email is the one a person types from.
+ * EARLIER, never later: a slow mail that finishes after a newer one was sent
+ * must not retire the newer code, or neither email in the inbox would work.
  */
 export async function sendEmailCode(input: {
   userId: string;
@@ -117,7 +119,7 @@ export async function sendEmailCode(input: {
       ...(input.pending ? { pending: input.pending as Prisma.InputJsonObject } : {}),
       expiresAt: new Date(now.getTime() + EMAIL_CODE_TTL_MS),
     },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
   const sent = await sendEmailCodeEmail(input.email, code, input.purpose, input.eventName);
   if (!sent.ok) {
@@ -125,7 +127,7 @@ export async function sendEmailCode(input: {
     return { ok: false, error: EMAIL_CODE_WORDS.couldNotSend };
   }
   await prisma.emailCode.updateMany({
-    where: { userId: input.userId, browserHash: browser, usedAt: null, id: { not: row.id } },
+    where: { userId: input.userId, browserHash: browser, usedAt: null, createdAt: { lt: row.createdAt } },
     data: { usedAt: now },
   });
   return { ok: true };
@@ -133,13 +135,15 @@ export async function sendEmailCode(input: {
 
 /**
  * This browser's newest code for this user, for sending a fresh one of the
- * same kind ("Send a new code"). Null when this browser never asked.
+ * same kind ("Send a new code"). Null when this browser never asked. An ENTRY
+ * code is passed over: it belongs to a tournament's own form, so one asked for
+ * in another tab does not hide the sign-in, sign-up or claim being finished here.
  */
 export async function latestCodeHere(userId: string): Promise<{ purpose: EmailCodePurpose; pending: PendingProof } | null> {
   const browser = await browserHash(false);
   if (!browser) return null;
   const row = await prisma.emailCode.findFirst({
-    where: { userId, browserHash: browser },
+    where: { userId, browserHash: browser, purpose: { not: "entry" } },
     orderBy: { createdAt: "desc" },
     select: { purpose: true, pending: true },
   });
