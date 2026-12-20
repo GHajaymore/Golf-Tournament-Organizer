@@ -1,18 +1,13 @@
-import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+  act, aFreshPhoneForEachRow, asking, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, enter, MATCH_CARD, n, nextOut, open, pair, phone, post, press, ROUND_CODE, screen, settle, SIDE_CARD, TAPPED, wait,
+  type Cell, type Door,
+} from "./lost-score-doors";
 import { MatchKeeper } from "@/components/MatchKeeper";
-import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
-import { PlayCardStep } from "@/components/PlayCardStep";
-import type { PlayProps } from "@/components/PlayShell";
-import { StrokePlayEntry } from "@/components/StrokePlayEntry";
-import { TeamEntryClient } from "@/components/TeamEntryClient";
-import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
-import type { KeptHole } from "@/lib/domain/phone-card";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
-import { act, pressable } from "./pressable";
 
 /**
  * THREE RARE WAYS A SCORE IS LOST WHILE SAVES ARE ON THEIR WAY (20 Dec 2026). Written before the fix.
@@ -25,253 +20,10 @@ import { act, pressable } from "./pressable";
  * here is read off the code. The real screens, their queues, timers and the phone's own store; the rows marked EXPECTED RED
  * TODAY say in the name what the club or the screen ends on now.
  *
- * FOR WHOEVER BUILDS THE FIX: `clubWrites` is the stand-in for the server's rule, and the stand-ins for the actions below it
- * only carry what the screen sends. If a save comes to say more than its card and what it read (an order number, say), carry
- * it through there. The steps and the right answers stay as they are.
+ * FOR WHOEVER BUILDS THE FIX: the screens and the club they talk to are in `lost-score-doors.tsx` (`clubWrites` is the
+ * stand-in for the server's rule). The steps and the right answers stay as they are.
  */
-type Cell = number | "A" | "B" | "H" | null;
-type Card = Cell[];
-type Said = { ok: boolean; stored: Card; words: string };
-/** A save that has left the phone. It reaches the club when it `arrive`s; the phone hears by `answer`, or never (`lose`). */
-type Save = { waiting: boolean; arrive: () => void; answer: () => void; lose: () => void };
-type Drawn = {
-  holes?: Card | number;
-  onPick?: (hole: number, v: Cell) => void;
-  cards?: Record<string, Card>;
-  onSet?: (id: string, hole: number, v: Cell) => void;
-};
-
-const drawn = vi.hoisted(() => ({ now: null as null | Drawn }));
-const club = vi.hoisted(() => ({
-  held: [] as Cell[],
-  sends: [] as Save[],
-  send: null as null | ((sent: Cell[], read: Cell[]) => Promise<Said>),
-}));
-const n = null;
-
-/** THE CLUB: the holes a phone changed are written where the club still holds what it read, and refused in words where not. */
-const clubWrites = (sent: Card, read: Card): Said => {
-  const verdict = writeWhatChanged<Cell>({ read, sent, stored: club.held });
-  if (verdict.ok) {
-    club.held = verdict.card;
-    return { ok: true, stored: [...club.held], words: "" };
-  }
-  const tapped = verdict.conflicts.some((c) => typeof c.mine === "string" || typeof c.theirs === "string");
-  const words = tapped ? tapConflictWords(verdict.conflicts) : cardConflictWords(verdict.conflicts as HoleConflict[]);
-  return { ok: false, stored: [...club.held], words };
-};
-
-/** One request on its way. It is written once, when it arrives, whatever the phone has been told by then. */
-const post = <T,>(write: () => T): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    let said: { answer: T } | null = null;
-    const arrive = () => (said ??= { answer: write() }).answer;
-    const one: Save = {
-      waiting: true,
-      arrive: () => void arrive(),
-      answer: () => {
-        one.waiting = false;
-        resolve(arrive());
-      },
-      lose: () => {
-        one.waiting = false;
-        reject(new TypeError("Failed to fetch"));
-      },
-    };
-    club.sends.push(one);
-  });
-
-/** Holed out in what was typed, as the row says of it (`pick-up-mark.ts`). */
-const holedOut = (card: Card) => card.map((v) => (v === null ? null : false));
-
-vi.mock("@/components/HoleByHoleCard", () => ({ HoleByHoleCard: (p: Drawn) => ((drawn.now = p), null) }));
-vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: Drawn) => ((drawn.now = p), null) }));
-vi.mock("@/components/PlayShell", () => ({ Shell: (p: { children: ReactElement }) => <div>{p.children}</div> }));
-vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
-vi.mock("next/dynamic", () => {
-  const Nothing = () => null;
-  return { default: () => Nothing };
-});
-vi.mock("next/navigation", async (original) => ({
-  ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/entry",
-  useSearchParams: () => new URLSearchParams(),
-}));
-vi.mock("@/app/actions/play", () => ({
-  leavePlay: vi.fn(),
-  certifyPlayCard: vi.fn(),
-  savePlayCard: async (sent: Card, opts: { read: Card }) => {
-    const res = await club.send!(sent, opts.read);
-    return res.ok ? { ok: true, card: res.stored } : { ok: false, error: res.words, card: res.stored };
-  },
-}));
-vi.mock("@/app/actions/tournament", () => ({
-  readScorecardPhoto: vi.fn(),
-  approveScorecard: vi.fn(),
-  saveTeamScorecard: vi.fn(),
-  saveScorecard: async (_stage: string, _id: string, sent: Card, _revision: unknown, read: Card) => {
-    const res = await club.send!(sent, read);
-    const pickUps = holedOut(res.stored);
-    return res.ok ? { ok: true, stored: res.stored, storedPickUps: pickUps } : { ok: false, conflict: { strokes: res.stored, pickUps, words: res.words } };
-  },
-  saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card }[]) =>
-    Promise.all(
-      cards.map(async ({ playerId, strokes, read }) => {
-        const res = await club.send!(strokes, read);
-        const pickUps = holedOut(res.stored);
-        return res.ok ? { playerId, ok: true, stored: res.stored, pickUps } : { playerId, ok: false, error: res.words, theirs: res.stored, pickUps };
-      }),
-    ),
-  saveTeamScorecards: async (cards: { strokes: Card; read: Card }[]) =>
-    Promise.all(
-      cards.map(async ({ strokes, read }) => {
-        const res = await club.send!(strokes, read);
-        return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, theirs: res.stored };
-      }),
-    ),
-}));
-
-/**
- * One screen a score is entered on, and the figures its rows use. `mine` is this person's, `other` the other phone's,
- * `third` anything else; `one` and `oneAgain` are hole 1 as first entered and as put right; `three` is hole 3.
- */
-type Door = {
-  name: string;
-  id: string;
-  screen: () => ReactElement;
-  /** The button that sends it, where nothing goes by itself. */
-  save?: RegExp;
-  mine: Cell;
-  other: Cell;
-  third: Cell;
-  one: Cell;
-  oneAgain: Cell;
-  three: Cell;
-};
-const WON = { mine: "B", other: "A", third: "H", one: "A", oneAgain: "H", three: "H" } as const;
-const STROKES = { mine: 4, other: 6, third: 7, one: 5, oneAgain: 3, three: 5 } as const;
-const four = { pars: [4, 4, 4, 4], strokeIndex: [1, 2, 3, 4], holes: 4 };
-const pair = { id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0 };
-const figures = () => club.held as (number | null)[];
-
-const TAPPED: Door = {
-  ...WON,
-  name: "a match tapped hole by hole",
-  id: "",
-  screen: () => (
-    <MatchKeeper
-      match={{ ...pair, holes: club.held as HoleResult[] }} holes={4} pars={four.pars} stageId="s1" saveResult={async () => ({ ok: true })}
-      saveHoles={async (_id, holes, read) => {
-        const res = await club.send!(holes, read);
-        const stands = res.stored as HoleResult[];
-        return res.ok ? { ok: true, holes: stands } : { ok: false, error: res.words, holes: stands };
-      }}
-    />
-  ),
-};
-const onStrokes = (sideBall: boolean) => (
-  <MatchStrokeKeeper
-    {...four} yards={[]} firstHole={1} stageId="s1" holderId="ann" holderName="Ann Zz"
-    match={{ ...pair, holes: [n, n, n, n] }} card={{ strokes: club.held as CardCell[], pickUps: sideBall, shots: [], sideBall }}
-    save={async (_id: string, sent: CardCell[], read: CardCell[]) => {
-      const res = await club.send!(sent as Card, read as Card);
-      const stands = res.stored as (number | null)[];
-      return res.ok ? { ok: true, card: stands, cells: stands } : { ok: false, error: res.words, card: stands, theirs: stands };
-    }}
-  />
-);
-const MATCH_CARD: Door = { ...STROKES, name: "a player's own card in a match", id: "me", screen: () => onStrokes(false) };
-const SIDE_CARD: Door = { ...STROKES, name: "a side's one ball in a match, on a phone", id: "me", screen: () => onStrokes(true) };
-const ROUND_CODE: Door = {
-  ...STROKES,
-  name: "a player's own card by round code",
-  id: "me",
-  screen: () => (
-    <PlayCardStep {...({ stage: "card", stageId: "s1", playerId: "ann", playerName: "Ann Zz", holes: 4, pars: four.pars, card: figures() } as PlayProps)} />
-  ),
-};
-const deskStrokes = (casual: boolean) => (
-  <StrokePlayEntry
-    {...four} casual={casual} yards={[]} stageId="s1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never}
-    cardsByPlayer={{ ann: figures().map((v) => (v === null ? null : `H${v}`)) as KeptHole[] }}
-  />
-);
-const DESK_CASUAL: Door = { ...STROKES, name: "Score entry's stroke card that saves by itself", id: "ann", screen: () => deskStrokes(true) };
-const DESK_SAVED: Door = { ...STROKES, name: "Score entry's stroke card with its Save button", id: "ann", screen: () => deskStrokes(false), save: /Save scorecard/ };
-const DESK_SIDE: Door = {
-  ...STROKES,
-  name: "Score entry's side card that saves by itself",
-  id: "ta::ann",
-  screen: () => (
-    <TeamEntryClient
-      {...({
-        ...four, casual: true, stageId: "s1", round: "R1", note: "",
-        teams: [{
-          teamId: "ta", teamName: "Ann & Bea", matchId: "", opponentName: "", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
-          cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: figures() }],
-        }],
-      } as unknown as Parameters<typeof TeamEntryClient>[0])}
-    />
-  ),
-};
-
-let phone: Awaited<ReturnType<typeof pressable>>;
-let door: Door;
-const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-const open = async (d: Door, held: Card) => {
-  door = d;
-  club.held = [...held];
-  phone.show(d.screen());
-  await wait(10);
-};
-const screen = (): Card => {
-  const now = drawn.now!;
-  return [...(now.onPick ? (now.holes as Card) : now.cards![door.id])];
-};
-/** The person gives a hole its score, and presses Save where the screen has one. */
-const enter = async (hole: number, v: Cell) => {
-  act(() => {
-    const now = drawn.now!;
-    if (now.onPick) now.onPick(hole - 1, v);
-    else now.onSet!(door.id, hole - 1, v);
-  });
-  if (door.save) phone.press(phone.button(door.save));
-  await wait(0);
-};
-const asking = () => phone.box.all().some((x) => x.nodeName === "BUTTON" && x.textContent === "Use theirs");
-const out = () => club.sends.filter((s) => s.waiting);
-/** The next save to leave the phone, still on its way. */
-const nextOut = async (): Promise<Save> => {
-  for (let i = 0; i < 40 && out().length === 0; i += 1) await wait(100);
-  expect(out().length, "CONTROL: one save is on its way").toBe(1);
-  return out()[0];
-};
-const doing = (f: () => void) => act(async () => f());
-/** Every save that leaves now arrives and is answered, past the retry after fifteen seconds. */
-const settle = async () => {
-  for (let t = 0; t < 20_000; t += 500) {
-    for (const s of out()) await doing(s.answer);
-    await wait(500);
-  }
-};
-
-beforeEach(async () => {
-  vi.useFakeTimers();
-  club.held = [];
-  club.sends = [];
-  club.send = (sent, read) => post(() => clubWrites(sent, read));
-  phone = await pressable(<i />);
-  const node = Object.getPrototypeOf(phone.box) as { scrollIntoView?: () => void };
-  node.scrollIntoView = () => {};
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  vi.stubGlobal("confirm", () => true);
-});
-afterEach(() => {
-  phone.close();
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
-});
+aFreshPhoneForEachRow();
 
 /**
  * 1. A TAP BETWEEN TWO SENDS.
@@ -341,10 +93,6 @@ const askedWithAResendOut = async (d: Door) => {
   expect([asking(), club.held[1]], "CONTROL: asked, and nothing written over").toEqual([true, d.other]);
   await enter(3, d.three);
   return nextOut();
-};
-const press = async (name: string) => {
-  phone.press(phone.button(name));
-  await wait(0);
 };
 
 describe.each([TAPPED, MATCH_CARD, SIDE_CARD])("2. a choice made while a resend is out: $name", (d) => {
@@ -489,7 +237,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     phone.show(
       <MatchKeeper
         match={{ ...pair, holes: column("2&1").holes, resultOnly: NO_NINES }} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1"
-        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom) => post(() => clubWritesResult(margin, startedFrom))}
+        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom) => post(() => clubWritesResult(margin, startedFrom), (words) => ({ ok: false, error: words }))}
       />,
     );
     await wait(10);
