@@ -1,0 +1,690 @@
+[
+  {
+    "what": "1 by name alone again: every line of one name is one person (S01, S02, H02)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      if (who[i] || !email[i]) return false;",
+    "to": "      if (who[i]) return false;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    (i) => `${key[i]}\\n${email[i]}`,",
+        "to": "    (i) => key[i],"
+      }
+    ]
+  },
+  {
+    "what": "2 a later line with only a name is the person an earlier line made (S01, S14, S17)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      if (who[i] || !email[i]) return false;",
+    "to": "      if (who[i]) return false;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "3 the lines with only a name go before the lines with an email (A05)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "  const onEmail = groupBy(\n",
+    "to": "  lines.forEach((_, i) => {\n    const h = who[i] || email[i] ? undefined : (ofName.get(key[i]) ?? []).find((o) => !o.guestOnly && !claimed.has(o.id));\n    if (h) claim(i, h, \"name\");\n  });\n  const onEmail = groupBy(\n",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "4 two held: the line with an equal index is taken as theirs (A02)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      if (!everyLine && !everyMember) who[i] =",
+    "to": "      if (pair.size === 0 && !everyLine && !everyMember) who[i] =",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "5 one line is the held one's: the other line is dropped (H02)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      else if (h) claim(i, h, \"name\");\n      else anew(i);",
+    "to": "      else if (h) claim(i, h, \"name\");\n      else who[i] = { is: \"cannot-tell\", why: \"not-told-apart\" };",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "6 names are compared without capitals only (A07, A08, A09)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "  const folded = norm(name.replace(/[\\u2018\\u2019\\u02BC\\u0060\\u00B4]/g, \"'\"));",
+    "to": "  const folded = norm(\"\") + name.trim().toLowerCase();",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "7a member numbers are left out (A03, H13)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "otherThan(a.memberNumber, b.memberNumber) || otherThan(a.ghin, b.ghin)",
+    "to": "otherThan(a.ghin, b.ghin)",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "sharedNumber(a.memberNumber, b.memberNumber) || sharedNumber(a.ghin, b.ghin)",
+        "to": "sharedNumber(a.ghin, b.ghin)"
+      }
+    ]
+  },
+  {
+    "what": "7b handicap IDs are left out (A04)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "otherThan(a.memberNumber, b.memberNumber) || otherThan(a.ghin, b.ghin)",
+    "to": "otherThan(a.memberNumber, b.memberNumber)",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "sharedNumber(a.memberNumber, b.memberNumber) || sharedNumber(a.ghin, b.ghin)",
+        "to": "sharedNumber(a.memberNumber, b.memberNumber)"
+      }
+    ]
+  },
+  {
+    "what": "7c two numbers or two IDs no longer say two people (S10, S12 as decisions)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "const twoPeople = (a: Told, b: Told) => otherThan(",
+    "to": "const twoPeople = (a: Told, b: Told) => a === b && otherThan(",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ],
+    "also": [
+      {
+        "from": "b.memberNumber) || otherThan(a.ghin, b.ghin);",
+        "to": "b.memberNumber);"
+      }
+    ]
+  },
+  {
+    "what": "8 a member number is enough without the name (H14)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    (ofName.get(key[i]) ?? []).filter((h) => !claimed.has(h.id) && !twoPeople(line[i], h) && oneShared",
+    "to": "    held.filter((h) => !claimed.has(h.id) && !twoPeople(line[i], h) && oneShared",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "9 an email is enough without the first name (S18, H15, A11)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "firstName(key[i]) === firstName(theirKey)",
+    "to": "firstName(key[i]) !== \"\"",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    (i) => `${key[i]}\\n${email[i]}`,",
+        "to": "    (i) => email[i],"
+      }
+    ]
+  },
+  {
+    "what": "10 a new surname on the same email never renames (H16)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (newSurname.length === 1) claim(",
+    "to": "    if (newSurname.length > lines.length) claim(",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "11a a guest's record is matched (H12)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    const left = (ofName.get(name) ?? []).filter((h) => !h.guestOnly && !claimed.has(h.id));",
+    "to": "    const left = (ofName.get(name) ?? []).filter((h) => !claimed.has(h.id));",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "11b an inactive member is matched by name, and counts beside an active one (H10, H06)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      const active = could(i).filter((h) => h.active);",
+    "to": "      const active = could(i).filter((h) => h.id);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "11c the same, seen by the decision's own rows (H06, H10)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      const active = could(i).filter((h) => h.active);",
+    "to": "      const active = could(i).filter((h) => h.id);",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "12 a member with an email is refused when the line has none (H07, H08, R1 without emails)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "        if (differ(email[i], active[0].email)) anew(i);",
+    "to": "        if (!same(email[i], active[0].email) && active[0].email.trim()) anew(i);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "13 a line refused for its email is not one of its name (T03)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "  for (const [name, all] of groupBy(",
+    "to": "  lines.forEach((l, i) => {\n    if (l.refused && open(i)) anew(i);\n  });\n  for (const [name, all] of groupBy(",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "14a no lock: both presses read the list together (T01, T02)",
+    "file": "src/lib/services/club-roster-lock.ts",
+    "from": "SELECT pg_advisory_xact_lock(hashtext(${`members:${organizationId}`}))",
+    "to": "SELECT pg_sleep(0.5), hashtext(${`members:${organizationId}`})",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "14b the members are read before the lock (T01, T02)",
+    "file": "src/app/actions/roster.ts",
+    "from": "  const saved = await withClubRosterLock(organizationId, async (tx) => {",
+    "to": "  const before = await prisma.member.findMany({ where: { organizationId }, orderBy: [{ createdAt: \"asc\" }, { id: \"asc\" }] });\n  const saved = await withClubRosterLock(organizationId, async (tx) => {",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    const held = await tx.member.findMany({ where: { organizationId }, orderBy: [{ createdAt: \"asc\" }, { id: \"asc\" }] });",
+        "to": "    const held = before;"
+      }
+    ]
+  },
+  {
+    "what": "15a saved line by line outside the save, and a line the database refuses in the middle (T05)",
+    "file": "src/app/actions/roster.ts",
+    "from": "      await tx.member.createMany({ data: added.map((p) => ({ ...p.cells, ...heldIndex(p.index), organizationId })) });",
+    "to": "      for (const p of added) await prisma.member.create({ data: { ...p.cells, ...heldIndex(p.index), organizationId } });",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "  csv = csv.replaceAll(\"\\u0000\", \"\");",
+        "to": "  csv = csv.replaceAll(\"\\uFFFF\", \"\");"
+      }
+    ]
+  },
+  {
+    "what": "15b the import is no longer one save: a later line that fails leaves the first in",
+    "file": "src/lib/services/club-roster-lock.ts",
+    "from": "  return prisma.$transaction(\n",
+    "to": "  if (organizationId) return fn(prisma as unknown as Prisma.TransactionClient);\n  return prisma.$transaction(\n",
+    "unit": [
+      "src/lib/__tests__/a-member-import-is-one-save.test.ts"
+    ]
+  },
+  {
+    "what": "16 an unchanged line is counted as updated (A01, A06, R1, R2)",
+    "file": "src/app/actions/roster.ts",
+    "from": "    if (Object.keys(patch).length === 0) {\n      same += 1;",
+    "to": "    if (Object.keys(patch).length < 0) {\n      same += 1;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "17a the answer carries no names (every SAID row)",
+    "file": "src/app/actions/roster.ts",
+    "from": "notes: importNotes(found) };",
+    "to": "notes: importNotes(new Map()) };",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "17b ImportSummary draws no names (every SAID row)",
+    "file": "src/components/RosterClient.tsx",
+    "from": "  const notes = result.notes ?? [];",
+    "to": "  const notes: ImportNote[] = [];",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "17c the same, seen by the screen's own words",
+    "file": "src/components/RosterClient.tsx",
+    "from": "  const notes = result.notes ?? [];",
+    "to": "  const notes: ImportNote[] = [];",
+    "unit": [
+      "src/lib/__tests__/the-member-import-says-what-happened.test.tsx"
+    ]
+  },
+  {
+    "what": "17d everybody added is named (S19)",
+    "file": "src/app/actions/roster.ts",
+    "from": "      added.push(now);",
+    "to": "      added.push(now);\n      say(\"same-name\", name);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "18 members are looked up without the club (T07)",
+    "file": "src/app/actions/roster.ts",
+    "from": "    const held = await tx.member.findMany({ where: { organizationId }, orderBy: [{ createdAt: \"asc\" }, { id: \"asc\" }] });",
+    "to": "    const held = await tx.member.findMany({ where: {}, orderBy: [{ createdAt: \"asc\" }, { id: \"asc\" }] });",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "19 a first email is not filled in (H09, R1 emails new)",
+    "file": "src/app/actions/roster.ts",
+    "from": "  if (emailIsSomebodyElses || cells.email",
+    "to": "  if (emailIsSomebodyElses || was?.email === \"\" || cells.email",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "20 a name alone replaces an email (H17)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "        if (differ(email[i], active[0].email)) anew(i);",
+    "to": "        if (differ(email[i], active[0].email) && !active[0].id) anew(i);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "21 a new surname goes before the full name is looked for (H20)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "h.guestOnly || inTheFile.has(theirKey)) continue;",
+    "to": "h.guestOnly || (inTheFile.has(theirKey) && !theirKey)) continue;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "22 a name and number two people share is taken as proof (A12)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      if (on.length === 1 && askedFor.get(on[0].id) === 1) claim(i, on[0], \"number\");",
+    "to": "      if (on.length > 0) claim(i, on[0], \"number\");",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "23 the move is compared as raw decimals (G1)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "  return Math.abs(Math.round(from * 10) - Math.round(to * 10)) > Math.round(LARGE_MOVE * 10);",
+    "to": "  return Math.abs(from - to) > LARGE_MOVE;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "24 a big move is never said (G1)",
+    "file": "src/app/actions/roster.ts",
+    "from": "    if (unsure && hasIndex(index)",
+    "to": "    if (unsure && !by && hasIndex(index)",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "25 a curly apostrophe is another name (A13)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "norm(name.replace(/[\\u2018\\u2019\\u02BC\\u0060\\u00B4]/g, \"'\"))",
+    "to": "norm(name)",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "26 everybody given an email is named in sight (R1 emails new)",
+    "file": "src/lib/domain/import-notes.ts",
+    "from": "note.why === \"email-added\" ? 0 : NAMES_IN_SIGHT",
+    "to": "NAMES_IN_SIGHT",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "27 the names past the first ten are lost: no press shows them",
+    "file": "src/lib/domain/import-notes.ts",
+    "from": "    more: note.who.length - shown.length,",
+    "to": "    more: 0,",
+    "unit": [
+      "src/lib/__tests__/the-member-import-says-what-happened.test.tsx"
+    ]
+  },
+  {
+    "what": "28 a line repeated word for word is a second person (S16)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (first === undefined) written.set(l.asWritten, i);",
+    "to": "    if (first === undefined || i > first) written.set(l.asWritten, i);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "29 an email somebody has is stored on a second person (S06, S18, A11, H15)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (other && other.person !== person) w.emailHeldBy",
+    "to": "    if (other && other.person !== person && !person) w.emailHeldBy",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "30 a lost answer is called a failure again: nothing was added",
+    "file": "src/components/import-press.ts",
+    "from": "  if (!mayHaveGoneThrough(said.failed)) return { error: said.error };",
+    "to": "  if (!mayHaveGoneThrough(said.failed) || said.error) return { error: \"Nothing was added.\" };",
+    "unit": [
+      "src/lib/__tests__/the-member-import-says-what-happened.test.tsx"
+    ]
+  },
+  {
+    "what": "31 an email typed with other capitals is written over and called changed",
+    "file": "src/app/actions/roster.ts",
+    "from": "cells.email === was?.email.toLowerCase()",
+    "to": "cells.email === was?.email",
+    "unit": [
+      "src/lib/__tests__/a-member-import-is-one-save.test.ts"
+    ]
+  },
+  {
+    "what": "32 by name alone again, seen on the Members screen at 320px",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "      if (who[i] || !email[i]) return false;",
+    "to": "      if (who[i]) return false;",
+    "also": [
+      {
+        "from": "    (i) => `${key[i]}\\n${email[i]}`,",
+        "to": "    (i) => key[i],"
+      }
+    ],
+    "spec": "e2e/two-people-of-one-name-in-a-member-file.spec.ts",
+    "project": "small-phone"
+  },
+  {
+    "what": "33 the notes are not drawn: she reads only the counts",
+    "file": "src/components/RosterClient.tsx",
+    "from": "            {notes.map((note) => (",
+    "to": "            {notes.slice(notes.length).map((note) => (",
+    "spec": "e2e/two-people-of-one-name-in-a-member-file.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "34 the import's press says its own words when the tournament was changed in another tab",
+    "file": "src/components/import-press.ts",
+    "from": "return { error: said.error };",
+    "to": "return { error: \"Check the connection.\" };",
+    "unit": [
+      "src/lib/__tests__/every-press-says-its-event.test.ts"
+    ]
+  },
+  {
+    "what": "35 leading zeros make another number (Z1 to Z4)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "key.replace(/^0+(?=\\d)/, \"\")",
+    "to": "key.replace(/^ +/, \"\")",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "36 a number with its zeros lost is written over the one held (Z1, Z3)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "numberKey(held) === numberKey(said) && said.length <= held.length ? held : said",
+    "to": "numberKey(held) === numberKey(said) && said === held ? held : said",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "37 the fuller number in the file is not stored (Z2, Z3)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "numberKey(held) === numberKey(said) && said.length <= held.length ? held : said",
+    "to": "numberKey(held) === numberKey(said) ? held : said",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "38 the old answer: a new number makes a second person (N1, N2, N3, T2, T3, T5)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (found.has(h.id) || theirs.length === 0) continue;",
+    "to": "    if (found.has(h.id) || theirs.length >= 0) continue;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "39 a renumbering is refused (N1, N2, N3, N5, N6, M1)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "!couldBeAnother && !bothChanged(line[i], h)) {",
+    "to": "!couldBeAnother && !twoPeople(line[i], h)) {",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "40 the number and the ID both changed, and it is saved (N4)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "!couldBeAnother && !bothChanged(line[i], h)) {",
+    "to": "!couldBeAnother) {",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "41 a changed number or ID is not said (N1, N2, N3, N5, N6, M1)",
+    "file": "src/app/actions/roster.ts",
+    "from": "      if (from && numberKey(from) !== numberKey(to))",
+    "to": "      if (from && !to && numberKey(from) !== numberKey(to))",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "42 two held, one line neither has the number of: a third is added (T2)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    for (const j of theirs) who[j] = { is: \"cannot-tell\", why };",
+    "to": "    for (const j of theirs) who[j] = theirs.length === 1 ? { is: \"new\", beside: null, emailHeldBy: null, otherNumber: [] } : { is: \"cannot-tell\", why };",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "43 two lines, both with new numbers: both are added (T3, T5)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    for (const j of theirs) who[j] = { is: \"cannot-tell\", why };",
+    "to": "    for (const j of theirs) who[j] = theirs.length > 1 ? { is: \"new\", beside: null, emailHeldBy: null, otherNumber: [] } : { is: \"cannot-tell\", why };",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "44 two held, one line neither has the number of: the one with the email is renumbered by guesswork (T2)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "ofTheName(o) && !o.email.trim()",
+    "to": "ofTheName(o) && o.id === h.id",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "45 a bare line of the name is not counted beside a new number",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "!email[j] && !twoPeople(line[j], h)));",
+    "to": "!email[j] && j === i));",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "46 ... and the bare line is then taken by name",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "could(i).some((h) => inDoubt.has(h.id))",
+    "to": "could(i).some((h) => inDoubt.has(h.id) && !h.id)",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "47 the email says one and the number the other: the number wins (M2)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (!other || other.id === h.id ||",
+    "to": "    if (!other || other.id !== \"\" ||",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "48 ... or the email wins, where the one it names has no number",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "numberOfAnother(i, h).length === 0);",
+    "to": "numberOfAnother(i, h).length >= 0);",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "49 ... and the other one's own line further down settles nothing",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "  for (let before = -1; before !== claimed.size; ) {",
+    "to": "  for (let before = -1; before === -1; ) {",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "50 an ID that is still his does not settle who is renumbered",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    if (known.length === 1) claim(",
+    "to": "    if (known.length > lines.length) claim(",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "51 three lines on one email lose one of them by their order (T7)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "groupBy(on, (i) => on.filter((j) => !twoPeople(line[i], line[j])).join());",
+    "to": "groupBy(on, (i) => String(on.find((j) => !twoPeople(line[i], line[j]))));",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "52 two lines of one person: the second line's number is not looked at",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "memberNumber: line[first].memberNumber || line[j].memberNumber",
+    "to": "memberNumber: line[first].memberNumber",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "53 somebody added beside a member of another number is not said (H13, H08 and H09 limits)",
+    "file": "src/app/actions/roster.ts",
+    "from": "w.otherNumber.length)",
+    "to": "w.otherNumber.length < 0)",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "54 ... or is said although that member's own line is in the file (H13 quiet)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "    const notFound = (ofName.get(key[i]) ?? []).filter((h) => !claimed.has(h.id));",
+    "to": "    const notFound = ofName.get(key[i]) ?? [];",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "55 every mark is dropped from a name: two Hindi or Japanese names are one (L1, L2)",
+    "file": "src/lib/domain/name-norm.ts",
+    "from": "/[\\u0300-\\u036f]/g",
+    "to": "/\\p{M}/gu",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "56 the same, where a player is found by name",
+    "file": "src/lib/domain/name-norm.ts",
+    "from": "/[\\u0300-\\u036f]/g",
+    "to": "/\\p{M}/gu",
+    "unit": [
+      "src/lib/domain/__tests__/find-a-player.test.ts"
+    ]
+  },
+  {
+    "what": "57 no accent is dropped: Jose is not José (S09, A07, N1 spelled another way)",
+    "file": "src/lib/domain/name-norm.ts",
+    "from": "/[\\u0300-\\u036f]/g",
+    "to": "/[\\u0300-\\u0300]/g",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "58 renumbered and the index far away: only the number is said (N5, F3)",
+    "file": "src/app/actions/roster.ts",
+    "from": "renumbered.length > before;",
+    "to": "renumbered.length < before;",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "59 who else has the new number is not said (M1)",
+    "file": "src/app/actions/roster.ts",
+    "from": ".filter((m) => m.id !== id);",
+    "to": ".filter((m) => m.id !== id && !m.name);",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "60 ... or is said of somebody whose own line gave it up (M1 both move, N2)",
+    "file": "src/app/actions/roster.ts",
+    "from": "...patchOf.get(m.id) } })),",
+    "to": "...(m.id ? {} : patchOf.get(m.id)) } })),",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "61 the same file without the zeros is not the same file (Z1 shared)",
+    "file": "src/app/actions/roster.ts",
+    "from": "numberKey(v) === numberKey(has) : v === has",
+    "to": "v === has : v === has",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  },
+  {
+    "what": "62 the way out of a number and an ID both changed is not given",
+    "file": "src/lib/domain/import-notes.ts",
+    "from": "on the member in Members, then import again.`",
+    "to": "on the member.`",
+    "audit": [
+      "src/lib/__tests__/two-people-of-one-name-are-two-members.audit.test.ts"
+    ]
+  }
+]
