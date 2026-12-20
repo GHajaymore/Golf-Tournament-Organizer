@@ -651,6 +651,7 @@ test("the way out of a wrong typed card can be pressed from the first step to th
       await entry.open(t.stageId);
       const section = await entry.openClose();
       await expect(entry.finishedTick(section), "fixture: Round 1 is not closed").toBeChecked();
+      await live(entry.finishedTick(section), "This round is finished");
       await entry.finishedTick(section).click();
       await expect.poll(async () => (await stage()).closedAt, { timeout: 20_000, message: "Round 1 was not opened" }).toBeNull();
       await expect(entry.finishedTick(section)).not.toBeChecked({ timeout: 20_000 });
