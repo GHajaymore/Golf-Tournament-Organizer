@@ -76,7 +76,8 @@ function shortTime(time: string): string {
   return time.replace(/\s*[AP]M$/i, "");
 }
 
-function norm(s: string): string {
+/** A name as it is compared: no accents, capitals or extra spaces. `who-is-who.ts` compares a club's list the same way. */
+export function norm(s: string): string {
   return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 

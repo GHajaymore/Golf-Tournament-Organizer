@@ -13,9 +13,10 @@ import { rosterSelection } from "@/lib/domain/roster-selection";
 import { indexLabel, indexFigure, hasIndex, NO_INDEX } from "@/lib/domain/handicap-label";
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
+import { importNoteWords, type ImportNote } from "@/lib/domain/import-notes";
 import { Icon } from "./Icon";
+import { importMembers } from "./import-press";
 import { useAction } from "./useAction";
-import { pressFailure } from "@/lib/domain/shown-event";
 import {
   addMember,
   updateMember,
@@ -23,7 +24,6 @@ import {
   deleteMember,
   addMembersToEvent,
   addFieldToRoster,
-  importCsvMembers,
   type MemberInput,
   type MemberImportResult,
 } from "@/app/actions/roster";
@@ -295,11 +295,9 @@ export function RosterClient({
     }
     const text = await file.text();
     startTransition(async () => {
-      try {
-        setImportResult(await importCsvMembers(text));
-      } catch (e) {
-        setError(pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."));
-      }
+      const said = await importMembers(text);
+      if ("result" in said) setImportResult(said.result);
+      else setError(said.error);
     });
     // Cleared so re-picking the same file after a correction still fires
     // onChange — otherwise the second upload silently does nothing.
@@ -1062,6 +1060,7 @@ export function ImportSummary({
   onDismiss: () => void;
 }) {
   const bad = !!result.error;
+  const notes = result.notes ?? [];
   const parts = [
     result.imported > 0 ? `${result.imported} added` : "",
     result.updated > 0 ? `${result.updated} updated` : "",
@@ -1089,12 +1088,21 @@ export function ImportSummary({
       <Icon name={bad ? "ph ph-warning-circle" : "ph ph-check-circle"}
         style={{ fontSize: 15, marginTop: 1, flex: "none" }}
       />
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
         {bad ? (
           result.error
         ) : (
           <>
-            <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
+            <span>
+              {parts.length
+                ? parts.join(" · ")
+                : notes.length
+                  ? "Nothing was added or updated."
+                  : "Nothing to import — every row was already on the roster."}
+            </span>
+            {notes.map((note) => (
+              <ImportNoteLine key={note.why} note={note} />
+            ))}
             {result.nineReplaced > 0 && (
               <div style={{ fontSize: 13, marginTop: 4 }}>
                 {`${result.nineReplaced} had a nine-hole index and now ${result.nineReplaced === 1 ? "has" : "have"} an 18-hole one, because the file does not say 9 or 18.`}
@@ -1119,6 +1127,25 @@ export function ImportSummary({
       >
         <Icon name="x" style={{ fontSize: 13 }} />
       </button>
+    </div>
+  );
+}
+
+/** One thing to look at after an import. Ten names in sight, and the rest behind a press: the whole list is always there. */
+function ImportNoteLine({ note }: { note: ImportNote }) {
+  const [all, setAll] = useState(false);
+  const { before, names, after, more } = importNoteWords(note, all);
+  return (
+    <div style={{ marginTop: 6 }}>
+      {[before, names, after].filter(Boolean).join(" ")}
+      {(all || more > 0) && (
+        <>
+          {" "}
+          <button type="button" className="btn btn-ghost" aria-expanded={all} onClick={() => setAll(!all)} style={{ fontSize: 13 }}>
+            {all ? "Show fewer names" : note.who.length === 1 ? "Show the name" : `Show all ${note.who.length} names`}
+          </button>
+        </>
+      )}
     </div>
   );
 }

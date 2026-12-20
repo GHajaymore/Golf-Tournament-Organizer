@@ -455,9 +455,11 @@ describe("roster CSV import", () => {
     expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
-  it("keeps its in-file index current so one file can't duplicate a person", () => {
-    expect(body).toMatch(/byEmail\.set\(/);
-    expect(body).toMatch(/byName\.set\(/);
+  it("asks whoIsWho who each line is, and keeps no list of names or emails of its own", () => {
+    // It kept two maps current as it read down the file, so one file could not duplicate a person; and the map of
+    // names made a father and son of one name one member. One function decides for the whole file now.
+    expect(body).toMatch(/whoIsWho\(/);
+    expect(body).not.toMatch(/byName|byEmail/);
   });
 
   it("shares one parser with the entry-list importer", () => {
