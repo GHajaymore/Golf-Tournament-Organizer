@@ -347,6 +347,8 @@ export const MY_CARD: Door = {
   ),
 };
 export const EVERY_DOOR = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, PARTNER, MY_CARD, DESK_TAPPED, DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM];
+/** In a row's name: RED where it was wrong on main when the list was first run, STAY at the doors where it was `right` already. */
+export const onMain = (d: Door, ...right: Door[]): "RED" | "STAY" => (right.includes(d) ? "STAY" : "RED");
 /** A phone's own card: another save goes after twenty seconds without an answer. Score entry sends one and waits. */
 export const ON_A_PHONE = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, PARTNER, MY_CARD];
 

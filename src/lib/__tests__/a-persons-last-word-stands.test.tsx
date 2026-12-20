@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_GRID, DESK_SAVED, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
-  ON_A_PHONE, onTab, open, out, PARTNER, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
+  ON_A_PHONE, onMain, onTab, open, out, PARTNER, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
 import { act } from "./pressable";
@@ -37,7 +37,7 @@ const sends = async (hole: number, v: Cell) => {
 const stands = (card: Card) => ({ club: card, screen: card, asked: false });
 
 describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
-  it("case 1 (Part 1) RED: a blank hole given a score, unheard, then taken off again: blank, and nobody is asked", async () => {
+  it(`case 1 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: a blank hole given a score, unheard, then taken off again: blank, and nobody is asked`, async () => {
     await start(d, n);
     await unheard(await sends(1, d.other));
     await enter(1, n);
@@ -64,7 +64,7 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     return end();
   };
   it.each([{ order: ["four"] as const }, { order: ["five", "four"] as const }, { order: ["six", "four"] as const }, { order: ["five", "six", "four"] as const }, { order: ["six", "five", "four"] as const }])(
-    "case 2 (Part 1) RED: three scores for one hole, two of them unheard, reaching the club as $order: the last one entered stands",
+    `case 2 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: three scores for one hole, two of them unheard, reaching the club as $order: the last one entered stands`,
     async ({ order }) => {
       expect(await threeScores([...order])).toEqual(stands([d.mine, n, n, n]));
     },
@@ -76,7 +76,7 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     expect(await threeScores([...order])).toEqual(stands([d.mine, n, n, n]));
   });
 
-  it("case 3 (Part 1) RED: put back while the save is still out, and that save is stored and unheard: put back", async () => {
+  it(`case 3 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: put back while the save is still out, and that save is stored and unheard: put back`, async () => {
     await start(d);
     const five = await sends(1, d.other);
     await enter(1, d.mine);
@@ -114,7 +114,7 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     expect(end()).toEqual(stands([d.other, n, n, n]));
   });
 
-  it("case 38 (Part 1) RED: the club stores the save and then answers \"not saved\"; put back: put back", async () => {
+  it(`case 38 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: the club stores the save and then answers "not saved"; put back: put back`, async () => {
     await start(d);
     const five = await sends(1, d.other);
     await doing(five.arrive);
@@ -144,7 +144,7 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     expect(end()).toEqual(stands([d.mine, n, n, n]));
   });
 
-  it("case 8a (Part 1) RED: a save unheard, the page loaded again, and then put back: put back", async () => {
+  it(`case 8a (Part 1) ${onMain(d, ...EVERY_DOOR.filter((x) => x !== MATCH_CARD && x !== SIDE_CARD))}: a save unheard, the page loaded again, and then put back: put back`, async () => {
     await start(d);
     await unheard(await sends(1, d.other));
     await reload();
@@ -168,7 +168,7 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
 
 /** Score entry's tapped match sends each tap as it is made and keeps nothing: there is no "entered and not yet sent" there. */
 describe.each(EVERY_DOOR.filter((d) => d !== DESK_TAPPED))("one phone and its own saves, $name", (d) => {
-  it("case 8b (Part 1) RED: a save unheard, put back, and the page loaded again before that goes: put back", async () => {
+  it(`case 8b (Part 1) ${onMain(d, ROUND_CODE)}: a save unheard, put back, and the page loaded again before that goes: put back`, async () => {
     await start(d);
     await unheard(await sends(1, d.other));
     await put(1, d.mine);
@@ -400,7 +400,7 @@ describe("picked up, and holed", () => {
     await wait(0);
   };
   it.each([{ first: "holed" as const, last: "picked up" as const, right: "P" as const }, { first: "picked up" as const, last: "holed" as const, right: 6 as const }])(
-    "case 15 (Part 1) RED: a player's own 6, $first and unheard, then $last: $last",
+    "case 15 (Part 1) STAY: a player's own 6, $first and unheard, then $last: $last",
     async ({ first, last, right }) => {
       const club1 = await ownCard();
       await mineIs(first);
@@ -434,9 +434,9 @@ describe("Clear pressed, and its answer lost", () => {
 /** FOUR CARDS UNDER ONE SAVE. Each card is its own save: what becomes of one says nothing of the others. */
 describe("Score entry, four cards and one Save", () => {
   const FOUR = ["ann", "bea", "cal", "dee"];
-  it.each([{ cal: "left as it was entered", calIs: 6 }, { cal: "put back", calIs: 4 }])(
-    "case 7 (Part 1) RED: one card refused and one answer lost, that card $cal, and Save pressed twice: the refused card asks, the lost one goes again, every figure is the last entered",
-    async ({ calIs }) => {
+  it.each<[string, string, number]>([["STAY", "left as it was entered", 6], ["RED", "put back", 4]])(
+    "case 7 (Part 1) %s: one card refused and one answer lost, that card %s, and Save pressed twice: the refused card asks, the lost one goes again, every figure is the last entered",
+    async (_onMain, _cal, calIs) => {
       const held = Object.fromEntries(FOUR.map((id): [string, Card] => [id, [4, n, n, n]]));
       const whose: string[] = [];
       club.send = (sent) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onTab, open, out, PARTNER, press, put,
+  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, press, put,
   reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, tryAgain, wait,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
@@ -96,7 +96,7 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
     await enteredTwice("never arrived", d.other, d.mine);
     expect({ ...ending(), saysSomebodyElse: /somebody else/i.test(says()) }).toEqual({ ...asked(d.other), saysSomebodyElse: false });
   });
-  it("R8 (Part 2) RED: my first score unheard, they entered another, and I put it back: asked", async () => {
+  it(`R8 (Part 2) ${onMain(d, DESK_TAPPED)}: my first score unheard, they entered another, and I put it back: asked`, async () => {
     await enteredTwice("unheard", d.third, d.mine);
     expect(ending()).toEqual(asked(d.third));
   });
@@ -104,7 +104,7 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
     await enteredTwice("unheard", d.other, d.third);
     expect(end()).toEqual(stands([d.third, n, n, four]));
   });
-  it("R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else", async () => {
+  it(`R10, case 45 (Part 2) ${beside ? onMain(d, PARTNER, DESK_TAPPED) : "RED"}: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else`, async () => {
     await enteredTwice("never arrived", d.other, d.third);
     expect({ ...ending(), saysSomebodyElse: /somebody else/i.test(says()) }).toEqual({ ...asked(d.other), saysSomebodyElse: false });
   });
@@ -310,7 +310,7 @@ describe.each([TAPPED, MATCH_CARD, SIDE_CARD])("a hole brought here by one answe
 
 /** R14 at the two doors `no-score-is-lost-between-two-sends` does not have it at. */
 describe.each([PARTNER, MY_CARD])("a tap between two sends, $name", (d) => {
-  it("R14 (Part 1) RED: theirs comes in with the first answer and mine is entered again while the second save is out: mine stands", async () => {
+  it("R14 (Part 1) STAY: theirs comes in with the first answer and mine is entered again while the second save is out: mine stands", async () => {
     await open(d, [n, d.mine, n, n]);
     there(2, d.other);
     const first = await sends(1, d.one);
@@ -384,7 +384,7 @@ describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", 
     expect({ club: club.held[0], named: named(1) }).toEqual({ club: d.mine, named: true });
   });
 
-  it("case 59 (Part 2) RED: the second tab sends the first tab's score, and the first puts the hole back before its own send: put back, or asked", async () => {
+  it(`case 59 (Part 2) ${onMain(d, ROUND_CODE)}: the second tab sends the first tab's score, and the first puts the hole back before its own send: put back, or asked`, async () => {
     await twoTabs();
     for (let t = 0; t < 2 && club.held[0] !== d.other; t++) {
       const [s] = out().length ? out() : [await nextOut(20_000)];
@@ -400,9 +400,9 @@ describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", 
 
 /** Two pages of one phone, one after the other: the second takes the first one's waiting copy. */
 describe.each(ON_A_PHONE)("a page left with a score waiting, $name", (d) => {
-  it.each([{ tried: "already tried", once: true }, { tried: "not yet tried", once: false }])(
-    "case 32 (Part 2) RED: a score $tried, the page left, put back on the next page and saved, and the first page shown again: put back",
-    async ({ once }) => {
+  it.each<[string, string, boolean]>([["STAY", "already tried", true], [onMain(d, ROUND_CODE, MY_CARD), "not yet tried", false]])(
+    "case 32 (Part 2) %s: a score %s, the page left, put back on the next page and saved, and the first page shown again: put back",
+    async (_onMain, _tried, once) => {
       await start(d);
       const first = d.screen();
       if (once) await doing((await sends(1, d.other)).lose);

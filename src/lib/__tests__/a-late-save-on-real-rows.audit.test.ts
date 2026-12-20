@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { cardAnswered, cardSent, cardToSend, clubHolds, type ClubCard } from "@/lib/domain/club-card";
+import type { KeptCell } from "@/lib/domain/kept-typing";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -11,9 +13,10 @@ import type { HoleResult } from "@/lib/domain/types";
  * LIMIT: a known limit, pinned as it is. The rows a screen decides are in `a-persons-last-word-stands`,
  * `two-people-on-one-hole` and `a-result-and-the-holes-beneath-it`.
  *
- * A phone here is what its screen shows and what the club last told it. `sent()` is one save leaving it, handed to a
- * door now, later, or twice. WHATEVER A SAVE COMES TO CARRY (the page's name, its number, what each hole was a press
- * of) is added in `sent()` and read in the doors below it, and nowhere else in this file.
+ * A phone here is what its screen shows and what it knows the club has, which is the app's own rule (`club-card.ts`):
+ * what a save names as read comes from there, as on every screen, and is never written by hand. `sent()` is one save
+ * leaving it, handed to a door now, later, or twice. WHATEVER A SAVE COMES TO CARRY (the page's name, its number, what
+ * each hole was a press of) is added in `sent()` and read in the doors below it, and nowhere else in this file.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts
  */
@@ -71,6 +74,7 @@ const firstHoles = (...scores: number[]): Score[] => NO_CARD.map((_, i) => score
 
 interface Sent<T> {
   cells: T[];
+  /** What the save names as read (`cardToSend`). */
   heard: T[];
   page: string;
   press: number;
@@ -81,15 +85,17 @@ interface Answer<T> {
 }
 type Door<T> = (sent: Sent<T>) => Promise<Answer<T>>;
 let pages = 0;
-function aPhone<T>(holds: readonly T[]) {
+function aPhone<T extends KeptCell | null>(holds: readonly T[]) {
   let screen = [...holds];
-  let heard = [...holds];
+  let club: ClubCard<KeptCell> = clubHolds<KeptCell>(holds);
   let press = 0;
   pages += 1;
   const page = `zz-page-${pages}`;
   const sent = (): Sent<T> => {
     press += 1;
-    return { cells: [...screen], heard: [...heard], page, press };
+    const read = cardToSend<KeptCell>(screen, club).read;
+    club = cardSent<KeptCell>(club, { sent: screen, read, n: press });
+    return { cells: [...screen], heard: read as T[], page, press };
   };
   return {
     sent,
@@ -99,10 +105,11 @@ function aPhone<T>(holds: readonly T[]) {
     wipe(blank: readonly T[]) {
       screen = [...blank];
     },
-    /** An answer heard. */
+    /** The answer to the last save that left, heard. */
     hears(answer: Answer<T>) {
+      if (!answer.ok) club = cardAnswered<KeptCell>(club, press, { is: "refused" });
       if (!answer.ok || !answer.club) return;
-      heard = [...answer.club];
+      club = cardAnswered<KeptCell>(club, press, { is: "taken", stored: answer.club });
       screen = [...answer.club];
     },
     /** Saved, and the club's answer heard. */
@@ -115,6 +122,7 @@ function aPhone<T>(holds: readonly T[]) {
     async unheard(door: Door<T>): Promise<Sent<T>> {
       const one = sent();
       expect((await door(one)).ok, "CONTROL: the club stored the save whose answer is lost").toBe(true);
+      club = cardAnswered<KeptCell>(club, one.press, { is: "lost" });
       return one;
     },
   };
@@ -494,7 +502,7 @@ describe("one phone and its own saves", () => {
 /* ── 5.2: two phones, results and Clears ─────────────────────────────── */
 
 describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, arena) => {
-  it("case 19a (Part 2) RED: a tap held up, then a result: the tap arrives and the result stands", async () => {
+  it("case 19a (Part 2) STAY: a tap held up, then a result: the tap arrives and the result stands", async () => {
     await standing(arena(), FOUR_HOLES);
     const phone = aPhone<HoleResult>(FOUR_HOLES);
     phone.enter(1, "B");
@@ -514,7 +522,7 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
     await tap(arena())(late);
     expect(await holesOf(arena())).toEqual(NO_HOLES);
   });
-  it("case 19b (Part 2) RED: a result held up, then a hole: the result arrives and the hole stands", async () => {
+  it("case 19b (Part 2) STAY: a result held up, then a hole: the result arrives and the hole stands", async () => {
     await standing(arena(), FOUR_HOLES);
     const phone = aPhone<HoleResult>(FOUR_HOLES);
     const late = phone.sent();
@@ -558,7 +566,7 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
     await tap(arena())(late);
     expect(await holesOf(arena())).toEqual(NO_HOLES);
   });
-  it("case 34 (Part 2) RED: hole 5 tapped and never arrived, then a stroke score on it; the tap is sent again: the score stands", async () => {
+  it("case 34 (Part 2) STAY: hole 5 tapped and never arrived, then a stroke score on it; the tap is sent again: the score stands", async () => {
     await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4, 4) });
     const taps = aPhone<HoleResult>(FOUR_HOLES);
     taps.enter(5, "A");
@@ -649,7 +657,7 @@ describe("two phones on one hole", () => {
     const answer = await phone.save(annsCard);
     expect({ asked: !answer.ok, hole: (await cardOf(ann()))[0] }).toEqual({ asked: true, hole: 4 });
   });
-  it("case 55's twin (Part 2) RED: 5 unheard, the desk takes the hole off, then 6 here: asked", async () => {
+  it("case 55's twin (Part 2) STAY: 5 unheard, the desk takes the hole off, then 6 here: asked", async () => {
     await holding([FOURS, null, null, null]);
     const phone = aPhone<Score>(FOURS);
     phone.enter(1, 5);

@@ -158,7 +158,7 @@ describe("a result, and then a hole tapped", () => {
     expect(row, "CONTROL: the tap is stored").toEqual(tapped(1, "B"));
     return late;
   };
-  it("case 19b (Part 2) RED: the result never arrived, hole 1 is tapped and stored, and the result arrives last: the hole stands", async () => {
+  it("case 19b (Part 2) STAY: the result never arrived, hole 1 is tapped and stored, and the result arrives last: the hole stands", async () => {
     const late = await resultThenTap();
     await doing(late.arrive);
     await settle();
