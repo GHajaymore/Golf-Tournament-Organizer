@@ -15,6 +15,10 @@ import { renderToStaticMarkup } from "react-dom/server";
  * Director's of the same day, with Q1b, Q1c, Q5b, 5.10b, 5.10c, Q13 to Q16 and P3 from the QA Director's decisions on the design.
  * Where the two differ, on "Aces best pair", the QA Director's binds. The words a screen must show are theirs to the letter.
  *
+ * Rows S1 to S9, with Q4 and Q14 as they now read, are the QA Director's ruling 2 AS CORRECTED the same afternoon: a name the
+ * tournament does not have puts nobody first only where it says SOME of the players ("Seniors"). Any other, a sponsor's above all,
+ * is a prize of the whole field, and the page says so.
+ *
  * Par 72, every hole par 4. Net is gross less the handicap (whole handicaps, the full allowance).
  *
  *   flight A   a1 33+37 = 70 -  2 = 68    a2 39+38 = 77 -  4 = 73    a3 40+40 = 80 -  6 = 74     a4 42+41 = 83 -  8 = 75
@@ -153,6 +157,8 @@ const onlyNames = (list: readonly string[]) => list.map((o) => o.replace(/^T?\d+
 const EVERYBODY = FIELD.map(([id]) => `zz ${id}`);
 
 const UNKNOWN = (name: string) => `“${name}” is not a flight, team or round in this tournament, so nobody is put first. Choose the winner from everyone.`;
+/** A name that says nothing of who may win it: a sponsor's, or a flight's that is gone. There is never any advice after it. */
+const FOR_THE_FIELD = (name: string) => `“${name}” is not a flight, team or round in this tournament, so this prize is offered to the whole field.`;
 const GONE = (flight: string) => `There is no ${flight} in this tournament, so nobody is put first. Choose the winner from everyone.`;
 /** Added to either while the line may be removed and nobody has held it: not once completed, nor where its winner was taken back. */
 const PUT_IT_RIGHT = "If the name is wrong, remove this prize on Prizes and add it again with the right name.";
@@ -163,7 +169,7 @@ const NO_SUCH_SCREEN = "You can correct the name on Prizes";
 const notesOn = (reads: string) =>
   [
     ...reads.matchAll(
-      /(?:“[^”]+” is not a flight, team or round|There is no [^.]+?) in this tournament, so nobody is put first\. Choose the winner from everyone\.(?: If the name is wrong, remove this prize on Prizes and add it again with the right name\.)?/g,
+      /(?:“[^”]+” is not a flight, team or round|There is no [^.]+?) in this tournament, so (?:nobody is put first\. Choose the winner from everyone|this prize is offered to the whole field)\.(?: If the name is wrong, remove this prize on Prizes and add it again with the right name\.)?/g,
     ),
   ].map((m) => m[0]);
 /** What the page says of the name, or in words that it said nothing and whom it put first. */
@@ -175,6 +181,14 @@ async function nobodyFirst(category: string, note: string) {
   expect(shown.reads).not.toContain(NO_SUCH_SCREEN);
   expect(shown.offered.filter((o) => /^T?\d+\. |next in line/.test(o)), "no places, and nobody next in line").toEqual([]);
   expect(onlyNames(shown.offered), "the whole field, in name order").toEqual(EVERYBODY);
+  return shown;
+}
+/** The name is nobody's, and says nothing of who may win: the page says so in exactly these words, and the list opens on this player. */
+async function theFieldsOwn(category: string, name: string, first: string) {
+  const shown = await onTheMoneyPage(category);
+  expect({ opens: shown.offered[0], note: noteOn(shown) }).toEqual({ opens: first, note: FOR_THE_FIELD(name) });
+  expect(shown.reads).not.toContain(PUT_IT_RIGHT);
+  expect(shown.reads).not.toContain(NO_SUCH_SCREEN);
   return shown;
 }
 /** The list opens on this player, and the page has nothing to say of the line's name. */
@@ -1260,10 +1274,10 @@ describe("(Q) the club's own words, a name the app does not know, and gross or n
     await opensOn(typed, "1. zz b1 · Flight B");
   });
 
-  it("Q4 “Round 4 — Best net” with no Round 4: the same", async () => {
+  it("Q4 “Round 4 — Best net” with no Round 4: a name that says nothing of who may win, so the field's best net is first, and the note says so", async () => {
     await line("Round 4 — Best net", 40);
     played();
-    await nobodyFirst("Round 4 — Best net", advised(UNKNOWN("Round 4")));
+    await theFieldsOwn("Round 4 — Best net", "Round 4", "1. zz b1 · Flight B");
   });
 
   it("Q4 CONTROL: “Round 1 — Best net” in a tournament of one round is that round's, with no note", async () => {
@@ -1400,18 +1414,24 @@ describe("(Q13 to Q16) the whole field by another word, and a flight really call
     await allTheFields(formats.map((f) => `${f} — Winner`));
   });
 
-  it.each([
-    ["Skins — Winner", "Skins"],
-    ["Ladies — Best net", "Ladies"],
-  ])("Q14 “%s”: the field's finishing order does not decide it, so the list says so, puts nobody first and offers everybody", async (typed, name) => {
-    await line(typed, 40);
+  it("Q14 CONTROL: “Ladies — Best net” is for some of the players, so the list says so, puts nobody first and offers everybody", async () => {
+    await line("Ladies — Best net", 40);
     played();
-    await nobodyFirst(typed, advised(UNKNOWN(name)));
+    await nobodyFirst("Ladies — Best net", advised(UNKNOWN("Ladies")));
   });
 
-  it("Q14 nor does it decide Nassau, Men, Juniors, Championship, Front nine or Saturday: each has its own note", async () => {
-    const NAMES = ["Nassau", "Men", "Juniors", "Championship", "Front nine", "Saturday"];
-    expect((await onOnePage(NAMES.map((n) => `${n} — Winner`))).notes).toEqual(NAMES.map((n) => advised(UNKNOWN(n))));
+  it("Q14 CONTROL: so are Men and Juniors, each with its own note", async () => {
+    const SOME = ["Men", "Juniors"];
+    expect(await onOnePage(SOME.map((n) => `${n} — Winner`))).toEqual({
+      opens: Object.fromEntries(SOME.map((n) => [`${n} — Winner`, "zz a1 · Flight A"])),
+      notes: SOME.map((n) => advised(UNKNOWN(n))),
+    });
+  });
+
+  it.each(["Skins", "Nassau", "Championship", "Front nine", "Saturday"])("Q14 “%s — Winner” is not for some of the players: the field's order, and a note that says so", async (name) => {
+    await line(`${name} — Winner`, 40);
+    played();
+    await theFieldsOwn(`${name} — Winner`, name, BEST);
   });
 
   it("Q14 CONTROL: “Skins” or “Nassau” alone says nothing of a winner, so it opens as it always did with no note", () => allTheFields(["Skins", "Nassau"]));
@@ -1463,6 +1483,94 @@ describe("(Q13 to Q16) the whole field by another word, and a flight really call
     await T.renameGroup("C", "Championship");
     played();
     await opensOn("Club Championship — Winner", BEST);
+  });
+});
+
+/**
+ * A SPONSOR'S NAME ON A PRIZE IS NOT A MISTAKE (the QA Director's ruling 2, corrected 20 Dec 2026). "Quillmere", an invented sponsor,
+ * has the shape of "Seniors": a name, then a prize's words. By the cards above: gross a1 70, a2 77, b1 78, a3 80, then b2 and a4 on
+ * 83 with b2 ahead on the last nine (40 against 41), b3 88, b4 89, c2 90, c1 91, c3 100, c4 104; best net b1 on 66.
+ */
+describe("(S1 to S9) a sponsor's prize is the whole field's, and a prize for some of the players is not", () => {
+  const SPONSORED = "Quillmere Best gross";
+  /** One prize per player, and a1, the best gross, holds the tournament's own prize already. */
+  const alreadyHeld = async (typed: string) => {
+    await line("Winner", 60, "a1");
+    await line(typed, 40);
+    played();
+    Object.assign(event(), { onePrizePerPlayer: true });
+  };
+  const marked = (list: readonly string[]) => list.filter((o) => /next in line|the committee decides/.test(o));
+
+  it("S1 “Quillmere Best gross”, and the best gross has won already: the next best gross is first, marked next in line, and the note says whose the prize is", async () => {
+    await alreadyHeld(SPONSORED);
+    const { offered: list } = await theFieldsOwn(SPONSORED, "Quillmere", "2. zz a2 · Flight A · next in line");
+    expect(marked(list), "one player, and no other").toEqual(["2. zz a2 · Flight A · next in line"]);
+    expect(onlyNames(list), "by gross, and the one who has won already last").toEqual(["a2", "b1", "a3", "b2", "a4", "b3", "b4", "c2", "c1", "c3", "c4", "a1"].map((id) => `zz ${id}`));
+    expect(list.at(-1)).toBe("1. zz a1 · Flight A · has Winner");
+  });
+
+  it("S2 the same, and two are level on the next place: the committee decides, and nobody is marked next in line", async () => {
+    // b1 has a2's card and a2's handicap, so no countback and no index can part them.
+    seed(FIELD.map(([id, flight, handicap, out, back]): Entry => (id === "b1" ? ["b1", "B", 4, 39, 38] : [id, flight, handicap, out, back])));
+    await alreadyHeld(SPONSORED);
+    const shown = await onTheMoneyPage(SPONSORED);
+    expect(shown.offered.slice(0, 2).sort()).toEqual(["T2. zz a2 · Flight A · Tied — the committee decides", "T2. zz b1 · Flight B · Tied — the committee decides"]);
+    expect(marked(shown.offered), "only those two, and neither next in line").toHaveLength(2);
+    expect(shown.offered[2]).toBe("4. zz a3 · Flight A");
+    expect(noteOn(shown)).toBe(FOR_THE_FIELD("Quillmere"));
+  });
+
+  it("S3 the same with the rule off: the field by gross with its places, and nobody marked", async () => {
+    await line("Winner", 60, "a1");
+    await line(SPONSORED, 40);
+    played();
+    const { offered: list } = await theFieldsOwn(SPONSORED, "Quillmere", "1. zz a1 · Flight A");
+    expect(list.slice(0, 4)).toEqual(["1. zz a1 · Flight A", "2. zz a2 · Flight A", "3. zz b1 · Flight B", "4. zz a3 · Flight A"]);
+    expect(marked(list)).toEqual([]);
+    expect(list.filter((o) => /^T?\d+\. /.test(o)), "a place beside every one of the twelve").toHaveLength(12);
+  });
+
+  // The page's own markup writes an apostrophe as &#x27; so the line is looked up, and its note read, as it is written there.
+  it("S4 “Captain's — Best net”: the field by net, and the note", async () => {
+    await line("Captain's — Best net", 40);
+    played();
+    const { offered: list } = await theFieldsOwn("Captain&#x27;s — Best net", "Captain&#x27;s", "1. zz b1 · Flight B");
+    expect(onlyNames(list).slice(0, 4), "net 66, 68, 69, 71").toEqual(["zz b1", "zz a1", "zz b2", "zz c1"]);
+  });
+
+  it("S5 “Quillmere — Winner” in a tournament played in flights: the tournament's order, and the note", async () => {
+    await line("Quillmere — Winner", 40);
+    played();
+    const { offered: list } = await theFieldsOwn("Quillmere — Winner", "Quillmere", "1. zz b1 · Flight B");
+    expect(onlyNames(list).slice(0, 4)).toEqual(["zz b1", "zz a1", "zz b2", "zz c1"]);
+  });
+
+  it("S6 CONTROL: “Seniors Best gross” with the rule on is for some of the players: nobody is next in line, and its note is as it was", async () => {
+    await line("Seniors Best gross", 40);
+    played();
+    Object.assign(event(), { onePrizePerPlayer: true });
+    const { offered: list } = await nobodyFirst("Seniors Best gross", advised(UNKNOWN("Seniors")));
+    expect(marked(list)).toEqual([]);
+  });
+
+  it("S7 CONTROL: “Under 18s — Winner” is for some of the players: nobody first, and its note is as it was", async () => {
+    await line("Under 18s — Winner", 40);
+    played();
+    await nobodyFirst("Under 18s — Winner", advised(UNKNOWN("Under 18s")));
+  });
+
+  it("S8 CONTROL: “Flight D — Winner” with no Flight D and the rule on: nobody first or next in line, and its note is as it was", async () => {
+    await line("Flight D — Winner", 40);
+    played();
+    Object.assign(event(), { onePrizePerPlayer: true });
+    await nobodyFirst("Flight D — Winner", advised(GONE("Flight D")));
+  });
+
+  it("S9 CONTROL: “Captain's Prize — Best net” is a prize by its own words: the field by net, with no note", async () => {
+    await line("Captain's Prize — Best net", 40);
+    played();
+    await opensOn("Captain&#x27;s Prize — Best net", "1. zz b1 · Flight B");
   });
 });
 
