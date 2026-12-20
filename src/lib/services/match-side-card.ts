@@ -6,7 +6,7 @@ import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { cardOfRow, savesAHole, type Card } from "@/lib/services/side-in-round";
 import { ruleOnTheCard, type MatchThen, type OverAMatch } from "@/lib/services/match-started-from";
-import { EVENT_BUSY_REFUSAL, refusedIfBusy, whileSidesStand } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, goOnIfBusy, refusedIfBusy, whileSidesStand } from "@/lib/services/round-cards";
 import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
@@ -93,8 +93,10 @@ export async function writeMatchSideCard(input: {
   if ("error" in wrote) return { ok: false, words: wrote.error };
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
-  if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);
-  else if (wrote.ok) await handicapsFollowAgain(eventId, stageId);
+  await goOnIfBusy(async () => {
+    if (wrote.ok && isReturnedCard(wrote.stored)) await freezeRoundHandicaps(eventId, stageId);
+    else if (wrote.ok) await handicapsFollowAgain(eventId, stageId);
+  });
   if (wrote.ok && unmarked && savesAHole(held, wrote.stored)) await markScoreDay(eventId, stageId);
   return wrote;
 }

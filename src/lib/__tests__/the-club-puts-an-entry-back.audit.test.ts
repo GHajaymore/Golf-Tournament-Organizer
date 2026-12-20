@@ -45,6 +45,21 @@ vi.mock("@/lib/db", async () => {
   };
 });
 
+/**
+ * The wait for nobody to be changing the sides (`whileSidesStand`): `fault` is what it fails with, and nothing where it is "". A Best
+ * Ball card's own save waits in a transaction of its own (`scoreWrite`), so in that format only the freeze asks here.
+ */
+const turn = vi.hoisted(() => ({ fault: "", asked: 0 }));
+vi.mock("@/lib/services/round-cards", async (orig) => {
+  const real = await orig<typeof import("@/lib/services/round-cards")>();
+  const whileSidesStand: typeof real.whileSidesStand = async (eventId, work) => {
+    if (turn.fault === "") return real.whileSidesStand(eventId, work);
+    turn.asked += 1;
+    throw new Error(turn.fault);
+  };
+  return { ...real, whileSidesStand };
+});
+
 const TAG = "ZZ-AUDIT-PUTBACK";
 const at = (who: string) => `${TAG}.${who}@example.invalid`.toLowerCase();
 const session = { email: at("sec"), name: `${TAG} secretary`, eventId: "", role: "admin", viewRole: "admin" };
@@ -152,6 +167,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   gap.run = null;
   gap.ran = 0;
+  Object.assign(turn, { fault: "", asked: 0 });
   play = null;
   desk();
   await prisma.matchScorecard.deleteMany({ where: { eventId } });
@@ -910,6 +926,21 @@ describe("the score is stored, and the match is not worked yet", () => {
     expect(await standing(one.match), BACK).toEqual(entered);
   });
 
+  it("the app stops there, and the same result is entered again: the last press wins, whatever becomes of the score", async () => {
+    const entered = await twoAndOne(one.match);
+    gap.run = async () => {
+      throw new Error("The app stopped.");
+    };
+    expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual({ ok: false, error: "The app stopped." });
+    expect([await cardHeld(one.match, "A"), (await underOf(one.match)) !== ""], "CONTROL: the card is in, and 2&1 is kept for it").toEqual([FIVE, true]);
+    expect(await said(() => actions.applyMatchResult(one.match, "A", "2&1", null, [cardOf(entered)]))).toEqual(OK);
+    expect([await standing(one.match), await underOf(one.match)], "2&1 was entered again, and is still kept under the score").toEqual([entered, ""]);
+    expect(await deskSaves(one.match, "A", FIVE, FIVE)).toEqual(OK);
+    expect(await standing(one.match), "a card sent again went over a result entered since").toEqual(entered);
+    expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
+    expect(await standing(one.match), OFF_TOOK_IT).toEqual(entered);
+  });
+
   it("a net round with no stroke index: refused, then the index is added and the same card finishes it", async () => {
     const course = await prisma.course.create({
       data: { organizationId: orgId, name: `${TAG} no index`, city: "", pars: JSON.stringify(new Array(18).fill(4)), yards: "", strokeIndex: JSON.stringify(new Array(18).fill(0)), source: "imported" },
@@ -924,6 +955,47 @@ describe("the score is stored, and the match is not worked yet", () => {
     expect(await isBlank(match), "the same card sent again did not finish the match").toBe(true);
     expect(await deskSaves(match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await standing(match), BACK).toEqual(entered);
+  });
+});
+
+/* ------------------------------------------------------------------ a busy tournament, once the card is in */
+
+describe("a Best Ball card is stored, and the round's handicaps cannot be fixed yet", () => {
+  const WAIT_RAN_OUT = "canceling statement due to lock timeout";
+  const FOUR = on({ 5: 4 });
+  const asCal = () => Object.assign(session, { email: at("cal"), name: "cal", role: "player", viewRole: "player" });
+  const doors: { door: string; save: (m: Pairs, card: Card, read: Card) => Promise<Said> }[] = [
+    { door: "the desk's team entry", save: (m, card, read) => (desk(), said(() => actions.saveTeamScorecard(m.blues, p.cal, m.match, card, NO_PICKS, read))) },
+    { door: "the player signed in, at the team entry", save: (m, card, read) => (asCal(), said(() => actions.saveTeamScorecard(m.blues, p.cal, m.match, card, NO_PICKS, read))) },
+    { door: "the player signed in, on his match card", save: (m, card, read) => (asCal(), said(() => actions.keepMyMatchCard(m.match, card, read))) },
+    { door: "his round code", save: (m, card, read) => phoneSaves("cal", m, card, read) },
+  ];
+  /** A Best Ball match where eve's 5 on the 5th is in, and nobody's handicap is fixed. */
+  const begun = async (): Promise<Pairs> => {
+    const m = await pairs("Best Ball");
+    await prisma.teamScorecard.create({ data: { eventId, stageId: m.stage, matchId: m.match, teamId: m.whites, playerId: p.eve, strokes: JSON.stringify(FIVE) } });
+    return m;
+  };
+  const cals = async (m: Pairs): Promise<string | undefined> =>
+    (await prisma.teamScorecard.findFirst({ where: { matchId: m.match, playerId: p.cal }, select: { strokes: true } }))?.strokes;
+  const fixed = (m: Pairs) => prisma.roundHandicap.count({ where: { eventId, stageId: m.stage, frozen: { not: null } } });
+
+  it.each(doors)("$door: the save goes on, the hole is won, and the next card fixes them", async ({ save }) => {
+    const m = await begun();
+    turn.fault = WAIT_RAN_OUT;
+    expect(await save(m, FOUR, EMPTY), "the card is in, and he was told the database's words").toEqual(OK);
+    expect([turn.asked, await fixed(m)], "CONTROL: it was the freeze's wait that ran out").toEqual([1, 0]);
+    expect([await cals(m), await holesOf(m.match)], "the card is in and its match was not worked").toEqual([JSON.stringify(FOUR), won(null, null, null, null, "A")]);
+    turn.fault = "";
+    expect(await save(m, on({ 5: 4, 6: 4 }), FOUR)).toEqual(OK);
+    expect(await fixed(m), "the next card did not fix the round's handicaps").toBeGreaterThan(0);
+  });
+
+  it.each(doors)("CONTROL: $door: a fault of another kind is not let go", async ({ save }) => {
+    const m = await begun();
+    turn.fault = "zz another fault";
+    expect(await save(m, FOUR, EMPTY)).toEqual({ ok: false, error: "zz another fault" });
+    expect(turn.asked).toBe(1);
   });
 });
 

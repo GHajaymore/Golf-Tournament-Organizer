@@ -6,7 +6,7 @@ import { sideCardKey } from "@/lib/domain/entry-under";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
-import { EVENT_BUSY_REFUSAL, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, goOnIfBusy, refusedIfBusy } from "@/lib/services/round-cards";
 import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 
@@ -158,7 +158,9 @@ export async function writeTeamCard(input: {
     wrote = swapped;
   }
   // A side's card is aggregated net of each partner's handicap, so a team round freezes on its first card like any other.
-  if (wrote.ok && isReturnedCard(strokesOfCells(wrote.stored))) await freezeRoundHandicaps(eventId, round.id);
-  else if (wrote.ok) await handicapsFollowAgain(eventId, round.id);
+  await goOnIfBusy(async () => {
+    if (wrote.ok && isReturnedCard(strokesOfCells(wrote.stored))) await freezeRoundHandicaps(eventId, round.id);
+    else if (wrote.ok) await handicapsFollowAgain(eventId, round.id);
+  });
   return wrote;
 }

@@ -24,6 +24,16 @@ vi.mock("@/lib/auth", async (orig) => ({
 }));
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => ({ eventId: "e", stageId: "s", playerId: "bea", playerName: "zz Bea" }), createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+/** What the freeze of the round's handicaps fails with, after the card is in; nothing where it is "". */
+const freeze = vi.hoisted(() => ({ fault: "" }));
+vi.mock("@/lib/services/round-handicap", async (orig) => {
+  const real = await orig<typeof import("@/lib/services/round-handicap")>();
+  const freezeRoundHandicaps: typeof real.freezeRoundHandicaps = async (...of) => {
+    if (freeze.fault !== "") throw new Error(freeze.fault);
+    return real.freezeRoundHandicaps(...of);
+  };
+  return { ...real, freezeRoundHandicaps };
+});
 
 const T = await import("@/app/actions/tournament");
 const P = await import("@/app/actions/play");
@@ -38,6 +48,7 @@ const NOW = card(3);
 
 beforeEach(() => {
   who.role = "admin";
+  freeze.fault = "";
   for (const k of Object.keys(fake.db)) fake.db[k] = [];
   fake.hooks.failing = "";
   fake.hooks.onLock = null;
@@ -98,6 +109,20 @@ describe("a card saved while the tournament is busy", () => {
     expect(await send()).toMatchObject({ ok: true });
     expect(JSON.parse(hers()!.strokes as string)[0]).toBe(3);
     expect(JSON.parse((fake.db.Match as Row[])[0].holes as string)[0], "and the match is worked from it").toBe("B");
+  });
+
+  it.each(DOORS)("%s: the card is in and only what follows it could wait no longer: the match is worked, and she is not told the database's words", async (_, set, send) => {
+    set();
+    freeze.fault = "canceling statement due to lock timeout";
+    expect(await send()).toMatchObject({ ok: true });
+    expect(JSON.parse(hers()!.strokes as string)[0]).toBe(3);
+    expect(JSON.parse((fake.db.Match as Row[])[0].holes as string)[0], "the card is in, and its match was not worked").toBe("B");
+  });
+
+  it.each(DOORS.filter(([door]) => door.startsWith("the desk's")))("CONTROL: %s: another fault after the card is in is thrown", async (_, set, send) => {
+    set();
+    freeze.fault = "zz another fault";
+    await expect(send()).rejects.toThrow("zz another fault");
   });
 
   it("a fault of another kind is not called busy", async () => {
