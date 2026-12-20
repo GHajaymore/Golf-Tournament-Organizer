@@ -9,7 +9,8 @@ import { openCorrectionOn } from "./correction-fixture";
  * 20 Dec 2026), on real rows: what the in-memory tests of `a-prize-line-follows-every-rename` cannot show.
  *
  * Two people rename the same flight, or the same cup team, in the same moment. Either name may be the one that stays; the prize
- * line has to carry that one. A test named CONTROL is right already and has to stay right.
+ * line has to carry that one. And where the prize line cannot be written, the name is not kept either. A test named CONTROL is
+ * right already and has to stay right.
  *
  * Throwaway club, invented names, `@example.invalid`, deleted before and after.
  *
@@ -23,6 +24,7 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { renameGroup, setEventStatus, setPrizeWinner } = await import("@/app/actions/tournament");
 const { renameCupTeam } = await import("@/app/actions/cup");
+const { EVENT_BUSY_REFUSAL } = await import("@/lib/services/round-cards");
 
 const prisma = new PrismaClient();
 const TAG = "zz-prizelines";
@@ -110,6 +112,50 @@ describe("two desks rename the same flight in the same moment", () => {
     expect(["Seniors", "Masters"]).toContain(ends);
     expect((await prizes(t.eventId)).map((p) => p.category)).toEqual(["Flight A — Winner", `${ends} — Winner`]);
     expect((await prizes(t.eventId))[1]).toMatchObject({ id: c.id, amount: 40, winnerId: null });
+  }, 60_000);
+});
+
+const aMoment = () => new Promise((done) => setTimeout(done, 20));
+
+/**
+ * The press, made while another connection holds this prize's row, so that the database itself will not let the line be written.
+ * `waitedOn` is the statement that was SEEN waiting for that row. The row is let go when the press has answered, or after 12
+ * seconds: longer than a rename may take (10), so one that waits for as long as it can is over by then, and fails as well.
+ */
+async function whilePrizeIsHeld<T>(prizeId: string, press: () => Promise<T>): Promise<{ waitedOn: string; answered: T }> {
+  const { waitedOn, pressed } = await prisma.$transaction(
+    async (tx) => {
+      const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      await tx.$queryRaw`SELECT id FROM "Prize" WHERE id = ${prizeId} FOR UPDATE`;
+      const pressed = press();
+      const state = { over: false, waitedOn: "" };
+      const over = () => {
+        state.over = true;
+      };
+      pressed.then(over, over);
+      for (const until = Date.now() + 12_000; !state.over && Date.now() < until; await aMoment()) {
+        if (state.waitedOn) continue;
+        const waiting = await prisma.$queryRaw<{ query: string }[]>`SELECT a.query FROM pg_stat_activity a WHERE ${pid}::int = ANY(pg_blocking_pids(a.pid))`;
+        state.waitedOn = waiting[0]?.query ?? "";
+      }
+      return { waitedOn: state.waitedOn, pressed };
+    },
+    { maxWait: 5_000, timeout: 30_000 },
+  );
+  return { waitedOn, answered: await pressed };
+}
+
+describe("the prize line cannot be written", () => {
+  it("CONTROL: a cup team keeps its old name with its prizes, and the same press goes through once they can be written", async () => {
+    const t = await tournament(["Aces", "Blues"], ["Aces — Winner", "Blues — Winner"], { live: false, cup: true });
+    const before = await prizes(t.eventId);
+    const { waitedOn, answered } = await whilePrizeIsHeld(before[0].id, () => renameCupTeam(t.groups[0], "Albion"));
+    expect(waitedOn, "CONTROL: the press got as far as writing the prize line, after the team's name").toMatch(/^\s*UPDATE [\s\S]*"Prize"/);
+    expect(answered).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+    expect({ team: await nameOf(t.groups[0]), prizes: await prizes(t.eventId) }, "the press was refused, so nothing of it is kept").toEqual({ team: "Aces", prizes: before });
+
+    expect(await renameCupTeam(t.groups[0], "Albion")).toMatchObject({ ok: true });
+    expect({ team: await nameOf(t.groups[0]), lines: (await prizes(t.eventId)).map((p) => p.category) }).toEqual({ team: "Albion", lines: ["Albion — Winner", "Blues — Winner"] });
   }, 60_000);
 });
 
