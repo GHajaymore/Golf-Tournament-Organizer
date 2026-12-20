@@ -13,6 +13,7 @@ import type { OpenNamesakeNotice } from "@/lib/services/namesake-notice";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { RefusalLine } from "./RefusalLine";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { useAction } from "./useAction";
 import { roleName, orgRoleName } from "@/lib/roles";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
