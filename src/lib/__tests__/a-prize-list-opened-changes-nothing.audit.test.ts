@@ -100,12 +100,15 @@ const PRIZES: Array<{ category: string; detail: string; amount: number; holder: 
 
 type Stage = "play over" | "completed";
 
+/** Two rows open a tournament at the same stage, and a share link belongs to one event: each is given its own number. */
+let made = 0;
 async function tournament(stage: Stage) {
-  const mark = `${TAG}-${stage === "completed" ? "done" : "over"}-${RUN}`;
+  const nth = (made += 1);
+  const mark = `${TAG}-${stage === "completed" ? "done" : "over"}-${nth}-${RUN}`;
   const today = clubToday(ZONE);
   const { id: eventId } = await prisma.event.create({
     data: {
-      organizationId: orgId, name: `${TAG} ${stage} ${RUN}`, status: stage === "completed" ? "completed" : "live", launchedAt: new Date(),
+      organizationId: orgId, name: `${TAG} ${stage} ${nth} ${RUN}`, status: stage === "completed" ? "completed" : "live", launchedAt: new Date(),
       completedAt: stage === "completed" ? new Date() : null, shape: "single", dates: "", startOn: today, endOn: today, format: "stroke",
       course: "", city: "", address: "", regDeadline: "", shareToken: mark,
       customPars: JSON.stringify(new Array(18).fill(4)), customYards: JSON.stringify(new Array(18).fill(400)),
