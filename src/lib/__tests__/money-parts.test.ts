@@ -31,12 +31,17 @@ const ACTIONS = "src/app/actions";
 const sources = Object.fromEntries(readdirSync(ACTIONS).filter((f) => f.endsWith(".ts")).map((f) => [f, readSource(`${ACTIONS}/${f}`)]));
 const all = Object.values(sources).join("\n");
 
-/** The body of each exported action, by name. */
-function bodies(): Map<string, string> {
+/**
+ * The body of each exported action, by name: up to the next function of the file, exported or not. A helper written below an
+ * action is not that action's, whatever lock it asks.
+ */
+function bodies(srcs: Record<string, string> = sources): Map<string, string> {
   const out = new Map<string, string>();
-  for (const src of Object.values(sources)) {
-    const heads = [...src.matchAll(/export async function (\w+)\(/g)];
-    heads.forEach((m, i) => out.set(m[1], src.slice(m.index!, i + 1 < heads.length ? heads[i + 1].index! : undefined)));
+  for (const src of Object.values(srcs)) {
+    const heads = [...src.matchAll(/^(export )?(?:async )?function (\w+)/gm)];
+    heads.forEach((m, i) => {
+      if (m[1]) out.set(m[2], src.slice(m.index!, heads[i + 1]?.index));
+    });
   }
   return out;
 }
@@ -61,6 +66,13 @@ describe("every money control is in exactly one part", () => {
   it("each control is a real server action (a renamed action leaves no ghost behind)", () => {
     const names = new Set(bodies().keys());
     for (const c of [...OFFER_CONTROLS, ...SETTLE_CONTROLS]) expect(names.has(c), `${c} is not an exported action`).toBe(true);
+  });
+
+  it("CONTROL: a lock asked in an action is that action's, and one asked in a helper below it is not", () => {
+    const asks = "  await refuseIfLocked(eventId, \"money\", \"x\");\n}\n";
+    const read = bodies({ "a.ts": `export async function one() {\n${asks}export async function two() {\n}\nasync function helper() {\n${asks}` });
+    expect([...read].filter(([, b]) => b.includes("refuseIfLocked")).map(([n]) => n)).toEqual(["one"]);
+    expect([...read.keys()]).toEqual(["one", "two"]);
   });
 
   it("an action that asks the money lock is in the offer; one in the settle half never does", () => {
@@ -230,6 +242,13 @@ describe("Winners & money's settle half is mounted once, by one boolean (R8b)", 
     expect(moneyPage).toContain("settleHalfFor(");
     expect(moneyPage).toContain("prizeFieldFor(state,");
     expect(prizesPage).toContain("prizeFieldFor(state,");
+    // Both know every name the tournament has, so a prize for a flight there is not is told the same; and a completed one is
+    // advised of nothing (`nameNotHereSaid`).
+    for (const page of [moneyPage, prizesPage]) {
+      expect(page).toContain("names={prizeField.names}");
+      expect(page).toContain("locked={moneyLocked}");
+      expect(page).toMatch(/screenLocksFor\(session\.eventId, \["money"\]\)/);
+    }
     // The statement of how money works is above what it decides, here as on Prizes.
     for (const after of ["<PrizesClient", "<SettleHalf", "<GroupGames"]) expect(moneyPage.indexOf("<MoneyModeLine"), after).toBeLessThan(moneyPage.indexOf(after));
   });

@@ -7,6 +7,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 import { loadEventState } from "@/lib/services/tournament";
 import { prizeFieldFor } from "@/lib/services/prize-field";
 import { pickerFor } from "@/lib/domain/one-prize";
+import { nameNotHereSaid, prizeOrder } from "@/lib/domain/prize-line";
 
 /**
  * THE PRIZE PICKER, ON REAL ROWS, WHERE TWO PLAYERS ARE LEVEL AT THE TOP (FB5, #1752).
@@ -23,6 +24,9 @@ import { pickerFor } from "@/lib/domain/one-prize";
  * ("the committee decides"). Once Ayla holds the gross prize she is refused the net, so Bram is alone among those
  * who may take it: he is suggested, and still printed "T1" because the board's place is shared. Level with a
  * player who may not take the prize leaves nothing to decide.
+ *
+ * The last block stores the prizes too, with a sponsor's name on one of them ("Quillmere", invented): who is next in line is then
+ * worked from the awards as they are stored (the QA Director's ruling 2, corrected 20 Dec 2026).
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
@@ -115,5 +119,48 @@ describe("the picker on a real tie for first", () => {
       ["Cora", "3", false, false],
     ]);
     expect(picker.holding.map((o) => [nameOf(o.id), o.holds])).toEqual([["Ayla", "Best gross"]]);
+  });
+});
+
+describe("a sponsor's prize, with the awards as they are stored", () => {
+  /** The stored prizes of the event, read back, and the list of the one called `category` as Winners & money works it out. */
+  const listOf = async (category: string, winnerOfTheMedal: string | null) => {
+    await prisma.prize.deleteMany({ where: { eventId } });
+    await prisma.prize.create({ data: { eventId, position: 0, category: "Winner", winnerId: winnerOfTheMedal } });
+    const { id } = await prisma.prize.create({ data: { eventId, position: 1, category } });
+    const field = prizeFieldFor((await loadEventState(eventId))!, { step: "completed" });
+    const stored = await prisma.prize.findMany({ where: { eventId }, orderBy: { position: "asc" } });
+    const holdings = stored.map((p) => ({ id: p.id, category: p.category, winnerId: p.winnerId, counts: p.countsForOnePrize }));
+    const picker = pickerFor(prizeOrder(category, field), holdings, id, true);
+    return {
+      free: picker.free.map((o) => [nameOf(o.id), o.placeText, o.suggested ? "next in line" : o.undecided ? "tied" : ""]),
+      holding: picker.holding.map((o) => [nameOf(o.id), o.holds]),
+      note: nameNotHereSaid(category, field.names, true),
+    };
+  };
+  const SPONSORS_NOTE = "“Quillmere” is not a flight, team or round in this tournament, so this prize is offered to the whole field.";
+
+  it("“Quillmere Best gross”, and Ayla is stored as the winner already: Bram is next in line", async () => {
+    expect(await listOf("Quillmere Best gross", ids.Ayla)).toEqual({
+      free: [["Bram", "T1", "next in line"], ["Cora", "3", ""]],
+      holding: [["Ayla", "Winner"]],
+      note: SPONSORS_NOTE,
+    });
+  });
+
+  it("the same with nothing awarded: Ayla and Bram are level, so nobody is next in line", async () => {
+    expect(await listOf("Quillmere Best gross", null)).toEqual({
+      free: [["Ayla", "T1", "tied"], ["Bram", "T1", "tied"], ["Cora", "3", ""]],
+      holding: [],
+      note: SPONSORS_NOTE,
+    });
+  });
+
+  it("CONTROL: “Seniors Best gross” is for some of the players: no places, and nobody is next in line", async () => {
+    expect(await listOf("Seniors Best gross", ids.Ayla)).toEqual({
+      free: [["Bram", null, ""], ["Cora", null, ""]],
+      holding: [["Ayla", "Winner"]],
+      note: "“Seniors” is not a flight, team or round in this tournament, so nobody is put first. Choose the winner from everyone. If the name is wrong, remove this prize on Prizes and add it again with the right name.",
+    });
   });
 });

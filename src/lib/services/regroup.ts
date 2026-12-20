@@ -1,6 +1,6 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { roundTeeId, flightTeeByPlayer, cardParOf, TEE_CARD } from "./handicaps";
+import { roundTeeId, flightTeeByPlayer, cardParOf, teesForRoster, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
@@ -27,6 +27,9 @@ import { roundKicker, roundLabel } from "../domain/round-label";
 import { eighteenHoleFigure } from "../domain/stored-index";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
 import { cupLineupHoldsFlights, cupMoveRefusal } from "./cup-lineup";
+import { carryPrizeLines } from "./prize-lines-follow-a-flight";
+import type { PrizeLinesMoved } from "../domain/prize-line";
+import type { LockRefusal } from "./tournament-status";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -251,7 +254,7 @@ export async function regenerateGroupsAndSchedule(
    * caller has asked its own question (`applyManualCount`).
    */
   told?: number,
-): Promise<{ played: string } | { existing: number } | null> {
+): Promise<{ played: string } | { existing: number } | { prizes: PrizeLinesMoved } | LockRefusal | null> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
   if (!event) return null;
 
@@ -307,9 +310,9 @@ export async function regenerateGroupsAndSchedule(
     }),
   ]);
   const activeHoles = holesPlayed(allStages.filter((s) => isPlayingRound(s.type))[0]?.holes);
-  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it.
+  // The par is the CARD's (`cardParOf`), as every other builder of a rating reads it: the one the tournament is scored on.
   const teeRatings = new Map(
-    tees.map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
+    teesForRoster(tees, event).map((t) => [t.id, { courseRating: t.courseRating, slopeRating: t.slopeRating, par: cardParOf(t) }]),
   );
   // The flight a player is being moved BETWEEN decides their tees under the
   // `flight` policy, so the balance this screen shows has to use them.
@@ -400,6 +403,13 @@ export async function regenerateGroupsAndSchedule(
       const existing = await tx.match.count({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
       if (existing > told) return { existing };
     }
+    // The flights take their plain names back below, and a prize line is tied to its flight by the name alone. Read first.
+    const spare = existing.slice(groups.length).map((g) => g.id);
+    const staying = spare.length === 0 ? [] : await tx.match.findMany({
+      where: { groupId: { in: spare }, stageId: { notIn: rrStages.map((s) => s.id) } }, select: { groupId: true }, distinct: ["groupId"],
+    });
+    const prizes = await carryPrizeLines(tx, eventId, { made: groups.length, staying: staying.map((m) => m.groupId) }, "make the flights again");
+    if ("ok" in prizes) return prizes;
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
       // A cut taken on those matches was taken on nothing that is still here.
@@ -521,7 +531,7 @@ export async function regenerateGroupsAndSchedule(
         }
       }
     }
-    return null;
+    return { prizes };
   });
 }
 

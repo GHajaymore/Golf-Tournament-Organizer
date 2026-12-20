@@ -1,10 +1,14 @@
 import "server-only";
 import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
-import { casualHomeAfter, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
+import { isWholeCard } from "../courses";
+import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
+import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -48,6 +52,144 @@ interface VenueAnswer {
   /** The tournament's own course. */
   home: string | null;
   casual: boolean;
+}
+
+/**
+ * A ROUND THAT NAMES NO COURSE KEEPS THE ONE IT IS PLAYED ON when the tournament is given another (19 Dec 2026).
+ *
+ * A tournament that names no course is played on its ONLY venue (`soleVenueCourse`). Moving Round 1 to a second course made
+ * two venues, so Round 2 was played on neither: its card went, and its tees fell to the first set in the list, rated or not.
+ * Off White 70.1 / 125 on a par 71 an index of 20.6 has 22 strokes; it was given 21, its bare index. So before another course
+ * is added, the only one is written on every round that was reading it. Nothing about those rounds changes: same card, same
+ * tees, whether or not they have been played. Their matches inherit it from them.
+ *
+ * NOT WRITTEN where the round has another answer: the tournament names its course. Where players choose, only what has been
+ * PLAYED is written (`whatWasPlayedKeeps`): the rest is still to be asked where it was played.
+ *
+ * A CARD OF THE TOURNAMENT'S OWN is read before the only venue, so there the course is not written: it would change the card. Only
+ * the tees came from the venue, and those are what a second course takes away, so the set in use is kept instead (`keepTheSetInUse`).
+ * A card is par AND stroke index (`isWholeCard`), as the reader has it: pars alone are no card, and such a round reads the venue.
+ *
+ * `adding` is every course the press puts on the tournament, those it already has among them. `moving` is the round that is
+ * being given its own answer in the same press, or null. On the caller's transaction, the Event locked first, so two courses
+ * added at once cannot both read one venue.
+ */
+export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, adding: readonly string[], moving: string | null): Promise<void> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { courseId: true, customPars: true, customStrokeIndex: true, courseMode: true } });
+  if (!event || event.courseId) return;
+  const venues = await tx.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });
+  if (venues.length !== 1) return;
+  const only = venues[0].courseId;
+  if (adding.every((id) => id === only)) return;
+  if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);
+  if (courseModeOf(event.courseMode) === "open") return whatWasPlayedKeeps(tx, eventId, only, moving);
+  const following = { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) };
+  await tx.stage.updateMany({ where: following, data: { courseId: only } });
+}
+
+/**
+ * WHERE PLAYERS CHOOSE THEIR COURSE, WHAT HAS BEEN PLAYED KEEPS THE ONE IT WAS PLAYED ON (19 Dec 2026).
+ *
+ * A second course named for one match took the card off every match and medal already played at the only one: a 20.6 off White had
+ * 22 strokes on a par 71, and was left with no par, no stroke index and 21. A player could do it to another pair.
+ *
+ * A round returned on cards keeps it on the round, once a card has a score on it. A round of MATCHES never does: each match played
+ * keeps it on itself, and a pair still to play is asked where they played, as before. Which of the two a round is, is asked of how
+ * it is played and not of its type alone (`filedOnMatches`). No stored result is touched.
+ *
+ * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says: the round froze them where the match was played. A match that
+ * names a course is otherwise worked again off the tees of today, and those may be changed once a round of matches has cards in.
+ *
+ * SAID ONLY WHERE THERE ARE STROKES TO KEEP (`everyFigureFrozen`). Only a card freezes a round, so a match scored hole by hole or by
+ * its final result may have none. Marked all the same, it read what the round froze LATER, at no course with two named: 22 off White
+ * came out at 21. Left unmarked it is worked from the index at the course it was played on, before the round freezes and after.
+ *
+ * The match being given its course in this press is kept too: its result is then worked again FROM the card it was played on
+ * (`moveMatchTo`). With no card to read, a result from cards looked like one somebody tapped, and stayed as it was.
+ */
+async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, moving: string | null): Promise<void> {
+  const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true, format: true } });
+  const ofMatches = unnamed.filter((r) => filedOnMatches(r.type, r.format)).map((r) => r.id);
+  for (const round of unnamed) {
+    if (ofMatches.includes(round.id) || round.id === moving) continue;
+    if ((await enteredCardCount(eventId, round.id, tx)) > 0) await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
+  }
+  const matches = await tx.match.findMany({
+    where: { eventId, courseId: null, stageId: { in: ofMatches } },
+    select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, matchScorecards: { select: { strokes: true } } },
+  });
+  const played = await playedOf(tx, matches);
+  if (played.length === 0) return;
+  await tx.match.updateMany({ where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only } });
+  const kept = await everyFigureFrozen(tx, eventId, played);
+  await tx.match.updateMany({ where: { id: { in: kept }, eventId }, data: { courseKept: true } });
+}
+
+/**
+ * THE MATCHES WHOSE PLAYERS ALL HAVE A FIGURE THEIR ROUND FROZE: both players, or every member of both sides. One without (put in the
+ * draw after the round froze, or a round no card has reached) is enough to leave a match out: his figure is still to be worked, and it
+ * must be worked at the course the match was played on. On the caller's transaction, so it answers for the rows being written.
+ */
+async function everyFigureFrozen(
+  tx: LockDb,
+  eventId: string,
+  matches: ReadonlyArray<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }>,
+): Promise<string[]> {
+  const members = await tx.teamMember.findMany({
+    where: { teamId: { in: matches.flatMap((m) => [m.teamAId, m.teamBId]).filter((id) => id !== "") } },
+    select: { teamId: true, playerId: true },
+  });
+  const rows = await tx.roundHandicap.findMany({
+    where: { eventId, stageId: { in: matches.map((m) => m.stageId) }, frozen: { not: null } },
+    select: { stageId: true, playerId: true },
+  });
+  const frozen = new Set(rows.map((r) => `${r.stageId}|${r.playerId}`));
+  const sideOf = (playerId: string, teamId: string) => (teamId ? members.filter((x) => x.teamId === teamId).map((x) => x.playerId) : playerId ? [playerId] : []);
+  return matches
+    .filter((m) => [sideOf(m.playerAId, m.teamAId), sideOf(m.playerBId, m.teamBId)].every((side) => side.length > 0 && side.every((id) => frozen.has(`${m.stageId}|${id}`))))
+    .map((m) => m.id);
+}
+
+/**
+ * THE TEES A TOURNAMENT IS PLAYED OFF AT THIS COURSE, WRITTEN DOWN before the course stops being the only place to find them.
+ *
+ * ONCE, ON THE TOURNAMENT, and never on its rounds. A round's own set is read first, so a set written there stood in front of the
+ * tees chosen on Event details afterwards: Blue was stored, and the field went on playing off White, 22 strokes for 26. On the
+ * tournament it is the last one asked: a choice made later takes its place, a round added later has it, and a round whose own tees
+ * somebody chose keeps them. Marked as kept (`defaultTeeKept`), since nobody chose it: publishing still asks (`chosenEventTee`).
+ * Nothing is written where a set somebody chose is at this course, or where the course has none.
+ *
+ * A SET SOMEBODY CHOSE AT ANOTHER COURSE GOES ON THE ROUNDS PLAYED THERE FIRST. The tournament has room for one set, so the one kept
+ * here takes its place, and those rounds were found off it: Blue at the second course was 28 strokes and became White's 25. Written on
+ * them it is still the same choice, and nothing about them changes. Never over tees a round or a match has of its own, nor on a match
+ * that only kept its course (`courseKept`: its strokes are the round's frozen ones), and a match whose round is played there too
+ * reads its round's.
+ */
+export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string): Promise<void> {
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
+  if (!event) return;
+  const sets = await db.tee.findMany({ where: { courseId }, orderBy: [{ position: "asc" }, { name: "asc" }] });
+  const using = teeForPlay(sets, { eventDefaultTeeId: event.defaultTeeId }, courseId);
+  if (using === null || using === event.defaultTeeId) return;
+  const chosen = chosenEventTee(event);
+  const set = chosen === null ? null : await db.tee.findUnique({ where: { id: chosen }, select: { courseId: true } });
+  if (set) {
+    const there = await db.stage.findMany({ where: { eventId, courseId: set.courseId }, select: { id: true } });
+    await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });
+    const elsewhere = { courseKept: false, stageId: { notIn: there.map((s) => s.id) } };
+    await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });
+  }
+  await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
+}
+
+/** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */
+export async function addVenue(tx: LockDb, eventId: string, courseId: string, moving: string | null): Promise<void> {
+  await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);
+  await tx.eventCourse.upsert({
+    where: { eventId_courseId: { eventId, courseId } },
+    update: {},
+    create: { eventId, courseId },
+  });
 }
 
 /** May this round be played there? Asked of the rows, with nothing written. */
@@ -137,6 +279,10 @@ export async function venueAsked(
  * ITS NINE IS ASKED OF THE ROUND AS IT IS NOW, under the lock: its holes may have been changed in this same save, or by a
  * colleague while this one waited, and a round cut to the back nine because its Skins game is there stays on it. A Skins game
  * a club set to one nine has no holes on the other, so that move is refused (ruling 10), before anything is written.
+ *
+ * ITS COURSE AND TEES MUST STILL BE THE ONES THIS PRESS READ. What is written was worked out from them before the lock, and a
+ * colleague's press on another round may have written this one's course meanwhile (`roundsKeepTheOnlyCourse`): this one, saving
+ * only a nine or a set of tees, then put null back over it. It is told to try again, and nothing is written.
  */
 export async function writeRoundVenue(
   tx: LockDb,
@@ -145,27 +291,22 @@ export async function writeRoundVenue(
   venue: VenueAnswer,
 ): Promise<{ ok: false; error: string } | null> {
   const { home, casual } = venue;
-  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true } });
+  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { holes: true, nine: true, courseId: true, teeId: true } });
   if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+  if (now.courseId !== venue.from.courseId || now.teeId !== venue.from.teeId) return { ok: false, error: EVENT_BUSY_REFUSAL };
   const from: RoundVenue = { ...venue.from, nine: now.nine };
   const to: RoundVenue = venue.nineChosen ? venue.to : { ...venue.to, nine: now.nine };
   const off = now.holes === 9 && to.nine !== now.nine ? await nineRefusal(tx, eventId, stageId, to.nine) : null;
   if (off) return { ok: false, error: off };
   // Linked before the round points at it, so the tournament's venue list and the round agree. Idempotent: choosing a venue
   // it already has changes nothing.
-  if (to.courseId) {
-    await tx.eventCourse.upsert({
-      where: { eventId_courseId: { eventId, courseId: to.courseId } },
-      update: {},
-      create: { eventId, courseId: to.courseId },
-    });
-  }
+  if (to.courseId) await addVenue(tx, eventId, to.courseId, stageId);
   await tx.stage.update({ where: { id: stageId }, data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine } });
   // And the matches that were only following it, in the same write: never a round at one club and its match at another.
   const matches = await tx.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true, teeId: true, nine: true } });
   const following = matchesFollowingTheRound(casual, from, to, matches);
   for (const m of following) {
-    await tx.match.update({ where: { id: m.id }, data: m.data });
+    await tx.match.update({ where: { id: m.id }, data: { ...m.data, ...(m.data.courseId === null ? { courseKept: false } : {}) } });
   }
   // And a casual round's home with it, or a new course with no tees on file is priced off the old one's.
   const left = matches.map((m) => (following.some((f) => f.id === m.id && f.data.courseId === null) ? null : m.courseId));

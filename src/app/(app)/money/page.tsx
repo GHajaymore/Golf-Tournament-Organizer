@@ -15,6 +15,7 @@ import { potStatusFor, settleHalfFor } from "@/lib/services/money-settle";
 import { potsHeldFromPlayers, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { prizeAwardWhenNow, prizeFieldFor } from "@/lib/services/prize-field";
 import { prizesToConfirmAgain } from "@/lib/services/confirm-again";
+import { screenLocksFor } from "@/lib/services/tournament-status";
 import { PrizesClient } from "@/components/PrizesClient";
 import { MoneyModeLine } from "@/components/MoneyModeLine";
 import { SettleHalf } from "@/components/money/SettleHalf";
@@ -63,6 +64,8 @@ export default async function MoneyPage({
   const prizes = await prisma.prize.findMany({ where: { eventId: session.eventId }, orderBy: { position: "asc" } });
   const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);
   const prizeField = prizeFieldFor(state, await prizeAwardWhenNow(session.eventId));
+  // Completed, the prize list can no longer be changed, so nothing here tells anybody to change it.
+  const moneyLocked = (await screenLocksFor(session.eventId, ["money"])).locks.length > 0;
   const settle = await settleHalfFor({ eventId: session.eventId, email: session.email, name: session.name, isStaff, moneyMode });
 
   // How far the field's pots and contests have got: a count of stored rows, never an amount (`pot-status.ts`).
@@ -116,6 +119,9 @@ export default async function MoneyPage({
         disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
+        rounds={prizeField.rounds}
+        names={prizeField.names}
+        locked={moneyLocked}
         awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         offerHref={offerHref}

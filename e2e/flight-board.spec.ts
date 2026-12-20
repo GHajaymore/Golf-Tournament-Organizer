@@ -22,6 +22,14 @@ import { live } from "./live";
  *                                          field, re-drawn against B's four and against
  *                                          nobody in A — and the match already played in
  *                                          A keeps its result
+ *   rename Flight B "Seniors" when its
+ *   prize is already won                 → said under that flight, old name and new; the winner and the
+ *                                          amount are as they were, stored, on the record and on Prizes
+ *   Flight B renamed "Seniors", then
+ *   Generate flights                     → B is Flight B again, and its prize line with it, which the
+ *                                          screen says; a prize already won keeps its name, and so does a
+ *                                          line typed with no dash, each of them said; stored,
+ *                                          and on Prizes
  *   Confirm flights                      → stored; the board reads "Draw confirmed" and
  *                                          offers nobody a move, also after a reload;
  *                                          Edit flights reopens it
@@ -105,9 +113,10 @@ test.afterAll(async () => {
 /** Alder v Briar, played: two up after two, the next fifteen halved — Alder 2&1. */
 const PLAYED = JSON.stringify([...new Array(2).fill("A"), ...new Array(15).fill("H"), null]);
 
-/** Every test starts from the same draw: two flights of four, each a round robin, one match played. */
+/** Every test starts from the same draw: two flights of four, each a round robin, one match played, and no prize. */
 async function reset() {
-  await prisma.event.update({ where: { id: ids.event }, data: { status: "draft", formationRule: "manual", flightsConfirmed: false } });
+  await prisma.event.update({ where: { id: ids.event }, data: { status: "draft", formationRule: "manual", flightMode: "auto", flightValue: 0, flightsConfirmed: false } });
+  await prisma.prize.deleteMany({ where: { eventId: ids.event } });
   await prisma.group.update({ where: { id: ids.a }, data: { name: "A" } });
   await prisma.group.update({ where: { id: ids.b }, data: { name: "B" } });
   for (const [i, first] of [...A_FLIGHT, ...B_FLIGHT].entries()) {
@@ -176,6 +185,91 @@ test("the secretary gives a flight the club's own name; a blank name is refused 
   await expect(refused, "a blank name was not refused in words").toBeVisible({ timeout: 20_000 });
   await expect(refused, "the refusal is not on screen where the name was typed").toBeInViewport();
   expect((await prisma.group.findUniqueOrThrow({ where: { id: ids.a } })).name, "a blank name was stored").toBe("Championship");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * A FLIGHT RENAMED AFTER ITS PRIZE WAS WON (19 Dec 2026). The prize takes the new name, and only the audit log knew. Journey: results
+ * and money. Before, she has named the winner on Prizes; she corrects the flight's name; next she reads the prize list out.
+ */
+test("a flight renamed after its prize is won says the prize's new name, and its winner and amount stay", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const line = (position: number, category: string, winnerId: string | null) =>
+    prisma.prize.create({ data: { eventId: ids.event, position, category, amount: 20, winnerId } });
+  const notWon = await line(0, "Flight A — Winner", null);
+  const won = await line(1, "Flight B — Winner", ids.players.Elm);
+  const rename = async (from: string, to: string) => {
+    await page.getByRole("button", { name: `Rename ${from}` }).click();
+    const box = page.getByRole("textbox", { name: `Rename ${from}` });
+    await box.fill(to);
+    await box.press("Enter");
+    await expect(flightCard(page, to), "the board does not show the new name").toBeVisible({ timeout: 30_000 });
+  };
+
+  await open(page);
+  await rename("Flight B", "Seniors");
+  const said = flightCard(page, "Seniors").locator("[data-prizes-said]");
+  await expect(said, "the rename did not say that a prize already won has a new name").toHaveText(
+    "The prize “Flight B — Winner” is now “Seniors — Winner”. Its winner and amount have not changed.",
+    { timeout: 30_000 },
+  );
+  await expect(said, "it is not on screen where the press was").toBeInViewport();
+  const stored = async (id: string) => prisma.prize.findUniqueOrThrow({ where: { id }, select: { category: true, winnerId: true, amount: true } });
+  expect(await stored(won.id), "more than the name of a prize already won was changed").toEqual({ category: "Seniors — Winner", winnerId: ids.players.Elm, amount: 20 });
+  const record = await prisma.auditLog.findFirstOrThrow({ where: { eventId: ids.event, action: "flight.rename" }, orderBy: { createdAt: "desc" } });
+  expect(record.detail).toBe("Flight B renamed Seniors, with 1 prize line reworded (already won: “Flight B — Winner” is now “Seniors — Winner”)");
+
+  // CONTROL: a flight whose prize nobody has won is renamed with nothing said, and the last press's sentence is gone.
+  await rename("Flight A", "Colts");
+  await expect.poll(async () => (await stored(notWon.id)).category, { timeout: 20_000 }).toBe("Colts — Winner");
+  await expect(page.locator("[data-prizes-said]")).toHaveCount(0);
+
+  await page.goto(`/prizes?bust=${Date.now()}`);
+  await expect(page.getByLabel("Amount for Seniors — Winner").locator("visible=true"), "the prize list does not have the new name").toBeVisible({ timeout: 30_000 });
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * GENERATE FLIGHTS GIVES A FLIGHT ITS PLAIN NAME BACK, AND ITS PRIZE GOES WITH IT (19 Dec 2026). The line followed the flight to
+ * "Seniors" and was left there, the prize of nobody. Journey: before the event, the secretary has named the flights and listed the
+ * prizes, then draws the flights again; next she reads the prize list. Drawn by handicap in two, so the same four are Flight B. A
+ * line typed with no dash goes too, and is named beside the press (QA ruling, 20 Dec 2026).
+ */
+test("a flight's prize follows it when the flights are generated again, and one already won keeps its name", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  // Nothing played: flights are not made again over a result.
+  await prisma.match.deleteMany({ where: { stageId: ids.stage } });
+  await prisma.event.update({ where: { id: ids.event }, data: { formationRule: "divisions", flightMode: "count", flightValue: 2 } });
+  await prisma.group.update({ where: { id: ids.b }, data: { name: "Seniors" } });
+  const line = (position: number, category: string, winnerId: string | null = null) =>
+    prisma.prize.create({ data: { eventId: ids.event, position, category, amount: 20, winnerId } });
+  const follows = await line(0, "Seniors — Winner");
+  const won = await line(1, "Seniors — Best gross", ids.players.Elm);
+  const noDash = await line(2, "Seniors best net");
+
+  await open(page);
+  await page.getByRole("button", { name: "Generate flights" }).click();
+  const said = page.locator("[data-prizes-said]");
+  await expect(said, "the press did not say what it did to the prizes").toHaveText(
+    "2 prize lines now carry the new flight names. Check them on Prizes. The prize “Seniors best net” is now “Flight B best net”. The prize “Seniors — Best gross” already has a winner, so it keeps its name.",
+    { timeout: 30_000 },
+  );
+  await expect(said, "what it did is not on screen where the press was").toBeInViewport();
+  expect((await prisma.group.findUniqueOrThrow({ where: { id: ids.b } })).name, "CONTROL: Flight B has its plain name again").toBe("B");
+  const stored = async (id: string) => prisma.prize.findUniqueOrThrow({ where: { id }, select: { category: true, winnerId: true, amount: true } });
+  expect(await stored(follows.id)).toEqual({ category: "Flight B — Winner", winnerId: null, amount: 20 });
+  expect(await stored(won.id), "a prize already won was changed").toEqual({ category: "Seniors — Best gross", winnerId: ids.players.Elm, amount: 20 });
+  expect(await stored(noDash.id), "a line typed with no dash was left behind").toEqual({ category: "Flight B best net", winnerId: null, amount: 20 });
+
+  await page.goto(`/prizes?bust=${Date.now()}`);
+  const amountFor = (category: string) => page.getByLabel(`Amount for ${category}`).locator("visible=true");
+  await expect(amountFor("Flight B — Winner"), "the prize list does not have the flight's line").toBeVisible({ timeout: 30_000 });
+  await expect(amountFor("Seniors — Best gross")).toBeVisible();
+  await expect(amountFor("Seniors — Winner"), "the prize list still has the old name").toHaveCount(0);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 

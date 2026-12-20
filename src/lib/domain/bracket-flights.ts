@@ -1,6 +1,7 @@
 import { bracketSizeFor } from "./bracket";
 import { flightLabel } from "./flight-label";
 import { lowerIndexFirst } from "./lower-index";
+import { nameKey } from "./tournament-name";
 
 /**
  * A KNOCKOUT IN SEVERAL FLIGHTS: dividing a big match-play field into brackets
@@ -390,12 +391,15 @@ export function planReseeded(plan: FlightPlan, bracketIndex: number, order: stri
   return { ok: true, plan: { ...plan, brackets } };
 }
 
-/** Rename a bracket. A blank name is refused: a flight nobody can name cannot be put on a sheet. */
+/**
+ * Rename a bracket. A blank name is refused: a flight nobody can name cannot be put on a sheet. Two spaces for one are the same
+ * name, so it is kept with one and compared that way (Golf ruling, 20 Dec 2026).
+ */
 export function planRenamed(plan: FlightPlan, bracketIndex: number, name: string): FlightPlanResult {
-  const clean = name.trim();
+  const clean = name.replace(/\s+/g, " ").trim();
   if (!plan.brackets[bracketIndex]) return { ok: false, error: "There is no such bracket." };
   if (!clean) return { ok: false, error: "Give the bracket a name." };
-  if (plan.brackets.some((b, i) => i !== bracketIndex && b.name.toLowerCase() === clean.toLowerCase())) {
+  if (plan.brackets.some((b, i) => i !== bracketIndex && nameKey(b.name) === nameKey(clean))) {
     return { ok: false, error: `There is already a bracket called ${clean}.` };
   }
   return { ok: true, plan: { ...plan, brackets: plan.brackets.map((b, i) => (i === bracketIndex ? { ...b, name: clean } : b)) } };

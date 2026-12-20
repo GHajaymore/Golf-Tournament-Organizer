@@ -1,6 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { nameKey } from "@/lib/domain/tournament-name";
+import { renameFlightAndPrizes } from "@/lib/services/prize-lines-follow-a-flight";
+import type { LockDb } from "@/lib/services/tournament-facts";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { logAudit } from "@/lib/services/action-shared";
@@ -41,7 +44,8 @@ import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
  * flights, and every player, who must be confirmed and on the right team.
  */
 
-type Result = { ok: boolean; error?: string };
+/** `said` is what a press did that the screen cannot show: a prize that took the team's new name. */
+type Result = { ok: boolean; error?: string; said?: string };
 
 async function requireStaffEvent(): Promise<string> {
   const session = await sessionOnScreen();
@@ -59,14 +63,17 @@ async function refresh(eventId: string) {
 }
 
 /** The event's two teams, or null when it does not have exactly two flights. */
-async function teamsOf(eventId: string) {
-  const flights = await prisma.group.findMany({
+async function teamsOf(eventId: string, db: LockDb = prisma) {
+  const flights = await db.group.findMany({
     where: { eventId, stageId: null, isCarrier: false },
     orderBy: { position: "asc" },
     select: { id: true, name: true },
   });
   return flights.length === 2 ? (flights as [(typeof flights)[0], (typeof flights)[0]]) : null;
 }
+
+/** A team's name as it is kept: one space where several were typed, for a prize is named for a team by these words. */
+const teamName = (typed: string): string => String(typed ?? "").replace(/\s+/g, " ").trim();
 
 /**
  * THE TWO TEAMS, MADE WHERE THE CUP IS RUN (2026-10-06).
@@ -85,15 +92,15 @@ export async function createCupTeams(nameA: string, nameB: string): Promise<Resu
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "cup", "change the cup’s teams");
   if (locked) return locked;
-  const a = String(nameA ?? "").trim();
-  const b = String(nameB ?? "").trim();
+  const a = teamName(nameA);
+  const b = teamName(nameB);
   if (!a || !b) return { ok: false, error: "Name both teams." };
   // Refused, not cut: a name stored shorter than it was typed is a name nobody
   // chose (the text-box crawl, 2026-10-21). The boxes carry the same limit.
   if (a.length > TEAM_NAME_MAX || b.length > TEAM_NAME_MAX) {
     return { ok: false, error: `Keep each team's name to ${TEAM_NAME_MAX} characters.` };
   }
-  if (a.toLowerCase() === b.toLowerCase()) return { ok: false, error: "Give the two teams different names." };
+  if (nameKey(a) === nameKey(b)) return { ok: false, error: "Give the two teams different names." };
   const cup = await prisma.stage.count({ where: { eventId, type: TEAM_SESSION } });
   if (cup === 0) return { ok: false, error: "This tournament has no team cup sessions." };
   const flights = await prisma.group.count({ where: { eventId, stageId: null, isCarrier: false } });
@@ -107,27 +114,39 @@ export async function createCupTeams(nameA: string, nameB: string): Promise<Resu
   return { ok: true };
 }
 
-/** A team's name. One of the cup's two flights, and nothing else. */
+/**
+ * A team's name. One of the cup's two flights, and nothing else. A prize named for the team takes the new name with it
+ * (20 Dec 2026), by the one way a flight is renamed: "Aces — Winner" was nobody's prize once Aces were called Albion.
+ */
 export async function renameCupTeam(groupId: string, name: string): Promise<Result> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "cup", "change the cup’s teams");
   if (locked) return locked;
-  const clean = String(name ?? "").trim();
+  const clean = teamName(name);
   if (!clean) return { ok: false, error: "Give the team a name." };
   if (clean.length > TEAM_NAME_MAX) return { ok: false, error: `Keep the team's name to ${TEAM_NAME_MAX} characters.` };
-  // Narrowed to this event's flights in the query itself.
-  const team = await prisma.group.findFirst({
-    where: { id: String(groupId), eventId, stageId: null, isCarrier: false },
-    select: { id: true, name: true },
-  });
+  const id = String(groupId);
+  // Narrowed to this event's two teams, and asked again on the transaction: the other team may be renamed while this one waits.
+  const refusal = (teams: Awaited<ReturnType<typeof teamsOf>>): string | null => {
+    if (!teams?.some((t) => t.id === id)) return "That isn't one of this cup's two teams.";
+    return teams.some((t) => t.id !== id && nameKey(t.name) === nameKey(clean)) ? "The other team already has that name." : null;
+  };
   const teams = await teamsOf(eventId);
-  if (!team || !teams?.some((t) => t.id === team.id)) return { ok: false, error: "That isn't one of this cup's two teams." };
-  const other = teams.find((t) => t.id !== team.id)!;
-  if (other.name.trim().toLowerCase() === clean.toLowerCase()) return { ok: false, error: "The other team already has that name." };
-  await prisma.group.update({ where: { id: team.id }, data: { name: clean } });
-  await logAudit(eventId, "cup.teams", `Team renamed: ${team.name} → ${clean}`);
+  const refused = refusal(teams);
+  if (refused) return { ok: false, error: refused };
+  const was = teams?.find((t) => t.id === id)?.name ?? "";
+  const done = await renameFlightAndPrizes(eventId, { groupId: id }, clean, async (tx) => {
+    const completed = await refuseIfCompleted(eventId, "cup", "change the cup’s teams", tx);
+    if (completed) return completed;
+    const now = refusal(await teamsOf(eventId, tx));
+    if (now) return { ok: false, error: now };
+    await tx.group.updateMany({ where: { id: String(groupId), eventId }, data: { name: clean } });
+    return { ok: true };
+  });
+  if (!done.ok) return done;
+  await logAudit(eventId, "cup.teams", `Team renamed: ${was} → ${clean}${done.moved}`);
   await refresh(eventId);
-  return { ok: true };
+  return done.said ? { ok: true, said: done.said } : { ok: true };
 }
 
 /** The longest name a session's label slot shows (`roundKicker`). */

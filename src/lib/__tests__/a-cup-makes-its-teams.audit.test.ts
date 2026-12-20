@@ -129,4 +129,17 @@ describe("who is on which team", () => {
     expect(await renameCupTeam(blues.id, "Europe")).toEqual({ ok: true });
     expect((await flights(f.eventId)).map((g) => g.name)).toEqual(["Europe", "Whites"]);
   });
+
+  it("names only the two teams of the cup that is open, and no other cup's prizes are reworded", async () => {
+    const first = await seed();
+    await createCupTeams("Blues", "Whites");
+    const [blues] = await flights(first.eventId);
+    await prisma.prize.create({ data: { eventId: first.eventId, position: 1, category: "Blues — Winner", amount: 40 } });
+    const open = await seed();
+    await createCupTeams("Reds", "Greens");
+    expect(await renameCupTeam(blues.id, "Europe")).toEqual({ ok: false, error: "That isn't one of this cup's two teams." });
+    expect((await flights(first.eventId)).map((g) => g.name)).toEqual(["Blues", "Whites"]);
+    expect((await prisma.prize.findMany({ where: { eventId: first.eventId } })).map((p) => p.category)).toEqual(["Blues — Winner"]);
+    expect((await flights(open.eventId)).map((g) => g.name)).toEqual(["Reds", "Greens"]);
+  });
 });

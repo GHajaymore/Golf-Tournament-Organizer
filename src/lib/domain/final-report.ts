@@ -27,6 +27,9 @@ export interface ReportMatch {
   /** The names on each side, team A's first. */
   a: string[];
   b: string[];
+  /** The player ids, in the same order as `a` and `b`: two members may share a name, and each has his own record (H10-8). */
+  aIds?: string[];
+  bIds?: string[];
   /** Points to each side once decided: 1/0, ½/½; and whether it is decided. */
   points: [number, number];
   final: boolean;
@@ -40,6 +43,8 @@ export interface ReportSession {
 }
 
 export interface PlayerRecord {
+  /** The player, when the match names him by id. */
+  id?: string;
   name: string;
   side: ReportSide;
   played: number;
@@ -47,6 +52,7 @@ export interface PlayerRecord {
 }
 
 export interface Star {
+  id?: string;
   name: string;
   side: ReportSide;
   played: number;
@@ -54,12 +60,27 @@ export interface Star {
   how: string[];
 }
 
+/**
+ * WHO PLAYED ONE SIDE OF A MATCH: each name with the one key that says which person it is. The id where the match has
+ * it, and the name only where it has none: two members called the same are two players, with a record each (H10-8).
+ */
+function playersOf(m: ReportMatch, side: ReportSide): Array<{ key: string; id?: string; name: string }> {
+  const ids = side === "A" ? m.aIds : m.bIds;
+  return (side === "A" ? m.a : m.b).map((name, i) => {
+    const id = ids?.[i];
+    return id ? { key: `id:${id}`, id, name } : { key: `name:${side}:${name}`, name };
+  });
+}
+
 /** Every player's decided matches and points, best first, then by name. */
 export function playerRecords(sessions: ReportSession[]): PlayerRecord[] {
+  return recordsByPlayer(sessions).map((r) => r.record);
+}
+
+function recordsByPlayer(sessions: ReportSession[]): Array<{ key: string; record: PlayerRecord }> {
   const by = new Map<string, PlayerRecord>();
-  const note = (name: string, side: ReportSide, pts: number) => {
-    const key = `${side}:${name}`;
-    const r = by.get(key) ?? { name, side, played: 0, points: 0 };
+  const note = ({ key, id, name }: { key: string; id?: string; name: string }, side: ReportSide, pts: number) => {
+    const r: PlayerRecord = by.get(key) ?? { ...(id ? { id } : {}), name, side, played: 0, points: 0 };
     r.played += 1;
     r.points += pts;
     by.set(key, r);
@@ -67,11 +88,13 @@ export function playerRecords(sessions: ReportSession[]): PlayerRecord[] {
   for (const s of sessions) {
     for (const m of s.matches) {
       if (!m.final) continue;
-      for (const n of m.a) note(n, "A", m.points[0]);
-      for (const n of m.b) note(n, "B", m.points[1]);
+      for (const p of playersOf(m, "A")) note(p, "A", m.points[0]);
+      for (const p of playersOf(m, "B")) note(p, "B", m.points[1]);
     }
   }
-  return [...by.values()].sort((x, y) => y.points - x.points || x.name.localeCompare(y.name));
+  return [...by]
+    .map(([key, record]) => ({ key, record }))
+    .sort((x, y) => y.record.points - x.record.points || x.record.name.localeCompare(y.record.name));
 }
 
 /**
@@ -80,20 +103,21 @@ export function playerRecords(sessions: ReportSession[]): PlayerRecord[] {
  * "4 players, 2 a side".
  */
 export function cupField(sessions: ReportSession[]): { A: number; B: number } {
-  const named = (side: "a" | "b") => new Set(sessions.flatMap((s) => s.matches.flatMap((m) => m[side]))).size;
-  return { A: named("a"), B: named("b") };
+  const named = (side: ReportSide) => new Set(sessions.flatMap((s) => s.matches.flatMap((m) => playersOf(m, side).map((p) => p.key)))).size;
+  return { A: named("A"), B: named("B") };
 }
 
 /** Players who played at least two decided matches and won every one. */
 export function stars(sessions: ReportSession[]): Star[] {
-  const records = playerRecords(sessions).filter((r) => r.played >= 2 && r.points === r.played);
-  return records.map((r) => ({
+  const records = recordsByPlayer(sessions).filter(({ record: r }) => r.played >= 2 && r.points === r.played);
+  return records.map(({ key, record: r }) => ({
+    ...(r.id ? { id: r.id } : {}),
     name: r.name,
     side: r.side,
     played: r.played,
     how: sessions.flatMap((s) =>
       s.matches
-        .filter((m) => m.final && (r.side === "A" ? m.a : m.b).includes(r.name))
+        .filter((m) => m.final && playersOf(m, r.side).some((p) => p.key === key))
         .map((m) => `${sessionWord(s.name)} ${marginWords(m.label)}`),
     ),
   }));
@@ -140,33 +164,39 @@ export function pointsTrack(input: {
 }
 
 /**
- * THE CUP SESSION BY SESSION, and the match that clinched it (2026-10-23, the
+ * THE CUP SESSION BY SESSION, and the session that clinched it (2026-10-23, the
  * rich report's hero for a cup): the decided points after each session, added
  * up in play order, and — once a side has reached the points it needed — the
- * match whose result took it there. Points outside the matches are not in a
+ * session that took it there. Points outside the matches are not in a
  * session, so a cup that needed one of them to be won is clinched by no match
  * and says none.
+ *
+ * A PLAYER IS NAMED ONLY WHERE IT IS CERTAIN (H10-2, 18 Dec 2026). The report named the match standing where the total passed
+ * the target in the LINEUP's order, and matches do not finish in that order. The order they did finish in is not kept:
+ * `Match.scoredAt` is when a result was last SAVED, so a hole put right the next morning would move the cup to another man.
+ * So `match` is the one match of that session that gave the side anything at all, and null where more than one did.
  */
 export function cupProgress(
   sessions: ReportSession[],
   target: number,
-): { after: Array<{ name: string; a: number; b: number; session: [number, number] }>; clinch: { session: string; match: ReportMatch; by: ReportSide } | null } {
+): { after: Array<{ name: string; a: number; b: number; session: [number, number] }>; clinch: { session: string; match: ReportMatch | null; by: ReportSide } | null } {
   let a = 0;
   let b = 0;
-  let clinch: { session: string; match: ReportMatch; by: ReportSide } | null = null;
+  let clinch: { session: string; match: ReportMatch | null; by: ReportSide } | null = null;
   const after = sessions.map((s) => {
     let sa = 0;
     let sb = 0;
-    for (const m of s.matches) {
-      if (!m.final) continue;
+    const decided = s.matches.filter((m) => m.final);
+    for (const m of decided) {
       sa += m.points[0];
       sb += m.points[1];
-      a += m.points[0];
-      b += m.points[1];
-      if (!clinch && target > 0) {
-        if (a >= target) clinch = { session: s.name, match: m, by: "A" };
-        else if (b >= target) clinch = { session: s.name, match: m, by: "B" };
-      }
+    }
+    a += sa;
+    b += sb;
+    if (!clinch && target > 0 && (a >= target || b >= target)) {
+      const by: ReportSide = a >= target ? "A" : "B";
+      const gave = decided.filter((m) => m.points[by === "A" ? 0 : 1] > 0);
+      clinch = { session: s.name, match: gave.length === 1 ? gave[0] : null, by };
     }
     return { name: s.name, a, b, session: [sa, sb] as [number, number] };
   });

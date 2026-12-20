@@ -21,6 +21,7 @@ import {
 } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
+import { nameNotHereSaid, NO_NAMES, prizeOrder, type PrizeNames, type PrizeRound } from "@/lib/domain/prize-line";
 import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { disqualifiedWinnerWords, scoresDecideThePrize } from "@/lib/domain/confirm-again";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -68,6 +69,8 @@ export function PrizesClient({
   flights = [],
   disqualified = [],
   byScore,
+  rounds = [],
+  names = null,
   onePrizePerPlayer = false,
   locked = false,
   awardRefusal = null,
@@ -122,19 +125,21 @@ export function PrizesClient({
     gross: Array<{ id: string; name: string; place?: number | null }> | null;
     net: Array<{ id: string; name: string; place?: number | null }> | null;
   };
+  /** Each round's own result, for a prize named for a round ("Round 1 — Best gross"). Empty for an event of one round. */
+  rounds?: readonly PrizeRound[];
+  /**
+   * Every name the tournament has (`prizeNamesOf`). A line named for a flight there is not, for some of the players, a part of the play
+   * or a game such as skins puts nobody first; a sponsor's keeps the field's order. The note beside its picker says which
+   * (`nameNotHereSaid`). Optional for the old screen's render tests; `money-parts.test.ts` holds both
+   * pages to passing it.
+   */
+  names?: PrizeNames | null;
 }) {
   const offerHere = part !== "settle";
   const settleHere = part !== "offer";
   const flightOf = new Map(flights.flatMap((f) => f.players.map((pl) => [pl.id, f.label] as const)));
-  /** The options for one prize: in the order its own name asks for. */
-  const optionsFor = (category: string) => {
-    if (/\bgross\b/i.test(category) && byScore?.gross) return byScore.gross;
-    if (/\bnet\b/i.test(category) && byScore?.net) return byScore.net;
-    const flight = flights.find((f) => category.startsWith(`${f.label} — `));
-    if (!flight) return players;
-    const inFlight = new Set(flight.players.map((pl) => pl.id));
-    return [...flight.players, ...players.filter((pl) => !inFlight.has(pl.id)).map((pl) => ({ ...pl, place: null }))];
-  };
+  /** The options for one prize: in the order its own name asks for (`prizeOrder`, the one reader of a line's name). */
+  const optionsFor = (category: string) => prizeOrder(category, { players, flights, byScore, rounds, names });
   const money = usePrizeMoney();
   const { symbol } = useMoney();
   const fid = useId();
@@ -188,7 +193,7 @@ export function PrizesClient({
     rows.map((r) => (r.id === next.id ? { ...r, counts: next.counts } : r)),
   );
   // Gross first while the rule is on; the committee's own order otherwise.
-  const prizes = awardOrder(shown, on);
+  const prizes = awardOrder(shown, on, names ?? NO_NAMES);
   const holdings = shown.map((p) => ({ id: p.id, category: p.category, winnerId: p.winnerId, counts: p.counts }));
   const optionText = (pl: { id: string; name: string; place?: number | null; placeText?: string | null }) =>
     `${pl.place ? `${pl.placeText ?? pl.place}. ${pl.name}` : pl.name}${flightOf.has(pl.id) ? ` · ${flightOf.get(pl.id)}` : ""}`;
@@ -280,6 +285,8 @@ export function PrizesClient({
       </span>
     ) : null;
     const ruledOut = scoresDecideThePrize(p.category) ? [] : disqualified;
+    // Not once it is won: the committee has answered it. What to do about the name is left out where that cannot or must not be done.
+    const notHere = names && !p.winnerId ? nameNotHereSaid(p.category, names, !locked && !p.confirmAgain) : null;
     const winnerPick = !settleHere ? null : (
       <>
       <select
@@ -341,6 +348,11 @@ export function PrizesClient({
       {awardRefusal && !p.winnerId && (
         <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
           {awardRefusal}
+        </span>
+      )}
+      {notHere && (
+        <span data-name-not-here="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {notHere}
         </span>
       )}
       {p.confirmAgain && !p.winnerId && (

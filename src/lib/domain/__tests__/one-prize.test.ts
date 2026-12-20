@@ -9,6 +9,7 @@ import {
   pickerFor,
   type PrizeHolding,
 } from "../one-prize";
+import { NO_NAMES } from "../prize-line";
 import { PRIZE_STRUCTURES, prizeStructureLines } from "../prize-structures";
 import { readSource } from "@/lib/__tests__/source";
 
@@ -70,7 +71,7 @@ describe("who may receive a prize under one prize per player", () => {
           }
           for (const p of prizes) {
             for (const who of ["", ...PLAYERS]) {
-              const refusal = onePrizeRefusal({ on, prizes, prizeId: p.id, playerId: who, playerName: NAMES[who] ?? "" });
+              const refusal = onePrizeRefusal({ on, prizes, prizeId: p.id, playerId: who, playerName: NAMES[who] ?? "", names: NO_NAMES });
               const allowed = allowedByCounting(on, prizes, p.id, who);
               expect(refusal === null, `${JSON.stringify({ on, prizes, award: p.id, who })}`).toBe(allowed);
               walked += 1;
@@ -94,28 +95,28 @@ describe("who may receive a prize under one prize per player", () => {
   ];
 
   it("refuses a second placing prize, in words that name the player, the prize and the remedy", () => {
-    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "n", playerId: "ann", playerName: "Ann Example" })).toBe(
+    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "n", playerId: "ann", playerName: "Ann Example", names: NO_NAMES })).toBe(
       "Ann Example already has Best gross. This tournament gives one prize per player — choose the next player.",
     );
   });
 
   it("lets the same player take a skill prize — nearest the pin does not count", () => {
-    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "k", playerId: "ann", playerName: "Ann Example" })).toBeNull();
+    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "k", playerId: "ann", playerName: "Ann Example", names: NO_NAMES })).toBeNull();
     // And a skill prize held is not a placing prize held.
     const withPin = list.map((p) => (p.id === "k" ? { ...p, winnerId: "bea" } : p));
-    expect(onePrizeRefusal({ on: true, prizes: withPin, prizeId: "n", playerId: "bea", playerName: "Bea Example" })).toBeNull();
+    expect(onePrizeRefusal({ on: true, prizes: withPin, prizeId: "n", playerId: "bea", playerName: "Bea Example", names: NO_NAMES })).toBeNull();
   });
 
   it("does not refuse re-awarding a prize to the player who already holds it", () => {
-    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "g", playerId: "ann", playerName: "Ann Example" })).toBeNull();
+    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "g", playerId: "ann", playerName: "Ann Example", names: NO_NAMES })).toBeNull();
   });
 
   it("never refuses clearing a winner", () => {
-    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "g", playerId: "", playerName: "" })).toBeNull();
+    expect(onePrizeRefusal({ on: true, prizes: list, prizeId: "g", playerId: "", playerName: "", names: NO_NAMES })).toBeNull();
   });
 
   it("CONTROL: with the box off, a player may hold two placing prizes", () => {
-    expect(onePrizeRefusal({ on: false, prizes: list, prizeId: "n", playerId: "ann", playerName: "Ann Example" })).toBeNull();
+    expect(onePrizeRefusal({ on: false, prizes: list, prizeId: "n", playerId: "ann", playerName: "Ann Example", names: NO_NAMES })).toBeNull();
   });
 
   it("says how to put gross first when the net was awarded first", () => {
@@ -123,7 +124,7 @@ describe("who may receive a prize under one prize per player", () => {
       { id: "g", category: "Best gross", winnerId: null, counts: true },
       { id: "n", category: "Best net", winnerId: "ann", counts: true },
     ];
-    expect(onePrizeRefusal({ on: true, prizes: netFirst, prizeId: "g", playerId: "ann", playerName: "Ann Example" })).toBe(
+    expect(onePrizeRefusal({ on: true, prizes: netFirst, prizeId: "g", playerId: "ann", playerName: "Ann Example", names: NO_NAMES })).toBe(
       "Ann Example already has Best net. This tournament gives one prize per player, gross first — clear Best net to give Best gross here, or choose the next player.",
     );
   });
@@ -177,17 +178,17 @@ describe("gross first", () => {
   ];
 
   it("awards the gross lines first, then the other placings, then the skill prizes, each in list order", () => {
-    expect(awardOrder(lines, true).map((l) => l.id)).toEqual(["g", "fg", "w", "n", "k"]);
+    expect(awardOrder(lines, true, NO_NAMES).map((l) => l.id)).toEqual(["g", "fg", "w", "n", "k"]);
   });
 
   it("CONTROL: with the box off the committee's order stands", () => {
-    expect(awardOrder(lines, false).map((l) => l.id)).toEqual(["w", "k", "n", "g", "fg"]);
+    expect(awardOrder(lines, false, NO_NAMES).map((l) => l.id)).toEqual(["w", "k", "n", "g", "fg"]);
   });
 
   it("reads a gross prize by its name, and not one that is gross and net", () => {
-    expect(isGrossPrize("Best gross")).toBe(true);
-    expect(isGrossPrize("Gross and net combined")).toBe(false);
-    expect(isGrossPrize("Best net")).toBe(false);
+    expect(isGrossPrize("Best gross", NO_NAMES)).toBe(true);
+    expect(isGrossPrize("Gross and net combined", NO_NAMES)).toBe(false);
+    expect(isGrossPrize("Best net", NO_NAMES)).toBe(false);
   });
 });
 

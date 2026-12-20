@@ -46,7 +46,7 @@ import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { afterItsFinal, standingRows } from "@/lib/services/tournament";
 import { usesStandardBoard } from "@/lib/formats";
 import type { VoiceContext } from "@/lib/domain/voice-query";
-import { courseModeOf, needsVenue } from "@/lib/domain/venue";
+import { chosenEventTee, courseModeOf, needsVenue } from "@/lib/domain/venue";
 import { holesWithNoSideScore, noSideScoreWords, resolveTeamEntry, sideTakesPickUps, teamEntryNote } from "@/lib/domain/team-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { handicapsForRound, teesForEvent, teeForPlay } from "@/lib/services/handicaps";
@@ -941,6 +941,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       { stageTeeId: activeStage?.teeId, eventDefaultTeeId: state.event.defaultTeeId },
       activeStage?.courseId ?? state.event.courseId ?? null,
     ),
+    { stage: activeStage ?? null },
   );
   const teeByPlayer = new Map(teeRows.map((r) => [r.playerId, r]));
   const teeLabel = (playerId: string): string | undefined => {
@@ -1350,7 +1351,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           const v = stageCourse ?? soleVenue;
           if (!v || parseHoleArray(v.pars) === null || !hasUsableIndex(v.strokeIndex)) return false;
           const sets = clubLibrary.find((c) => c.id === v.id)?.tees ?? [];
-          return sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId);
+          return sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === chosenEventTee(state.event));
         })(),
         // The card this round is scored against. Empty when no real course
         // resolves, which renders hole numbers only rather than printing some
