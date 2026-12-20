@@ -16,7 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
-import { FirstPlaceSettle } from "./FirstPlaceSettle";
+import { FirstPlaceSettle, useFirstPlaceFacts } from "./FirstPlaceSettle";
 import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
 
@@ -169,6 +169,8 @@ export function LifecycleBar({
   const [confirming, setConfirming] = useState(false);
   /** The play-off question is open in the box: its Save and Cancel are then the only presses (`FirstPlaceSettle`). */
   const [askingFirst, setAskingFirst] = useState(false);
+  /** Held here: the box is shut and opened again, and a save whose answer was lost is still not known to be stored. */
+  const firstPlaceFacts = useFirstPlaceFacts(firstPlaces);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /**
    * COMPLETING AND REOPENING ARE CONFIRMED (2026-10-10). Completing publishes
@@ -284,7 +286,7 @@ export function LifecycleBar({
 
   /** Drawn in whichever box is the one that makes the results final: the confirmation, the free plan's, or an unplayed round's. */
   const firstPlace = firstPlaces.length > 0 && (
-    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} />
+    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} kept={firstPlaceFacts} />
   );
 
   return (

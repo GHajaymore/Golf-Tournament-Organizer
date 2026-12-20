@@ -295,6 +295,10 @@ describe("the screens draw the lock their actions ask", () => {
     // Refreshed, and the press ends at the banner's way out (PR 9b, design §4f; test plan B20).
     expect(hook).toMatch(/if \(!res\.ok && res\.lock\) \{\s*router\.refresh\(\);\s*focusScopeLockBanner\(\);/);
     expect(hook).toMatch(/const res = caughtUp\(await inWords\(fn\)\);/);
+    // The boxes that save when they are left (the prize amounts) have one door of their own, and each answer is caught up there.
+    const typed = readSource("src", "components", "useTypedBoxes.ts");
+    expect(typed).toMatch(/const caughtUp = useCaughtUp\(\);/);
+    expect(typed, "a box the money lock refused stays open, with no banner").toMatch(/answer = await inWords\(asked\);[\s\S]*?^ *caughtUp\(answer\);/m);
     // The 5a client's own copy is gone (PR 9b): it takes the one catch-up.
     const teams = readSource("src", "components", "TeamsClient.tsx");
     expect(teams).toMatch(/const caughtUp = useCaughtUp\(\);/);
@@ -334,8 +338,10 @@ describe("the screens draw the lock their actions ask", () => {
     for (const [file, actions] of Object.entries(BESPOKE)) {
       const client = readSource(file);
       for (const action of actions) {
-        const calls = client.match(new RegExp(`await ${action}\\(`, "g"))?.length ?? 0;
-        const caught = client.match(new RegExp(`caughtUp\\(await ${action}\\(`, "g"))?.length ?? 0;
+        // A form that keeps what the club is known to hold sends through `facts.send` (`useStoredFacts`), which hands the answer back.
+        const sent = `(?:facts\\.send\\([^;]*?=> )?${action}\\(`;
+        const calls = client.match(new RegExp(`await ${sent}`, "g"))?.length ?? 0;
+        const caught = client.match(new RegExp(`caughtUp\\(await ${sent}`, "g"))?.length ?? 0;
         expect(calls, `${file}: ${action} is not called`).toBeGreaterThan(0);
         // The "every round" bulk edit in StagesClient awaits inside its own try/catch and reads the answer (`note`): excepted by shape.
         const bulk = file.endsWith("StagesClient.tsx") ? (client.match(new RegExp(`note\\(s\\.id, await ${action}\\(`, "g"))?.length ?? 0) : 0;

@@ -7,24 +7,34 @@ import {
   CUT_COUNT,
   CUT_SHARE,
   NO_ADD,
+  ROUND_FACTS,
   addMissing,
+  atDrawnCourse,
   carrySent,
   cutSent,
   kindsFor,
   manyOf,
+  roundAfter,
   roundChangeOf,
   roundDraftOf,
+  roundFactsIn,
+  roundFactsOf,
+  roundFromFacts,
   standingsAsked,
   withKind,
   withType,
   type CutDraft,
+  type RoundDraft,
+  type RoundFact,
   type StoredRound,
 } from "../domain/round-draft";
 
 /** WHAT IS BEING CHOSEN ON ROUNDS & FORMATS (RD-08): only what she changed is sent, and what is missing is said before anything is. */
 
 const stored: StoredRound = { format: "Stroke Play", holes: 18, nine: "full", playedOn: "2026-12-19", courseId: null, tees: { teeId: "white", courseId: "c1" } };
-const change = (over: Partial<ReturnType<typeof roundDraftOf>>) => roundChangeOf(stored, { ...roundDraftOf(stored), ...over });
+/** The change for a round the club is known to hold as `was` (what the screen was drawn with, unless it is said), with `owed` not known. */
+const changeFrom = (r: StoredRound, over: Partial<RoundDraft>, was: RoundDraft = roundDraftOf(r), owed: readonly RoundFact[] = []) => roundChangeOf(r, { ...was, ...over }, { was, owed });
+const change = (over: Partial<RoundDraft>) => changeFrom(stored, over);
 
 describe("one round's line sends only what changed", () => {
   it("nothing, when nothing was", () => {
@@ -45,9 +55,48 @@ describe("one round's line sends only what changed", () => {
   it("nine holes say which nine, and eighteen do not; a nine alone says nothing of the course", () => {
     expect(change({ holes: 9, nine: "back" })).toEqual({ holes: 9, course: { nine: "back" } });
     const nineHoles: StoredRound = { ...stored, holes: 9, nine: "front", courseId: "c1" };
-    expect(roundChangeOf(nineHoles, { ...roundDraftOf(nineHoles), nine: "back" })).toEqual({ course: { nine: "back" } });
-    expect(roundChangeOf(nineHoles, { ...roundDraftOf(nineHoles), teeId: "red", nine: "back" }), "CONTROL: both, when both were").toEqual({ course: { courseId: "c1", teeId: "red", nine: "back" } });
+    expect(changeFrom(nineHoles, { nine: "back" })).toEqual({ course: { nine: "back" } });
+    expect(changeFrom(nineHoles, { teeId: "red", nine: "back" }), "CONTROL: both, when both were").toEqual({ course: { courseId: "c1", teeId: "red", nine: "back" } });
     expect(change({ nine: "back" }), "a nine chosen for a round of eighteen").toEqual({});
+  });
+});
+
+describe("what differs is asked of what the club is known to hold, never of the screen", () => {
+  const drawn = roundDraftOf(stored);
+
+  it("the drawn answer put back after another was saved is a change", () => {
+    expect(changeFrom(stored, { playedOn: drawn.playedOn }, { ...drawn, playedOn: "2026-12-26" })).toEqual({ playedOn: "2026-12-19" });
+    expect(changeFrom(stored, { format: drawn.format, holes: 18 }, { ...drawn, format: "Stableford", holes: 9 })).toEqual({ format: "Stroke Play", holes: 18 });
+    expect(changeFrom(stored, {}, { ...drawn, playedOn: "2026-12-26" }), "CONTROL: what was saved, left as it is, is none").toEqual({});
+  });
+
+  it("the first course put back goes back with its tees, and its tees alone once it is there", () => {
+    const moved = roundAfter(drawn, changeFrom(stored, { courseId: "c2" }));
+    expect(moved).toEqual({ ...drawn, courseId: "c2", teeId: "" });
+    expect(changeFrom(stored, { courseId: "c1", teeId: "white" }, moved)).toEqual({ course: { courseId: "c1", teeId: "white" } });
+    expect(changeFrom(stored, { teeId: "red" }, { ...moved, courseId: "c1" })).toEqual({ course: { courseId: "c1", teeId: "red" } });
+    expect(atDrawnCourse(stored, "c1")).toBe(true);
+    expect(atDrawnCourse(stored, null), "the event's own course, as it was drawn").toBe(true);
+    expect(atDrawnCourse(stored, "c2")).toBe(false);
+  });
+
+  it("what is not known to be held is sent though nothing differs, and nothing else with it", () => {
+    expect(changeFrom(stored, {}, drawn, ["playedOn"])).toEqual({ playedOn: "2026-12-19" });
+    expect(changeFrom(stored, {}, drawn, ["format", "holes"])).toEqual({ format: "Stroke Play", holes: 18 });
+    // Where it is played is one thing to the club: all of it goes, the tees with the course they are on.
+    expect(changeFrom(stored, {}, drawn, ["place"])).toEqual({ course: { courseId: "c1", teeId: "white", nine: "full" } });
+  });
+
+  it("each part is written as one text and read back the same, and a change says which parts it sends", () => {
+    for (const d of [drawn, { ...drawn, holes: 9, nine: "back", playedOn: "", courseId: "c2", teeId: "" }]) expect(roundFromFacts(roundFactsOf(d))).toEqual(d);
+    expect(roundFactsIn({})).toEqual([]);
+    expect(roundFactsIn({ playedOn: "" }), "a day taken off is sent").toEqual(["playedOn"]);
+    expect(roundFactsIn({ format: "Stableford", holes: 9, playedOn: "2026-12-26", course: { nine: "back" } })).toEqual([...ROUND_FACTS]);
+  });
+
+  it("the round after a change is what the club then holds: a course that stays keeps its tees", () => {
+    expect(roundAfter(drawn, { course: { nine: "back" }, holes: 9 })).toEqual({ ...drawn, nine: "back", holes: 9 });
+    expect(roundAfter(drawn, { course: { courseId: "c1", teeId: null } })).toEqual({ ...drawn, courseId: "c1", teeId: "" });
   });
 });
 
