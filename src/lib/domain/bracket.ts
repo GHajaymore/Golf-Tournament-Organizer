@@ -566,8 +566,12 @@ export function drawStillHolds(
  *   drawn      made again, from the field as it stands
  *   level      two are level for the last place, so nobody is drawn until that is settled
  *   held       who qualified has changed, and a tie has a result
+ *   kept       fewer than two hold a qualifying place on the scores as they stand, so there is nobody to draw again
  */
-export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held";
+export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held" | "kept";
+
+/** A draw made after it had been waiting, by a card corrected in a closed round. The first close says nothing. */
+export const DRAW_MADE_WORDS = "The draw is made. Look at the Bracket and tell the players.";
 
 /** The line the organizer reads on closing the round again, or "" where nothing is new. */
 export function drawAskedWords(asked: DrawAsked, gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>): string {
@@ -575,6 +579,7 @@ export function drawAskedWords(asked: DrawAsked, gone: ReadonlyArray<{ name: str
   if (asked === "level") return "Two players are level for the last qualifying place, so the draw waits until that is settled.";
   const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
   if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
+  if (asked === "kept") return ["Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.", ...each].join(" ");
   return asked === "stands" && each.length > 0 ? ["The draw stands.", ...each].join(" ") : "";
 }
 

@@ -2,11 +2,12 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { disqualifiedInDrawWords, drawnWithoutWords, type DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
-import { drawAskedWords, drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw, type DrawAsked } from "@/lib/domain/bracket";
+import { DRAW_MADE_WORDS, drawAskedWords, drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw, type DrawAsked } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
+import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace } from "./bracket-view";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
@@ -62,8 +63,22 @@ export function tieRoundWords(state: EventState, key: string): string {
  * score in it (Rule 1.3c), so he is no longer ranked as if he were here and the next player comes in. On any other press
  * he is, as one who withdrew always is: the app cannot know why he was disqualified, and a draw that is out moves only on
  * a press made to move it. What the Committee is told of the two answers is `disqualifiedInDraw`.
+ *
+ * NEVER TAKEN DOWN BEFORE THERE IS ANOTHER TO PUT UP (ruling, 20 Dec 2026). It was emptied first and worked out afterwards,
+ * so a round closed again with no card in it left the players with no draw and nobody told. Asked in this order: nothing
+ * has changed, a tie has a result, fewer than two hold a qualifying place, two are level. Only the last of these empties it.
  */
 export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; closing?: boolean; db?: Prisma.TransactionClient } = {}): Promise<DrawAsked> {
+  // Two corrections saved together both ask: one that finds the draw moved since it read it, reads it all again.
+  for (let tries = 0; tries < 5; tries += 1) {
+    const asked = await askTheDraw(eventId, opts);
+    if (asked) return asked;
+  }
+  return "unasked";
+}
+
+/** One reading of it: the answer, or null where the draw was written by somebody else meanwhile and nothing was written here. */
+async function askTheDraw(eventId: string, opts: { again?: boolean; closing?: boolean; db?: Prisma.TransactionClient }): Promise<DrawAsked | null> {
   const db = opts.db ?? prisma;
   const event = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
   if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return "unasked";
@@ -75,12 +90,17 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
   const played = (await db.bracketWinner.count({ where: { eventId } })) > 0;
   if (drawn && (await stillWhoQualified(eventId, drawn, db, !!opts.closing))) return "stands";
   if (played) return drawn ? "held" : "unasked";
-  if (event.bracketDraw) await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
-  const state = await loadEventStateUncached(eventId, undefined, db);
-  if (!state || state.qualifiers.length === 0) return "unasked";
-  if (levelForTheLastPlace(state).some((g) => g.length > 1)) return "level";
-  await db.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) } });
-  return drawn ? "drawn" : "published";
+  // Read off the scores, the draw written down left where it is.
+  const state = await loadEventStateUncached(eventId, undefined, db, { whoQualified: true });
+  if (!state) return "unasked";
+  // With no score before the knockout, its qualifiers are the order of entry, and nobody in it holds a place.
+  const holders = qualifyingPlayed(state.stages, state.roundsWithResults) ? state.qualifiers.length : 0;
+  if (drawn && holders < 2) return "kept";
+  if (state.qualifiers.length === 0) return "unasked";
+  const write = async (bracketDraw: string) =>
+    bracketDraw === event.bracketDraw || (await db.event.updateMany({ where: { id: eventId, bracketDraw: event.bracketDraw }, data: { bracketDraw } })).count > 0;
+  if (levelForTheLastPlace(state).some((g) => g.length > 1)) return (await write("")) ? "level" : null;
+  return (await write(serializeBracketDraw(state.qualifiers.map((p) => p.id)))) ? (drawn ? "drawn" : "published") : null;
 }
 
 /**
@@ -89,9 +109,20 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
  * for him. A draw made for the first time says nothing, and neither does one not made yet.
  */
 export async function closingAsksTheDraw(eventId: string): Promise<string> {
-  const before = parseBracketDraw((await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+  const before = await drawWrittenDown(eventId);
   const asked = await keepPublishedDraw(eventId, { again: true, closing: true });
-  if (asked === "published" || asked === "unasked" || (asked === "level" && !before)) return "";
+  return asked === "published" ? "" : whatTheDrawAnswered(eventId, asked, before);
+}
+
+/** The seeds as they are written down now, or null with no draw. */
+async function drawWrittenDown(eventId: string): Promise<string[] | null> {
+  return parseBracketDraw((await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+}
+
+/** The answer in words, for the close and for a correction: one wording of both. `before` is the draw as it was written down. */
+async function whatTheDrawAnswered(eventId: string, asked: DrawAsked, before: string[] | null): Promise<string> {
+  if (asked === "published") return DRAW_MADE_WORDS;
+  if (asked === "unasked" || (asked === "level" && !before)) return "";
   const state = await loadEventStateUncached(eventId);
   if (!state) return "";
   if (asked === "level") return drawAskedWords(asked, []);
@@ -183,10 +214,20 @@ export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedI
  *
  * Never on a DISPUTE: somebody saying a score is wrong has changed nobody's score, and a player's press must not give
  * anybody a new opponent. The Committee settling it is what asks, by correcting the score or letting it stand.
+ *
+ * Answers what the Committee is told, "" where nothing changed, and puts it on the record as closing a round does, here
+ * and not at each press: the answer was dropped, and a draw made again under the players was told to nobody (20 Dec 2026).
+ * For the staff to read: a press that a player can make does not hand it on.
  */
-export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
-  if (stage?.closedAt) await keepPublishedDraw(eventId, { again: true });
+  if (!stage?.closedAt) return "";
+  const before = await drawWrittenDown(eventId);
+  const asked = await keepPublishedDraw(eventId, { again: true });
+  // It stands: who qualified is who is drawn, so this correction is no news of the draw.
+  const said = asked === "stands" ? "" : await whatTheDrawAnswered(eventId, asked, before);
+  if (said) await logAudit(eventId, "round-closed", said, { matchId: stageId });
+  return said;
 }
 
 /**

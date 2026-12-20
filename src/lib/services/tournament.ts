@@ -4,7 +4,7 @@ import { cache } from "react";
 import { roundTeeId, teeForPlay, cardParOf, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { matchIsDone } from "../domain/absent-pair";
-import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
+import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, isStructuralStage, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   playersInMatch,
@@ -1030,6 +1030,9 @@ export interface EventState {
   qualifiesOnCards: boolean;
   /** The order the qualifiers were taken in, on the qualifying round's own scoring: `strokeStandings` unless the rounds differ. */
   qualifyingStandings: StrokeStanding[];
+  /** The same of a round robin: its table, whole and by flight, after the last one that made the draw. Not `overall`, which is the board's. */
+  qualifyingOverall: RankedPlayer[];
+  qualifyingGroups: GroupStanding[];
   /** The qualifying line in the qualifier's own unit — see where it is computed. Null before anybody qualifies. */
   qualifyingCutoff: { kind: "pts" | "stableford" | "toPar"; value: number } | null;
   /**
@@ -1822,35 +1825,41 @@ export async function loadEventStateUncached(
   const onTheTableAfter = (round: { id: string; position: number }, field: DbPlayer[]) => field.map((p) => toDomainPlayer(p, lowerIndex(p.id, round)));
   const domainPlayers = onTheTableAfter(tableRound, tableField);
 
-  let carried: Record<string, number> = {};
-  let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
-  let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = onTheTableAfter(tableRound, tableField.filter((p) => p.groupId === g.id));
-    const ranked = computeStandings(gp, [], scoring);
-    return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
-  });
-  let activeDomainMatches: DomainMatch[] = [];
-
-  for (let i = 0; i <= chainTo; i += 1) {
-    const stage = rrStages[i];
-    // A result in dispute is held off the standings (`onBoard`, domain/board-hold.ts).
-    const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
-    const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
-
-    overall = computeStandings(onTheTableAfter(stage, tableField), stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
-    groupStandings = groups.map((g) => {
-      const gp = onTheTableAfter(stage, tableField.filter((p) => p.groupId === g.id));
-      const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+  /** THE MATCH TABLE AFTER ONE OF THE ROUND ROBINS, chained through those before it; before any of them (-1), everybody on nothing. */
+  const chainedTo = (last: number, round: { id: string; position: number }, tableField: DbPlayer[]) => {
+    let carried: Record<string, number> = {};
+    let overall: RankedPlayer[] = computeStandings(onTheTableAfter(round, tableField), [], scoring);
+    let groupStandings: GroupStanding[] = groups.map((g) => {
+      const gp = onTheTableAfter(round, tableField.filter((p) => p.groupId === g.id));
+      const ranked = computeStandings(gp, [], scoring);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
-    activeDomainMatches = stageMatches;
+    let activeDomainMatches: DomainMatch[] = [];
 
-    const next = rrStages[i + 1];
-    // Same rule as chainRoundStandings: carry points only when the two rounds
-    // measure the same thing. Incompatible formats reset to zero here, the cut
-    // having already carried the advancement.
-    carried = carriedBetween(stage, next, overall);
-  }
+    for (let i = 0; i <= last; i += 1) {
+      const stage = rrStages[i];
+      // A result in dispute is held off the standings (`onBoard`, domain/board-hold.ts).
+      const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
+      const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
+
+      overall = computeStandings(onTheTableAfter(stage, tableField), stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+      groupStandings = groups.map((g) => {
+        const gp = onTheTableAfter(stage, tableField.filter((p) => p.groupId === g.id));
+        const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+        return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
+      });
+      activeDomainMatches = stageMatches;
+
+      const next = rrStages[i + 1];
+      // Same rule as chainRoundStandings: carry points only when the two rounds
+      // measure the same thing. Incompatible formats reset to zero here, the cut
+      // having already carried the advancement.
+      carried = carriedBetween(stage, next, overall);
+    }
+    return { overall, groupStandings, activeDomainMatches };
+  };
+  const boardChain = chainedTo(chainTo, tableRound, tableField);
+  const { overall, groupStandings, activeDomainMatches } = boardChain;
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
   const domainMatches = activeDomainMatches;
@@ -3097,11 +3106,11 @@ export async function loadEventStateUncached(
 
   const within = (s: DbStage) => throughPosition === undefined || s.position <= throughPosition;
   /** The rounds scored in `round`'s unit, added up in it and on its basis: what a cut out of it is taken on. */
-  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within): StrokeTable =>
+  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within, gross = round?.scoringBasis === "gross"): StrokeTable =>
     strokeTableOf({
       unitOf: round,
       rounds: playRounds.filter((s) => !isManualFormat(s.format) && (!round || carryUnitsCompatible(s, round)) && until(s)),
-      gross: round?.scoringBasis === "gross",
+      gross,
       inFlight: round,
     });
 
@@ -3114,10 +3123,11 @@ export async function loadEventStateUncached(
    * Which rounds make the overall, asked of the rounds and never of how the event is stored (14 Dec 2026). Whether that
    * total or the match points decide the event is `decidedBy`'s.
    */
-  const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, (s) => ({
+  const overAndPlayed = (s: DbStage) => ({
     over: s.closedAt != null || event.status === "completed",
     played: roundsPlayed.has(s.id),
-  }));
+  });
+  const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, overAndPlayed);
   const isASeason = event.standingsOver === "season" || keepsASeason(event);
   /** The counting rounds beside these, where the rounds are legs of one competition; none in a season, whose weeks are each their own. */
   const legsBeside = (rounds: DbStage[]): DbStage[] => {
@@ -3229,12 +3239,48 @@ export async function loadEventStateUncached(
    * single match is two players and not a qualifier (`isStructuralStage`).
    * With no bracket, or nothing before it, the event's format decides as it
    * always has. A final seeded from the standings asks the same function.
+   *
+   * ON WHAT WAS PLAYED BEFORE THE KNOCKOUT, AND ON NOTHING ELSE (ruling, 20 Dec 2026). The order was read off the table
+   * the BOARD stood on, and the board moves by itself: on the knockout's own day, or once its tee sheet was out, it stood
+   * on the knockout, which has no cards, so nobody had qualified and the draw the players held was emptied. A round played
+   * after the knockout and the knockout's own play-off cards moved it as well. So the table is made here, from the rounds
+   * up to the qualifier: all of them added together where they are scored one way, the last in its own unit where not.
+   *
+   * A round closed with no card in it was cancelled and seeds nobody; with every one of them cancelled the last is kept,
+   * and nobody has qualified. While a round is still open with no card, the rounds already played give the order so far.
    */
-  const qualifier = qualifyingRoundOf(feeders);
+  const qualifyingRounds = roundsOfTheCompetition(
+    feeders
+      .filter((s) => !isStructuralStage(s.type))
+      .map((s) => {
+        const { over, played } = overAndPlayed(s);
+        // A round scored by hand keeps no result here, so it is never taken for one nobody played.
+        return { round: s, over, played: played || isManualFormat(s.format) || matches.some((m) => m.stageId === s.id && matchSettled(m)) };
+      }),
+    boardRules,
+  );
+  const begunQualifying = boardRules === "corrected" ? qualifyingRounds.filter((r) => r.played) : [];
+  const madeOf = (begunQualifying.length > 0 ? begunQualifying : qualifyingRounds).map((r) => r.round);
+  const qualifier = qualifyingRoundOf(madeOf);
   const qualifiesOnCards = qualifier?.onCards ?? isStroke;
-  // In the qualifier's own unit where the rounds differ: a medal to qualify is ranked as the medal it is.
-  const qualifyingTable = qualifier && overallOf.differ && table === overallTable()?.table ? tableInTheUnitOf(qualifier.round) : table;
+  const qualifyingTable = ((): StrokeTable => {
+    // Nothing before the knockout: nobody has a score to be drawn on, so the order is the order of entry, whatever is played after it.
+    if (bracketIdx === 0 && qualifiesOnCards) return tableInTheUnitOf(stages[0], () => false);
+    if (!qualifier?.onCards) return table;
+    const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);
+    // The overall itself, where every round of it is one of these.
+    if (!overallOf.differ && table === overallTable()?.table && overallOf.counting.every(madeTheDraw)) return table;
+    // Gross where the qualifier is; one set to both takes the basis of the rounds it is added to, never of one played later.
+    const bases = madeOf.filter((s) => carryUnitsCompatible(s, qualifier.round)).map((s) => s.scoringBasis).filter((b) => b !== "both");
+    return tableInTheUnitOf(qualifier.round, madeTheDraw, qualifier.round.scoringBasis === "gross" || (bases.length > 0 && bases.every((b) => b === "gross")));
+  })();
   const qualifyingOrder = qualifyingTable.strokeStandings;
+  // And its match table: after the last round robin that made the draw, whichever one the board stands on.
+  const qualifiedAt = qualifier?.round.position ?? -1;
+  const qualifyingRr = bracketIdx < 0 ? chainTo : rrStages.filter((s) => s.position <= qualifiedAt).length - 1;
+  const qualifyingRound = rrStages[qualifyingRr] ?? stages[bracketIdx] ?? tableRound;
+  const { overall: qualifyingOverall, groupStandings: qualifyingGroups } =
+    qualifyingRr === chainTo ? boardChain : chainedTo(qualifyingRr, qualifyingRound, fieldAsOf(qualifyingRound.position, confirmed));
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
@@ -3259,8 +3305,8 @@ export async function loadEventStateUncached(
     /**
      * The same rule the stroke path above applies, on the match side.
      *
-     * `overall` and `groupStandings` are built from EVERY confirmed player
-     * against only the active round's matches, so a player eliminated by an
+     * `qualifyingOverall` and `qualifyingGroups` are built from EVERY confirmed
+     * player against only the qualifying round's matches, so a player eliminated by an
      * earlier cut — still confirmed, still attached to their flight — appears
      * on 0 points with a hole differential of 0. Zero SORTS ABOVE a survivor
      * who played and lost, whose differential is negative. So the eliminated
@@ -3279,14 +3325,14 @@ export async function loadEventStateUncached(
      * that is the behaviour this has always had. `generateCutRound` guards the
      * same edge the same way.
      */
-    const anyPlayed = overall.some((rp) => rp.stats.played > 0);
+    const anyPlayed = qualifyingOverall.some((rp) => rp.stats.played > 0);
     const stillIn = (list: RankedPlayer[]) =>
       anyPlayed ? list.filter((rp) => rp.stats.played > 0) : list;
     qualifierIds =
       event.qualifyMode === "overall"
-        ? new Set(stillIn(overall).slice(0, event.qualifyOverall).map((rp) => rp.player.id))
+        ? new Set(stillIn(qualifyingOverall).slice(0, event.qualifyOverall).map((rp) => rp.player.id))
         : new Set(
-            groupStandings.flatMap((gs) =>
+            qualifyingGroups.flatMap((gs) =>
               stillIn(gs.ranked).slice(0, event.qualifyPerGroup).map((rp) => rp.player.id),
             ),
           );
@@ -3558,7 +3604,7 @@ export async function loadEventStateUncached(
   // Seeded in the qualifier's own order — the same answer as who qualified.
   const liveQualifiers = qualifiesOnCards
     ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, lowerIndex(s.player.id, tableRound)))
-    : overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
+    : qualifyingOverall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
 
   /**
    * The draw, once it has been made.
@@ -3593,14 +3639,14 @@ export async function loadEventStateUncached(
     drawnIds && bracketIdx === 0 && bracketWinners.length === 0 ? liveQualifiers.filter((p) => !drawnIds.includes(p.id)) : [];
   const qualifiers = drawnIds ? [...drawnIds.map(inTheDraw), ...letIn] : liveQualifiers;
 
-  const advTotals = overall
+  const advTotals = qualifyingOverall
     .filter((rp) => qualifierIds.has(rp.player.id))
     .map((rp) => rp.stats.totalPoints);
   const overallCutoff = advTotals.length ? Math.min(...advTotals) : null;
   /**
    * THE QUALIFYING LINE IN THE QUALIFIER'S OWN UNIT (2026-10-10).
    *
-   * `overallCutoff` is match points, read off `overall` — which a stroke-play
+   * `overallCutoff` is match points, read off `qualifyingOverall` — which a stroke-play
    * qualifier never fills. Walked on a club's Matchplay Championship (120 in a
    * medal, the top 64 into the knockout): the dashboard read "Cutoff line ≈ 0
    * pts" and the bracket's qualification table listed the field in handicap
@@ -3744,7 +3790,8 @@ export async function loadEventStateUncached(
    * four readers of one absence. The dashboard note and `computeHighlights`
    * both print what they are handed.
    */
-  const feederRounds = playRounds.filter((s) => !isKnockoutRound(s.type));
+  // The rounds before the knockout, where it has any: one played after it feeds nobody into it.
+  const feederRounds = playRounds.filter((s) => !isKnockoutRound(s.type) && (feeders.length === 0 || feeders.includes(s)));
   /**
    * ASKED OF THE DRAW ITSELF, NOT OF `ties`.
    *
@@ -4011,6 +4058,8 @@ export async function loadEventStateUncached(
     qualifiesOnCards,
     qualifyingCutoff,
     qualifyingStandings: qualifyingOrder,
+    qualifyingOverall,
+    qualifyingGroups,
     brackets,
     flights,
     // One bracket is frozen when its draw is written down: published, or its first result. A division into

@@ -21,13 +21,13 @@ export function levelForTheLastPlace(state: EventState): string[][] {
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
   const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
   if (state.event.qualifyMode === "overall") {
-    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.overall.map(named);
+    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.qualifyingOverall.map(named);
     return [levelAtTheLine(rows, state.event.qualifyOverall)];
   }
   return state.groups.map((g) => {
     const rows = state.qualifiesOnCards
       ? state.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
-      : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
+      : (state.qualifyingGroups.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
     return levelAtTheLine(rows, state.event.qualifyPerGroup);
   });
 }
@@ -199,7 +199,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
           }
           return {
             ...common,
-            qualifiers: state.overall
+            qualifiers: state.qualifyingOverall
               .filter((r) => state.qualifierIds.has(r.player.id))
               .map((r) => ({
                 id: r.player.id,
@@ -208,7 +208,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
                 advancing: true,
                 flight: flightOf.get(r.player.id) ?? null,
               })),
-            flights: state.groupStandings.map((gs, gi) => ({
+            flights: state.qualifyingGroups.map((gs, gi) => ({
               id: gs.group.id,
               label: flightLabel(gs.group.name, gi),
               rows: gs.ranked.map((r) => ({

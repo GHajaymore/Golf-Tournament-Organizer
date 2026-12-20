@@ -4446,14 +4446,16 @@ export async function saveScorecard(
       }
     }
   }
+  let draw = "";
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
   if (result.ok) {
     await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
-    await drawAgainIfClosed(eventId, stageId);
+    await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));
     await refresh(eventId);
   }
-  return result;
+  // The Committee reads what its correction did to the draw; a player's own save never carries it.
+  return result.ok && draw && session.role !== "player" ? { ...result, said: draw } : result;
 }
 
 /** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
@@ -4464,6 +4466,8 @@ export type SavedCardAnswer = {
   stored?: (number | null)[];
   theirs?: (number | null)[];
   pickUps?: PickUpMark[];
+  /** What this card did to a knockout's draw, for staff alone: `SaveCardResult`'s. */
+  said?: string;
 };
 
 /** The most cards one batch may carry — a casual round is eight at most. */
@@ -4509,7 +4513,7 @@ export async function saveScorecards(
       );
       out.push(
         r.ok
-          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps }
+          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps, ...(r.said ? { said: r.said } : {}) }
           : {
               playerId,
               ok: false,
@@ -5216,9 +5220,9 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
 }
 
 /** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
-async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
-  await ask(eventId, stageId);
+  return ask(eventId, stageId);
 }
 
 /**
