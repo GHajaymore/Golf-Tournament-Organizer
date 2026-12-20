@@ -301,9 +301,27 @@ walk("a second amount typed and not left, the first still on its way", async (pr
   await prize.endsStored(60, from, TYPED);
 });
 
+/**
+ * Whether the prize list has said "Saved" at any moment since this was called. The badge is drawn for 2.4
+ * seconds and then taken away, so looking for it once, later, would find nothing whatever the app had said.
+ */
+async function watchForSaved(page: Page): Promise<() => Promise<boolean>> {
+  await prizesCard(page).evaluate((card) => {
+    const seen = window as unknown as { __saidSaved?: boolean };
+    seen.__saidSaved = false;
+    const look = () => {
+      if ([...card.querySelectorAll('[aria-live="polite"]')].some((badge) => badge.textContent?.trim() === "Saved")) seen.__saidSaved = true;
+    };
+    look();
+    new MutationObserver(look).observe(card, { subtree: true, childList: true, characterData: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __saidSaved?: boolean }).__saidSaved === true);
+}
+
 for (const reachesTheClub of [true, false]) {
   walk(`left, and its answer lost (${reachesTheClub ? "the club stored it" : "it never reached the club"})`, async (prize, { from, to }) => {
     await prize.loseFirstAnswer(reachesTheClub);
+    const saidSaved = await watchForSaved(prize.page);
     await prize.type(TYPED);
     await prize.leave();
     await expect(prize.notSavedWords, "CONTROL: the answer was not lost, or nothing said so before the turn").toBeVisible({ timeout: 25_000 });
@@ -313,12 +331,14 @@ for (const reachesTheClub of [true, false]) {
     await prize.turn(to);
     await prize.shows(TYPED, "turned after the answer was lost");
     await expect(prize.notSavedWords, "the phone was turned and nothing says any more that the amount may not be saved").toBeVisible();
-    await expect(prizesCard(prize.page).getByText("Saved", { exact: true }), "the list says Saved of an amount nobody can vouch for").toHaveCount(0);
+    expect(await saidSaved(), "the list said Saved of an amount nobody can vouch for").toBe(false);
 
     // Tapped and left as it is, the amount is sent again, and this time it is answered.
     await prize.tapAndLeave();
     await prize.atRest();
     await expect.poll(() => prize.sent, { timeout: 20_000, message: "the amount was not sent again from the box in front of the person" }).toEqual([TYPED, TYPED]);
+    // Now it is true, and the same watch sees the list say so: without this, the "false" above proves nothing.
+    await expect.poll(saidSaved, { timeout: 20_000, message: "CONTROL: the amount was saved and the watch never saw the list say Saved" }).toBe(true);
     await prize.endsStored(TYPED, from);
   });
 }
