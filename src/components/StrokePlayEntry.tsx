@@ -285,6 +285,9 @@ export function StrokePlayEntry({
    */
   const [notPutBack, setNotPutBack] = useState("");
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
+  /** The scores typed here that a final card does not take, each one said: found on a reload, or refused by a Save (20 Dec 2026). */
+  const finalWords = (id: string, typed: { holes: readonly number[]; cells: readonly KeptHole[] }) =>
+    notPutBackWords(nameOf(id), typed.holes, typed.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown.");
   const { notSaved, kept: keptHere } = useKeptTyping<KeptHole>({
     stageId,
     ids: players.map((p) => p.id),
@@ -295,7 +298,7 @@ export function StrokePlayEntry({
         const back = putBack(kept, clubOf(id).read, holes);
         if (!back) continue;
         if (readOnlyBecause || isCardLocked(cardStatus[id] ?? "")) {
-          said.push(notPutBackWords(nameOf(id), back.holes, back.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown."));
+          said.push(finalWords(id, back));
           continue;
         }
         readAndShow(id, back.read, () => back.cells);
@@ -504,8 +507,10 @@ export function StrokePlayEntry({
             storedCards.current[id] = stored;
           } else {
             came(id, sent, { is: "refused" });
+            const theirs = keptCard(res.conflict.strokes, res.conflict.pickUps, holes);
+            storedCards.current[id] = theirs;
             // Said where the press was: both cards go in front of the person.
-            askWhich(id, keptCard(res.conflict.strokes, res.conflict.pickUps, holes));
+            askWhich(id, theirs);
             failed.push({ id, why: res.conflict.words ?? "This card was changed elsewhere." });
           }
         } catch (err) {
@@ -515,6 +520,12 @@ export function StrokePlayEntry({
           came(id, sent, thrownAnswer(err));
           if (refusal.startsWith("Locked because")) {
             const back = storedCards.current[id] ?? new Array(holes).fill(null);
+            // Every waiting card goes in one press, so this may be a card nobody is looking at, and going back takes its copy off the
+            // device. What is lost is said, typing done while the save was out with it, and stays said: the next Save ends the reason.
+            const now = latestCards.current[id] ?? sent;
+            const typed = putBack<KeptHole>({ cells: now, read: toSend(id, now).read }, back, holes);
+            const words = typed ? finalWords(id, typed) : "";
+            setNotPutBack((said) => (said.includes(words) ? said : [said, words].filter(Boolean).join(" ")));
             readAndShow(id, back, () => back);
             // The reason is about the card as it now stands: kept about the typed one, it was hidden the moment the card went back.
             after[id] = back;
