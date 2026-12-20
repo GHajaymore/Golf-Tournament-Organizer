@@ -585,8 +585,8 @@ test("a result comes back when the stroke or the hole put over it is taken off, 
     await a.getByRole("button", { name: "Full card", exact: true }).click();
   };
   const over = [
-    { what: "a stroke", open: fullCard, putOn: () => firstStroke.fill("5"), takeOff: () => firstStroke.fill(""), then: { ...IS_BLANK, isAResult: false } },
-    { what: "a hole", open: async () => {}, putOn: () => firstToBram.click(), takeOff: () => firstToBram.click(), then: { ...IS_BLANK, played: 1, aUp: -1, isAResult: false } },
+    { what: "a stroke", open: fullCard, putOn: () => firstStroke.fill("5"), takeOff: () => firstStroke.fill(""), stillOn: () => expect(firstStroke).toHaveValue("5"), then: { ...IS_BLANK, isAResult: false }, control: firstStroke },
+    { what: "a hole", open: async () => {}, putOn: () => firstToBram.click(), takeOff: () => firstToBram.click(), stillOn: () => expect(firstToBram).toHaveAttribute("aria-pressed", "true"), then: { ...IS_BLANK, played: 1, aUp: -1, isAResult: false }, control: firstToBram },
   ];
   try {
     await test.step("the desk enters 3&2", async () => {
@@ -594,7 +594,7 @@ test("a result comes back when the stroke or the hole put over it is taken off, 
       await openResultForm(a);
       await ailsaWins(a, "3&2", IS_3_AND_2);
     });
-    for (const { what, open, putOn, takeOff, then } of over) {
+    for (const { what, open, control, putOn, takeOff, stillOn, then } of over) {
       for (const reopened of [false, true]) {
         await test.step(`${what} put over it is saved, and taken off ${reopened ? "once the page has been opened again" : "on the same page"}: the 3&2 is back`, async () => {
           await openEntry(a, ids.singles);
@@ -605,8 +605,10 @@ test("a result comes back when the stroke or the hole put over it is taken off, 
           await expect(onTheScreen).toHaveCount(0);
           if (reopened) {
             await openEntry(a, ids.singles);
-            await expect(onTheScreen).toHaveCount(0);
             await open();
+            await expect(control).toBeVisible();
+            await stillOn();
+            await expect(onTheScreen).toHaveCount(0);
           }
           await takeOff();
           await expect.poll(held, { timeout: 20_000, message: "the club did not put the result back" }).toEqual(RESULT);

@@ -223,7 +223,9 @@ export function sideToSend(now: Pick<MatchNow, "sides">, slot: Slot): { card: St
   const read = readInDoubt(side.now, side.read, side.unanswered);
   return { card: side.now, read, waits: notAtTheClub(side.now, read).length > 0 };
 }
-const sidesAsHeld = (now: Pick<MatchNow, "sides">) => SLOTS.every((slot) => !sideToSend(now, slot).waits);
+function sidesAsHeld(now: Pick<MatchNow, "sides">): boolean {
+  return SLOTS.every((slot) => !sideToSend(now, slot).waits);
+}
 
 /** The holes tapped, beside what the club holds or may hold. A result it holds is no card: each hole tapped over one is new. */
 function holesWaiting(now: HoleResult[], { held, unanswered }: Pick<MatchNow, "held" | "unanswered">): Compared {
@@ -604,11 +606,11 @@ function moved(now: MatchNow, reworked: HoleResult[] | null): Changed {
 }
 
 /** What of it was entered since a Clear with no answer, or null: the rest was to be taken off, and nobody has asked for it again. */
-const sinceTheClear = (mine: SentMatch | null): SentMatch | null => {
+function sinceTheClear(mine: SentMatch | null): SentMatch | null {
   if (!mine?.off) return mine;
   const card = mine.card.map((h, i) => (mine.off?.includes(i) ? null : h));
   return mine.result || blank(card) ? null : { ...mine, card, off: undefined };
-};
+}
 
 function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
   switch (event.is) {
