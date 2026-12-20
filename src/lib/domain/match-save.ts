@@ -451,7 +451,7 @@ function answered(now: MatchNow, { seq, answer, match }: Extract<MatchEvent, { i
   // Taken, what was sent is one of those the club may have: it is known when it comes back.
   const { next, gone } = said({ ...left, unanswered: answer === "saved" ? [...now.unanswered, it] : now.unanswered }, holds, works);
   const off = answer === "refused" && press !== "result" && !blank(it.card) && (mineShown(next)?.seq ?? 0) < seq && !sameMatch(it, next.held);
-  return { next: answer === "refused" ? told(next) : next, gone: off ? [...gone, { match: asMatch(it), why: "elsewhere" }] : gone };
+  return { next: answer === "refused" ? told(next) : next, gone: off ? [...gone, { match: asMatch([now.typed, now.holes].find((m) => m?.seq === seq) ?? it), why: "elsewhere" }] : gone };
 }
 
 /** Does the club's card have on this hole what this screen already had there: what it last heard, or what a save with its answer lost left? */
@@ -493,11 +493,20 @@ function underTheirs(was: MatchNow, { next, gone = [] }: Changed): Changed {
  * again while that card was out went over nothing when it was typed. It is under the match, whatever the answer was.
  */
 function staysShown(was: MatchNow, { next, gone }: Changed): Changed {
-  const { shown } = was;
-  const stood = (entry: Entry) => !isOver(entry, was.sides) || ((shown.tapped || shown.result !== null) && sameMatch(entry, shown));
-  const under = <T extends Entry>(entry: T): T => (stood(entry) && isOver(entry, next.sides) ? { ...entry, cards: onTheScreen(next.sides) } : entry);
   const { held, typed, holes } = next;
-  return { next: { ...next, held: held.byHand ? under(held) : held, typed: typed && under(typed), holes: holes && under(holes) }, gone };
+  const mine = mineShown(was);
+  const waits = [typed, holes].some((m) => m !== null && m.seq === mine?.seq);
+  const stood = [was.typed, was.holes].filter((m): m is SentMatch => m !== null && !isOver(m, was.sides)).map((m) => m.seq);
+  const under = <T extends Entry>(entry: T, was: boolean): T => (was && isOver(entry, next.sides) ? { ...entry, cards: onTheScreen(next.sides) } : entry);
+  return {
+    next: {
+      ...next,
+      held: under(held, held.byHand && !waits && sameMatch(held, was.shown)),
+      typed: typed && under(typed, stood.includes(typed.seq)),
+      holes: holes && under(holes, stood.includes(holes.seq)),
+    },
+    gone,
+  };
 }
 
 /** A card the club took. What is waiting of the match has it under it now, unless it has a score over it. */
