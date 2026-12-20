@@ -135,6 +135,73 @@ describe("an email on another name", () => {
   });
 });
 
+/** QA's second ruling, 20 Dec 2026: the number or the ID is not the one held. The same rows press the import itself in section 6 of the audit file. */
+describe("one name and one email, and a number that is not the same", () => {
+  const [x, z] = [at("tom"), at("tom-too")];
+  const on = (memberNumber = "", ghin = "") => line(TOM, { email: x, memberNumber, ghin });
+  const father = held("a", TOM, { email: x, memberNumber: "101", ghin: "7001" });
+  const numbered = held("a", TOM, { email: x, memberNumber: "101" });
+  const noEmail = held("b", TOM, { memberNumber: "102" });
+  const doubt = "cannot tell: not-told-apart";
+
+  it("leading zeros are not a difference, and a letter is [Z1 to Z4]", () => {
+    expect(said([on("42")], [held("a", TOM, { email: x, memberNumber: "0042" })])).toEqual(["a by email"]);
+    const two = [held("a", TOM, { ghin: "0042" }), held("b", TOM, { ghin: "43" })];
+    expect(said([line(TOM, { ghin: "0043" }), line(TOM, { ghin: "42" })], two)).toEqual(["b by number", "a by number"]);
+    expect(said([line(TOM, { ghin: "0" })], [held("a", TOM, { ghin: "000" })])).toEqual(["a by number"]);
+    expect(said([line(TOM, { ghin: "A42" })], [held("a", TOM, { ghin: "A0042" })])[0]).toMatch(/^new/);
+    expect(said([on("0042"), on("42")])).toEqual(["new", "again 0, later"]);
+  });
+
+  it("one of the two changed is the same person; both is nobody we can tell [N1, N3, N4, N6]", () => {
+    expect(said([on("205")], [numbered])).toEqual(["a by email"]);
+    expect(said([on("205", "7001")], [father])).toEqual(["a by email"]);
+    expect(said([on("101", "7002")], [father])).toEqual(["a by email"]);
+    expect(said([on("205", "7002")], [father])).toEqual(["cannot tell: number-and-id"]);
+    expect(said([on("205")], [{ ...numbered, active: false }])).toEqual(["a by email"]);
+  });
+
+  it("a number neither of two people has gives nobody away [T1, T2, T3, T5]", () => {
+    expect(said([on("102")], [numbered, noEmail])).toEqual([`b by number, email with ${TOM}`]);
+    expect(said([on("300")], [numbered, noEmail])).toEqual([doubt]);
+    expect(said([on("301"), on("302")], [numbered, noEmail])).toEqual([doubt, doubt]);
+    expect(said([on("205"), on("206")], [numbered])).toEqual([doubt, doubt]);
+  });
+
+  it("where the second person's own line is there, the first is the one renumbered", () => {
+    expect(said([on("300"), line(TOM, { memberNumber: "102" })], [numbered, noEmail])).toEqual(["a by email", "b by number"]);
+  });
+
+  it("a line with no number is the same person as the one line beside it, and a person of its own beside two [T6, T7]", () => {
+    expect(said([on(), on("205")], [numbered])).toEqual(["a by email", "again 0, later"]);
+    expect(said([on("205"), on()], [numbered])).toEqual(["a by email", "again 0, later"]);
+    const alone = `new beside somebody, email with ${TOM}`;
+    expect(said([on(), on("101"), on("102")])).toEqual(["new beside somebody", alone, alone]);
+    expect(said([on("101"), on(), on("102")])).toEqual(["new beside somebody", alone, alone]);
+    expect(said([on("101"), on("102"), on()])).toEqual(["new beside somebody", alone, alone]);
+  });
+
+  it("the email says one and the number says the other: nobody we can tell, whichever of them has a number [M2]", () => {
+    const other = held("b", TOM, { email: z, memberNumber: "205" });
+    expect(said([on("205")], [numbered, other])).toEqual([doubt]);
+    expect(said([on("205")], [held("a", TOM, { email: x }), other])).toEqual([doubt]);
+    expect(said([on("205"), line(TOM, { email: z, memberNumber: "101" })], [numbered, other])).toEqual([doubt, doubt]);
+    // The first one's own line is in the file too, so the other line can only be the second.
+    expect(said([on("205"), line(TOM, { memberNumber: "101" })], [numbered, other])).toEqual([`b by number, email with ${TOM}`, "a by number"]);
+  });
+
+  it("a bare line of the name beside a new number: either could be the one held, so neither is guessed", () => {
+    expect(said([on("205"), line(TOM)], [numbered])).toEqual([doubt, doubt]);
+    expect(said([on("205", "7002"), line(TOM)], [father])).toEqual(["cannot tell: number-and-id", doubt]);
+  });
+
+  it("marks that make another letter are kept: two Hindi names and two Japanese ones are four people", () => {
+    expect(said([line("zz-रमा")], [held("ram", "zz-राम")])).toEqual(["new"]);
+    expect(said([line("zz-がとう")], [held("kato", "zz-かとう")])).toEqual(["new"]);
+    expect(said([line("zz-がとう".normalize("NFD"))], [held("gato", "zz-がとう".normalize("NFC"))])).toEqual(["gato by name"]);
+  });
+});
+
 describe("a move worth a look", () => {
   it("is more than 5.0, in tenths, whatever the machine makes of the subtraction [G1]", () => {
     expect(LARGE_MOVE).toBe(5);

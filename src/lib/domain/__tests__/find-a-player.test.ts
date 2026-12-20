@@ -98,6 +98,15 @@ describe("findAPlayer: the edges", () => {
     expect(findAPlayer("rsh", accented, sheet, null).state).toBe("found");
   });
 
+  it("a mark that makes another letter is not an accent: two Japanese names and two Hindi ones are told apart", () => {
+    const others = [P("k", "かとう"), P("g", "がとう"), P("r", "राम"), P("m", "रमा")];
+    const found = (typed: string) => {
+      const answer = findAPlayer(typed, others, [{ ...rounds[0], groups: [{ ...rounds[0].groups[0], playerIds: ["k", "g", "r", "m"] }] }], null);
+      return answer.state === "found" ? answer.rows.map((row) => row.playerId) : [];
+    };
+    expect(["かとう", "がとう", "राम", "रमा"].map(found)).toEqual([["k"], ["g"], ["r"], ["m"]]);
+  });
+
   it("a shotgun overflow half is part of the tee", () => {
     const sheet: FindRound[] = [{ id: "r1", label: "Round 1", published: true, groups: [{ name: "Group 2", time: "7:40 AM", startHole: 4, half: "B", playerIds: ["a"] }] }];
     const out = findAPlayer("ana", players, sheet, null);

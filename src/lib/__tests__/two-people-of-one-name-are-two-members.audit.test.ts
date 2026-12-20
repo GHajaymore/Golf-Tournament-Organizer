@@ -53,6 +53,7 @@ const MARY = "zz-Mary Hale";
 const ANN = "zz-Ann Doyle";
 const CY = "zz-Cy Poole";
 const ROB = "zz-Rob Hale";
+const BEN = "zz-Ben Cole";
 const at = (who: string) => `zz-${who}@example.invalid`;
 const CONTROL = { name: "zz-Con Trol", email: at("control"), handicap: "17.3" };
 
@@ -153,7 +154,7 @@ async function withClub(body: (club: Club) => Promise<void>): Promise<void> {
   }
 }
 
-const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** What the secretary reads after the press, before pressing anything else: a closed list is its heading only. */
 const read = (r: Answer) =>
@@ -1054,6 +1055,63 @@ describe("5. the yearly file, its size, and an index that moves a long way", () 
     240_000,
   );
 
+  it("[N2] 200 members with emails, every number moved to a neighbour's: 200 updated, nobody added, one sentence, ten names in sight", () =>
+    withClub(async (club) => {
+      const members = year(200);
+      const number = (i: number) => `${1000 + (i % members.length)}`;
+      await prisma.member.createMany({
+        data: members.map((m, i) => ({ organizationId: club.id, name: m.name, email: m.email, memberNumber: number(i), handicap: m.was })),
+      });
+      const r = await club.bringIn(
+        file(["name", "email", "number", "handicap"], members.map((m, i) => ({ name: m.name, email: m.email, number: number(i + 1), handicap: `${m.now}` }))),
+      );
+      storedAll(
+        await club.people("name", "email", "memberNumber"),
+        members.map((m, i) => `${m.now}, ${m.name}, ${m.email}, ${number(i + 1)}`),
+        "the year the club renumbered its members doubled somebody, or kept an old number",
+      );
+      expect
+        .soft({ imported: r.imported, updated: r.updated }, "SAID: one was added (the control) and 200 were updated")
+        .toEqual({ imported: 1, updated: 200 });
+      expect.soft(read(r), "SAID: the answer does not count the numbers that changed").toContain("Member number changed for 200 members:");
+      named(r, ...members.slice(0, 10).map((m) => m.name));
+      notNamed(r, ...members.slice(10).map((m) => m.name));
+      expect.soft(read(r), "SAID: the other names are not one press away").toContain("Show all 200 names");
+      const carried = fold(JSON.stringify(r));
+      expect.soft(members.filter((m) => !carried.includes(fold(m.name))).length, "SAID: people renumbered that the answer does not carry").toBe(0);
+      await club.controlIsWhole();
+    }));
+
+  it(
+    "[R3] 2,000 members held and every line changed: all updated, nobody added, inside the time limit",
+    () =>
+      withClub(async (club) => {
+        const LIMIT_SECONDS = 60;
+        const members = year(2000);
+        await prisma.member.createMany({
+          data: members.map((m) => ({ organizationId: club.id, name: m.name, email: m.email, handicap: m.was })),
+        });
+        const csv = file(["name", "email", "handicap"], members.map((m) => ({ name: m.name, email: m.email, handicap: `${m.now}` })));
+        const from = performance.now();
+        const [done] = await Promise.allSettled([club.bringIn(csv)]);
+        const seconds = (performance.now() - from) / 1000;
+        console.log(`[R3] 2,000 changed lines took ${seconds.toFixed(1)} s`);
+        expect.soft(done.status, `SAID: the press was not answered: ${done.status === "rejected" ? String(done.reason).slice(0, 300) : ""}`).toBe("fulfilled");
+        expect.soft(seconds, "SAID: the press is past the time limit").toBeLessThan(LIMIT_SECONDS);
+        if (done.status === "fulfilled") {
+          const { imported, updated } = done.value;
+          expect.soft({ imported, updated }, "SAID: one was added (the control) and 2,000 were updated").toEqual({ imported: 1, updated: 2000 });
+        }
+        storedAll(
+          await club.people("name", "email"),
+          members.map((m) => `${m.now}, ${m.name}, ${m.email}`),
+          "2,000 changed lines did not land once on each member",
+        );
+        await club.controlIsWhole();
+      }),
+    240_000,
+  );
+
   it("[G1] known by name alone and the index moves by more than 5.0: saved, and named with both figures; 5.0 or less says nothing", () =>
     withClub(async (club) => {
       // QA's figure, 20 Dec 2026: "more than 5.0". When the app has one named constant for it, this row takes it from there.
@@ -1085,12 +1143,396 @@ describe("5. the yearly file, its size, and an index that moves a long way", () 
       for (const p of people.filter((q) => q.look)) {
         named(r, p.name);
         const before = p.was < 0 ? `+${-p.was}` : `${p.was}`;
-        const literal = (t: string) => t.replace(/[.+]/g, "\\$&");
+        const literal = (t: string) => t.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
         expect
           .soft(text, `SAID: ${p.name} is not shown going from ${before} to ${p.now}`)
           .toMatch(new RegExp(`${fold(p.name)}\\D{0,20}${literal(before)}.{0,20}${literal(p.now)}`));
       }
       notNamed(r, ...people.filter((p) => !p.look).map((p) => p.name));
+      await club.controlIsWhole();
+    }));
+});
+
+/**
+ * ONE NAME AND ONE EMAIL, AND A NUMBER THAT IS NOT THE SAME (QA's second ruling, 20 Dec 2026). A club that renumbers its
+ * members was doubled, and a zero lost by a spreadsheet was enough to do it.
+ *
+ * One of the two signs changed, the member number or the handicap ID: the same person with a correction, saved and NAMED.
+ * Both changed: nobody can tell, so nothing is changed or added, and they are named. One file here has every column the
+ * import knows somebody by, and each row varies them.
+ */
+describe("6. one name and one email, and the number or the handicap ID is not the same", () => {
+  type Shown = "name" | "email" | "memberNumber" | "ghin" | "status";
+  interface Ruled {
+    id: string;
+    what: string;
+    held: Held[];
+    lines: Line[];
+    /** Everybody stored afterwards, with the index and then `shown`. */
+    want: string[];
+    shown?: Shown[];
+    /** Not counting the control, who is new in every file here. */
+    added?: number;
+    updated?: number;
+    /** Words that must be in sight. */
+    says?: (string | RegExp)[];
+    /** Nobody is worth a look. Without it, `names` must be in sight. */
+    quiet?: true;
+    names?: string[];
+  }
+  const COLUMNS = ["name", "email", "number", "ghin", "handicap"] as const;
+  const x = at("tom");
+  const z = at("tom-too");
+  const numberChanged = (names: string) => `Member number changed for 1 member: ${names}. Check it is the same person.`;
+  const idChanged = (names: string) => `Handicap ID changed for 1 member: ${names}. Check it is the same person.`;
+
+  const rows: Ruled[] = [
+    // Leading zeros.
+    {
+      id: "Z1", what: "held 0042, the file says 42: the same number, kept as it is held",
+      held: [{ name: TOM, email: x, memberNumber: "0042", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "42", handicap: "14.0" }],
+      want: [`14, ${x}, 0042`], updated: 1, quiet: true,
+    },
+    {
+      id: "Z1 unchanged", what: "held 0042, the file says 42 and the index is the same: nothing changed",
+      held: [{ name: TOM, email: x, memberNumber: "0042", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "42", handicap: "12.4" }],
+      want: [`12.4, ${x}, 0042`], updated: 0, quiet: true,
+    },
+    {
+      id: "Z1 by number", what: "two of the name with no email, held with zeros: each is known by the number without them",
+      held: [{ name: TOM, memberNumber: "0042", handicap: 12.4 }, { name: TOM, memberNumber: "0043", handicap: 21.4 }],
+      lines: [{ name: TOM, number: "43", handicap: "20.9" }, { name: TOM, number: "42", handicap: "12.0" }],
+      want: ["12, no email, 0042", "20.9, no email, 0043"], updated: 2, quiet: true,
+    },
+    {
+      id: "Z2", what: "held 42, the file says 0042: the same number, stored with its zeros",
+      held: [{ name: TOM, email: x, memberNumber: "42", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "0042", handicap: "14.0" }],
+      want: [`14, ${x}, 0042`], updated: 1, quiet: true,
+    },
+    {
+      id: "Z3 a", what: "a handicap ID held 0042, the file says 42",
+      held: [{ name: TOM, email: x, ghin: "0042", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, ghin: "42", handicap: "14.0" }],
+      want: [`14, ${x}, 0042`], shown: ["email", "ghin"], updated: 1, quiet: true,
+    },
+    {
+      id: "Z3 b", what: "a handicap ID held 42, the file says 0042",
+      held: [{ name: TOM, email: x, ghin: "42", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, ghin: "0042", handicap: "14.0" }],
+      want: [`14, ${x}, 0042`], shown: ["email", "ghin"], updated: 1, quiet: true,
+    },
+    {
+      id: "Z3 c", what: "a handicap ID with a letter is compared letter for letter: A0042 is not A42",
+      held: [{ name: TOM, ghin: "A0042", handicap: 12.4 }],
+      lines: [{ name: TOM, ghin: "A42", handicap: "21.4" }],
+      want: ["12.4, A0042", "21.4, A42"], shown: ["ghin"], added: 1, names: [TOM],
+    },
+    {
+      id: "Z3 d", what: "000 is 0",
+      held: [{ name: TOM, email: x, ghin: "000", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, ghin: "0", handicap: "14.0" }],
+      want: [`14, ${x}, 000`], shown: ["email", "ghin"], updated: 1, quiet: true,
+    },
+    {
+      id: "Z3 e", what: "an ID in small letters is the same ID, and is not a change",
+      held: [{ name: TOM, email: x, ghin: "A0042", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, ghin: "a0042", handicap: "12.4" }],
+      want: [`12.4, ${x}, A0042`], shown: ["email", "ghin"], updated: 0, quiet: true,
+    },
+    {
+      id: "Z4 no email", what: "nobody held, two lines 0042 and 42: one shared number, so two people, named (S13)",
+      held: [],
+      lines: [{ name: TOM, number: "0042", handicap: "8.2" }, { name: TOM, number: "42", handicap: "21.4" }],
+      want: ["8.2, no email, 0042", "21.4, no email, 42"], added: 2, names: [TOM],
+    },
+    {
+      id: "Z4 one email", what: "nobody held, two lines 0042 and 42 on one email: one person, the later line (S05)",
+      held: [],
+      lines: [{ name: TOM, email: x, number: "0042", handicap: "8.2" }, { name: TOM, email: x, number: "42", handicap: "21.4" }],
+      want: [`21.4, ${x}, 0042`], added: 1, names: [TOM], says: ["21.4"],
+    },
+    // Renumbered, one line and one holder.
+    {
+      id: "N1", what: "a new member number: the same person, renumbered, and named with both",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }],
+      want: [`14, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`)],
+    },
+    {
+      id: "N1 alone", what: "a new member number and nothing else: that is a change, and it is said",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "12.4" }],
+      want: [`12.4, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`)],
+    },
+    {
+      id: "N1 spelled another way", what: "a new member number, the name in capitals and the email too: the same person",
+      held: [{ name: "zz-José Núñez", email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: "ZZ-JOSE NUNEZ", email: x.toUpperCase(), number: "205", handicap: "14.0" }],
+      want: [`14, zz-José Núñez, ${x}, 205`], shown: ["name", "email", "memberNumber"], updated: 1, says: ["101 to 205"], names: ["zz-José Núñez"],
+    },
+    {
+      id: "N3", what: "a new handicap ID, the member number the same",
+      held: [{ name: TOM, email: x, memberNumber: "101", ghin: "7001", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "101", ghin: "7002", handicap: "14.0" }],
+      want: [`14, ${x}, 101, 7002`], shown: ["email", "memberNumber", "ghin"], updated: 1, says: [idChanged(`${TOM}, 7001 to 7002`)],
+    },
+    {
+      id: "N3 no number", what: "a new handicap ID, and the club keeps no member numbers",
+      held: [{ name: TOM, email: x, ghin: "7001", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, ghin: "7002", handicap: "14.0" }],
+      want: [`14, ${x}, 7002`], shown: ["email", "ghin"], updated: 1, says: [idChanged(`${TOM}, 7001 to 7002`)],
+    },
+    {
+      id: "N4", what: "the number AND the handicap ID both changed: nobody can tell, so nothing is changed or added",
+      held: [{ name: TOM, email: x, memberNumber: "101", ghin: "7001", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", ghin: "7002", handicap: "14.0" }],
+      want: [`12.4, ${x}, 101, 7001`], shown: ["email", "memberNumber", "ghin"], names: [TOM], says: [/\bon the member in Members, then import again\b/i],
+    },
+    {
+      id: "N5, F3", what: "a new number and an index that moved by more than 5.0, so it may be his son: saved, and both are said",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "21.4" }],
+      want: [`21.4, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`), `${TOM}: 12.4 to 21.4`],
+    },
+    {
+      id: "N6", what: "inactive, with a new number: corrected, still inactive, and both are said",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4, status: "inactive" }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }],
+      want: [`14, ${x}, 205, inactive`], shown: ["email", "memberNumber", "status"], updated: 1,
+      says: [numberChanged(`${TOM}, 101 to 205`), /still inactive: zz-Tom Hale\b/],
+    },
+    {
+      id: "N blank", what: "the file's number is blank: it says nothing, and the number held is kept",
+      held: [{ name: TOM, email: x, memberNumber: "101", ghin: "7001", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, handicap: "14.0" }],
+      want: [`14, ${x}, 101, 7001`], shown: ["email", "memberNumber", "ghin"], updated: 1, quiet: true,
+    },
+    {
+      id: "N filled", what: "the club held no number: it is filled in, and that is not a change of number",
+      held: [{ name: TOM, email: x, handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "101", ghin: "7001", handicap: "14.0" }],
+      want: [`14, ${x}, 101, 7001`], shown: ["email", "memberNumber", "ghin"], updated: 1, quiet: true,
+    },
+    // Two people of one name and one email.
+    {
+      id: "T1", what: "two held, the line has the first one's email and the second one's number: the second is updated, the first keeps the email",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, memberNumber: "102", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "102", handicap: "20.9" }],
+      want: [`12.4, ${x}, 101`, "20.9, no email, 102"], updated: 1, quiet: true,
+    },
+    {
+      id: "T2", what: "two held, one line with a number neither has: nobody can tell",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, memberNumber: "102", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "300", handicap: "14.0" }],
+      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM],
+    },
+    {
+      id: "T3", what: "two held, two lines, both with new numbers: nobody can tell",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, memberNumber: "102", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "301", handicap: "14.0" }, { name: TOM, email: x, number: "302", handicap: "20.9" }],
+      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM],
+    },
+    {
+      id: "T4, F2", what: "father held, and the file has his line and his son's: his is updated, the son is added without the email",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "101", handicap: "12.0" }, { name: TOM, email: x, number: "205", handicap: "21.4" }],
+      want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1, names: [TOM],
+    },
+    {
+      id: "T4 turned round", what: "the same, the son's line first",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "21.4" }, { name: TOM, email: x, number: "101", handicap: "12.0" }],
+      want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1, names: [TOM],
+    },
+    {
+      id: "T5", what: "one held, two lines, both with new numbers: nobody can tell",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }, { name: TOM, email: x, number: "206", handicap: "20.9" }],
+      want: [`12.4, ${x}, 101`], names: [TOM],
+    },
+    {
+      id: "T6", what: "one held, a line with no number and a line with a new one: one person, renumbered, and named",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, handicap: "13.0" }, { name: TOM, email: x, number: "205", handicap: "14.0" }],
+      want: [`14, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`)],
+    },
+    {
+      id: "T6 turned round", what: "the same, the line with the number first",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "13.0" }, { name: TOM, email: x, handicap: "14.0" }],
+      want: [`14, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`)],
+    },
+    // The new number is held by another member already.
+    {
+      id: "M1", what: "his new number is another member's: never refused, and who else has it is said",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: BEN, email: at("ben"), memberNumber: "205", handicap: 9.9 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }],
+      want: [`14, ${TOM}, ${x}, 205`, `9.9, ${BEN}, ${at("ben")}, 205`], shown: ["name", "email", "memberNumber"], updated: 1,
+      says: [numberChanged(`${TOM}, 101 to 205 (${BEN} has 205 too)`)],
+    },
+    {
+      id: "M1 both move", what: "the other member's line, further down, gives him a new number too: nobody has one twice, and nobody is said to",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: BEN, email: at("ben"), memberNumber: "205", handicap: 9.9 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }, { name: BEN, email: at("ben"), number: "101", handicap: "9.9" }],
+      want: [`14, ${TOM}, ${x}, 205`, `9.9, ${BEN}, ${at("ben")}, 101`], shown: ["name", "email", "memberNumber"], updated: 2,
+      says: [`Member number changed for 2 members: ${TOM}, 101 to 205; ${BEN}, 205 to 101. Check each is the same person.`],
+    },
+    {
+      id: "M2", what: "two held of the name, the email says one and the number says the other: nobody can tell",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, email: z, memberNumber: "205", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }],
+      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM],
+    },
+    {
+      id: "M2 exchanged", what: "the two of the name have exchanged numbers in the file: nobody can tell either of them",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, email: z, memberNumber: "205", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }, { name: TOM, email: z, number: "101", handicap: "20.9" }],
+      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM],
+    },
+    // A family on one email.
+    {
+      id: "F1", what: "another first name on a member's email, with a number of his own: two people",
+      held: [{ name: ANN, email: at("family"), memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: BEN, email: at("family"), number: "205", handicap: "21.4" }],
+      want: [`12.4, ${ANN}, ${at("family")}, 101`, `21.4, ${BEN}, no email, 205`], shown: ["name", "email", "memberNumber"], added: 1, names: [BEN],
+    },
+    {
+      id: "F1 her number", what: "another first name on a member's email AND her number: still two people",
+      held: [{ name: ANN, email: at("family"), memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: BEN, email: at("family"), number: "101", handicap: "21.4" }],
+      want: [`12.4, ${ANN}, ${at("family")}, 101`, `21.4, ${BEN}, no email, 101`], shown: ["name", "email", "memberNumber"], added: 1, names: [BEN],
+    },
+    {
+      id: "F4", what: "one first name and email, but a new surname AND a new number: a new person without the email",
+      held: [{ name: ANN, email: at("ann"), memberNumber: "101", handicap: 12.4 }],
+      lines: [{ name: "zz-Ann Fitzgerald", email: at("ann"), number: "205", handicap: "21.4" }],
+      want: [`12.4, ${ANN}, ${at("ann")}, 101`, "21.4, zz-Ann Fitzgerald, no email, 205"], shown: ["name", "email", "memberNumber"], added: 1,
+      names: ["zz-Ann Fitzgerald"],
+    },
+    // Two people of one name told apart only by a number, and the one held is not in the file.
+    {
+      id: "H13 said", what: "held under another number and not in the file: two people, and both numbers are said",
+      held: [{ name: TOM, memberNumber: "101", handicap: 8.2 }],
+      lines: [{ name: TOM, number: "205", handicap: "21.4" }],
+      want: ["8.2, no email, 101", "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+    },
+    {
+      id: "H13 said, ID", what: "the same with a handicap ID",
+      held: [{ name: TOM, ghin: "7001", handicap: 8.2 }],
+      lines: [{ name: TOM, ghin: "7002", handicap: "21.4" }],
+      want: ["8.2, 7001", "21.4, 7002"], shown: ["ghin"], added: 1, says: [/zz-Tom Hale\b[^.]*\b7002\b[^.]*\b7001\b/],
+    },
+    {
+      id: "H08 limit said", what: "the one held has an email, the file's cell is blank",
+      held: [{ name: TOM, email: x, memberNumber: "101", handicap: 8.2 }],
+      lines: [{ name: TOM, number: "205", handicap: "21.4" }],
+      want: [`8.2, ${x}, 101`, "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+    },
+    {
+      id: "H09 limit said", what: "the one held has no email, the file's line has one",
+      held: [{ name: TOM, memberNumber: "101", handicap: 21.4 }],
+      lines: [{ name: TOM, email: x, number: "205", handicap: "8.2" }],
+      want: ["21.4, no email, 101", `8.2, ${x}, 205`], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+    },
+    {
+      id: "H13 quiet", what: "both are in the file, each under his own number: nothing to look at",
+      held: [{ name: TOM, memberNumber: "101", handicap: 8.2 }],
+      lines: [{ name: TOM, number: "205", handicap: "21.4" }, { name: TOM, number: "101", handicap: "8.0" }],
+      want: ["8, no email, 101", "21.4, no email, 205"], added: 1, updated: 1, quiet: true,
+    },
+    // The marks that make another letter are not accents.
+    {
+      id: "L1", what: "two Hindi names that differ only in their vowel signs: two people",
+      held: [{ name: "zz-राम", handicap: 8.2 }],
+      lines: [{ name: "zz-रमा", handicap: "21.4" }],
+      want: ["8.2, zz-राम", "21.4, zz-रमा"], shown: ["name"], added: 1, quiet: true, names: ["zz-रमा"],
+    },
+    {
+      id: "L2", what: "two Japanese names that differ only in a voiced mark: two people",
+      held: [{ name: "zz-かとう", handicap: 8.2 }],
+      lines: [{ name: "zz-がとう", handicap: "21.4" }],
+      want: ["8.2, zz-かとう", "21.4, zz-がとう"], shown: ["name"], added: 1, quiet: true, names: ["zz-がとう"],
+    },
+    {
+      id: "L3", what: "one Japanese name, its voiced mark typed as a character of its own: one person",
+      held: [{ name: "zz-がとう".normalize("NFC"), handicap: 8.2 }],
+      lines: [{ name: "zz-がとう".normalize("NFD"), handicap: "8.0" }],
+      want: ["8"], shown: [], updated: 1, quiet: true, names: ["zz-がとう"],
+    },
+  ];
+
+  for (const { id, what, held, lines, want, shown = ["email", "memberNumber"], added = 0, updated = 0, says: words = [], quiet, names = [TOM] } of rows) {
+    it(`[${id}] ${what}`, () =>
+      withClub(async (club) => {
+        for (const m of held) await club.hold(m);
+        const r = await club.bringIn(file(COLUMNS, lines));
+        stored(await club.people(...shown), want, what);
+        expect
+          .soft({ imported: r.imported, updated: r.updated }, "SAID: the answer does not count them truly (the control is one added)")
+          .toEqual({ imported: added + 1, updated });
+        if (quiet) notNamed(r, ...names);
+        else named(r, ...names);
+        for (const w of words) {
+          if (typeof w === "string") expect.soft(read(r), "SAID: not in the answer").toContain(w);
+          else expect.soft(read(r), "SAID: not in the answer").toMatch(w);
+        }
+        await club.controlIsWhole();
+      }));
+  }
+
+  // Every order of the three lines, because the one that was lost depended on it.
+  for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+    const three: Line[] = [
+      { name: TOM, email: x, handicap: "12.0" },
+      { name: TOM, email: x, number: "101", handicap: "8.2" },
+      { name: TOM, email: x, number: "102", handicap: "21.4" },
+    ];
+    it(`[T7] nobody held, one name and one email on three lines (${order.map((i) => three[i].number ?? "no number").join(", ")}): 101 and 102 are both there, and the name is said`, () =>
+      withClub(async (club) => {
+        const csv = file(COLUMNS, order.map((i) => three[i]));
+        const r = await club.bringIn(csv);
+        const people = await club.people("memberNumber");
+        expect.soft(people, "STORED: 101 is lost, or has another's index").toContain("8.2, 101");
+        expect.soft(people, "STORED: 102 is lost, or has another's index").toContain("21.4, 102");
+        named(r, TOM);
+        const again = await club.bringIn(csv);
+        stored(await club.people("memberNumber"), people, "the same file again is not the same people");
+        expect.soft({ imported: again.imported, updated: again.updated }, "SAID: the second press changed nothing and says it did").toEqual({ imported: 0, updated: 0 });
+        await club.controlIsWhole();
+      }));
+  }
+
+  for (const [id, number] of [["F1 again", "205"], ["F1 again, her number", "101"]] as const) {
+    it(`[${id}] a family of two on one email, both in the file: the same file again adds nobody`, () =>
+      withClub(async (club) => {
+        await club.hold({ name: ANN, email: at("family"), memberNumber: "101", handicap: 12.4 });
+        const csv = file(COLUMNS, [
+          { name: BEN, email: at("family"), number, handicap: "21.4" },
+          { name: ANN, email: at("family"), number: "101", handicap: "12.4" },
+        ]);
+        named(await club.bringIn(csv), BEN);
+        const again = await club.bringIn(csv);
+        expect.soft({ imported: again.imported, updated: again.updated }, "SAID: the second press changed nothing and says it did").toEqual({ imported: 0, updated: 0 });
+        stored(
+          await club.people("name", "email", "memberNumber"),
+          [`12.4, ${ANN}, ${at("family")}, 101`, `21.4, ${BEN}, no email, ${number}`],
+          "a family on one email was doubled, or lost somebody",
+        );
+        await club.controlIsWhole();
+      }));
+  }
+
+  it("[N4 way out] she corrects the number on the member in Members, as the answer says, and imports again: it lands on him", () =>
+    withClub(async (club) => {
+      const tom = await club.hold({ name: TOM, email: x, memberNumber: "101", ghin: "7001", handicap: 12.4 });
+      const csv = file(COLUMNS, [{ name: TOM, email: x, number: "205", ghin: "7002", handicap: "14.0" }]);
+      named(await club.bringIn(csv), TOM);
+      await club.putOn(tom, { email: x, memberNumber: "205" });
+      await club.bringIn(csv);
+      stored(await club.people("email", "memberNumber", "ghin"), [`14, ${x}, 205, 7002`], "she did what the answer told her, and it still does not land on him");
       await club.controlIsWhole();
     }));
 });
