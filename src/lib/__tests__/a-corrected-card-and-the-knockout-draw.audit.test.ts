@@ -362,6 +362,14 @@ describe.each(FORMATS)("a card corrected in the closed medal (a %s tournament)",
       const answer = await correct(t, "Six", noLastHole(0));
       expect({ ...answer, stored: (await drawn(t)).stored }).toEqual({ ...told(KEPT), stored: TWO_IN.stored });
     });
+
+    /** Tomas has gone and the tie is still to be played, so it is Six's walkover, whatever his card now says. */
+    it("4f: the other has withdrawn since: the walkover is in the same words", async () => {
+      const t = await onlyTwoIn();
+      expect((await removeSignup(playerId(t, "Tomas"))).ok, "Tomas withdraws").toBe(true);
+      const answer = await correct(t, "Six", noLastHole(0));
+      expect({ ...answer, stored: (await drawn(t)).stored }).toEqual({ ...told(`${KEPT} ${named("Tomas")} withdrew, so ${named("Six")} has a walkover.`), stored: TWO_IN.stored });
+    });
   });
 
   /** Kiri's card changes the draw and Ffion's, saved after it, changes nobody's place: the last answer with words in it is shown. */
