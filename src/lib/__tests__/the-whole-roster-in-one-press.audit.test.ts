@@ -38,7 +38,7 @@ vi.mock("@/lib/services/player-access", async (real) => {
   };
 });
 
-const { addMembersToEvent, addWholeRosterToEvent } = await import("@/app/actions/roster");
+const { addMembersToEvent, addWholeRosterToEvent, importCsvMembers } = await import("@/app/actions/roster");
 const { rosterForEvent } = await import("@/lib/services/roster");
 
 let orgId = "";
@@ -142,13 +142,56 @@ describe("one press puts in everybody who can go in", () => {
     expect(await field()).toEqual(["visitor:confirmed"]);
   });
 
-  it("past the field's limit the rest wait, in name order, behind whoever is in", async () => {
-    await prisma.event.update({ where: { id: eventId }, data: { capacity: 3 } });
-    await entry("already", 1);
-    for (const who of ["dee", "cat", "bob", "abe"]) await member(who);
-    const res = await addWholeRosterToEvent(4);
-    expect(res).toMatchObject({ ok: true, added: 4, waitlisted: 2 });
-    expect(await field()).toEqual(["already:confirmed", "abe:confirmed", "bob:confirmed", "cat:waitlisted", "dee:waitlisted"]);
+  it("a field of 10 with 8 in it and 5 to go in: two in the field and three wait, in name order, behind whoever is in", async () => {
+    await prisma.event.update({ where: { id: eventId }, data: { capacity: 10 } });
+    const inside = ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];
+    for (const [i, who] of inside.entries()) await entry(who, i + 1);
+    for (const who of ["eve", "dee", "cat", "bob", "abe"]) await member(who);
+    const res = await addWholeRosterToEvent(5);
+    expect(res).toMatchObject({ ok: true, added: 5, waitlisted: 3 });
+    expect(await field()).toEqual([
+      ...inside.map((who) => `${who}:confirmed`),
+      "abe:confirmed", "bob:confirmed", "cat:waitlisted", "dee:waitlisted", "eve:waitlisted",
+    ]);
+  });
+
+  it("a name typed in with no email is the same name on the roster: left out and named, never entered twice", async () => {
+    const ann = await member("ann");
+    await member("bea");
+    await entry("ann", 1, { email: "" });
+    expect(await counted(), "the button counts her").toBe(1);
+    const res = await addWholeRosterToEvent(1);
+    expect(res).toMatchObject({ ok: true, added: 1, alreadyIn: 0 });
+    expect(names(res.leftOut)).toEqual({ ann: "same-name" });
+    expect(await field()).toEqual(["ann:confirmed", "bea:confirmed"]);
+    // She can still be ticked: two people of one name is the secretary's to say.
+    expect((await addMembersToEvent([ann.id])).added).toBe(1);
+  });
+
+  it("CONTROL: the same name with another email is another person, and the member goes in", async () => {
+    await member("ann");
+    await entry("ann", 1, { email: at("another.ann") });
+    expect(await addWholeRosterToEvent(await counted())).toMatchObject({ ok: true, added: 1, leftOut: [] });
+    expect(await field()).toEqual(["ann:confirmed", "ann:confirmed"]);
+  });
+
+  it("typed on Entries first and the club's list brought in after: two records of her, and still one entry", async () => {
+    const typed = await member("ann", { email: "" });
+    const list = `name,email\n${TAG} ann,${at("ann")}\n${TAG} bea,${at("bea")}`;
+    expect(await importCsvMembers(list)).toMatchObject({ imported: 2 });
+    expect(await prisma.member.count({ where: { name: `${TAG} ann` } }), "CONTROL: the list made a second record of her").toBe(2);
+    // Neither is entered: the one with the email goes in, and the other is named.
+    expect(await counted()).toBe(2);
+    const res = await addWholeRosterToEvent(2);
+    expect(res).toMatchObject({ ok: true, added: 2, noEmailYet: [] });
+    expect(names(res.leftOut)).toEqual({ ann: "twin" });
+    expect((await prisma.player.findMany({ where: { eventId }, orderBy: { name: "asc" } })).map((p) => p.email)).toEqual([at("ann"), at("bea")]);
+    // And where the typed record is the one in the field, the listed one is not put in beside it.
+    await prisma.player.deleteMany({ where: { eventId } });
+    await entry("ann", 1, { memberId: typed.id, email: "" });
+    const again = await addWholeRosterToEvent(await counted());
+    expect(names(again.leftOut)).toEqual({ ann: "same-name" });
+    expect(await field()).toEqual(["ann:confirmed", "bea:confirmed"]);
   });
 
   it("a member with no email goes in, is named, and round codes come on so they can score", async () => {
@@ -237,7 +280,7 @@ describe("where the one press is shut", () => {
     await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
     const res = await addWholeRosterToEvent(1);
     expect(res.ok).toBe(false);
-    expect(res.error).toContain("before you publish");
+    expect(res.error).toBe("Nobody was added. This tournament is published now, so tick the players who are joining, then add them.");
     expect(await field()).toEqual([]);
     // CONTROL: the field itself is open, so it is the one press that is shut.
     expect((await addMembersToEvent([ann.id])).added).toBe(1);

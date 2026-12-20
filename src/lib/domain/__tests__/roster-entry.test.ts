@@ -7,6 +7,7 @@ import {
   planWholeRoster,
   wholeRosterButton,
   wholeRosterChanged,
+  WHOLE_ROSTER_AFTER_PUBLISH,
   type FieldEntry,
   type LeftOutWhy,
   type RosterPerson,
@@ -51,16 +52,38 @@ describe("who one press puts in", () => {
     expect(why(m, [entry({ memberId: "a", status: "withdrawn" }), entry({ memberId: "a" })])).toBe("already in");
   });
 
-  it("never a second entry for an address or, with no address, for a name", () => {
+  it("never a second entry for an address", () => {
     const m = person("a");
     expect(why(m, [entry({ memberId: "b", email: m.email })]), "somebody else's entry is on this address").toBe("same-email");
     expect(why(m, [entry({ name: "Zz other", email: m.email })])).toBe("same-email");
+  });
+
+  it("never a second entry for a name, where EITHER side has no email to tell them apart (product ruling, 20 Dec)", () => {
+    const m = person("a");
     const noEmail = person("a", { email: "" });
-    expect(why(noEmail, [entry({ name: "zz a", email: "somebody@example.invalid" })])).toBe("same-name");
-    // CONTROL: the same name on an entry that is another member's own is another person.
-    expect(why(noEmail, [entry({ memberId: "b", name: "Zz a" })])).toBe("goes in");
-    // CONTROL: with an address to tell them apart the name decides nothing.
+    expect(why(noEmail, [entry({ name: "zz a", email: "somebody@example.invalid" })]), "the member has none").toBe("same-name");
+    expect(why(m, [entry({ name: " ZZ A " })]), "the entry has none: typed before the club had a roster").toBe("same-name");
+    expect(why(noEmail, [entry({ name: "Zz a" })]), "neither has one").toBe("same-name");
+    // Typed on Entries, which makes a roster record of the name alone; then the club's list came in, and its row with an email is a
+    // second record of the same person. The entry is linked to the first, and it is still the same name with nothing to tell them apart.
+    expect(why(m, [entry({ memberId: "typed", name: "Zz a" })]), "the entry is another record's own").toBe("same-name");
+    // CONTROL: both have an email and they differ, so they are two people, linked or not.
     expect(why(m, [entry({ name: "Zz a", email: "other@example.invalid" })])).toBe("goes in");
+    expect(why(m, [entry({ memberId: "b", name: "Zz a", email: "other@example.invalid" })])).toBe("goes in");
+    // CONTROL: another name with no email decides nothing.
+    expect(why(m, [entry({ name: "Zz b" })])).toBe("goes in");
+  });
+
+  it("two records of one name on the roster are never both put in, unless each has an email; the one with the email goes", () => {
+    const sorted = (people: RosterPerson[]) => {
+      const plan = planWholeRoster(people, [], NONE);
+      return { take: plan.take.map((m) => m.id), leftOut: plan.leftOut.map((l) => [l.id, l.why]) };
+    };
+    const same = (id: string, email: string) => person(id, { name: "Zz twin", email });
+    expect(sorted([same("typed", ""), same("listed", "zz.twin@example.invalid"), person("c")])).toEqual({ take: ["listed", "c"], leftOut: [["typed", "twin"]] });
+    expect(sorted([same("first", ""), same("second", "")])).toEqual({ take: ["first"], leftOut: [["second", "twin"]] });
+    // CONTROL: an email each, so two people.
+    expect(sorted([same("one", "zz.one@example.invalid"), same("two", "zz.two@example.invalid")])).toEqual({ take: ["one", "two"], leftOut: [] });
   });
 
   it("a person who has only ever been a guest is left to a tick; one who has played as a member too goes in", () => {
@@ -111,6 +134,16 @@ describe("what the card says", () => {
     expect(wholeRosterChanged(7)).toContain("It is 7 members now");
   });
 
+  it("a field of 10 with 8 in it and 5 to go in: two in the field, three wait, in name order", () => {
+    expect(beforeWholeRoster(5, 2, 8)).toBe(
+      "One press puts 2 members in the field and 3 on the waiting list, in name order. 8 are already in. Nobody is sent a message.",
+    );
+  });
+
+  it("pressed after it was published, it says nothing happened and what to do instead", () => {
+    expect(WHOLE_ROSTER_AFTER_PUBLISH).toBe("Nobody was added. This tournament is published now, so tick the players who are joining, then add them.");
+  });
+
   it("names everybody left out, one line for each reason", () => {
     const lines = leftOutLines([
       { name: "Zz a", why: "mobile" },
@@ -118,6 +151,8 @@ describe("what the card says", () => {
       { name: "Zz c", why: "mobile" },
     ]);
     expect(lines.map((l) => [l.why, l.names])).toEqual([["waiting", "Zz b"], ["mobile", "Zz a, Zz c"]]);
+    expect(lines[0].words).toBe("Waiting for approval");
+    expect(leftOutLines([{ name: "Zz a", why: "same-name" }])[0].words).toContain("Same name as somebody already entered");
     expect(leftOutLines([])).toEqual([]);
   });
 });
