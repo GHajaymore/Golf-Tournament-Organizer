@@ -570,6 +570,8 @@ export const FULL_ONLY = [
   "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
+  "e2e/prize-lines-by-the-result.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
   "e2e/reads-per-draw.spec.ts",
