@@ -375,7 +375,7 @@ describe("where one match was played", () => {
 describe("a set of tees removed from a course", () => {
   inAClub("a set nobody has scored off goes, though a player still to play is on it, and the round played keeps its strokes", async () => {
     const blue = await teeOf(f.first, "Blue");
-    const t = await tournament({ event: { ...ownCourse(), teePolicy: "player" }, venues: [f.first], golfers: [{}, {}, { teeId: blue }] });
+    const t = await tournament({ event: { ...ownCourse(), teePolicy: "own" }, venues: [f.first], golfers: [{}, {}, { teeId: blue }] });
     await play(t);
     expect((await roundReads(t))[1], "fixture: two off White, and one off Blue").toEqual([22, 22, 26]);
     expect(await press(() => deleteTee(blue))).toEqual(DONE);
@@ -411,7 +411,7 @@ describe("a set of tees removed from a course", () => {
 
   inAClub("a side's one card counts for both partners, a partner's own card for him alone, and a card filed under a match for that match", async () => {
     const [white, blue] = [await teeOf(f.first, "White"), await teeOf(f.first, "Blue")];
-    const t = await tournament({ event: { ...ownCourse(), teePolicy: "player" }, venues: [f.first], rounds: [{ format: "Scramble" }], golfers: [{}, { teeId: blue }] });
+    const t = await tournament({ event: { ...ownCourse(), teePolicy: "own" }, venues: [f.first], rounds: [{ format: "Scramble" }], golfers: [{}, { teeId: blue }] });
     const members = { create: t.players.map((playerId, position) => ({ playerId, position })) };
     const { id: teamId } = await prisma.team.create({ data: { eventId: t.event, stageId: t.rounds[0], name: `${TAG} side`, members } });
     const { id: card } = await prisma.teamScorecard.create({ data: { eventId: t.event, stageId: t.rounds[0], teamId, strokes: JSON.stringify(FIVES) } });

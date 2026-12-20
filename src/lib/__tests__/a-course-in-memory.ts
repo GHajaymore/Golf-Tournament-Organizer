@@ -17,7 +17,7 @@ export const card = (pars: number[], strokeIndex: number[] = SI) => ({ pars: JSO
 export const ownCard = (pars: number[]) => ({ customPars: JSON.stringify(pars), customStrokeIndex: JSON.stringify(SI) });
 
 export const addRound = (fake: Fake, id: string, stage: Row) =>
-  fake.add("Stage", { id, eventId: "e", type: "Stroke Play", format: "Stroke Play", description: `zz ${id}`, holes: 18, scoringBasis: "net", handicapAllowance: 100, ...stage });
+  fake.add("Stage", { id, eventId: "e", type: "Stroke Play Round", format: "Stroke Play", description: `zz ${id}`, holes: 18, scoringBasis: "net", handicapAllowance: 100, ...stage });
 
 export function setUpMedal(fake: Fake, event: Row = {}, stage: Row = {}) {
   for (const k of Object.keys(fake.db)) fake.db[k] = [];
