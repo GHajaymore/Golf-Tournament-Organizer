@@ -125,7 +125,7 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       const name = `${mark} Founders Medal, counted`;
       const card = await fillTheCard(page, old.name, name, day);
       const asked = card.getByRole("radiogroup", { name: "Which season does the copy count for?", exact: true });
-      await expect(says(card)).toHaveText(`${years} Set your season dates on Club settings if the copy should count automatically.`);
+      await expect(says(card)).toHaveText(`${years} To count copies like this automatically, set Season under Money in Club settings.`);
       await expect(asked.getByRole("radio")).toHaveCount(3);
       await expect(asked.getByRole("radio", { checked: true }), "an answer was chosen that nobody gave").toHaveCount(0);
       await expect(card.getByText("Say which season the copy counts for.")).toBeVisible();

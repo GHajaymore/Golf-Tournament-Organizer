@@ -75,7 +75,7 @@ describe("the question, drawn", () => {
     expect(html).toContain("Counts for Winter League?");
     expect(radios(html)).toEqual(["Yes", "No"]);
     expect(html).toContain(
-      "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. Set your season dates on Society settings if the copy should count automatically.",
+      "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. To count copies like this automatically, set Season under Money in Society settings.",
     );
     expect(sent(html)).toEqual(["", "Say whether the copy counts for Winter League."]);
   });

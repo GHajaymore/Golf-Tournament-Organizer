@@ -109,7 +109,7 @@ export function copySeasonQuestion(ask: CopySeasonAsk | undefined, day: string):
   const why = finished(original)
     ? `The original counts for ${original.name}, which is finished.`
     : `The original counts for ${original.name}, whose tournaments are in ${yearsOf(original, ask.window)}. This day is in ${at.label}.`;
-  if (open) return { seasons, offered: null, why: `${why} Set your season dates on ${ask.settings} if the copy should count automatically.` };
+  if (open) return { seasons, offered: null, why: `${why} To count copies like this automatically, set Season under Money in ${ask.settings}.` };
   if (seasons.length > 0) return { seasons, offered: null, why };
   return {
     seasons,
