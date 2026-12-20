@@ -64,6 +64,15 @@ describe("every action that writes a match or its cards", () => {
     }
   });
 
+  it("a match's venue: a player's round is asked about again where the match is written, since it may be closed meanwhile (20 Dec 2026)", () => {
+    const inside = (file: string, name: string) => readSource(`src/lib/services/${file}`).replace(/\r\n/g, "\n").split(`async function ${name}(`)[1].split("\n}\n")[0];
+    // Who is pressing is the session's to say: an author's id may be "" for a player too.
+    expect(inside("match-played-at.ts", "putMatchAt")).toMatch(/moveMatchTo\([^;]*, session\.role === "player"\);/);
+    expect(inside("match-from-cards.ts", "moveMatchTo")).toMatch(
+      /lockEventFirst\(tx, eventId\)[\s\S]*if \(byAPlayer\) \{[^}]*tx\.stage\.findUnique\([\s\S]*closedAt\) return \{ ok: false, error: matchKeptClosed\(await roundCalled\(tx, [^}]*\)\) \};[\s\S]*tx\.match\.updateMany\(/,
+    );
+  });
+
   for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts"]) {
     it(`${file}: asks the sink, is staff-only, or is named as no result write`, () => {
       expect(writersThatSkipTheSink(readSource(file))).toEqual([]);

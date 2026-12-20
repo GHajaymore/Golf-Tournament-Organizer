@@ -1,9 +1,9 @@
 import "server-only";
 import { matchResultStored } from "../domain/committee-figure";
-import { THIS_MATCH } from "../domain/course-after-scores-words";
-import { closedRefusal } from "../domain/course-put-right";
+import { THIS_MATCH, type CardCorrector } from "../domain/course-after-scores-words";
+import { closedRefusal, matchOfItsRoundSideGamesRefusal } from "../domain/course-put-right";
 import { movedCardRefusal, roundCardStatus } from "../domain/round-card-status";
-import { matchCourseRefusal, type CourseNamer } from "./course-after-scores";
+import { matchCourseRefusal, whatTheCardWouldChange, type CourseNamer } from "./course-after-scores";
 import { courseAnswer } from "./course-resolution";
 import { cardSourceOf } from "./round-card-lines";
 import { courseGoneSince } from "./round-course-saved";
@@ -54,7 +54,7 @@ export async function matchMayLeaveItsCourse(tx: LockDb, eventId: string, stageI
 
 /**
  * MAY THIS MATCH BE GIVEN THIS COURSE? Null, or why not. `typedOnto` is every tournament with the course, where its card is being typed
- * with this press and the club had only its name; null where its card is as it was.
+ * with this press and the club had only its name; null where its card is as it was. `corrector` is who would put a card right instead.
  */
 export async function matchMayBeAt(
   tx: LockDb,
@@ -63,6 +63,7 @@ export async function matchMayBeAt(
   course: CourseForAMatch,
   who: CourseNamer,
   typedOnto: readonly string[] | null,
+  corrector: CardCorrector,
 ): Promise<{ ok: false; error: string } | "ask-again" | null> {
   const read = await tournamentsRead(tx, { id: { in: [...new Set([eventId, ...(typedOnto ?? [])])] } });
   const own = read.find((t) => t.id === eventId);
@@ -70,11 +71,15 @@ export async function matchMayBeAt(
   const no = (error: string) => ({ ok: false as const, error });
 
   // Its own round was scored with no course and closed, so its results stand until somebody opens it. A match that HAS a course is
-  // corrected, as ever.
+  // corrected, as ever. Gross match play keeps its results at any course: only a side game worked off the card holds it, asked of the
+  // whole round, and a player is told what he was before (`shut` has answered him).
   const round = own.rounds.find((r) => r.id === match.stageId)!;
   const on = (id: string | null) => (id !== null && own.said.venues.includes(id) ? id : null);
   const { at } = courseAnswer({ match: on(round.matches.find((m) => m.id === match.id)?.courseId ?? null), round: on(round.courseId), event: own.said, venues: own.said.venues });
-  if (round.closed && round.scored && (at === "none" || at === "not-chosen")) return no(closedRefusal(round.name));
+  if (round.closed && round.scored && (at === "none" || at === "not-chosen")) {
+    const changed = await whatTheCardWouldChange(tx, eventId, [round]);
+    if (changed) return no(changed.games === null ? closedRefusal(round.name) : matchOfItsRoundSideGamesRefusal(round.name, changed.games));
+  }
 
   if (course.id !== null) {
     const gone = await courseGoneSince(tx, { id: course.id, name: course.name }, THIS_MATCH);
@@ -82,7 +87,7 @@ export async function matchMayBeAt(
   }
   const card = { id: course.id ?? NEW_TO_THE_CLUB, name: course.name, pars: course.pars, strokeIndex: course.strokeIndex };
   const ownFirst = typedOnto === null ? null : [own, ...read.filter((t) => t !== own)];
-  const refused = matchCourseRefusal(own, card, match.id, who, ownFirst);
+  const refused = await matchCourseRefusal(tx, own, card, match.id, who, ownFirst, corrector);
   if (refused) return no(refused);
 
   // Published, it is not sent to a course it cannot be scored on, as its round is not. A result it has already needs no card.
@@ -91,7 +96,7 @@ export async function matchMayBeAt(
     const stage = await tx.stage.findUnique({ where: { id: match.stageId }, select: { type: true, format: true, scoringBasis: true } });
     if (now && stage && now.courseId !== course.id && !matchResultStored(now)) {
       const status = roundCardStatus({ round: stage, roundVenue: cardSourceOf(course), eventCard: null, matchVenues: null, unchosen: false, openCourse: false });
-      if (status === "missing") return no(movedCardRefusal({ label: "This match", course: course.name }));
+      if (status === "missing") return no(movedCardRefusal({ label: "This match", course: course.name }, who !== "organizer"));
     }
   }
   return null;

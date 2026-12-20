@@ -3,10 +3,10 @@ import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isWholeCard } from "../courses";
-import { filedOnMatches } from "../stage-types";
+import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine, courseAnswer } from "./course-resolution";
-import { noteRoundsScoredWithNoCourse } from "./course-not-chosen";
+import { aTieIsDecided, noteRoundsScoredWithNoCourse } from "./course-not-chosen";
 import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, hasAResult, playedOf } from "./round-cards";
@@ -98,6 +98,8 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
  * keeps it on itself, and a pair still to play is asked where they played, as before. Which of the two a round is, is asked of how
  * it is played and not of its type alone (`filedOnMatches`). No stored result is touched.
  *
+ * A KNOCKOUT DECIDED ON THE BRACKET keeps it on the round, whichever it is: the winner of a tie is written on no match and no card.
+ *
  * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says: the round froze them where the match was played. A match that
  * names a course is otherwise worked again off the tees of today, and those may be changed once a round of matches has cards in.
  *
@@ -111,8 +113,15 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
 async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, moving: string | null): Promise<void> {
   const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true, format: true } });
   const ofMatches = unnamed.filter((r) => filedOnMatches(r.type, r.format)).map((r) => r.id);
+  const knockouts = unnamed.filter((r) => isKnockoutRound(r.type)).map((r) => r.id);
+  const decided = knockouts.length > 0 && (await aTieIsDecided(tx, eventId)) ? knockouts : [];
   for (const round of unnamed) {
-    if (ofMatches.includes(round.id) || round.id === moving) continue;
+    if (round.id === moving) continue;
+    if (decided.includes(round.id)) {
+      await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
+      continue;
+    }
+    if (ofMatches.includes(round.id)) continue;
     if ((await enteredCardCount(eventId, round.id, tx)) > 0) await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
   }
   const matches = await tx.match.findMany({

@@ -98,8 +98,13 @@ export function roundCardStatus(input: {
 /**
  * The sentence a move refuses with, once the tournament is published: launch's question (`roundCardStatus`) asked again,
  * because a round moved to a course with no card is scored on the tournament's own card, which nobody played.
+ *
+ * `asksAnOrganizer`: a player or an assistant is moving his match on Score entry, and neither has the course library.
  */
-export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard): string {
+export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard, asksAnOrganizer = false): string {
+  if (asksAnOrganizer) {
+    return `${label} stays where it is: ${course} has no pars and stroke index yet. Ask an Organizer to add its card in Event details → Courses, then choose the course again.`;
+  }
   if (unchosen) return `${label} stays where it is: the tournament has more than one course, so choose this round's by name.`;
   return `${label} stays where it is: ${course || "the tournament's own course"} has no course card its format can score against — par and stroke index. Add the card in the course library on Event details, then choose the course again.`;
 }

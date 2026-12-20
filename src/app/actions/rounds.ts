@@ -19,7 +19,7 @@ import { allowanceOfEvent, longEventRefusal } from "@/lib/services/event-limit";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { roundJudgeFor, roundRefusal } from "@/lib/services/round-change";
-import { recordMovedRound, roundMayMove, type RoundMayMove } from "@/lib/services/round-course-saved";
+import { onlyItsTeesOrNine, recordMovedRound, roundMayMove, type RoundMayMove } from "@/lib/services/round-course-saved";
 import { SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
 import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
@@ -132,7 +132,7 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
   const flightsBefore = await flightDefaultFor(eventId);
   const session = await getSession();
   const actor = session?.name || "system";
-  const pressed = { assistant: session?.role === "assistant", otherChanges: format !== null || holes !== null || day !== null };
+  const pressed = { assistant: session?.role === "assistant", otherChanges: format !== null || holes !== null || day !== null, only: venue && onlyItsTeesOrNine(venue) };
   const going = venue?.to.courseId ? await prisma.course.findFirst({ where: { id: venue.to.courseId, organizationId: stage.event.organizationId }, select: { id: true, name: true } }) : null;
   const allowance = day === null ? null : await allowanceOfEvent(eventId);
   const nineChosen = venue?.nineChosen ? venue.to.nine : null;

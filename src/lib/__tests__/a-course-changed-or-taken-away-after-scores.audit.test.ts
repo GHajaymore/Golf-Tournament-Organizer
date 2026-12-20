@@ -6,6 +6,7 @@ import { readResultOnly } from "@/lib/domain/result-only";
 import { resolveMatch } from "@/lib/domain/match";
 import { openCorrectionOn } from "./correction-fixture";
 import { everyRowOf, tablesWritten } from "./every-row-of-a-club";
+import { pressedWhileHeld } from "./pressed-while-held";
 
 /**
  * A COURSE IS CHANGED OR TAKEN AWAY AFTER THE SCORES EXIST, on real rows (20 Dec 2026): the hard cases for the first group of course
@@ -152,7 +153,10 @@ const scoredWords = (
 ) => `Somebody has already entered scores in ${round}, so your card was not saved. Those scores and their card have not changed. If that card is wrong, ${way}`;
 const THE_CLOSED_WAY = `untick “This round is finished” on Round 1 first. Then clear Round 1's scores on Score entry and choose the right course in Event details. Clearing and choosing each need a committee correction, ${NEEDS}`;
 const CLOSED_WITH_NONE =
-  "Round 2 is closed and was scored with no course, so this card would change its results. It was not saved. Untick “This round is finished” on Round 2 first.";
+  "Round 2 is closed and was scored with no course card, so this card would change its results. It was not saved. Untick “This round is finished” on Round 2 first.";
+/** A closed round that keeps its results whatever the card is, but not the money of its birdie pot. */
+const CARD_MOVES_ITS_POT =
+  "Round 2 is closed. This card would change Round 2's side-game money: Birdie pot. The card was not saved. Untick “This round is finished” on Round 2 first, then save the card again.";
 const FINISHED = "The tournament is completed, so your card was not saved and its results stay as they are. An Organizer can reopen it on the dashboard first.";
 const hasItsCard = (course: string) =>
   `This tournament is played at ${course}, which has its own card, so the card you typed was not saved. Nothing has changed. If ${course}'s card is wrong, correct it in Event details → Courses.`;
@@ -163,9 +167,9 @@ const CASUAL_ROUND_HERE = "A casual round was played here, and its scores are wo
 const toPlayHere = (round: string) =>
   `${round} of ${itsName()} is to be played here. Nothing was removed. Choose another course for that round on Rounds & formats first.`;
 const closedWithNoneHere = (round: string) =>
-  `${round} of ${itsName()} is closed and was scored with no course, so removing this course would change its results. Nothing was removed. Untick “This round is finished” on ${round} first.`;
+  `${round} of ${itsName()} is closed and was scored with no course card, so removing this course would change its results. Nothing was removed. Untick “This round is finished” on ${round} first.`;
 const finishedWithNoneHere = () =>
-  `${itsName()} is completed and was scored with no course, so removing this course would change its results. Nothing was removed. An Organizer can reopen it on the dashboard first.`;
+  `${itsName()} is completed and was scored with no course card, so removing this course would change its results. Nothing was removed. An Organizer can reopen it on the dashboard first.`;
 /** A refusal names the round that keeps it from being done, as the tournament or the round's own format calls it. */
 const THE_ROUND = /(Round|Session) 1|Stroke Play Round|Round Robin|Team Session/;
 /** What a database says when nobody caught it, which is not an answer to a person. */
@@ -481,14 +485,16 @@ async function closedPointsWithNoCourse(): Promise<Made> {
   await close(t.rounds[1]);
   return t;
 }
-/** Round 1 to play. Round 2 is gross singles scored with no course, with a birdie pot on them, and closed. */
-async function closedSinglesWithNoCourse(): Promise<Made> {
+/** Round 1 to play. Round 2 is gross singles scored with no course and closed, with a side game worked off the card on them, or none. */
+async function closedSinglesWithNoCourse(game: "birdies" | "net skins" | null = "birdies"): Promise<Made> {
   const t = await tournament({ rounds: [{}, { ...SINGLES, scoringBasis: "gross" }], golfers: ANN_BEN_CAL.slice(0, 2) });
   const [m] = await singles(t, t.rounds[1]);
-  await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.rounds[1], kind: "birdies", buyInCents: 1000, entrants: everybody(t) } });
+  const pot = { eventId: t.event, stageId: t.rounds[1], buyInCents: 1000, entrants: everybody(t) };
+  if (game === "birdies") await prisma.sideGame.create({ data: { ...pot, kind: "birdies" } });
+  if (game === "net skins") await prisma.skinsPot.create({ data: { ...pot, net: true } });
   await playMatch(m, ANN, BEN);
   await close(t.rounds[1]);
-  expect((await figures(t))["pot: birdies"], "fixture: no par, so no birdie, and each has his stake back").toEqual([0, 0]);
+  if (game === "birdies") expect((await figures(t))["pot: birdies"], "fixture: no par, so no birdie, and each has his stake back").toEqual([0, 0]);
   return t;
 }
 /** The way out `setStageCourse` names where another round is closed. */
@@ -565,7 +571,7 @@ describe("the card typed at Score entry (saveCustomCourse), once there are score
   });
 
   inAClub("closed gross singles scored with no course keep what their birdie pot paid", async () => {
-    await isRefused(await closedSinglesWithNoCourse(), typeCard(LEVEL, INDEX), CLOSED_WITH_NONE);
+    await isRefused(await closedSinglesWithNoCourse(), typeCard(LEVEL, INDEX), CARD_MOVES_ITS_POT);
   });
 
   inAClub("a completed tournament scored with no course is not given its first one", async () => {
@@ -712,7 +718,7 @@ describe("a round's course (setStageCourse), once there are scores", () => {
     const { answer, after } = await whilePressed(t, () => setStageCourse(t.rounds[0], f.second), async () => {
       expect(await press(() => deleteClubCourse(f.second)), "fixture: nothing uses it, so it goes").toEqual(DONE);
     });
-    const error = `Somebody has just removed ${SECOND}, so Round 1 stays where it was. Choose another course for it.`;
+    const error = `Somebody has just removed ${SECOND}, so Round 1 stays where it was. Nothing was saved. Choose another course for it.`;
     expect({ answer, after }).toEqual({ answer: { ok: false, error }, after: [] });
   });
 
@@ -848,10 +854,11 @@ describe("a course deleted from the club's list (deleteClubCourse)", () => {
 
   inAClub("a round is put at it while it is being deleted: the round is there, as that desk was told", async () => {
     const t = await tournament({ venues: [f.first], rounds: [{ courseId: f.first }] });
-    const { after } = await whilePressed(t, () => deleteClubCourse(f.second), async () => {
+    const { answer, after } = await whilePressed(t, () => deleteClubCourse(f.second), async () => {
       expect(await press(() => setStageCourse(t.rounds[0], f.second)), "fixture: the round is moved").toEqual(DONE);
     });
-    expect(after).toEqual([]);
+    // It has the first links too, so the round can be given another course where its own is chosen.
+    expect({ answer, after }).toEqual({ answer: { ok: false, error: toPlayHere("Round 1") }, after: [] });
   });
 
   inAClub("two desks delete it at once: the second is answered in words", async () => {
@@ -963,7 +970,11 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   const TYPED_A_NAME = "Choose a course from the club's list, or add it there, so the rounds still to play have a card.";
   const PUT_IT_BACK = " Put the course back as it was to save your other changes.";
   const CLOSED_HERE_WITH_NONE =
-    "Round 2 is closed and was scored with no course, so choosing the tournament's course would change its results. Nothing was saved. Untick “This round is finished” on Round 2 first.";
+    "Round 2 is closed and was scored with no course card, so choosing the tournament's course would change its results. Nothing was saved. Untick “This round is finished” on Round 2 first.";
+  const movesTheMoneyOf = (game: string) =>
+    `Round 2 is closed. Choosing the tournament's course would change Round 2's side-game money: ${game}. Untick “This round is finished” on Round 2 first.`;
+  const COMPLETED_MEANWHILE = "The tournament is completed, so nothing was saved and its results stay as they are. An Organizer can reopen it on the dashboard first.";
+  const TRY_AGAIN = "Something else on this tournament is being saved right now. Try again in a moment.";
   const ROUND_1_STAYS = `Round 1 stays at ${FIRST}, because it already has scores. Round 2 is now at ${SECOND}.`;
   const CARD_KEPT = "The card you typed is kept. If this is a different course, choose it from the club's list instead, or add it there.";
   const CHANGED = `The tournament's course changed from ${FIRST} to ${SECOND}.`;
@@ -1121,8 +1132,32 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     await refusedWhole(t, details(t, toTheSecond()), CLOSED_HERE_WITH_NONE);
   });
 
-  inAClub("closed gross singles scored with no course keep what their birdie pot paid when the tournament is given its course", async () => {
-    const t = await closedSinglesWithNoCourse();
+  // Who won a hole is told from the scores, so such a round keeps its results at any course. Its birdies and net skins do not.
+  for (const [game, called] of [["birdies", "Birdie pot"], ["net skins", "Skins (Net)"]] as const) {
+    inAClub(`closed gross singles scored with no course keep what their ${game} paid when the tournament is given its course: the game is named`, async () => {
+      const t = await closedSinglesWithNoCourse(game);
+      await correcting(t);
+      await refusedWhole(t, details(t, toTheSecond()), movesTheMoneyOf(called));
+      await refusedWhole(t, details(t, { ...toTheSecond(), name: `${TAG} summer weekend ${made} ${RUN}` }), `${movesTheMoneyOf(called)}${PUT_IT_BACK}`);
+    });
+  }
+
+  inAClub("closed gross singles scored with no course and no side game: the tournament is given its course, and the match stays as it was", async () => {
+    const t = await closedSinglesWithNoCourse(null);
+    const [m] = await prisma.match.findMany({ where: { eventId: t.event } });
+    await correcting(t);
+    expect(await saved(details(t, toTheSecond()))).toEqual(doneSaying());
+    const { holes, scoreStatus, forfeitedBy } = await matchRow(m.id);
+    expect({ holes, scoreStatus, forfeitedBy, course: (await rowOf(t)).courseId, closed: (await roundRow(t, 2)).closedAt !== null }).toEqual({
+      holes: m.holes, scoreStatus: m.scoreStatus, forfeitedBy: m.forfeitedBy, course: f.second, closed: true,
+    });
+  });
+
+  inAClub("Round 1 is scored at the first links and open, and Round 2 was scored with no course and is closed: the closed round is what is said", async () => {
+    const t = await tournament({ venues: [f.first, f.second], rounds: [{ courseId: f.first }, { format: "Stableford" }], golfers: ANN_BEN_CAL });
+    await play(t, t.rounds[0], [ANN, BEN, CAL]);
+    await play(t, t.rounds[1], [ANN, BENS_POINTS, CALS_POINTS]);
+    await close(t.rounds[1]);
     await correcting(t);
     await refusedWhole(t, details(t, toTheSecond()), CLOSED_HERE_WITH_NONE);
   });
@@ -1226,6 +1261,19 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     });
   }
 
+  inAClub("a typed card that had no name is given its first with scores in: it is saved, no figure moves, and the record says what it is called", async () => {
+    const t = await tournament({ event: { ...TYPED, course: "" } });
+    await play(t, t.rounds[0]);
+    const was = await figures(t);
+    await correcting(t);
+    const { answer, lines } = await recorded(t, details(t, { course: ANOTHER_NAME }));
+    const { course: called, customPars } = await rowOf(t);
+    expect({ answer, called, customPars, moved: moved(was, await figures(t)), lines }).toEqual({
+      answer: doneSaying(), called: ANOTHER_NAME, customPars: TYPED.customPars, moved: [],
+      lines: [settingsLine("course.renamed", `The typed course is now called ${ANOTHER_NAME}. No score changed.`)],
+    });
+  });
+
   inAClub("CONTROL 36: the typed course's name is cleared before any score: the card goes with it", async () => {
     const t = await tournament({ event: TYPED });
     await correcting(t);
@@ -1246,6 +1294,45 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     await correcting(t);
     const { answer, after, written } = await whilePressed(t, details(t, toTheSecond()), () => play(t, t.rounds[0]));
     expect({ answer, after, written }).toEqual({ answer: { ok: false, error: refusedFor(AT_FIRST, openWay()) }, after: [], written: [] });
+  });
+
+  // Here the press waits for the other desk, and the card is there only once it has waited: a question asked before the lock misses it.
+  inAClub("another desk holds the tournament with its first card not yet stored: the press waits for it, and the typed card is kept", async () => {
+    const t = await tournament({ event: TYPED });
+    await correcting(t);
+    const held = await everyRowOf(prisma, f.club);
+    const card = { eventId: t.event, stageId: t.rounds[0], playerId: t.players[0], strokes: JSON.stringify(FIVES) };
+    const { answer, waited } = await pressedWhileHeld(prisma, t.event, (tx) => tx.scorecard.create({ data: card }), () => press(details(t, toTheSecond())));
+    expect(waited, "fixture: the press waited for the other desk").toBe(true);
+    const written = tablesWritten(held, await everyRowOf(prisma, f.club));
+    expect({ answer, written }).toEqual({ answer: { ok: false, error: refusedFor(ON_THE_TYPED, openWay()) }, written: ["Scorecard"] });
+  });
+
+  inAClub("the course is removed from the club's list while it is being chosen: refused, and the tournament stays where it was", async () => {
+    const t = await tournament({ event: ownCourse(), venues: [f.first] });
+    await correcting(t);
+    const { answer, after, written } = await whilePressed(t, details(t, toTheSecond()), async () => {
+      expect(await press(() => deleteClubCourse(f.second)), "fixture: nothing uses it, so it goes").toEqual(DONE);
+    });
+    const error = `Somebody has just removed ${SECOND}, so the tournament stays where it was. Nothing was saved. Choose another course for it.`;
+    expect({ answer, after, written }).toEqual({ answer: { ok: false, error }, after: [], written: [] });
+  });
+
+  inAClub("the tournament is completed while its city is being saved: refused, its results stay, and she is told it is completed", async () => {
+    const t = await tournament(atTheFirst());
+    await play(t, t.rounds[0]);
+    await correcting(t);
+    const { answer, after, written } = await whilePressed(t, details(t, { city: "zz Harbour" }), () => complete(t));
+    expect({ answer, after, written }).toEqual({ answer: { ok: false, error: COMPLETED_MEANWHILE }, after: [], written: [] });
+  });
+
+  // Only a casual round gets this far once it is completed: nothing of it is ever locked.
+  inAClub("a completed casual round is reopened while its city is being saved: asked to try again, and not told it is completed", async () => {
+    const t = await casual(atTheFirst());
+    await complete(t);
+    const { answer, after, written } = await whilePressed(t, details(t, { city: "zz Harbour" }), () =>
+      prisma.event.update({ where: { id: t.event }, data: { status: "live" } }));
+    expect({ answer, after, written }).toEqual({ answer: { ok: false, error: TRY_AGAIN }, after: [], written: [] });
   });
 
   inAClub("players are to choose the course from now on: a round scored on the typed card keeps it", async () => {
@@ -1297,6 +1384,20 @@ describe("the tournament's course on Event details (saveEvent), once there are s
     const offered = (await prisma.eventCourse.findMany({ where: { eventId: t.event } })).map((c) => c.courseId).sort();
     expect({ cards: cardsOf(now, 1, 2), besides: movedBesides(was, now, 2), kept: (await roundRow(t, 1)).courseId, tournament: (await rowOf(t)).courseId, offered, answer }).toEqual({
       cards: [[71, [22, 22]], [72, [25, 25]]], besides: [], kept: f.first, tournament: f.second, offered: [f.first, f.second].sort(), answer: doneSaying(ROUND_1_STAYS),
+    });
+  });
+
+  // As older tournaments are stored. A round is read at a course of its own only where the tournament has that course on its list.
+  inAClub("the tournament's own course is not on its list of courses, and Round 1 is scored there: the course goes on the list, and Round 1 keeps par 71 and 22", async () => {
+    const t = await tournament({ event: ownCourse(), rounds: [{}, {}] });
+    await play(t, t.rounds[0]);
+    expect(cardsOf(await figures(t), 1, 2), "fixture: both at the first links").toEqual([[71, [22, 22]], [71, [22, 22]]]);
+    expect(await prisma.eventCourse.count({ where: { eventId: t.event } }), "fixture: the list is empty").toBe(0);
+    await correcting(t);
+    const answer = await saved(details(t, toTheSecond()));
+    const offered = (await prisma.eventCourse.findMany({ where: { eventId: t.event } })).map((c) => c.courseId).sort();
+    expect({ cards: cardsOf(await figures(t), 1, 2), offered, answer }).toEqual({
+      cards: [[71, [22, 22]], [72, [25, 25]]], offered: [f.first, f.second].sort(), answer: doneSaying(ROUND_1_STAYS),
     });
   });
 
@@ -1445,6 +1546,43 @@ describe("the tournament's course on Event details (saveEvent), once there are s
       await refusedWhole(t, details(t, { ...toTheSecond(), ...change() }), `${refusedFor(AT_FIRST, openWay())}${last}`);
     });
   }
+
+  // The days take a road of their own, and bring the rounds with them: both are put back with the course.
+  const DAYS = { startOn: "2031-05-03", endOn: "2031-05-04" };
+  const A_WEEK_ON = { startOn: "2031-05-10", endOn: "2031-05-11" };
+  const onItsDays = (): Wanted => ({ ...atTheFirst({}, {}), event: { ...ownCourse(), ...DAYS } });
+  const daysOf = async (t: Made) => {
+    const { startOn, endOn } = await rowOf(t);
+    return { startOn, endOn, rounds: [(await roundRow(t, 1)).playedOn, (await roundRow(t, 2)).playedOn] };
+  };
+  const bothScored = async (t: Made) => {
+    for (const stageId of t.rounds) await play(t, stageId);
+  };
+
+  inAClub("the course is refused and the days are a week later in the same press: neither is saved", async () => {
+    const t = await tournament(onItsDays());
+    await bothScored(t);
+    await correcting(t);
+    await refusedWhole(t, details(t, { ...toTheSecond(), ...A_WEEK_ON }), `${refusedFor(AT_FIRST, EVERY_ROUND_OPEN)}${PUT_IT_BACK}`);
+    expect(await daysOf(t)).toEqual({ ...DAYS, rounds: ["2031-05-03", "2031-05-04"] });
+  });
+
+  inAClub("the same, and the first scores land while it is being saved: the rounds were to move with the days, and neither does", async () => {
+    const t = await tournament(onItsDays());
+    await correcting(t);
+    const { answer, after, written } = await whilePressed(t, details(t, { ...toTheSecond(), ...A_WEEK_ON }), () => bothScored(t));
+    expect({ answer, after, written, days: await daysOf(t) }).toEqual({
+      answer: { ok: false, error: `${refusedFor(AT_FIRST, EVERY_ROUND_OPEN)}${PUT_IT_BACK}` }, after: [], written: [],
+      days: { ...DAYS, rounds: ["2031-05-03", "2031-05-04"] },
+    });
+  });
+
+  inAClub("CONTROL: the days a week later with the course left alone: saved, and both rounds move with them while nothing is scored", async () => {
+    const t = await tournament(onItsDays());
+    await correcting(t);
+    expect(await press(details(t, A_WEEK_ON))).toEqual(DONE);
+    expect(await daysOf(t)).toEqual({ ...A_WEEK_ON, rounds: ["2031-05-10", "2031-05-11"] });
+  });
 
   // Only an Organizer changes the tournament's course, and an archived tournament is read-only, whatever is scored.
   const NOT_HERS: [string, () => Wanted, () => Details][] = [

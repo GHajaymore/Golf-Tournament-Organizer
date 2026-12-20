@@ -9,14 +9,29 @@ import {
   THIS_MATCH,
   typedCardOnAnother,
   typedCardOnFinished,
+  type CardCorrector,
 } from "@/lib/domain/course-after-scores-words";
 import { courseHandicapMap, type TeeRating } from "@/lib/domain/handicap";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-const { closedRoundGivenACard, flightTeeRefusal, matchCourseRefusal } = await import("@/lib/services/course-after-scores");
+const { closedRoundGivenACard, flightTeeRefusal, matchCourseRefusal, whatTheCardWouldChange } = await import("@/lib/services/course-after-scores");
 const { roundsToPlayOn } = await import("@/lib/services/tournament-read");
 type TournamentRead = import("@/lib/services/tournament-read").TournamentRead;
 type StoredCard = import("@/lib/services/tournament-read").StoredCard;
+/** The database a question is asked on. Reading it at all fails the test: only a closed gross round has its side games read. */
+type Db = Parameters<typeof matchCourseRefusal>[0];
+const NOTHING_READ = {} as unknown as Db;
+/** The games played off those rounds' cards, as `gamesOffTheCard` reads them: a $10 birdie pot in "r2" with `pot`, and no net skins. */
+const gamesIn = (pot: boolean) =>
+  ({
+    stage: { findMany: async () => [{ id: "r2", holes: 18, teeSheet: "" }] },
+    player: { findMany: async () => [{ id: "p1", status: "confirmed" }, { id: "p2", status: "confirmed" }] },
+    sideGame: {
+      findMany: async ({ where }: { where: { kind: string } }) =>
+        pot && where.kind === "birdies" ? [{ stageId: "r2", groupKey: "", entryMode: "opt-out", entrants: [] }] : [],
+    },
+    skinsPot: { findMany: async () => [] },
+  }) as unknown as Db;
 
 /**
  * A COURSE UNDER A SCORE IS NOT MOVED: the second golf ruling of 20 Dec 2026, where no database is needed. Which round a course, a card
@@ -55,9 +70,10 @@ describe("the words of the second ruling", () => {
     const has = { set: "Blue", course: "zz first links" };
     const asked = { set: "White", course: "zz second links" };
     const opening = "zz championship plays off Blue at zz first links, and a flight can have one set of tees. White at zz second links was not saved, and nothing has changed.";
-    expect(flightHasOneSet("zz championship", has, asked, [])).toBe(opening);
-    expect(flightHasOneSet("zz championship", has, asked, ["Round 2"])).toBe(`${opening} At zz second links the flight plays off the tees chosen for Round 2 on Score entry.`);
-    expect(flightHasOneSet("zz championship", has, asked, ["Round 2", "Round 3"])).toBe(`${opening} At zz second links the flight plays off the tees chosen for each round there on Score entry.`);
+    expect(flightHasOneSet("zz championship", has, asked, [])).toBe(`${opening} Once a round is at zz second links, choose its tees for the whole round, on Score entry.`);
+    for (const there of [["Round 2"], ["Round 2", "Round 3"]]) {
+      expect(flightHasOneSet("zz championship", has, asked, there)).toBe(`${opening} At zz second links choose the tees for the whole round, on Score entry.`);
+    }
   });
 
   it("scores that landed meanwhile: the last sentence is said only where the press held something else, and never where there was no course", () => {
@@ -67,16 +83,51 @@ describe("the words of the second ruling", () => {
       expect(justScored(at, assistant, false)).not.toContain("Put the course back");
       expect(justScored(at, assistant, true)).toBe(justScored(at, assistant, false) + last);
     }
-    expect(justScored({ ...at, course: null }, false, true)).not.toContain("Put the course back");
   });
 
-  it("a card typed over a scored round sends an Organizer to the courses, and everybody else to an Organizer", () => {
-    expect(typedCardOnAnother("Round 1", "zz bare links", true)).toBe(
-      "Round 1 was scored on another card at zz bare links, so the card you typed was not saved. Nothing has changed. Add its card in Event details → Courses instead.",
+  it("with no course to put back, nothing of the press was saved: she chooses the course and makes her other changes again", () => {
+    const opening = "Somebody has just entered scores in Round 1, so";
+    const none = { round: "Round 1", course: null, knockout: false, published: true };
+    expect(justScored(none, false, false)).toBe(`${opening} its course was not saved. Choose the course it was played on, at the top of Rounds & formats.`);
+    expect(justScored(none, false, true)).toBe(
+      `${opening} nothing was saved. Choose the course it was played on, at the top of Rounds & formats, then make your other changes again.`,
     );
-    expect(typedCardOnAnother("Round 1", "zz bare links", false)).toMatch(/Nothing has changed\. Ask an Organizer to add its card in Event details → Courses\.$/);
-    expect(typedCardOnFinished("Round 2 of zz Autumn", "zz bare links", true)).toBe(
-      "Round 2 of zz Autumn is finished and was scored at zz bare links with no card, so the card you typed was not saved. Nothing has changed. Add its card in Event details → Courses instead.",
+  });
+
+  it("only the tees or only the nine were changed: the refusal is about those and not about a course nobody touched", () => {
+    const at = { round: "Round 1", course: "zz first links", knockout: false, published: true };
+    const opening = "Somebody has just entered scores in Round 1, so";
+    const clear = "clear Round 1's scores on Score entry first, then choose";
+    const correction = " Clearing them needs a committee correction, because the tournament is published.";
+    const tees = `${opening} its tees were not changed. If those tees are wrong, `;
+    const nine = `${opening} its nine was not changed. If that nine is wrong, `;
+    expect(justScored(at, false, false, "tees")).toBe(`${tees}${clear} them again.${correction}`);
+    expect(justScored(at, false, true, "tees")).toBe(`${tees}${clear} them again.${correction} Put the tees back as they were to save your other changes.`);
+    expect(justScored(at, false, false, "nine")).toBe(`${nine}${clear} it again.${correction}`);
+    expect(justScored(at, false, true, "nine")).toBe(`${nine}${clear} it again.${correction} Put the nine back as it was to save your other changes.`);
+    expect(justScored({ ...at, published: false }, false, false, "nine")).toBe(`${nine}${clear} it again.`);
+    expect(justScored({ ...at, knockout: true }, false, false, "tees")).toBe(`${tees}clear Round 1's results on the Bracket first, then choose them again.`);
+    expect(justScored(at, true, false, "tees")).toBe(`${tees}tell an Organizer before more scores go in.`);
+    expect(justScored(at, false, false, null), "CONTROL: the course itself was changed").toContain("it stays at zz first links. If that course is wrong");
+  });
+
+  it("a typed card with no name is a card, not a course that is wrong", () => {
+    const typed = { round: "Round 1", course: "a card typed by hand", knockout: false, published: false };
+    expect(justScored(typed, false, false)).toBe(
+      "Somebody has just entered scores in Round 1, so it stays on a card typed by hand. If that card is wrong, clear Round 1's scores on Score entry first, then choose its course again.",
+    );
+  });
+
+  it.each<[CardCorrector, string]>([
+    ["may-edit", "Add its card in Event details → Courses instead."],
+    ["assistant", "Ask an Organizer to add its card in Event details → Courses."],
+    ["outside-the-club", "Ask the club's Commissioner or an Admin to add its card."],
+  ])("a card typed over a scored round: the way out is one the person pressing can take (%s)", (who, way) => {
+    expect(typedCardOnAnother("Round 1", "zz bare links", who)).toBe(
+      `Round 1 was scored on another card at zz bare links, so the card you typed was not saved. Nothing has changed. ${way}`,
+    );
+    expect(typedCardOnFinished("Round 2 of zz Autumn", "zz bare links", who)).toBe(
+      `Round 2 of zz Autumn is finished and was scored at zz bare links with no card, so the card you typed was not saved. Nothing has changed. ${way}`,
     );
   });
 });
@@ -98,6 +149,26 @@ describe("a closed round scored with no course is given no card (closedRoundGive
     ["a round read off the tournament's typed card", ["first"], [closed], { said: TYPED_ON_IT }],
   ])("not asked about: %s", (_, venues, rounds, more) => {
     expect(given(venues, rounds, more)).toBeNull();
+  });
+});
+
+describe("what a card would change in the closed rounds it reaches (whatTheCardWouldChange)", () => {
+  const gross = round(2, { closed: true, scored: true, readsACard: false });
+  const net = round(3, { closed: true, scored: true });
+  const asks = async (db: Db, ...rounds: Round[]) => {
+    const changed = await whatTheCardWouldChange(db, "t1", rounds);
+    return changed && [changed.round.name, changed.games];
+  };
+
+  it("a round worked out from its card comes first, wherever it stands, and no game is read for it", async () => {
+    expect(await asks(NOTHING_READ)).toBeNull();
+    expect(await asks(NOTHING_READ, net)).toEqual(["Round 3", null]);
+    expect(await asks(NOTHING_READ, gross, net)).toEqual(["Round 3", null]);
+  });
+
+  it("gross match play keeps its results: only the money of a game worked off its card is in the way", async () => {
+    expect(await asks(gamesIn(true), gross)).toEqual(["Round 2", ["Birdie pot"]]);
+    expect(await asks(gamesIn(false), gross)).toBeNull();
   });
 });
 
@@ -124,49 +195,49 @@ describe("the rounds still to play are the ones given the corrected card (rounds
 describe("a match is given a course (matchCourseRefusal)", () => {
   const PRESSED = "m1";
   const theirs = { id: "m2", courseId: "bare", scored: true };
-  const asks = (own: TournamentRead, who: "organizer" | "assistant" | "player", others: TournamentRead[] | null = []) =>
-    matchCourseRefusal(own, typedFor, PRESSED, who, others === null ? null : [own, ...others]);
+  const asks = (own: TournamentRead, who: "organizer" | "assistant" | "player", others: TournamentRead[] | null = [], db: Db = NOTHING_READ) =>
+    matchCourseRefusal(db, own, typedFor, PRESSED, who, others === null ? null : [own, ...others], who === "organizer" ? "may-edit" : "assistant");
   /** The course is on both lists, with only its name. */
   const atBare = { said: { ...TYPED_ON_IT, venues: ["bare", "first"] }, cards: cards(bare, whole("first")) };
   const untyped = { ...atBare, said: { ...NO_COURSE, venues: ["bare", "first"] } };
   const another = (more: Partial<TournamentRead> = {}) => tournament({ id: "t2", name: "zz Autumn", ...atBare, rounds: [round(1, { courseId: "bare", scored: true })], ...more });
   const own = tournament({ ...untyped, rounds: [round(1, { matches: [{ id: PRESSED, courseId: null, scored: false }] })] });
 
-  it("its own tournament is named by its round, and the way out fits who is pressing", () => {
+  it("its own tournament is named by its round, and the way out fits who is pressing", async () => {
     const scoredHere = tournament({ ...atBare, rounds: [round(1), round(2, { courseId: "bare", scored: true })] });
-    expect(asks(scoredHere, "organizer")).toBe(typedCardOnAnother("Round 2", bare.name, true));
-    expect(asks(scoredHere, "assistant")).toBe(typedCardOnAnother("Round 2", bare.name, false));
-    expect(asks(scoredHere, "player")).toBe(typedCardOnAnother("Round 2", bare.name, false));
+    expect(await asks(scoredHere, "organizer")).toBe(typedCardOnAnother("Round 2", bare.name, "may-edit"));
+    expect(await asks(scoredHere, "assistant")).toBe(typedCardOnAnother("Round 2", bare.name, "assistant"));
+    expect(await asks(scoredHere, "player")).toBe(typedCardOnAnother("Round 2", bare.name, "assistant"));
   });
 
-  it("another tournament of the club's is named with its round, and a member's own round is never named", () => {
-    expect(asks(own, "organizer", [another()])).toBe(typedCardOnAnother("Round 1 of zz Autumn", bare.name, true));
-    expect(asks(own, "organizer", [another({ casual: true })])).toBe(typedCardOnAnother("A casual round", bare.name, true));
-    expect(asks(own, "organizer", [another({ organizationId: "a member's" })])).toBe(typedCardOnAnother("A casual round", bare.name, true));
+  it("another tournament of the club's is named with its round, and a member's own round is never named", async () => {
+    expect(await asks(own, "organizer", [another()])).toBe(typedCardOnAnother("Round 1 of zz Autumn", bare.name, "may-edit"));
+    expect(await asks(own, "organizer", [another({ casual: true })])).toBe(typedCardOnAnother("A casual round", bare.name, "may-edit"));
+    expect(await asks(own, "organizer", [another({ organizationId: "a member's" })])).toBe(typedCardOnAnother("A casual round", bare.name, "may-edit"));
   });
 
-  it("a finished round that was scored there with no card is kept, whether it is closed or its tournament is completed; an open one takes the card", () => {
-    const says = typedCardOnFinished("Round 1 of zz Autumn", bare.name, true);
+  it("a finished round that was scored there with no card is kept, whether it is closed or its tournament is completed; an open one takes the card", async () => {
+    const says = typedCardOnFinished("Round 1 of zz Autumn", bare.name, "may-edit");
     const scored = round(1, { courseId: "bare", scored: true });
-    expect(asks(own, "organizer", [another({ ...untyped, rounds: [{ ...scored, closed: true }] })])).toBe(says);
-    expect(asks(own, "organizer", [another({ ...untyped, completed: true, rounds: [scored] })])).toBe(says);
-    expect(asks(own, "organizer", [another({ ...untyped, rounds: [scored] })])).toBeNull();
+    expect(await asks(own, "organizer", [another({ ...untyped, rounds: [{ ...scored, closed: true }] })])).toBe(says);
+    expect(await asks(own, "organizer", [another({ ...untyped, completed: true, rounds: [scored] })])).toBe(says);
+    expect(await asks(own, "organizer", [another({ ...untyped, rounds: [scored] })])).toBeNull();
   });
 
-  it("another match of a closed round was scored there: refused for that round, in the words for who is pressing", () => {
+  it("another match of a closed round was scored there: refused for that round, in the words for who is pressing", async () => {
     const closed = tournament({ ...untyped, rounds: [round(1), round(2, { closed: true, matches: [theirs] })] });
-    expect(asks(closed, "organizer")).toBe(roundsCourseClosedRound(THIS_MATCH, "Round 2"));
-    expect(asks(closed, "player")).toBe(playersMatchClosedRound("Round 2"));
+    expect(await asks(closed, "organizer")).toBe(roundsCourseClosedRound(THIS_MATCH, "Round 2"));
+    expect(await asks(closed, "player")).toBe(playersMatchClosedRound("Round 2"));
   });
 
-  it("the match being pressed is what the card is typed for, so its own score does not stop it", () => {
+  it("the match being pressed is what the card is typed for, so its own score does not stop it", async () => {
     const mine = (id: string) => tournament({ ...atBare, rounds: [round(1, { matches: [{ ...theirs, id }] })] });
-    expect(asks(mine(PRESSED), "player")).toBeNull();
-    expect(asks(mine("m2"), "player")).toBe(typedCardOnAnother("Round 1", bare.name, false));
+    expect(await asks(mine(PRESSED), "player")).toBeNull();
+    expect(await asks(mine("m2"), "player")).toBe(typedCardOnAnother("Round 1", bare.name, "assistant"));
   });
 
-  it("no card is typed: scores at the course are not asked about", () => {
-    expect(asks(tournament({ ...atBare, rounds: [round(1, { courseId: "bare", scored: true })] }), "organizer", null)).toBeNull();
+  it("no card is typed: scores at the course are not asked about", async () => {
+    expect(await asks(tournament({ ...atBare, rounds: [round(1, { courseId: "bare", scored: true })] }), "organizer", null)).toBeNull();
   });
 });
 

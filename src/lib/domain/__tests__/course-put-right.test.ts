@@ -9,6 +9,7 @@ import {
   courseQuestion,
   disputeEnded,
   matchLeft,
+  matchOfItsRoundSideGamesRefusal,
   matchOnRecord,
   matchWorkedAgainDetail,
   nothingToPutRightRefusal,
@@ -16,11 +17,14 @@ import {
   otherRoundsSideGamesRefusal,
   ownCardRefusal,
   playedAtWords,
+  playersMatchSideGamesRefusal,
+  removingSideGamesRefusal,
   roundCourseChosenDetail,
   roundOnRecord,
   scoredWithoutDetail,
   standingOf,
   strokesOnRecord,
+  typedCardSideGamesRefusal,
   yourMatchWords,
   yourStrokesWords,
   type CourseQuestionFacts,
@@ -169,6 +173,36 @@ describe("a press that cannot be made", () => {
     expect(alreadyChosenRefusal("Round 1")).toBe("Round 1 already has its course. To change it, clear Round 1's scores first.");
     expect(ownCardRefusal("Round 1")).toBe("Round 1 is scored on the tournament's own scorecard, so there is no course to choose for it.");
     expect(nothingToPutRightRefusal("Round 1")).toBe("Round 1 has no scores waiting for a course. Choose its course on Rounds & formats as usual.");
+  });
+});
+
+describe("the same money, at the other doors that give a closed round a card", () => {
+  const pot = ["Birdie pot"];
+  it("a match of the closed round itself is told to choose its own course afterwards, and a player to ask an Organizer", () => {
+    expect(matchOfItsRoundSideGamesRefusal("Round 2", pot)).toBe(
+      "Round 2 is closed. Choosing this match's course would change Round 2's side-game money: Birdie pot. Untick “This round is finished” on Round 2 first, then choose this match's course.",
+    );
+    expect(playersMatchSideGamesRefusal("Round 2", pot)).toBe(
+      "Round 2 is closed. Choosing this match's course would change Round 2's side-game money: Birdie pot. Ask an Organizer to untick “This round is finished” on Round 2, then choose the course again.",
+    );
+  });
+
+  it("a card typed at Score entry was not saved, and a course leaving the list is still there", () => {
+    expect(typedCardSideGamesRefusal("Round 2", pot)).toBe(
+      "Round 2 is closed. This card would change Round 2's side-game money: Birdie pot. The card was not saved. Untick “This round is finished” on Round 2 first, then save the card again.",
+    );
+    const zzCup = { name: "zz Cup", completed: false, archived: false };
+    expect(removingSideGamesRefusal("Round 2", zzCup, pot)).toBe(
+      "Round 2 of zz Cup is closed. Removing this course would change its side-game money: Birdie pot. Nothing was removed. Untick “This round is finished” on Round 2 first, then remove the course.",
+    );
+    expect(removingSideGamesRefusal("Round 2", { ...zzCup, completed: true }, pot), "a completed tournament is reopened, and no round of it is named").toBe(
+      "zz Cup is completed. Removing this course would change its side-game money: Birdie pot. Nothing was removed. An Organizer can reopen it on the dashboard first.",
+    );
+    for (const completed of [false, true]) {
+      expect(removingSideGamesRefusal("Round 2", { ...zzCup, completed, archived: true }, pot), "an archived one cannot be reopened, completed or not").toBe(
+        "zz Cup is archived. Removing this course would change its side-game money: Birdie pot. Nothing was removed. You can rename the course instead.",
+      );
+    }
   });
 });
 

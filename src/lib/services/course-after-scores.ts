@@ -1,6 +1,7 @@
 import "server-only";
 import { isWholeCard, parseHoleArray } from "../courses";
 import {
+  A_CARD_TYPED_BY_HAND,
   TOURNAMENT_HAS_ITS_COURSES,
   TYPED_CARD_COMPLETED,
   TYPED_CARD_KEPT,
@@ -10,6 +11,7 @@ import {
   courseRenamedLine,
   detailsClosedRound,
   detailsScored,
+  detailsSideGames,
   detailsNeedsACard,
   flightHasOneSet,
   matchesPlayedHere,
@@ -30,10 +32,15 @@ import {
   type CourseAskedFor,
   type RoundInTheWay,
 } from "../domain/course-after-scores-words";
+import { otherRoundsSideGamesRefusal, playersMatchSideGamesRefusal, removingSideGamesRefusal, typedCardSideGamesRefusal } from "../domain/course-put-right";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { expiryFrom } from "../domain/round-expiry";
 import { courseStillToChoose } from "./course-not-chosen";
 import { courseAnswer } from "./course-resolution";
+import type { Session } from "../auth";
+import { prisma } from "../db";
+import { whatACardWouldChange } from "./games-off-the-card";
+import { organizationAccessFor } from "./org-access";
 import { roundCardLines, type RoundCardLine } from "./round-card-lines";
 import type { LockDb } from "./tournament-facts";
 import { TYPED, readingOf, sameReading, type CourseSaid, type Reading, type RoundRead, type StoredCard, type TournamentRead } from "./tournament-read";
@@ -55,16 +62,31 @@ import { TYPED, readingOf, sameReading, type CourseSaid, type Reading, type Roun
 const gainsACard = (before: Reading, after: Reading) => before.figures === "" && after.figures !== "";
 
 /**
- * A CLOSED ROUND SCORED WITH NO COURSE KEEPS ITS RESULTS: the first in playing order that these courses on the tournament would give a
- * card to, or null. One course ticked answers for every round that names none, and so does the only one left when others are unticked.
- * An open round is not asked about: it is given the card, and is still asked which course it was played on (ruling of 19 Dec 2026).
+ * A CLOSED ROUND SCORED WITH NO COURSE KEEPS ITS RESULTS: every one these courses on the tournament would give a card to, in playing
+ * order. One course ticked answers for every round that names none, and so does the only one left when others are unticked. An open
+ * round is not asked about: it is given the card, and is still asked which course it was played on (ruling of 19 Dec 2026). Which of
+ * them the card would really change is `whatTheCardWouldChange`.
  *
  * `chosen` are the courses being put on it, which it may not have yet, each with the card it would then have.
  */
-export function closedRoundGivenACard(t: TournamentRead, venues: readonly string[], chosen: readonly StoredCard[]): string | null {
+export function closedRoundsGivenACard(t: TournamentRead, venues: readonly string[], chosen: readonly StoredCard[]): RoundRead[] {
   const then: TournamentRead = { ...t, cards: new Map([...t.cards, ...chosen.map((c) => [c.id, c] as const)]) };
-  const given = t.rounds.find((r) => r.scored && r.closed && gainsACard(readingOf(t, r, t.said), readingOf(then, r, { ...t.said, venues })));
-  return given?.name ?? null;
+  return t.rounds.filter((r) => r.scored && r.closed && gainsACard(readingOf(t, r, t.said), readingOf(then, r, { ...t.said, venues })));
+}
+
+/** The first of them by name, whatever the card would change in it. */
+export function closedRoundGivenACard(t: TournamentRead, venues: readonly string[], chosen: readonly StoredCard[]): string | null {
+  return closedRoundsGivenACard(t, venues, chosen)[0]?.name ?? null;
+}
+
+/**
+ * THE FIRST OF THESE CLOSED ROUNDS THE CARD WOULD REALLY CHANGE, or null and the press is saved (`whatACardWouldChange` is the choice).
+ * `games` is null where its results change. Where they stand, it is the side games whose money would.
+ */
+export async function whatTheCardWouldChange(db: LockDb, eventId: string, rounds: readonly RoundRead[]): Promise<{ round: RoundRead; games: string[] | null } | null> {
+  if (rounds.length === 0) return null;
+  const found = await whatACardWouldChange(db, eventId, rounds.map((round) => ({ stageId: round.id, results: round.readsACard, round })));
+  return found && { round: found.round.round, games: found.games };
 }
 
 /**
@@ -116,6 +138,16 @@ const sameHoles = (a: string, b: string): boolean => {
   return x !== null && y !== null && x.length === y.length && x.every((v, i) => v === y[i]);
 };
 
+/**
+ * WHO IS TYPING A CARD, for the way out a refusal gives: the club's courses are changed by its own Commissioner or an Admin, and an
+ * Organizer of this one tournament may be from outside the club. Asked before a transaction is opened, never inside one.
+ */
+export async function cardCorrectorIn(eventId: string, session: Session | null): Promise<CardCorrector> {
+  if (session?.role !== "admin") return "assistant";
+  const { organizationId } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true } });
+  return (await organizationAccessFor(session.email, organizationId, session.role)).canEdit ? "may-edit" : "outside-the-club";
+}
+
 export type TypedCardAnswer =
   | { refused: string }
   /** The club's course it is played at has this very card and name. There is nothing to write. */
@@ -144,8 +176,9 @@ export async function typedCardAnswer(
   if (t.completed) return { refused: TYPED_CARD_COMPLETED };
 
   const after: CourseSaid = { ...said, customPars: typed.pars, customStrokeIndex: typed.strokeIndex };
-  const closed = read.find((r) => r.round.closed && r.round.scored && gainsACard(r.before, readingOf(t, r.round, after)));
-  if (closed) return { refused: typedCardClosedRound(closed.round.name) };
+  const given = read.filter((r) => r.round.closed && r.round.scored && gainsACard(r.before, readingOf(t, r.round, after)));
+  const changed = await whatTheCardWouldChange(db, t.id, given.map((r) => r.round));
+  if (changed) return { refused: changed.games === null ? typedCardClosedRound(changed.round.name) : typedCardSideGamesRefusal(changed.round.name, changed.games) };
 
   // A course of the club's answers before a typed card does, or would be pushed aside by one.
   const only = said.venues.length === 1 && !hasTyped ? said.venues[0] : null;
@@ -173,7 +206,7 @@ export function coursePlayedAt(t: TournamentRead, stageId: string): string | nul
   const named = round.courseId !== null && said.venues.includes(round.courseId) ? round.courseId : null;
   const answer = courseAnswer({ match: null, round: named, event: said, venues: said.venues });
   if (answer.at === "course") return t.cards.get(answer.courseId)?.name ?? null;
-  return answer.at === "typed-card" ? said.course.trim() || "the card typed by hand" : null;
+  return answer.at === "typed-card" ? said.course.trim() || A_CARD_TYPED_BY_HAND : null;
 }
 
 /* ---- A match's own course ---- */
@@ -189,17 +222,29 @@ export type CourseNamer = "organizer" | "assistant" | "player";
  * refused. And where a card is TYPED for a course of the club's that has none (`typedOnto`: every tournament with that course, the
  * match's own first among them), whatever names that course is read off the typed card from then on: scores read off another card are
  * kept, and so is a finished round that had none. The match being pressed is not asked about: it is what the card is typed for.
+ *
+ * A closed round of this tournament is in the way only where the card would change it (`whatTheCardWouldChange`). The others the card
+ * is typed onto are asked as they were: their rounds are finished, and nobody at this desk can open them.
  */
-export function matchCourseRefusal(
+export async function matchCourseRefusal(
+  db: LockDb,
   own: TournamentRead,
   course: StoredCard,
   matchId: string,
   who: CourseNamer,
   typedOnto: readonly TournamentRead[] | null,
-): string | null {
-  const closed = closedRoundGivenACard(own, own.said.venues.includes(course.id) ? own.said.venues : [...own.said.venues, course.id], [course]);
-  if (closed) return who === "player" ? playersMatchClosedRound(closed) : roundsCourseClosedRound(THIS_MATCH, closed);
-  const organizer = who === "organizer";
+  corrector: CardCorrector,
+): Promise<string | null> {
+  const inTheWayOfIt = async (rounds: readonly RoundRead[]): Promise<string | null> => {
+    const changed = await whatTheCardWouldChange(db, own.id, rounds);
+    if (changed === null) return null;
+    const { round, games } = changed;
+    if (games === null) return who === "player" ? playersMatchClosedRound(round.name) : roundsCourseClosedRound(THIS_MATCH, round.name);
+    return who === "player" ? playersMatchSideGamesRefusal(round.name, games) : otherRoundsSideGamesRefusal(round.name, THIS_MATCH, games);
+  };
+  const closed = closedRoundsGivenACard(own, own.said.venues.includes(course.id) ? own.said.venues : [...own.said.venues, course.id], [course]);
+  const refused = await inTheWayOfIt(closed);
+  if (refused) return refused;
   for (const t of typedOnto ?? []) {
     const then: TournamentRead = { ...t, cards: new Map([...t.cards, [course.id, course]]) };
     const ours = t.id === own.id;
@@ -210,10 +255,11 @@ export function matchCourseRefusal(
       const name = ours ? round.name : t.casual || t.organizationId !== own.organizationId ? "A casual round" : `${round.listed} of ${t.name}`;
       for (const courseId of read) {
         const [before, after] = [readingOf(t, { ...round, courseId }, t.said), readingOf(then, { ...round, courseId }, t.said)];
-        if (before.figures !== "" && !sameReading(before, after)) return typedCardOnAnother(name, course.name, organizer);
+        if (before.figures !== "" && !sameReading(before, after)) return typedCardOnAnother(name, course.name, corrector);
         if (gainsACard(before, after) && (round.closed || t.completed)) {
-          if (!ours) return typedCardOnFinished(name, course.name, organizer);
-          return who === "player" ? playersMatchClosedRound(round.name) : roundsCourseClosedRound(THIS_MATCH, round.name);
+          if (!ours) return typedCardOnFinished(name, course.name, corrector);
+          const changed = await inTheWayOfIt([round]);
+          if (changed) return changed;
         }
       }
     }
@@ -241,38 +287,87 @@ export function flightTeeRefusal(
 
 /* ---- A course deleted from the club's list ---- */
 
+/** A finished round scored with no card, which the course's going would give one to. `games` are the side games it would move, or null: its results. */
+interface GivenACardByItsGoing {
+  t: TournamentRead;
+  round: RoundRead;
+  games: string[] | null;
+}
+
+/** What a tournament says its course is once this one has left the club's list. */
+const without = (t: TournamentRead, courseId: string): CourseSaid => ({
+  ...t.said,
+  courseId: t.said.courseId === courseId ? null : t.said.courseId,
+  venues: t.said.venues.filter((id) => id !== courseId),
+});
+
+const readFrom = (t: TournamentRead, round: RoundRead, courseId: string) => {
+  const before = readingOf(t, round, t.said);
+  const isAt = round.courseId === courseId || before.from === courseId;
+  return { before, isAt, usesIt: isAt || before.teesAt === courseId };
+};
+
+/** The finished rounds of one tournament that its going would give a card to, in playing order. One read off the course itself is played there. */
+function givenACardByItsGoing(t: TournamentRead, courseId: string, organizationId: string): RoundRead[] {
+  if (t.casual || t.organizationId !== organizationId) return [];
+  const left = without(t, courseId);
+  return t.rounds.filter((round) => {
+    const { before, usesIt } = readFrom(t, round, courseId);
+    return round.scored && !usesIt && (t.completed || round.closed) && gainsACard(before, readingOf(t, round, left));
+  });
+}
+
+/**
+ * MAY THIS COURSE LEAVE THE CLUB'S LIST? Null, or why not (`deletionRefusal`), with the side games read of a finished round whose
+ * results stand whatever the card is: with none worked off it, its going changes nothing and the course is removed.
+ */
+export async function mayBeDeleted(db: LockDb, tournaments: readonly TournamentRead[], courseId: string, organizationId: string, now: Date): Promise<string | null> {
+  const changed: GivenACardByItsGoing[] = [];
+  for (const t of tournaments) {
+    const first = await whatTheCardWouldChange(db, t.id, givenACardByItsGoing(t, courseId, organizationId));
+    if (first) changed.push({ t, ...first });
+  }
+  return deletionRefusal(tournaments, courseId, organizationId, now, changed.find((c) => c.games === null) ?? changed[0] ?? null);
+}
+
 /**
  * WHAT STOPS A COURSE LEAVING THE CLUB'S LIST, over every tournament that uses it, or null. In the ruled order: what was scored there,
  * what would be given a card by its going, and then what is still to be played there.
  *
  * `organizationId` is the club's. A casual round is kept in the player's own name, and is counted and never named: it is private.
+ * `changed` is the round its going would change, where the side games were asked about (`mayBeDeleted`). Left out, any round it would
+ * give a card to is in the way.
  */
-export function deletionRefusal(tournaments: readonly TournamentRead[], courseId: string, organizationId: string, now: Date): string | null {
+export function deletionRefusal(
+  tournaments: readonly TournamentRead[],
+  courseId: string,
+  organizationId: string,
+  now: Date,
+  changed?: GivenACardByItsGoing | null,
+): string | null {
   const scored: { t: TournamentRead; round: RoundRead }[] = [];
   const toPlay: { t: TournamentRead; round: RoundRead }[] = [];
   const matchesScored: TournamentRead[] = [];
   const matchesToPlay: TournamentRead[] = [];
   let casualToPlay = 0;
-  let changedByItsGoing: string | null = null;
+  let given = changed ?? null;
 
   for (const t of tournaments) {
     const isPrivate = t.casual || t.organizationId !== organizationId;
     const stillOn = !t.completed && !t.archived;
-    const left: CourseSaid = { ...t.said, courseId: t.said.courseId === courseId ? null : t.said.courseId, venues: t.said.venues.filter((id) => id !== courseId) };
+    if (changed === undefined && given === null) {
+      const [first] = givenACardByItsGoing(t, courseId, organizationId);
+      if (first) given = { t, round: first, games: null };
+    }
     let casualHere = false;
     for (const round of t.rounds) {
-      const before = readingOf(t, round, t.said);
-      const isAt = round.courseId === courseId || before.from === courseId;
-      const usesIt = isAt || before.teesAt === courseId;
+      const { before, isAt, usesIt } = readFrom(t, round, courseId);
       if (usesIt && round.scored) {
         scored.push({ t, round });
         continue;
       }
       const ofItsOwn = round.matches.filter((m) => m.courseId === courseId);
       for (const m of ofItsOwn) if (m.scored) matchesScored.push(t);
-      if (round.scored && !changedByItsGoing && !isPrivate && (t.completed || round.closed) && gainsACard(before, readingOf(t, round, left))) {
-        changedByItsGoing = t.completed ? removingCompleted(t.name) : removingClosedRound(round.listed, t.name);
-      }
       if (!stillOn || round.closed) continue;
       if (isPrivate) {
         if (usesIt || ofItsOwn.some((m) => !m.scored)) casualHere = true;
@@ -297,7 +392,11 @@ export function deletionRefusal(tournaments: readonly TournamentRead[], courseId
     if (matchesScored.length === 1 && (t.casual || t.organizationId !== organizationId)) return roundsPlayedHere(1, null);
     return matchesPlayedHere(matchesScored.length, t.name);
   }
-  if (changedByItsGoing) return changedByItsGoing;
+  if (given) {
+    const { t, round, games } = given;
+    if (games !== null) return removingSideGamesRefusal(round.listed, t, games);
+    return t.completed ? removingCompleted(t.name) : removingClosedRound(round.listed, t.name);
+  }
   if (toPlay.length > 0) {
     const { t, round } = toPlay[0];
     return roundsToPlayHere(toPlay.length, { round: round.listed, tournament: t.name, onlyCourse: t.said.venues.every((id) => id === courseId) });
@@ -362,8 +461,12 @@ export async function detailsAnswer(db: LockDb, t: TournamentRead, asked: Detail
   // A course taken off is asked about though the tournament's only other one would give the same card: nobody is left naming it.
   const takenOff = said.courseId !== null && asked.courseId === null ? said.courseId : null;
   const after = read.map((r) => ({ ...r, after: readingOf(onTheCards, r.round, next) }));
-  const closed = after.find((r) => r.round.scored && r.round.closed && gainsACard(r.before, r.after));
-  if (closed) return { refused: detailsClosedRound(closed.round.name, asked.otherChanges) };
+  const given = after.filter((r) => r.round.scored && r.round.closed && gainsACard(r.before, r.after));
+  const changed = await whatTheCardWouldChange(db, t.id, given.map((r) => r.round));
+  if (changed) {
+    const { round, games } = changed;
+    return { refused: games === null ? detailsClosedRound(round.name, asked.otherChanges) : detailsSideGames(round.name, games, asked.otherChanges) };
+  }
 
   const moving = after.filter((r) => !sameReading(r.before, r.after) || (takenOff !== null && r.before.from === takenOff && r.round.courseId === null));
   const scored = moving.filter((r) => r.round.scored && r.before.from !== null);

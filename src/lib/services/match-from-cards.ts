@@ -34,6 +34,10 @@ import { keepsConcession } from "@/lib/domain/cup-lineup";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { MATCH_KEPT_COMPLETED, matchKeptClosed } from "@/lib/domain/course-after-scores-words";
+import { leagueOf } from "@/lib/domain/league-of";
+import { roundOrWeekLabel } from "@/lib/domain/round-label";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 
 /**
@@ -611,7 +615,9 @@ const comesOutDifferent = (next: readonly HoleResult[], stored: readonly HoleRes
  * and the match stays whole. Where the holes come out the same, the signatures on them stand. A concession stays, with its
  * day, unless the card worked there is won (`scoreOverConcession`).
  *
- * Writes over the row it read and no other: a hole saved, or a result signed, in between is read again, not lost.
+ * Writes over the row it read and no other: a hole saved, or a result signed, in between is read again, not lost. And only
+ * while the tournament is still open, and for a PLAYER his round too, asked with the event locked: a tournament completed
+ * since the door asked keeps its result (Rule 20.2e). The working out stays outside the lock, so nothing waits for it.
  *
  * A COURSE THE APP ONLY KEPT BECOMES ONE SOMEBODY NAMED when this gives the match another course or other tees: it is then worked
  * from the index the round froze, at those. Saying again what the row already says is no such decision, and keeps its strokes.
@@ -621,6 +627,8 @@ export async function moveMatchTo(
   matchId: string,
   asked: Omit<PlayedAt, "courseKept">,
   enteredBy: { name: string; playerId: string },
+  /** A player pressed. Said by the caller: `playerId` may be "" for one. */
+  byAPlayer: boolean,
 ): Promise<{ ok: true; holes?: HoleResult[]; disputeEnded?: boolean } | { ok: false; error: string }> {
   for (let i = 0; i < 5; i += 1) {
     const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
@@ -641,11 +649,28 @@ export async function moveMatchTo(
     }
     const changed = next !== null && comesOutDifferent(next, stored);
     const worked = next && changed ? await asStored(eventId, match, next, enteredBy) : null;
-    const { count } = await prisma.match.updateMany({
-      where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-      data: { ...to, ...(worked ?? {}) },
-    });
-    if (count === 0) continue;
+    const wrote = await refusedIfBusy(
+      () =>
+        prisma.$transaction(
+          async (tx: Prisma.TransactionClient): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
+            await lockEventFirst(tx, eventId);
+            if (await refuseScoreWriteIfCompleted(eventId, "change where a match was played", tx)) return { ok: false, error: MATCH_KEPT_COMPLETED };
+            if (byAPlayer) {
+              const round = await tx.stage.findUnique({ where: { id: match.stageId }, select: { closedAt: true } });
+              if (round?.closedAt) return { ok: false, error: matchKeptClosed(await roundCalled(tx, eventId, match.stageId)) };
+            }
+            const { count } = await tx.match.updateMany({
+              where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
+              data: { ...to, ...(worked ?? {}) },
+            });
+            return { ok: true, count };
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (!wrote.ok) return wrote;
+    if (wrote.count === 0) continue;
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
     const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
     if (landed && next) {
@@ -658,6 +683,13 @@ export async function moveMatchTo(
     return { ok: true, holes: next, ...(disputeEnded(match.scoreStatus, worked.scoreStatus) ? { disputeEnded: true } : {}) };
   }
   return { ok: false, error: MOVED_MEANWHILE };
+}
+
+/** The round as its own tournament names it, for the words of a refusal: "Round 2", or a league's "Week 3". */
+async function roundCalled(tx: Prisma.TransactionClient, eventId: string, stageId: string): Promise<string> {
+  const stages = await tx.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } });
+  return roundOrWeekLabel(stages, stageId, event !== null && leagueOf(event)) || "This round";
 }
 
 /**
@@ -816,8 +848,11 @@ export async function scoredFromCardsOn(courseId: string, organizationId: string
 /**
  * WORK ONE OF THEM AGAIN, its course's card having been corrected. Answers whether the result changed, and ended a dispute. The same holes
  * again keep their signatures; a result somebody has changed since is theirs; one the new card cannot score stays.
+ * `completed` where the tournament was completed after the card was saved: its results are final, and the match keeps its own.
  */
-export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<false | { disputeEnded: boolean }> {
+export async function workAgainOnTheNewCard(
+  was: ScoredFromCards,
+): Promise<false | { disputeEnded: boolean; completed?: undefined } | { completed: true; disputeEnded?: undefined }> {
   const { eventId, matchId: id, holes } = was;
   for (let i = 0; i < 5; i += 1) {
     const match = await prisma.match.findFirst({ where: { id, eventId, holes } });
@@ -827,10 +862,19 @@ export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<false
     if (!next || !comesOutDifferent(next, holesOf(holes))) return false;
     // The cards are the ones already in, so whoever entered them still did.
     const worked = await asStored(eventId, match, next, { name: match.enteredBy, playerId: match.enteredById });
-    const { count } = await prisma.match.updateMany({
-      where: { id, eventId, holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-      data: { ...worked },
-    });
+    const count = await prisma.$transaction(
+      async (tx: Prisma.TransactionClient): Promise<number | "completed"> => {
+        await lockEventFirst(tx, eventId);
+        if (await refuseScoreWriteIfCompleted(eventId, "correct a card", tx)) return "completed";
+        const written = await tx.match.updateMany({
+          where: { id, eventId, holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
+          data: { ...worked },
+        });
+        return written.count;
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+    if (count === "completed") return { completed: true };
     if (count > 0) return { disputeEnded: disputeEnded(match.scoreStatus, worked.scoreStatus) };
   }
   throw new Error("A match played on this course is being changed by somebody else. The card is saved; open that match and save its card again.");

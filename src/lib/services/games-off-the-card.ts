@@ -47,3 +47,24 @@ export async function gamesOffTheCard(db: LockDb, eventId: string, stageIds: str
   }
   return found;
 }
+
+/**
+ * OF THE ROUNDS A PRESS WOULD GIVE A CARD TO, THE ONE IN THE WAY, or null. A round whose own results are worked out from a card is first
+ * (`results`): `games` is null. Gross match play keeps its results whatever the card is, but not the money of a game worked off it, so
+ * the first of those with such a game is next, with its games. With neither, nothing anybody has seen changes and the press is saved.
+ * Every door that can give a closed round a card asks this, and the games are read only where it comes down to them.
+ */
+export async function whatACardWouldChange<R extends { stageId: string; results: boolean }>(
+  db: LockDb,
+  eventId: string,
+  rounds: readonly R[],
+): Promise<{ round: R; games: string[] | null } | null> {
+  const worked = rounds.find((r) => r.results);
+  if (worked) return { round: worked, games: null };
+  const paid = await gamesOffTheCard(db, eventId, rounds.map((r) => r.stageId));
+  for (const round of rounds) {
+    const games = paid.get(round.stageId);
+    if (games) return { round, games };
+  }
+  return null;
+}

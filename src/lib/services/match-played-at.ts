@@ -8,7 +8,7 @@ import type { CourseResult } from "../domain/course-payload";
 import { NO_LONGER_IN_DISPUTE } from "../domain/course-put-right";
 import { logAudit } from "./action-shared";
 import { resultsUnderAwards, takeBackAwardsIfChanged } from "./confirm-again";
-import type { CourseNamer } from "./course-after-scores";
+import { cardCorrectorIn, type CourseNamer } from "./course-after-scores";
 import { drawAgainIfClosed } from "./knockout-result";
 import { playsInMatch } from "./match-access";
 import { matchMayBeAt, matchMayLeaveItsCourse, type CourseForAMatch } from "./match-course-saved";
@@ -86,6 +86,9 @@ export async function matchPlayedAt(session: Session, match: MatchOfTheirs, to: 
   const cards = course.id !== null && !to.typedItsCard ? await cardsCannotBeScoredAt(eventId, match.id, course.id) : null;
   if (cards) return { ok: false, error: cards };
 
+  // Who could put a card right instead, where one is being typed. Read here: the transaction below asks nothing on another connection.
+  const corrector = to.typedItsCard ? await cardCorrectorIn(eventId, session) : "assistant";
+
   type Done = { ok: true; named: boolean; courseId: string; teeId: string | null };
   const done = await refusedIfBusy(
     () =>
@@ -96,7 +99,7 @@ export async function matchPlayedAt(session: Session, match: MatchOfTheirs, to: 
             typedOnto = await holdEveryTournamentAt(tx, course.id, [eventId]);
             if (typedOnto === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
           } else await lockEventFirst(tx, eventId);
-          const no = await matchMayBeAt(tx, eventId, match, course, namerOf(session), typedOnto);
+          const no = await matchMayBeAt(tx, eventId, match, course, namerOf(session), typedOnto, corrector);
           if (no) return no;
           const at = await to.write(tx);
           if (!at.ok) return at;
@@ -122,10 +125,13 @@ export async function matchLeavesItsCourse(session: Session, match: MatchOfTheir
   const { eventId } = session;
   const no = await refusedIfBusy(
     () =>
-      prisma.$transaction(async (tx) => {
-        await lockEventFirst(tx, eventId);
-        return matchMayLeaveItsCourse(tx, eventId, match.stageId, namerOf(session));
-      }),
+      prisma.$transaction(
+        async (tx) => {
+          await lockEventFirst(tx, eventId);
+          return matchMayLeaveItsCourse(tx, eventId, match.stageId, namerOf(session));
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
     EVENT_BUSY_REFUSAL,
   );
   if (no === "ask-again") return { ok: false, error: (await matchVenueRefusal(session, match)) ?? EVENT_BUSY_REFUSAL };
@@ -139,7 +145,7 @@ async function putMatchAt(session: Session, match: { id: string; stageId: string
   // The course decides who won each hole, so a correction can change a result prizes were given on: they are taken back
   // where it did, as after a corrected score, and asked for again from the result that now stands.
   const stood = await resultsUnderAwards(eventId, match.stageId);
-  const moved = await moveMatchTo(eventId, match.id, to, { name: session.name, playerId: author });
+  const moved = await moveMatchTo(eventId, match.id, to, { name: session.name, playerId: author }, session.role === "player");
   if (!moved.ok) return { ok: false, error: moved.error };
   if (moved.holes) {
     const said = "Where it was played was corrected; result worked again from the cards";

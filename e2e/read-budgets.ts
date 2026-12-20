@@ -44,6 +44,18 @@ export const READ_BUDGETS = {
     ceiling: { Event: 17, Organization: 10, Player: 9, OrganizationMember: 8, Stage: 7, Account: 4, Course: 3, Group: 3, Scorecard: 3, Subscription: 3, User: 3, AuditLog: 2, BracketWinner: 2, EventCourse: 2, Match: 2, MatchScorecard: 2, Member: 2, SideGame: 2, SkinsPot: 2, Team: 2, TeamScorecard: 2, Announcement: 1, BracketReport: 1, Contest: 1, PlatformSetting: 1, Prize: 1, RoundHandicap: 1, Tee: 1 },
     hardTop: 97,
   },
+  // The same size of tournament with Round 1 scored on a card typed for it (20 Dec 2026): what is asked of a course only once there are
+  // scores on its card. NOT COUNTED YET: one read, so that its first run fails and prints the line to paste. Never a guess.
+  "scored-dashboard": {
+    what: "the organizer's dashboard, with a round scored on a typed card",
+    ceiling: { Event: 1 },
+    hardTop: 1,
+  },
+  "scored-entry": {
+    what: "Score entry of a round scored on a typed card (/entry)",
+    ceiling: { Event: 1 },
+    hardTop: 1,
+  },
 } as const satisfies Record<string, ReadBudget>;
 
 export type CountedScreen = keyof typeof READ_BUDGETS;

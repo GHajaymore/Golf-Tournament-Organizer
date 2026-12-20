@@ -34,7 +34,7 @@ import {
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
 import { courseStillToChoose, otherRoundsGivenACard, type RoundToPutRight } from "./course-not-chosen";
-import { gamesOffTheCard } from "./games-off-the-card";
+import { whatACardWouldChange } from "./games-off-the-card";
 import { FIELD_PLAYER, TEE_CARD, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
 import { holesOf, matchAtTheChosenCourse, workAgainIfItsCardsMoved, type MatchAtTheChosenCourse } from "./match-from-cards";
 import { matchStartsFor } from "./match-start";
@@ -131,10 +131,9 @@ async function inTheWay(eventId: string, stageId: string, round: string, db?: Lo
   const others = (await otherRoundsGivenACard(eventId, stageId, on)).filter((r) => closed.has(r.stageId));
   // Gross match play keeps its results whatever the card, but not the money of a game worked off it: settled money follows its round,
   // and a closed round changes only once it is opened (the golf ruling of 19 Dec 2026, row 5).
-  const paid = await gamesOffTheCard(on, eventId, others.filter((r) => !r.toPutRight).map((r) => r.stageId));
-  const moved = others.find((r) => r.toPutRight || paid.has(r.stageId));
+  const moved = await whatACardWouldChange(on, eventId, others.map((r) => ({ ...r, results: r.toPutRight || r.decided })));
   if (!moved) return null;
-  return moved.toPutRight ? otherRoundClosedRefusal(moved.round, round) : otherRoundsSideGamesRefusal(moved.round, round, paid.get(moved.stageId) ?? []);
+  return moved.games === null ? otherRoundClosedRefusal(moved.round.round, round) : otherRoundsSideGamesRefusal(moved.round.round, round, moved.games);
 }
 
 /**
@@ -274,7 +273,8 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   });
 
   const names = new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  const movedToo = await otherRoundsGivenACard(eventId, stageId);
+  // A knockout decided on the Bracket has no card to be worked again, so it is in none of the question's lines.
+  const movedToo = (await otherRoundsGivenACard(eventId, stageId)).filter((r) => !r.decided);
   const question = courseQuestion({
     round: round.round,
     course: course.name,

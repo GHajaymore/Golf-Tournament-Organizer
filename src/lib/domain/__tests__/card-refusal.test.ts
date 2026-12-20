@@ -176,6 +176,16 @@ describe("every path that stores a card uses it", () => {
       "copies a card already stored on the event it is cloning, which was checked when it was first written; re-refusing it would make an old tournament un-copyable",
   };
 
+  /** Is a card's stroke index written here? `strokeIndex: true` is a column asked for (in a `select`), which is a read. */
+  const writesACard = (body: string): boolean => /strokeIndex:\s*(?!true\b)\S|customStrokeIndex/.test(body);
+
+  it("CONTROL: a card that is read is not a writer, and one that is written is, beside a read of it too", () => {
+    const read = "const rows = await prisma.course.findMany({ where: { id }, select: { id: true, pars: true, strokeIndex: true } });";
+    expect(writesACard(read)).toBe(false);
+    expect(writesACard(`${read}\nawait prisma.course.update({ where: { id }, data: { pars, strokeIndex: JSON.stringify(index) } });`)).toBe(true);
+    expect(writesACard("await tx.event.update({ where: { id }, data: { customPars: pars, customStrokeIndex: index } });")).toBe(true);
+  });
+
   it("has not grown a card writer this sweep does not know about", () => {
     // The honest limit of the test above: it can only check what it is told
     // about. This at least fails loudly when a new action starts writing the
@@ -189,7 +199,7 @@ describe("every path that stores a card uses it", () => {
         const name = m[1];
         const next = src.indexOf("\nexport ", m.index! + 1);
         const body = src.slice(m.index!, next === -1 ? undefined : next);
-        const writes = /strokeIndex:\s|customStrokeIndex/.test(body);
+        const writes = writesACard(body);
         const checks = /cardRefusal\(|parseCard\(/.test(body);
         const exempt = EXEMPT[`${f}:${name}`];
         if (writes && !checks && !known.includes(name) && !exempt) suspects.push(`${f}:${name}`);

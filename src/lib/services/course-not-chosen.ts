@@ -19,7 +19,7 @@ import {
   type CourselessReader,
 } from "../domain/round-without-a-course";
 import { courseModeOf } from "../domain/venue";
-import { filedOnMatches } from "../stage-types";
+import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseAnswer } from "./course-resolution";
 import { roundsMissingCards } from "./round-card-lines";
@@ -125,6 +125,13 @@ export interface RoundGivenACard {
   toPutRight: boolean;
   /** Its results are read off its cards each time. A match keeps the holes stored on it. */
   fromCards: boolean;
+  /** A knockout with no card at all and a tie decided on the Bracket: it keeps its results, and there is no card to work again. */
+  decided: boolean;
+}
+
+/** Has a tie been decided on the Bracket? No round is written beside the winner, so one answers for every knockout of the tournament. */
+export async function aTieIsDecided(db: LockDb, eventId: string): Promise<boolean> {
+  return (await db.bracketWinner.findFirst({ where: { eventId, winnerId: { not: "" } }, select: { winnerId: true } })) !== null;
 }
 
 /**
@@ -134,6 +141,8 @@ export interface RoundGivenACard {
  *
  * WIDER THAN THE ROUNDS TO PUT RIGHT: gross match play needs no card, and where players choose each match is asked for its own course,
  * so neither is offered. A birdie pot or net skins played off their cards reads that par and stroke index all the same.
+ *
+ * A KNOCKOUT DECIDED ON THE BRACKET has a result and no card. It is asked here only, and not in `withNoCourse`: Home calls that.
  */
 export async function otherRoundsGivenACard(eventId: string, stageId: string, db: LockDb = prisma): Promise<RoundGivenACard[]> {
   const out: RoundGivenACard[] = [];
@@ -141,13 +150,15 @@ export async function otherRoundsGivenACard(eventId: string, stageId: string, db
     if (answerFor(s).at !== "none") continue;
     const bare = await withNoCourse(s, null, db);
     const scored = bare?.scored || (await enteredCardCount(eventId, s.id, db)) > 0;
-    if (!scored) continue;
+    const decided = !scored && isKnockoutRound(s.type) && needsCourseData([s]) && (await aTieIsDecided(db, eventId));
+    if (!scored && !decided) continue;
     out.push({
       stageId: s.id,
       round: bare?.round ?? (await roundAsNamed(db, eventId, s.id, leagueOf(s.event), s.description)),
       gross: s.scoringBasis === "gross",
       toPutRight: bare?.scored === true,
       fromCards: !filedOnMatches(s.type, s.format),
+      decided,
     });
   }
   return out;

@@ -193,6 +193,25 @@ export const otherRoundClosedRefusal = (other: string, round: string): string =>
  */
 export const otherRoundsSideGamesRefusal = (other: string, round: string, games: readonly string[]): string =>
   `${other} is closed. Choosing ${round}'s course would change ${other}'s side-game money: ${listed(games)}. Untick “This round is finished” on ${other} first.`;
+/** The same for a match of that closed round itself: its own course is what is to be chosen once the round is open. */
+export const matchOfItsRoundSideGamesRefusal = (round: string, games: readonly string[]): string =>
+  `${round} is closed. Choosing this match's course would change ${round}'s side-game money: ${listed(games)}. Untick “This round is finished” on ${round} first, then choose this match's course.`;
+/** And for a player naming his own match's course, who cannot open a round. */
+export const playersMatchSideGamesRefusal = (other: string, games: readonly string[]): string =>
+  `${other} is closed. Choosing this match's course would change ${other}'s side-game money: ${listed(games)}. Ask an Organizer to untick “This round is finished” on ${other}, then choose the course again.`;
+/** And for a card typed at Score entry. */
+export const typedCardSideGamesRefusal = (other: string, games: readonly string[]): string =>
+  `${other} is closed. This card would change ${other}'s side-game money: ${listed(games)}. The card was not saved. Untick “This round is finished” on ${other} first, then save the card again.`;
+/**
+ * And for a course leaving the club's list. A completed tournament is reopened on the dashboard, and no round of it is named. An archived
+ * one, completed or not, can be neither reopened nor its rounds opened: the course is renamed instead.
+ */
+export const removingSideGamesRefusal = (round: string, t: { name: string; completed: boolean; archived: boolean }, games: readonly string[]): string => {
+  const changes = `Removing this course would change its side-game money: ${listed(games)}. Nothing was removed.`;
+  if (t.archived) return `${t.name} is archived. ${changes} You can rename the course instead.`;
+  if (t.completed) return `${t.name} is completed. ${changes} An Organizer can reopen it on the dashboard first.`;
+  return `${round} of ${t.name} is closed. ${changes} Untick “This round is finished” on ${round} first, then remove the course.`;
+};
 export const completedRefusal = (round: string): string =>
   `The tournament is completed, so its results, prizes, side games and season points stay as they are. An Organizer can reopen it on the dashboard, then choose ${round}'s course.`;
 export const archivedRefusal = (round: string): string =>
