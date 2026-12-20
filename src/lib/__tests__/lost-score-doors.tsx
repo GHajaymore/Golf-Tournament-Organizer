@@ -1,4 +1,4 @@
-import { createContext, type ReactElement } from "react";
+import { createContext, type ComponentProps, type ReactElement } from "react";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -58,6 +58,10 @@ const club = vi.hoisted(() => ({
   sends: [] as Save[],
   send: null as null | ((sent: Sent) => Promise<Said>),
   marked: null as null | MarkedClub,
+  /** Every save that left the phone, as it was sent: what a row prints when one went that should not have. */
+  carried: [] as Sent[],
+  /** Every card signed. */
+  signed: [] as string[],
 }));
 export { club, drawn };
 export const n = null;
@@ -155,7 +159,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
 vi.mock("@/app/actions/play", () => ({
   leavePlay: vi.fn(),
-  certifyPlayCard: vi.fn(),
+  certifyPlayCard: async () => (club.signed.push("by round code"), { ok: true }),
   savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string }) => {
     const marked = club.marked;
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
@@ -172,7 +176,7 @@ vi.mock("@/app/actions/tournament", () => {
     return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}) };
   };
   return {
-    readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: unused, disputeScorecard: unused,
+    readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: async () => (club.signed.push("signed in"), { ok: true }), disputeScorecard: unused,
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
     clearMatch: async (id: string) => {
       const res = await club.send!({ card: [], clear: true, id });
@@ -215,6 +219,8 @@ export type Door = {
   name: string;
   id: string;
   screen: () => ReactElement;
+  /** The same screen once this card has been signed, where a signed card takes nothing from this phone. */
+  signed?: () => ReactElement;
   /** The button that sends it, where nothing goes by itself. */
   save?: RegExp;
   /** How this screen puts two figures to the person, where it is not the choice between them. Read off its words. */
@@ -265,14 +271,17 @@ const onStrokes = (sideBall: boolean) => (
 );
 export const MATCH_CARD: Door = { ...STROKES, key: "match card", name: "a player's own card in a match", id: "me", screen: () => onStrokes(false) };
 export const SIDE_CARD: Door = { ...STROKES, key: "side card", name: "a side's one ball in a match, on a phone", id: "me", screen: () => onStrokes(true) };
+/** `more`: the group this phone keeps the cards of, or the signature already on this one. */
+export const byRoundCode = (more: Partial<PlayProps> = {}) => (
+  <PlayCardStep {...({ stage: "card", stageId: "s1", playerId: "ann", playerName: "Ann Zz", holes: 4, pars: four.pars, card: figures(), ...more } as PlayProps)} />
+);
 export const ROUND_CODE: Door = {
   ...STROKES,
   key: "round code",
   name: "a player's own card by round code",
   id: "me",
-  screen: () => (
-    <PlayCardStep {...({ stage: "card", stageId: "s1", playerId: "ann", playerName: "Ann Zz", holes: 4, pars: four.pars, card: figures() } as PlayProps)} />
-  ),
+  screen: () => byRoundCode(),
+  signed: () => byRoundCode({ signed: true }),
 };
 const deskStrokes = (casual: boolean) => (
   <StrokePlayEntry
@@ -313,6 +322,23 @@ export const DESK_TAPPED: Door = {
 };
 /** The same match at a club's desk, where the whole card is buttons and Clear is beside it. Pressed by name: there is no one-hole card to `enter` on. */
 export const DESK_GRID: Door = { ...DESK_TAPPED, key: "desk grid", name: "Score entry's tapped match with its Clear button", screen: () => tappedAtTheDesk(false) };
+/** The round code's save for a partner: it says what it READ. Signed in there is none, and `saveScorecard` is judged by REVISION. */
+const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = async (_stage, id, card, _revision, read) => {
+  const plain = (c: readonly KeptHole[]): Card => c.map((v) => (v === null ? null : Number(String(v).replace(/\D/g, ""))));
+  const res = await club.send!({ card: plain(card), read: plain(read), id });
+  if (!res.stored) throw new Error(res.words);
+  const strokes = res.stored.map((v) => (v === null ? null : holedIn(v as number)));
+  const revision = cardRevision(res.stored);
+  return res.ok ? { ok: true, revision, stored: strokes } : { ok: false, conflict: { revision, strokes } };
+};
+const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], status?: string) => (
+  <GroupScoring
+    stageId="s1" holes={4} pars={four.pars} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[n, n, n, n]} onSetMine={() => {}}
+    mySync={["sent", "sent", "sent", "sent"]} holding={() => false}
+    partners={[{ id: "ben", name: "Ben Zz", strokes: holed(), revision: cardRevision(figures()), status }]}
+    savePartner={savePartner}
+  />
+);
 /** A partner's card kept on this phone, by round code: theirs stands and is said, and the marker presses again to put it back. */
 export const PARTNER: Door = {
   ...STROKES,
@@ -320,33 +346,30 @@ export const PARTNER: Door = {
   name: "a partner's card kept on this phone",
   id: "ben",
   asks: /you had |had another score/i,
-  screen: () => (
-    <GroupScoring
-      stageId="s1" holes={4} pars={four.pars} yards={[]} strokeIndex={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[n, n, n, n]} onSetMine={() => {}}
-      mySync={["sent", "sent", "sent", "sent"]} holding={() => false}
-      partners={[{ id: "ben", name: "Ben Zz", strokes: holed(), revision: cardRevision(figures()) }]}
-      savePartner={async (_stage, id, card, _revision, read) => {
-        const plain = (c: readonly KeptHole[]): Card => c.map((v) => (v === null ? null : Number(String(v).replace(/\D/g, ""))));
-        const res = await club.send!({ card: plain(card), read: plain(read), id });
-        if (!res.stored) throw new Error(res.words);
-        const strokes = res.stored.map((v) => (v === null ? null : holedIn(v as number)));
-        const revision = cardRevision(res.stored);
-        return res.ok ? { ok: true, revision, stored: strokes } : { ok: false, conflict: { revision, strokes } };
-      }}
-    />
-  ),
+  screen: () => partnersCard(savePartnerByCode),
+  signed: () => partnersCard(savePartnerByCode, "certified"),
 };
+/** The same card kept by a marker who is signed in, where the club judges the whole card by its revision. */
+export const PARTNER_SIGNED_IN: Door = {
+  ...PARTNER,
+  key: "partner signed in",
+  name: "a partner's card kept by a marker who is signed in",
+  screen: () => partnersCard(undefined),
+  signed: () => partnersCard(undefined, "certified"),
+};
+const myCard = (status: string) => (
+  <PlayerCard
+    stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" holes={4} pars={four.pars} yards={[]} strokeIndex={four.strokeIndex}
+    shotsPerHole={[0, 0, 0, 0]} status={status} initialStrokes={holed()} initialRevision={cardRevision(figures())}
+  />
+);
 export const MY_CARD: Door = {
   ...STROKES,
   key: "my card",
   name: "the signed-in player's card",
   id: "ann",
-  screen: () => (
-    <PlayerCard
-      stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" holes={4} pars={four.pars} yards={[]} strokeIndex={four.strokeIndex}
-      shotsPerHole={[0, 0, 0, 0]} status="entered" initialStrokes={holed()} initialRevision={cardRevision(figures())}
-    />
-  ),
+  screen: () => myCard("entered"),
+  signed: () => myCard("certified"),
 };
 export const EVERY_DOOR = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, PARTNER, MY_CARD, DESK_TAPPED, DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM];
 /** In a row's name: RED where it was wrong on main when the list was first run, STAY at the doors where it was `right` already. */
@@ -487,7 +510,10 @@ export const aFreshPhoneForEachRow = () => {
     club.held = [];
     club.sends = [];
     club.marked = null;
+    club.carried = [];
+    club.signed = [];
     club.send = (sent) => {
+      club.carried.push(sent);
       let wrote = false;
       const write = () => {
         const said = clubWrites(sent);

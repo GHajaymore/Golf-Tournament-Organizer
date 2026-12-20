@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aFreshPhoneForEachRow, asking, club, doing, drawn, DESK_TAPPED, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
-  ON_A_PHONE, open, out, phone, press, pressSave, put, reload,
+  ON_A_PHONE, open, out, PARTNER, phone, press, pressSave, put, reload,
   ROUND_CODE, screen, secondOut, settle, SIDE_CARD, wait, type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
 
@@ -143,7 +143,9 @@ describe.each(EVERY_DOOR.filter((d) => d !== DESK_TAPPED))("scores nobody answer
     const first = await sends(1, d.other);
     await doing(first.lose);
     await reload();
-    expect([screen()[0], club.held[0]], "CONTROL: this phone's score is back on the card, the club's is as it was").toEqual([d.other, d.mine]);
+    // On a partner's card the club's 4 is shown, and the 6 is named as not sent (QA's ruling U3, 20 Dec): the 4 is then pressed on a 4.
+    const opened = d === PARTNER ? { screen: d.mine, club: d.mine, named: true } : { screen: d.other, club: d.mine, named: false };
+    expect({ screen: screen()[0], club: club.held[0], named: d === PARTNER && asking() && named(1) }, "CONTROL: what the card shows, and what the club has").toEqual(opened);
     await doing(first.arrive);
     expect(club.held[0], "CONTROL: it landed after the page was drawn").toBe(d.other);
     await enter(1, d.mine);

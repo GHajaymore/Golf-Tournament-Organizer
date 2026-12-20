@@ -229,7 +229,7 @@ describe("a hole put back after its answer was lost", () => {
     expect(marks()).not.toContain("phone");
   });
 
-  it("the club answers with its card, and asks about another hole: the hole put back is as the club has it, and is marked Sent", async () => {
+  it.each([{ answer: "Use theirs", first: 6 }, { answer: "Keep mine", first: 7 }])("the club answers with its card, and asks about another hole: the hole put back is on the phone until \"$answer\", and is then marked Sent", async ({ answer, first }) => {
     held = [4, 4, null, null];
     await load(held);
     line.answers = false;
@@ -244,7 +244,13 @@ describe("a hole put back after its answer was lost", () => {
     Object.assign(line, { signal: true, answers: true });
     await wait(40_000);
     expect(asked(), "CONTROL: the 1st, and only the 1st, is asked about").toEqual(["Hole", "1par 4", "Mine", "Theirs"]);
+    // The 5 was sent and not heard of, and could still land: the hole is not "Sent" while nothing more goes (QA's ruling, 20 Dec 2026).
+    expect(marks()[1]).toBe("phone");
+    phone.press(phone.button(answer));
+    await wait(40_000);
+    expect({ club: held, screen: shows(), asked: asked() }).toEqual({ club: [first, 4, null, null], screen: [first, 4, null, null], asked: [] });
     expect(marks()[1]).toBe("sent");
+    expect(marks()).not.toContain("phone");
   });
 });
 
