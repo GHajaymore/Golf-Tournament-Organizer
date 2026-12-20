@@ -20,6 +20,8 @@ import { keepCardOf } from "./keep-on-play";
  *                                strokes or on taps; the desk's second Clear is refused until it has reloaded and seen them
  *   a Clear with no answer,      a 3&2 with a stroke or a hole over it that had no signal: Clear lands, its answer is lost, and the
  *   over a score not saved       stroke or the hole is taken off with the signal back. Nobody enters a result, so the club has none
+ *   a score over a result        a stroke, and a hole, put over the desk's 3&2 and taken off again with nothing else pressed: the
+ *                                club has the 3&2 back, the screen shows it, and nothing waits to be saved
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
  *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
@@ -214,6 +216,7 @@ test.beforeEach(async () => {
     data: {
       holes: JSON.stringify(card(0, 0, 18)),
       resultOnly: "",
+      under: "",
       forfeitedBy: "",
       scoreStatus: "pending",
       scoredAt: null,
@@ -556,6 +559,61 @@ test("a result cleared with no answer, and a stroke or a hole put over it and ta
         await expect(onTheScreen, "the cleared result is back on the screen").toHaveCount(0);
         await expect(a.getByText(/Not saved yet/), "something is still waiting to be sent").toHaveCount(0);
       });
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(a.context());
+  }
+});
+
+test("a result comes back when the stroke or the hole put over it is taken off, with nothing else pressed", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  const a = await staffPhone(browser, info, desk, errors, "the desk");
+  /** The 3&2 as the match's own head has it. */
+  const onTheScreen = a.getByText("16 played · 2 to play");
+  const held = async () => {
+    const { resultOnly } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { resultOnly: true } });
+    return { ...(await row()), isAResult: resultOnly !== "" };
+  };
+  const RESULT = { ...IS_3_AND_2, isAResult: true };
+  const firstStroke = a.locator("main input[data-score-cell]").first();
+  const firstToBram = a.getByRole("button", { name: "Hole 1 to Zz Bram", exact: true });
+  const fullCard = async () => {
+    await a.getByRole("button", { name: /Enter it a different way/ }).click();
+    await a.getByRole("button", { name: /Full scorecard/ }).click();
+    await a.getByRole("button", { name: "Full card", exact: true }).click();
+  };
+  const over = [
+    { what: "a stroke", open: fullCard, putOn: () => firstStroke.fill("5"), takeOff: () => firstStroke.fill(""), then: { ...IS_BLANK, isAResult: false } },
+    { what: "a hole", open: async () => {}, putOn: () => firstToBram.click(), takeOff: () => firstToBram.click(), then: { ...IS_BLANK, played: 1, aUp: -1, isAResult: false } },
+  ];
+  try {
+    await test.step("the desk enters 3&2", async () => {
+      await openEntry(a, ids.singles);
+      await openResultForm(a);
+      await ailsaWins(a, "3&2", IS_3_AND_2);
+    });
+    for (const { what, open, putOn, takeOff, then } of over) {
+      for (const reopened of [false, true]) {
+        await test.step(`${what} put over it is saved, and taken off ${reopened ? "once the page has been opened again" : "on the same page"}: the 3&2 is back`, async () => {
+          await openEntry(a, ids.singles);
+          await expect(onTheScreen, "CONTROL: the result is not on the screen").toBeVisible({ timeout: 20_000 });
+          await open();
+          await putOn();
+          await expect.poll(held, { timeout: 20_000, message: `CONTROL: ${what} did not go over the result` }).toEqual(then);
+          await expect(onTheScreen).toHaveCount(0);
+          if (reopened) {
+            await openEntry(a, ids.singles);
+            await expect(onTheScreen).toHaveCount(0);
+            await open();
+          }
+          await takeOff();
+          await expect.poll(held, { timeout: 20_000, message: "the club did not put the result back" }).toEqual(RESULT);
+          await expect(onTheScreen, "the result is at the club and not on the screen").toBeVisible({ timeout: 20_000 });
+          await expect(a.getByText(/Not saved yet/), "something is still waiting to be sent").toHaveCount(0);
+        });
+      }
     }
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
