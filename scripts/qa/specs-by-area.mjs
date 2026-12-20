@@ -101,6 +101,7 @@ export const AREAS = {
       "e2e/leaderboard-views.spec.ts",
       "e2e/leaderboard-places-and-default.spec.ts",
       "e2e/draws-and-play-offs.spec.ts",
+      "e2e/a-play-off-with-a-score-holds-its-semi-finals.spec.ts",
       "e2e/knockout-opens-on-its-question.spec.ts",
       "e2e/the-draw-prints.spec.ts",
     ],
