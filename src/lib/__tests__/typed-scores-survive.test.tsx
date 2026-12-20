@@ -72,7 +72,7 @@ vi.mock("@/app/actions/tournament", () => {
 });
 vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
 vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/entry", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/entry", useSearchParams: () => new URLSearchParams() }));
 
 let phone: Awaited<ReturnType<typeof pressable>>;
 const n = null;

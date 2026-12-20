@@ -619,7 +619,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "steps",
         items: [
-          "Add a **Bracket** round. After a qualifying round, set the bracket's **Qualification cut** — Per flight (top 1, 2 or 3) or Overall (top N). With more than one qualifying round scored the same way, the draw is made on their total. A round finished with no card in it, because of rain for example, is left out. As the first round, the whole field is seeded in.",
+          "Add a **Bracket** round. After a qualifying round, set the bracket's **Qualification cut** — Per flight (top 1, 2 or 3) or Overall (top N). With more than one qualifying round scored the same way, the draw is made on their total. A round finished with no card, rained off, is left out. As the first round, the whole field is seeded in.",
           "Optionally turn on the **Third and fourth** play-off. It is a match: if it is level after the last hole, it goes on, a hole at a time, until one player wins, and you enter that player as the winner.",
           "**Bracket** opens on **To play**: every tie that can be played now, round by round, each with its round's play-by date — and **Overdue** once that day has passed. Choose who won, how (**Played** with the margin, **Conceded**, **Walkover** or **Withdrawn**) and press [[Record result]] in that tie's row; the screen says back what it recorded, naming the round and both players. Winners move on automatically; players can report results for you to approve.",
           "Set each round's date under **Play-by dates** on the same tab and press [[Save dates]]. The dates show on every round heading of the draw, in To play, on each player's own tie and on the public board. A round can't be due after the round it feeds.",

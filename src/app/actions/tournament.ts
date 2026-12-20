@@ -4455,7 +4455,8 @@ export async function saveScorecard(
     await refresh(eventId);
   }
   // The Committee reads what its correction did to the draw; a player's own save never carries it.
-  return result.ok && draw && session.role !== "player" ? { ...result, said: draw } : result;
+  if (result.ok && draw && session.role !== "player") return { ...result, said: draw };
+  return result;
 }
 
 /** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
