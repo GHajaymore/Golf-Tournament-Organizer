@@ -21,6 +21,11 @@ import { scoreFor } from "./score-pad";
  *   7   an approved card                      "the approved card is not said"     that it is never sent is green and must stay so
  *   8   a team round, another pair shown      "the player the line names"         Expected 5, Received null
  *
+ * Two more are the Negative Tester's (tests 2 and 3 of `e2e/break-five-scoring-screens.spec.ts` on `check/neg-five-screens`), their
+ * expectations unchanged, put here so that one run of this file asks every question about a score left unsent:
+ *   9   Keep mine, another player shown       "the score kept is not at the club"  Expected 5, Received 6
+ *   10  the press the line asks for           "the press it asks for"              Expected 5, Received null
+ *
  * Scores are read from the card the club stores. Wording still open is not asserted: only whose name is said, and that it is approval.
  * A phone. Own club `zz-unsent-*`, invented names, `@example.invalid`, dropped in a `finally`.
  */
@@ -385,6 +390,59 @@ test("8: a team round, hole by hole, the press stores the player the line names 
     await expect(waiting(page), "a score at the club is still said to be waiting").toBeHidden(SOON);
     const rows = await prisma.teamScorecard.findMany({ where: { stageId }, select: { playerId: true } });
     expect(rows.map((r) => r.playerId).sort(), "a player nobody scored was given a card").toEqual([p1.id, p3.id].sort());
+  } finally {
+    await dropClub(mark);
+  }
+});
+
+test("9: Keep mine keeps that player's score, whoever is on the screen when it is pressed", async ({ page, context, baseURL }) => {
+  const mark = "zz-unsent-keep";
+  try {
+    const { club, event, players, stored, deskStores } = await strokeRound(mark, { players: 2, cards: [nine(4)] });
+    const [ann, bob] = players;
+    await signIn(context, baseURL!, club, event.id);
+    await openFullCard(page, ann);
+    await expect(hole(page, 1), "CONTROL: the card does not open on the club's score").toHaveValue("4");
+
+    // The desk makes it 6; here it is a 5. The screen asks which.
+    await deskStores(ann, nine(6));
+    await hole(page, 1).fill("5");
+    await pressSave(page);
+    const question = main(page).getByRole("alertdialog");
+    await expect(question, "CONTROL: nobody was asked which score is right").toBeVisible(SOON);
+
+    // The scorer has moved on to the next card, and answers the question still on the screen.
+    await picker(page).selectOption(bob.id);
+    await expect(question, "CONTROL: the question went with the player").toContainText(ann.name);
+    await question.getByRole("button", { name: /^Keep mine/ }).click();
+    await expect(question, "CONTROL: the question did not take the answer").toBeHidden({ timeout: 20_000 });
+    await expect
+      .poll(async () => (await stored(ann))?.[0] ?? null, { timeout: 15_000, message: "the score kept is not at the club: the choice was taken and never sent" })
+      .toBe(5);
+    // And nobody else was sent a card by that answer.
+    expect(await stored(bob), "the answer about one player's card gave another player one").toBeNull();
+  } finally {
+    await dropClub(mark);
+  }
+});
+
+test("10: a score said to be waiting is stored by the press the screen asks for", async ({ page, context, baseURL }) => {
+  const mark = "zz-unsent-press";
+  try {
+    const { club, event, players, stored, cardsHeld } = await strokeRound(mark, { players: 2 });
+    const [ann, bob] = players;
+    await signIn(context, baseURL!, club, event.id);
+    await openFullCard(page, ann);
+    await hole(page, 1).fill("5");
+    await picker(page).selectOption(bob.id);
+    await expect(waiting(page), "CONTROL: the score typed for the first player is not said to be waiting").toContainText(ann.name, { timeout: 20_000 });
+    await expect(waiting(page), "CONTROL: the line no longer asks for this press").toContainText("Press Save scorecard.");
+
+    await pressSave(page);
+    await expect
+      .poll(async () => (await stored(ann))?.[0] ?? null, { timeout: 15_000, message: "the press it asks for does not store the score it names" })
+      .toBe(5);
+    expect(await cardsHeld(), "the player on the screen, with nothing on the card, was given one").toEqual([ann.name]);
   } finally {
     await dropClub(mark);
   }
