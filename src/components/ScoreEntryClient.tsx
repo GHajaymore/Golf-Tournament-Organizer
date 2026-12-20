@@ -486,6 +486,10 @@ export function ScoreEntryClient({
     const had = holes.map((i) => `hole ${holeNumber(i, firstHoleOf(m))}: ${won[i]}`).join(", ");
     return `${versusOf(m)}: ${had ? `this screen had ${had}. ` : ""}${because} Tap again anything that is missing.`;
   };
+  /** What a press that was taken says, where it is more than "Saved". One that was not is in `failures`, in the server's
+   *  words: an action that REFUSED is not an outage, and "check your connection" would send the scorer looking for the
+   *  wrong problem. */
+  const [saveNote, setSaveNote] = useState("");
   /** Something happened to a match. The only place that writes one, and what it says has to be said is said. */
   const happened = (m: EntryMatch, event: MatchEvent): MatchStep => {
     const step = nextMatch(nowOf(m), event, worksOf(m));
@@ -761,10 +765,6 @@ export function ScoreEntryClient({
   // is how an outage that blocked every score went unnoticed until someone
   // reported it. Now the screen says which happened.
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
-  /** What a press that was taken says, where it is more than "Saved". One that was not is in `failures`, in the server's
-   *  words: an action that REFUSED is not an outage, and "check your connection" would send the scorer looking for the
-   *  wrong problem. */
-  const [saveNote, setSaveNote] = useState("");
   /**
    * WHERE THE LAST PRESS WAS, so its answer is said there (2026-10-21). One
    * line under the match score answered every write — right for a hole just
