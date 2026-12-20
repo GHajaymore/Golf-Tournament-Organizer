@@ -1,0 +1,358 @@
+[
+  {
+    "what": "S1 a renewal is dated when it is written, as a sign-in is, not a minute before it was asked for",
+    "file": "src/lib/auth.ts",
+    "from": "carriedSessionValue(renewedSession(held, asked))",
+    "to": "carriedSessionValue({ ...renewedSession(held, asked), issuedAt: Math.floor(Date.now() / 1000) })",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S2 a renewal is dated the moment it was asked for, with no minute before",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "seconds(asked) - RENEWAL_BACKDATE_SECONDS",
+    "to": "seconds(asked) - RENEWAL_BACKDATE_SECONDS * 0",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S3 past seven days nobody asks whether the person is staff now",
+    "file": "src/lib/auth.ts",
+    "from": "if (pastStaffsDays && (await isClubStaff(user.id, user.email))) return null;",
+    "to": "if (pastStaffsDays && !user.id && (await isClubStaff(user.id, user.email))) return null;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S4 staff means a club seat only: a tournament's admin or assistant is kept 30 days",
+    "file": "src/lib/services/club-staff.ts",
+    "from": "  return !!event;",
+    "to": "  return !!event && event.id === \"\";",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S5 the platform's owner with no seat is kept 30 days",
+    "file": "src/lib/services/club-staff.ts",
+    "from": "if (isOwner(email)) return true;",
+    "to": "if (isOwner(email) && !userId) return true;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S6 a renewal signs the person in again: new 180 days, and the open tournament is cleared",
+    "file": "src/lib/auth.ts",
+    "from": "  await writeSignIn(carriedSessionValue(renewedSession(held, asked)), sessionSecondsFor({ staff: false }));",
+    "to": "  void renewedSession;\n  await createSession(held.userId);",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S7 nothing ends a sign-in at 180 days",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "if (at - held.startedAt > SIGN_IN_LIMIT_SECONDS) return \"expired\";",
+    "to": "if (at - held.startedAt > SIGN_IN_LIMIT_SECONDS * 10) return \"expired\";",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S8 neither Sign out nor leaving the screen drops the call that is out",
+    "file": "src/components/KeepSignedIn.tsx",
+    "from": "  keeping.asked?.abort();",
+    "to": "  void keeping.asked;",
+    "also": [
+      {
+        "from": "return () => asked.abort();",
+        "to": "return () => void asked;"
+      }
+    ],
+    "spec": "e2e/a-player-who-signs-out-stays-out.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "S9 Sign out does not drop the call before it asks to be signed out",
+    "file": "src/components/PlayerSignOut.tsx",
+    "from": "                    stopKeeping();",
+    "to": "                    void stopKeeping;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "S10 deleting a club is a new sign-in",
+    "file": "src/app/actions/club-deletion.ts",
+    "from": "{ carryOn: true }",
+    "to": "{ carryOn: false }",
+    "audit": [
+      "src/lib/__tests__/deleting-a-club-is-not-a-sign-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S11 deleting a club keeps the first sign-in but makes the cookie newer",
+    "file": "src/lib/auth.ts",
+    "from": "already ? carriedSessionValue(already) :",
+    "to": "already ? carriedSessionValue({ ...already, issuedAt: Math.floor(Date.now() / 1000) }) :",
+    "audit": [
+      "src/lib/__tests__/deleting-a-club-is-not-a-sign-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S12 a browser that holds no sign-in is given one by the press that carries one on",
+    "file": "src/lib/auth.ts",
+    "from": "if (carryOn && already?.userId !== userId) return false;",
+    "to": "if (carryOn && already?.userId !== userId && !userId) return false;",
+    "audit": [
+      "src/lib/__tests__/deleting-a-club-is-not-a-sign-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S13 a renewal does not ask for the proved address",
+    "file": "src/lib/auth.ts",
+    "from": "where: { id: held.userId }, select: { email: true, emailVerifiedAt: true } });\n  if (!who?.emailVerifiedAt) return false;",
+    "to": "where: { id: held.userId }, select: { email: true, emailVerifiedAt: true } });\n  if (!who) return false;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S14 a renewal writes for staff too",
+    "file": "src/lib/auth.ts",
+    "from": "if (await isClubStaff(held.userId, who.email)) return false;",
+    "to": "if ((await isClubStaff(held.userId, who.email)) && !held.userId) return false;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S15 a renewed cookie is kept seven days by the browser",
+    "file": "src/lib/auth.ts",
+    "from": "  await writeSignIn(carriedSessionValue(renewedSession(held, asked)), sessionSecondsFor({ staff: false }));",
+    "to": "  await writeSignIn(carriedSessionValue(renewedSession(held, asked)), sessionSecondsFor({ staff: true }));",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S16 the browser is told a player's length for staff, and staff's for a player",
+    "file": "src/lib/auth.ts",
+    "from": "sessionSecondsFor({ staff: await isClubStaff(userId, who.email) })",
+    "to": "sessionSecondsFor({ staff: !(await isClubStaff(userId, who.email)) })",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S17 every visit renews, not one a day",
+    "file": "src/lib/domain/session-token.ts",
+    "from": ">= RENEW_AFTER_SECONDS;",
+    "to": ">= RENEW_AFTER_SECONDS * 0;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S18 the open tournament is forgotten after seven days",
+    "file": "src/lib/auth.ts",
+    "from": "{ ...COOKIE_OPTS, maxAge: SIGN_IN_LIMIT_SECONDS }",
+    "to": "{ ...COOKIE_OPTS, maxAge: SIGN_IN_LIMIT_SECONDS * 0 + sessionSecondsFor({ staff: true }) }",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S19 a link that names the address renews somebody",
+    "file": "src/app/api/keep-signed-in/route.ts",
+    "from": "export const dynamic = \"force-dynamic\";",
+    "to": "export const dynamic = \"force-dynamic\";\nexport const GET = () => POST();",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S20 a renewal does not ask whether the sign-in it holds is still good",
+    "file": "src/lib/auth.ts",
+    "from": "if (session?.userId !== held.userId) return false;",
+    "to": "void session;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S21 a player's sign-in lasts 60 days",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "return staff ? 7 * DAY : 30 * DAY;",
+    "to": "return staff ? 7 * DAY : 60 * DAY;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S22 staff's sign-in lasts 30 days, as a player's does",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "return staff ? 7 * DAY : 30 * DAY;",
+    "to": "return staff ? 30 * DAY : 30 * DAY;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S23 the cookie of everybody signed in before this change is refused",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "if (parts.length !== 2 && parts.length !== 3) return null;",
+    "to": "if (parts.length !== 3) return null;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S24 signing in leaves the last person's open tournament behind",
+    "file": "src/lib/auth.ts",
+    "from": "  jar.delete(PREVIEW_COOKIE);\n  jar.delete(ACTIVE_COOKIE);\n  return true;",
+    "to": "  jar.delete(PREVIEW_COOKIE);\n  return true;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S25 the player's app does not ask to be kept signed in when it is due",
+    "file": "src/app/(player)/layout.tsx",
+    "from": "{keepSignedIn && <KeepSignedIn />}",
+    "to": "{!keepSignedIn && <KeepSignedIn />}",
+    "spec": "e2e/a-player-who-signs-out-stays-out.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "S26 starting a casual round signs the player out",
+    "file": "src/app/actions/match-setup.ts",
+    "from": "  await renewSession();\n  const organizationId = await personalOrganizationFor(",
+    "to": "  void renewSession;\n  const organizationId = await personalOrganizationFor(",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S27 making a first tournament signs the player out",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await renewSession();\n  const organizationId = await organizationForNewEvent(",
+    "to": "  void renewSession;\n  const organizationId = await organizationForNewEvent(",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S28 adding a course signs the player out",
+    "file": "src/app/actions/courses.ts",
+    "from": "  await renewSession();\n  const organizationId = clubAccess?.canEdit",
+    "to": "  void renewSession;\n  const organizationId = clubAccess?.canEdit",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S2u (the unit tests alone) a renewal is dated the moment it was asked for, with no minute before",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "seconds(asked) - RENEWAL_BACKDATE_SECONDS",
+    "to": "seconds(asked) - RENEWAL_BACKDATE_SECONDS * 0",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "S7u (the unit tests alone) nothing ends a sign-in at 180 days",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "if (at - held.startedAt > SIGN_IN_LIMIT_SECONDS) return \"expired\";",
+    "to": "if (at - held.startedAt > SIGN_IN_LIMIT_SECONDS * 10) return \"expired\";",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "S17u (the unit tests alone) every visit renews, not one a day",
+    "file": "src/lib/domain/session-token.ts",
+    "from": ">= RENEW_AFTER_SECONDS;",
+    "to": ">= RENEW_AFTER_SECONDS * 0;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "S21u (the unit tests alone) a player's sign-in lasts 60 days",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "return staff ? 7 * DAY : 30 * DAY;",
+    "to": "return staff ? 7 * DAY : 60 * DAY;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts",
+      "src/lib/__tests__/the-privacy-page-says-how-long-a-sign-in-lasts.test.ts"
+    ]
+  },
+  {
+    "what": "S22u (the unit tests alone) staff's sign-in lasts 30 days, as a player's does",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "return staff ? 7 * DAY : 30 * DAY;",
+    "to": "return staff ? 30 * DAY : 30 * DAY;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts",
+      "src/lib/__tests__/the-privacy-page-says-how-long-a-sign-in-lasts.test.ts"
+    ]
+  },
+  {
+    "what": "S23u (the unit tests alone) the cookie of everybody signed in before this change is refused",
+    "file": "src/lib/domain/session-token.ts",
+    "from": "if (parts.length !== 2 && parts.length !== 3) return null;",
+    "to": "if (parts.length !== 3) return null;",
+    "unit": [
+      "src/lib/domain/__tests__/session-token.test.ts"
+    ]
+  },
+  {
+    "what": "S29 somebody who helps run one tournament and plays in another is kept 30 days",
+    "file": "src/lib/services/club-staff.ts",
+    "from": "  return !!event;",
+    "to": "  return !!event && (await prisma.account.count({ where: { email: { equals: email, mode: \"insensitive\" }, role: \"player\" } })) === 0;",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S31 the privacy page says 60 days for a player",
+    "file": "src/app/privacy/page.tsx",
+    "from": "for 30 days if you play, renewed as you use",
+    "to": "for 60 days if you play, renewed as you use",
+    "unit": [
+      "src/lib/__tests__/the-privacy-page-says-how-long-a-sign-in-lasts.test.ts"
+    ]
+  },
+  {
+    "what": "S32 (the text guard alone) starting a casual round does not renew first",
+    "file": "src/app/actions/match-setup.ts",
+    "from": "  await renewSession();\n  const organizationId = await personalOrganizationFor(",
+    "to": "  void renewSession;\n  const organizationId = await personalOrganizationFor(",
+    "unit": [
+      "src/lib/__tests__/the-session-asks-for-a-proved-address.test.ts"
+    ]
+  },
+  {
+    "what": "S30 Sign out leaves the open tournament behind",
+    "file": "src/lib/auth.ts",
+    "from": "  jar.delete(COOKIE);\n  jar.delete(PREVIEW_COOKIE);\n  jar.delete(ACTIVE_COOKIE);\n}",
+    "to": "  jar.delete(COOKIE);\n  jar.delete(PREVIEW_COOKIE);\n}",
+    "audit": [
+      "src/lib/__tests__/a-player-stays-signed-in.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S33 starting a casual round signs the player out, in a browser",
+    "file": "src/app/actions/match-setup.ts",
+    "from": "  await renewSession();\n  const organizationId = await personalOrganizationFor(",
+    "to": "  void renewSession;\n  const organizationId = await personalOrganizationFor(",
+    "spec": "e2e/a-player-starts-a-round-ten-days-in.spec.ts",
+    "project": "phone"
+  }
+]
