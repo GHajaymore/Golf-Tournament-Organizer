@@ -21,6 +21,10 @@ import { PrismaClient } from "@prisma/client";
  *   the cookies it writes            httpOnly, SameSite=Lax, for this whole site and no other host
  *   a browser fetching ahead         nothing at all
  *   an id that is not one            never a way off this site
+ *   somebody whose entry is waiting  opens it as anybody in it does, by account or by link (QA, 20 Dec 2026, and the three below)
+ *   an archived event                opens as the event switcher opens it, because it is kept to be read
+ *   an event deleted since           told so on /open, or on /p for a guest, and no cookie touched
+ *   a card of A saved with B open    a stroke card is kept on A; a match card is refused in words; nothing lands on B
  *
  * Fixtures: `zz-alert-lands`, invented names, `@example.invalid`, deleted in a `finally`.
  */
@@ -44,11 +48,14 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
+import { enterTournament } from "@/app/actions/auth";
+import { keepMyMatchHoles, saveScorecard } from "@/app/actions/tournament";
 import { GET } from "@/app/open/[eventId]/route";
 import { createSession, setActiveEvent, sign } from "@/lib/auth";
 import { choosePlayerViewCookie, setGuestCookie } from "@/lib/guest-auth";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { ensurePass, rotatePass } from "@/lib/services/player-link";
+import { purgeEvent } from "@/lib/services/purge";
 import { SIGNINS_KEY, signInsHeld } from "@/lib/services/signins-switch";
 import { openEventPath } from "@/lib/domain/event-address";
 import { SESSION_SECONDS, sessionValue } from "@/lib/domain/session-token";
@@ -64,6 +71,8 @@ const NO_SUCH_EVENT = "cm0000zznosuchevent000000";
 let A = "";
 let B = "";
 let C = "";
+/** The club A and B belong to. */
+let larkfield = "";
 let memberUser = "";
 let guestOfA = "";
 let guestOfC = "";
@@ -107,6 +116,18 @@ async function entry(eventId: string, name: string, extra: { email?: string; sta
   });
   return p.id;
 }
+/** Esme entered in an event, with the account her entry gives her there. */
+async function enterEsme(eventId: string) {
+  const id = await entry(eventId, "Esme Fairholt", { email: MEMBER });
+  await prisma.account.create({ data: { eventId, name: "Esme Fairholt", email: MEMBER, role: "player" } });
+  return id;
+}
+/** A guest entered in an event, with a player link. */
+async function enterGuest(eventId: string, name: string) {
+  const id = await entry(eventId, name, { standing: "guest" });
+  expect((await ensurePass(eventId, id, "Corin Abernethy")).ok, "CONTROL: the fixture's guest got no link").toBe(true);
+  return id;
+}
 
 /** A tap: the address opened as a page, which is what a browser sends for one. */
 async function tap(eventId: string, headers: Record<string, string> = { "Sec-Fetch-Dest": "document" }) {
@@ -133,26 +154,20 @@ async function today() {
 
 beforeAll(async () => {
   await cleanUp();
-  const larkfield = await club("Larkfield");
+  larkfield = await club("Larkfield");
   const brackenmoor = await club("Brackenmoor");
   A = await liveEvent(larkfield, "Storm Cup");
   B = await liveEvent(larkfield, "Harbour Medal");
   C = await liveEvent(brackenmoor, "Autumn Cup");
   memberUser = (await prisma.user.create({ data: { email: MEMBER, name: "Esme Fairholt", password: "x:unusable", emailVerifiedAt: new Date() } })).id;
-  for (const eventId of [A, B]) {
-    await entry(eventId, "Esme Fairholt", { email: MEMBER });
-    await prisma.account.create({ data: { eventId, name: "Esme Fairholt", email: MEMBER, role: "player" } });
-  }
+  for (const eventId of [A, B]) await enterEsme(eventId);
   for (const role of SEATS) {
     const user = await prisma.user.create({ data: { email: `${MARK}-seat-${role}@example.invalid`, name: `Zz Seat ${role}`, password: "x:unusable", emailVerifiedAt: new Date() } });
     await prisma.organizationMember.create({ data: { organizationId: larkfield, userId: user.id, role } });
     seated.set(role, user.id);
   }
-  guestOfA = await entry(A, "Robin Vale", { standing: "guest" });
-  guestOfC = await entry(C, "Tobin Quarrie", { standing: "guest" });
-  for (const [eventId, id] of [[A, guestOfA], [C, guestOfC]]) {
-    expect((await ensurePass(eventId, id, "Corin Abernethy")).ok, "CONTROL: the fixture's guest got no link").toBe(true);
-  }
+  guestOfA = await enterGuest(A, "Robin Vale");
+  guestOfC = await enterGuest(C, "Tobin Quarrie");
 });
 
 afterAll(async () => {
@@ -385,6 +400,185 @@ describe("while sign-ins are held", () => {
       expect(await tap(A)).toEqual(sentTo("/me"));
       expect(await today()).toEqual({ event: A, as: "guest" });
     });
+  });
+});
+
+/** Alerts about play go to confirmed entries, so this is somebody moved back to waiting after theirs was sent. */
+describe("somebody whose entry has gone back to waiting", () => {
+  let day = "";
+  let member = "";
+  let guest = "";
+  beforeAll(async () => {
+    day = await liveEvent(larkfield, "Waiting Day");
+    member = await enterEsme(day);
+    guest = await enterGuest(day, "Linnet Garrow");
+  });
+  const moveTo = (id: string, status: string) => prisma.player.update({ where: { id }, data: { status } });
+
+  it.each(["pending", "waitlisted"])("%s: a member opens the event the alert is about", async (status) => {
+    await moveTo(member, status);
+    await signIn(B);
+    expect(await today(), "CONTROL: B should be open before the tap").toEqual({ event: B, as: "account" });
+    expect(await tap(day)).toEqual(sentTo("/me"));
+    expect(await today()).toEqual({ event: day, as: "account" });
+  });
+
+  it.each(["pending", "waitlisted"])("%s: a guest opens it through their link, still as somebody waiting", async (status) => {
+    await moveTo(guest, status);
+    await holdLink(guest);
+    const before = held();
+    expect(await tap(day)).toEqual(sentTo("/me"));
+    expect(held()).toEqual(before);
+    expect(await today()).toEqual({ event: day, as: "guest" });
+    expect((await getPlayerViewer())?.guest?.status).toBe(status);
+  });
+});
+
+/** Kept to be read, so it opens. That nothing in it can be changed is asked elsewhere, at every door that changes one. */
+describe("an event in the archive of a club whose plan has ended", () => {
+  let kept = "";
+  let guest = "";
+  beforeAll(async () => {
+    kept = await liveEvent(larkfield, "Archived Cup");
+    await enterEsme(kept);
+    guest = await enterGuest(kept, "Merrin Tallow");
+    await prisma.event.update({ where: { id: kept }, data: { archivedAt: new Date() } });
+  });
+
+  it("a member opens it, exactly as the event switcher does", async () => {
+    await signIn(B);
+    // The switcher ends in a redirect, which is thrown and carries where it goes.
+    const went = await enterTournament(kept, "player").then(
+      () => "nowhere",
+      (e: { digest?: string }) => e.digest ?? String(e),
+    );
+    expect(went, "CONTROL: the switcher does not open it").toContain(";/me;");
+    const switched = held();
+
+    await setActiveEvent(B);
+    expect(await today(), "CONTROL: B should be open before the tap").toEqual({ event: B, as: "account" });
+    expect(await tap(kept)).toEqual(sentTo("/me"));
+    expect(held(), "the tap left the browser other than the switcher does").toEqual(switched);
+    expect(await today()).toEqual({ event: kept, as: "account" });
+  });
+
+  it("a guest opens it through their link", async () => {
+    await holdLink(guest);
+    const before = held();
+    expect(await tap(kept)).toEqual(sentTo("/me"));
+    expect(held()).toEqual(before);
+    expect(await today()).toEqual({ event: kept, as: "guest" });
+  });
+});
+
+describe("an event deleted after its alert was sent", () => {
+  it("a member is told so on /open, and their cookies are left as they were", async () => {
+    const gone = await liveEvent(larkfield, "Deleted Day");
+    await enterEsme(gone);
+    await signIn(B);
+    expect(await tap(gone), "CONTROL: it opens while it exists").toEqual(sentTo("/me"));
+    await purgeEvent(gone, { deliberate: true });
+    expect(await prisma.event.count({ where: { id: gone } }), "CONTROL: it was not deleted").toBe(0);
+
+    // The phone still had it open, and then has another of theirs open.
+    for (const open of [gone, B]) {
+      await setActiveEvent(open);
+      const before = held();
+      expect(await tap(gone)).toEqual(sentTo("/open"));
+      expect(held(), "a refusal touched the browser's cookies").toEqual(before);
+    }
+    expect(await today()).toEqual({ event: B, as: "account" });
+  });
+
+  it("a guest of it is sent where an ended link is said, and their cookies are left as they were", async () => {
+    const gone = await liveEvent(larkfield, "Deleted Guest Day");
+    await holdLink(await enterGuest(gone, "Perrin Sedge"));
+    expect(await tap(gone), "CONTROL: it opens while it exists").toEqual(sentTo("/me"));
+    await purgeEvent(gone, { deliberate: true });
+    expect(await prisma.event.count({ where: { id: gone } }), "CONTROL: it was not deleted").toBe(0);
+
+    const before = held();
+    expect(await tap(gone)).toEqual(sentTo("/p?ended=1"));
+    expect(held()).toEqual(before);
+    expect(await today()).toBeNull();
+  });
+});
+
+/**
+ * A PLAYER IN TWO EVENTS, with a card of one still on the phone when an alert about the other is tapped. The strokes are theirs
+ * and are of the event they were played in, whichever is open: a stroke card names its round, so it is kept there. A match card
+ * asks the open event, so until it names its own match it is refused in words and the phone keeps it: never "saved" over a
+ * match nobody stored, and never on the event the alert opened.
+ */
+describe("a player in two events, saving a card of one after a tap opened the other", () => {
+  type Played = { event: string; round: string; match: string; me: string };
+  let mine: Played;
+  let other: Played;
+
+  /** The same in both, so a card sent to the wrong one would have a round and a match to land on. */
+  async function played(name: string): Promise<Played> {
+    const event = await liveEvent(larkfield, name);
+    const me = await enterEsme(event);
+    const against = await entry(event, "Hollis Wren", {});
+    const round = await prisma.stage.create({ data: { eventId: event, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
+    const matches = await prisma.stage.create({ data: { eventId: event, position: 1, type: "Round Robin", format: "Match Play", holes: 18 } });
+    const flight = await prisma.group.create({ data: { eventId: event, name: "Zz Flight", position: 0 } });
+    const match = await prisma.match.create({ data: { eventId: event, stageId: matches.id, groupId: flight.id, round: 1, playerAId: me, playerBId: against } });
+    return { event, round: round.id, match: match.id, me };
+  }
+  /** Everything of an event a save could move. */
+  async function whole(id: string) {
+    const orderBy = { id: "asc" } as const;
+    const event = await prisma.event.findUniqueOrThrow({
+      where: { id },
+      include: { stages: { orderBy }, players: { orderBy }, matches: { orderBy }, scorecards: { orderBy }, matchScorecards: { orderBy }, teamScorecards: { orderBy }, roundHandicaps: { orderBy } },
+    });
+    return JSON.stringify({ event, trail: await prisma.auditLog.count({ where: { eventId: id } }) });
+  }
+  /** Playing in one, and then the tap. */
+  async function tapAboutTheOther() {
+    await signIn(mine.event);
+    expect((await getPlayerViewer())?.role, "CONTROL: a player there, and not staff").toBe("player");
+    expect(await tap(other.event)).toEqual(sentTo("/me"));
+    expect(await today()).toEqual({ event: other.event, as: "account" });
+  }
+
+  beforeAll(async () => {
+    mine = await played("Links Day");
+    other = await played("Dunes Day");
+  });
+
+  it("a stroke card is kept on its own event, and nothing lands on the one now open", async () => {
+    const CARD: (number | null)[] = [4, 5, 3, 4, 6, 4, 3, 5, 4, ...new Array<null>(9).fill(null)];
+    await tapAboutTheOther();
+    const before = await whole(other.event);
+
+    expect(await saveScorecard(mine.round, mine.me, CARD)).toMatchObject({ ok: true, stored: CARD });
+    const cards = await prisma.scorecard.findMany({
+      where: { OR: [{ eventId: { in: [mine.event, other.event] } }, { playerId: { in: [mine.me, other.me] } }] },
+      select: { eventId: true, stageId: true, playerId: true, strokes: true },
+    });
+    expect(cards.map((c) => ({ ...c, strokes: JSON.parse(c.strokes) as unknown }))).toEqual([{ eventId: mine.event, stageId: mine.round, playerId: mine.me, strokes: CARD }]);
+    expect(await whole(other.event), "something landed on the event the alert opened").toBe(before);
+    expect(await today(), "the save moved the open event back").toEqual({ event: other.event, as: "account" });
+  });
+
+  it("a match card is refused in words, nothing is stored on either, and it goes once its own event is open again", async () => {
+    const TAPPED: ("A" | null)[] = ["A", ...new Array<null>(17).fill(null)];
+    const READ = new Array<null>(18).fill(null);
+    await tapAboutTheOther();
+    const before = [await whole(mine.event), await whole(other.event)];
+
+    const said = await keepMyMatchHoles(mine.match, TAPPED, READ);
+    expect(said.ok, "read as Sent over a match nobody stored").toBe(false);
+    expect(said.error, "refused, and not in words").toMatch(/\w+ \w+/);
+    expect([await whole(mine.event), await whole(other.event)]).toEqual(before);
+
+    // CONTROL: the open event was the only thing in the way, and the holes the phone kept are not lost.
+    expect(await tap(mine.event)).toEqual(sentTo("/me"));
+    expect(await keepMyMatchHoles(mine.match, TAPPED, READ)).toEqual({ ok: true, holes: TAPPED });
+    expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: mine.match }, select: { holes: true } })).holes)).toEqual(TAPPED);
+    expect(await whole(other.event), "something landed on the event the alert opened").toBe(before[1]);
   });
 });
 
