@@ -1,0 +1,20 @@
+[
+ {
+  "what": "a red test before the time ran out is called caught",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "return { ...result, verdict: \"DID NOT RUN\", detail: `timed out",
+  "to": "return { ...result, verdict: \"CAUGHT\", detail: `timed out",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ },
+ {
+  "what": "a red that is the machine's is called the break's",
+  "file": "scripts/qa/breaks.mjs",
+  "from": "red.every((r) => MACHINE.test(r))",
+  "to": "red.every(() => false)",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ }
+]

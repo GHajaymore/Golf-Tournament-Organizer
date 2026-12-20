@@ -244,6 +244,7 @@ function run(index, listPath, ms = 0) {
     for (const command of commands) {
       const r = ask(command);
       if (r.status === 0) continue;
+    console.log(r.text);
       const { red, stopped } = redTests(r.text);
       if (stopped) return { ...result, verdict: "DID NOT RUN", detail: stopped };
       failures.push(...red);
