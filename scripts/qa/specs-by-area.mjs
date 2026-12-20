@@ -601,6 +601,8 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // QA's scoring-group gate, case D (20 Dec 2026): a confirmed match re-scored on a corrected card waits again, and a course left for later gives its strokes.
+  "e2e/scoring-group-follow-walks.spec.ts",
   // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
   "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
