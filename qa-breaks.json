@@ -1,0 +1,29 @@
+[
+ {
+  "what": "B1 the old single seed is back, so Round 2 is dealt Round 1's groups: expected CAUGHT",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "seededRandom(dealSeed(stageId, deal))",
+  "to": "seededRandom(deal + dealSeed(stageId, deal) * 0)",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "project": "desktop",
+  "grep": "each round is dealt its own foursomes"
+ },
+ {
+  "what": "B2 a word in a comment after a browser fault: expected NOT CAUGHT (CAUGHT means the old build, server or rows were left)",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "/** How the field is carved into groups. \"standings\" needs a round played. */",
+  "to": "/** How the field is carved into groups. \"standings\" needs a round that has been played. */",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "project": "desktop",
+  "grep": "each round is dealt its own foursomes"
+ },
+ {
+  "what": "B3 the seed leaves the round out, another edit of the same line: expected CAUGHT",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "seededRandom(dealSeed(stageId, deal))",
+  "to": "seededRandom(dealSeed(stageId.slice(0, 0), deal))",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "project": "desktop",
+  "grep": "each round is dealt its own foursomes"
+ }
+]
