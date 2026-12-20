@@ -125,6 +125,18 @@ describe("a card saved while the tournament is busy", () => {
     await expect(send()).rejects.toThrow("zz another fault");
   });
 
+  it("what followed the card ran out of time: it is in the log, though nobody is told", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      single();
+      freeze.fault = "zz P2028 the transaction ran out of time";
+      expect(await T.saveMatchScorecard("m", "B", NOW, WAS)).toMatchObject({ ok: true });
+      expect(logged.mock.calls.flat().join(" "), "let go, and nobody can find it").toContain("zz P2028");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("a fault of another kind is not called busy", async () => {
     single();
     fake.hooks.onLock = () => {

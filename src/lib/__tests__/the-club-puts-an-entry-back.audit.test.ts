@@ -1040,6 +1040,14 @@ describe("a match its cards made before the club marked such a match", () => {
     expect(matchIsOver(nine)).toBe(false);
   });
 
+  it("that match signed off, as the desk read it: the 10th is nobody's all the same", async () => {
+    await played(toTheTenth(4), toTheTenth(5), won(...new Array<Won>(10).fill("A")));
+    expect((await said(async () => actions.confirmMatch(one.match, await asShown(one.match)))).ok).toBe(true);
+    expect(await standing(one.match), "CONTROL: signed off, with no mark").toMatchObject({ scoreStatus: "confirmed", resultOnly: "" });
+    expect(await deskSaves(one.match, "A", toTheTenth(4, 9), toTheTenth(4)), FROM_THE_CARDS).toEqual(OK);
+    expect(await holesOf(one.match), FROM_THE_CARDS).toEqual(won(...new Array<Won>(9).fill("A")));
+  });
+
   /** Every kind of match, and every way a card changes. Side B has a score on one hole more, so one put on for side A decides it. */
   const kinds = [
     { kind: "singles", make: async () => ({ match: (await singles()).match, side: null }) },
