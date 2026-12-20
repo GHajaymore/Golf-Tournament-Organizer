@@ -706,14 +706,14 @@ describe.each(FORMATS)("QA's extra cases, the knockout's day (a %s tournament)",
       expect({ closed, ties: (await drawn(t)).ties }).toEqual({ closed: { ok: true, said: "The draw has changed. Look at the Bracket and tell the players." }, ties: ["Kiri v Bea", "Six v Tomas"] });
     });
 
-    /** Case 18's close, with no card in the medal. The exact words are the Golf Product Lead's to settle; that it says something is not. */
-    it("QA 11b: nobody qualified, so the draw is kept: the close says something about the draw", async () => {
+    /** Case 18's close, with no card in the medal. The words are the ruling's (question 3, 20 Dec 2026). */
+    it("QA 11b: nobody qualified, so the draw is kept: the close says so, and why", async () => {
       const t = await told();
       await reopen(t, 0);
       await prisma.scorecard.deleteMany({ where: { eventId: t.eventId, stageId: t.stages[0] } });
       const closed = await setRoundClosed(t.stages[0], true, true);
       expect(closed.ok, "the round closes").toBe(true);
-      expect(closed.said ?? "", "the organizer reads nothing about the draw").toMatch(/\bdraw\b/i);
+      expect(closed.said).toBe("Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.");
     });
   });
 
