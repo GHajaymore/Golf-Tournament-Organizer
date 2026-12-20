@@ -7,7 +7,8 @@ const server = vi.hoisted(() => ({
   sent: [] as [string, ...unknown[]][],
   refreshed: 0,
 }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()), // a press that fails asks it whether the throw is its own (press-in-words.ts)
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: () => void (server.refreshed += 1) }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/stages",

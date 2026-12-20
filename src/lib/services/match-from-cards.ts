@@ -741,11 +741,18 @@ async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: Play
   return before !== null && same(before, stored);
 }
 
-/** The columns of a result worked again: what a card's own save stores, and a concession kept unless the card is won. */
+/**
+ * The columns of a result worked again: what a card's own save stores, and a concession kept unless the card is won.
+ *
+ * A RESULT IN DISPUTE STAYS IN DISPUTE (19 Dec 2026). A card's own save puts it back to pending, and a player's is refused over a
+ * dispute for that reason (`mayWriteMatch`). Here nobody ruled on the match: a course was chosen or its card corrected, so the
+ * committee still settles it (Confirm, Reopen, or a corrected score).
+ */
 async function asStored(eventId: string, match: MatchRow, next: HoleResult[], enteredBy: { name: string; playerId: string }) {
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, next);
   const also = await clearsConcession(match.id);
-  return { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };
+  const dispute = match.scoreStatus === "disputed" ? { scoreStatus: match.scoreStatus } : {};
+  return { ...workedFromCards(next, enteredBy), ...dispute, ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };
 }
 
 /** A match whose result came from its cards, and the holes it held when that was asked. */
