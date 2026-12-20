@@ -187,7 +187,7 @@ describe("the cases each rule was written for", () => {
   /** One thing after another to a match, with no match made by the cards. */
   const after = (held: MatchCard, ...events: MatchEvent[]): MatchStep => {
     const start = matchAtStart({ holes: held.card, result: held.result, A: NONE, B: NONE });
-    return events.reduce<MatchStep>((step, event) => nextMatch(step.next, event, () => BLANK.card), { next: start, send: null, gone: [], refused: false });
+    return events.reduce<MatchStep>((step, event) => nextMatch(step.next, event, () => BLANK.card), { next: start, send: null, gone: [], theirs: false, refused: false });
   };
   const two = read(TWO_AND_ONE);
 

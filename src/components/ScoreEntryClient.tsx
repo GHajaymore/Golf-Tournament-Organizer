@@ -478,7 +478,7 @@ export function ScoreEntryClient({
   const takenOffWords = (m: EntryMatch, { match, why }: Gone, club: HoleResult[]): string => {
     const because =
       why === "moved"
-        ? "Where it was played was changed, so the match was worked again from the two cards."
+        ? "The course for this match was changed, so its result was worked out again from the two cards."
         : "The match was changed elsewhere since, so the club’s card is shown.";
     // Not "is not at the club": strokes refused do not say whether they came before that result or after it.
     if (match.result) return `${versusOf(m)}: the final result that was on this screen (${resultSaid(m, match.result)}) has been taken off it. ${because} Enter the result again if it still stands.`;
@@ -496,7 +496,7 @@ export function ScoreEntryClient({
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
     const { gone, theirs, refused } = step;
-    if (theirs) setSaveNote(`${versusOf(m)}: this match was entered elsewhere, and that is what is shown now.`);
+    if (theirs) setSaveNote(`${versusOf(m)}: someone else entered this match first, and what they entered is shown now. If it is wrong, correct it here.`);
     const entered = event.is === "tap" || event.is === "result" || event.is === "strokes";
     const late = `${m.id}:late`;
     if (entered && refused) {
@@ -549,7 +549,7 @@ export function ScoreEntryClient({
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
         // Pressed after it was entered, so it is the last thing anybody asked for, whether or not it reached the club.
-        const asked = "Clear was pressed after that, so it is not put back.";
+        const asked = "You pressed Clear after that, so it was not put back.";
         if (part === "holes") {
           // Nobody played the holes a Final result is written out in: one tapped over it went without a word where the two agreed.
           const overResult = typedResultOf(m.holes, m.resultOnly) !== null;
@@ -916,7 +916,7 @@ export function ScoreEntryClient({
         if (answer !== "saved") undo();
         if (!reworked) return;
         setStatus(m.id, "pending");
-        setSaveNote("Saved. The result was worked again from the cards.");
+        setSaveNote("Saved. The result was worked out again from the two cards.");
       },
       "venue",
     );

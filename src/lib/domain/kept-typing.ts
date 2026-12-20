@@ -159,7 +159,7 @@ export function notSavedWords(
   const cleared = waiting.reduce((sum, c) => sum + (c.cleared ?? 0), 0);
   const where =
     cleared === waiting.reduce((sum, c) => sum + c.holes, 0)
-      ? "Clear was to take these off: a reload shows what the club holds."
+      ? "These were being cleared. Reload to see what is saved."
       : !kept
         ? "This browser cannot keep them, so do not close this page first."
         : cleared > 0

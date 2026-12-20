@@ -415,7 +415,7 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
   it.each(["lost", "nosignal"] as const)("(%s) the page opened again, and nobody entered anything: what the club holds, and nothing is waiting", async (how) => {
     const { sides } = await lostThen(how, () => {});
     expect(phone.text(), "and until then nobody is told they are kept here").toContain(
-      "Not saved yet: Ann Zz (3 holes), Ben Yy (3 holes). Clear was to take these off: a reload shows what the club holds.",
+      "Not saved yet: Ann Zz (3 holes), Ben Yy (3 holes). These were being cleared. Reload to see what is saved.",
     );
     await reopen();
     expect(screen()).toEqual(sides);
@@ -456,7 +456,7 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
       expect(screen()).toEqual(sides);
       nothingWaits();
       expect(phone.text()).toContain(
-        "Ann Zz: this device had scores not saved (hole 4: 5). Clear was pressed after that, so it is not put back. Type again anything that is missing.",
+        "Ann Zz: this device had scores not saved (hole 4: 5). You pressed Clear after that, so it was not put back. Type again anything that is missing.",
       );
       expect(phone.text(), "Ben had none").not.toContain("Ben Yy: this device had");
     });
@@ -682,7 +682,7 @@ describe("a Final result on the desk", () => {
       await press("Clear");
       await asTheClubHas();
       expect(phone.text()).toContain(
-        "Ann Zz v Ben Yy: this device had a final result not saved (Ann Zz won 2&1). Clear was pressed after that, so it is not put back. Enter the result again if it still stands.",
+        "Ann Zz v Ben Yy: this device had a final result not saved (Ann Zz won 2&1). You pressed Clear after that, so it was not put back. Enter the result again if it still stands.",
       );
       expect(thereIs(SAVE)).toBe(false);
       expect(club.held.m1.holes).toEqual(blank);
@@ -925,7 +925,7 @@ describe("a Final result on the desk", () => {
     heldAsResult("m1", TWO_AND_ONE);
     expect(phone.text()).toContain("2&1");
     expect(phone.text()).toMatch(/\bSaved\b/);
-    expect(phone.text(), "CONTROL: it was on this screen before, so nothing came from elsewhere").not.toContain("entered elsewhere");
+    expect(phone.text(), "CONTROL: it was on this screen before, so nothing came from elsewhere").not.toContain("entered this match first");
     expect(thereIs(SAVE)).toBe(false);
   });
 
@@ -943,7 +943,7 @@ describe("a Final result on the desk", () => {
     await toggle(n);
     expect(club.held.m1, "the result and its sign-off").toMatchObject(theirs);
     expect(phone.text()).toContain("3 played · 2 to play");
-    expect(phone.text(), "a result nobody here had seen came with a bare Saved").toContain("Ann Zz v Ben Yy: this match was entered elsewhere, and that is what is shown now.");
+    expect(phone.text(), "a result nobody here had seen came with a bare Saved").toContain("Ann Zz v Ben Yy: someone else entered this match first, and what they entered is shown now. If it is wrong, correct it here.");
     expect(phone.text()).not.toMatch(/\bSaved\b/);
     expect(thereIs(SAVE)).toBe(false);
   });
@@ -1367,7 +1367,7 @@ describe("a Final result on the desk", () => {
       await apply();
       club.rework = ["B", n, n, n];
       await choose("c2");
-      expect(phone.text()).toContain(`${OFF} Where it was played was changed, so the match was worked again from the two cards. Enter the result again if it still stands.`);
+      expect(phone.text()).toContain(`${OFF} The course for this match was changed, so its result was worked out again from the two cards. Enter the result again if it still stands.`);
       expect(thereIs(SAVE)).toBe(false);
       await apply();
       heldAsResult("m1", TWO_AND_ONE);

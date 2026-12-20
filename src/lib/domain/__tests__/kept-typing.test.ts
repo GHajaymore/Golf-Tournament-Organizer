@@ -144,7 +144,7 @@ describe("what is typed and not at the club", () => {
       const said = (cleared: [number, number], onDevice = true) =>
         notSavedWords([{ name: "Ann", holes: 3, cleared: cleared[0] }, { name: "Ben", holes: 2, cleared: cleared[1] }], onDevice, "");
       const who = "Not saved yet: Ann (3 holes), Ben (2 holes).";
-      expect(said([3, 2])).toBe(`${who} Clear was to take these off: a reload shows what the club holds. `);
+      expect(said([3, 2])).toBe(`${who} These were being cleared. Reload to see what is saved. `);
       expect(said([3, 2], false)).toBe(said([3, 2]));
       expect(said([2, 2])).toBe(`${who} Kept on this device only, except what Clear was to take off. `);
       expect(said([2, 2], false)).toBe(`${who} This browser cannot keep them, so do not close this page first. `);
