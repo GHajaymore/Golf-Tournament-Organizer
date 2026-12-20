@@ -1,0 +1,86 @@
+[
+  {
+    "what": "the Publish refusal is back above the buttons, after the long list, by hand",
+    "file": "src/components/launch/LaunchConfirm.tsx",
+    "from": "<RefusalLine words={launchRefused} style={{ flexBasis: \"100%\" }} />",
+    "to": "<RefusalLine words={launchRefused && \"\"} />",
+    "also": [
+      {
+        "from": "<div className=\"dialog-actions\">",
+        "to": "{launchRefused && (<p role=\"alert\">{launchRefused}</p>)}<div className=\"dialog-actions\">"
+      }
+    ],
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "phone",
+    "grep": "Publish, ",
+    "unit": [
+      "src/lib/__tests__/bring-into-view.test.ts"
+    ]
+  },
+  {
+    "what": "a season's Save rules refusal is drawn as it was: by hand, nothing brings it into view",
+    "file": "src/components/SeriesClient.tsx",
+    "from": "<RefusalLine words={refusedAt(\"rules\")} />",
+    "to": "{refusedAt(\"rules\") && <p className=\"form-error\">{refusedAt(\"rules\")}</p>}",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "small-phone",
+    "grep": "Save rules",
+    "unit": [
+      "src/lib/__tests__/bring-into-view.test.ts"
+    ]
+  },
+  {
+    "what": "the Add member refusal is drawn far from its button",
+    "file": "src/components/RosterClient.tsx",
+    "from": "<RefusalLine words={refusedAt(\"form\")} />",
+    "to": "<RefusalLine words={refusedAt(\"form\")} style={{ position: \"relative\", top: 3000 }} />",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "desktop",
+    "grep": "Add member"
+  },
+  {
+    "what": "a member's row refusal is drawn far from its row",
+    "file": "src/components/RosterClient.tsx",
+    "from": "<RefusalLine words={refusedAt(`row:${m.id}`)} style={IN_A_WIDE_ROW} />",
+    "to": "<RefusalLine words={refusedAt(`row:${m.id}`)} style={{ ...IN_A_WIDE_ROW, position: \"relative\", top: 3000 }} />",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "desktop",
+    "grep": "Set inactive"
+  },
+  {
+    "what": "a member's row refusal starts at the row's start, off the left of a phone",
+    "file": "src/components/RefusalLine.tsx",
+    "from": "position: \"sticky\", left: 12,",
+    "to": "position: \"static\",",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "small-phone",
+    "grep": "Set inactive"
+  },
+  {
+    "what": "a refusal is drawn at every place on the screen, not only the one pressed",
+    "file": "src/components/useAction.ts",
+    "from": "at === where ? error : \"\"",
+    "to": "at !== where + \"x\" ? error : \"\"",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "desktop",
+    "grep": "Add member"
+  },
+  {
+    "what": "a refusal on Seasons is drawn by hand again, with nothing to bring it into view",
+    "file": "src/components/SeriesClient.tsx",
+    "from": "<RefusalLine words={refusedAt(\"event\")} style={{ flexBasis: \"100%\" }} />",
+    "to": "<RefusalLine words=\"\" />{refusedAt(\"event\") && <p className=\"form-error\">{refusedAt(\"event\")}</p>}",
+    "unit": [
+      "src/lib/__tests__/bring-into-view.test.ts"
+    ]
+  },
+  {
+    "what": "a refusal brought into view stops behind the phone's top bar",
+    "file": "src/app/globals.css",
+    "from": "scroll-margin-top: max(0px, calc(78px + env(safe-area-inset-top, 0px) - var(--console-sticky-top, 0px)));",
+    "to": "scroll-margin-top: 0px;",
+    "spec": "e2e/a-refusal-is-by-its-press.spec.ts",
+    "project": "phone",
+    "grep": "Manage with"
+  }
+]
