@@ -111,7 +111,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    const emails = ["signup", "expired", "tries", "daily", "invited-admin", "invited-member", "unproved", "closed-tab", "squatted"].map(at);
+    const emails = ["signup", "only-plays", "nobodys-kind", "expired", "tries", "daily", "invited-admin", "invited-member", "unproved", "closed-tab", "squatted"].map(at);
     const keys = emails.map((e) => createHash("sha256").update(e).digest("hex"));
     for (const k of keys) await prisma.rateLimitHit.deleteMany({ where: { key: { contains: k } } }).catch(() => {});
     // The clubs a proved sign-up made: found through their owners, so nothing
@@ -206,6 +206,45 @@ describe("signing up", () => {
     newBrowser();
     expect((await signInWithPassword(EMAIL, PASSWORD)).codePurpose).toBe("device");
     expect(signedIn()).toBe("");
+  });
+});
+
+/**
+ * "I play, I don't run a club or league" (19 Dec 2026): the account is made and
+ * proved as any other, and no club comes with it. The club answer above is the
+ * CONTROL: the same two calls, and it owns one.
+ */
+describe("signing up to play", () => {
+  const EMAIL = at("only-plays");
+
+  it("waits on the code like any sign-up, and drops a discount code there is no club to keep", async () => {
+    newBrowser();
+    // A code nobody made: refused if it were read, as it is for a club.
+    expect(await signUp(`${STEM} Only Plays`, EMAIL, "four-Putts-then-87-home", "player", undefined, "ZZNOSUCH")).toEqual({ ok: false, needsCode: true });
+    const row = await prisma.emailCode.findFirstOrThrow({ where: { user: { email: EMAIL } }, orderBy: { createdAt: "desc" } });
+    expect(row.pending).toMatchObject({ kind: "player", discountCode: "" });
+    expect(signedIn()).toBe("");
+    const club = await signUp(`${STEM} Only Plays`, EMAIL, "four-Putts-then-87-home", "club", undefined, "ZZNOSUCH");
+    expect(club.error, "CONTROL: the same code is refused for a club").toBeTruthy();
+  });
+
+  it("the right code proves the address, makes NO club, and sends them to the player app", async () => {
+    went.to = "";
+    await verifyEmailCode(EMAIL, lastCode(EMAIL));
+    expect(went.to).toBe("/choose?next=%2Fme");
+    const user = await userOf(EMAIL);
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect((await getSession())?.userId).toBe(user!.id);
+    expect(await prisma.organizationMember.count({ where: { userId: user!.id } }), "a club was made for somebody who runs none").toBe(0);
+  });
+
+  it("an answer that is not on the form is refused before anything is made", async () => {
+    newBrowser();
+    expect(await signUp("Zz Nobody", at("nobodys-kind"), "four-Putts-then-87-home", "captain")).toEqual({
+      ok: false,
+      error: "Choose how you'll use TourneyHQ.",
+    });
+    expect(await userOf(at("nobodys-kind"))).toBeNull();
   });
 });
 
