@@ -108,8 +108,26 @@ async function nothingRunsOffTheSide(page: Page, where: string) {
   expect(await overflowing(page), `${where}: something runs past the edge`).toEqual([]);
 }
 
-/** Read without moving the page: all of it is on the screen. */
-const allOnTheScreen = (words: Locator, where: string) => expect(words, `${where}: it is not all on the screen`).toBeInViewport({ ratio: 0.9 });
+const EVERY_LINE = "every line can be read";
+/**
+ * Read without moving the page: every line of it is on the screen with nothing over it. Being inside the window is not enough: the
+ * console's own bar sits over the top of it. Soft, so the walk goes on and says it of each answer: the test fails all the same.
+ */
+async function allOnTheScreen(words: Locator, where: string) {
+  const read = () =>
+    words.evaluate((el, whole) => {
+      const lines: DOMRect[] = [];
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        lines.push(...[...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0));
+      }
+      const seen = lines.filter((r) => el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))).length;
+      return lines.length > 0 && seen === lines.length ? whole : `${seen} of its ${lines.length} lines can be read`;
+    }, EVERY_LINE);
+  await expect.configure({ soft: true }).poll(read, { message: `${where}: it is not all on the screen`, timeout: 5_000 }).toBe(EVERY_LINE);
+}
 
 /** The organizer's Bracket: what the draw is made on, the ties to play, and the names in every tie of the first round, in order. */
 async function theBracketHas(desk: Page, testInfo: TestInfo, when: string, draw: readonly Pair[], toPlay: readonly Pair[] = draw) {
@@ -222,10 +240,10 @@ function theKnockoutsCard(desk: Page, testInfo: TestInfo, knockout: string): Whe
   };
   return {
     takes: async (top, when) => {
-      const { card, box, answer } = await choose(top, top === 8 ? 4 : 8);
+      const { box, answer } = await choose(top, top === 8 ? 4 : 8);
       await expect(answer, `${when}: the answer is not on the knockout's card`).toHaveText(CHANGED, { timeout: 20_000 });
-      // The card's own line has the new number once the screen is drawn again: the answer is still there then.
-      await expect(card, `${when}: the screen was never drawn again`).toContainText(`Top ${top} overall`, { timeout: 20_000 });
+      // The first round's line says what goes into the next once the screen is drawn again: the answer is still there then.
+      await expect(desk.getByRole("main"), `${when}: the screen was never drawn again`).toContainText(`Into Round 2: top ${top} overall`, { timeout: 20_000 });
       await expect(box).toBeEnabled();
       await expect(answer, `${when}: the answer went when the screen was drawn again`).toHaveText(CHANGED);
       await saidBeside(answer, box, `${when}, how many go through`);
