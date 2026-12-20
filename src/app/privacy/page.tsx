@@ -182,7 +182,7 @@ export default async function PrivacyPage() {
       <Section title="Cookies">
         <p>
           One cookie signs you in and keeps you signed in. It holds a signed reference to your
-          account and nothing else. A second, similar cookie is used when a player joins a round with
+          account and the time you signed in, and nothing else. A second, similar cookie is used when a player joins a round with
           a code instead of an account.
         </p>
         <p>They are not used to track you between sites or to build a profile.</p>
@@ -357,7 +357,7 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
-          <strong>24 December 2026:</strong> four more services are listed. Each was already in use
+          <strong>27 December 2026:</strong> four more services are listed. Each was already in use
           and should have been listed when it began: Resend, which delivers our email; Twilio, which
           delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
           finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
@@ -388,7 +388,7 @@ export default async function PrivacyPage() {
           deletion on the free plan, which is built and running; the icon stylesheet on a public CDN is
           no longer listed, because the icons are now part of the page and nothing is fetched from it.
         </p>
-        <p className="lg-date">Last updated 24 December 2026.</p>
+        <p className="lg-date">Last updated 27 December 2026.</p>
       </Section>
 
       <p className="lg-back">
