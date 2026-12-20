@@ -158,6 +158,8 @@ describe("one name and one email, and a number that is not the same", () => {
     expect(said([on("205", "7001")], [father])).toEqual(["a by email"]);
     expect(said([on("101", "7002")], [father])).toEqual(["a by email"]);
     expect(said([on("205", "7002")], [father])).toEqual(["cannot tell: number-and-id"]);
+    // The ID is still his, so a second person of the name does not put it in doubt.
+    expect(said([on("205", "7001")], [father, noEmail])).toEqual(["a by email"]);
     expect(said([on("205")], [{ ...numbered, active: false }])).toEqual(["a by email"]);
   });
 
@@ -186,6 +188,8 @@ describe("one name and one email, and a number that is not the same", () => {
     expect(said([on("205")], [numbered, other])).toEqual([doubt]);
     expect(said([on("205")], [held("a", TOM, { email: x }), other])).toEqual([doubt]);
     expect(said([on("205"), line(TOM, { email: z, memberNumber: "101" })], [numbered, other])).toEqual([doubt, doubt]);
+    // On two lines, the email's number on the second of them.
+    expect(said([on(), on("205")], [numbered, other])).toEqual([doubt, "again 0, later"]);
     // The first one's own line is in the file too, so the other line can only be the second.
     expect(said([on("205"), line(TOM, { memberNumber: "101" })], [numbered, other])).toEqual([`b by number, email with ${TOM}`, "a by number"]);
   });

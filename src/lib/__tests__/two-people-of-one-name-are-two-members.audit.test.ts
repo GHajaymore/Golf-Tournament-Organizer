@@ -1207,6 +1207,12 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       want: ["12, no email, 0042", "20.9, no email, 0043"], updated: 2, quiet: true,
     },
     {
+      id: "Z1 shared", what: "two of the name share a number held with zeros, and the file says it without: the same file again changes nothing",
+      held: [{ name: TOM, memberNumber: "0042", handicap: 8.2 }, { name: TOM, memberNumber: "0042", handicap: 21.4 }],
+      lines: [{ name: TOM, number: "42", handicap: "8.2" }, { name: TOM, number: "42", handicap: "21.4" }],
+      want: ["8.2, no email, 0042", "21.4, no email, 0042"], updated: 0, quiet: true,
+    },
+    {
       id: "Z2", what: "held 42, the file says 0042: the same number, stored with its zeros",
       held: [{ name: TOM, email: x, memberNumber: "42", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "0042", handicap: "14.0" }],
