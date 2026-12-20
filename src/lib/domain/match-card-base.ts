@@ -253,8 +253,11 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     said = club.read;
     own = noneOwn();
   };
-  /** `over`: tapped over a Final result, so every hole on the copy was tapped, the same as the result or not. */
-  const copyOf = <Q extends QueuedMatchCard<C> & { over?: boolean }>(copy: Q): Q => {
+  /**
+   * `over`: tapped over a Final result, so every hole on the copy was tapped, the same as the result or not.
+   * The memory is put on the copy here, so it is in the type whatever card was handed in.
+   */
+  const copyOf = <Q extends QueuedMatchCard<C> & { over?: boolean }>(copy: Q): Q & { unheard?: KeptMemory<C> } => {
     const { strokes, read, over } = copy;
     const inCopy = (hole: number, v: C | null) => sameHole(v, strokes[hole]) && !sameHole(strokes[hole], over ? null : read[hole]);
     const unheard: KeptMemory<C> = memoryKept<C>(club.unheard)

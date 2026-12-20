@@ -157,6 +157,25 @@ describe("the stroke card at the desk", () => {
     expect(club.held).toEqual({ ann: blank });
   });
 
+  /** The 4 on the screen is the club's own last word, so no score is lost. Its 5 may have landed, so the card still waits. */
+  it("completed after a score went with no answer and was put back: no score is said to be lost, and the card still waits", async () => {
+    club.held = { ann: [4, n, n, n] };
+    await open(page());
+    await type("ann", 1, 5);
+    club.refuses.ann = new TypeError("Failed to fetch");
+    await press(SAVE);
+    expect(phone.text(), "CONTROL: the 5 was not heard of").toContain("Not saved yet: Ann Zz (1 hole)");
+    await type("ann", 1, 4);
+    const WHY = "Locked because the tournament is completed. Reopen it on the dashboard to correct a card.";
+    club.refuses.ann = refusedWith(WHY);
+    await press(SAVE);
+    expect(club.sends, "CONTROL: the 4 went over it").toEqual(["ann [5,null,null,null]", "ann [4,null,null,null]"]);
+    expect(notTaken()).toBe(`Ann Zz: ${WHY}`);
+    expect(phone.text()).not.toContain("this device had scores not saved");
+    expect(phone.text()).toContain("Not saved yet: Ann Zz (1 hole)");
+    expect(drawn.now!.cards.ann).toEqual([4, n, n, n]);
+  });
+
   it("two cards changed elsewhere: each is asked about in turn by name, and each answer goes to that card only", async () => {
     await open(page());
     await type("ann", 1, 5);

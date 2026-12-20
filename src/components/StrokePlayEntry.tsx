@@ -284,6 +284,9 @@ export function StrokePlayEntry({
    */
   const [notPutBack, setNotPutBack] = useState("");
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
+  /** The scores typed here that a final card does not take, each one said: found on a reload, or refused by a Save (20 Dec 2026). */
+  const finalWords = (id: string, typed: { holes: readonly number[]; cells: readonly KeptHole[] }) =>
+    notPutBackWords(nameOf(id), typed.holes, typed.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown.");
   const { notSaved, kept: keptHere, keepNow } = useKeptTyping<KeptHole>({
     stageId,
     ids: players.map((p) => p.id),
@@ -294,7 +297,7 @@ export function StrokePlayEntry({
         const back = putBack(kept, savesOf(id).club.read, holes);
         if (!back) continue;
         if (readOnlyBecause || isCardLocked(cardStatus[id] ?? "")) {
-          if (back.holes.length > 0) said.push(notPutBackWords(nameOf(id), back.holes, back.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown."));
+          if (back.holes.length > 0) said.push(finalWords(id, back));
           continue;
         }
         readAndShow(id, foundHere<KeptHole>(savesOf(id), { ...back, unheard: kept.unheard ?? null }), () => back.cells);
@@ -489,6 +492,14 @@ export function StrokePlayEntry({
       const why = noSignal(err) ? NO_SIGNAL_WORDS : refusal || "It didn't save — try again.";
       if (!locked) return { why, after: sent };
       const back = storedCards.current[id] ?? new Array(holes).fill(null);
+      // Every waiting card goes in one press, so this may be a card nobody is looking at, and going back takes its copy off the
+      // device. What is lost is said, typing done while the save was out with it, and stays said: the next Save ends the reason.
+      const now = latestCards.current[id] ?? sent;
+      const { read, unheard } = savesOf(id).club;
+      const typed = putBack<KeptHole>({ cells: now, read: [...read], unheard }, back, holes);
+      // None lost: a hole put back over an answer never heard. The card shows the club's last word, and still waits.
+      const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : "";
+      setNotPutBack((said) => (said.includes(words) ? said : [said, words].filter(Boolean).join(" ")));
       readAndShow(id, { ...savesOf(id), club: clubNow<KeptHole>(savesOf(id).club, back) }, () => back);
       // The reason is about the card as it now stands: kept about the typed one, it was hidden the moment the card went back.
       return { why, after: back };

@@ -25,7 +25,7 @@
    "e2e/a-refused-signature-says-why.spec.ts": 45,
    "e2e/a-round-line-names-the-countback-winner.spec.ts": 2.7,
    "e2e/a-save-held-on-the-way.spec.ts": 150,
-   "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts": 90,
+   "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts": 98,
    "e2e/a-score-put-back-is-what-the-club-holds.spec.ts": 40,
    "e2e/a-season-with-a-medal-week.spec.ts": 12,
    "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts": 14.4,
