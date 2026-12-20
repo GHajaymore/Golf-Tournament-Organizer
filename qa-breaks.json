@@ -1,0 +1,222 @@
+[
+  {
+    "what": "a hole whose moment came while the result was out is not remembered, so it waits for the next retry",
+    "file": "src/components/usePendingCard.ts",
+    "from": "if (holding && waits.current) due.current = true;",
+    "to": "if (holding && waits.current) due.current = due.current === true;",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "nothing sends what waited when the holding is over",
+    "file": "src/components/usePendingCard.ts",
+    "from": "if (holding || !due.current || timer.current !== null) return;",
+    "to": "if (holding || due.current || timer.current !== null) return;",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the waiting card goes at once, before the hole that made it whole is handed over",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    if (holding || !due.current || timer.current !== null) return;\n    timer.current = setTimeout(() => {\n      timer.current = null;\n      void latestAttempt.current();\n    }, 0);",
+    "to": "    if (holding || !due.current || timer.current !== null) return;\n    void latestAttempt.current();",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the line says this tournament takes the whole card, of one that does not",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    enabled: true,\n    resultOut,\n",
+    "to": "    enabled: true,\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the line forgets the result that is out",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "if (s.holding && s.resultOut) return",
+    "to": "if (s.holding && s.resultOut && s.held) return",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the result is taken and the hole tapped meanwhile is dropped without a word",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "      if (tappedSinceResult.current) setError(RESULT_SAVED_NOT_THE_HOLE);\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the page was closed and the result taken: opened again it says nothing of the hole",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "      if (tappedSinceResult.current && !here.current) return;\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the words about the hole stay on after it has been tapped again",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    setError((said) => (said === RESULT_SAVED_NOT_THE_HOLE ? \"\" : said));\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "every result taken says a hole was not saved, with none tapped",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    tappedSinceResult.current = false;\n    setResultOut(true);\n",
+    "to": "    setResultOut(true);\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "tapped to agree on a match: the person is told to choose, and it never goes by itself",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "        goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);\n        return \"gone on\";",
+    "to": "        goOnFrom(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);\n        return \"held\";",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "typed to agree on a card of scores: the person is told to choose, and it never goes by itself",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "return \"gone on\";",
+    "to": "return \"held\";",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "the result going back with no signal never goes again",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "          queue(now.current.cells, now.current.base);\n          return \"gone on\";",
+    "to": "          queue(now.current.cells, now.current.base);\n          return \"held\";",
+    "unit": [
+      "src/lib/__tests__/two-phones-tap-one-match.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "a hole goes while the Final result is still out",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "holding: resultOut || (!!props.submitWhole",
+    "to": "holding: (!!props.submitWhole",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "a hole tapped while the result was out goes after the result is taken",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "      matchQueue.settle({ strokes: fitCard<HoleResult>([], holeCount), read: written });\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "a hole the club has answered for is sent again each time the signal comes back",
+    "file": "src/components/usePendingCard.ts",
+    "from": "|| !waits.current) return;",
+    "to": ") return;",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "QA: a tapped hole both phones gave a result: the person is being asked, and the card is sent again by itself under the question [row: both phones gave the 2nd a result, and nobody presses for 40 seconds]",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "          setTheirs(res.theirs);\n          return \"held\";",
+    "to": "          setTheirs(res.theirs);\n          return \"gone on\";",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "QA: the same on a card of scores: the person is being asked, and the card is sent again by itself under the question [row: the 1st scored here and at the desk, and nobody presses for 40 seconds]",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "          setTheirs(res.theirs);\n          return \"held\";",
+    "to": "          setTheirs(res.theirs);\n          return \"gone on\";",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "QA: the page was closed and the result taken: opened again it sends the waiting hole at the result, and does not say the match was changed",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    if (phoned && moved) {",
+    "to": "    if (phoned && moved && cells.length === 0) {",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "QA: the result landed and its answer was lost, so the waiting hole goes at once: the club no longer refuses a hole that had not read the result",
+    "file": "src/lib/services/tapped-holes-write.ts",
+    "from": "if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return",
+    "to": "if (readResultOnly(row) && stored.some((h, n) => h !== read[n]) && input.sent.length === 0) return",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/a-finished-match-off-the-tenth-stays-finished.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA: a result taken for lost reaches the club after the waiting hole has gone in: it is written over holes it had not seen",
+    "file": "src/lib/domain/result-over-holes.ts",
+    "from": "if (from?.some((card) => cardRevision(card) === held)) return \"write\";",
+    "to": "if (from !== null) return \"write\";",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/a-final-result-asks-first.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Test Engineer: Cancel, the same hole tapped on both phones: nobody is asked, and it goes over the other phone's [row: on the same hole]",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    if (twoAnswers<HoleResult>({ shown: cells, base, stored: held })) return setTheirs(held);\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "Test Engineer: Cancel, two different holes: the one that waited here is dropped [row: on another hole]",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    if (next.some((h, i) => h !== held[i])) return goOnFrom(next, held);\n",
+    "to": "\n",
+    "unit": [
+      "src/lib/__tests__/a-hole-waits-for-no-result.test.tsx"
+    ],
+    "audit": []
+  }
+]
