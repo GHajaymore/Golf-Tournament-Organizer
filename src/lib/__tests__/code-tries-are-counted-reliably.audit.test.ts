@@ -10,7 +10,8 @@ import { PrismaClient } from "@prisma/client";
  *      kind of code that has its own day
  *   2  "Send a new code" sends one to somebody whose address is proved and who has no password yet
  *      (they proved it by entering a tournament), and the code works; every address is answered alike,
- *      in about the time a send takes
+ *      in about the time a send takes. It also repeats the sign-in on a new browser, the "confirm it was
+ *      you" code of somebody who signed up twice, and a sign-up, each on an address already proved
  *   3  "Send a new code" counts against the connection, as every other way of sending a code does
  *   4  the hard cases: the code typed twice, run out while the screen is open, two browsers, a slow
  *      mail, an answer lost after the code was accepted, an entry code asked for in between
@@ -69,12 +70,12 @@ vi.mock("@/lib/domain/email-code-hash", async (importOriginal) => {
   };
 });
 
-import { hashPassword, verifyPasswordHash } from "@/lib/auth";
+import { getSession, hashPassword, verifyPasswordHash } from "@/lib/auth";
 import { EMAIL_CODE_WORDS } from "@/lib/domain/email-code";
 import { hashBrowserValue, hashEmailCode, newBrowserValue } from "@/lib/domain/email-code-hash";
 import { clientKeyFor } from "@/lib/rate-limit";
 import { checkEmailCode, sendEmailCode } from "@/lib/services/email-code";
-import { claimPassword, resendEmailCode, signInWithPassword, verifyEmailCode } from "@/app/actions/auth";
+import { claimPassword, resendEmailCode, signInWithPassword, signUp, verifyEmailCode } from "@/app/actions/auth";
 import { pinTheLimiterClock } from "./limiter-clock";
 
 // First hook of the file, so it runs before any hook below that counts or clears the limiter.
@@ -98,6 +99,7 @@ const newBrowser = (ip: string): Browser => ({ jar: new Map(), ip });
 const as = <T>(browser: Browser, f: () => Promise<T>) => als.run(browser, f);
 const codesTo = (to: string) => mail.codes.filter((m) => m.to === to);
 const counted: string[] = [];
+let orgId = "";
 let eventId = "";
 
 /** Every count this file made on the limiter, whichever quarter-hour it fell in. */
@@ -163,6 +165,7 @@ beforeAll(async () => {
   await sweep();
   await clearLimiter();
   const org = await prisma.organization.create({ data: { name: `${MARK} Club`, kind: "club" } });
+  orgId = org.id;
   const event = await prisma.event.create({
     data: {
       organizationId: org.id,
@@ -263,6 +266,66 @@ describe("2: Send a new code sends one", () => {
     expect(codesTo(email).map((m) => m.purpose)).toEqual(["claim", "claim"]);
 
     await typedAndIn(browser, email, codesTo(email)[1].code);
+  });
+
+  /** Somebody whose address is proved, with the password they use every week, or with none yet (""). */
+  async function proved(who: string, password: string) {
+    const email = at(who);
+    counted.push(email);
+    const user = await prisma.user.create({
+      data: { email, name: `Zz ${who}`, password: password && hashPassword(password), emailVerifiedAt: new Date() },
+    });
+    return { email, userId: user.id, stored: user.password };
+  }
+
+  /** Pressed once: one more mail, of the same kind as the first, and nothing is settled until it is typed. */
+  async function pressedOnce(browser: Browser, email: string, purpose: string, stored: string) {
+    expect(codesTo(email).map((m) => m.purpose)).toEqual([purpose]);
+    expect(await as(browser, () => resendEmailCode(email))).toEqual({ ok: true });
+    expect(codesTo(email).map((m) => m.purpose), "Send a new code said it was sent, and it was not").toEqual([purpose, purpose]);
+    expect(browser.jar.has("ng_session")).toBe(false);
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).password).toBe(stored);
+    return codesTo(email)[1].code;
+  }
+
+  it("club staff signing in on a new browser: the second code arrives and signs them in, their password unchanged", async () => {
+    const { email, userId, stored } = await proved("secretary", PASSWORD);
+    await prisma.organizationMember.create({ data: { organizationId: orgId, userId, role: "admin" } });
+    const browser = newBrowser(IP.resend);
+    expect(await as(browser, () => signInWithPassword(email, PASSWORD))).toEqual({ ok: false, needsCode: true, codePurpose: "device" });
+
+    await typedAndIn(browser, email, await pressedOnce(browser, email, "device", stored));
+    expect((await as(browser, () => getSession()))?.userId).toBe(userId);
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).password).toBe(stored);
+  });
+
+  it("somebody who signs up again with an account: the second code arrives and signs them in, the password they had unchanged", async () => {
+    const { email, userId, stored } = await proved("again", PASSWORD);
+    const browser = newBrowser(IP.resend);
+    const form = () => signUp(`${MARK} Again`, email, "a-Newer-choice-forgotten-soon", "club");
+    expect(await as(browser, form)).toEqual({ ok: false, needsCode: true });
+
+    // `typedAndIn` signs in with the password they HAD: the one typed on the form sets nothing.
+    await typedAndIn(browser, email, await pressedOnce(browser, email, "asked", stored));
+    expect((await as(browser, () => getSession()))?.userId).toBe(userId);
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).password).toBe(stored);
+    // They asked for nothing but to be let in: no club is made of it.
+    expect(await prisma.organizationMember.count({ where: { userId } })).toBe(0);
+  });
+
+  it("a sign-up by somebody who proved the address with an entry: the second code arrives, and what they filled in is kept", async () => {
+    // Entered a tournament once, is in none now, and never chose a password.
+    const { email, userId, stored } = await proved("newcomer", "");
+    const browser = newBrowser(IP.resend);
+    // The club a sign-up makes is named after the person, so the mark in the name is what sweeps it.
+    const name = `${MARK} Newcomer`;
+    expect(await as(browser, () => signUp(name, email, PASSWORD, "club"))).toEqual({ ok: false, needsCode: true });
+
+    await typedAndIn(browser, email, await pressedOnce(browser, email, "signup", stored));
+    expect((await as(browser, () => getSession()))?.userId).toBe(userId);
+    expect((await prisma.user.findUniqueOrThrow({ where: { email } })).name).toBe(name);
+    const clubs = await prisma.organizationMember.findMany({ where: { userId }, include: { organization: true } });
+    expect(clubs.map((c) => [c.role, c.organization.kind, c.organization.name])).toEqual([["owner", "club", name]]);
   });
 
   it("an address nobody has used, and one that has its password, are answered the same, in about the time a send takes, and sent nothing", async () => {
