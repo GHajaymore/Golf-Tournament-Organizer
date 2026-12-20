@@ -617,7 +617,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "You stay signed in for 30 days on your own phone.",
       "Using the app keeps you in.",
       "Every 180 days we ask you to sign in once more.",
-      "Help run a club or an event? Yours lasts seven days.",
+      "Set up a round, or help run a club or event? Yours lasts seven days.",
       "On a shared phone or computer, sign out when you finish.",
     ],
   },
