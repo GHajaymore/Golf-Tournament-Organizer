@@ -1,0 +1,29 @@
+[
+ {
+  "what": "C1 the draw's seed is declared to be a string: expected DOES NOT COMPILE",
+  "file": "src/lib/domain/seeded-random.ts",
+  "from": "export const dealSeed = (roundId: string, deal: number): number =>",
+  "to": "export const dealSeed = (roundId: string, deal: number): string =>",
+  "unit": [
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "C2 a word in a comment of the same file: expected NOT CAUGHT",
+  "file": "src/lib/domain/seeded-random.ts",
+  "from": "the same words, the same number (FNV-1a).",
+  "to": "the same words, the same number (FNV-1a, 32 bits).",
+  "unit": [
+   "src/lib/__tests__/the-draw-saved-is-the-draw-on-screen.test.tsx"
+  ]
+ },
+ {
+  "what": "C3 C1's edit under another unit test: expected DOES NOT COMPILE (the kept type-check cache is not believed)",
+  "file": "src/lib/domain/seeded-random.ts",
+  "from": "export const dealSeed = (roundId: string, deal: number): number =>",
+  "to": "export const dealSeed = (roundId: string, deal: number): string =>",
+  "unit": [
+   "src/lib/__tests__/breaks-in-batches.test.ts"
+  ]
+ }
+]
