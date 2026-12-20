@@ -3,8 +3,10 @@ import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { expectFitsAt320, overflowing, pageSidewaysPx } from "./overflow";
 import { statusCard } from "./end-early";
+import { CORRECTION_REASON, keepFixtureCorrectionsOpen } from "./committee-correction";
 import { clubZoneFor } from "./club-zone";
 import { keepCardOf } from "./keep-on-play";
+import { EventScreen } from "./console/event";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberSession, openRound, prisma, returnCard, signIn, signInWith, type Club } from "./rounds-fixture";
 
@@ -21,6 +23,9 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    is refused and names what to untick. She unticks it on Score entry, under its course prompt, and the choice goes in.
  *                    That prompt fits a screen 320 wide with a long course name on it, its boxes folded and open, and Round 2's line takes a press.
  *                    So does Round 2's own screen once it has a course: "Gross scoring" ran past the edge there, and its line could not be pressed.
+ *   a typed card     her typing box is still open when another desk saves a card, Round 1 is scored on it and closed: her card is refused in the
+ *                    words of the ruling of 20 Dec 2026 and the stored one stays. Then those words are followed, each press as a person makes it:
+ *                    untick, a correction, clear Round 1, a correction, choose the course. She ends at that course with no scores.
  *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
  *                    still be pressed, and Not now leaves the strokes and the round as they were.
  *
@@ -557,6 +562,140 @@ test("a phone's card refused for want of a course is kept on it, and goes in by 
     expect(errors).toEqual([]);
   } finally {
     for (const c of open) await c.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+/** Round 1 scored on a card typed on the tournament, then closed; the club has two courses and the tournament offers neither. */
+async function scoredOnATypedCardAndClosed(t: Awaited<ReturnType<typeof medalOnTwoCourses>>) {
+  await prisma.event.update({ where: { id: t.eventId }, data: { customPars: JSON.stringify(CARD_PARS), customStrokeIndex: JSON.stringify(SI) } });
+  await scoredOnBareIndexes(t);
+  await prisma.stage.update({ where: { id: t.stageId }, data: { closedAt: new Date() } });
+}
+const typedPars = async (eventId: string) => (await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { customPars: true } })).customPars;
+
+test("a card typed over the one a closed round was scored on is refused, and says the way out", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("typedcard", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    await prisma.eventCourse.deleteMany({ where: { eventId: t.eventId } });
+    ctx = await contextFor(browser, baseURL, testInfo);
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const save = page.getByRole("button", { name: /Save course & start scoring/ });
+
+    await test.step("she types a card while there is none", async () => {
+      await new ScoreEntryPage(page).open(t.stageId);
+      await expect(page.getByText("Set up this course"), "fixture: Score entry has a course to score on").toBeVisible();
+      await live(save, "Save course");
+      // Her 2nd hole is a shot longer or shorter than the card the other desk is about to save.
+      const hers = CARD_PARS.map((par, i) => (i === 1 ? (par === 5 ? 4 : par + 1) : par));
+      await page.getByLabel(/^Paste the card/).fill(`${hers.join(" ")}\n${SI.join(" ")}`);
+      await expect(page.getByText("Read 18 pars, 18 stroke indexes."), "fixture: her card was not read").toBeVisible();
+    });
+
+    await test.step("another desk saved a card, and Round 1 was scored on it and closed: hers is refused, and the stored one stays", async () => {
+      await scoredOnATypedCardAndClosed(t);
+      await centre(save);
+      await save.click();
+      await expect(
+        page.getByText(
+          "Somebody has already entered scores in Round 1, so your card was not saved. Those scores and their card have not changed. If that card is wrong, untick “This round is finished” on Round 1 first. Then clear Round 1's scores on Score entry and choose the right course in Event details. Clearing and choosing each need a committee correction, because the tournament is published.",
+        ),
+        "her card was not refused in the ruled words",
+      ).toBeVisible({ timeout: 20_000 });
+      expect(await typedPars(t.eventId), "her card took the place of the one Round 1 was scored on").toBe(JSON.stringify(CARD_PARS));
+      expect(await prisma.scorecard.count({ where: { stageId: t.stageId } }), "a refused card took scores with it").toBe(4);
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("the way out of a wrong typed card can be pressed from the first step to the last", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("wayout", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    await prisma.eventCourse.deleteMany({ where: { eventId: t.eventId } });
+    await scoredOnATypedCardAndClosed(t);
+    ctx = await contextFor(browser, baseURL, testInfo);
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const entry = new ScoreEntryPage(page);
+    const details = new EventScreen(page);
+    const stage = () => prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { closedAt: true } });
+    const cards = () => prisma.scorecard.count({ where: { stageId: t.stageId } });
+    /** The press beside what is locked, and its question answered. Pressed until the question is there: a press before React has it is lost. */
+    const correct = async (press: Locator, opens: string) => {
+      const dialog = page.getByRole("dialog", { name: "Make a committee correction" });
+      await expect(async () => {
+        if (!(await dialog.isVisible())) await press.click();
+        await expect(dialog).toBeVisible({ timeout: 2000 });
+      }, `no correction can be pressed for the ${opens}`).toPass({ timeout: 30_000 });
+      await dialog.getByLabel("Why").fill(CORRECTION_REASON);
+      await dialog.getByRole("button", { name: "Open it for a correction" }).click();
+      await expect(dialog, "the correction was not opened").toBeHidden({ timeout: 20_000 });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { correctionScope: true } })).correctionScope).toBe(opens);
+      await keepFixtureCorrectionsOpen();
+    };
+
+    await test.step("untick “This round is finished” on Round 1", async () => {
+      await entry.open(t.stageId);
+      const section = await entry.openClose();
+      await expect(entry.finishedTick(section), "fixture: Round 1 is not closed").toBeChecked();
+      await entry.finishedTick(section).click();
+      await expect.poll(async () => (await stage()).closedAt, { timeout: 20_000, message: "Round 1 was not opened" }).toBeNull();
+      await expect(entry.finishedTick(section)).not.toBeChecked({ timeout: 20_000 });
+      expect(await cards(), "opening the round took its scores").toBe(4);
+    });
+
+    await test.step("clear Round 1's scores on Score entry, with a correction to the rounds", async () => {
+      await entry.open(t.stageId);
+      const clear = page.getByRole("button", { name: "Clear scores", exact: true });
+      await live(clear, "Clear scores");
+      await clear.click();
+      const panel = page.locator(".card").filter({ has: page.getByText("Clear scores — Round 1", { exact: true }) }).last();
+      await expect(panel.getByText("The rounds are locked, so scores can't be cleared."), "CONTROL: nothing says the rounds are locked").toBeVisible();
+      await correct(panel.getByRole("button", { name: "Make a committee correction" }), "rounds");
+      await panel.getByRole("button", { name: "Clear the whole round" }).click({ timeout: 20_000 });
+      await panel.getByRole("button", { name: "Yes — clear every score in Round 1" }).click();
+      await expect(panel.getByText("Cleared 4 cards.")).toBeVisible({ timeout: 20_000 });
+      expect(await cards(), "Round 1 still has scores").toBe(0);
+      expect(await typedPars(t.eventId), "clearing scores took the typed card too").toBe(JSON.stringify(CARD_PARS));
+    });
+
+    await test.step("choose the right course in Event details, with a correction to the details", async () => {
+      await details.open();
+      await expect(details.row("course"), "CONTROL: the course can be changed with no correction to the details").toHaveAttribute("data-row-state", "locked");
+      await correct(details.lockNotes().getByRole("button", { name: "Make a committee correction" }).first(), "details");
+      await expect(details.changePress("course"), "the correction did not open the Course line").toBeVisible({ timeout: 20_000 });
+      const where = await details.change("course");
+      await where.getByRole("combobox", { name: "Golf course" }).click();
+      await page.getByRole("option").filter({ hasText: t.ardmore.name }).click();
+      await details.saveAndWait("course");
+      const now = await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { courseId: true, customPars: true } });
+      expect(now, "the tournament is not at the course she chose, or keeps the wrong card").toEqual({ courseId: t.ardmore.id, customPars: "" });
+      await details.reload();
+      await expect(details.row("course")).toContainText(t.ardmore.name);
+    });
+
+    await test.step("Round 1 is open at that course with no scores, and takes one", async () => {
+      await entry.open(t.stageId);
+      await expect(holeOneBox(page), "Score entry draws no card at the course she chose").toBeVisible({ timeout: 30_000 });
+      expect(await cards()).toBe(0);
+      expect((await stage()).closedAt).toBeNull();
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
     await dropClub(mark).catch(() => {});
   }
 });
