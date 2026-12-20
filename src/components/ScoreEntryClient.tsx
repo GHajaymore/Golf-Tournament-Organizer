@@ -1731,7 +1731,8 @@ export function ScoreEntryClient({
             {/* The casual screen's heading already says "level" or "off
                 handicaps", and the dots on the card show where the shots fall. */}
             {!casual && (
-            <span className={`tag ${netMode ? "tag-accent" : "tag-neutral"}`} style={{ fontSize: 13 }}>
+            // It wraps: on one line, as a tag is, the gross words are wider than a phone 320 wide, and the whole screen slid sideways.
+            <span className={`tag ${netMode ? "tag-accent" : "tag-neutral"}`} style={{ fontSize: 13, whiteSpace: "normal", maxWidth: "100%" }}>
               <Icon name={netMode ? "ph ph-percent" : "ph ph-flag-checkered"} />{" "}
               {netMode ? "Net scoring — strokes given by handicap" : "Gross scoring — lowest strokes wins the hole"}
             </span>

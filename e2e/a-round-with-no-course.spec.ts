@@ -20,6 +20,7 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *   a closed round   no course on the tournament at all, and Round 2 is closed gross singles with a birdie pot: the choice for Round 1
  *                    is refused and names what to untick. She unticks it on Score entry, under its course prompt, and the choice goes in.
  *                    That prompt fits a screen 320 wide with a long course name on it, its boxes folded and open, and Round 2's line takes a press.
+ *                    So does Round 2's own screen once it has a course: "Gross scoring" ran past the edge there, and its line could not be pressed.
  *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
  *                    still be pressed, and Not now leaves the strokes and the round as they were.
  *
@@ -398,6 +399,15 @@ test("a closed round of singles in the way is opened on Score entry, as the refu
       await ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` }).click({ timeout: 20_000 });
       await expect(page.getByText(`Round 1 is now scored at ${t.ardmore.name}, White tees. 4 players' strokes changed.`), "nothing says it is done").toBeVisible({ timeout: 20_000 });
       expect(await strokesNow(t)).toEqual(AT_WHITE);
+    });
+
+    await test.step("with a course to score on, the match's own screen fits a phone 320 wide", async () => {
+      await screen.open(two);
+      const main = page.getByRole("main");
+      await expectFitsAt320(page, main, "Score entry of an open round of gross singles", [
+        main.getByText("Gross scoring — lowest strokes wins the hole"),
+        screen.closeLine(),
+      ]);
     });
 
     await test.step("Round 2 is open on Score entry, and has no tick", async () => {

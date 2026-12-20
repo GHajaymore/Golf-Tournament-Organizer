@@ -46,6 +46,18 @@ export interface CardSource {
   unchecked: boolean;
 }
 
+/** Can this round be scored off this card? A gross round needs par only; every other basis allocates strokes by stroke index. */
+const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (round.scoringBasis === "gross" || c.hasIndex);
+
+/**
+ * DOES THE ANSWER LIE WITH THE ROUND'S OWN MATCHES, each naming its course? Only where the round needs a card, names no venue of its
+ * own, the tournament has no card it can use, and players do not choose as they score. `roundCardLines` reads the matches for these
+ * rounds and no other, so a round with its course costs no read of them.
+ */
+export function asksItsMatches({ round, roundVenue, eventCard, openCourse }: { round: ScoringShape; roundVenue: CardSource | null; eventCard: CardSource | null; openCourse: boolean }): boolean {
+  return needsCourseData([round]) && !openCourse && roundVenue === null && !usableFor(round)(eventCard);
+}
+
 export function roundCardStatus(input: {
   round: ScoringShape;
   /**
@@ -58,7 +70,7 @@ export function roundCardStatus(input: {
   eventCard: CardSource | null;
   /**
    * The course each match drawn in this round names for itself, null where a match names none. NULL for a round returned on cards
-   * (`filedOnMatches`): it has no match to name a course for it.
+   * (`filedOnMatches`): it has no match to name a course for it. Looked into only where `asksItsMatches` says so.
    *
    * EVERY match has to name one (19 Dec 2026). That the tournament HAS courses with a card was enough, so a round of matches was
    * published with nobody saying which of two it was at, and each match was then scored off the first set of tees in the list.
@@ -74,18 +86,13 @@ export function roundCardStatus(input: {
   // has several courses somebody has to say which: it was called ready, and its first card was taken with no course at all.
   if (input.openCourse) return input.matchVenues === null && input.unchosen ? "missing" : "ready";
 
-  // A gross round needs par only; every other basis allocates strokes by stroke index.
-  const needsIndex = input.round.scoringBasis !== "gross";
-  const usable = (c: CardSource | null) => !!c?.hasCard && (!needsIndex || c.hasIndex);
-
-  const source = input.roundVenue ?? input.eventCard;
-  if (input.roundVenue) {
-    if (!usable(input.roundVenue)) return "missing";
-  } else if (!usable(input.eventCard)) {
+  const usable = usableFor(input.round);
+  if (asksItsMatches(input)) {
     const matches = input.matchVenues ?? [];
     return matches.length > 0 && matches.every(usable) ? "ready" : "missing";
   }
-  return source?.unchecked ? "unchecked" : "ready";
+  if (input.roundVenue && !usable(input.roundVenue)) return "missing";
+  return (input.roundVenue ?? input.eventCard)?.unchecked ? "unchecked" : "ready";
 }
 
 /**

@@ -2,7 +2,7 @@ import "server-only";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { hasUsableIndex, parseHoleArray } from "../courses";
-import { roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
+import { asksItsMatches, roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
 import { filedOnMatches, isPlayingRound } from "../stage-types";
 import { courseAnswer } from "./course-resolution";
@@ -41,7 +41,7 @@ export interface RoundMoved {
  * (`writeRoundVenue`), so the course it would move to is read as one of the tournament's.
  */
 export async function roundCardLines(eventId: string, moved?: RoundMoved): Promise<RoundCardLine[]> {
-  const [event, stored, venues, matches] = await Promise.all([
+  const [event, stored, venues] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
       select: {
@@ -58,7 +58,6 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
       where: moved?.courseId ? { OR: [playedOnBy(eventId), { id: moved.courseId }] } : { ...playedOnBy(eventId) },
       select: { id: true, name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true },
     }),
-    prisma.match.findMany({ where: { eventId }, select: { stageId: true, courseId: true } }),
   ]);
   if (!event) return [];
   const stages = stored.map((s) =>
@@ -84,25 +83,31 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
   const eventCard = ref?.hasCard ? ref : custom ?? (sole?.hasCard ? sole : ref ?? sole);
 
   const openCourse = courseModeOf(event.courseMode) === "open";
-  return stages
-    .filter((s) => isPlayingRound(s.type))
-    .map((s) => {
-      // A round naming a venue this tournament is not attached to names
-      // nothing — the same scoping `roundCardFor` applies.
-      const roundVenue = s.courseId ? venueById.get(s.courseId) ?? null : null;
-      const unchosen = courseAnswer({ match: null, round: roundVenue ? s.courseId : null, event, venues: [...venueById.keys()] }).at === "not-chosen";
-      const matchVenues = filedOnMatches(s.type, s.format)
-        ? matches.filter((m) => m.stageId === s.id).map((m) => venueById.get(m.courseId ?? "") ?? null)
-        : null;
-      return {
-        stageId: s.id,
-        // A name, never the type's blurb every round is added with — `roundKicker`.
-        label: roundKicker(s.description, roundLabel(stages, s.id)),
-        course: (roundVenue ?? eventCard)?.name ?? "",
-        status: roundCardStatus({ round: s, roundVenue, eventCard, matchVenues, unchosen, openCourse }),
-        unchosen,
-      };
-    });
+  // A round naming a venue this tournament is not attached to names
+  // nothing — the same scoping `roundCardFor` applies.
+  const venueOf = (s: { courseId: string | null }) => (s.courseId ? venueById.get(s.courseId) ?? null : null);
+  const rounds = stages.filter((s) => isPlayingRound(s.type));
+  // Home, Score entry and every set-up screen ask this, and nearly every round has its card: the matches are read only for a round
+  // whose answer they decide (`asksItsMatches`).
+  const asked = rounds
+    .filter((s) => filedOnMatches(s.type, s.format) && asksItsMatches({ round: s, roundVenue: venueOf(s), eventCard, openCourse }))
+    .map((s) => s.id);
+  const matches = asked.length === 0 ? [] : await prisma.match.findMany({ where: { eventId, stageId: { in: asked } }, select: { stageId: true, courseId: true } });
+  return rounds.map((s) => {
+    const roundVenue = venueOf(s);
+    const unchosen = courseAnswer({ match: null, round: roundVenue ? s.courseId : null, event, venues: [...venueById.keys()] }).at === "not-chosen";
+    const matchVenues = filedOnMatches(s.type, s.format)
+      ? matches.filter((m) => m.stageId === s.id).map((m) => venueById.get(m.courseId ?? "") ?? null)
+      : null;
+    return {
+      stageId: s.id,
+      // A name, never the type's blurb every round is added with — `roundKicker`.
+      label: roundKicker(s.description, roundLabel(stages, s.id)),
+      course: (roundVenue ?? eventCard)?.name ?? "",
+      status: roundCardStatus({ round: s, roundVenue, eventCard, matchVenues, unchosen, openCourse }),
+      unchosen,
+    };
+  });
 }
 
 /** The rounds that stop a launch — see `missingCardsRefusal`. */

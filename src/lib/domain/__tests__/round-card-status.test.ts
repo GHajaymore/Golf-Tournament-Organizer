@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
+import { asksItsMatches, missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -88,6 +88,36 @@ describe("a card with pars and no stroke index (an import without one)", () => {
   it("a match's own course without an index does not excuse a net round, one with an index does", () => {
     expect(roundCardStatus({ ...base, round: netMatch, matchVenues: [card(), noIndex], unchosen: true })).toBe("missing");
     expect(roundCardStatus({ ...base, round: netMatch, matchVenues: [card(), card()], unchosen: true })).toBe("ready");
+  });
+});
+
+describe("the matches are read for a round exactly where they decide its answer", () => {
+  const cards = [null, card(), card({ hasIndex: false }), card({ hasCard: false }), card({ unchecked: true })];
+  const gross = { format: "Stroke Play", scoringBasis: "gross" };
+  const cases = [medal, gross, grossMatch, netMatch].flatMap((round) =>
+    cards.flatMap((roundVenue) =>
+      cards.flatMap((eventCard) => [true, false].flatMap((openCourse) => [true, false].map((unchosen) => ({ round, roundVenue, eventCard, openCourse, unchosen })))),
+    ),
+  );
+
+  it("asked in every case where what the matches name changes the answer, and in no other", () => {
+    const wrong = cases.filter((c) => {
+      const named = roundCardStatus({ ...c, matchVenues: [card()] });
+      const decides = [[], [null], [card(), null]].some((matchVenues) => roundCardStatus({ ...c, matchVenues }) !== named);
+      return decides !== asksItsMatches(c);
+    });
+    expect(wrong).toEqual([]);
+    // CONTROL: both happen. Four rounds, five cards each way, open or not, chosen or not.
+    expect(cases).toHaveLength(400);
+    // Net medal and net matches each on no card, no index or no pars; the gross medal on no card or no pars; twice for `unchosen`.
+    expect(cases.filter(asksItsMatches)).toHaveLength(16);
+  });
+
+  it("a round with its course, or a gross match that needs no card, is never asked", () => {
+    expect(asksItsMatches({ ...base, round: netMatch, eventCard: card() })).toBe(false);
+    expect(asksItsMatches({ ...base, round: netMatch, roundVenue: card() })).toBe(false);
+    expect(asksItsMatches({ ...base, round: grossMatch })).toBe(false);
+    expect(asksItsMatches({ ...base, round: netMatch })).toBe(true);
   });
 });
 

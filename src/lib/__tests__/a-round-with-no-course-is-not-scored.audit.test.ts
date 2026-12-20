@@ -283,6 +283,10 @@ describe("two courses, and nobody has said which", () => {
     expect(await press(() => saveMatchScorecard(named, "A", FIVES))).toEqual(DONE);
     expect(await gets(t, named)).toBe(25);
     expect(await press(() => saveMatchScorecard(bare, "A", FIVES))).toEqual(REFUSED);
+    // Nor is the round ready to publish, until every one of its matches names a course.
+    expect(await statusOf(t)).toBe("missing");
+    await prisma.match.update({ where: { id: bare }, data: { courseId: f.first } });
+    expect(await statusOf(t)).toBe("ready");
   });
 
   it("where players choose, a round of cards is asked for its course and a match is asked as it is scored", async () => {
