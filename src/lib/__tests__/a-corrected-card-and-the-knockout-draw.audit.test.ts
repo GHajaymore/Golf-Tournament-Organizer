@@ -72,7 +72,7 @@ const ROBIN_DRAWN = { ties: ["Bea v Kiri", "Five v Six"], stored: ["Bea", "Five"
 /** THE RULING'S SENTENCES, written out here and not imported: the words are what is being tested. */
 const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
 const HELD = "Who qualified has changed, but the draw is kept because a tie has a result.";
-const LEVEL = "Two players are level for the last qualifying place, so the draw waits until that is settled.";
+const LEVEL = "Players are level for the last qualifying place, so the draw waits until that is settled.";
 const KEPT = "Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.";
 const MADE = "The draw is made. Look at the Bracket and tell the players.";
 const QUALIFYING_STILL_OPEN = "Provisional: qualifying is still being played, and this draw changes with every score.";

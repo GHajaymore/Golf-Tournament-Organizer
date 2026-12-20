@@ -480,6 +480,16 @@ describe.each(EACH_WAY)("m: a medal and then a round scored by hand, and the two
   });
 });
 
+/** Made on the handicaps before the medal counted, with nothing in it to say what it was made with: Fay, Bea, Eve, Hal. */
+it.each(FORMATS)("m: a draw by handicap is out, and the medal beside it now decides: drawn again at the next close, and it is said (a %s tournament)", async (format) => {
+  const t = await medalThenHand(format, null, {}, LAST_FIRST);
+  await close(t, 1);
+  await rows.event.update({ where: { id: t.eventId }, data: { bracketDraw: JSON.stringify(["Fay", "Bea", "Eve", "Hal"].map((w) => t.id[w])) } });
+  await reopen(t, 1);
+  const said = await close(t, 1);
+  expect({ said, stored: await club.stored(t) }).toEqual({ said: "The draw has changed. Look at the Bracket and tell the players.", stored: ["Gus", "Dan", "Ann", "Cal"] });
+});
+
 /** A round finished with no card in it was cancelled, so the round scored by hand is the only one left, and the handicaps decide. */
 it.each(FORMATS)("m: a medal closed with no card in it, and then a round scored by hand: by handicap (a %s tournament)", async (format) => {
   const t = await made({ format, rounds: MEDAL_THEN_HAND(), field: BOTH_AGREE });

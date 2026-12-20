@@ -16,7 +16,7 @@ const { notPressed, nothingPressed } = vi.hoisted(() => {
     new Proxy({} as Record<string, unknown>, { has: () => true, get: (_none, name) => (typeof name === "string" && name !== "then" ? notPressed(name) : undefined) });
   return { notPressed, nothingPressed };
 });
-const club = vi.hoisted(() => ({ waiting: [] as ((a: { ok: boolean; error?: string; said?: string }) => void)[] }));
+const club = vi.hoisted(() => ({ waiting: [] as ((a: { ok: boolean; error?: string; said?: string }) => void)[], sent: [] as string[] }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: () => {} }),
@@ -25,9 +25,14 @@ vi.mock("next/navigation", async (original) => ({
 }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
 vi.mock("@/app/actions/tournament", () => {
-  const held = () => new Promise<Answer>((answer) => void club.waiting.push(answer));
-  // The rounds card takes more of this file than the two, and presses none of it here: a press it should not make is an error.
-  const own: Record<string, unknown> = { setQualifyMode: held, setQualifyPerGroup: held };
+  const held =
+    (name: string) =>
+    (...given: unknown[]) => {
+      club.sent.push(`${name} ${given.join(" ")}`);
+      return new Promise<Answer>((answer) => void club.waiting.push(answer));
+    };
+  // The rounds card takes more of this file than the three, and presses none of it here: a press it should not make is an error.
+  const own: Record<string, unknown> = { setQualifyMode: held("setQualifyMode"), setQualifyPerGroup: held("setQualifyPerGroup"), setBracketMode: held("setBracketMode") };
   return new Proxy(own, { has: () => true, get: (all, name) => (typeof name === "string" && name !== "then" ? (all[name] ?? notPressed(name)) : undefined) });
 });
 vi.mock("@/app/actions/attendance", () => nothingPressed());
@@ -79,6 +84,7 @@ const alerts = () => screen.box.all().filter((n) => n.nodeType === 1 && n.getAtt
 
 beforeEach(async () => {
   club.waiting.length = 0;
+  club.sent.length = 0;
   screen = await pressable(control());
 });
 afterEach(() => screen.close());
@@ -127,24 +133,31 @@ describe.each(PRESSES)("what the draw answered: $called", ({ mode, press, stored
 });
 
 /**
- * ONE SAVE, TWO PRESSES. From the top 4 overall to the top 3 of each flight the Draw line sends the kind and then the number, and each
- * may draw the knockout again. The players hold the last draw, so the last answer is the one that is true.
+ * ONE SAVE, TWO PRESSES. From the top 4 overall to the top 3 of each flight the Draw line sends the number, which is not in use yet and
+ * draws nothing, and then the kind: one Save is one draw and one line of Recent changes. The players hold the last draw, so the last
+ * answer is the one that is true. Where the first press drew it again and the second is refused, both are said, once, as the refusal.
  */
 describe("the Draw line of Rounds & formats: one Save that sends two", () => {
-  const LEVEL = "Two players are level for the last qualifying place, so the draw waits until that is settled.";
+  const LEVEL = "Players are level for the last qualifying place, so the draw waits until that is settled.";
   const pick = (value: string) => screen.fire(screen.find(`the answer ${value}`, (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === value), "onChange");
-  const saveBoth = async (first: Answer, second: Answer) => {
+  const open = async () => {
     screen.close();
     const seeds = [round(1), round(2, { type: "Bracket Stage", format: "Match Play" })];
     screen = await pressable(<RoundsCard {...roundsProps(seeds, { qual: { mode: "overall", perFlight: 2, overall: 4 }, flightCount: 2, arrangement: { mode: "single", secondLabel: "", canChange: true } })} />);
     screen.press(screen.button("Change Draw"));
-    pick("perFlight");
-    pick("3");
+  };
+  const save = async () => {
     screen.press(screen.button("Save the draw"));
     await act(aMoment);
-    expect(club.waiting.length, "CONTROL: the kind is sent").toBe(1);
+  };
+  const saveBoth = async (first: Answer, second: Answer) => {
+    await open();
+    pick("perFlight");
+    pick("3");
+    await save();
+    expect(club.waiting.length, "CONTROL: the number is sent").toBe(1);
     await answer(first);
-    expect(club.waiting.length, "CONTROL: and then the number").toBe(1);
+    expect(club.waiting.length, "CONTROL: and then the kind").toBe(1);
     await answer(second);
     expect(times("The draw is saved."), "CONTROL: it is saved").toBe(1);
   };
@@ -157,6 +170,23 @@ describe("the Draw line of Rounds & formats: one Save that sends two", () => {
   it("the first says the draw waits and the second that it has changed: only the second is read", async () => {
     await saveBoth({ ok: true, said: LEVEL }, { ok: true, said: DRAWN });
     expect([times(LEVEL), times(DRAWN), alerts()]).toEqual([0, 1, []]);
+  });
+
+  it("the number goes first, while it is not in use, and then the kind, which draws once", async () => {
+    await saveBoth({ ok: true }, { ok: true, said: DRAWN });
+    expect(club.sent).toEqual(["setQualifyPerGroup 3", "setQualifyMode perFlight 4"]);
+  });
+
+  it("the arrangement draws it again, and who goes through is refused: both are said, once, as the refusal", async () => {
+    await open();
+    pick("plate");
+    pick("perFlight");
+    await save();
+    await answer({ ok: true, said: DRAWN });
+    await answer({ ok: false, error: REFUSAL });
+    expect({ sent: club.sent, alerts: alerts(), drawn: times(DRAWN), saved: times("The draw is saved.") }).toEqual({
+      sent: ["setBracketMode plate", "setQualifyMode perFlight 4"], alerts: [`Only part of this was saved. ${DRAWN} ${REFUSAL}`], drawn: 1, saved: 0,
+    });
   });
 });
 

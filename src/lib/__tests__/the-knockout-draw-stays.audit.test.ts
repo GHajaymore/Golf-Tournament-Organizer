@@ -587,7 +587,7 @@ describe.each(FORMATS)("QA's extra cases, the knockout's day (a %s tournament)",
       await correct(t, 0, "Kiri", 3);
       const closed = await setRoundClosed(t.stages[0], true, true);
       expect({ closed, level: await level(t), stored: (await drawn(t)).stored }).toEqual({
-        closed: { ok: true, said: "Two players are level for the last qualifying place, so the draw waits until that is settled." }, level: LEVEL, stored: [],
+        closed: { ok: true, said: "Players are level for the last qualifying place, so the draw waits until that is settled." }, level: LEVEL, stored: [],
       });
     });
   });
