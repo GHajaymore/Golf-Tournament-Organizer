@@ -1,0 +1,11 @@
+[
+ {
+  "what": "N1 a word in a comment, under a test file that does not exist: expected DID NOT RUN, never NOT CAUGHT",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "/** The venue would not be as it is: the rounds rule is asked only then. */",
+  "to": "/** The venue would not be as it is: the rounds rule is asked only in that case. */",
+  "unit": [
+   "src/lib/__tests__/zz-batch-missing.test.ts"
+  ]
+ }
+]
