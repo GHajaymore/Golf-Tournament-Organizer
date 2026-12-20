@@ -38,6 +38,7 @@ import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { divideIntoFlights, openCorrection, saveTiebreakers, setQualifyMode, setRoundClosed, setRoundHandicapOverride } from "@/app/actions/tournament";
 import { BracketView } from "@/components/boards/BracketView";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
+import { TIEBREAKER_KEYS } from "@/lib/domain/types";
 import { bracketViewFor } from "../services/bracket-view";
 import { loadEventStateUncached } from "../services/tournament";
 import { byHand, dayFromNow, knockout, knockoutDrawClub, medal, type Club, type Figure, type SetUp } from "./knockout-draw-club";
@@ -95,6 +96,8 @@ const SWEEP: { called: string; chain: string[] }[] = [
   { called: "CONTROL the handicap first, then the rest", chain: [LOWER, ...OTHERS] },
   ...OTHERS.map((k) => ({ called: `CONTROL ${k}, then the handicap`, chain: [k, LOWER] })),
 ];
+
+it("CONTROL: the sweep presses every tie-breaker the app has", () => expect([...OTHERS, LOWER].sort()).toEqual([...TIEBREAKER_KEYS].sort()));
 
 describe.each(FORMATS)("o: the club's tie-breakers never decide the order (a %s tournament)", (format) => {
   it.each(SWEEP)("$called: the four lowest handicaps, in that order", async ({ chain }) => {
