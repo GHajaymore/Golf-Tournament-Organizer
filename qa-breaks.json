@@ -1,0 +1,20 @@
+[
+ {
+  "what": "the discount note is drawn twice in the panel (discount-code spec)",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "id=\"plan-discount-note\"",
+  "to": "id=\"plan-discount-note\">twice</p><p id=\"plan-discount-note\"",
+  "project": "phone",
+  "spec": "e2e/discount-code.spec.ts",
+  "grep": "applies a discount code"
+ },
+ {
+  "what": "the discount note is drawn twice in the panel (switched-off spec)",
+  "file": "src/components/PlanBilling.tsx",
+  "from": "id=\"plan-discount-note\"",
+  "to": "id=\"plan-discount-note\">twice</p><p id=\"plan-discount-note\"",
+  "project": "phone",
+  "spec": "e2e/switched-off-services-answer-in-words.spec.ts",
+  "grep": "the plan panel"
+ }
+]
