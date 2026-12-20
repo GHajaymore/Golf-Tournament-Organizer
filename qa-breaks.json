@@ -1,0 +1,308 @@
+[
+  {
+    "what": "somebody waiting for approval is taken as already in, and never named",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  if (entries.some((e) => e.status === AWAITING_APPROVAL)) return \"waiting\";",
+    "to": "  if (entries.some((e) => e.status === AWAITING_APPROVAL)) return null;",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "somebody who withdrew is not told apart from somebody in the field",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "e.status !== AWAITING_APPROVAL && !hasLeftTheField(e.status)",
+    "to": "e.status !== AWAITING_APPROVAL && (hasLeftTheField(e.status) || true)",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a person who only ever played as a guest goes in as a member",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "m.entries.length > 0 && m.entries.every((e) => isGuest(e))",
+    "to": "m.entries.length < 0 && m.entries.every((e) => isGuest(e))",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the name is asked about only when the member has no email, so an entry typed without one is entered twice",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "key(a.name) === key(b.name) && (!key(a.email) || !key(b.email))",
+    "to": "key(a.name) === key(b.name) && !key(b.email)",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the name is asked about only when the entry has no email, so a member without one is entered twice",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "key(a.name) === key(b.name) && (!key(a.email) || !key(b.email))",
+    "to": "key(a.name) === key(b.name) && !key(a.email)",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ]
+  },
+  {
+    "what": "two people of one name with an email each are taken for one",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "key(a.name) === key(b.name) && (!key(a.email) || !key(b.email))",
+    "to": "key(a.name) === key(b.name)",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "an entry linked to another roster record of the same name is not asked about",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "field.some((p) => couldBeOnePerson(p, m))",
+    "to": "field.some((p) => !p.memberId && couldBeOnePerson(p, m))",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two roster records of one name both go in",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  return oneOfEachName(plan);",
+    "to": "  return plan;",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "of two records of one name the one with the email is not the one that goes in",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "new Set(plan.take.filter((m) => key(m.email)).map((m) => key(m.name)))",
+    "to": "new Set(plan.take.filter((m) => key(m.email) === \"nobody\").map((m) => key(m.name)))",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ]
+  },
+  {
+    "what": "the refusal after publish does not say that nobody was added",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  \"Nobody was added. This tournament is published now,",
+    "to": "  \"This tournament is published now,",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the words before the press forget the waiting list",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "  const now = places === null ? n : Math.min(n, Math.max(0, places));",
+    "to": "  const now = places === null ? n : Math.max(n, Math.max(0, places));",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "a roster that changed under the screen goes in whatever the button said",
+    "file": "src/app/actions/roster.ts",
+    "from": "if (take.length > 0 && take.length !== said) return { changedTo: take.length };",
+    "to": "if (take.length > 0 && take.length < said * 0) return { changedTo: take.length };",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "any number at all is taken from the wire",
+    "file": "src/app/actions/roster.ts",
+    "from": "  if (!Number.isInteger(said) || said < 0) return nobody(",
+    "to": "  if (said === -999) return nobody(",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "after publish the one press still puts the whole roster in",
+    "file": "src/app/actions/roster.ts",
+    "from": "  if (await fieldRefusal(eventId, \"bulk\")) return nobody(WHOLE_ROSTER_AFTER_PUBLISH);",
+    "to": "  if ((await fieldRefusal(eventId, \"bulk\")) === \"never\") return nobody(WHOLE_ROSTER_AFTER_PUBLISH);",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "now.status !== event.status && isLaunched(now.status)",
+        "to": "now.status !== event.status && isLaunched(now.status) && now.status === \"never\""
+      }
+    ]
+  },
+  {
+    "what": "a casual round takes the whole roster",
+    "file": "src/app/actions/roster.ts",
+    "from": "  if (isMatch(event.shape)) return nobody(WHOLE_ROSTER_CASUAL);",
+    "to": "  if (isMatch(event.shape) && event.name === \"\") return nobody(WHOLE_ROSTER_CASUAL);",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the field's limit is not asked, so everybody is confirmed",
+    "file": "src/app/actions/roster.ts",
+    "from": "    const status = unlimited || confirmedCount < capacity ? \"confirmed\" : \"waitlisted\";",
+    "to": "    const status = unlimited || confirmedCount < capacity + 999 ? \"confirmed\" : \"waitlisted\";",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the entry lock is asked for shared, so two presses at once are not queued behind each other (seen by the held-lock tests, no race)",
+    "file": "src/lib/services/intake-lock.ts",
+    "from": "pg_advisory_xact_lock(hashtext(${eventId}))",
+    "to": "pg_advisory_xact_lock_shared(hashtext(${eventId}))",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the sign-in is written outside the transaction, so a failed press leaves some behind",
+    "file": "src/app/actions/roster.ts",
+    "from": "    await syncPlayerAccountOn(tx, eventId, m.name, m.email);",
+    "to": "    await syncPlayerAccountOn(prisma, eventId, m.name, m.email);",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "another club's members are read for the one press",
+    "file": "src/lib/services/roster.ts",
+    "from": "where: { organizationId, status: \"active\" },",
+    "to": "where: { OR: [{ organizationId }, { id: { not: \"\" } }], status: \"active\" },",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "members who are inactive are put in",
+    "file": "src/lib/services/roster.ts",
+    "from": "where: { organizationId, status: \"active\" },",
+    "to": "where: { organizationId, status: { in: [\"active\", \"inactive\"] } },",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the names left out are not shown after the one press",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "setLeftOut(r.leftOut);",
+    "to": "setLeftOut(r.leftOut.slice(0, 0));",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "the screen counts places the field does not have",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "event.capacity - confirmed.length) }",
+    "to": "event.capacity + 999 - confirmed.length) }",
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "the one press is offered after publish",
+    "file": "src/components/RegistrationClient.tsx",
+    "from": "whole={doors.add || doors.bulk ? null : ",
+    "to": "whole={doors.add ? null : ",
+    "unit": [
+      "src/lib/__tests__/locked-actions-have-gated-controls.test.ts"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "the member's own row does not say what to check before the tick",
+    "file": "src/components/RosterPicker.tsx",
+    "from": "rowWhy(c.leftOut) && (",
+    "to": "rowWhy(c.leftOut) === \"never\" && (",
+    "unit": [
+      "src/lib/__tests__/roster-picker-says-it-first.test.tsx"
+    ],
+    "spec": "e2e/whole-roster-in-one-press.spec.ts",
+    "project": "desktop",
+    "grep": "one press puts the whole roster in"
+  },
+  {
+    "what": "it says everybody is already in when nobody is",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "if (alreadyIn > 0) return \"Nobody was added.",
+    "to": "if (alreadyIn >= 0) return \"Nobody was added.",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ]
+  },
+  {
+    "what": "two records of one name come in another order than by id",
+    "file": "src/lib/services/roster.ts",
+    "from": "orderBy: [{ name: \"asc\" }, { id: \"asc\" }],",
+    "to": "orderBy: [{ name: \"asc\" }, { id: \"desc\" }],",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "published while the press waited for the lock, the whole roster still goes in",
+    "file": "src/app/actions/roster.ts",
+    "from": "now.status !== event.status && isLaunched(now.status)",
+    "to": "now.status !== event.status && isLaunched(now.status) && now.status === \"never\"",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the ticks' press does not take the entry lock",
+    "file": "src/app/actions/roster.ts",
+    "from": "withEventIntakeLock(eventId, (tx) => enterMembers(tx, eventId, members, terms), ROSTER_ENTRY_LIMITS)",
+    "to": "prisma.$transaction((tx) => enterMembers(tx, eventId, members, terms), ROSTER_ENTRY_LIMITS)",
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  },
+  {
+    "what": "of two records of one name with no email, the one with no index may go in",
+    "file": "src/lib/domain/roster-entry.ts",
+    "from": "[...without.filter(hasIndex), ...without]",
+    "to": "[...without.filter(hasIndex).slice(0, 0), ...without]",
+    "unit": [
+      "src/lib/domain/__tests__/roster-entry.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-whole-roster-in-one-press.audit.test.ts"
+    ]
+  }
+]
