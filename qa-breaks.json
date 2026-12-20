@@ -1,0 +1,146 @@
+[
+  {
+    "what": "1 the day's total is not read again once the try is counted",
+    "file": "src/lib/services/email-code.ts",
+    "from": "  if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };\n",
+    "to": "\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "2 Send a new code sends nothing to a proved address with no password",
+    "file": "src/app/actions/auth.ts",
+    "from": "!user.password && (last.purpose === \"claim\" || last.purpose === \"signup\");",
+    "to": "!user.password && last.purpose === \"device\";",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "3 Send a new code counts against the address only",
+    "file": "src/app/actions/auth.ts",
+    "from": "  const refused = await codeBudgetRefusal(clean);\n  if (refused) return { ok: false, error: refused };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+    "to": "  const limit = await checkRateLimit(\"email-code-send\", clean);\n  if (!limit.allowed) return { ok: false, error: limit.message };\n\n  const user = await prisma.user.findUnique({ where: { email: clean }, select:",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "4 an old claim could replace a password set since",
+    "file": "src/app/actions/auth.ts",
+    "from": "const choosingAPassword = !user.password && (last",
+    "to": "const choosingAPassword = (last",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "5 Send a new code answers at once for an address nobody has used",
+    "file": "src/app/actions/auth.ts",
+    "from": "  if (!user || !last) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+    "to": "  if (!user || !last) {\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "6 Send a new code answers at once for an address that has its password",
+    "file": "src/app/actions/auth.ts",
+    "from": "!choosingAPassword) {\n    await new Promise((resolve) => setTimeout(resolve, DECOY_SEND_MS));\n",
+    "to": "!choosingAPassword) {\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "7 the twentieth try is refused",
+    "file": "src/lib/services/email-code.ts",
+    "from": "if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES)",
+    "to": "if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES)",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "8 a spent day costs a fresh code its tries",
+    "file": "src/lib/services/email-code.ts",
+    "from": "  if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };\n",
+    "to": "\n",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "9 a slow older send spends the newest code",
+    "file": "src/lib/services/email-code.ts",
+    "from": "usedAt: null, createdAt: { lt: row.createdAt } }",
+    "to": "usedAt: null, id: { not: row.id } }",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "10 an entry code from another tab hides the code to repeat",
+    "file": "src/lib/services/email-code.ts",
+    "from": "browserHash: browser, purpose: { not: \"entry\" } }",
+    "to": "browserHash: browser }",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "11 a new code for one browser spends the code waiting in another",
+    "file": "src/lib/services/email-code.ts",
+    "from": "browserHash: browser, usedAt: null, createdAt: { lt: row.createdAt } }",
+    "to": "usedAt: null, createdAt: { lt: row.createdAt } }",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "12 one code sent twice at the same moment is accepted twice",
+    "file": "src/lib/services/email-code.ts",
+    "from": "where: { id: row.id, usedAt: null }, data: { usedAt: now } });\n  if (spent.count === 0",
+    "to": "where: { id: row.id }, data: { usedAt: now } });\n  if (spent.count === 0",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "13 every kind of code shares one day's tries",
+    "file": "src/lib/services/email-code.ts",
+    "from": "where: { userId: user.id, ...kind, createdAt:",
+    "to": "where: { userId: user.id, ...{ ...kind, purpose: undefined }, createdAt:",
+    "audit": [
+      "src/lib/__tests__/the-sign-in-doors-hold-up.audit.test.ts"
+    ]
+  },
+  {
+    "what": "14 a first password chosen on the sign-up form gets no second code",
+    "file": "src/app/actions/auth.ts",
+    "from": "!user.password && (last.purpose === \"claim\" || last.purpose === \"signup\");",
+    "to": "!user.password && last.purpose === \"claim\";",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "15 Send a new code sends nothing to staff on a new browser",
+    "file": "src/app/actions/auth.ts",
+    "from": "if (user.emailVerifiedAt && last.purpose !== \"device\" && last.purpose !== \"asked\" && !choosingAPassword) {",
+    "to": "if (user.emailVerifiedAt && last.purpose !== \"asked\" && !choosingAPassword) {",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  },
+  {
+    "what": "16 Send a new code sends nothing to somebody who signed up again with an account",
+    "file": "src/app/actions/auth.ts",
+    "from": "if (user.emailVerifiedAt && last.purpose !== \"device\" && last.purpose !== \"asked\" && !choosingAPassword) {",
+    "to": "if (user.emailVerifiedAt && last.purpose !== \"device\" && !choosingAPassword) {",
+    "audit": [
+      "src/lib/__tests__/code-tries-are-counted-reliably.audit.test.ts"
+    ]
+  }
+]
