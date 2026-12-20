@@ -950,6 +950,36 @@ describe("(5) a short name set apart by a dash is the flight's, or the team's", 
     await opensOn("B — Best net (Seniors)", "1. zz c1 · Seniors");
   });
 
+  /* QA ruling, 20 Dec 2026 (Sunday): the full name wins, so the app knows whose this line is, and renaming B has nothing to say of it. */
+  describe("“B — Best net (Flight C)”, whoever is renamed", () => {
+    const LETTERED = "B — Best net (Flight C)";
+
+    it("Flight B is renamed: the answer is that it is done and no more, the line is as it was, and the record does not mention it", async () => {
+      const id = await line(LETTERED, 40, "c1");
+      const before = money();
+      expect(await T.renameGroup("B", "Masters")).toEqual({ ok: true });
+      expect(words(id)).toBe(LETTERED);
+      expect(money()).toEqual(before);
+      expect(lastRecorded("flight.rename")).toBe("Flight B renamed Masters");
+    });
+
+    it("Flight C is renamed Seniors: “B — Best net (Seniors)”, its amount and winner as they were", async () => {
+      const id = await line(LETTERED, 40, "c1");
+      const before = money();
+      expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
+      expect(words(id)).toBe("B — Best net (Seniors)");
+      expect(money()).toEqual(before);
+    });
+
+    it("there is no Flight C: the list says so and puts nobody first, and never falls back to Flight B", async () => {
+      await line(LETTERED, 40);
+      expect(await madeAgain(2)).toMatchObject({ ok: true });
+      expect(names()).toEqual([LETTERED]);
+      played();
+      await nobodyFirst(LETTERED, advised(GONE("Flight C")));
+    });
+  });
+
   it("5.11 three flights made two: “C — Winner” says there is no Flight C, puts nobody first and offers all twelve", async () => {
     await line("C — Winner", 40);
     expect(await madeAgain(2)).toMatchObject({ ok: true });
