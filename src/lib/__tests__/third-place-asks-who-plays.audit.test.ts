@@ -231,7 +231,8 @@ describe("with nothing on it the play-off follows, as a match of its own", () =>
 });
 
 describe("b's 4 and the semi-final's correction at the same moment", () => {
-  it("the 4 is waited for, then seen: refused in the same words, and a prize given on the result is still a's", async () => {
+  // Each door asks for itself inside its own write, so each is pressed.
+  it.each(["the winner changed on the draw", "his winner tapped again on the draw", "Undo on Score entry"])("%s: the 4 is waited for, then seen; refused in the same words, and a prize given on the result is still a's", async (door) => {
     const { eventId, semi1, a, b, d, playoff, winners } = await bPlaysD();
     const [before, made] = [await winners(), (await playoff())!];
     await prisma.prize.create({ data: { eventId, position: 1, category: "Winner", winnerId: a.id } });
@@ -255,7 +256,10 @@ describe("b's 4 and the semi-final's correction at the same moment", () => {
     try {
       const pid = await inFlight;
       expect(pid).toBeGreaterThan(0);
-      const press = setBracketWinner(semi1.key, b.id);
+      const press: Promise<{ ok: boolean; error?: string }> =
+        door === "Undo on Score entry"
+          ? undoTieResult({ key: semi1.key, players: [a.id, b.id] })
+          : setBracketWinner(semi1.key, door === "the winner changed on the draw" ? b.id : a.id);
       // The press is SEEN to wait on the phone's save (3 s at most, then this fails), and only then does the save land.
       const end = Date.now() + 3000;
       let waiting = 0;
@@ -266,7 +270,7 @@ describe("b's 4 and the semi-final's correction at the same moment", () => {
       }
       release();
       await save;
-      expect(await press).toEqual({ ok: false, error: scoresIn(b.name, d.name) });
+      expect(await press).toMatchObject({ ok: false, error: scoresIn(b.name, d.name) });
       expect(waiting, "the correction did not wait for the stroke on its way to the play-off").toBeGreaterThan(0);
     } finally {
       release();
