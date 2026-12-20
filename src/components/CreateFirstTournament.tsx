@@ -534,7 +534,7 @@ export function CreateFirstTournament({
           secretary who reads email on Sunday must not be able to stop them. */}
       {sameName && <NamesakeAsk fid={fid} orgName={orgName} pending={pending} startTransition={startTransition} />}
 
-      <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button
           type="button"
           className="btn btn-primary"

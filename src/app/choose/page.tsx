@@ -226,14 +226,17 @@ export default async function ChooseTournamentPage({
                   // with `space-between` distributing it vertically and
                   // `textAlign: left` overruled by `alignItems: center`.
                   flexDirection: "row",
+                  // At 320px a long word in the name and two tags were wider than the phone, and the page scrolled
+                  // sideways: the tags go under the name instead.
+                  flexWrap: "wrap",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 16,
+                  gap: "8px 16px",
                   cursor: "pointer",
                   border: "1px solid var(--color-divider)",
                 }}
               >
-                <div>
+                <div style={{ flex: "1 1 120px", maxWidth: "100%", overflowWrap: "break-word" }}>
                   <div style={{ fontFamily: "var(--font-heading)", fontWeight: 500, fontSize: 17 }}>
                     {a.event.name || "Untitled tournament"}
                   </div>
@@ -249,7 +252,7 @@ export default async function ChooseTournamentPage({
                       : ""}
                   </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none", marginLeft: "auto" }}>
                   {/* Makes inherited access legible: "why can I see this?"
                       The sentence that answered it was in a `title`, so on a
                       phone the tag said "via club" and nothing else — and it
