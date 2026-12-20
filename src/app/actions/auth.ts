@@ -13,7 +13,7 @@ import { passwordRefusal } from "@/lib/services/password-breach";
 import { safeNextPath } from "@/lib/domain/safe-next";
 import { appUrl } from "@/lib/domain/app-url";
 import { prisma } from "@/lib/db";
-import { effectiveAccess, hasAccess } from "@/lib/services/access";
+import { accessibleEvents, effectiveAccess, hasAccess } from "@/lib/services/access";
 import { createOrganizationWithOwner } from "@/lib/services/organization";
 import { isOrgKind } from "@/lib/domain/org-profile";
 import { isSignUpAnswer, nextAfterSignUp, SIGNUP_PLAYER } from "@/lib/domain/signup-choice";
@@ -384,8 +384,10 @@ export async function verifyEmailCode(
   // and its sign-in needs no "new sign-in" email — the code was one.
   await rememberDevice(checked.userId);
   if (checked.purpose === "device") await clearRateLimit("signin", clean);
-  // "I play" was answered before the code went out, and waited on its row.
-  redirect(afterSignIn(nextAfterSignUp(pending.kind, next)));
+  // "I play" was answered before the code went out, and waited on its row. It decides only for somebody in no
+  // tournament: anybody a club has put in one goes where that tournament sends them, or to the link they followed.
+  const inATournament = pending.kind === SIGNUP_PLAYER && (await accessibleEvents(clean)).length > 0;
+  redirect(afterSignIn(nextAfterSignUp(inATournament ? null : pending.kind, next)));
 }
 
 /**

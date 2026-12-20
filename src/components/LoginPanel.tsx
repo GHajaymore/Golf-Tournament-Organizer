@@ -596,7 +596,7 @@ export function LoginPanel({
             ? HELD_FRONT_DOOR.signInSub
             : login
               ? "Log in to reach the tournaments you have access to."
-              : `For ${organizers} running an event, and for players invited to one.`
+              : `For ${organizers} running events, and for people who play in them.`
         }
       />
 

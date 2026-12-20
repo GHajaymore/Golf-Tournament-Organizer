@@ -519,8 +519,6 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your club's tournaments show once it adds your email.",
       "Use the same email your club has for you.",
       "No club is fine. Tap [[Play a casual round]].",
-      "New here? Choose I play, I don't run a club or league.",
-      "It is on the sign-up page. No club is made.",
     ],
   },
   {

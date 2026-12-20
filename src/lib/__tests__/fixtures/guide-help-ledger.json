@@ -1417,7 +1417,5 @@
 {"k":"help:no-club","t":"Events says no tournaments yet. What now?","w":7},
 {"k":"help:no-club:your club's tournaments show once it","t":"your club's tournaments show once it adds your email.","w":9},
 {"k":"help:no-club:use the same email your club","t":"use the same email your club has for you.","w":9},
-{"k":"help:no-club:no club is fine. tap play","t":"no club is fine. tap play a casual round.","w":9},
-{"k":"help:no-club:new here? choose i play, i","t":"new here? choose i play, i don't run a club or league.","w":12},
-{"k":"help:no-club:it is on the sign-up page.","t":"it is on the sign-up page. no club is made.","w":10}
+{"k":"help:no-club:no club is fine. tap play","t":"no club is fine. tap play a casual round.","w":9}
 ]
