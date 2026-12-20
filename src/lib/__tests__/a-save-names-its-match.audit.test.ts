@@ -16,19 +16,20 @@ import { asListed, asShown } from "./as-shown";
  * Two crossings, each for every door:
  *  - AFTER: the result is in before the old save arrives.
  *  - BETWEEN: the result lands between the save's read of the match and its write. `meanwhile` runs just before the app's first
- *    match write, and `ran` proves it did: a crossing that never happened reads exactly like a save that was refused. A write of
- *    `under` alone is passed over: it is the card's own transaction keeping what it goes over, with the row held.
+ *    match write, and `ran` proves it did: a crossing that never happened reads exactly like a save that was refused. The
+ *    card's own transaction keeping what it goes over is passed over: it holds the row (`lands-in-between.ts`).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-save-names-its-match.audit.test.ts
  */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
+  const { keptWithTheCard, landsFreely } = await import("./lands-in-between");
   const first = async (data?: object) => {
     const run = meanwhile.run;
-    if (!run || (data !== undefined && Object.keys(data).join() === "under")) return;
+    if (!run || (data !== undefined && keptWithTheCard(data))) return;
     meanwhile.run = null;
-    await run();
+    await landsFreely(run);
     meanwhile.ran += 1;
   };
   return {
@@ -285,9 +286,10 @@ describe.each(strokeDoors)("a stroke from an old picture, through $name", ({ mat
   it("a sign-off landing BETWEEN its read and its write stands", async () => {
     await clubHolds(match(), tapped(won("A")));
     meanwhile.run = lands(match(), tapped(TEN_AND_EIGHT), "confirmed");
-    await said(() => save(first(4)));
+    const answer = await said(() => save(first(4)));
     landed();
     expect(await held(match())).toMatchObject({ ...tapped(TEN_AND_EIGHT), scoreStatus: "confirmed" });
+    expect(answer, "the one saving is told").toEqual({ ok: false, error: RESULT_STANDS_MEANWHILE });
   });
 });
 

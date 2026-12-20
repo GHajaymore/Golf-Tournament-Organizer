@@ -20,12 +20,13 @@ import { PRIZE_CONFIRM_AGAIN } from "@/lib/domain/confirm-again";
 const gap = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
+  const { landsFreely } = await import("./lands-in-between");
   const first = async (data: object) => {
     const run = gap.run;
     if (!run || !("holes" in data)) return;
     gap.run = null;
     gap.ran += 1;
-    await run();
+    await landsFreely(run);
   };
   return {
     prisma: new Client().$extends({

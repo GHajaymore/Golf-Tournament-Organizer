@@ -18,15 +18,16 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vites
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/two-phones-one-match.audit.test.ts
  */
 
-/** Run once, just before the app writes a match row: the other phone's save, start to finish. */
+/** Run once, just before the app writes a match row it does not hold (`lands-in-between.ts`): the other phone's save, start to finish. */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const first = async () => {
+  const { keptWithTheCard, landsFreely } = await import("./lands-in-between");
+  const first = async (data: object) => {
     const run = meanwhile.run;
-    if (!run) return;
+    if (!run || keptWithTheCard(data)) return;
     meanwhile.run = null;
-    await run();
+    await landsFreely(run);
     meanwhile.ran += 1;
   };
   return {
@@ -34,11 +35,11 @@ vi.mock("@/lib/db", async () => {
       query: {
         match: {
           async update({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
           async updateMany({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
         },

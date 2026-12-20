@@ -943,7 +943,7 @@ describe("a Final result on the desk", () => {
     await toggle(n);
     expect(club.held.m1, "the result and its sign-off").toMatchObject(theirs);
     expect(phone.text()).toContain("3 played · 2 to play");
-    expect(phone.text(), "a result nobody here had seen came with a bare Saved").toContain("Ann Zz v Ben Yy: someone else entered this match first, and what they entered is shown now. If it is wrong, correct it here.");
+    expect(phone.text(), "a result nobody here had seen came with a bare Saved").toContain("Ann Zz v Ben Yy: somebody else entered this match first, and what they entered is shown now. If it is wrong, correct it here.");
     expect(phone.text()).not.toMatch(/\bSaved\b/);
     expect(thereIs(SAVE)).toBe(false);
   });
