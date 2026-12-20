@@ -1,0 +1,83 @@
+[
+ {
+  "what": "After a lost answer, the figure the screen opened on is put back and is not sent",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.notSaved?.unsure) return sent;",
+  "to": "  if (box.notSaved?.unsure && typed !== stored) return sent;",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "stored, and its answer lost"
+ },
+ {
+  "what": "A box whose answer was lost goes back to the old figure",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.notSaved) return box.notSaved.value;",
+  "to": "  if (box.notSaved && !box.notSaved.unsure) return box.notSaved.value;",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "a prize amount"
+ },
+ {
+  "what": "A form whose answer was lost owes nothing once it reads as stored, so Save is shut",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "box.onWay.length > 0 || (box.notSaved?.unsure ?? false) || typed",
+  "to": "box.onWay.length > 0 || typed",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "desktop",
+  "grep": "the Entry terms form"
+ },
+ {
+  "what": "Saved is said beside a figure whose answer was lost",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "anyNotSaved: [...stored.keys()].some((row) => words(row) !== null),",
+  "to": "anyNotSaved: false,",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "a handicap in a casual round"
+ },
+ {
+  "what": "A lost answer is taken for a yes",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "else if (lost) keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));",
+  "to": "else if (lost) keep(row, answeredYes(now(row), shownFor(row)));",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "a knockout result"
+ },
+ {
+  "what": "A knockout result whose answer was lost is labelled Not saved",
+  "file": "src/components/BracketClient.tsx",
+  "from": "boxes.maybeSaved(row) ? \"not sure\" : \"not saved\"",
+  "to": "boxes.maybeSaved(row) ? \"not saved\" : \"not sure\"",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "desktop",
+  "grep": "a knockout result"
+ },
+ {
+  "what": "A lost answer is called Not saved",
+  "file": "src/lib/press-in-words.ts",
+  "from": "return `The connection dropped before the answer came back, so this may",
+  "to": "return `Not saved. The connection dropped before the answer came back, so this may",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "never reached the club"
+ },
+ {
+  "what": "With the signal gone after the press, it is called Not saved",
+  "file": "src/lib/press-in-words.ts",
+  "from": "return club === null ? \"no-answer\" : \"lost\";",
+  "to": "return club === null ? \"no-signal\" : \"lost\";",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "stored, and its answer lost"
+ },
+ {
+  "what": "The Entry terms form says it was not saved",
+  "file": "src/components/EntryTermsCard.tsx",
+  "from": "setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));",
+  "to": "setError(pressFailure(e, `${FORM_MAY_NOT_HAVE_SAVED} It was not saved.`));",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "phone",
+  "grep": "the Entry terms form"
+ }
+]
