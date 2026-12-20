@@ -82,7 +82,7 @@ async function addressThatIs(kind: (typeof KINDS)[number]): Promise<string> {
       name: "Zz Somebody",
       password: claimed ? hashPassword(PASSWORD) : "",
       emailVerifiedAt: claimed ? new Date() : null,
-      orgMemberships: { create: { organizationId, role: "admin" } },
+      memberships: { create: { organizationId, role: "admin" } },
     },
   });
   return email;
