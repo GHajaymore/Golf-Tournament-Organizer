@@ -54,8 +54,9 @@ export async function refuseWhoGoesThrough(eventId: string, sent: WhoGoesThrough
 
 /**
  * WRITE WHO GOES THROUGH, AND DRAW AGAIN, AS ONE. The number, the draw and the record's line are one transaction holding the
- * tournament's row, so a first result landing at that moment is either seen here and refuses it, or waits and is recorded in the
- * new draw; and of two presses landing together the second is asked of what the first one left.
+ * tournament's row, so of two presses landing together the second is asked of what the first one left. A tie's first result landing
+ * at that moment is seen here and refuses it, or lands after it; a result that had already read the old draw can still write that
+ * one back until `recordBracketWinner` takes this lock.
  *
  * Answers what the Organizer is told, "" where nothing anybody holds has moved. The record has the number whenever a draw or a
  * division is out to the players (`knockout.arrangement`), with what was said less its instruction; before that, nothing.

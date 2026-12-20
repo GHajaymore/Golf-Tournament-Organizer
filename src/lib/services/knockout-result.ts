@@ -105,7 +105,27 @@ interface AskedHow {
   newSetting?: boolean;
 }
 
-/** One reading of it: the answer, or null where somebody else wrote the draw or a tie's first result meanwhile, and nothing was written here. */
+/** The tournament as `askTheDraw` read it: what its write asks again. */
+interface EventAsRead {
+  bracketDraw: string;
+  qualifyMode: string;
+  qualifyOverall: number;
+  qualifyPerGroup: number;
+}
+
+/**
+ * Writes the draw where nothing it was made on has moved since it was read, and answers whether it did. Asked in the write itself:
+ * a tie's first result saved meanwhile belongs to the draw it was saved in, and a new number wants a draw of its own.
+ */
+async function writeTheDraw(db: Prisma.TransactionClient, eventId: string, read: EventAsRead, bracketDraw: string): Promise<boolean> {
+  if (bracketDraw === read.bracketDraw) return true;
+  const { qualifyMode, qualifyOverall, qualifyPerGroup } = read;
+  const asRead = { id: eventId, bracketDraw: read.bracketDraw, qualifyMode, qualifyOverall, qualifyPerGroup, bracketWinners: { none: {} } };
+  const { count } = await db.event.updateMany({ where: asRead, data: { bracketDraw } });
+  return count > 0;
+}
+
+/** One reading of it: the answer, or null where the draw, a tie's first result or who goes through was saved meanwhile, and nothing was written here. */
 async function askTheDraw(eventId: string, opts: AskedHow, db: Prisma.TransactionClient): Promise<DrawAsked | null> {
   const event = await db.event.findUnique({
     where: { id: eventId },
@@ -119,10 +139,6 @@ async function askTheDraw(eventId: string, opts: AskedHow, db: Prisma.Transactio
   const drawn = parseBracketDraw(event.bracketDraw);
   const played = (await db.bracketWinner.count({ where: { eventId } })) > 0;
   const inUse = settingInUse(event);
-  // Asked again in the write itself: a tie's first result, saved since the count above, belongs to the draw it was saved in.
-  const asRead = { id: eventId, bracketDraw: event.bracketDraw, bracketWinners: { none: {} } };
-  const write = async (tx: Prisma.TransactionClient, bracketDraw: string): Promise<boolean> =>
-    bracketDraw === event.bracketDraw || (await tx.event.updateMany({ where: asRead, data: { bracketDraw } })).count > 0;
   const now = drawn ? await whoQualifiedNow(eventId, drawn, db, !!opts.closing) : null;
   if (drawn && now) {
     const madeWith = drawMadeWith(event.bracketDraw);
@@ -130,7 +146,7 @@ async function askTheDraw(eventId: string, opts: AskedHow, db: Prisma.Transactio
     const toMoveIt = !!opts.newSetting || (!!opts.closing && (now.ruledOut || anotherSetting));
     if (now.holds || (now.byHand && !toMoveIt)) {
       const writesItDown = now.byHand && !played && (!!opts.newSetting || !!opts.closing);
-      return !writesItDown || (await write(db, serializeBracketDraw(drawn, inUse))) ? "stands" : null;
+      return !writesItDown || (await writeTheDraw(db, eventId, event, serializeBracketDraw(drawn, inUse))) ? "stands" : null;
     }
   }
   if (played) return drawn ? "held" : "unasked";
@@ -144,8 +160,9 @@ async function askTheDraw(eventId: string, opts: AskedHow, db: Prisma.Transactio
   const holders = held ? state.qualifiers.length : 0;
   if (drawn && holders < 2) return "kept";
   if (state.qualifiers.length === 0) return "unasked";
-  if (levelForTheLastPlace(state).some((g) => g.length > 1)) return (await write(db, "")) ? "level" : null;
-  return (await write(db, serializeBracketDraw(state.qualifiers.map((p) => p.id), byHand ? inUse : null))) ? (drawn ? "drawn" : "published") : null;
+  if (levelForTheLastPlace(state).some((g) => g.length > 1)) return (await writeTheDraw(db, eventId, event, "")) ? "level" : null;
+  const drawing = serializeBracketDraw(state.qualifiers.map((p) => p.id), byHand ? inUse : null);
+  return (await writeTheDraw(db, eventId, event, drawing)) ? (drawn ? "drawn" : "published") : null;
 }
 
 /**
