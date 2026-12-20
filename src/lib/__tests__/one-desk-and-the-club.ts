@@ -31,8 +31,8 @@ type Queued = { is: "side"; slot: Slot; second: boolean } | { is: "clear" } | { 
 /** What is out, with all it names as it was when it went. */
 type OnItsWay =
   | { is: "match"; save: Send }
-  | { is: "side"; slot: Slot; second: boolean; sent: Strokes; had: Strokes; from: HoleResult[][]; stands: boolean }
-  | { is: "clear"; from: HoleResult[][]; strokes: ReturnType<typeof strokesStartedFrom> }
+  | { is: "side"; slot: Slot; second: boolean; sent: Strokes; had: Strokes; from: HoleResult[][] | undefined; stands: boolean }
+  | { is: "clear"; from: HoleResult[][] | undefined; strokes: ReturnType<typeof strokesStartedFrom> }
   | { is: "venue"; to: number };
 export interface World {
   desk: MatchNow;

@@ -321,7 +321,7 @@ describe("the cases each rule was written for", () => {
     expect(read(next.shown), "CONTROL: the second hole is still out, and drawn").toBe("AA--");
     expect(matchesStartedFrom(next)).not.toContainEqual(ONE_UP.card);
     const seen = after(BLANK, ...out, { is: "answered", seq: 2, answer: "refused", match: held }).next;
-    expect([read(seen.shown), matchesStartedFrom(seen).some((card) => read({ card, result: null }) === "HHHA")], "CONTROL: drawn, it is").toEqual([read(ONE_UP), true]);
+    expect([read(seen.shown), matchesStartedFrom(seen)?.some((card) => read({ card, result: null }) === "HHHA")], "CONTROL: drawn, it is").toEqual([read(ONE_UP), true]);
   });
 
   it("another phone's score over a match waiting here: the match is said, not left to go over it", () => {
