@@ -1,0 +1,29 @@
+[
+  {
+    "what": "the reason Manage failed is drawn far below the row, still on the page",
+    "file": "src/components/EventSwitcher.tsx",
+    "from": "<p className=\"form-error\" role=\"alert\" style={{ fontWeight: 400, marginTop: 4 }} ref={bringIntoView}>{rowRefused.words}</p>",
+    "to": "<p className=\"form-error\" role=\"alert\" style={{ fontWeight: 400, marginTop: 4, position: \"relative\", top: 3000 }}>{rowRefused.words}</p>",
+    "spec": "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
+    "project": "phone",
+    "grep": "Manage on a tournament deleted on another device"
+  },
+  {
+    "what": "the reason a handicap is refused is drawn far below its box, still on the page",
+    "file": "src/components/NewMatchForm.tsx",
+    "from": "<p className=\"form-error\" role=\"alert\" id={`${fid}-hcp-${i}-refusal`}>",
+    "to": "<p className=\"form-error\" role=\"alert\" id={`${fid}-hcp-${i}-refusal`} style={{ position: \"relative\", top: 3000 }}>",
+    "spec": "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
+    "project": "phone",
+    "grep": "a handicap that is no number"
+  },
+  {
+    "what": "the reason Start is shut is drawn far below the button, still on the page",
+    "file": "src/components/NewMatchForm.tsx",
+    "from": "        <p style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\" }}>\n          <Icon name=\"warning-circle\" /> {error || blocker}",
+    "to": "        <p style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\", position: \"relative\", top: 3000 }}>\n          <Icon name=\"warning-circle\" /> {error || blocker}",
+    "spec": "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
+    "project": "small-phone",
+    "grep": "Start is shut on a handicap that is not finished"
+  }
+]
