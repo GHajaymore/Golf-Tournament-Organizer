@@ -173,3 +173,39 @@ describe.each([REVISION, DESK_MATCH])("no answer is heard, and the saves arrive 
     expect(await wrongEnds(d, typedBy(d), inOrder)).toEqual([]);
   });
 });
+
+/** Two rows of the QA Director's list that are the club's own writers' to keep (20 Dec 2026). */
+describe.each([TAPPED, READ, REVISION, DESK_MATCH])("the same save sent again: $name", (d) => {
+  it("case 36 (Part 1) STAY: refused over somebody else's score, which they then take back: the same save again is written, never answered as already in", async () => {
+    const [mine, theirs] = d.others;
+    const save: Save = { nth: 0, sent: mine, read: d.first, before: [] };
+    d.put(theirs);
+    expect([await d.save(save), d.holds()], "CONTROL: refused, and nothing written").toEqual([false, theirs]);
+    d.put(d.first);
+    expect([await d.save(save), d.holds()]).toEqual([true, mine]);
+  });
+});
+describe("the row is busy, and the save fails every time it is tried", () => {
+  const busy = [
+    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
+    { name: "a stroke card", door: READ, rows: fake.scorecard, write: () => writeScorecard({ ...card, strokes: strokes(5), readCard: strokes(4) }) },
+  ];
+  it.each(busy)("case 18 (Part 2) NEW: $name: the answer is \"Not saved\", and never that somebody changed it elsewhere", async ({ door, rows, write }) => {
+    door.put(door.first);
+    const tried = vi.spyOn(rows, "updateMany").mockResolvedValue({ count: 0 });
+    let said: string;
+    let ok = false;
+    try {
+      const answer = await write();
+      ok = answer.ok;
+      said = JSON.stringify(answer);
+    } catch (e) {
+      said = e instanceof Error ? e.message : String(e);
+    }
+    const tries = tried.mock.calls.length;
+    tried.mockRestore();
+    expect(tries, "CONTROL: the write was tried").toBeGreaterThan(0);
+    expect(door.holds(), "CONTROL: nothing was written").toBe(door.first);
+    expect({ ok, notSaved: /not saved/i.test(said), changedElsewhere: /changed elsewhere|somebody else|"conflict"/i.test(said) }, said).toEqual({ ok: false, notSaved: true, changedElsewhere: false });
+  });
+});

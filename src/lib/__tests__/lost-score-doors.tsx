@@ -28,9 +28,11 @@ import { act, pressable, type Pressable } from "./pressable";
 export type Cell = number | "A" | "B" | "H" | "P" | null;
 export type Card = Cell[];
 /** One save as it reaches the club: its card, and whichever of the three ways its screen says what it had read. */
-export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string };
+export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string; clear?: boolean };
 /** `stored` null: refused in words, with no card in the answer. */
 export type Said = { ok: boolean; stored: Card | null; words: string };
+/** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
+export type MarkedClub = (card: (number | null)[], marks: (boolean | null)[], read: (number | null)[], readMarks: (boolean | null)[]) => Record<string, unknown>;
 /** A save that has left the phone. It reaches the club when it `arrive`s; the phone hears by `answer` or `refuse`, or never (`lose`). */
 export type Save = { waiting: boolean; arrive: () => void; answer: () => void; lose: () => void; refuse: (words: string) => void };
 type Drawn = {
@@ -48,6 +50,7 @@ const club = vi.hoisted(() => ({
   held: [] as Cell[],
   sends: [] as Save[],
   send: null as null | ((sent: Sent) => Promise<Said>),
+  marked: null as null | MarkedClub,
 }));
 export { act, club, drawn };
 export const n = null;
@@ -58,10 +61,15 @@ drawn.page = Page;
  * THE CLUB, by the rule of the door the save came through:
  * - it says what it READ: the holes it changed are written where the club still holds what was read, else refused;
  * - it names the cards it may have STARTED FROM (Score entry's tapped match): the whole card, where one of them is held;
- * - it names a REVISION (the signed-in card): the whole card, where that revision is held.
+ * - it names a REVISION (the signed-in card): the whole card, where that revision is held;
+ * - it is the Clear button: every hole comes off.
  */
 export const clubWrites = (sent: Sent): Said => {
   const refused = (words: string, stored: Card | null): Said => ({ ok: false, stored, words });
+  if (sent.clear) {
+    club.held = club.held.map(() => null);
+    return { ok: true, stored: [...club.held], words: "" };
+  }
   if (sent.read) {
     const verdict = writeWhatChanged<Cell>({ read: sent.read, sent: sent.card, stored: club.held });
     if (!verdict.ok) {
@@ -141,7 +149,9 @@ vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
 vi.mock("@/app/actions/play", () => ({
   leavePlay: vi.fn(),
   certifyPlayCard: vi.fn(),
-  savePlayCard: async (card: Card, opts: { read: Card; playerId?: string }) => {
+  savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string }) => {
+    const marked = club.marked;
+    if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
     const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "" });
     const held = res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {};
     return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...held };
@@ -156,7 +166,11 @@ vi.mock("@/app/actions/tournament", () => {
   };
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: unused, disputeScorecard: unused,
-    confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused, clearMatch: unused,
+    confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
+    clearMatch: async (id: string) => {
+      const res = await club.send!({ card: [], clear: true, id });
+      return res.ok ? { ok: true } : { ok: false, error: res.words };
+    },
     saveMatchScorecard: unused, applyMatchResult: unused,
     saveMatchHoles: async (id: string, card: Card, from: Card[]) => {
       const res = await club.send!({ card, from, id });
@@ -330,7 +344,7 @@ export const ON_A_PHONE = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, PARTNER, M
 
 /** What is on each page now, the phone it is all on, and the door the row is about. */
 export let phone: Awaited<ReturnType<typeof pressable>>;
-let door: Door;
+let door: Door = TAPPED;
 let at = 0;
 let pages: Record<number, ReactElement | null> = {};
 /** A press of Save the screen would not take, because the last save was still going: the person presses it again. */
@@ -368,6 +382,8 @@ export const backTo = async (old: ReactElement) => {
   await showOn(at, null);
   await showOn(at, old);
 };
+/** The page is closed, and not opened again. */
+export const shut = () => showOn(at, null);
 /** Another tab of the same browser, opened now where it has not been; everything after it is done there. */
 export const onTab = async (page: number) => {
   at = page;
@@ -392,7 +408,8 @@ export const put = async (hole: number, v: Cell) => {
   const now = drawn.pages[at];
   if (now.onPick) {
     expect(screen()[hole - 1], "CONTROL: a press on the same answer would take it off").not.toBe(v);
-    act(() => now.onPick!(hole - 1, v ?? screen()[hole - 1]));
+    const pressed = v ?? screen()[hole - 1];
+    if (pressed !== null) act(() => now.onPick!(hole - 1, pressed));
   } else act(() => now.onSet!(door.id, hole - 1, v));
   await wait(0);
 };
@@ -416,7 +433,7 @@ export const tryAgain = async () => {
   if (button && !button.props.disabled) phone.press(button);
   await wait(0);
 };
-export const press = async (name: string) => {
+export const press = async (name: string | RegExp) => {
   const [button, second] = buttons(name);
   expect([!!button, !!second], `CONTROL: one "${name}" on the screen`).toEqual([true, false]);
   phone.press(button);
@@ -457,6 +474,7 @@ export const aFreshPhoneForEachRow = () => {
     vi.useFakeTimers();
     club.held = [];
     club.sends = [];
+    club.marked = null;
     club.send = (sent) => post(() => clubWrites(sent), (words) => ({ ok: false, stored: null, words }));
     drawn.pages = {};
     pages = {};
