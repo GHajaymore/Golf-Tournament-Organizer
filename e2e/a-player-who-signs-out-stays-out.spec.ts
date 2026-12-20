@@ -63,7 +63,7 @@ test("a visit keeps a player signed in, and an answer that comes after Sign out 
     };
     const open = async (page: Page) => {
       await page.goto("/me/events");
-      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Events", exact: true })).toBeVisible({ timeout: 20_000 });
     };
 
     // The real call: a visit on the second day leaves a newer sign-in in the browser.
@@ -94,6 +94,8 @@ test("a visit keeps a player signed in, and an answer that comes after Sign out 
     expect(await sessionHeld(leaving), "CONTROL: Sign out did not sign them out").toBe("");
     await heldHere.answerNow();
     await leaving.goto("/me/events");
+    // A signed-out visitor is sent to the front door, which has drawn when its Log in tab is there. Only then does no Sign out mean anything.
+    await expect(leaving.getByRole("tab", { name: "Log in", exact: true }), "they were not sent to the front door").toBeVisible({ timeout: 20_000 });
     await expect(leaving.getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
     expect(await sessionHeld(leaving), "somebody signed out and the late answer signed them in again").toBe("");
     await leaving.context().close();
