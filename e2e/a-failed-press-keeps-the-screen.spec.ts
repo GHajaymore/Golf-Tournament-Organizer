@@ -349,6 +349,8 @@ walk("Escape shuts the Publish box, the keyboard stays inside it, and Enter in t
   page.on("request", (r) => {
     if (r.method() === "POST" && "next-action" in r.headers() && (r.postData() ?? "").includes(fresh)) asked += 1;
   });
+  // The form opens on a single round; half-filled is now a form put back to "Choose…".
+  await shape(page).selectOption("");
   await newName(page).fill(fresh);
   await newName(page).press("Enter");
   await expect(page.getByText("Say how it's played"), "Enter on a half-filled form did not leave its reason standing").toBeVisible();
