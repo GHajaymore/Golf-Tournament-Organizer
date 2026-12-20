@@ -641,6 +641,23 @@ describe("the tournament's own course, taken off the list of courses", () => {
 });
 
 describe("the other ways a course leaves or is copied", () => {
+  /**
+   * A COURSE WITH SCORES ON IT IS NOT DELETED: the golf ruling of 20 Dec 2026. A card kept on the tournament has no tees, so a late entry
+   * was given his bare index, 21, where everybody else had 22. The course stays, and nothing is written on the tournament.
+   */
+  const staysTheClubs = async (t: Made, courseId: string) => {
+    const read = () => prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { name: true, courseId: true, customPars: true, customStrokeIndex: true } });
+    const was = await read();
+    const answer = await deleteClubCourse(courseId);
+    expect({ answer, there: await prisma.course.count({ where: { id: courseId } }), now: await read(), venue: (await venues(t.event)).includes(courseId) }).toEqual({
+      answer: {
+        ok: false,
+        error: `Stroke Play Round of ${was.name} was played here, and its scores are worked out from this card. Nothing was removed. You can rename the course instead.`,
+      },
+      there: 1, now: was, venue: true,
+    });
+  };
+
   it("copy last event: each round of the copy is at the course it was at", async () => {
     const t = await tournament();
     expect(await setStageCourse(t.one, f.second)).toMatchObject({ ok: true });
@@ -651,12 +668,13 @@ describe("the other ways a course leaves or is copied", () => {
     expect(await venues(copy.id)).toEqual(both());
   });
 
-  it("the only course deleted from the club's library, with a card in: the tournament keeps the card it was scored on", async () => {
-    const gone = await course("closing links", PAR_71, 70.1, 125);
-    const t = await tournament({ venues: [gone] });
+  it("the only course, with a card in, is not deleted from the club's library: the tournament keeps its course, and its 22 strokes", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete it and copy its card onto the tournament.
+    const played = await course("closing links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [played] });
     await fives(t, t.one);
-    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
-    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+    await staysTheClubs(t, played);
+    expect(await strokes(t, t.one)).toBe(BY_THE_RULE);
     expect(await statusOf(t)).toBe("ready");
   });
 
@@ -682,12 +700,13 @@ describe("the other ways a course leaves or is copied", () => {
     expect(await strokes(t)).toBe(25);
   });
 
-  it("the course it NAMES deleted with a card in: the tournament keeps the card it was scored on", async () => {
-    const gone = await course("named and played links", PAR_71, 70.1, 125);
-    const t = await tournament({ venues: [gone], event: { courseId: gone } });
+  it("the course it NAMES, with a card in, is not deleted: the tournament still names it", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete it and copy its card onto the tournament.
+    const played = await course("named and played links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [played], event: { courseId: played } });
     await fives(t, t.one);
-    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
-    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+    await staysTheClubs(t, played);
+    expect(await strokes(t, t.one)).toBe(BY_THE_RULE);
   });
 
   it("only a round at ANOTHER course has been played: the deleted one scored nothing, so its card is not kept", async () => {
@@ -700,7 +719,8 @@ describe("the other ways a course leaves or is copied", () => {
     expect(await strokes(t)).toBe(25);
   });
 
-  it("a round at another course with NO card was scored on the deleted one: the card is kept, and the result stands", async () => {
+  it("a round at another course with NO card is scored on the tournament's: that one is not deleted, and the result stands", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete it and copy its card onto the tournament.
     // The other course has its tees on file and no par, so the round is read off the tournament's own card: 90 less 22 is 68, three under
     // a par 71. With no card left to read, the same 90 has nothing to be set against.
     const gone = await course("lent card links", PAR_71, 70.1, 125);
@@ -715,27 +735,38 @@ describe("the other ways a course leaves or is copied", () => {
       return [state.strokeHandicapFor(t.player, t.one), par, 18 * 5 - state.strokeHandicapFor(t.player, t.one) - par];
     };
     expect(await under()).toEqual([22, 71, -3]);
-    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
-    expect(await ownCard(t.event)).toEqual({ customPars: JSON.stringify(PAR_71), customStrokeIndex: INDEX });
+    await staysTheClubs(t, gone);
     expect(await under()).toEqual([22, 71, -3]);
   });
 
-  it("a played tournament with a card of its OWN keeps that card, not the deleted course's", async () => {
-    // The typed card is read before the only course, so it is the one the fives were scored on: a different par and index.
+  it("a played tournament with a card of its OWN takes its strokes off the course's tees: the course is not deleted", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete it: the typed card has no rating, so 25 became the bare 21.
+    // The typed card is read before the only course, so it is the one the fives were scored on: a different par and index. Off 72.9 / 131
+    // against its par 72: 20.6 x 131 / 113 = 23.881, and 72.9 - 72 = 0.9, so 24.781 and 25.
     const typed = { customPars: JSON.stringify(PAR_72), customYards: YARDS, customStrokeIndex: JSON.stringify((JSON.parse(INDEX) as number[]).reverse()) };
-    const gone = await course("linked links", PAR_71, 70.1, 125);
-    const t = await tournament({ venues: [gone], event: typed });
+    const linked = await course("linked links", PAR_71, 72.9, 131);
+    const t = await tournament({ venues: [linked], event: typed });
     await fives(t, t.one);
-    expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
-    expect(await ownCard(t.event)).toEqual({ customPars: typed.customPars, customStrokeIndex: typed.customStrokeIndex });
+    expect(await strokes(t, t.one), "fixture: off the course's White").toBe(25);
+    await staysTheClubs(t, linked);
+    expect(await strokes(t, t.one)).toBe(25);
   });
 
-  it.each(["nothing played", "a card in"])("players choose: no card is put on the tournament, so each match is still asked (%s)", async (played) => {
-    const gone = await course(`open links ${played}`, PAR_71, 70.1, 125);
+  it("players choose, and nothing is played: the course goes, and no card is put on the tournament, so each match is still asked", async () => {
+    const gone = await course("open links", PAR_71, 70.1, 125);
     const t = await tournament({ venues: [gone], event: { courseMode: "open" } });
-    if (played === "a card in") await fives(t, t.two);
     expect(await deleteClubCourse(gone)).toMatchObject({ ok: true });
     expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
+  });
+
+  it("players choose, and a medal has a card in at the only course: it is not deleted, and no card is put on the tournament", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete it with no card kept: the medal lost its par.
+    const played = await course("open and played links", PAR_71, 70.1, 125);
+    const t = await tournament({ venues: [played], event: { courseMode: "open" } });
+    await fives(t, t.two);
+    await staysTheClubs(t, played);
+    expect(await ownCard(t.event)).toEqual({ customPars: "", customStrokeIndex: "" });
+    expect(await strokes(t)).toBe(BY_THE_RULE);
   });
 
   it("a course a ROUND OF MATCHES is at is not deleted once one has a result, though nobody returned a card; unplayed, it goes", async () => {
