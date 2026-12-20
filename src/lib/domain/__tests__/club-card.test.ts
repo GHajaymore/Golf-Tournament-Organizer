@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
 import {
-  asideForgotten, asideHoles, cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, isAside, keptOverOurOwn, memoryFound, memoryKept, memoryLeft,
+  asideForgotten, asideHoles, cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, forgottenOn, heardLate, isAside, keptOverOurOwn, memoryFound, memoryKept, memoryLeft,
   notOkAnswer, onlyAside, onlyOurs, pressedOn, readWherePutBack, reopened, thrownAnswer,
   type ClubCard, type KeptMemory, type Unheard,
 } from "../club-card";
@@ -240,7 +240,7 @@ describe("a hole put back, and the club answers with its own card", () => {
  */
 describe("a page opened again", () => {
   const of = (...kept: KeptMemory<number>): Unheard<number> => memoryFound<number>(kept);
-  const open = (found: KeptMemory<number>, page: { kept: Hole | "no copy"; had?: Hole; drawn: Hole; shown?: Hole; asked?: boolean }) =>
+  const open = (found: KeptMemory<number>, page: { kept: Hole | "no copy"; had?: Hole; drawn: Hole; shown?: Hole; asked?: boolean; signed?: boolean }) =>
     memoryKept<number>(
       reopened<number>(of(...found), {
         kept: page.kept === "no copy" ? null : [page.kept],
@@ -248,6 +248,7 @@ describe("a page opened again", () => {
         drawn: [page.drawn],
         shown: [page.shown === undefined ? page.drawn : page.shown],
         asked: page.asked ? [0] : [],
+        signed: page.signed ?? false,
       }),
     );
 
@@ -264,6 +265,9 @@ describe("a page opened again", () => {
     ["the 6 is on the card again, over a 5 in doubt", [[0, [5]]], { kept: 6, had: 4, drawn: 5, shown: 6 }, [[0, [5]]]],
     ["the player is being asked", [[0, [6]]], { kept: 6, had: 4, drawn: 7, asked: true }, [[0, [6]]]],
     ["the 4 was put back here over a 6 in doubt, and the club says 4", [[0, [6]]], { kept: 4, had: 4, drawn: 4 }, [[0, [6]]]],
+    ["the same, and the card is signed: settled", [[0, [6]]], { kept: 4, had: 4, drawn: 4, signed: true }, []],
+    ["signed, and the player is being asked", [[0, [6]]], { kept: 6, had: 4, drawn: 4, asked: true, signed: true }, [[0, [6]]]],
+    ["signed, and cleared here: named all the same", [], { kept: null, had: 4, drawn: 4, signed: true }, [[0, [null], 1]]],
     ["the 6 is at the club", [[0, [6]]], { kept: 6, had: 4, drawn: 6 }, []],
     ["no copy, and the club has another score", [[0, [5, 6]]], { kept: "no copy", drawn: 4 }, [[0, [5, 6], 1]]],
     ["no copy, and the club has one of them", [[0, [5, 6]]], { kept: "no copy", drawn: 5 }, []],
@@ -311,6 +315,10 @@ describe("a page opened again", () => {
   it("the player signs: nothing is set aside any more. Nothing waits: only what is set aside is remembered", () => {
     expect(memoryKept<number>(asideForgotten<number>(marked))).toEqual([[3, [8]]]);
     expect(memoryKept<number>(onlyAside<number>(marked))).toEqual([[0, [5, 6], 1], [2, [null], 1], [1, [3], 2]]);
+  });
+
+  it("the club's score is taken on some holes of a signed card: those are forgotten, marked or not, and no others", () => {
+    expect(memoryKept<number>(forgottenOn<number>(marked, [0, 3]))).toEqual([[2, [null], 1], [1, [3], 2]]);
   });
 
   it("the mark is written on the phone and found again; a mark that is not one is left out", () => {

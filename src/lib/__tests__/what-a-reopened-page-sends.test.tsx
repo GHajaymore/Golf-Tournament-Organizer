@@ -614,6 +614,108 @@ describe.each(OWN)("signing, with a hole set aside, $name", (d) => {
   });
 });
 
+/**
+ * A CARD ALREADY SIGNED TAKES NOTHING FROM THE PHONE WITHOUT ASKING (Rule 3.3b). A send, even one made so as to be asked, would
+ * take the signature off: where the club holds a score this phone sent, the send goes over it and nobody is asked.
+ */
+const THEIRS = /^(Use theirs|Discard them)$/;
+const MINE = /^(Keep mine|Send these holes)$/;
+const whole: Card = [4, 4, 4, 4];
+describe.each(OWN)("a score put back, nobody answered, and the card signed since, $name", (d) => {
+  const now = () => ({ sent: sent(), club: [...club.held], screen: screen(), asked: asking() });
+  const opensSigned = async () => {
+    await opensAgain(d.signed!());
+    await quiet();
+  };
+  /** A 5 goes and lands, the 4 is put back and does not, and neither is heard of. Then the card is signed, at the club's `held`. */
+  const signedOver = async (held: Card) => {
+    await starts(d, whole);
+    await lands(await unheard([1, 5]), 5);
+    await unheard([1, 4]);
+    club.held = [...held];
+    await opensSigned();
+  };
+  const five: Card = [5, 4, 4, 4];
+
+  it("M1: the club has the 5 this phone sent: nothing is sent, the signed 5 stays, and the player is asked with their 4 on the card", async () => {
+    await signedOver(five);
+    expect(now()).toEqual({ sent: [], club: five, screen: whole, asked: true });
+  });
+
+  it("M1, and the committee has changed the 3rd as well: nothing is sent, theirs stays, and the player is asked", async () => {
+    await signedOver([5, 4, 7, 4]);
+    const { screen: shown, ...rest } = now();
+    expect({ ...rest, hole1: shown[0] }).toEqual({ sent: [], club: [5, 4, 7, 4], hole1: 4, asked: true });
+  });
+
+  it("M1, not answered, and the page is opened a third time: nothing is sent, and the player is asked again", async () => {
+    await signedOver(five);
+    await opensSigned();
+    expect(now()).toEqual({ sent: [], club: five, screen: whole, asked: true });
+  });
+
+  it("M1, \"Keep mine\": the 4 goes, and stands", async () => {
+    await signedOver(five);
+    await press(MINE);
+    await settle();
+    const { club: held, screen: shown, asked } = now();
+    expect({ held, shown, asked }).toEqual({ held: whole, shown: whole, asked: false });
+  });
+
+  it("M1, \"Use theirs\": the 5 stays, and nothing is sent or named, then or the next time the page is opened", async () => {
+    await signedOver(five);
+    await press(THEIRS);
+    await settle();
+    expect(now()).toEqual({ sent: [], club: five, screen: five, asked: false });
+    await opensSigned();
+    expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right(five, five, "") });
+  });
+
+  it("M1, the second way in: a 6, the 4 again and a 6, none of them landed, and \"Use theirs\": the club's 4 stays, and nothing is sent, then or later", async () => {
+    await starts(d, whole);
+    for (const v of [6, 4, 6]) await unheard([1, v]);
+    await opensSigned();
+    expect(now(), "CONTROL: asked, with the 6 on the card").toEqual({ sent: [], club: whole, screen: [6, 4, 4, 4], asked: true });
+    await press(THEIRS);
+    await settle();
+    expect(now()).toEqual({ sent: [], club: whole, screen: whole, asked: false });
+    await opensSigned();
+    expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right(whole, whole, "") });
+  });
+});
+
+describe.each(FOUR)("a score put back to the club's own, and the card signed since, $name", (d) => {
+  it("S1: the 5 never landed: nothing is sent or named, and the hole reads \"Sent\", then and the next time the page is opened", async () => {
+    await starts(d, whole);
+    await unheard([1, 5]);
+    await put(1, 4);
+    for (const time of ["first", "second"]) {
+      await opensAgain(d.signed!());
+      await quiet();
+      expect({ time, sent: sent(), mark: drawn.pages[0].sync?.[0], ...ends("") }).toEqual({ time, sent: [], mark: "sent", ...right(whole, whole, "") });
+    }
+  });
+});
+
+describe.each(FOUR)("the card forgotten on this phone while the page that was left is still sending, $name", (d) => {
+  it("what that page goes on to send is not remembered: nothing is sent or named when the page is opened again", async () => {
+    await starts(d);
+    await put(1, 5);
+    const first = await nextOut();
+    await put(2, 5);
+    await shut();
+    forgetUnsent("s1", [keeps(d)]);
+    await doing(first.answer);
+    const behind = await nextOut();
+    expect(club.carried.at(-1)?.card, "CONTROL: the 2nd left behind the 1st, from the page that was left").toEqual([5, 5, n, n]);
+    await doing(behind.lose);
+    expect(phone.kept.has(unansweredKey("s1", keeps(d))), "nothing is remembered as sent").toBe(false);
+    await opensAgain();
+    await quiet();
+    expect({ sent: sent(), ...ends("") }).toEqual({ sent: [], ...right([5, n, n, n], [5, n, n, n], "") });
+  });
+});
+
 describe("by round code only", () => {
   it("\"Try saving again\" is no press on a hole set aside: the clear that landed stays, and is said", async () => {
     await starts(ROUND_CODE);

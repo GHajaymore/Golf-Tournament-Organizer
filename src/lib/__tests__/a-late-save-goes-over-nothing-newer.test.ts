@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cardRevision, overwritesUnseenFromAll } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
 import { DEFAULT_SETTINGS } from "@/lib/tournament-settings";
+import { parkedRows } from "./parked-rows";
 
 /**
  * A LATE SAVE GOES OVER NOTHING NEWER, IN EVERY ORDER OF ARRIVAL (20 Dec 2026). Written before the fix.
@@ -142,6 +143,7 @@ const wrongEnds = async (d: Door, lists: Value[][], orders: (count: number) => n
 const overtaken = (count: number) => arrivals(count).filter((o) => !asTyped(o));
 const inOrder = (count: number) => arrivals(count).filter(asTyped);
 
+parkedRows("a-late-save-goes-over-nothing-newer.test.ts");
 beforeEach(() => {
   fake.match.t.row = null;
   fake.scorecard.t.row = null;

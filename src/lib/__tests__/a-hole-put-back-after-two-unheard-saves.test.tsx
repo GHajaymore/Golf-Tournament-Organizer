@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, club, DESK_TAPPED, doing, end, enter, EVERY_DOOR, n, named, nextOut, open, PARTNER, screen, settle,
+  aFreshPhoneForEachRow, asking, club, DESK_TAPPED, doing, end, enter, EVERY_DOOR, n, named, nextOut, open, PARTNER, PARTNER_SIGNED_IN, screen, settle,
   type Card, type Cell, type Door,
 } from "./lost-score-doors";
 
@@ -20,7 +20,7 @@ import {
  */
 aFreshPhoneForEachRow();
 
-const DOORS: Door[] = EVERY_DOOR.filter((d) => d !== DESK_TAPPED);
+const DOORS: Door[] = [...EVERY_DOOR.filter((d) => d !== DESK_TAPPED), PARTNER_SIGNED_IN];
 
 /** Another phone gives a hole its score at the club. */
 const there = (hole: number, v: Cell) => {
@@ -84,7 +84,7 @@ describe.each(DOORS)("a hole put back after two unheard saves, $name", (d) => {
     await enter(1, d.mine);
     await settle();
     expect({ club: [...club.held], asked: asking() }).toEqual({ club: [theirs, n, n, n], asked: true });
-    if (d === PARTNER) expect({ screen: screen(), named: named(1) }).toEqual({ screen: [theirs, n, n, n], named: true });
+    if (d === PARTNER || d === PARTNER_SIGNED_IN) expect({ screen: screen(), named: named(1) }).toEqual({ screen: [theirs, n, n, n], named: true });
   };
   it("N2 (Part 1) guard: both unheard, another phone has since entered a figure this one never sent, and hole 1 is put back: asked, and theirs stands", async () => {
     await twoUnheard("arrives");

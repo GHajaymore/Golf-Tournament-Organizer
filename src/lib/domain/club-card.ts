@@ -153,16 +153,25 @@ export function cardAnswered<C extends KeptCell>(club: ClubCard<C>, n: number, a
  *
  * Set aside is a hole where the screen does not show what this phone had: another score is drawn in its place, or it was cleared
  * here and is not blank at the club. A copy that does not say what the club had says nothing with a blank. A hole the copy has as
- * the card shows it is never set aside: the person put it there, and it goes. With no copy, every hole remembered is (U4): there
- * is nothing to say who put the score on the card. Drawn holding what this phone remembers, a hole was heard of, and is forgotten.
+ * the card shows it is never set aside: the person put it there, and it goes. On a card that is SIGNED nothing goes by itself, so
+ * such a hole is settled, and what was sent there is forgotten, as signing it here would. With no copy, every hole remembered is
+ * set aside (U4): there is nothing to say who put the score on the card. Drawn holding what this phone remembers, a hole was heard
+ * of, and is forgotten.
  *
  * The copy's score joins the memory only where the hole is set aside, and is put last, because the last is the one named (U6).
  */
 export function reopened<C extends KeptCell>(
   unheard: Unheard<C>,
-  page: { kept: readonly (C | null)[] | null; had: readonly (C | null)[]; drawn: readonly (C | null)[]; shown: readonly (C | null)[]; asked: readonly number[] },
+  page: {
+    kept: readonly (C | null)[] | null;
+    had: readonly (C | null)[];
+    drawn: readonly (C | null)[];
+    shown: readonly (C | null)[];
+    asked: readonly number[];
+    signed: boolean;
+  },
 ): Unheard<C> {
-  const { kept, had, drawn, shown, asked } = page;
+  const { kept, had, drawn, shown, asked, signed } = page;
   const now = new Map(unheard);
   drawn.forEach((club, hole) => {
     if (asked.includes(hole)) return;
@@ -176,7 +185,7 @@ export function reopened<C extends KeptCell>(
     const was = had[hole] ?? null;
     const clearedHere = mine === null && was !== null;
     if (sameHole(mine, club)) {
-      if (clearedHere || values.every((e) => sameHole(e.v, club))) now.delete(hole);
+      if (signed || clearedHere || values.every((e) => sameHole(e.v, club))) now.delete(hole);
       return;
     }
     if (sameHole(shown[hole], mine) || (mine === null && !clearedHere && values.length === 0)) return;
@@ -211,6 +220,8 @@ export const asideHoles = <C extends KeptCell>(unheard: Unheard<C>): AsideHole<C
 
 /** The card is signed: the player has said these scores are right, so what was set aside is done with (U3). */
 export const asideForgotten = <C extends KeptCell>(unheard: Unheard<C>): Unheard<C> => new Map([...unheard].filter(([hole]) => !isAside<C>(unheard, hole)));
+/** On a signed card the player took the club's score on these holes: what this phone sent there is done with. */
+export const forgottenOn = <C extends KeptCell>(unheard: Unheard<C>, holes: readonly number[]): Unheard<C> => new Map([...unheard].filter(([hole]) => !holes.includes(hole)));
 /** Nothing is waiting: what is remembered says what the card says. Only the holes set aside are still to be named. */
 export const onlyAside = <C extends KeptCell>(unheard: Unheard<C>): Unheard<C> => new Map([...unheard].filter(([hole]) => isAside<C>(unheard, hole)));
 

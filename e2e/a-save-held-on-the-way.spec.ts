@@ -28,6 +28,12 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 // Not serial: a row that is red must not hide the rows after it.
 test.use({ serviceWorkers: "block" });
 
+/**
+ * PARKED until Part 2 of the lost-score fix (aim 8 Jan 2027, latest 15 Jan 2027; whoever builds Part 2 owns them). Said just before
+ * the step that is wrong today, so a CONTROL that fails is still a red row, and so is a row that begins to pass: take its line out.
+ */
+const PART_2 = "Part 2 of the lost-score fix: aim 8 Jan 2027, latest 15 Jan 2027";
+
 const prisma = new PrismaClient();
 const MARK = "zz-save-held";
 const HOLES = 9;
@@ -231,6 +237,7 @@ test("patience NEW: a hole tapped while the save before it hangs is sent, and do
     .then(() => true, () => false);
   first.answer();
   await expect.poll(club, { timeout: 45_000, message: "CONTROL: with the first save let go, both holes reach the club" }).toBe("AA-------");
+  test.fail(true, PART_2);
   expect(left, "a minute after the first save hung, no second save had left the phone").toBe(true);
   noOtherErrors();
 });
@@ -271,6 +278,7 @@ test("B6 (Part 2) RED: the save of a mistake on the last hole lands after she pu
   test.setTimeout(150_000);
   const mistake = await lastHolePutRight(page, baseURL!);
   await arrivesLate(page, mistake);
+  test.fail(true, PART_2);
   expect(await club(), "the old save took the last hole, and the match, from the side that won it").toBe("HHHHHHHHA");
   noOtherErrors();
 });
@@ -299,6 +307,7 @@ test("case 66 (Part 2) NEW: the organizer put a hole back while her answer was l
   await saysSent(page, 2);
   await nothingWaiting(page);
   const asked = seen.saves;
+  test.fail(true, PART_2);
   expect(await club(), "the organizer's hole 1 was written over by a save older than it").toBe("AA-------");
   const main = page.getByRole("main").first();
   // The one test that waits: what is on the screen 15 and 45 seconds on is the thing asked.

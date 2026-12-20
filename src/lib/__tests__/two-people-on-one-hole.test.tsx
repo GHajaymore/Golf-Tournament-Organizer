@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, press, put,
+  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, press, put,
   reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, tryAgain, wait,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
+import { parkedRows } from "./parked-rows";
 
 /**
  * TWO PEOPLE, ONE HOLE (20 Dec 2026). The QA Director's list for the lost-score fix: the two-phone table (R1 to R19), and two
@@ -15,6 +16,7 @@ import {
  * "Unheard" is a save the club stored and the phone never heard of. "Never arrived" is one the club never had. "Asked" is the
  * two figures put to the person with nothing written; "named" is the screen saying which hole. Hole 1 starts at `mine`.
  */
+parkedRows("two-people-on-one-hole.test.tsx");
 aFreshPhoneForEachRow();
 
 const unheard = async (save: Save) => {
@@ -131,6 +133,19 @@ describe.each(TABLE)("the two-phone table, $name", ({ d, beside }) => {
     await settle();
     expect(end().club).toEqual([d.mine, n, n, four]);
     expect(asking()).toBe(false);
+  });
+});
+
+/** The same card kept by a marker who is signed in is judged by its revision, so it has the row of its own (QA, 20 Dec). */
+describe("the two-phone table, a partner's card kept by a marker who is signed in", () => {
+  it("R6 (Part 1) NEW: my first score unheard, and I put it back: put back, and nobody is asked", async () => {
+    const d = PARTNER_SIGNED_IN;
+    await start(d);
+    await unheard(await sends(1, d.other));
+    there(4, d.third);
+    await enter(1, d.mine);
+    await settle();
+    expect(end()).toEqual(stands([d.mine, n, n, d.third]));
   });
 });
 

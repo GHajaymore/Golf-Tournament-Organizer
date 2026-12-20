@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { cardAnswered, cardSent, cardToSend, clubHolds, type ClubCard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import type { HoleResult } from "@/lib/domain/types";
+import { parkedRows } from "./parked-rows";
 
 /**
  * NO SCORE IS LOST BETWEEN TWO SAVES, ON THE ROWS THEMSELVES (the hard cases of 20 Dec 2026, "R").
@@ -195,6 +196,7 @@ async function aSideMatch(name: string, format: "Foursomes" | "Four-Ball", kind:
   return { eventId, stageId, matchId: match.id, me: ids[0], sideA, sideB, kind };
 }
 
+parkedRows("a-late-save-on-real-rows.audit.test.ts");
 beforeAll(async () => {
   await cleanup();
   organizationId = (await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } })).id;

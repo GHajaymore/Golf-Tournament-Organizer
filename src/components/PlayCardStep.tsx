@@ -153,8 +153,9 @@ export function PlayCardStep(props: PlayProps) {
    * surface that is the whole point of keeping it, so it is picked up where it
    * was left, and goes by itself. Where the club holds another score for one of
    * those holes the player is asked (`takeUp`): the copy may be from before the
-   * committee's correction. A hole cleared here shows the club's score again, and
-   * is named and not sent until it is pressed (`reopen`).
+   * committee's correction. A card already SIGNED sends nothing before the answer,
+   * and asks again if the page is opened first. A hole cleared here shows the club's
+   * score again, and is named and not sent until it is pressed (`reopen`).
    */
   const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, reopen, forgetSent, settle: settleCard } = cardQueue;
   useEffect(() => {
@@ -167,11 +168,13 @@ export function PlayCardStep(props: PlayProps) {
     }
     if (!cardRecovered) return;
     const had = cardRecoveredOver ?? [];
-    const back = reopen(cardRecovered, had, false).card;
+    const { card: back, asked } = reopen(cardRecovered, had, certified);
+    // Not signed, it is the send that asks. While a signed card's question stands, what the club held then stays kept.
+    const first = certified ? asked : [];
     putCard(back);
-    clearCardRecovered();
-    takeUp(back, had);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following]);
+    clearCardRecovered(first.length > 0);
+    takeUp(back, had, first);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following, certified]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_GRID, DESK_SAVED, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
-  ON_A_PHONE, onMain, onTab, open, out, PARTNER, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
+  ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
 import { act } from "./pressable";
+import { parkedRows } from "./parked-rows";
 import { PlayCardStep } from "@/components/PlayCardStep";
 import type { PlayProps } from "@/components/PlayShell";
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
@@ -21,6 +22,7 @@ import { answersOf, keptCard } from "@/lib/domain/phone-card";
  * "Unheard" is a save the club stored and the phone never heard of. "Never arrived" is one the club never had.
  * Unless a row says so, hole 1 holds `mine`, this phone has seen it, and the other holes are blank.
  */
+parkedRows("a-persons-last-word-stands.test.tsx");
 aFreshPhoneForEachRow();
 
 /** The answer is lost. `arrived`: the club stored it first. */
@@ -181,6 +183,20 @@ describe.each(EVERY_DOOR.filter((d) => d !== DESK_TAPPED))("one phone and its ow
 
 /** The choice between two figures is on these screens. The partner's card and Score entry's tapped match say it in words. */
 const CHOOSES = EVERY_DOOR.filter((d) => d !== PARTNER && d !== DESK_TAPPED);
+/** A partner's card kept by a marker who is signed in is judged by its revision, so it has the reload row of its own (QA, 20 Dec). */
+describe("one phone and its own saves, a partner's card kept by a marker who is signed in", () => {
+  it("case 8a (Part 1) NEW: a save unheard, the page loaded again, and then put back: put back", async () => {
+    const d = PARTNER_SIGNED_IN;
+    await start(d);
+    await unheard(await sends(1, d.other));
+    await reload();
+    expect(screen()[0], "CONTROL: the score that landed is on the card").toBe(d.other);
+    await enter(1, d.mine);
+    await settle();
+    expect(end()).toEqual(stands([d.mine, n, n, n]));
+  });
+});
+
 describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
   /** Hole 3 is the other phone's third figure. Hole 1 was changed, unheard, and put back; hole 3 is given this person's own. */
   const refusedOnHole3 = async () => {

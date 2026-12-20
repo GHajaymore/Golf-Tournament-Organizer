@@ -4,6 +4,7 @@ import {
   type Cell, type Door,
 } from "./lost-score-doors";
 import { act } from "./pressable";
+import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
@@ -24,6 +25,7 @@ import type { HoleResult } from "@/lib/domain/types";
  * FOR WHOEVER BUILDS THE FIX: the screens and the club they talk to are in `lost-score-doors.tsx` (`clubWrites` is the
  * stand-in for the server's rule). The steps and the right answers stay as they are.
  */
+parkedRows("no-score-is-lost-between-two-sends.test.tsx");
 aFreshPhoneForEachRow();
 
 /**

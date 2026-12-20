@@ -482,6 +482,7 @@ function OneCard({
             setFound(null);
             foundNow.current = null;
             putCard(next);
+            if (state === "certified") card.tookTheClubs(found.asked);
             // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
             if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);

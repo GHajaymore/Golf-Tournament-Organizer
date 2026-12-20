@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, settle, wait, type Save } from "./lost-score-doors";
 import { act } from "./pressable";
+import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
@@ -17,6 +18,7 @@ import type { HoleResult } from "@/lib/domain/types";
  *
  * `clubTakesHoles` and `clubTakesResult` are the stand-ins for the club's two rules. If a save comes to say more, say it there.
  */
+parkedRows("a-result-and-the-holes-beneath-it.test.tsx");
 aFreshPhoneForEachRow();
 
 const SIX = 6;
