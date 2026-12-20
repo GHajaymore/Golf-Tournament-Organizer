@@ -536,10 +536,31 @@ describe.each(EACH_WAY)("m: a round scored by hand and then a medal (a $format t
 
 /** w. WHAT THE BRACKET SAYS THE DRAW IS MADE BY, as a player reads it: the whole of the screen's read half, in words. */
 describe("w: the sentence over the draw", () => {
+  /** The words of some markup: each tag becomes a space and a comment nothing, read a character at a time, so no pattern is left half-removed. */
+  const wordsOf = (markup: string) => {
+    let words = "";
+    let tag = "";
+    let inTag = false;
+    for (const ch of markup) {
+      if (!inTag && ch === "<") {
+        inTag = true;
+        tag = ch;
+      } else if (inTag) {
+        tag += ch;
+        if (ch === ">") {
+          words += tag.startsWith("<!--") ? "" : " ";
+          inTag = false;
+        }
+      } else {
+        words += ch;
+      }
+    }
+    return words.replace(/\s+/g, " ");
+  };
   const says = async (t: Club) => {
     const state = (await loadEventStateUncached(t.eventId))!;
     const drawn = await BracketView({ view: await bracketViewFor(state, { isStaff: false }), readOnly: true, isStaff: false, setupMoved: false });
-    return renderToStaticMarkup(drawn).replace(/<!--[^>]*-->|<[^>]+>/g, (found) => (found.startsWith("<!--") ? "" : " ")).replace(/\s+/g, " ");
+    return wordsOf(renderToStaticMarkup(drawn));
   };
   const SENTENCES = {
     hand: "Round 1 is scored by hand, so the draw is by handicap, lowest first.",
