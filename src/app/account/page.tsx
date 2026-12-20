@@ -12,6 +12,7 @@ import { soleOwnedClubs } from "@/lib/services/account-deletion";
 import { staffClubsOf } from "@/lib/services/staff-seen";
 import { orgRoleName } from "@/lib/roles";
 import { LeaveClub } from "@/components/LeaveClub";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 
 // Behind a session, and about one person.
 export const metadata = { title: "Your account", robots: NOINDEX };
@@ -86,6 +87,20 @@ export default async function AccountPage() {
               <Icon name="sign-out" /> Sign out everywhere
             </button>
           </form>
+        </section>
+
+        {/* B41 (decision A9): somebody stuck on their own account has a person to write to,
+            from the page about them. The address is `SUPPORT_EMAIL`, written once. */}
+        <section className="card elev-sm" style={{ gap: 8 }}>
+          <h2 className="card-title" style={{ fontSize: 15 }}>Need a hand?</h2>
+          <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+            Stuck on something, or something not right? Write to us and a person will help.
+          </p>
+          <p style={{ margin: 0 }}>
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="btn btn-secondary">
+              Contact support
+            </a>
+          </p>
         </section>
 
         {staffAt.length > 0 && <LeaveClub clubs={staffAt} />}

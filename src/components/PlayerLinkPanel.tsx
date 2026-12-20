@@ -207,7 +207,7 @@ export function PlayerLinkPanel({ playerId, name, eventName }: { playerId: strin
               })
             }
           >
-            <Icon name={status.muted ? "chat-circle-dots" : "microphone-slash"} /> {status.muted ? W.unmute : W.mute}
+            <Icon name={status.muted ? "ph ph-chat-circle-dots" : "ph ph-microphone-slash"} /> {status.muted ? W.unmute : W.mute}
           </button>
         )}
       </div>
