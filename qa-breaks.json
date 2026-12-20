@@ -1,0 +1,1676 @@
+[
+  {
+    "what": "#1823: F-SKINS-EARLY the pot works out amounts while a card can still change them",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "= provisional ? [] : players.map(",
+    "to": "= provisional && players.length < 0 ? [] : players.map(",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx",
+      "src/lib/domain/__tests__/skins-pot-is-final.test.ts"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY a pot nobody has played says the stakes go back",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "return !result.provisional && result.claimedSkins === 0;",
+    "to": "return result.claimedSkins === 0;",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY a disputed card no longer holds the amounts",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "const provisional = holesUnplayed > 0 || cardInDispute;",
+    "to": "const provisional = holesUnplayed > 0 || (cardInDispute && holesUnplayed > 0);",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY the card says everyone takes their stake back before anybody is out",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "{!r.provisional && r.claimedSkins === 0 && r.potCents > 0 && (",
+    "to": "{r.claimedSkins === 0 && r.potCents > 0 && (",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY the card draws Won and Net columns on a pot still in play",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "const showAmounts = !forSomethingElse && !r?.provisional;",
+    "to": "const showAmounts = !forSomethingElse;",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY a player kept to his own line loses the pot while it is in play",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "view.result && skinsByPlayer.length > 0 ?",
+    "to": "view.result && skinsByPlayer.length > 0 && shares.length > 0 ?",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY the card says what the skins actually won divide by while a hole can still be won",
+    "file": "src/components/SkinsPotClient.tsx",
+    "from": "{!r.provisional && r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (",
+    "to": "{r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (",
+    "unit": [
+      "src/lib/__tests__/skins-amounts-wait-for-final.test.tsx"
+    ]
+  },
+  {
+    "what": "#1823: F-SKINS-EARLY a closed foursomes pot nobody won is handed to one player and not back to both",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": ": players.map(() => 1);",
+    "to": ": players.map((_, i) => (i === 0 ? 1 : 0));",
+    "audit": [
+      "src/lib/__tests__/skins-match-cards.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1828: H10-2: several matches scored for the side in the session, and the first of the lineup is named as the one that clinched it",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "match: gave.length === 1 ? gave[0] : null",
+    "to": "match: gave[0] ?? null",
+    "unit": [
+      "src/lib/__tests__/a-cup-report-names-the-right-player.test.ts"
+    ]
+  },
+  {
+    "what": "#1828: H10-8: two players of one name on a team are added up as one",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "return id ? { key: `id:${id}`, id, name } :",
+    "to": "return id ? { key: `name:${side}:${name}`, id, name } :",
+    "unit": [
+      "src/lib/__tests__/a-cup-report-names-the-right-player.test.ts"
+    ]
+  },
+  {
+    "what": "#1828: H12-1: after a knockout the winner list opens on the round before it",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "const prizeRank = hasKnockoutStage(board.stages)",
+    "to": "const prizeRank = hasKnockoutStage([])",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: a flight's best gross or best net opens on the best of the whole field",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "  if (!flight) return !ofField",
+    "to": "  if (!flight || onScore) return !ofField",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: a prize spelt 'Best nett' opens on the finishing order",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "/\\bnett?\\b/i.test(category)",
+    "to": "/\\bnet\\b/i.test(category)",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: a round's own prize opens on the whole event",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "orders.rounds?.find((r) => r.label === line.round)",
+    "to": "orders.rounds?.find((r) => r.label === line.round && r.label === \"\")",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: in a knockout played in flights, a flight's Winner line opens on the whole tournament's order",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "const drawn = flightDrawPlaces(state);",
+    "to": "const drawn: ReturnType<typeof flightDrawPlaces> = [];",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: renaming a flight of the field leaves its prize lines behind",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "return to === null ? []",
+    "to": "return to === null || !inTheDraw ? []",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: renaming a flight of the knockout's draw leaves its prize lines behind",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "return to === null ? []",
+    "to": "return to === null || inTheDraw ? []",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: H12-2: renaming the Gold flight rewrites 'Gold medal'",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const at = flightToRenameAt(category, was);",
+    "to": "const at = flightNamedAt(category, was);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: renameGroup: the rename is not on the record",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await logAudit(eventId, \"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);",
+    "to": "  void done.moved;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: rename: money is not asked before the transaction",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const money = await refuseIfLocked(eventId, \"money\", what);",
+    "to": "const money = null;",
+    "unit": [
+      "src/lib/__tests__/every-lock-scope-is-asked.test.ts"
+    ]
+  },
+  {
+    "what": "#1828: rename: money is not asked again inside the transaction, so a tournament completed meanwhile has its prizes reworded",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const completed = await refuseIfCompleted(eventId, \"money\", what, tx);",
+    "to": "const completed = null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1828: rename: the flight's name is kept although its prize lines could not be written (no transaction)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  return prisma.$transaction(async (tx) => {\n    await lockEventForPrizes(tx, eventId);\n    const { was, now, lines }",
+    "to": "  return ((run: (tx: PrizeTx) => Promise<FlightRenamed>) => run(prisma as unknown as PrizeTx))(async (tx) => {\n    await lockEventForPrizes(tx, eventId);\n    const { was, now, lines }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1831: H13-1 a round away with no tees is priced off another course's set",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "const here = played ? tees.filter((t) => t.courseId === played) : [...tees];",
+    "to": "const here = [...tees];",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-3 and H13-4 a set is priced against the library's card or the typed par, not the card scored on",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!card) return here;",
+    "to": "  if (!card || here.length >= 0) return here;",
+    "unit": [
+      "src/lib/__tests__/a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts",
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 the matches are not worked again after the card is corrected",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "to": "          if (m.matchId !== \"\") continue;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 the editor writes the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "    const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);",
+    "to": "    await prisma.course.update({ where: { id: existing.id }, data });\n    const worked: CourseResult = { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 the directory's corrections write the card without its matches",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const worked = await writeScoringCard(course, organizationId, data, scoringChanged);",
+    "to": "  await prisma.course.update({ where: { id: course.id }, data });\n  const worked: CourseResult = { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 a prize given on the old result is not asked about again",
+    "file": "src/app/actions/courses.ts",
+    "from": "        await takeBackAwardsIfChanged(eventId, stageId, round.stood, SCORE_CORRECTED);",
+    "to": "        void round.stood;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 a result the committee scored otherwise than its cards is worked again as if it came from them",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "  return before !== null && same(before, stored);",
+    "to": "  return before !== null;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-8 a set typed while a venue is named ties with the course's first",
+    "file": "src/app/actions/courses.ts",
+    "from": "            position: await nextTeePosition(courseId),",
+    "to": "            position: 0,",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: what is to be worked is not on record before the card is written",
+    "file": "src/app/actions/courses.ts",
+    "from": "  for (const round of rounds) await keepOnRecord(courseId, round);",
+    "to": "  void keepOnRecord;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: a match that failed is not kept for the next save",
+    "file": "src/app/actions/courses.ts",
+    "from": "          failed.push(m);",
+    "to": "          void m;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: one failed match stops every round after it",
+    "file": "src/app/actions/courses.ts",
+    "from": "          couldNot(`${round.words}: ${round.names.get(m.matchId) ?? \"a match\"}`, e);",
+    "to": "          throw e;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: a round whose match moved in an earlier save is not asked for its prizes again",
+    "file": "src/app/actions/courses.ts",
+    "from": "      let moved = round.resumed;",
+    "to": "      let moved = false;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: a failure is not named in the answer",
+    "file": "src/app/actions/courses.ts",
+    "from": "    notFinished.push(what);",
+    "to": "    void what;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: a save that does not change the card again leaves the unfinished work alone",
+    "file": "src/lib/services/card-correction.ts",
+    "from": "    if (!r.matchId || record?.courseId !== courseId) return [];",
+    "to": "    if (!scoringChanged || !r.matchId || record?.courseId !== courseId) return [];",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 2: the app's own note is listed as a change",
+    "file": "src/lib/services/recent-changes.ts",
+    "from": "{ notIn: [SCORE_DAY_ACTION, CARD_CORRECTION_OWED] }",
+    "to": "{ notIn: [SCORE_DAY_ACTION] }",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 3: the list of matches to work does not ask whether the tournament is completed",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "isOver.set(eventId, (await refuseScoreWriteIfCompleted(eventId)) !== null);",
+    "to": "isOver.set(eventId, false);",
+    "unit": [
+      "src/lib/__tests__/every-score-writer-asks-the-completed-lock.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 3: a completed tournament left as it was is not named",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "completed.add(match.eventId);",
+    "to": "void 0;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 fix 3: a tournament completed since is worked all the same",
+    "file": "src/app/actions/courses.ts",
+    "from": "      if (await refuseScoreWriteIfCompleted(eventId, \"correct a card\", prisma)) {",
+    "to": "      if (eventId === \"\") {",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+      "src/lib/__tests__/every-score-writer-asks-the-completed-lock.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-1 a course that is named and has no tees takes the first set of any other course (teeForPlay)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? null;",
+    "to": "  if (courseId) return defaultTeeFor(courseId, tees)?.id ?? tees[0]?.id ?? null;",
+    "unit": [
+      "src/lib/__tests__/tee-follows-the-course.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 S1 a card somebody else corrected during the save is written over",
+    "file": "src/app/actions/courses.ts",
+    "from": "prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });",
+    "to": "prisma.course.updateMany({ where: { id: courseId }, data });",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 S1 a refused card leaves its matches on record as owed",
+    "file": "src/app/actions/courses.ts",
+    "from": "    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);",
+    "to": "    void rounds;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 S2 the record of a deleted round is still worked, and takes the prizes back",
+    "file": "src/lib/services/card-correction.ts",
+    "from": "  const found = owed.filter((r) => still.has(r.stageId));",
+    "to": "  const found = owed.filter(() => true);",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-1 an archived tournament's matches are worked again on the corrected card",
+    "file": "src/app/actions/courses.ts",
+    "from": "      if (await archiveRefusalFor(eventId)) {\n        leftAsTheyWere",
+    "to": "      if (eventId === \"\") {\n        leftAsTheyWere",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-1 an archived tournament's matches are dropped from the record, so no save after the renewal finishes them",
+    "file": "src/app/actions/courses.ts",
+    "from": "        leftAsTheyWere.add(round.tournament);\n        continue;",
+    "to": "        leftAsTheyWere.add(round.tournament);\n        await takeOffRecord(round);\n        continue;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-2 a card typed and refused over somebody else's does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (!worked.ok) { await refresh(); return worked; }\n    await refresh();",
+    "to": "    if (!worked.ok) return worked;\n    await refresh();",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-2 the directory's card refused over somebody else's does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "scoringChanged);\n  if (!worked.ok) { await refresh(); return worked; }",
+    "to": "scoringChanged);\n  if (!worked.ok) return worked;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-3 the old card is kept on the played tournaments though the course has moved on",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (still === 0) return { ok: false as const, error: CARD_CHANGED };",
+    "to": "if (still < 0) return { ok: false as const, error: CARD_CHANGED };",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-3 a refused keep of the old card, typed by hand, does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "mode, data);\n      if (refusal) { await refresh(); return refusal; }",
+    "to": "mode, data);\n      if (refusal) return refusal;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-2 R3-3 a refused keep of the old card, from the directory, does not read the screen again",
+    "file": "src/app/actions/courses.ts",
+    "from": "playedChoice(played));\n    if (refusal) { await refresh(); return refusal; }",
+    "to": "playedChoice(played));\n    if (refusal) return refusal;",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+    ]
+  },
+  {
+    "what": "#1831: H13-1 R3-4 a casual round moved to a new course leaves that course off the event, and its tees are not read",
+    "file": "src/lib/domain/venue.ts",
+    "from": "keep: [...new Set([next, ...matchCourses",
+    "to": "keep: [...new Set([...matchCourses",
+    "unit": [
+      "src/lib/domain/__tests__/matches-following-the-round.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H13-14: one venue and no course named goes back to the first tee row, rated or not (unit and matrix)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "    if (only) return only.id;",
+    "to": "    if (only && courseId) return only.id;",
+    "unit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.test.ts",
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H13-14: the same fault against real rows: the board and the round's handicap list give 21 for 20.6",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "    if (only) return only.id;",
+    "to": "    if (only && courseId) return only.id;",
+    "audit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H13-14: two venues and none named is guessed to be the first one",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!courseId && tees.every((t) => t.courseId === tees[0]?.courseId)) {",
+    "to": "  if (!courseId) {",
+    "unit": [
+      "src/lib/__tests__/the-only-venue-prices-off-its-rated-set.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H19-1: the player's Help says again that an empty box is not scratch",
+    "file": "src/lib/player-help.ts",
+    "from": "Leave a box empty and that player plays off scratch (0).",
+    "to": "An empty box is not scratch: type 0.",
+    "unit": [
+      "src/lib/__tests__/casual-round-setup-says-what-it-assumes.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H19-1: an empty handicap box starts the round on something other than 0",
+    "file": "src/lib/domain/quick-match.ts",
+    "from": "  if (read.kind === \"blank\" || read.kind === \"unreadable\") return 0;",
+    "to": "  if (read.kind === \"blank\" || read.kind === \"unreadable\") return 18;",
+    "unit": [
+      "src/lib/__tests__/casual-round-setup-says-what-it-assumes.test.ts"
+    ]
+  },
+  {
+    "what": "#1833: H19-1: the player's Help no longer says that an empty box changes nothing once the round is on",
+    "file": "src/lib/player-help.ts",
+    "from": " Changing it later? An empty box changes nothing: type 0.",
+    "to": " Changing it later?",
+    "unit": [
+      "src/lib/__tests__/casual-round-setup-says-what-it-assumes.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the tournament's own course is unticked and it is still scored on (the defect: 22 for 25)",
+    "file": "src/lib/services/course-played.ts",
+    "from": "const own = event && off(event.courseId) ? event.courseId : null;",
+    "to": "const own = null as string | null;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a round scored on the own course is not seen to have been played there",
+    "file": "src/lib/services/course-played.ts",
+    "from": "const followed = event?.courseId ?? only;",
+    "to": "const followed = only;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a tournament with no round yet loses its own course from the list",
+    "file": "src/lib/services/course-played.ts",
+    "from": " && matches.length === 0 && !own) return null;",
+    "to": " && matches.length === 0) return null;",
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: pars with no stroke index are taken for a card, and the only course played on comes off",
+    "file": "src/lib/services/course-played.ts",
+    "from": "!isWholeCard(event.customPars, event.customStrokeIndex)",
+    "to": "event.customPars === \"\"",
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the refusal is worked out and the list is written all the same",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (stays) return { ok: false as const, error: stays };",
+    "to": "void stays;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+    ],
+    "spec": "e2e/club-course.spec.ts",
+    "grep": "is refused in words on the screen and ticked again"
+  },
+  {
+    "what": "#1849: the press is refused and the list goes on showing the course as off",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setSelected(selected);",
+    "to": "void selected;",
+    "spec": "e2e/club-course.spec.ts",
+    "grep": "is refused in words on the screen and ticked again"
+  },
+  {
+    "what": "#1849: QA: the refused untick is answered below the screen on a phone",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "<p role=\"alert\" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\" }}>",
+    "to": "<p role=\"alert\" ref={() => void bringIntoView} style={{ fontSize: 13, margin: 0, color: \"var(--color-danger)\" }}>",
+    "spec": "e2e/club-course.spec.ts",
+    "project": "phone",
+    "grep": "is refused in words on the screen"
+  },
+  {
+    "what": "#1849: a round is moved and the others are not asked: Round 2 gets 21 strokes for 22 (the defect)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);",
+    "to": "void moving;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ],
+    "spec": "e2e/course-cards-and-venues.spec.ts",
+    "grep": "Round 2 stays at the first"
+  },
+  {
+    "what": "#1849: a second course is ticked and the rounds are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "    await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "to": "void keep;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the tournament names its course and its rounds are written on all the same",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (!event || event.courseId) return;",
+    "to": "if (!event) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a card typed onto the tournament is overruled by its only venue",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (false) return keepTheSetInUse(tx, eventId, only);",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: players choose the course and the rounds are given one",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "void moving;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts",
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a tournament already on two courses has its rounds guessed at",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (venues.length !== 1) return;",
+    "to": "  if (venues.length === 0) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the same course chosen by name writes on every round",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (adding.every((id) => id === only)) return;",
+    "to": "void adding;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a medal with two courses and neither chosen is called ready",
+    "file": "src/lib/domain/round-card-status.ts",
+    "from": "return input.playedInMatches && (needsIndex",
+    "to": "return (needsIndex",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/domain/__tests__/round-card-status.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the launch asks for a card where a course has to be chosen",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "!roundVenue && !eventCard && venues.length > 1",
+    "to": "false",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the only course is deleted and the tournament loses its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "where: { OR: [{ courseId }, { courseId: null, courses: { some: { courseId }, every: { courseId } } }] },",
+    "to": "where: { id: \"\" },",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a course a match was played on is deleted",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (ofMatch) {",
+    "to": "  if (ofMatch && courseId === \"\") {",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the rounds after the first are written and Round 1 is not",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const following = { eventId, courseId: null,",
+    "to": "const following = { eventId, courseId: null, position: { not: 0 },",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a match is put at a second course and the rounds are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "await addVenue(tx, eventId, courseId, null);",
+    "to": "await tx.eventCourse.create({ data: { eventId, courseId } });",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the course is deleted and 'players choose' is switched off by its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (courseModeOf(e.courseMode) === \"open\") continue;",
+    "to": "void 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the course is deleted and an unplayed tournament is left with its card in front of the next course",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (scored === 0) continue;",
+    "to": "void scored;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the tournament has its own card and the set in use is not kept: 21 for 22",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });",
+    "to": "void using;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: every round is taken for a round of matches, so a medal with no course is ready",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "isHeadToHead(s.type)",
+    "to": "true",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the Event details step asks for a course where one has to be chosen",
+    "file": "src/lib/domain/setup-flow.ts",
+    "from": ".some((c) => !c.course && !c.unchosen)",
+    "to": ".some((c) => !c.course)",
+    "unit": [
+      "src/lib/domain/__tests__/setup-flow.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the rounds step says a card is missing where a course has to be chosen",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "owing(f.missingCards.filter((c) => !c.unchosen)",
+    "to": "owing(f.missingCards.filter(() => true)",
+    "unit": [
+      "src/lib/domain/__tests__/tournament-status.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the notice's title says a card is missing where a course has to be chosen",
+    "file": "src/lib/domain/round-card-status.ts",
+    "from": "const library = all.some((r) => !r.unchosen);",
+    "to": "const library = true;",
+    "unit": [
+      "src/lib/domain/__tests__/round-card-status.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the older notice sends the organizer to the course library for a choice made here",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "{missingCardsNote.library && <Link",
+    "to": "{<Link",
+    "unit": [
+      "src/lib/__tests__/setup-notices.test.tsx"
+    ]
+  },
+  {
+    "what": "#1849: the newer notice sends the organizer to the course library for a choice made here",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "...(missingCardsNote.library ? { href: library, go: \"Go to Courses\" } : {})",
+    "to": "href: library, go: \"Go to Courses\"",
+    "unit": [
+      "src/lib/__tests__/setup-notices.test.tsx"
+    ]
+  },
+  {
+    "what": "#1849: a press that read the round before a colleague wrote it puts the course back to none",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (now.courseId !== venue.from.courseId || now.teeId !== venue.from.teeId) return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "void now;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: the same, with the set of tees alone left out of the check",
+    "file": "src/lib/services/round-venue.ts",
+    "from": " || now.teeId !== venue.from.teeId) return",
+    "to": " ) return",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: pars with no stroke index are taken for a whole card",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "isWholeCard(event.customPars, event.customStrokeIndex)",
+    "to": "isWholeCard(event.customPars, event.customPars)",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a round played at ANOTHER course counts as played at the deleted one, and its card is typed on",
+    "file": "src/app/actions/courses.ts",
+    "from": "scored -= await enteredCardCount(e.id, s.id, tx);",
+    "to": "scored -= 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: a course a round of matches was played on is deleted, its results with no card",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!played.has(s.id) && (await enteredCardCount(s.eventId",
+    "to": "if (false && (await enteredCardCount(s.eventId",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA condition 1: the set is written on every round, so tees chosen later are stored and ignored (22 for 26)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (isWholeCard(event.customPars, event.customStrokeIndex)) { const s = await tx.tee.findFirst({ where: { courseId: only, courseRating: { gt: 0 } }, orderBy: { position: \"asc\" } }); await tx.stage.updateMany({ where: { eventId, courseId: null }, data: { teeId: s?.id ?? null } }); return; }",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: review 4: the set the app kept passes for a choice, and publishing no longer asks",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "defaultTeeId: using, defaultTeeKept: true",
+    "to": "defaultTeeId: using, defaultTeeKept: false",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: review 4, read side: the mark is not read",
+    "file": "src/lib/domain/venue.ts",
+    "from": "return event.defaultTeeKept ? null : event.defaultTeeId;",
+    "to": "return event.defaultTeeId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: with both courses ticked, nobody is asked for tees the app only kept",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "(event.defaultTeeKept ? (teeRows.sets.find(",
+    "to": "(event.defaultTeeKept && id === \"\" ? (teeRows.sets.find(",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: tees a person chose stay marked as kept",
+    "file": "src/app/actions/courses.ts",
+    "from": "defaultTeeId: teeId, defaultTeeKept: false",
+    "to": "defaultTeeId: teeId, defaultTeeKept: true",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: 'none chosen' wipes the set in use: 21 for 22",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!teeId && was?.defaultTeeKept) return { ok: true };",
+    "to": "void was;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: 'Keep those results' lets go of the course and not its tees: 21 for 22",
+    "file": "src/app/actions/courses.ts",
+    "from": "for (const id of ids) await keepTheSetInUse(tx, id, course.id);",
+    "to": "void keepTheSetInUse;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: review 1: the course a tournament NAMES is deleted and the played tournament loses its card",
+    "file": "src/app/actions/courses.ts",
+    "from": "where: { OR: [{ courseId }, { courseId: null,",
+    "to": "where: { OR: [{ courseId: null,",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts",
+      "src/lib/__tests__/course-delete-snapshot.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: review 5: a played tournament's own typed card is overwritten by the deleted course's",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (isWholeCard(e.customPars, e.customStrokeIndex)) continue;",
+    "to": "void 0;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts",
+      "src/lib/__tests__/course-delete-snapshot.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: 'Keep those results' writes over the tees chosen at the second course, and its rounds lose them: 25 for 28",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });",
+    "to": "void set.courseId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: the same for a match played at the second course in a round that is at the first",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });",
+    "to": "void elsewhere;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: a round's own tees at the second course are written over with the tournament's: 28 for 25",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "courseId: set.courseId, teeId: null }, data",
+    "to": "courseId: set.courseId }, data",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: a match is given the tournament's tees although its own round has others: 28 for 25",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "teeId: null, ...elsewhere }",
+    "to": "teeId: null, ...(elsewhere && {}) }",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: a set the app only kept is written on the rounds as if somebody had chosen it",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const chosen = chosenEventTee(event);",
+    "to": "const chosen = chosenEventTee(event) ?? event.defaultTeeId;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 1: 'Keep those results' keeps and cuts with no tournament locked",
+    "file": "src/app/actions/courses.ts",
+    "from": "for (const id of ids) await lockEventFirst(tx, id);",
+    "to": "void ids;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: FIX 2: a round at a course with NO card is taken off the count, so the deleted course's card is not kept and the result has none",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!s.course || !isWholeCard(s.course.pars, s.course.strokeIndex)) continue;",
+    "to": "if (!s.course) continue;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA: tees somebody chose are marked as only kept when a second course is ticked, and publishing asks for them again",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (using === null || using === event.defaultTeeId) return;",
+    "to": "if (using === null) return;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA: the copy has the set and not the mark, so a set the app kept is a choice on next year's tournament",
+    "file": "src/lib/services/clone.ts",
+    "from": "\"defaultTeeKept\",",
+    "to": " ",
+    "unit": [
+      "src/lib/__tests__/clone.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA: Event details shows a set the app only kept as chosen, while publishing asks for it",
+    "file": "src/app/(app)/event/page.tsx",
+    "from": "defaultTeeId: chosenEventTee(e),",
+    "to": "defaultTeeId: e.defaultTeeId,",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA: the same in the older settings card, where the set shown cannot be saved again",
+    "file": "src/app/(app)/event/page.tsx",
+    "from": "defaultTeeId={chosenEventTee(e)}",
+    "to": "defaultTeeId={e.defaultTeeId}",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1849: QA: the same on Rounds & formats",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "teeId: chosenEventTee(state.event) }",
+    "to": "teeId: state.event.defaultTeeId }",
+    "unit": [
+      "src/lib/__tests__/a-second-course-is-added-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "#1848: flights made again leave their prize lines behind",
+    "file": "src/lib/services/regroup.ts",
+    "from": "const prizes = await carryPrizeLines(tx, eventId, { staying: staying.map((m) => m.groupId) }, \"make the flights again\");",
+    "to": "const prizes = await Promise.resolve<PrizeLinesMoved | LockRefusal>({ lines: [], awarded: [], left: [] });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: a division of the draw undone or made again leaves its prize lines behind",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);",
+    "to": "const prizes = await Promise.resolve<Awaited<ReturnType<typeof carryPrizeLines>>>({ lines: [], awarded: [], left: [] });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "#1848: a line somebody has won is counted among the lines reworded",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "(won || to === null ? [] : [{ id, from, to }])",
+    "to": "(to === null ? [] : [{ id, from, to }])",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: the list does not know a line is won, so the sentence and the record say it was reworded; the write still asks, so the line itself is left",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "won: p.winnerId !== null }",
+    "to": "won: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: a flight kept for another round's match loses its prize line",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "(made.staying.includes(g.id) ? before[i] : flightLabel(flightName(i), i))",
+    "to": "flightLabel(flightName(i), i)",
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1848: prize lines are reworded on a tournament completed meanwhile",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const completed = await refuseIfCompleted(eventId, \"money\", what, tx);",
+    "to": "const completed = null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: a name two flights share is taken for one flight's",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "!names.some((n, j) => j !== i && same(name)(n)) && !theDraws",
+    "to": "!theDraws",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: a line of the field's takes a name the draw's own flight has",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": " && !theDraws.some(same(name));",
+    "to": ";",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: a draw divided by the tournament's flights goes back to First and Second flight",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "if (now.plan?.criterion !== \"flights\") return",
+    "to": "if (now.plan) return",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: Generate flights does not say what it did to the prizes",
+    "file": "src/components/GroupingControls.tsx",
+    "from": "setSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "to": "setSaid(\"\");",
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: Start again does not say what it did to the prizes",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "setSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "to": "setSaid(\"\");",
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "#1848: the record does not say the prize lines were reworded",
+    "file": "src/app/actions/tournament.ts",
+    "from": "await logAudit(eventId, \"regenerate-flights\", how + prizeLinesRecorded(prizes));",
+    "to": "await logAudit(eventId, \"regenerate-flights\", how);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: a line typed with no dash is left behind with nothing said or recorded",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const left = named.filter((l) => !l.won && l.to === null);",
+    "to": "const left = named.filter(() => false);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: a won line that could not be reworded is also said to be left as typed",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const left = named.filter((l) => !l.won && l.to === null);",
+    "to": "const left = named.filter((l) => l.to === null);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: a line left as typed is not on the record",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return moved + won + (left.length === 0 ?",
+    "to": "return moved + won + (left.length >= 0 ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: renaming a flight does not know its prize is already won",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "won: Boolean(p.winnerId) }",
+    "to": "won: false }",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: renaming a flight rewords a prize already won and the action does not say so",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const said = wonPrizesRenamedSaid(lines);",
+    "to": "const said = wonPrizesRenamedSaid([]);",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: renameGroup drops the sentence",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return done.said ? { ok: true, said: done.said } : { ok: true };",
+    "to": "\"flight.rename\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: renameFlight drops the sentence",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"knockout.flights\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return done.said ? { ok: true, said: done.said } : { ok: true };",
+    "to": "\"knockout.flights\", `${done.was} renamed ${done.now}${done.moved}`);\n  await refresh();\n  return { ok: true };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/knockout-flights-adjust.spec.ts"
+  },
+  {
+    "what": "#1848: the record does not give the old and new words of a prize already won",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return moved + (won.length === 0 ?",
+    "to": "return moved + (won.length >= 0 ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ],
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: the flight board does not show what the rename did to a prize already won",
+    "file": "src/components/FlightBoard.tsx",
+    "from": "else if (res.said) setSaid({ at: g.id, text: res.said });",
+    "to": "else if (res.said) setSaid(null);",
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "#1848: flights made again: a prize somebody has won is reworded in the database while the screen and the record say it kept its name",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from, winnerId: null }, data: { category: l.to } });",
+    "to": "for (const l of named) if (l.to !== null) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: renaming a flight takes the winner off a prize already won, while the screen says the winner has not changed",
+    "file": "src/app/actions/tournament.ts",
+    "from": "where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });",
+    "to": "where: { id: l.id, eventId, category: l.from }, data: { category: l.to, winnerId: null } });",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "#1848: the knockout's own flights: a line left as typed is not said or recorded (the field's still is)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "left: left.map((l) => l.from) };",
+    "to": "left: inTheDraw ? [] : left.map((l) => l.from) };",
+    "unit": [
+      "src/lib/__tests__/a-prize-is-offered-to-who-it-is-for.test.tsx"
+    ]
+  },
+  {
+    "what": "played-card: players choose and nothing is kept: the medal and the other pair lose their card, 22 becomes 21 (the defect)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "if (courseModeOf(event.courseMode) === \"open\") return;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a round of matches is given the course as a medal is",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (ofMatches.includes(round.id) || round.id === moving) continue;",
+    "to": "if (round.id === moving) continue;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a medal nobody has played is given the course",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if ((await enteredCardCount(eventId, round.id, tx)) > 0) await",
+    "to": "if ((await enteredCardCount(eventId, round.id, tx)) >= 0) await",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: the medals are kept and the matches are not",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (played.length === 0) return;",
+    "to": "if (played.length < 99) return;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a match nobody has played is given the course with the rest",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const played = await playedOf(tx, matches);",
+    "to": "const played = matches;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a match with a hole decided and no card is not seen as played",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "(m) => hasAResult(m.holes) || m.matchScorecards",
+    "to": "(m) => m.matchScorecards",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a match with one card in and no hole decided is not seen as played",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "|| m.matchScorecards.some((c) => hasAStroke(c.strokes)) ||",
+    "to": "||",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a side's card, filed under its match, is not seen as play",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "|| sideCards.some((c) => c.matchId === m.id && hasAStroke(c.strokes)),",
+    "to": ",",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a tournament with a card of its own loses the tees it was played off where players choose",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "to": "if (courseModeOf(event.courseMode) !== \"open\" && isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a kept match is worked again off the tees of today: Blue chosen after it was played makes 22 and 10 into 29 and 16",
+    "file": "src/lib/domain/round-handicap.ts",
+    "from": "if (match.courseKept && !match.teeId) return false;",
+    "to": "if (match.courseKept && match.teeId === \"kept\") return false;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: the course is written on the match and not marked as kept",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "data: { courseKept: true } });",
+    "to": "data: { courseKept: false } });",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a match moved to another course goes on reading the round's frozen strokes: 22 where the second course gives 25",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "courseKept: match.courseKept && asked.courseId === match.courseId && asked.teeId === match.teeId }",
+    "to": "courseKept: match.courseKept && asked.teeId === match.teeId }",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: which rounds are matches is asked of the type alone: a round robin of cards loses its course, a Nassau round is given it whole",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "filedOnMatches(r.type, r.format)",
+    "to": "filedOnMatches(r.type, r.type === \"Stroke Play Round\" ? \"Stroke Play\" : \"Match Play\")",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a side's card on a kept match is not counted as play on the course",
+    "file": "src/lib/services/course-played.ts",
+    "from": "for (const m of await playedOf(db, matches)) {",
+    "to": "for (const m of matches.filter((x) => x.holes.includes(\"A\") || x.matchScorecards.length > 0)) {",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: every match played is marked as keeping its strokes, frozen or not: tapped at White, 22 becomes 21 once the round freezes",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const kept = await everyFigureFrozen(tx, eventId, played);",
+    "to": "const kept = played.map((m) => m.id);",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: only a match with a card of its own is marked: one tapped after another pair's card froze the round follows today's tees, 22 and 10 become 29 and 16",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const kept = await everyFigureFrozen(tx, eventId, played);",
+    "to": "const kept = await everyFigureFrozen(tx, eventId, played.filter((m) => m.matchScorecards.length > 0));",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: one frozen player of a side is enough to mark the match, and the late one reads his bare index",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "side.every((id) =>",
+    "to": "side.some((id) =>",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: one frozen side is enough to mark the match, and the other side reads the bare index",
+    "file": "src/lib/services/round-venue.ts",
+    "from": ".every((side) =>",
+    "to": ".some((side) =>",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: the round's last card goes out and its figures are released, and the match stays marked as reading them",
+    "file": "src/lib/services/round-handicap.ts",
+    "from": "  await prisma.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });",
+    "to": "  void stageId;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a kept match and one named by hand at the same course are priced together, so one of them reads the other's strokes",
+    "file": "src/lib/services/teams.ts",
+    "from": "|${v.courseKept ? \"kept\" : \"\"}`",
+    "to": "`",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: the whole round is cleared and its matches stay marked as keeping strokes that are gone",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          await tx.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });",
+    "to": "          void stageId;",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: the tap card prices a side without being told its match kept the strokes the round froze",
+    "file": "src/lib/services/match-card.ts",
+    "from": "courseKept: match.courseKept,",
+    "to": "courseKept: false,",
+    "audit": [
+      "src/lib/__tests__/a-match-on-its-own-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a row whose figure was let go counts as frozen: a card taken out, and the tapped match is marked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "stageId: { in: matches.map((m) => m.stageId) }, frozen: { not: null } },",
+    "to": "stageId: { in: matches.map((m) => m.stageId) } },",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: frozen in another round counts for this one: a match tapped in the second round is marked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "frozen.has(`${m.stageId}|${id}`)",
+    "to": "rows.some((r) => r.playerId === id)",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: a kept match is given the tees chosen for the tournament when another course's card is corrected, and loses its frozen strokes",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const elsewhere = { courseKept: false, stageId:",
+    "to": "const elsewhere = { stageId:",
+    "audit": [
+      "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+    ]
+  },
+  {
+    "what": "played-card: A: players choose and nothing is kept: the scored match names no course after the tick",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (courseModeOf(event.courseMode) === \"open\") return whatWasPlayedKeeps(tx, eventId, only, moving);",
+    "to": "if (courseModeOf(event.courseMode) === \"open\") return only === \"\" ? whatWasPlayedKeeps(tx, eventId, only, moving) : undefined;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "played-card: A: the second course is ticked and the matches are not asked",
+    "file": "src/app/actions/courses.ts",
+    "from": "    await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "to": "    if ([...keep].length > 99) await roundsKeepTheOnlyCourse(tx, eventId, [...keep], null);",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "played-card: A: the scored match keeps its course and loses its result",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only } });",
+    "to": "where: { id: { in: played.map((m) => m.id) }, eventId }, data: { courseId: only, holes: \"[]\" } });",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "played-card: A: a pair still to play is given the first course and never asked",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "const played = await playedOf(tx, matches);",
+    "to": "const played = (await playedOf(tx, matches)).length > 99 ? [] : matches;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "played-card: A: the second course gives the strokes frozen at the first: 12 for 13",
+    "file": "src/lib/domain/round-handicap.ts",
+    "from": "return row && workedAgainForMatch(row, match) ? { ...row, frozen: null, frozenExact: null, frozenParStrokes: null } : row;",
+    "to": "return match === null ? row : row;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "a second course ticked leaves it as it was"
+  },
+  {
+    "what": "played-card: B: a card with scores on it is changed without asking",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (mode === \"ask\") {",
+    "to": "  if (mode === \"ask\" && scoredOn.length > 99) {",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "played-card: B: leaving the question re-scores all the same",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "onCancel={() => setScored(null)}",
+    "to": "onCancel={() => save(\"rescore\")}",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "played-card: B: Re-score stores the card and leaves the old result, 4&3 for 4&2",
+    "file": "src/app/actions/courses.ts",
+    "from": "if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "to": "if (Date.now() > 0 || !(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "played-card: B: Re-score says nothing once it is done",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "setNotice([saved, left].filter(Boolean).join(\" \"));",
+    "to": "setNotice(saved ? left : left);",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "grep": "left for later nothing moves"
+  },
+  {
+    "what": "played-card: C: the course's name on the last line does not wrap, and the page is wider than the phone",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "const NAME_LINE = { ...WRAPS, alignSelf",
+    "to": "const NAME_LINE = { ...WRAPS, whiteSpace: \"nowrap\", maxWidth: \"none\", alignSelf",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  },
+  {
+    "what": "played-card: C: the buttons that offer the courses do not wrap, and the page is wider than the phone",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "const NAME_BUTTON = { ...WRAPS, paddingTop",
+    "to": "const NAME_BUTTON = { ...WRAPS, whiteSpace: \"nowrap\", maxWidth: \"none\", paddingTop",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  },
+  {
+    "what": "played-card: C: the three tee boxes are drawn when a saved set is chosen",
+    "file": "src/components/VenuePrompt.tsx",
+    "from": "{!(knownTees.length > 0 && teeId !== \"\") && (",
+    "to": "{knownTees.length >= 0 && (",
+    "audit": [],
+    "unit": [],
+    "spec": "e2e/where-a-match-is-played.spec.ts",
+    "project": "phone",
+    "grep": "a long course name does not widen the page"
+  },
+  {
+    "what": "QA-1 joint: making the flights again takes the place's tees away, so Flight C plays the tournament's White and not its own Red (20.6 gets 22 at A, not 17)",
+    "file": "src/lib/services/regroup.ts",
+    "from": "data: { name: g.name, position: i },",
+    "to": "data: { name: g.name, position: i, teeId: null },",
+    "audit": [
+      "src/lib/__tests__/the-scoring-group-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA-2 joint: renaming a flight takes its tees away, so Seniors go from 17 and 6 to 22 and 11 in a round not yet started at A",
+    "file": "src/app/actions/tournament.ts",
+    "from": "where: { id: groupId, eventId, isCarrier: false }, data: { name: clean }",
+    "to": "where: { id: groupId, eventId, isCarrier: false }, data: { name: clean, teeId: null }",
+    "audit": [
+      "src/lib/__tests__/the-scoring-group-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA-3 joint: a flight's home set is used in a round at another course (round 2 off Red: 17 and 6 where B White gives 24 and 12, so 150 each and not 143 and 144)",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "return row.courseId === playingAt;",
+    "to": "return row.courseId === playingAt || row.courseId !== \"\";",
+    "audit": [
+      "src/lib/__tests__/the-scoring-group-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA-4 joint: a match that kept its course is left out when that course's card is corrected and re-scored (stays Ann 1 up where the new card makes it Ben 7 and 6)",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "where: { event: { organizationId, OR: usesIt }, OR: [{ matchScorecards: { some: {} } }, { teamAId: { not: \"\" } }] },",
+    "to": "where: { courseKept: false, event: { organizationId, OR: usesIt }, OR: [{ matchScorecards: { some: {} } }, { teamAId: { not: \"\" } }] },",
+    "audit": [
+      "src/lib/__tests__/the-scoring-group-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA-5 joint (stands in for QA-3, which reads as no change): a round's handicaps are kept as if it were at the home course, so round 2 at B is kept at 17 and 6 and not 24 and 12, and the two totals are 150 each",
+    "file": "src/lib/services/round-handicap.ts",
+    "from": "const courseHcp = await roundCourseHandicaps(db, eventId, stage, players);",
+    "to": "const courseHcp = await roundCourseHandicaps(db, eventId, { ...stage, courseId: null }, players);",
+    "audit": [
+      "src/lib/__tests__/the-scoring-group-together.audit.test.ts"
+    ]
+  }
+]
