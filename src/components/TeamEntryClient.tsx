@@ -246,14 +246,6 @@ export function TeamEntryClient({
     setDraft((d) => ({ ...d, [key]: d[key] ?? strokes }));
     setPicks((p) => ({ ...p, [key]: p[key] ?? up }));
   };
-  /** A save goes: what it carries, what it names as read, and its number. Until it is answered the club may hold it. */
-  const going = (key: string, sent: CardCell[]): SaveGone<CardCell> => {
-    hold(key);
-    const { card, save } = cardGoes<CardCell>(savesOf(key), sent);
-    cardSaves.current[key] = card;
-    keepNow({ id: key, now: sent, ...card.club });
-    return save;
-  };
   /** Put a card on the screen as of this instant, over whatever has been typed since the render. */
   const showCells = (key: string, next: (now: CardCell[]) => readonly CardCell[]) => {
     const now = cellsIn(latest.current, key);
@@ -308,6 +300,14 @@ export function TeamEntryClient({
       }
     },
   });
+  /** A save goes: what it carries, what it names as read, and its number. Until it is answered the club may hold it. */
+  const going = (key: string, sent: CardCell[]): SaveGone<CardCell> => {
+    hold(key);
+    const { card, save } = cardGoes<CardCell>(savesOf(key), sent);
+    cardSaves.current[key] = card;
+    keepNow({ id: key, now: sent, ...card.club });
+    return save;
+  };
   /**
    * THE CARDS THE CLUB DID NOT TAKE, each with whose it is and the reason, beside the button that sends it; it stood at the top of
    * the screen, with no name on one card's refusal. A reason stands while its card has something not saved, whoever is on the

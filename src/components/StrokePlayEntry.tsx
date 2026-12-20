@@ -240,13 +240,6 @@ export function StrokePlayEntry({
   const savesOf = (id: string): CardOnSave<KeptHole> => cardSaves.current[id] ?? firstDrawn<KeptHole>(new Array(holes).fill(null));
   /** One card against the club's: what a save names as read, and the holes still to go. */
   const toSend = (id: string, card: readonly KeptHole[]) => cardToSend<KeptHole>(card, savesOf(id).club);
-  /** A save goes: what it carries, what it names as read, and its number. */
-  const going = (id: string, sent: KeptHole[]): SaveGone<KeptHole> => {
-    const { card, save } = cardGoes<KeptHole>(savesOf(id), sent);
-    cardSaves.current[id] = card;
-    keepNow({ id, now: sent, ...card.club });
-    return save;
-  };
   /**
    * THE CARDS WITH TWO SCORES FOR ONE HOLE, asked about one after the other (20 Dec 2026): whose card, and what the server
    * holds now. Nothing was written. There was room for one, so the second card refused in a save took the place of the first.
@@ -309,6 +302,13 @@ export function StrokePlayEntry({
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
   });
+  /** A save goes: what it carries, what it names as read, and its number. */
+  const going = (id: string, sent: KeptHole[]): SaveGone<KeptHole> => {
+    const { card, save } = cardGoes<KeptHole>(savesOf(id), sent);
+    cardSaves.current[id] = card;
+    keepNow({ id, now: sent, ...card.club });
+    return save;
+  };
 
   const [listening, setListening] = useState(false);
   const [listenHint, setListenHint] = useState("Tap the mic and read scores in order, e.g. “four, par, birdie, six”.");
