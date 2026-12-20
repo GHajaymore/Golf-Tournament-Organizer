@@ -24,6 +24,7 @@ import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNi
 import { NassauNinesField } from "./NassauNinesField";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { CANNOT_TELL_WHY, doing, failedSaveWords, reasonsNotSaved, refusedOnPurpose, SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
+import type { Unheard } from "@/lib/domain/club-card";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
 import { RESULT_CELLS, resultFromCells, sameMatch, typedResultOf, type TypedResult } from "@/lib/domain/typed-result";
 import {
@@ -31,6 +32,7 @@ import {
   matchAtStart,
   nextMatch,
   refusedOverOurOwn,
+  sideToKeep,
   sideToSend,
   SLOTS,
   standsOver,
@@ -520,21 +522,20 @@ export function ScoreEntryClient({
    * a hole it carried and the scorer has taken off since is still waiting, with the button that sends it.
    */
   const [notPutBack, setNotPutBack] = useState("");
+  /** The one side's card on its way to the club (`inTurn`): it may land after this page is left, so the device's copy says it went. */
+  const sideOut = useRef<{ id: string; sent: (number | null)[]; read: (number | null)[] } | null>(null);
+  const sideOnDevice = (id: string, now: MatchNow, slot: Slot) => ({ id, ...sideToKeep(now, slot, sideOut.current?.id === id ? sideOut.current : null) });
 
-  const { notSaved, kept } = useKeptTyping<KeptCell>({
+  const { notSaved, kept, keepNow } = useKeptTyping<KeptCell>({
     stageId: "match",
     ids: matches.flatMap((m) => [`${m.id}:A`, `${m.id}:B`, `${m.id}:holes`, `${m.id}:result`]),
     cards: matches.flatMap((m) => {
       const now = drawn[m.id] ?? opened(m);
       const { holes: taps, result } = waitingNow(now);
-      const sides = SLOTS.map((slot) => {
-        const { card, read } = sideToSend(now, slot);
-        return { id: `${m.id}:${slot}`, now: card, read };
-      });
       return [
-        ...sides,
-        { id: `${m.id}:holes`, ...taps },
-        { id: `${m.id}:result`, ...result },
+        ...SLOTS.map((slot) => sideOnDevice(`${m.id}:${slot}`, now, slot)),
+        { id: `${m.id}:holes`, ...taps, unheard: null },
+        { id: `${m.id}:result`, ...result, unheard: null },
       ];
     }),
     found: (copies) => {
@@ -579,10 +580,10 @@ export function ScoreEntryClient({
         const back = putBack(copy.kept, slot === "A" ? m.aStrokes : m.bStrokes, size);
         if (!back) continue;
         if (settled) {
-          said.push(notPutBackWords(slot === "A" ? m.aName : m.bName, back.holes, back.cells, from, finished));
+          if (back.holes.length > 0) said.push(notPutBackWords(slot === "A" ? m.aName : m.bName, back.holes, back.cells, from, finished));
           continue;
         }
-        happened(m, { is: "kept-side", slot, now: back.cells as (number | null)[], read: back.read as (number | null)[] });
+        happened(m, { is: "kept-side", slot, now: back.cells as (number | null)[], read: back.read as (number | null)[], unheard: (copy.kept.unheard as Unheard<number> | undefined) ?? null });
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
@@ -1307,10 +1308,17 @@ export function ScoreEntryClient({
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
     // captured at the press would put the refused score over the club's.
     const { card, read } = sideToSend(nowOf(m), slot);
-    const res = await saveMatchScorecard(m.id, slot, card, read).catch((err: unknown) => {
-      if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
-      throw err;
-    });
+    const id = `${m.id}:${slot}`;
+    sideOut.current = { id, sent: card, read };
+    keepNow(sideOnDevice(id, nowOf(m), slot));
+    const res = await saveMatchScorecard(m.id, slot, card, read)
+      .finally(() => {
+        sideOut.current = null;
+      })
+      .catch((err: unknown) => {
+        if (!refusedOnPurpose(err)) happened(m, { is: "side-lost", slot, sent: card });
+        throw err;
+      });
     if (res.ok) {
       happened(m, { is: "side-taken", slot, sent: card });
       // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and

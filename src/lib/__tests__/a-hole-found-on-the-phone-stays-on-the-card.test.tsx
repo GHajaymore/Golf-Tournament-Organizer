@@ -170,8 +170,8 @@ describe("a hole the Committee cleared (N-CLEARBACK)", () => {
 describe("a card already signed (Rule 3.3b), by the rule itself", () => {
   const kept = ["H4", "H5", null] as const;
   it("takes in nothing unasked, a hole the club has blank included", () => {
-    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: true })).toEqual({ card: ["H4", "H5", 3], asked: [1] });
-    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: false })).toEqual({ card: ["H4", "H5", 3], asked: [] });
+    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: true, ours: () => false })).toEqual({ card: ["H4", "H5", 3], asked: [1] });
+    expect(foundOnThePhone({ kept, club: [4, null, 3], had: [], holes: 3, signed: false, ours: () => false })).toEqual({ card: ["H4", "H5", 3], asked: [] });
   });
   it("on the screen: asked, and the signed card is not touched until it is answered", async () => {
     await open([4, null, null, null], '["H4","H5",null,null]', "certified");

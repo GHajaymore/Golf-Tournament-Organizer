@@ -419,12 +419,15 @@ function OneCard({
     // The committee has approved the card: nothing on it moves here.
     if (locked && recoveredDiffers) return;
     const clubs = latest.current;
-    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, had: card.recoveredOver ?? [], holes, signed: state === "certified" });
+    const had = card.recoveredOver ?? [];
+    const back = foundOnThePhone({ kept: recoveredFitted, club: clubs, had, holes, signed: state === "certified", ours: card.overOurOwn(recoveredFitted, had) });
     // While a question stands, what the club held then stays kept: the page may be loaded again before it is answered.
     card.clearRecovered(back.asked.length > 0);
     // Nothing to decide and nothing to send: the last send did land. A score said to be holed that the club has only as a
-    // figure is the same score, and still goes (`saysMore`).
-    if (cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
+    // figure is the same score, and still goes (`saysMore`). So does a card the same as the club's with a hole an older save
+    // may still change: nothing was sent for it, and the 5 landed under a 4 marked "Sent" (20 Dec 2026).
+    const waits = !locked && state !== "certified" && card.inDoubt(back.card);
+    if (!waits && cardRevision(answersOf(back.card)) === cardRevision(answersOf(clubs)) && !saysMore(back.card, clubs)) return;
     const ask = back.asked.length > 0 ? { club: clubs, asked: back.asked, cleared: back.asked.some((i) => clearedSince(card.recoveredOver?.[i], clubs[i])) } : null;
     setFound(ask);
     foundNow.current = ask;
@@ -480,7 +483,7 @@ function OneCard({
             foundNow.current = null;
             putCard(next);
             // The club holds exactly this: nothing to send. Otherwise the holes nobody disagrees about still go.
-            if (cardRevision(next) === cardRevision(found.club)) card.settle(next);
+            if (cardRevision(next) === cardRevision(found.club) && !card.inDoubt(next)) card.settle(next);
             else card.push(next);
           },
         }

@@ -1,6 +1,6 @@
 import { holeNumber } from "@/lib/domain/hole-number";
 import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
-import type { Unheard, UnheardValue } from "@/lib/domain/club-card";
+import { memoryFound, type Unheard, type UnheardValue } from "@/lib/domain/club-card";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
@@ -10,8 +10,13 @@ import type { Unheard, UnheardValue } from "@/lib/domain/club-card";
  * It is NOT sent by itself (that is the staff queue, after launch): the screen says what is not saved and the person
  * presses Save. Kept WITH its read, because the club's card may have moved on since: the save then names what this device
  * had read, so the holes nobody else touched go and a hole changed on both is asked about (`writeWhatChanged`).
+ *
+ * AND WITH THE MEMORY (QA's ruling, 20 Dec 2026): `read` is the club's last word, and `unheard` every score sent from here and
+ * never answered for, not only the latest. A 5 and a 6 were sent, neither was heard of, and the 4 was put back: after a reload the
+ * copy knew of the 6 alone, so the club's 5 was asked about as somebody else's. Left out, an older page made the copy and does not
+ * say what it had sent. Empty, nothing had been: such a score put back is not waiting for anything.
  */
-export type KeptTyping<C = CardCell> = { cells: (C | null)[]; read: (C | null)[] };
+export type KeptTyping<C extends KeptCell = CardCell> = { cells: (C | null)[]; read: (C | null)[]; unheard?: Unheard<C> };
 /** What a kept hole can be: a score, a pick-up, or who won the hole on a match kept by tapping. */
 export type KeptCell = AnyHole;
 
@@ -58,8 +63,9 @@ export function readInDoubt<C extends KeptCell>(now: readonly (C | null)[], held
 export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null): KeptTyping<C> | null {
   if (!raw) return null;
   try {
-    const kept = JSON.parse(raw) as Partial<KeptTyping<C>> | null;
-    return kept && Array.isArray(kept.cells) && Array.isArray(kept.read) ? { cells: kept.cells, read: kept.read } : null;
+    const kept = JSON.parse(raw) as { cells?: (C | null)[]; read?: (C | null)[]; unheard?: unknown } | null;
+    if (!kept || !Array.isArray(kept.cells) || !Array.isArray(kept.read)) return null;
+    return { cells: kept.cells, read: kept.read, ...(Array.isArray(kept.unheard) ? { unheard: memoryFound<C>(kept.unheard) } : {}) };
   } catch {
     return null;
   }
@@ -70,15 +76,21 @@ export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null
  * is the club's. `read` is what the next save names: the club's card, except on a hole typed here that the club has changed
  * SINCE, where it stays what this device had read, so that save is refused and the person is asked. Null: the club already
  * holds every hole typed (the save landed and its answer was lost), so there is nothing to put back.
+ *
+ * A hole PUT BACK over a score the club may hold was typed as well, though it is what the club had last said. Where the club's card
+ * shows the same, the older save can still land: no hole is put back (`holes` is empty), and the card still waits.
  */
 export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonly C[], holes: number): { cells: (C | null)[]; read: (C | null)[]; holes: number[] } | null {
   const at = (c: readonly (C | null)[], i: number) => c[i] ?? null;
-  const back = Array.from({ length: holes }, (_, i) => i).filter((i) => !sameHole(kept.cells[i], kept.read[i]) && !sameHole(kept.cells[i], stored[i]));
-  if (back.length === 0) return null;
+  const unheard: Unheard<C> = kept.unheard ?? new Map();
+  const over = readInDoubt<C>(kept.cells, kept.read, unheard);
+  const back = Array.from({ length: holes }, (_, i) => i).filter((i) => !sameHole(kept.cells[i], over[i]) && !sameHole(kept.cells[i], stored[i]));
+  const club = Array.from({ length: holes }, (_, i) => at(stored, i));
+  if (back.length === 0 && notAtTheClub<C | null>(club, readInDoubt<C>(club, club, unheard)).length === 0) return null;
   const typed = new Set(back);
   return {
-    cells: Array.from({ length: holes }, (_, i) => (typed.has(i) ? at(kept.cells, i) : at(stored, i))),
-    read: Array.from({ length: holes }, (_, i) => (typed.has(i) ? at(kept.read, i) : at(stored, i))),
+    cells: Array.from({ length: holes }, (_, i) => (typed.has(i) ? at(kept.cells, i) : club[i])),
+    read: Array.from({ length: holes }, (_, i) => (typed.has(i) ? at(kept.read, i) : club[i])),
     holes: back,
   };
 }

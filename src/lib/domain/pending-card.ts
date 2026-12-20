@@ -722,6 +722,9 @@ export const RECOVERED_MATCH_SUPERSEDED =
  * club already has keeps the club's: the copy may be hours old, and the partner or
  * the committee may have put it right since. Those holes come back in `differs`,
  * because a score dropped with nothing said is a score lost.
+ *
+ * `ours` (20 Dec 2026): a hole put back over a score this phone sent there itself, whose answer it never heard. Nobody else has
+ * scored it, so it is what the copy says, and nothing is said of it (`useClubCard`, `keptOverOurOwn`).
  */
 export function keptHolesOver(
   kept: readonly KeptHole[],
@@ -729,14 +732,15 @@ export function keptHolesOver(
   holes: number,
   /** The club's card when the copy was made (`clubHeldKey`); [] where the copy does not say. */
   had: readonly KeptHole[],
+  ours: (hole: number) => boolean,
 ): { card: KeptHole[]; differs: number[] } {
   const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
   // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
   const cleared = (i: number) => (kept[i] ?? null) !== null && clearedSince(had[i], club[i]);
   return {
-    card: taken.card.map((v, i) => (cleared(i) ? null : v)),
-    differs: taken.card.flatMap((_, i) => (taken.both.includes(i) || cleared(i) ? [i] : [])),
+    card: taken.card.map((v, i) => (ours(i) ? (kept[i] ?? null) : cleared(i) ? null : v)),
+    differs: taken.card.flatMap((_, i) => (!ours(i) && (taken.both.includes(i) || cleared(i)) ? [i] : [])),
   };
 }
 
@@ -748,12 +752,12 @@ export function keptHolesOver(
  * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
  * without asking, so there every hole the two disagree on is asked about.
  */
-export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean }): {
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean; ours: (hole: number) => boolean }): {
   card: KeptHole[];
   asked: number[];
 } {
-  const { kept, club, had, holes, signed } = input;
-  const put = keptHolesOver(kept, club, holes, had);
+  const { kept, club, had, holes, signed, ours } = input;
+  const put = keptHolesOver(kept, club, holes, had, ours);
   const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
   return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
 }

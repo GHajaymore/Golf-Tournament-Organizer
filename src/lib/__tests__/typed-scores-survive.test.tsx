@@ -139,6 +139,21 @@ describe("the staff stroke card", () => {
     expect(phone.kept.get(typedKey("r1", "ann"))).toBeUndefined();
   });
 
+  it("a score that was never sent, put back after a reload: nothing waits, and nothing is said to", async () => {
+    club.held.ann = [4, n, n, n];
+    await open(screen());
+    put("ann", 1, 5);
+    await wait(10);
+    await open(screen());
+    expect(card("ann")).toEqual([5, n, n, n]);
+    expect(phone.text(), "CONTROL: the 5 waits").toContain("Not saved yet: Ann Zz (1 hole)");
+    put("ann", 1, 4);
+    await wait(10);
+    expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.kept.get(typedKey("r1", "ann"))).toBeUndefined();
+    expect(club.saves).toBe(0);
+  });
+
   it("a phone saved another hole meanwhile: both are kept", async () => {
     await open(screen());
     put("ann", 1, 5);
@@ -300,6 +315,22 @@ describe("the desk's match card", () => {
     expect(club.saves).toBe(0);
     await press("Save them now");
     expect([club.held["m1:A"], club.held["m1:B"]]).toEqual([[4, n, n, n], [5, n, n, n]]);
+    expect(phone.text()).not.toContain("Not saved yet");
+  });
+
+  it("a score sent and not heard of lands after the page is opened again, and is put back: the club has it put back", async () => {
+    club.held["m1:A"] = [4, n, n, n];
+    await open(screen());
+    club.signal = false;
+    put("A", 1, 5);
+    await wait(10);
+    club.signal = true;
+    await open(screen());
+    expect(card("A"), "CONTROL: the 5 is back on the card").toEqual([5, n, n, n]);
+    club.held["m1:A"] = [5, n, n, n]; // the first save, landing late
+    put("A", 1, 4);
+    await wait(10);
+    expect([club.held["m1:A"], card("A")]).toEqual([[4, n, n, n], [4, n, n, n]]);
     expect(phone.text()).not.toContain("Not saved yet");
   });
 

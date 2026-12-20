@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
-import type { Unheard } from "../club-card";
+import { memoryKept, type Unheard } from "../club-card";
 import {
-  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, matchAtStart, matchesUnheard, nextMatch, refusedOverOurOwn, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
+  SLOTS, afterMatchSave, afterTap, clubAfter, goesAfterTheCards, matchAtStart, matchesUnheard, nextMatch, refusedOverOurOwn, sideToKeep, sideToSend, standsOver, strokeOver, waitingNow, whatIsWaiting, wordsAfter,
   type MatchCard, type MatchEvent, type MatchNow, type MatchPress, type MatchStep, type OnScreen, type SaveAnswer, type SentMatch, type Slot,
 } from "../match-save";
 import { MAX_STARTING_CARDS, cardRevision, overwritesUnseenFromAll } from "../pending-card";
@@ -615,6 +615,37 @@ describe("the parts the runs above do not reach", () => {
     expect(sideToSend(now, "A")).toEqual({ card: four, read: five, waits: true });
     happens({ is: "side-taken", slot: "A", sent: four });
     expect(sideToSend(now, "A"), "answered, so nothing is in doubt").toEqual({ card: four, read: four, waits: false });
+  });
+
+  /**
+   * The page is left with a 5 unheard, a 6 still on its way and the 4 put back, and opened again (QA's ruling of 20 Dec 2026, item 4).
+   * By hand: the club has the 5, so the save naming the 6 is refused. The 5 is this desk's own, nobody is asked, and the 4 goes over it.
+   */
+  it("one side's copy on the device has every stroke sent and not heard of, and brings them back when the page is opened again", () => {
+    const [four, five, six]: (number | null)[][] = [4, 5, 6].map((v) => [v, n, n, n]);
+    const works = () => [n, n, n, n];
+    const drawn = matchAtStart({ ...BLANK, holes: BLANK.card, A: four, B: [n, n, n, n] });
+    const run = (now: MatchNow, events: MatchEvent[]) => events.reduce((m, e) => nextMatch(m, e, works).next, now);
+    const left = run(drawn, [{ is: "strokes", slot: "A", card: five }, { is: "side-lost", slot: "A", sent: five }, { is: "strokes", slot: "A", card: four }]);
+    const copy = sideToKeep(left, "A", { sent: six, read: five });
+    expect({ now: copy.now, read: copy.read, unheard: memoryKept<number>(copy.unheard) }).toEqual({ now: four, read: four, unheard: [[0, [5, 6]]] });
+    expect(memoryKept<number>(sideToKeep(left, "A", null).unheard), "with none on its way").toEqual([[0, [5]]]);
+
+    const opened = run(drawn, [{ is: "kept-side", slot: "A", now: copy.now, read: copy.read, unheard: copy.unheard }]);
+    const first = sideToSend(opened, "A");
+    expect(first).toEqual({ card: four, read: six, waits: true });
+    const refused = { sent: first.card, read: first.read, theirs: five };
+    expect(refusedOverOurOwn(opened, "A", refused), "nobody is asked").toBe(true);
+    const second = sideToSend(run(opened, [{ is: "side-refused", slot: "A", ...refused }]), "A");
+    expect(second).toEqual({ card: four, read: five, waits: true });
+  });
+  it("a copy that says nothing had been sent, its stroke then put back: nothing waits", () => {
+    const four: (number | null)[] = [4, n, n, n];
+    const works = () => [n, n, n, n];
+    const drawn = matchAtStart({ ...BLANK, holes: BLANK.card, A: four, B: [n, n, n, n] });
+    const opened = nextMatch(drawn, { is: "kept-side", slot: "A", now: [5, n, n, n], read: four, unheard: new Map() }, works).next;
+    expect(sideToSend(opened, "A").waits, "CONTROL: the 5 waits").toBe(true);
+    expect(sideToSend(nextMatch(opened, { is: "strokes", slot: "A", card: four }, works).next, "A").waits).toBe(false);
   });
 
   it("a hole tapped, unheard, and tapped off, tried as often: the match still waits", () => {

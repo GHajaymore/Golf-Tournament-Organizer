@@ -1,5 +1,5 @@
 import { adoptStored, sameHole, twoAnswers } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, readWherePutBack, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, readWherePutBack, type ClubCard, type Unheard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 
 /**
@@ -20,6 +20,8 @@ import type { KeptCell } from "@/lib/domain/kept-typing";
  */
 export interface CardOnSave<C extends KeptCell> {
   readonly club: ClubCard<C>;
+  /** The card as the club last SAID it, which `club.read` is not while a question is open: the choice is judged on it (`clubAgreed`). */
+  readonly said: readonly (C | null)[];
   /** The number of the last save that went, and of the newest one answered for. */
   readonly out: number;
   readonly answered: number;
@@ -46,16 +48,22 @@ export type SaveAnswer<C extends KeptCell> =
  */
 export type SaveCameTo = "saved" | "again" | "ask" | "not saved" | "old news";
 
-export const firstDrawn = <C extends KeptCell>(read: readonly (C | null)[]): CardOnSave<C> => ({ club: clubHolds<C>(read), out: 0, answered: 0 });
+export const firstDrawn = <C extends KeptCell>(read: readonly (C | null)[]): CardOnSave<C> => ({ club: clubHolds<C>(read), said: read, out: 0, answered: 0 });
 
 /**
- * A copy found on this phone. It may have been SENT before the page was left, and its answer not heard, so what it changed is in
- * doubt: put back to the club's own score, such a hole still goes. Numbered 0, so the first save taken answers for it.
+ * A copy found on this phone, with EVERY score it had sent and not heard about (QA's ruling, 20 Dec 2026): put back to the club's
+ * own score, such a hole still goes. A score that was typed and never sent is in no doubt, so putting it back says nothing.
+ *
+ * `unheard` null: an older page made the copy, and it does not say what had been sent. All of it may have been, so what it changed is
+ * in doubt, numbered 0 for the first save taken to answer.
  */
-export const foundHere = <C extends KeptCell>(card: CardOnSave<C>, copy: { cells: readonly (C | null)[]; read: readonly (C | null)[] }): CardOnSave<C> => ({
-  ...card,
-  club: cardSent<C>(clubNow<C>(card.club, copy.read), { sent: copy.cells, read: copy.read, n: 0 }),
-});
+export const foundHere = <C extends KeptCell>(
+  card: CardOnSave<C>,
+  copy: { cells: readonly (C | null)[]; read: readonly (C | null)[]; unheard: Unheard<C> | null },
+): CardOnSave<C> =>
+  copy.unheard === null
+    ? { ...card, club: cardSent<C>(clubNow<C>(card.club, copy.read), { sent: copy.cells, read: copy.read, n: 0 }) }
+    : { ...card, club: { read: copy.read, unheard: copy.unheard }, said: copy.read };
 
 /** A save goes. From here until it is answered the club may hold it. */
 export function cardGoes<C extends KeptCell>(card: CardOnSave<C>, sent: readonly (C | null)[]): { card: CardOnSave<C>; save: SaveGone<C> } {
@@ -72,8 +80,8 @@ export function cardGoes<C extends KeptCell>(card: CardOnSave<C>, sent: readonly
  * (`readWherePutBack`), so nobody is asked about it. A hole still disputed is asked about, and the screen stays as it is until
  * it is answered. With none, the club's card is taken in, and what is left here goes again.
  *
- * AN ANSWER THAT COMES AFTER A NEWER ONE moves nothing. Unless it was a refusal, that save may have reached the club last, so
- * its holes are in doubt once more and the screen says they wait (R5).
+ * AN ANSWER THAT COMES AFTER A NEWER ONE moves nothing, and may put its holes in doubt once more (`heardLate`): the screen then
+ * says they wait.
  */
 export function cardCame<C extends KeptCell>(
   card: CardOnSave<C>,
@@ -83,13 +91,14 @@ export function cardCame<C extends KeptCell>(
 ): { card: CardOnSave<C>; show: (now: readonly (C | null)[]) => (C | null)[]; then: SaveCameTo } {
   const asItIs = (now: readonly (C | null)[]) => [...now];
   if (save.n < card.answered) {
-    return { card: answer.is === "refused" ? card : { ...card, club: cardSent<C>(card.club, save) }, show: asItIs, then: "old news" };
+    const club = heardLate<C>(card.club, save, answer);
+    return { card: club ? { ...card, club } : card, show: asItIs, then: "old news" };
   }
   const asItWas = card.club;
   if (answer.is === "taken") {
     const known = asItWas.read.map((held, i) => (sameHole(save.sent[i], save.read[i]) ? held : (save.sent[i] ?? null)));
     return {
-      card: { ...card, club: cardAnswered<C>(asItWas, save.n, answer), answered: save.n },
+      card: { ...card, club: cardAnswered<C>(asItWas, save.n, answer), said: answer.stored, answered: save.n },
       show: (now) => adoptStored<C | null>(now, known, answer.stored),
       then: "saved",
     };
@@ -101,13 +110,14 @@ export function cardCame<C extends KeptCell>(
   const club = clubNow<C>(heard, readWherePutBack<C>(asItWas, { sent: save.sent, shown, base: asItWas.read, stored }));
   const asked = cardToSend<C>(shown, club).read;
   if (twoAnswers<C | null>({ shown, base: asked, stored })) return { card: { ...numbered, club }, show: asItIs, then: "ask" };
-  const agreed = clubAgreed<C>(club, stored, club.read);
+  const agreed = clubAgreed<C>(club, stored, club.read, card.said);
   const show = (now: readonly (C | null)[]) => adoptStored<C | null>(now, asked, stored);
-  return { card: { ...numbered, club: agreed }, show, then: cardToSend<C>(show(shown), agreed).waits.length > 0 ? "again" : "saved" };
+  return { card: { ...numbered, club: agreed, said: stored }, show, then: cardToSend<C>(show(shown), agreed).waits.length > 0 ? "again" : "saved" };
 }
 
 /** Keep mine, or Use theirs: either way this card has now read the club's (`clubAgreed`). */
 export const cardChosen = <C extends KeptCell>(card: CardOnSave<C>, theirs: readonly (C | null)[]): CardOnSave<C> => ({
   ...card,
-  club: clubAgreed<C>(card.club, theirs, card.club.read),
+  club: clubAgreed<C>(card.club, theirs, card.club.read, card.said),
+  said: theirs,
 });

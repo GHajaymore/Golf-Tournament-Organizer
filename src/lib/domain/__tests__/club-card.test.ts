@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
 import {
-  cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, memoryFound, memoryKept, notOkAnswer, onlyOurs, readWherePutBack, thrownAnswer,
+  cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, keptOverOurOwn, memoryFound, memoryKept, notOkAnswer, onlyOurs, readWherePutBack, thrownAnswer,
   type ClubCard,
 } from "../club-card";
 import { MAX_STARTING_CARDS } from "../pending-card";
@@ -126,8 +126,41 @@ describe("which scores stay in doubt", () => {
     const club = sentInTurn([5, 6]);
     expect(remembered(clubNow(club, [3]))).toEqual([[0, [5, 6]]]);
     // `base` 4, what this screen had read. A 3 is nobody's here: theirs. The 4 itself, or a 5, says nothing about the save still out.
-    expect([3, null, 4, 5, 6].map((held) => remembered(clubAgreed(club, [held], [4])).length)).toEqual([0, 0, 1, 1, 1]);
+    expect([3, null, 4, 5, 6].map((held) => remembered(clubAgreed(club, [held], [4], [4])).length)).toEqual([0, 0, 1, 1, 1]);
   });
+  /**
+   * QA's ruling of 20 Dec 2026, item 1: somebody else's, for certain, differs from what this screen had read, from everything sent
+   * from here, AND from what the club last really said. A 5 is sent over the club's 4 and not heard of.
+   */
+  it.each<{ card: Hole; base: Hole; said: Hole | undefined; keeps: boolean; why: string }>([
+    { card: 4, base: null, said: 4, keeps: true, why: "a found card read as blank: the 4 was there all along, so the 5 can still land" },
+    { card: 4, base: 5, said: 4, keeps: true, why: "a found card read as the score in doubt: the same" },
+    { card: 7, base: 4, said: undefined, keeps: true, why: "the club was never heard on this hole: not known, so kept" },
+    { card: 5, base: 4, said: 4, keeps: true, why: "the 5 itself: it may be this phone's own" },
+    { card: 4, base: 4, said: 5, keeps: true, why: "what this screen had read" },
+    { card: 7, base: null, said: 4, keeps: false, why: "differs from all three: somebody else's" },
+    { card: null, base: 5, said: 4, keeps: false, why: "cleared by somebody else" },
+  ])("a choice with the club at $card, read here as $base, last said $said: the 5 stays in doubt is $keeps ($why)", ({ card, base, said, keeps }) => {
+    expect(remembered(clubAgreed(sentInTurn([5]), [card], [base], [said]))).toEqual(keeps ? [[0, [5]]] : []);
+  });
+
+  /** Item 2. The 5 goes as save 1, the 4 as save 2, and save 2 is taken. Then save 1 is answered, and it may have landed last. */
+  it.each([["taken", [[0, [5]]]], ["lost", [[0, [5]]]], ["refused", null]] as const)("an answer heard after a newer one, %s: in doubt again unless it was refused", (is, doubt) => {
+    const club = cardAnswered(sentInTurn([5, 4]), 2, { is: "taken", stored: [4] });
+    expect(remembered(club), "CONTROL: nothing is in doubt once the 4 is taken").toEqual([]);
+    const late = heardLate<number>(club, { sent: [5], read: [4], n: 1 }, { is });
+    expect(late && remembered(late)).toEqual(doubt);
+    if (late) expect(cardToSend<number>([4], late), "the 4 goes once more, naming the 5").toEqual({ read: [5], waits: [0] });
+    if (late) expect(late.read, "what the club is read as holding does not move").toEqual([4]);
+  });
+
+  it("a kept score put back, and the club holds ANY score sent from here: nobody's but this phone's; a new score, or a figure never sent, is not", () => {
+    const club = sentInTurn([5, 6]);
+    expect([5, 6, 7, 4, null].map((held) => keptOverOurOwn<number>(club, [4], [held], 0))).toEqual([true, true, false, false, false]);
+    expect(keptOverOurOwn<number>(club, [3], [5], 0), "a 3 is a new score, not the 4 put back").toBe(false);
+    expect(keptOverOurOwn<number>({ read: [], unheard: club.unheard }, [null], [5], 0), "the copy does not say what it was made over").toBe(false);
+  });
+
   it("the club's card differs only where this phone may have put it: a blank counts as a score, and a hole it never sent does not", () => {
     const club = cardSent(clubHolds<number>([4, 4]), { sent: [5, 4], read: [4, 4], n: 1 });
     expect(onlyOurs(club.unheard, [5, 4], [4, 4])).toBe(true);

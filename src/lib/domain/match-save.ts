@@ -163,12 +163,14 @@ export type Slot = "A" | "B";
 export const SLOTS: readonly Slot[] = ["A", "B"];
 
 /**
- * One side's strokes: on the screen, as the club last said it held them, and the cards sent with the answer lost. Those are kept
+ * One side's strokes: on the screen; as this screen has read them; as the club last SAID it held them, which `read` is not where a
+ * stroke typed since keeps what it was typed over (`clubAgreed`); and the cards sent with the answer lost. Those are kept
  * whole for what this screen has had on a hole (`ownDoing`), and by hole, only where a save changed one, for what may be there now.
  */
 interface SideNow {
   readonly now: Strokes;
   readonly read: Strokes;
+  readonly said: Strokes;
   readonly unanswered: readonly Strokes[];
   readonly unheard: Unheard<number>;
 }
@@ -222,7 +224,7 @@ export type MatchEvent =
   /** Where it was played was answered. `reworked`: the match worked again from its stored cards, where that changed it. */
   | { is: "moved"; reworked: HoleResult[] | null }
   /** What this device kept, put back when the page is opened again. */
-  | { is: "kept-side"; slot: Slot; now: Strokes; read: Strokes }
+  | { is: "kept-side"; slot: Slot; now: Strokes; read: Strokes; unheard: Unheard<number> | null }
   | { is: "kept-match"; match: MatchCard };
 
 export interface MatchStep {
@@ -244,7 +246,7 @@ const onScreen = ({ card, result, tapped }: OnScreen): OnScreen => ({ card, resu
 
 /** The match as the page was served it. Holes the two cards cannot have made were tapped, and stay by hand. */
 export function matchAtStart({ holes, result, A, B }: { holes: HoleResult[]; result: TypedResult | null; A: Strokes; B: Strokes }): MatchNow {
-  const side = (card: Strokes): SideNow => ({ now: card, read: card, unanswered: [], unheard: new Map() });
+  const side = (card: Strokes): SideNow => ({ now: card, read: card, said: card, unanswered: [], unheard: new Map() });
   const tapped = result === null && holes.some((h, i) => h !== null && ((A[i] ?? null) === null || (B[i] ?? null) === null));
   return {
     shown: { card: holes, result, tapped }, held: { card: holes, result }, unanswered: [], unheard: new Map(),
@@ -258,6 +260,23 @@ export function sideToSend(now: MatchNow, slot: Slot): { card: Strokes; read: St
   const { read, waits } = cardToSend<number>(side.now, side);
   return { card: side.now, read, waits: waits.length > 0 };
 }
+/**
+ * One side's card for this device's own copy (`useKeptTyping`): with every score sent and not heard about, the save that is still
+ * `out` included. The page may be left before it is answered, and it may land after that.
+ */
+export function sideToKeep(now: MatchNow, slot: Slot, out: { sent: Strokes; read: Strokes } | null): { now: Strokes; read: Strokes; unheard: Unheard<number> } {
+  const side = now.sides[slot];
+  return { now: side.now, read: side.read, unheard: (out ? cardSent<number>(side, { ...out, n: now.seq }) : side).unheard };
+}
+/** Those scores as cards, as `SideNow.unanswered` has them: the first sent for each hole, then the second, and so on. */
+const cardsUnheard = (unheard: Unheard<number>, read: Strokes): Strokes[] => {
+  const most = Math.max(0, ...[...unheard.values()].map((values) => values.length));
+  const at = (nth: number) => read.map((was, hole) => {
+    const values = unheard.get(hole);
+    return values ? values[Math.min(nth, values.length - 1)].v : was;
+  });
+  return Array.from({ length: most }, (_, nth) => at(nth));
+};
 const sidesAsHeld = (now: MatchNow) => SLOTS.every((slot) => !sideToSend(now, slot).waits);
 
 /** What of the match is waiting, and what goes again for it: the button, the device's copy and the next save all ask this. */
@@ -390,7 +409,8 @@ function sideRefused(now: MatchNow, { slot, sent, read, theirs }: Extract<MatchE
     read: theirs.map((v, i) => (since.includes(i) && !own.includes(i) ? (read[i] ?? null) : v)),
     unanswered: [],
     // Beside what the club last said, not `read`: that names a score of this desk's own where one is in doubt.
-    unheard: clubAgreed<number>(was, theirs, was.read).unheard,
+    unheard: clubAgreed<number>(was, theirs, was.read, was.said).unheard,
+    said: theirs,
   });
   if (notAtTheClub(theirs, was.read).length === 0) return settled(redraw(put, works), works);
   const ours = was.unanswered.some((card) => notAtTheClub(theirs, card).length === 0);
@@ -471,7 +491,7 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       const was = now.sides[event.slot].read;
       // A stroke the club has taken is in the place of what it was typed over.
       const over = now.covered && strokeOver({ now: event.sent, covered: now.covered[event.slot], held: was });
-      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, unanswered: [], unheard: new Map() });
+      const put = withSide({ ...now, covered: over ? null : now.covered }, event.slot, { read: event.sent, said: event.sent, unanswered: [], unheard: new Map() });
       // Drawn again: after a change of course the screen has the club's match, without the stroke that has just been taken.
       return settled(redraw(workedAtTheClub(put, works), works), works);
     }
@@ -489,9 +509,12 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       return cleared({ ...now, shut: false }, event.answer, works);
     case "moved":
       return moved({ ...now, shut: false }, event.reworked, works);
-    case "kept-side":
+    case "kept-side": {
+      const { slot, read, unheard } = event;
+      const memory = unheard ? { said: read, unheard, unanswered: cardsUnheard(unheard, read) } : {};
       // Kept over a match entered by hand, the strokes wait under it: typed over it, or it over them, nobody can say now.
-      return quiet(redraw(withSide(now, event.slot, { now: event.now, read: event.read }), works));
+      return quiet(redraw(withSide(now, slot, { now: event.now, read, ...memory }), works));
+    }
     case "kept-match":
       return quiet({ ...now, shown: { ...asMatch(event.match), tapped: true } });
   }

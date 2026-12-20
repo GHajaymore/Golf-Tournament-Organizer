@@ -320,13 +320,14 @@ function TapCard(props: MatchKeeperProps) {
     // Tapped over a Final result that is gone: the card was blank, so only what is on it was tapped (`tappedHere`). A copy from a
     // page before 19 Dec 2026 does not say, and is told by the card it had read.
     const over = !phoned && (recovered.over ?? (moved && isResultWrittenOut(read)));
-    const base = over ? fitCard<HoleResult>([], holeCount) : read;
+    const blank = fitCard<HoleResult>([], holeCount);
     if (over && cells.every((h) => h === null)) {
       if (drawn.some((h) => h !== null)) setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
     // This copy, and what was sent before it, may still be on the way: a hole taken off over one of them is sent again.
-    sender.remembers({ ...recovered, strokes: cells, read: base });
+    const found = sender.remembers({ ...recovered, strokes: cells, read: over ? blank : read });
+    const base = over ? blank : found;
     if (differsOnlyWhereUntouched(cells, base, drawn)) {
       if (inDoubt(drawn)) goOn(drawn, drawn);
       return;

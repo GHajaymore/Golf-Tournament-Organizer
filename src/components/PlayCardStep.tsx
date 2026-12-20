@@ -155,7 +155,7 @@ export function PlayCardStep(props: PlayProps) {
    * those holes the player is asked (`takeUp`): the copy may be from before the
    * committee's correction.
    */
-  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, settle: settleCard } = cardQueue;
+  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, overOurOwn, settle: settleCard } = cardQueue;
   useEffect(() => {
     if (!cardRecovered) return;
     // A phone following the group keeps nothing to send: what it had left was
@@ -164,11 +164,14 @@ export function PlayCardStep(props: PlayProps) {
       clearCardRecovered();
       return;
     }
-    const back = Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? drawnCard[i] ?? null);
+    const had = cardRecoveredOver ?? [];
+    // Left blank, the club's is shown: unless that is this phone's own score, taken off here before its answer came.
+    const takenOff = overOurOwn(Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? null), had);
+    const back = Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? (takenOff(i) ? null : (drawnCard[i] ?? null)));
     putCard(back);
     clearCardRecovered();
-    takeUp(back, cardRecoveredOver ?? []);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, putCard, holeCount0, following, drawnCard]);
+    takeUp(back, had);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, overOurOwn, putCard, holeCount0, following, drawnCard]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —

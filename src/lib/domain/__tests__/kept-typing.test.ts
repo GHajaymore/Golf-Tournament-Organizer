@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { twoAnswers, type CardCell } from "../card-write";
-import { memoryFound } from "../club-card";
+import { memoryFound, memoryKept } from "../club-card";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
@@ -77,6 +77,24 @@ describe("what is typed and not at the club", () => {
     expect(readInDoubt<CardCell>([4, 3], [4, 3], unheard({}))).toEqual([4, 3]);
     // A hole already different from the club's word is waiting whatever was sent, read as the club said it.
     expect(readInDoubt<CardCell>([6], [4], unheard({ 0: [5] }))).toEqual([4]);
+  });
+
+  /** QA's ruling of 20 Dec 2026, item 4. Worked by hand: what a person would say of the hole when the page is opened again. */
+  it("the copy brings back every score sent and not heard of, and one that says nothing of them is an older page's", () => {
+    const kept = readKeptTyping('{"cells":[4],"read":[4],"unheard":[[0,[5,6]]]}');
+    expect(memoryKept<CardCell>(kept!.unheard!)).toEqual([[0, [5, 6]]]);
+    expect(readKeptTyping('{"cells":[4],"read":[4],"unheard":[]}')!.unheard!.size, "nothing had been sent").toBe(0);
+    expect(readKeptTyping('{"cells":[4],"read":[4]}')!.unheard).toBeUndefined();
+  });
+  it.each<{ what: string; cells: CardCell[]; unheard: CardCell[]; stored: CardCell[]; back: ReturnType<typeof putBack<CardCell>> }>([
+    { what: "put back to the 4 after a 5 unheard, and the 5 landed", cells: [4], unheard: [5], stored: [5], back: { cells: [4], read: [4], holes: [0] } },
+    { what: "the same, and the 5 has not landed: no hole is put back, and the card still waits", cells: [4], unheard: [5], stored: [4], back: { cells: [4], read: [4], holes: [] } },
+    { what: "put back to the 4 with nothing ever sent, and the club still has it: nothing to put back", cells: [4], unheard: [], stored: [4], back: null },
+    { what: "put back to the 4 with nothing ever sent, and somebody else scored a 7: theirs", cells: [4], unheard: [], stored: [7], back: null },
+    { what: "a 5 sent and unheard, and it landed: nothing to put back", cells: [5], unheard: [5], stored: [5], back: null },
+    { what: "a 5 typed and never sent", cells: [5], unheard: [], stored: [4], back: { cells: [5], read: [4], holes: [0] } },
+  ])("$what", ({ cells, unheard, stored, back }) => {
+    expect(putBack<CardCell>({ cells, read: [4], unheard: memoryFound<CardCell>(unheard.length > 0 ? [[0, unheard]] : []) }, stored, 1)).toEqual(back);
   });
 
   it("lives apart from the copy a phone sends by itself, and a damaged one is nothing kept", () => {

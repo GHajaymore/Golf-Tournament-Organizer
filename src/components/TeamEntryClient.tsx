@@ -251,6 +251,7 @@ export function TeamEntryClient({
     hold(key);
     const { card, save } = cardGoes<CardCell>(savesOf(key), sent);
     cardSaves.current[key] = card;
+    keepNow({ id: key, now: sent, ...card.club });
     return save;
   };
   /** Put a card on the screen as of this instant, over whatever has been typed since the render. */
@@ -293,19 +294,16 @@ export function TeamEntryClient({
   };
 
   /** Typed and not saved stays on this device, and is back on the card after a reload (`useKeptTyping`). */
-  const { notSaved, kept } = useKeptTyping({
+  const { notSaved, kept, keepNow } = useKeptTyping({
     stageId,
     ids: everyCard.map((x) => x.key),
-    cards: everyCard.map(({ key }) => {
-      const now = cellsIn({ draft, picks }, key);
-      return { id: key, now, read: toSend(key, now).read };
-    }),
+    cards: everyCard.map(({ key }) => ({ id: key, now: cellsIn({ draft, picks }, key), ...savesOf(key).club })),
     found: (copies) => {
       for (const { id, kept } of copies) {
         const back = putBack(kept, savesOf(id).club.read, holes);
         if (!back) continue;
         hold(id);
-        cardSaves.current[id] = foundHere<CardCell>(savesOf(id), back);
+        cardSaves.current[id] = foundHere<CardCell>(savesOf(id), { ...back, unheard: kept.unheard ?? null });
         showCells(id, () => back.cells);
       }
     },

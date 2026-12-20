@@ -10,7 +10,7 @@ import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient
 import { StrokePlayEntry } from "@/components/StrokePlayEntry";
 import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
-import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll } from "@/lib/domain/pending-card";
+import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll, type HoleSync } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
@@ -47,6 +47,8 @@ type Drawn = {
   onSet?: (id: string, hole: number, v: Cell) => void;
   pickedUp?: Record<string, boolean[]>;
   onPickUp?: (id: string, hole: number, on: boolean) => void;
+  /** Where each hole is, on a phone's own card: "Sent", "On your phone". */
+  sync?: readonly HoleSync[];
 };
 
 /** What each page has drawn last. Page 0 is this phone; page 1 is a second tab of the same browser. */

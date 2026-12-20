@@ -124,10 +124,10 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // A copy kept by an older build is the strokes alone; its read is the card as drawn.
     const kept = Array.isArray(recovered) ? { strokes: recovered as CardCell[], read: drawn } : recovered;
     const back = Array.from({ length: holeCount }, (_, i) => kept.strokes?.[i] ?? null);
+    const found = sender.remembers({ ...kept, strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
     // Where the club already holds what was entered here, that is what has been read of it.
-    const read = fitCard(kept.read ?? drawn, holeCount).map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
+    const read = found.map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
     setScreen({ cells: back, base: read });
-    sender.remembers({ ...kept, strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
     clearRecovered();
     push(sender.copyOf({ strokes: back, read }));
   }, [recovered, clearRecovered, push, setScreen, sender, holeCount, drawn]);

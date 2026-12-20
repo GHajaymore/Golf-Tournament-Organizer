@@ -18,7 +18,7 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
-import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, memoryFound, TakenLate, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, heardLate, memoryFound, TakenLate, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 
@@ -191,6 +191,10 @@ export function usePendingCard<T>({
   /** The send that is out, as something to wait on — and null when none is. See `attempt`. */
   const inFlight = useRef<Promise<void> | null>(null);
   const latestAttempt = useRef<() => Promise<void>>(async () => {});
+  const latestPush = useRef<(card: T) => void>(() => {});
+  /** A question about this card is with the person: nothing goes until it is answered. */
+  const asking = useRef(false);
+  asking.current = held;
   // Through a ref: a caller's `cells` is a fresh arrow every render, and the send must not be rebuilt for it.
   const cellsOf = useRef(cells);
   cellsOf.current = cells;
@@ -282,23 +286,24 @@ export function usePendingCard<T>({
     setSending(true);
     let goAgain = false;
     /**
-     * TAKEN, AND HEARD AFTER A NEWER ONE WAS. It moves nothing here: not the screen, nor what the club is read as holding. But it
-     * may have reached the club after the newer one too, so what it changed is in doubt again, and a hole put back over it goes
-     * once more. A tap that took 21 seconds used to stay at the club after it had been taken off here.
+     * HEARD AFTER A NEWER ONE WAS (`heardLate`). It moves nothing here: not the screen, nor what the club is read as holding. But
+     * unless it was refused it may have reached the club after the newer one too, so a hole put back over it goes once more. A
+     * tap that took 21 seconds used to stay at the club after it had been taken off here. With nothing in the queue the screen
+     * shows the club's card, and that is what goes.
      */
-    const takenLate = () => {
-      known.current = cardSent(known.current, save);
-      const now = value.current;
-      if (now === null || against(now).waits.length === 0) return;
-      waits.current = true;
-      setOnPhone(now);
-      setQueued(true);
+    const late = (answer: { is: "taken" | "refused" | "lost" }) => {
+      const doubt = heardLate(known.current, save, answer);
+      if (!doubt) return;
+      known.current = doubt;
+      const now = value.current ?? clubNow.current;
+      if (asking.current || now === null || against(now).waits.length === 0) return;
+      latestPush.current(now);
       goAgain = true;
     };
     try {
       const outcome = await send(sent);
       if (n < sends.current.answered) {
-        if (serverHoldsAfter(outcome, sent) !== null) takenLate();
+        late({ is: serverHoldsAfter(outcome, sent) === null ? "refused" : "taken" });
         return;
       }
       sends.current.answered = n;
@@ -373,9 +378,11 @@ export function usePendingCard<T>({
       setOnPhone(null);
       queuedAt.current = 0;
     } catch (e) {
-      const late = e instanceof TakenLate;
-      if (late) takenLate();
-      if (late || n < sends.current.answered) return;
+      const was = thrownAnswer(e);
+      if (e instanceof TakenLate || n < sends.current.answered) {
+        late(was);
+        return;
+      }
       /**
        * A refusal is not an outage.
        *
@@ -387,7 +394,6 @@ export function usePendingCard<T>({
       const networkish =
         e instanceof TypeError ||
         (typeof navigator !== "undefined" && navigator.onLine === false);
-      const was = thrownAnswer(e);
       if (was.is === "refused") sends.current.answered = n;
       known.current = cardAnswered(known.current, n, was);
       setRefused(!networkish);
@@ -449,6 +455,7 @@ export function usePendingCard<T>({
     },
     [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
   );
+  latestPush.current = push;
 
   /**
    * The holding is over, and a card waited through it: it goes now. On a timer, not here and now, because a card may be handed to

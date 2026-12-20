@@ -360,6 +360,66 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     expect(s.row()[0]).toBeNull();
   });
 
+  /** QA's ruling of 20 Dec 2026, item 2: "may hold", or no answer at all, is no more known of than a late "taken". */
+  it.each<[string, (store: MatchCardSave) => MatchCardSave]>([
+    ["not saved, though the club may hold it", (store) => async (...a) => (await store(...a), { ok: false, error: "Couldn't save.", mayHold: true })],
+    ["nothing at all", (store) => async (...a) => (await store(...a), noSignal(...a))],
+  ])("a save answered after a newer one was, with %s: in doubt again, and the hole taken off goes once more", async (_said, answers) => {
+    const s = realServer(blank());
+    const send = matchCardSender<CardCell>(blank(), HOLES);
+    const { late, letThrough } = heldUp(answers(s.save));
+    const first = send({ save: late, matchId: "m", value: { strokes: at(blank(), [0, 5]), read: blank() } });
+    await send({ save: s.save, matchId: "m", value: { strokes: blank(), read: blank() } });
+    letThrough();
+    await expect(first).rejects.toBeInstanceOf(TakenLate);
+    expect(s.row()[0], "CONTROL: the 5 reached the club last").toBe(5);
+    expect(send.reading(blank(), blank())[0]).toBe(5);
+    await send({ save: s.save, matchId: "m", value: { strokes: blank(), read: blank() } });
+    expect(s.row()[0]).toBeNull();
+  });
+
+  /**
+   * ONE HOLE, EVERY WAY ROUND (20 Dec 2026): the score this card started from, the one it has now, the one the club has by then, and
+   * whether a 5 was sent from here before and never answered for. Worked by hand from Rule 3.3b and QA's rulings, not from the code:
+   *   - the two say the same: nothing changes, and nobody is asked;
+   *   - not typed here, and nothing in doubt: the club's is shown, whoever entered it;
+   *   - typed here, and the club has what the card started from: it is written;
+   *   - put back over this phone's own 5, and the club has that 5: it is written (R2b);
+   *   - anything else is two people with two scores: the club's stays, and the person is asked.
+   */
+  const CELLS = [null, 4].flatMap((started) => [null, 4, 5].flatMap((here) => [null, 4, 5, 7].flatMap((atTheClub) => [false, true].map((unheard) => ({ started, here, atTheClub, unheard })))));
+  it("CONTROL: all 48 ways are here", () => expect(CELLS).toHaveLength(48));
+  it.each(CELLS)("started from $started, $here here, $atTheClub at the club, a 5 unheard before it: $unheard", async ({ started, here, atTheClub, unheard }) => {
+    const typed = here !== started;
+    const agreed = here === atTheClub;
+    const written = !agreed && (typed ? atTheClub === started : unheard && atTheClub === 5);
+    const asked = !agreed && !written && (typed || unheard);
+    const right = { club: written ? here : atTheClub, screen: typed || unheard ? here : atTheClub, asked };
+
+    const s = realServer([atTheClub]);
+    const send = matchCardSender<CardCell>([started], 1);
+    if (unheard) await send({ save: noSignal, matchId: "m", value: { strokes: [5], read: [started] } }).catch(() => {});
+    const res = await send({ save: sayingWhatItHolds(s), matchId: "m", value: { strokes: [here], read: send.reading([here], [started]) } });
+    let screen: CardCell = here;
+    let question = null;
+    if (res.ok) screen = res.adopt([here], [started])[0];
+    else question = matchCardQuestion({ shown: [here], base: send.reading([here], res.putBack!([here], [started])), theirs: res.theirs! });
+    expect({ club: s.row()[0], screen, asked: question !== null }).toEqual(right);
+  });
+
+  /**
+   * THE PERSON HAS CHOSEN, AND A 5 SENT BEFORE IS STILL NOT HEARD OF (QA's row N4). The club last said 4. A copy found on the phone is
+   * read as the score in doubt, or as blank, so `read here` says nothing of whose the club's card is: a 4 that was there all along is
+   * nobody's change, and the 5 can still land on it. Only a score that is none of the three is somebody else's.
+   */
+  it.each([null, 4, 5].flatMap((readHere) => [null, 4, 5, 7].map((chosen) => ({ readHere, chosen }))))("chosen: the club's $chosen, read here as $readHere", ({ readHere, chosen }) => {
+    const send = matchCardSender<CardCell>([4], 1);
+    send.remembers({ strokes: [4], read: [4], unheard: [[0, [5]]] });
+    send.holds([chosen], [readHere]);
+    const theirs = chosen !== 4 && chosen !== 5 && chosen !== readHere;
+    expect(send.copyOf({ strokes: [chosen], read: [chosen] }).unheard, theirs ? "somebody else's" : "in doubt still").toEqual(theirs ? undefined : [[0, [5]]]);
+  });
+
   it("a save refused after a newer one was answered says nothing: no answer, and no card to go back to", async () => {
     const s = realServer(blank());
     const send = matchCardSender<CardCell>(blank(), HOLES);
@@ -462,6 +522,11 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     const opened = matchCardSender<CardCell>(four, HOLES);
     opened.remembers(copy);
     expect(opened.reading(four, four)[0]).toBe(6);
+    // Drawn after the first of them landed: the hole was put back over both, so it goes over the 5, and nobody is asked.
+    const five = at(blank(), [0, 5]);
+    expect(matchCardSender<CardCell>(five, HOLES).remembers(copy)[0]).toBe(5);
+    expect(matchCardSender<CardCell>(at(blank(), [0, 8]), HOLES).remembers(copy)[0], "an 8 nobody here sent is asked about").toBe(6);
+    expect(matchCardSender<CardCell>(five, HOLES).remembers({ ...copy, strokes: at(blank(), [0, 3]), read: four })[0], "a new score keeps its read").toBe(4);
     expect(send.copyOf({ strokes: at(blank(), [0, 6]), read: four }).unheard, "less what the copy says by itself").toEqual([[0, [5]]]);
   });
 

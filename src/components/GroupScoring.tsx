@@ -335,6 +335,9 @@ function PartnerQueue({
   });
 
   const { push, recovered, recoveredOver, clearRecovered } = queue;
+  // Through a ref: both are made anew at every render, and the copy is taken up once.
+  const club = useRef({ inDoubt: queue.inDoubt, overOurOwn: queue.overOurOwn });
+  club.current = { inDoubt: queue.inDoubt, overOurOwn: queue.overOurOwn };
   useEffect(() => {
     // Only a card that has CHANGED on this phone is worth sending — which
     // skips the card as loaded (a partner's blank one included), and the
@@ -346,16 +349,19 @@ function PartnerQueue({
 
   useEffect(() => {
     if (!recovered) return;
-    const club = strokes ?? [];
+    const held = strokes ?? [];
     const signed = isPartnerCardSigned(partner.status);
-    const { card, differs } = keptHolesOver(Array.isArray(recovered) ? recovered : [], club, club.length, recoveredOver ?? []);
+    const kept = Array.isArray(recovered) ? recovered : [];
+    const had = recoveredOver ?? [];
+    const { card, differs } = keptHolesOver(kept, held, held.length, had, club.current.overOurOwn(kept, had));
     // A signed card takes nothing from here, so a hole it lacks is said as well as one it has another score for.
-    const notPut = signed ? card.flatMap((v, i) => (v !== null && !sameAnswer(v, club[i]) ? [i] : [])).concat(differs) : differs;
+    const notPut = signed ? card.flatMap((v, i) => (v !== null && !sameAnswer(v, held[i]) ? [i] : [])).concat(differs) : differs;
     const said = [...new Set(notPut)].sort((a, b) => a - b).map((i) => `${holeNumber(i, firstHole)} (${holeWords(recovered[i])})`);
-    const now = signed ? [...club] : card;
+    const now = signed ? [...held] : card;
     // The old copy goes and the new one is kept in the same breath: never a moment with neither.
     clearRecovered();
-    if (cardRevision(now) !== cardRevision(club)) {
+    // The same as the club's, with a hole an older save may still change: it goes as well (20 Dec 2026).
+    if (cardRevision(now) !== cardRevision(held) || (!signed && club.current.inDoubt(now))) {
       known.current = cardRevision(now);
       push(now);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { writeWhatChanged } from "../card-write";
 import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, type CardOnSave, type SaveAnswer } from "../card-saves";
-import { cardToSend } from "../club-card";
+import { cardToSend, memoryFound, memoryKept } from "../club-card";
 
 /**
  * ONE CARD OF SEVERAL ON A SCREEN, FROM THE SAVE TO ITS ANSWER (20 Dec 2026). Each expectation is what a scorer would say of the
@@ -93,10 +93,37 @@ describe("an answer that comes after a newer one", () => {
 
 describe("a copy found on this phone", () => {
   it("may have been sent before the page was left: put back, its hole still goes, until a save is taken", () => {
-    const found = foundHere<number>(firstDrawn<number>([4, null]), { cells: [5, null], read: [4, null] });
+    const found = foundHere<number>(firstDrawn<number>([4, null]), { cells: [5, null], read: [4, null], unheard: null });
     expect(waiting(found, [4, null])).toEqual({ read: [5, null], waits: [0] });
     const taken = saved(found, [4, null], { is: "taken", stored: [4, null] });
     expect(waiting(taken.card, [4, null]).waits).toEqual([]);
+  });
+
+  /** QA's ruling of 20 Dec 2026, item 4: the club said 4, a 5 and a 6 were sent and not heard of, the 4 was put back, and the page loaded. */
+  const bothUnheard = () => foundHere<number>(firstDrawn<number>([4]), { cells: [4], read: [4], unheard: memoryFound<number>([[0, [5, 6]]]) });
+  it("says every score it had sent: the club has the first of two, and the 4 goes once more with nobody asked", () => {
+    const found = bothUnheard();
+    expect(memoryKept<number>(found.club.unheard)).toEqual([[0, [5, 6]]]);
+    const got = saved(found, [4], { is: "refused", theirs: [5] });
+    expect({ read: got.read, then: got.then, screen: got.screen }).toEqual({ read: [6], then: "again", screen: [4] });
+    expect(cardGoes<number>(got.card, [4]).save.read).toEqual([5]);
+  });
+  it("and an 8 nobody here entered is asked about; theirs chosen, an 8 the club had not said before ends the doubt", () => {
+    const got = saved(bothUnheard(), [4], { is: "refused", theirs: [8] });
+    expect(got.then).toBe("ask");
+    expect(waiting(cardChosen<number>(got.card, [8]), [8]).waits).toEqual([]);
+  });
+  it("says nothing had been sent: the score typed is put back, and nothing waits", () => {
+    const found = foundHere<number>(firstDrawn<number>([4]), { cells: [5], read: [4], unheard: memoryFound<number>([]) });
+    expect(waiting(found, [5]), "CONTROL: the score typed waits").toEqual({ read: [4], waits: [0] });
+    expect(waiting(found, [4]).waits).toEqual([]);
+  });
+  it("theirs chosen about another hole: the score the club had all along is not somebody else's, so the older save stays in doubt", () => {
+    // Hole 1 put back to the 4 over an unheard 5; hole 2 given a 3 here, and an 8 at the club.
+    const found = foundHere<number>(firstDrawn<number>([4, null]), { cells: [4, 3], read: [4, null], unheard: memoryFound<number>([[0, [5]]]) });
+    const got = saved(found, [4, 3], { is: "refused", theirs: [4, 8] });
+    expect(got.then).toBe("ask");
+    expect(waiting(cardChosen<number>(got.card, [4, 8]), [4, 8])).toEqual({ read: [5, 8], waits: [0] });
   });
 });
 

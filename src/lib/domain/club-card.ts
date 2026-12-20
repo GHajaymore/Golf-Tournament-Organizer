@@ -56,12 +56,27 @@ const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: 
 
 /**
  * `clubNow`, where the person has the club's card in front of them: chosen, or agreed with. A hole SOMEBODY ELSE has scored since
- * `base`, the card this screen had read, is out of doubt. It holds neither what was read here nor anything sent from here, so no
- * older save can still change it (each names the score it replaced, and the club refuses it), and putting this phone's own old
- * score back would write over the one just chosen. On every other hole the older save can land, and stays in doubt.
+ * is out of doubt: putting this phone's own old score back there would write over the one just chosen. On every other hole the
+ * older save can land, and stays in doubt.
+ *
+ * Somebody else's, for certain, is a score that differs from three things (QA's ruling, 20 Dec 2026): `base`, the card this screen
+ * had read; everything remembered as sent from here; and `said`, what the club had last really SAID before this answer. An older
+ * save names the score it replaced, and the club takes it only where it still holds that one.
+ *
+ * `said` is not `base`. A card found on the phone is read as blank where nobody can vouch for it, or as the score in doubt, so a 4
+ * that had been at the club all along looked like somebody else's: the 5 still on its way was forgotten, and landed under a
+ * screen saying 4, "Sent". A hole the club was never heard on is `undefined` there, and keeps its memory.
+ *
+ * NOT SEEN FROM HERE until Part 2: a club that goes back to the very score an older save replaced. That save can then still land.
  */
-export function clubAgreed<C extends KeptCell>(club: ClubCard<C>, card: readonly (C | null)[], base: readonly (C | null)[]): ClubCard<C> {
-  const theirs = (hole: number) => !sameHole(card[hole], base[hole]) && !mayBeOurs<C>(club.unheard, hole, card[hole]);
+export function clubAgreed<C extends KeptCell>(
+  club: ClubCard<C>,
+  card: readonly (C | null)[],
+  base: readonly (C | null)[],
+  said: readonly (C | null | undefined)[],
+): ClubCard<C> {
+  const moved = (hole: number) => said[hole] !== undefined && !sameHole(card[hole], said[hole]) && !sameHole(card[hole], base[hole]);
+  const theirs = (hole: number) => moved(hole) && !mayBeOurs<C>(club.unheard, hole, card[hole]);
   return { read: card, unheard: new Map([...club.unheard].filter(([hole]) => !theirs(hole))) };
 }
 
@@ -122,8 +137,36 @@ export function readWherePutBack<C extends KeptCell>(
   });
 }
 
-/** Thrown on by a sender whose save was taken, and heard after a newer one was: it may have reached the club last (`usePendingCard`). */
+/**
+ * The same, on a card found on the phone when the page is opened again: `kept` was put back to `club.read`, what the club had
+ * said when the copy was made, and the club now holds a score this phone sent there and never heard about. Nobody else is
+ * being written over, so nobody is asked: the kept score goes.
+ */
+export const keptOverOurOwn = <C extends KeptCell>(club: ClubCard<C>, kept: readonly (C | null)[], held: readonly (C | null)[], hole: number): boolean =>
+  club.read[hole] !== undefined && sameHole(kept[hole], club.read[hole]) && mayBeOurs<C>(club.unheard, hole, held[hole]);
+
+/**
+ * The same rule for a match card found on the phone, whose copy says what it had read and not what the club had said. Its read is
+ * one of this phone's own unheard scores only where the hole was put back over it (`readInDoubt`). So where the club is drawn
+ * holding another of them, that one has been read: the hole goes over it, and nobody is asked. A NEW score keeps its read.
+ */
+export const readWhenReopened = <C extends KeptCell>(unheard: Unheard<C>, read: readonly (C | null)[], drawn: readonly (C | null)[]): (C | null)[] =>
+  read.map((was, hole) => (mayBeOurs<C>(unheard, hole, was) && mayBeOurs<C>(unheard, hole, drawn[hole]) ? (drawn[hole] ?? null) : was));
+
+/** Thrown on by a sender whose save the club may hold, where a newer one was answered first: it may have reached the club last (`heardLate`). */
 export class TakenLate extends Error {}
+
+/**
+ * AN ANSWER HEARD AFTER A NEWER SAVE'S WAS (R5 as QA amended it, 20 Dec 2026): the one rule, for every card that sends. It moves
+ * nothing on the screen, in what was read, or in the status. But the save may have reached the club last, so what it changed is
+ * in doubt once more, and the newest card goes again where a hole now waits. That is so where the club TOOK it, and as much
+ * where the club may hold it: an answer of "may hold", or none. Null: it was refused, so nothing was written and nothing is done.
+ */
+export const heardLate = <C extends KeptCell>(
+  club: ClubCard<C>,
+  save: { sent: readonly (C | null)[]; read: readonly (C | null)[]; n: number },
+  answer: { is: CardAnswer<C>["is"] },
+): ClubCard<C> | null => (answer.is === "refused" ? null : cardSent<C>(club, save));
 
 /** A save answered "not ok": nothing was written; or the club may hold it, where the server says it failed once the card was in (`notTaken`). */
 export const notOkAnswer = (res: { mayHold?: boolean }): { is: "refused" } | { is: "lost" } => ({ is: res.mayHold === true ? "lost" : "refused" });

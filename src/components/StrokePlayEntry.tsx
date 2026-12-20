@@ -244,6 +244,7 @@ export function StrokePlayEntry({
   const going = (id: string, sent: KeptHole[]): SaveGone<KeptHole> => {
     const { card, save } = cardGoes<KeptHole>(savesOf(id), sent);
     cardSaves.current[id] = card;
+    keepNow({ id, now: sent, ...card.club });
     return save;
   };
   /**
@@ -290,20 +291,20 @@ export function StrokePlayEntry({
    */
   const [notPutBack, setNotPutBack] = useState("");
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
-  const { notSaved, kept: keptHere } = useKeptTyping<KeptHole>({
+  const { notSaved, kept: keptHere, keepNow } = useKeptTyping<KeptHole>({
     stageId,
     ids: players.map((p) => p.id),
-    cards: players.map((p) => ({ id: p.id, now: cards[p.id] ?? [], read: toSend(p.id, cards[p.id] ?? []).read })),
+    cards: players.map((p) => ({ id: p.id, now: cards[p.id] ?? [], ...savesOf(p.id).club })),
     found: (copies) => {
       const said: string[] = [];
       for (const { id, kept } of copies) {
         const back = putBack(kept, savesOf(id).club.read, holes);
         if (!back) continue;
         if (readOnlyBecause || isCardLocked(cardStatus[id] ?? "")) {
-          said.push(notPutBackWords(nameOf(id), back.holes, back.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown."));
+          if (back.holes.length > 0) said.push(notPutBackWords(nameOf(id), back.holes, back.cells.map(holeWords), firstHole, "The card is final, so the club’s is shown."));
           continue;
         }
-        readAndShow(id, foundHere<KeptHole>(savesOf(id), back), () => back.cells);
+        readAndShow(id, foundHere<KeptHole>(savesOf(id), { ...back, unheard: kept.unheard ?? null }), () => back.cells);
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
     },
