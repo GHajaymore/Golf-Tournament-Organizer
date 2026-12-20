@@ -61,7 +61,7 @@ function store(at: Club, key: string, now: CardCell[], over: Parameters<typeof j
   const ruling = judge(at, key, now, over);
   if (ruling.may === "no") return ruling;
   at.cards = { ...at.cards, [key]: now };
-  if (ruling.then === "back") Object.assign(at.row, putBack(ruling.entry, new Date()));
+  if (ruling.then === "back") Object.assign(at.row, putBack(ruling.entry, new Date(), 1));
   else Object.assign(at.row, leftOnTheRow(at.row, ruling));
   return ruling;
 }
@@ -355,8 +355,28 @@ describe("the column, and what is said of it", () => {
   it("an entry goes back unsigned, dated now; a dispute is not an approval, so it is disputed still", () => {
     const now = new Date("2026-12-19T15:00:00.000Z");
     const entry = { holes: J(TWO_AND_ONE), resultOnly: "r", forfeitedBy: "", absentSide: "", enteredBy: "Zz Desk", enteredById: "d" };
-    expect(putBack({ ...entry, scoreStatus: "confirmed" }, now)).toEqual({ ...entry, scoreStatus: "pending", scoredAt: now, confirmedById: null, confirmedBy: "", attestedBy: "[]", under: "" });
-    expect(putBack({ ...entry, scoreStatus: "disputed" }, now).scoreStatus).toBe("disputed");
+    expect(putBack({ ...entry, scoreStatus: "confirmed" }, now, 1)).toEqual({ ...entry, scoreStatus: "pending", scoredAt: now, confirmedById: null, confirmedBy: "", attestedBy: "[]", under: "" });
+    expect(putBack({ ...entry, scoreStatus: "disputed" }, now, 1).scoreStatus).toBe("disputed");
+  });
+
+  /** A match is won when one side leads by more holes than are left to play, in the order they were played (Rule 3.2a(3)). */
+  const won = (total: number, ...by: number[]): HoleResult[] => Array.from({ length: total }, (_, i) => (by.includes(i + 1) ? "A" : n));
+  const OFF_THE_TENTH = [10, 11, 12, 13, 14, 15, 16, 17, 18, 1];
+  it.each<[string, HoleResult[], number, boolean]>([
+    ["two holes of four", TWO_HOLES, 1, false],
+    ["2&1", TWO_AND_ONE, 1, true],
+    ["all four halved", ["H", "H", "H", "H"], 1, true],
+    ["five up after five of nine, four to play", won(9, 1, 2, 3, 4, 5), 1, true],
+    ["four up after four of nine, five to play", won(9, 1, 2, 3, 4), 1, false],
+    ["five up after five of eighteen", won(18, 1, 2, 3, 4, 5), 1, false],
+    ["off the 10th, ten up with eight to play", won(18, ...OFF_THE_TENTH), 10, true],
+    ["the same holes off the 1st: one hole played, and a gap", won(18, ...OFF_THE_TENTH), 1, false],
+    ["off the 10th, nine up with nine to play", won(18, ...OFF_THE_TENTH.slice(0, 9)), 10, false],
+  ])("is dated only where it is over: %s", (_, holes, startHole, over) => {
+    const now = new Date("2026-12-19T15:00:00.000Z");
+    const entry = { holes: J(holes), resultOnly: "", forfeitedBy: "", absentSide: "", enteredBy: "Zz Bea", enteredById: "b", scoreStatus: "pending" };
+    expect(putBack(entry, now, startHole).scoredAt).toEqual(over ? now : null);
+    expect(putBack({ ...entry, forfeitedBy: "b" }, now, startHole).scoredAt, "conceded: it is settled").toEqual(now);
   });
 
   it("a cleared match, and one a pair did not come to, keep nothing", () => {

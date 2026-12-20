@@ -3834,7 +3834,8 @@ export async function saveMatchHoles(
   // (`domain/entry-under.ts`; answered above where the save says what it started from). A page that does not say what it started from has been refused over one above.
   const ruling = rulingOnTappedHoles(owner, JSON.stringify(clean), startedFrom, roundHoles);
   if (ruling.then === "leave") return { ok: true, match: heldAs(owner) };
-  const { startHole } = (await matchStartsFor(eventId))(owner, clean);
+  const startOf = await matchStartsFor(eventId);
+  const { startHole } = startOf(owner, clean);
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
   // way — they enter scores as groups come in.
@@ -3847,7 +3848,7 @@ export async function saveMatchHoles(
     // Over the row it compared, or over nothing: a hole, a result, a sign-off or a concession landing between that read
     // and this write is not overwritten (`match-started-from.ts`), whether or not the save said what it started from.
     where: { id: matchId, eventId, ...asRead(owner) },
-    data: ruling.then === "back" ? putBack(ruling.entry, new Date()) : {
+    data: ruling.then === "back" ? putBack(ruling.entry, new Date(), startOf({ ...owner, holes: ruling.entry.holes }).startHole) : {
       holes: JSON.stringify(clean),
       under: ruling.under,
       // A concession stands until the card is WON, so an organizer who conceded

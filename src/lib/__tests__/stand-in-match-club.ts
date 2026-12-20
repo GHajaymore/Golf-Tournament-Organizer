@@ -50,7 +50,7 @@ export function clubTakesHoles(m: ClubMatch, sent: HoleResult[], from: HoleResul
   if (ruling.then === "leave") return answer(m, { ok: true });
   if (overwritesUnseenFromAll(from.map(cardRevision), cardRevision(m.holes), cardRevision(sent))) return answer(m, { ok: false, error: MATCH_CHANGED_ELSEWHERE });
   if (cardRevision(m.holes) === cardRevision(sent)) return answer(m, { ok: true });
-  write(m, ruling.then === "back" ? putBack(ruling.entry, new Date()) : { holes: JSON.stringify(sent), resultOnly: "", under: ruling.under });
+  write(m, ruling.then === "back" ? putBack(ruling.entry, new Date(), FIRST) : { holes: JSON.stringify(sent), resultOnly: "", under: ruling.under });
   return answer(m, { ok: true });
 }
 
@@ -84,7 +84,7 @@ export function clubTakesCard(
     return answer(m, { ok: false, error: words[ruling.why] });
   }
   m.sides = { ...m.sides, [slot]: wrote.card };
-  if (ruling.then === "back") write(m, putBack(ruling.entry, new Date()));
+  if (ruling.then === "back") write(m, putBack(ruling.entry, new Date(), FIRST));
   else write(m, { ...row, ...leftOnTheRow(row, ruling) });
   if (ruling.then === "work") clubWorksTheCards(m, works);
   return answer(m, { ok: true });

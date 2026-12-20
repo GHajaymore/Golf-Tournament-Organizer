@@ -1,5 +1,6 @@
 import { halvedByAbsence } from "./absent-pair";
 import type { CardCell } from "./card-write";
+import { matchIsOver } from "./match";
 import { MATCH_STANDS, entered, enteredByHand, holesIn, namesTheMatch, standsKey, type CardsUnder, type MatchStands } from "./match-started-from";
 import { isWorkedFromCards, readResultOnly, workedFromCardsColumn } from "./result-only";
 
@@ -142,10 +143,14 @@ export function cardsUnderOf(cards: MatchCards, sides: Sides, total: number): Ca
 /**
  * AN ENTRY BACK ON ITS ROW: as it was entered, by whoever entered it, and waiting for approval. The old sign-off is not restored,
  * the result going back identical or not: somebody signed it, and it was changed since. A dispute is nobody's approval, so a
- * disputed result is disputed still. `scoredAt` is now, or a result entered yesterday would read signed off by the clock the
- * moment it was back (`effectiveScoreStatus`).
+ * disputed result is disputed still.
+ *
+ * `scoredAt` is now where the entry is over or conceded, or a result entered yesterday would read signed off by the clock the
+ * moment it was back (`effectiveScoreStatus`). An unfinished match has none, as every other save of its holes leaves it: it is
+ * nobody's result, and dated it read signed off a day later, and the players' next hole was refused. `startHole` is where
+ * THESE holes are read from (`matchStartsFor`, asked of the entry's holes and not of the row's).
  */
-export const putBack = (entry: Entry, now: Date) => ({
+export const putBack = (entry: Entry, now: Date, startHole: number) => ({
   holes: entry.holes,
   resultOnly: entry.resultOnly,
   forfeitedBy: entry.forfeitedBy,
@@ -153,7 +158,7 @@ export const putBack = (entry: Entry, now: Date) => ({
   enteredBy: entry.enteredBy,
   enteredById: entry.enteredById,
   scoreStatus: entry.scoreStatus === "disputed" ? "disputed" : "pending",
-  scoredAt: now,
+  scoredAt: entry.forfeitedBy !== "" || matchIsOver(holesIn(entry.holes), startHole) ? now : null,
   confirmedById: null,
   confirmedBy: "",
   attestedBy: "[]",

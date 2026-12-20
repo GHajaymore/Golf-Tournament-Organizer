@@ -107,7 +107,8 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
   if (!row) return { may: "no", words: "That match is no longer in this tournament." };
   const cards = await matchCards({ id: match.id, ...sides }, total, tx);
   const sheet = { ...match, holes: row.holes };
-  const { startHole } = (await matchStartsFor(match.eventId, tx))(sheet);
+  const startOf = await matchStartsFor(match.eventId, tx);
+  const { startHole } = startOf(sheet);
   const ruling = rulingOnACard({ row, sides, cards, key, now: now(cards[key] ?? new Array<CardCell>(total).fill(null)), total, startHole, startedFrom, seen: standsKey(match), stands });
   if (ruling.may === "no") {
     if (ruling.why === "signed") return { may: "no", words: RESULT_STANDS_MEANWHILE };
@@ -120,8 +121,10 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
     then: ruling.then,
     over: standsKey({ ...row, resultOnly: left.resultOnly }),
     finish: async () => {
-      if (ruling.then === "back") await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: putBack(ruling.entry, new Date()) });
-      else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
+      if (ruling.then === "back") {
+        const { entry } = ruling;
+        await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: putBack(entry, new Date(), startOf({ ...match, holes: entry.holes }).startHole) });
+      } else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
         await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: { under: left.under, resultOnly: left.resultOnly } });
       }
     },

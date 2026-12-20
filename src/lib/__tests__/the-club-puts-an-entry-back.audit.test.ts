@@ -77,6 +77,7 @@ const { markAbsentPair } = await import("@/app/actions/league");
 const { absentPairChanged } = await import("@/lib/domain/absent-pair");
 const { isWorkedFromCards, readResultOnly } = await import("@/lib/domain/result-only");
 const { matchIsOver } = await import("@/lib/domain/match");
+const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 const { effectiveScoreStatus } = await import("@/lib/services/tournament");
 
 /** What each row says when it is red. */
@@ -1129,6 +1130,108 @@ describe("how the result stands when it is back", () => {
     expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await standing(one.match), BACK).toEqual(entered);
     expect(await read(), "it came back signed off by the clock").toBe("pending");
+  });
+
+  /**
+   * AN UNFINISHED MATCH IS NOBODY'S RESULT (golf ruling, 20 Dec 2026): it has no scored time, or a day later it reads signed off
+   * where players approve results, and the players' next hole is refused.
+   */
+  describe("the time it is scored", () => {
+    const scoredAt = async (id: string) => (await prisma.match.findUniqueOrThrow({ where: { id }, select: { scoredAt: true } })).scoredAt;
+    const hoursPass = (id: string, hours: number) =>
+      prisma.$executeRaw`UPDATE "Match" SET "scoredAt" = "scoredAt" - make_interval(hours => ${hours}::int) WHERE "id" = ${id}`;
+    /** A stroke typed at the desk on this hole by mistake, and taken off. */
+    const onAndOff = async (id: string, hole: number, holes = 18) => {
+      const [none, five] = [on({}, holes), on({ [hole]: 5 }, holes)];
+      expect(await deskSaves(id, "A", five, none)).toEqual(OK);
+      expect(await isBlank(id), "CONTROL: the score went over it").toBe(true);
+      expect(await deskSaves(id, "A", none, five)).toEqual(OK);
+    };
+    const datedSince = async (id: string, from: number) => {
+      const at = (await scoredAt(id))?.getTime() ?? 0;
+      return at >= from && at <= Date.now();
+    };
+    const offTheTenth = () =>
+      JSON.stringify({ savedAt: "2026-12-10T18:00:00.000Z", startType: "shotgun", groups: [{ name: "Group 1", startHole: 10, time: "9:00 AM", half: "", playerIds: [p.ann, p.bea] }] });
+
+    it("two holes tapped come back with none, and 25 hours later the next hole is taken", async () => {
+      expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+      const entered = await standing(one.match);
+      expect(await scoredAt(one.match), "CONTROL: a tapped hole has no time until the match is over").toBeNull();
+      await onAndOff(one.match, 3);
+      expect(await standing(one.match), TWO_HOLES_BACK).toEqual(entered);
+      expect(entered.scoreStatus).toBe("pending");
+      expect(await scoredAt(one.match), "an unfinished match came back with a time, so the clock signs it off").toBeNull();
+      await hoursPass(one.match, 25);
+      expect(await phoneTaps("bea", one, won("A", "B", "A"), won("A", "B")), "the players' next hole was refused").toEqual(OK);
+      expect(await holesOf(one.match)).toEqual(won("A", "B", "A"));
+      // CONTROL: with a time on it, this is the refusal they met.
+      await prisma.match.update({ where: { id: one.match }, data: { scoredAt: new Date() } });
+      await hoursPass(one.match, 25);
+      expect(await phoneTaps("bea", one, won("A", "B", "A", "B"), won("A", "B", "A"))).toEqual({ ok: false, error: SIGNED_OFF_MATCH_REFUSAL });
+    });
+
+    it("2&1 entered 30 hours ago comes back scored now", async () => {
+      const entered = await twoAndOne(one.match);
+      await hoursPass(one.match, 30);
+      const from = Date.now();
+      await onAndOff(one.match, 3);
+      expect(await standing(one.match), BACK).toEqual({ ...entered, scoreStatus: "pending" });
+      expect(await datedSince(one.match, from), "a result came back without the time it came back").toBe(true);
+    });
+
+    it("two holes tapped and then conceded: the concession comes back, scored now", async () => {
+      expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
+      desk();
+      expect(await said(() => actions.forfeitMatch(one.match, p.bea))).toEqual(OK);
+      const entered = await standing(one.match);
+      expect(entered, "CONTROL: conceded by bea, two holes played").toMatchObject({ forfeitedBy: p.bea, holes: JSON.stringify(won("A", "B")) });
+      await hoursPass(one.match, 30);
+      const from = Date.now();
+      await onAndOff(one.match, 3);
+      expect(await standing(one.match), "the concession did not come back").toEqual(entered);
+      expect(await datedSince(one.match, from), "a concession is settled, and came back without a time").toBe(true);
+    });
+
+    /** Holes won by side A, in the order they were played. */
+    const wonAt = (total: number, ...holes: number[]): Won[] => Array.from({ length: total }, (_, i) => (holes.includes(i + 1) ? "A" : null));
+    const shapes = [
+      { name: "off the 10th, two holes played", holes: 18, tenth: true, card: wonAt(18, 10, 11), over: false },
+      { name: "off the 10th, nine up with nine to play", holes: 18, tenth: true, card: wonAt(18, 10, 11, 12, 13, 14, 15, 16, 17, 18), over: false },
+      { name: "off the 10th, ten up with eight to play", holes: 18, tenth: true, card: wonAt(18, 10, 11, 12, 13, 14, 15, 16, 17, 18, 1), over: true },
+      { name: "nine holes, two played", holes: 9, tenth: false, card: wonAt(9, 1, 2), over: false },
+      { name: "nine holes, five up with four to play", holes: 9, tenth: false, card: wonAt(9, 1, 2, 3, 4, 5), over: true },
+    ];
+    it.each(shapes)("$name", async ({ holes, tenth, card, over }) => {
+      const round = await singles(tenth ? { teeSheet: offTheTenth() } : {}, holes);
+      expect(await phoneTaps("bea", round, card, NONE.slice(0, holes))).toEqual(OK);
+      const entered = await standing(round.match);
+      expect((await scoredAt(round.match)) !== null, "CONTROL: the tap itself dates it only where it is over").toBe(over);
+      const from = Date.now();
+      await onAndOff(round.match, 3, holes);
+      expect(await standing(round.match), BACK).toEqual(entered);
+      expect(over ? await datedSince(round.match, from) : await scoredAt(round.match)).toBe(over ? true : null);
+    });
+
+    it("a Final result off the 10th: read as it was entered, so it is over, and scored now", async () => {
+      const { match } = await singles({ teeSheet: offTheTenth() });
+      const entered = await twoAndOne(match);
+      const from = Date.now();
+      await onAndOff(match, 3);
+      expect(await standing(match), BACK).toEqual(entered);
+      expect(await datedSince(match, from), "its start was worked from the blank row, and 2&1 read as unfinished").toBe(true);
+    });
+
+    it("a Final result off the 10th, under a hole tapped at the desk and taken off: the same", async () => {
+      const { match } = await singles({ teeSheet: offTheTenth() });
+      const entered = await twoAndOne(match);
+      const tap = async (holes: Won[]) => said(async () => actions.saveMatchHoles(match, holes, [await holesOf(match), cardOf(entered)]));
+      const from = Date.now();
+      expect(await tap(won("B"))).toEqual(OK);
+      expect(await tap(NONE)).toEqual(OK);
+      expect(await standing(match), BACK).toEqual(entered);
+      expect(await datedSince(match, from)).toBe(true);
+    });
   });
 
   it("it was disputed: it is disputed still", async () => {
