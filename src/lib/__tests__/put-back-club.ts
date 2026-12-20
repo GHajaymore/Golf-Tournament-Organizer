@@ -148,7 +148,8 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
   } else if (start.entry) throw new Error(`no start here for ${start.entry.kind}`);
   await prisma.match.update({
     where: { id },
-    data: { scoredAt: new Date(Date.now() - 3_600_000), scoreStatus: start.status, ...(start.status === "confirmed" ? { confirmedBy: FIRST } : {}) },
+    // Only a match that is over has a scored time.
+    data: { scoredAt: start.entry?.finished ? new Date(Date.now() - 3_600_000) : null, scoreStatus: start.status, ...(start.status === "confirmed" ? { confirmedBy: FIRST } : {}) },
   });
 
   const phone = await pressable(createElement("i"));
@@ -251,7 +252,7 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
       await (p.by === "mine" ? here(p, later) : elsewhere(p));
       return { from, to: Date.now(), told: [...wires.told] };
     },
-    /** What the club holds: the result by its margin, or who won each hole; its sign-off, its time, its author, the cards. */
+    /** What the club holds: the result by its margin, or who won each hole; its sign-off, its scored time or null, its author, the cards. */
     holds: async () => {
       const row = await read();
       const won: Record<number, string> = {};
@@ -263,7 +264,7 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
         won,
         says: row.isAResult ? `a result ${lead} up with ${left} to play` : holesSaid(won),
         status: row.scoreStatus,
-        at: row.scoredAt?.getTime() ?? 0,
+        at: row.scoredAt?.getTime() ?? null,
         author: row.enteredBy,
         cards: { A1: row.a[0], A2: row.a[1], B1: row.b[0] },
       };
