@@ -408,7 +408,10 @@ describe.each(ON_A_PHONE)("a page left with a score waiting, $name", (d) => {
       if (once) await doing((await sends(1, d.other)).lose);
       else await put(1, d.other);
       await reload();
-      if (screen()[0] !== d.mine) await enter(1, d.mine);
+      // A partner's page opens on the club's score and names the hole, at every opening, until somebody presses it
+      // (rulings U1, U3). So the figure is put back by pressing it, though the page shows it already.
+      if (d === PARTNER) expect([screen()[0], named(1)], "CONTROL: the club's score, and the hole named").toEqual([d.mine, true]);
+      if (d === PARTNER || screen()[0] !== d.mine) await enter(1, d.mine);
       await settle();
       await backTo(first);
       await settle();

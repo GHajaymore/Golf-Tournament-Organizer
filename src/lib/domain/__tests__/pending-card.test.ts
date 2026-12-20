@@ -780,8 +780,15 @@ describe("the marks on every card come from the queue that sends it", () => {
     // `useClubCard` is the same queue, its marks handed on untouched.
     const club = readSource("src", "components", "useClubCard.ts");
     expect(club).toMatch(/const queue[^=]*= usePendingCard<Card>\(/);
-    expect(club).toContain("...queue,");
-    expect(club.match(/\bholes:/g), "marks of its own").toBeNull();
+    // What it hands on: the queue whole, and no `holes` of its own beside it. An argument of that name elsewhere is not a mark.
+    const ownMarks = /^ {4}(?:get )?["']?holes\b/m;
+    const handedOn = /\r?\n {2}return \{\r?\n( {4}\.\.\.queue,\r?\n[\s\S]*?)\r?\n {2}\};/.exec(club)?.[1] ?? "";
+    expect(handedOn, "what useClubCard hands on, the queue first").toMatch(/^ {4}aside,\r?$/m);
+    expect(handedOn.match(/^ {4}\.\.\./gm), "only the queue is spread into it").toHaveLength(1);
+    expect(handedOn, "marks of its own").not.toMatch(ownMarks);
+    expect(club, "marks of its own, written over the queue's").not.toMatch(/queue\.holes\s*=[^=]/);
+    // CONTROL: marks of its own would be seen, however they are written.
+    for (const own of ["holes: [],", "holes,", "get holes() {"]) expect(`${handedOn}\n    ${own}`, own).toMatch(ownMarks);
     // The group card: the holder's own queue's marks, and each partner's from their own queue.
     const group = readSource("src", "components", "GroupScoring.tsx");
     expect(group).toMatch(/sync=\{groupSync\}/);
