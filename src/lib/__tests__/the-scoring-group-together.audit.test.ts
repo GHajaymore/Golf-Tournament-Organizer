@@ -54,7 +54,8 @@ const ZONE = "UTC";
 const RUN = randomBytes(4).toString("hex");
 const EMAIL = `${TAG}-sec-${RUN}@example.invalid`;
 
-const PAR_71 = [...new Array<number>(17).fill(4), 3];
+// In the order a course is played: saveClubCourse refuses a card whose pars are sorted.
+const PAR_71 = [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4];
 const PAR_72 = new Array<number>(18).fill(4);
 const ONE_TO_18 = Array.from({ length: 18 }, (_, i) => i + 1);
 const TURNED = [...ONE_TO_18].reverse();
