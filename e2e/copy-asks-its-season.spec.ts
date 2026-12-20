@@ -12,7 +12,9 @@ import { expectAtLeastPx } from "./at-least-px";
  * medal counted for nothing and nobody was told. Walked at 393, 320 and 1280 px, at two of the four doors to a copy:
  *
  *   Home, Copy last event    the question once a first day is picked, the original's own answer chosen; Yes, then No; nothing chosen
- *                            where the original's season cannot take the copy; no question once the season is finished; Home's line
+ *                            for a day in another year than the original's season, at a club that never saved its season dates and
+ *                            at one that did; an answer dropped when another tournament is picked to copy from; no question once
+ *                            the season is finished; Home's line
  *   Tournaments, Start from  the same question; the answer lost on the way back, and the copy made once
  *
  * WHAT IT CANNOT SEE: the refusals of an answer sent by hand, and the points table (`copy-asks-its-season.audit.test.ts`); the other two
@@ -89,8 +91,6 @@ test("Copy last event asks whether the copy counts for the season, and Home says
   const mark = markFor("home", info);
   try {
     const { club, day, season, medal } = await clubWithASeason(mark);
-    const oldSeason = await prisma.series.create({ data: { organizationId: club.orgId, name: OLD_SEASON } });
-    const old = (await makeEvent(club, "Founders Medal", { status: "completed", stages: [{ playedOn: OLD_DAY }], event: { startOn: OLD_DAY, endOn: OLD_DAY, seriesId: oldSeason.id } })).event;
     await signIn(context, baseURL!, club, medal.id);
 
     await test.step("what the original did is already chosen: no press more, and the copy counts", async () => {
@@ -117,9 +117,42 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       await expect(homeLine(page).getByRole("link", { name: "Seasons & honours" })).toHaveAttribute("href", "/series");
     });
 
-    await test.step("the original's season is from another year and this one could take the copy: nothing is chosen for her", async () => {
+    const oldSeason = await prisma.series.create({ data: { organizationId: club.orgId, name: OLD_SEASON } });
+    const old = (await makeEvent(club, "Founders Medal", { status: "completed", stages: [{ playedOn: OLD_DAY }], event: { startOn: OLD_DAY, endOn: OLD_DAY, seriesId: oldSeason.id } })).event;
+    const years = `The original counts for ${OLD_SEASON}, whose tournaments are in 2019. This day is in ${day.slice(0, 4)}.`;
+
+    await test.step("another year, and the club never saved its season dates: the original's season is offered and nothing is chosen", async () => {
+      const name = `${mark} Founders Medal, counted`;
+      const card = await fillTheCard(page, old.name, name, day);
+      const asked = card.getByRole("radiogroup", { name: "Which season does the copy count for?", exact: true });
+      await expect(says(card)).toHaveText(`${years} Set your season dates on Club settings if the copy should count automatically.`);
+      await expect(asked.getByRole("radio")).toHaveCount(3);
+      await expect(asked.getByRole("radio", { checked: true }), "an answer was chosen that nobody gave").toHaveCount(0);
+      await expect(card.getByText("Say which season the copy counts for.")).toBeVisible();
+      await expect(card.getByRole("button", { name: "Create the copy" })).toBeDisabled();
+      await fits(page, asked);
+
+      // Answered for this one, then another is picked to copy from: that one's own answer is chosen, not the one just given.
+      await asked.getByText("No season", { exact: true }).click();
+      await expect(asked.getByRole("radio", { name: "No season", exact: true })).toBeChecked();
+      await card.getByLabel("Copy from").selectOption({ label: medal.name });
+      await expect(asked.getByRole("radio", { name: SEASON, exact: true }), "the answer given for another tournament was kept").toBeChecked();
+      await expect(says(card)).toHaveText(`The copy will count for ${SEASON}, as the original does.`);
+
+      await card.getByLabel("Copy from").selectOption({ label: old.name });
+      await card.getByLabel("Name of the copy").fill(name);
+      await asked.getByText(OLD_SEASON, { exact: true }).click();
+      await expect(says(card)).toHaveText(`The copy will count for ${OLD_SEASON}, as the original does.`);
+      await create(page, card, name);
+      expect(await countsFor(club, name), "the season offered and pressed was not stored").toBe(oldSeason.id);
+      // Out again, so the old season is all in 2019 for the steps below.
+      await prisma.event.updateMany({ where: { organizationId: club.orgId, name }, data: { seriesId: null } });
+      await prisma.organization.update({ where: { id: club.orgId }, data: { seasonStartsOn: "01-01", seasonEndsOn: "12-31" } });
+    });
+
+    await test.step("the same with the season dates saved: only the season of this year is offered, and nothing is chosen", async () => {
       const card = await fillTheCard(page, old.name, `${mark} Founders Medal again`, day);
-      await expect(says(card)).toHaveText(`The original counts for ${OLD_SEASON}, whose tournaments are in 2019, and this day is in ${day.slice(0, 4)}.`);
+      await expect(says(card)).toHaveText(years);
       await expect(question(card).getByRole("radio", { checked: true }), "an answer was chosen that the original never gave").toHaveCount(0);
       await expect(card.getByText(`Say whether the copy counts for ${SEASON}.`)).toBeVisible();
       await expect(card.getByRole("button", { name: "Create the copy" })).toBeDisabled();

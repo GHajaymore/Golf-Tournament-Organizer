@@ -1,5 +1,5 @@
 import { isMatch } from "../tournament-shape";
-import { seasonOf, type SeasonWindow } from "./club-season";
+import { seasonOf, seasonWindow, type SeasonWindow } from "./club-season";
 
 /**
  * MAY THIS TOURNAMENT COUNT FOR THIS SEASON, AND WHAT A COPY IS ASKED ABOUT IT.
@@ -14,7 +14,11 @@ import { seasonOf, type SeasonWindow } from "./club-season";
  * A SEASON HAS NO DATES OF ITS OWN. Its days are the club's own seasons (`seasonOf`, the one rule) its tournaments
  * already fall in, from the first to the last. A season with no dated tournament yet holds any day.
  *
- * Pure: the form and the action read the same file.
+ * A CLUB THAT NEVER SAVED ITS SEASON DATES IS ASKED, NOT TOLD (product ruling, 20 Dec 2026). Its years are then only the
+ * calendar's, and a winter league copied into January was told it did not count. So there a day in another year rules no
+ * running season out, and chooses none: the person does.
+ *
+ * Pure, and one answer: the form offers exactly the seasons `copySeasonRefusal` lets the action take.
  */
 
 /** A season as a copy is asked about it. */
@@ -30,8 +34,10 @@ export interface CopySeason {
 
 /** What the form is told about one tournament that may be copied. */
 export interface CopySeasonAsk {
-  /** The club's own season, which decides what year a day is in. */
-  window: SeasonWindow;
+  /** The club's own season, which decides what year a day is in. Null: it has saved none (`savedSeasonWindow`). */
+  window: SeasonWindow | null;
+  /** The screen its season dates are set on, as this club's menu names it (`orgProfile(...).settingsLabel`). */
+  settings: string;
   /** The season the original counts for, or "". */
   original: string;
   /** The club's seasons still running, and the original's own whatever its state. */
@@ -43,7 +49,7 @@ export interface CopySeasonQuestion {
   seasons: CopySeason[];
   /** The answer offered first: a season's id, "" for no season, null when the original's own answer cannot be given again. */
   offered: string | null;
-  /** Why the original's season is not on offer, in words. */
+  /** Why the original's own answer is not chosen, in words. */
   why: string;
 }
 
@@ -57,43 +63,68 @@ export function seasonEntryRefusal(ask: { shape: string; season: Pick<CopySeason
   return null;
 }
 
+/** The club's year a day is in: by its saved dates, else the calendar's. */
+const yearAt = (day: string, window: SeasonWindow | null) => seasonOf(day, window ?? seasonWindow("", ""));
+
 /** Whether a day falls in the years this season's own tournaments are in. No day, or not a day: no. */
-function holds(s: CopySeason, day: string, window: SeasonWindow): boolean {
-  const at = seasonOf(day, window);
+function inItsYears(s: CopySeason, day: string, window: SeasonWindow | null): boolean {
+  const at = yearAt(day, window);
   if (!at) return false;
-  const first = seasonOf(s.first, window);
-  const last = seasonOf(s.last, window);
+  const first = yearAt(s.first, window);
+  const last = yearAt(s.last, window);
   return !first || !last || (at.key >= first.key && at.key <= last.key);
 }
 
 /** "2026", or "2025 to 2026" for a season that has run over more than one. */
-function yearsOf(s: CopySeason, window: SeasonWindow): string {
-  const first = seasonOf(s.first, window)?.label ?? "";
-  const last = seasonOf(s.last, window)?.label ?? "";
+function yearsOf(s: CopySeason, window: SeasonWindow | null): string {
+  const first = yearAt(s.first, window)?.label ?? "";
+  const last = yearAt(s.last, window)?.label ?? "";
   return first === last ? first : `${first} to ${last}`;
 }
 
+/**
+ * WHY A COPY ON THIS DAY MAY NOT COUNT FOR THIS SEASON, or null. The one answer: the form offers the seasons this refuses
+ * nothing about, and `cloneEvent` asks it again of whatever was sent.
+ */
+export function copySeasonRefusal(ask: { shape: string; season: CopySeason | null; day: string; window: SeasonWindow | null }): string | null {
+  const { season, day, window } = ask;
+  const refused = seasonEntryRefusal(ask);
+  if (refused || !season) return refused ?? "Season not found.";
+  const at = yearAt(day, window);
+  if (!at) return `Pick the day the copy is played before it counts for ${season.name}.`;
+  // No season dates saved: the years are only the calendar's, and nothing is refused on them.
+  if (window === null || inItsYears(season, day, window)) return null;
+  return `This copy cannot count for ${season.name}: its tournaments are in ${yearsOf(season, window)}. This day is in ${at.label}. Choose no season, and you can add it later on Seasons & honours.`;
+}
+
 export function copySeasonQuestion(ask: CopySeasonAsk | undefined, day: string): CopySeasonQuestion {
-  const at = ask ? seasonOf(day, ask.window) : null;
+  const at = ask ? yearAt(day, ask.window) : null;
   if (!ask || !at) return { seasons: [], offered: "", why: "" };
-  const seasons = ask.seasons.filter((s) => !finished(s) && holds(s, day, ask.window));
+  // A casual round is never asked (`copySeasonsFor` leaves it out), so the shape rules nothing out here.
+  const seasons = ask.seasons.filter((season) => copySeasonRefusal({ shape: "", season, day, window: ask.window }) === null);
   const original = ask.seasons.find((s) => s.id === ask.original);
   if (!original) return { seasons, offered: "", why: "" };
-  if (seasons.includes(original)) return { seasons, offered: original.id, why: "" };
+  const open = seasons.includes(original);
+  if (open && inItsYears(original, day, ask.window)) return { seasons, offered: original.id, why: "" };
   const why = finished(original)
     ? `The original counts for ${original.name}, which is finished.`
-    : `The original counts for ${original.name}, whose tournaments are in ${yearsOf(original, ask.window)}, and this day is in ${at.label}.`;
+    : `The original counts for ${original.name}, whose tournaments are in ${yearsOf(original, ask.window)}. This day is in ${at.label}.`;
+  if (open) return { seasons, offered: null, why: `${why} Set your season dates on ${ask.settings} if the copy should count automatically.` };
   if (seasons.length > 0) return { seasons, offered: null, why };
   return {
     seasons,
     offered: "",
-    why: `The copy will count for no season. ${why}${finished(original) ? "" : " If it should count, add the copy on Seasons & honours."}`,
+    why: `The copy will count for no season. ${why}${finished(original) ? "" : " If it should count, you can add it later on Seasons & honours."}`,
   };
 }
 
-/** The answer the form holds: what was pressed while it can still be given, else the one offered first. */
-export function openingAnswer(question: CopySeasonQuestion, pressed: string | undefined): string | null {
-  if (pressed === "" || question.seasons.some((s) => s.id === pressed)) return pressed!;
+/**
+ * The answer the form holds: what was pressed, while it can still be given and while the tournament it was given FOR is
+ * still the one being copied; else the one offered first.
+ */
+export function openingAnswer(question: CopySeasonQuestion, pressed: { of: string; answer: string } | undefined, source: string): string | null {
+  const given = pressed?.of === source ? pressed.answer : undefined;
+  if (given === "" || question.seasons.some((s) => s.id === given)) return given!;
   return question.offered;
 }
 
@@ -113,14 +144,6 @@ export function copyCountsWords(ask: CopySeasonAsk | undefined, question: CopySe
   if (chosen && chosen === original) return `The copy will count for ${chosen.name}, as the original does.`;
   if (!chosen && !original) return "The copy will count for no season, like the original.";
   return `The copy will count for ${chosen?.name ?? "no season"}. The original counts for ${original?.name ?? "no season"}.`;
-}
-
-/** The server's half of the same rule: why a copy on this day may not count for this season, or null. */
-export function seasonDayRefusal(season: CopySeason, day: string, window: SeasonWindow): string | null {
-  const at = seasonOf(day, window);
-  if (!at) return `Pick the day the copy is played before it counts for ${season.name}.`;
-  if (holds(season, day, window)) return null;
-  return `This copy cannot count for ${season.name}: its tournaments are in ${yearsOf(season, window)}, and this day is in ${at.label}. Choose no season, or add the copy on Seasons & honours.`;
 }
 
 /** Home's line for the open tournament: what it counts for, or that it counts for none while a season could take it. */

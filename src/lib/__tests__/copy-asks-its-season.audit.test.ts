@@ -33,6 +33,7 @@ import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { copySeasonsFor } from "@/lib/services/copy-season";
 import { seriesTable } from "@/lib/services/series";
 import { clubToday } from "@/lib/domain/club-clock";
+import { copySeasonQuestion } from "@/lib/domain/season-entry";
 
 const prisma = new PrismaClient();
 const MARK = "zz-copyseason-audit";
@@ -113,12 +114,17 @@ const copyNamed = (name: string) => prisma.event.findFirstOrThrow({ where: { org
 const copy = (source: string, name: string, startOn: string, countsFor?: unknown) =>
   cloneEvent(source, `${MARK} ${name}`, { startOn, countsFor });
 
+const seasonDates = (seasonStartsOn: string, seasonEndsOn: string) =>
+  prisma.organization.update({ where: { id: ids.org }, data: { seasonStartsOn, seasonEndsOn } });
+
 describe("what the form is told", () => {
   it("each tournament: the club's running seasons, its own season, and its years; nothing for a casual round", async () => {
     const rows = await prisma.event.findMany({ where: { organizationId: ids.org } });
     const asks = await copySeasonsFor(rows);
     const medal = asks.get(ids.medal)!;
     expect(medal.original).toBe(ids.merit);
+    // It saved no season dates, so it is told none, and where to set them as its own menu names that screen.
+    expect([medal.window, medal.settings]).toEqual([null, "Club settings"]);
     expect(medal.seasons.map((s) => s.id).sort()).toEqual([ids.merit, ids.cup].sort());
     expect(medal.seasons.find((s) => s.id === ids.merit)).toMatchObject({ first: day("03-06"), last: day("03-06"), status: "active" });
     expect(asks.get(ids.friendly)!.original).toBe("");
@@ -215,10 +221,15 @@ describe("the answer, refused: nothing is made", () => {
     expect((await setEventSeries(ids.friendly, ids.over)).error).toBe(said);
   });
 
-  it("a day in another year than the season's tournaments", async () => {
-    expect(await refused(ids.medal, day("05-15", YEAR + 1), ids.merit)).toBe(
-      `This copy cannot count for ${MARK} Order of Merit: its tournaments are in ${YEAR}, and this day is in ${YEAR + 1}. Choose no season, or add the copy on Seasons & honours.`,
-    );
+  it("a day in another year than the season's tournaments, at a club that saved its season dates", async () => {
+    await seasonDates("01-01", "12-31");
+    try {
+      expect(await refused(ids.medal, day("05-15", YEAR + 1), ids.merit)).toBe(
+        `This copy cannot count for ${MARK} Order of Merit: its tournaments are in ${YEAR}. This day is in ${YEAR + 1}. Choose no season, and you can add it later on Seasons & honours.`,
+      );
+    } finally {
+      await seasonDates("", "");
+    }
   });
 
   it("no day at all", async () => {
@@ -241,18 +252,74 @@ describe("the answer, refused: nothing is made", () => {
 
 describe("a club whose season opens in October", () => {
   it("a January copy counts for the season its October medals are in", async () => {
-    await prisma.organization.update({ where: { id: ids.org }, data: { seasonStartsOn: "10-01", seasonEndsOn: "05-31" } });
+    await seasonDates("10-01", "05-31");
     try {
       const winter = (await prisma.series.create({ data: { organizationId: ids.org, name: `${MARK} Winter League` } })).id;
       const autumn = await tournament(ids.org, "Autumn Medal", day("10-10"), { seriesId: winter });
       await signInAs(users.owner, autumn.id);
       expect((await copy(autumn.id, "Next Winter Medal", day("10-09", YEAR + 1), winter)).error).toContain(
-        `its tournaments are in ${YEAR}–${String(YEAR + 1).slice(2)}, and this day is in ${YEAR + 1}–${String(YEAR + 2).slice(2)}.`,
+        `its tournaments are in ${YEAR}–${String(YEAR + 1).slice(2)}. This day is in ${YEAR + 1}–${String(YEAR + 2).slice(2)}.`,
       );
       expect(await copy(autumn.id, "January Medal", day("01-09", YEAR + 1), winter)).toEqual({ ok: true });
       expect((await copyNamed("January Medal")).seriesId).toBe(winter);
     } finally {
-      await prisma.organization.update({ where: { id: ids.org }, data: { seasonStartsOn: "", seasonEndsOn: "" } });
+      await seasonDates("", "");
     }
   });
+});
+
+/**
+ * THE WHOLE TABLE, SENT BY HAND (product ruling, 20 Dec 2026). Its answers are worked by hand in `season-entry.test.ts`;
+ * here each is posted to the action against real rows, and the form's own reading of the same rows must offer exactly
+ * what was taken. A winter league copied into January at a club that saved no season dates is "none, next year, running".
+ */
+describe("season dates saved or not, the same year or the next, the original's season running or finished, one season or two", () => {
+  it("the action takes exactly what the form offers, and the copy is stored in the season that was sent", async () => {
+    const org = (await prisma.organization.create({ data: { name: `${MARK} Table Club`, kind: "club", timeZone: ZONE, locale: "en-GB" } })).id;
+    await prisma.subscription.create({ data: { organizationId: org, plan: "society", planTermsApply: false } });
+    await prisma.organizationMember.create({ data: { organizationId: org, userId: users.owner, role: "owner" } });
+    const league = (await prisma.series.create({ data: { organizationId: org, name: `${MARK} Winter League` } })).id;
+    const source = await tournament(org, "December League", day("12-05"), { seriesId: league });
+    const cell = async (dates: "none" | "saved", on: string, status: "active" | "complete", seasons: string[]) => {
+      const taken: string[] = [];
+      const said: string[] = [];
+      await prisma.organization.update({ where: { id: org }, data: dates === "saved" ? { seasonStartsOn: "01-01", seasonEndsOn: "12-31" } : { seasonStartsOn: "", seasonEndsOn: "" } });
+      await prisma.series.update({ where: { id: league }, data: { status } });
+      const form = copySeasonQuestion((await copySeasonsFor([source])).get(source.id), on);
+      for (const season of seasons) {
+        await signInAs(users.owner, source.id);
+        const res = await copy(source.id, "From the table", on, season);
+        const made = await prisma.event.findMany({ where: { organizationId: org, name: `${MARK} From the table` } });
+        expect(made.map((e) => e.seriesId), res.error ?? "taken").toEqual(res.ok ? [season] : []);
+        if (res.ok) taken.push(season);
+        else said.push(res.error!);
+        // Gone before the next: a copy left in the season would widen the years it is in.
+        await prisma.event.deleteMany({ where: { id: { in: made.map((e) => e.id) } } });
+      }
+      expect(form.seasons.map((s) => s.id).sort(), "the form offers something else than the action takes").toEqual([...taken].sort());
+      return { taken, chosen: form.offered, said: said.map((s) => (/is finished\. Reopen/.test(s) ? "finished" : /its tournaments are in/.test(s) ? "year" : s)) };
+    };
+
+    const SAME = day("12-12");
+    const NEXT = day("01-09", YEAR + 1);
+    for (const dates of ["none", "saved"] as const) {
+      expect(await cell(dates, SAME, "active", [league]), `${dates}, same year, running`).toEqual({ taken: [league], chosen: league, said: [] });
+      expect(await cell(dates, SAME, "complete", [league]), `${dates}, same year, finished`).toEqual({ taken: [], chosen: "", said: ["finished"] });
+      expect(await cell(dates, NEXT, "complete", [league]), `${dates}, next year, finished`).toEqual({ taken: [], chosen: "", said: ["finished"] });
+    }
+    expect(await cell("none", NEXT, "active", [league]), "the winter league's January, no dates saved").toEqual({ taken: [league], chosen: null, said: [] });
+    expect(await cell("saved", NEXT, "active", [league]), "the same January, dates saved").toEqual({ taken: [], chosen: "", said: ["year"] });
+
+    const cup = (await prisma.series.create({ data: { organizationId: org, name: `${MARK} Winter Cup` } })).id;
+    await tournament(org, "Cup Opener", day("11-07"), { seriesId: cup });
+    const both = [league, cup];
+    for (const dates of ["none", "saved"] as const) {
+      expect(await cell(dates, SAME, "active", both), `${dates}, same year, running, two`).toEqual({ taken: both, chosen: league, said: [] });
+      expect(await cell(dates, SAME, "complete", both), `${dates}, same year, finished, two`).toEqual({ taken: [cup], chosen: null, said: ["finished"] });
+    }
+    expect(await cell("none", NEXT, "active", both), "no dates, next year, running, two").toEqual({ taken: both, chosen: null, said: [] });
+    expect(await cell("none", NEXT, "complete", both), "no dates, next year, finished, two").toEqual({ taken: [cup], chosen: null, said: ["finished"] });
+    expect(await cell("saved", NEXT, "active", both), "dates saved, next year, running, two").toEqual({ taken: [], chosen: "", said: ["year", "year"] });
+    expect(await cell("saved", NEXT, "complete", both), "dates saved, next year, finished, two").toEqual({ taken: [], chosen: "", said: ["finished", "year"] });
+  }, 120_000);
 });

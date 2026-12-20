@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { seasonWindow } from "@/lib/domain/club-season";
 import type { CopySeason, CopySeasonAsk } from "@/lib/domain/season-entry";
 import { readSource } from "./source";
+import { pressable } from "./pressable";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -23,10 +24,13 @@ import { CopySeasonField, useCopySeason } from "@/components/CopySeasonField";
 const merit: CopySeason = { id: "merit", name: "Order of Merit 2026", status: "active", first: "2026-03-07", last: "2026-09-12" };
 const cup: CopySeason = { ...merit, id: "cup", name: "Seniors Cup 2026" };
 const over: CopySeason = { ...merit, id: "over", name: "Order of Merit 2025", status: "complete" };
-const ask = (seasons: CopySeason[], original = ""): CopySeasonAsk => ({ window: seasonWindow("", ""), original, seasons });
+/** A club that saved 1 January to 31 December, unless a test says it saved nothing (`null`). */
+const ask = (seasons: CopySeason[], original = "", window: CopySeasonAsk["window"] = seasonWindow("01-01", "12-31")): CopySeasonAsk => ({
+  window, settings: "Society settings", original, seasons,
+});
 
-function Asked({ of, day }: { of?: CopySeasonAsk; day: string }) {
-  const season = useCopySeason(of, "medal", day);
+function Asked({ of, day, source = "medal" }: { of?: CopySeasonAsk; day: string; source?: string }) {
+  const season = useCopySeason(of, source, day);
   return (
     <>
       <CopySeasonField season={season} />
@@ -65,6 +69,17 @@ describe("the question, drawn", () => {
     expect(sent(html)).toEqual(["", "Say whether the copy counts for Order of Merit 2026."]);
   });
 
+  it("a winter league at a club that saved no season dates, copied into January: none chosen, the years said, and the copy waits", () => {
+    const winter: CopySeason = { id: "winter", name: "Winter League", status: "active", first: "2026-10-10", last: "2026-12-12" };
+    const html = draw(ask([winter], "winter", null), "2027-01-09");
+    expect(html).toContain("Counts for Winter League?");
+    expect(radios(html)).toEqual(["Yes", "No"]);
+    expect(html).toContain(
+      "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. Set your season dates on Society settings if the copy should count automatically.",
+    );
+    expect(sent(html)).toEqual(["", "Say whether the copy counts for Winter League."]);
+  });
+
   it("nothing to decide: no question; a finished season is said in a line, and no season at all draws nothing", () => {
     const html = draw(ask([over], "over"));
     expect(radios(html)).toEqual([]);
@@ -80,6 +95,32 @@ describe("the question, drawn", () => {
     const group = /role="radiogroup" aria-labelledby="([^"]+)" aria-describedby="([^"]+)"/.exec(html)!;
     expect(html).toContain(`id="${group[1]}"`);
     expect(html).toContain(`id="${group[2]}" role="status"`);
+  });
+});
+
+describe("an answer given for one tournament is dropped when another is picked to copy from", () => {
+  it("A answered, B picked: B's own answer is chosen, or none, and that is what is sent", async () => {
+    const day = "2026-07-04";
+    const shown = await pressable(<Asked of={ask([merit, cup], "merit")} day={day} source="a" />);
+    try {
+      const chosen = () =>
+        shown.box.all().filter((n) => n.nodeName === "LABEL" && n.childNodes[0].props.checked === true).map((n) => n.textContent);
+      const sends = () => JSON.parse(shown.find("what is sent", (n) => n.nodeName === "OUTPUT").textContent) as [string, string];
+      const answer = (words: string) => shown.fire(shown.find(words, (n) => n.nodeName === "LABEL" && n.textContent === words).childNodes[0], "onChange");
+      expect(chosen()).toEqual(["Order of Merit 2026"]);
+      answer("No season");
+      expect([chosen(), sends()], "CONTROL: the press was not taken").toEqual([["No season"], ["", ""]]);
+
+      shown.show(<Asked of={ask([merit, cup], "cup")} day={day} source="b" />);
+      expect([chosen(), sends()]).toEqual([["Seniors Cup 2026"], ["cup", ""]]);
+
+      answer("Order of Merit 2026");
+      expect(sends(), "CONTROL: the press was not taken").toEqual(["merit", ""]);
+      shown.show(<Asked of={ask([over, merit, cup], "over")} day={day} source="c" />);
+      expect([chosen(), sends()]).toEqual([[], ["", "Say which season the copy counts for."]]);
+    } finally {
+      shown.close();
+    }
   });
 });
 
@@ -120,9 +161,11 @@ describe("every door to a copy asks it", () => {
     for (const file of found) expect(owes(readSource(file)), file).toEqual([]);
   });
 
-  it("the two doors that write a season ask one rule for it", () => {
-    for (const file of ["src/app/actions/series.ts", "src/lib/services/copy-season.ts"]) {
-      expect(readSource(file), file).toMatch(/seasonEntryRefusal\(/);
-    }
+  it("the two doors that write a season ask one rule for it, and the form offers by the one the copy is refused by", () => {
+    const rule = readSource("src/lib/domain/season-entry.ts");
+    expect(readSource("src/app/actions/series.ts")).toMatch(/seasonEntryRefusal\(/);
+    expect(readSource("src/lib/services/copy-season.ts")).toMatch(/copySeasonRefusal\(/);
+    expect(rule).toMatch(/function copySeasonRefusal[^{]*\{[^}]*\}[^{]*\{[\s\S]*?seasonEntryRefusal\(ask\)/);
+    expect(rule).toMatch(/ask\.seasons\.filter\(\(season\) => copySeasonRefusal\(/);
   });
 });

@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "../db";
-import { seasonWindow } from "../domain/club-season";
-import { seasonDayRefusal, seasonEntryRefusal, type CopySeason, type CopySeasonAsk } from "../domain/season-entry";
+import { savedSeasonWindow } from "../domain/club-season";
+import { orgProfile } from "../domain/org-profile";
+import { copySeasonRefusal, type CopySeason, type CopySeasonAsk } from "../domain/season-entry";
 import { isMatch } from "../tournament-shape";
 
 /** The seasons a copy is asked about, and the check that the answer sent back is one the copy may have (`domain/season-entry.ts`). */
@@ -27,13 +28,22 @@ export async function copySeasonsFor(
   if (asked.length === 0) return asks;
   const clubs = await prisma.organization.findMany({
     where: { id: { in: [...new Set(asked.map((s) => s.organizationId))] } },
-    select: { id: true, seasonStartsOn: true, seasonEndsOn: true, series: { orderBy: { createdAt: "desc" }, select: SEASON } },
+    select: { id: true, kind: true, country: true, communityNoun: true, seasonStartsOn: true, seasonEndsOn: true, series: { orderBy: { createdAt: "desc" }, select: SEASON } },
   });
-  const of = new Map(clubs.map((c) => [c.id, { window: seasonWindow(c.seasonStartsOn, c.seasonEndsOn), seasons: c.series.map(daysOf) }]));
+  const of = new Map(
+    clubs.map((c) => [
+      c.id,
+      {
+        window: savedSeasonWindow(c.seasonStartsOn, c.seasonEndsOn),
+        settings: orgProfile(c.kind, c.country, c.communityNoun).settingsLabel,
+        seasons: c.series.map(daysOf),
+      },
+    ]),
+  );
   for (const s of asked) {
     const club = of.get(s.organizationId);
     const seasons = club?.seasons.filter((x) => x.status !== "complete" || x.id === s.seriesId) ?? [];
-    if (club && seasons.length > 0) asks.set(s.id, { window: club.window, original: s.seriesId ?? "", seasons });
+    if (club && seasons.length > 0) asks.set(s.id, { window: club.window, settings: club.settings, original: s.seriesId ?? "", seasons });
   }
   return asks;
 }
@@ -59,9 +69,12 @@ export async function copySeasonAnswer(ask: {
           select: { ...SEASON, organization: { select: { seasonStartsOn: true, seasonEndsOn: true } } },
         })
       : null;
-  const refused = seasonEntryRefusal({ shape: ask.shape, season: row });
+  const refused = copySeasonRefusal({
+    shape: ask.shape,
+    season: row && daysOf(row),
+    day: ask.startOn,
+    window: row && savedSeasonWindow(row.organization.seasonStartsOn, row.organization.seasonEndsOn),
+  });
   if (refused || !row) return { ok: false, error: refused ?? "Season not found." };
-  const window = seasonWindow(row.organization.seasonStartsOn, row.organization.seasonEndsOn);
-  const wrongDay = seasonDayRefusal(daysOf(row), ask.startOn, window);
-  return wrongDay ? { ok: false, error: wrongDay } : { ok: true, season: { id: row.id, name: row.name } };
+  return { ok: true, season: { id: row.id, name: row.name } };
 }

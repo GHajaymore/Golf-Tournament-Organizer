@@ -7,14 +7,15 @@ import { askBeforeCopy, copyCountsWords, copySeasonQuestion, openingAnswer, type
  *
  * Drawn once a first day is picked and only where a season of the club's could take the copy on that day. The original's
  * own answer is already chosen, so nobody who agrees presses anything; under it one line says what the copy will do.
- * Where the original's season cannot take the copy and no other can, there is no question, and the line says why.
+ * Where the original's season cannot take the copy and no other can, there is no question, and the line says why. At a club
+ * that never saved its season dates, a day in another year chooses nothing: the line says the years and the person answers.
  * The rule is `domain/season-entry.ts`; `cloneEvent` asks it again.
  */
 export function useCopySeason(ask: CopySeasonAsk | undefined, sourceId: string, startOn: string) {
   // Kept with the tournament it was given for: another one picked to copy from is another question.
   const [pressed, setPressed] = useState<{ of: string; answer: string }>();
   const question = copySeasonQuestion(ask, startOn);
-  const answer = openingAnswer(question, pressed?.of === sourceId ? pressed.answer : undefined);
+  const answer = openingAnswer(question, pressed, sourceId);
   return {
     question,
     answer,
