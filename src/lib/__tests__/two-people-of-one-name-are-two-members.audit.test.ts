@@ -1470,7 +1470,7 @@ describe("6. one name and one email, and the number or the handicap ID is not th
     },
   ];
 
-  for (const { id, what, held, lines, want, shown = ["email", "memberNumber"], added = 0, updated = 0, says: words = [], quiet, names = [TOM] } of rows) {
+  for (const { id, what, held, lines, want, shown = ["email", "memberNumber"] as Shown[], added = 0, updated = 0, says: words = [], quiet, names = [TOM] } of rows) {
     it(`[${id}] ${what}`, () =>
       withClub(async (club) => {
         for (const m of held) await club.hold(m);
