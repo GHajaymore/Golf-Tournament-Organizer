@@ -1,0 +1,926 @@
+[
+  {
+    "what": "A1 a typed card says saved and its pars are not stored -> W \"CONTROL: an assistant's card before any score is saved\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      customPars: stored.pars,",
+    "to": "      customPars: stored.pars && undefined,",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A2 a round scored with no course is no longer asked once another round brings one -> W \"CONTROL: Round 1 is given its course while Round 2, open, was scored with none\"",
+    "file": "src/lib/domain/round-without-a-course.ts",
+    "from": "  if (record !== null) return record === \"chosen\" ? \"finished\" : \"offered\";",
+    "to": "  if (record !== null) return \"finished\";",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A3 a scored round is moved to another course, by an assistant or with pots on it -> W \"CONTROL: an assistant moves a round to play, and not one with scores\"; W \"CONTROL: a closed medal with pots, a prize and a payment: course, nine and tees are refused together\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const refused = changed ? await roundRefusal(eventId, stageId, { kind: \"round-tees\" }) : null;",
+    "to": "  const refused = changed && stageId === \"\" ? await roundRefusal(eventId, stageId, { kind: \"round-tees\" }) : null;",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 0;",
+        "to": "    const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 99;"
+      }
+    ]
+  },
+  {
+    "what": "A4 deleting one course takes the club's others, the casual round's among them -> W \"CONTROL: a casual round at another course keeps nobody from deleting this one\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "          await tx.course.delete({ where: { id: courseId } });",
+    "to": "          await tx.course.deleteMany({ where: { organizationId } });",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A5 a deletion says done and the course is still there -> W \"CONTROL: a casual round was set up there 25 hours ago and was never scored\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "          await tx.course.delete({ where: { id: courseId } });",
+    "to": "          await tx.course.findFirst({ where: { id: courseId } });",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A6 an assistant reaches the club's courses -> W \"CONTROL: an assistant deletes no course, played on or not\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (session.role !== \"admin\") return { refused: \"Only the tournament's organizer can change its courses.\" };",
+    "to": "  if (session.role === \"player\") return { refused: \"Only the tournament's organizer can change its courses.\" };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    if (!access.canEdit) return { refused: KEEPER_REFUSAL };",
+        "to": "    if (!access.canEdit && session.role !== \"assistant\") return { refused: KEEPER_REFUSAL };"
+      }
+    ]
+  },
+  {
+    "what": "A7 an archived tournament can be written to, its Event details included -> W \"CONTROL: an archived tournament: no door writes, not even a name\"; F \"changed on an archived tournament with\"",
+    "file": "src/lib/services/club-archive.ts",
+    "from": "  if (refusal) throw new ArchivedTournament(refusal);",
+    "to": "  if (refusal && eventId === \"\") throw new ArchivedTournament(refusal);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A8 Event details of a finished tournament are saved -> F \"CONTROL: a completed tournament scored on ${on}: refused, and nothing moves\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const locked = await refuseIfLocked(eventId, \"details\", \"change the tournament’s details\");",
+    "to": "  const locked = eventId === \"\" ? await refuseIfLocked(eventId, \"details\", \"change the tournament’s details\") : null;",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A9 saving any line of Event details drops the typed card -> F \"another line of Event details is saved, and no figure moves\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    const clearedCard = answer.dropTheTypedCard\n",
+    "to": "    const clearedCard = answer.dropTheTypedCard || !!event\n",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A10 Event details says saved and the course is not stored -> F \"CONTROL: nothing is scored yet: the tournament moves from\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      courseId,\n      ...clearedCard,",
+    "to": "      ...clearedCard,",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A11 an assistant saves Event details -> F \"CONTROL 37: an assistant changes\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (session.role !== \"admin\") throw new Error(\"Organizer access required\");",
+    "to": "  if (session.role === \"player\") throw new Error(\"Organizer access required\");",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A13 a match's own course is not read -> F \"CONTROL 32: the only score is in a match with its own course\"",
+    "file": "src/lib/services/course-resolution.ts",
+    "from": "  if (matchCourse) {\n",
+    "to": "  if (matchCourse && !event) {\n",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "A14 the typed course's name is cleared and its card stays -> F \"CONTROL 36: the typed course's name is cleared before any score\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  const moved = said.course !== asked.course || said.courseId !== asked.courseId;",
+    "to": "  const moved = (said.course !== asked.course && asked.course !== \"\") || said.courseId !== asked.courseId;",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B1 scores on the typed card looked for in Round 1 only -> W \"two rounds of three have scores\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "read.filter((r) => r.round.scored && r.before.from === TYPED).map((r) => r.round);",
+    "to": "read.slice(0, 1).filter((r) => r.round.scored && r.before.from === TYPED).map((r) => r.round);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B2 a match counts only when its cards are in, not when a result was typed -> W \"one match of three has a result\"; F \"a round of results typed with no holes, typed over two cards, and conceded keeps its card\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "scored: matchResultStored(m) ||",
+    "to": "scored: (matchResultStored(m) && m.id === \"\") ||",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B3 the Organizer's ending said to an assistant -> W \"an assistant is told to tell an Organizer\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "typedCardScored(at, who === \"assistant\")",
+    "to": "typedCardScored(at, who === \"assistant\" && t.id === \"\")",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B4 the finished tournament asked only where an Organizer presses -> W \"an assistant at a completed tournament is told who can reopen it\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (t.completed) return { refused: TYPED_CARD_COMPLETED };",
+    "to": "  if (t.completed && who !== \"assistant\") return { refused: TYPED_CARD_COMPLETED };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B5 the closed round looked for only in the first round scored with none -> W \"Round 1 is open and Round 2 closed, both scored with no course\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "read.find((r) => r.round.closed && r.round.scored && gainsACard(r.before, readingOf(t, r.round, after)));",
+    "to": "read.filter((r) => r.round.scored && gainsACard(r.before, readingOf(t, r.round, after))).slice(0, 1).find((r) => r.round.closed);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B5 the first round scored with none is named, whatever its state -> W \"Round 1 is open and Round 2 closed, both scored with no course\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "read.find((r) => r.round.closed && r.round.scored && gainsACard(r.before, readingOf(t, r.round, after)));",
+    "to": "read.find((r) => r.round.scored && gainsACard(r.before, readingOf(t, r.round, after)));",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B6 order, typed card: the closed round said before the finished tournament -> W \"completed, with a closed round scored with no course\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (t.completed) return { refused: TYPED_CARD_COMPLETED };",
+    "to": "  const finished = t.completed;",
+    "also": [
+      {
+        "from": "  if (closed) return { refused: typedCardClosedRound(closed.round.name) };",
+        "to": "  if (closed) return { refused: typedCardClosedRound(closed.round.name) };\n  if (finished) return { refused: TYPED_CARD_COMPLETED };"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B6 order, typed card: the tournament's courses said before the closed round -> W \"two courses, none chosen, and a closed round scored with neither\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (closed) return { refused: typedCardClosedRound(closed.round.name) };",
+    "to": "  if (said.courseId === null && said.venues.length > 1 && !hasTyped) return { refused: TOURNAMENT_HAS_ITS_COURSES };\n  if (closed) return { refused: typedCardClosedRound(closed.round.name) };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B6 order, deletion: rounds to play said before rounds scored -> W \"Round 1 was played there and Round 2 is to be\"; F \"the only course of a live tournament, one round played and one to play\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (scored.length > 0) {\n    const { t, round } = scored[0];",
+    "to": "  if (scored.length > 0 && toPlay.length === 0) {\n    const { t, round } = scored[0];",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B7 several courses answered with one course's name -> W \"sent to Rounds & formats, and neither course is named as the one\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "return { refused: TOURNAMENT_HAS_ITS_COURSES };",
+    "to": "return { refused: said.venues.length > 99 ? TOURNAMENT_HAS_ITS_COURSES : courseHasItsCard(t.cards.get(said.venues[0])?.name ?? \"\", who) };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B8 the same card under another name is let through -> W \"the only course's own card typed under another name is refused\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "if (course.name === typed.name && sameHoles(",
+    "to": "if (sameHoles(",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B8 the same card and name is written again -> W \"the only course's own card typed again under its own name is answered as saved\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "return { nothing: true };",
+    "to": "return { save: true };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B9 a prize is taken back before the refusal is given -> W \"a closed medal with pots, a prize and a payment: refused, and not one row of any table is written\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          const answer = await typedCardAnswer(tx, t, card, who);",
+    "to": "          await tx.prize.updateMany({ where: { eventId }, data: { winnerId: null } });\n          const answer = await typedCardAnswer(tx, t, card, who);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B10 the typed card: read before the press's transaction, so a card entered meanwhile is not seen -> W \"the first scores land while the card is being saved\"; F \"the first scores land while the card is being saved\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const card = { name: courseName, pars: stored.pars, strokeIndex: stored.strokeIndex };",
+    "to": "  const card = { name: courseName, pars: stored.pars, strokeIndex: stored.strokeIndex };\n  const early = await tournamentRead(prisma, eventId);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "          const t = await tournamentRead(tx, eventId);",
+        "to": "          const t = early;"
+      }
+    ]
+  },
+  {
+    "what": "B10 a round's course: not asked again under the lock -> W \"the first cards land while the course is being changed\"; F \"the first cards land while the round's course is being changed\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "    const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 0;",
+    "to": "    const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 99;",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B10 a deletion: read before the press's transaction, so a card entered meanwhile is not seen -> W \"the first cards land while it is being deleted\"; F \"the first cards of a round at it land while it is being deleted\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const actor = (await getSession())?.name || \"system\";",
+    "to": "  const actor = (await getSession())?.name || \"system\";\n  const early = await tournamentsRead(prisma, { id: { in: await tournamentsWithTheCourse(prisma, courseId) } });",
+    "also": [
+      {
+        "from": "          const tournaments = await tournamentsRead(tx, { id: { in: now } });",
+        "to": "          const tournaments = early.filter((t) => now.includes(t.id));"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B11 no line for a typed course renamed at Score entry -> W \"the typed course is renamed with scores in\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "line: renamed ? courseRenamedLine(said.course, typed.name, true) : null };",
+    "to": "line: renamed ? null : null };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B11 the line has the new name only -> W \"the typed course is renamed with scores in\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "`Course renamed from ${from} to ${to}.`",
+    "to": "`Course renamed to ${to}.`",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B12 every round on a typed card is asked for its course -> U \"has the answer written here in every state\"; W \"still asked for its course: a round scored ON a typed card\"",
+    "file": "src/lib/domain/round-without-a-course.ts",
+    "from": "return record === \"without\" ? \"offered\" : \"own-card\";",
+    "to": "return record === \"chosen\" ? \"own-card\" : \"offered\";",
+    "unit": [
+      "src/lib/domain/__tests__/may-a-scored-rounds-course-still-be-chosen.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B13 a typed card answers for a round scored with none, where the round is asked -> U \"has the answer written here in every state\"; W \"scored with no course, then a card is typed (\"",
+    "file": "src/lib/domain/round-without-a-course.ts",
+    "from": "return record === \"without\" ? \"offered\" : \"own-card\";",
+    "to": "return record === \"without\" ? \"own-card\" : \"own-card\";",
+    "unit": [
+      "src/lib/domain/__tests__/may-a-scored-rounds-course-still-be-chosen.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B14 the same, where Home lists them -> W \"scored with no course, then a card is typed (\"",
+    "file": "src/lib/services/course-not-chosen.ts",
+    "from": "  const rounds = answersOf(loaded).filter((r) => roundsWithResults.has(r.id));",
+    "to": "  const rounds = answersOf(loaded).filter((r) => roundsWithResults.has(r.id) && r.at !== \"typed-card\");",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B15 a line written about the first scores read for scores entered after a clear -> W \"scored with none, the card typed, the scores cleared and entered again on it\"",
+    "file": "src/lib/services/course-not-chosen.ts",
+    "from": "record: await newestLine(eventId, stageId, froze.map((r) => r.frozenAt), db) };",
+    "to": "record: await newestLine(eventId, stageId, froze.map(() => new Date(0)), db) };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B16 closed rounds scored with none not looked for when another round gets its course -> W \"two other rounds are closed and were scored with no course\"; F \"a closed Stableford round scored with no course is not given one by Round 1's\"",
+    "file": "src/app/actions/courses.ts",
+    "from": ".find((r) => closed.has(r.stageId));",
+    "to": ".find((r) => closed.has(r.stageId) && r.stageId === \"\");",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B17 the old words, point that round at another course -> D \"is refused where a tournament was played there, which still scores against its card\"; W \"three rounds of a tournament were played there\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "${NOTHING_REMOVED} You can rename the course instead.`;",
+    "to": "${NOTHING_REMOVED} Point that round at another course first.`;",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/course-delete-snapshot.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B18 only rounds that name the course counted -> W \"two rounds that name no course were played at the tournament's only one\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "      const isAt = round.courseId === courseId || before.from === courseId;",
+    "to": "      const isAt = round.courseId === courseId;",
+    "also": [
+      {
+        "from": "      const usesIt = isAt || before.teesAt === courseId;",
+        "to": "      const usesIt = isAt;"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B19 only the club's own tournaments looked at -> W \"a member's casual round, kept in the member's own name, was played there\"; F \"a member's casual round was played at it\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "          const tournaments = await tournamentsRead(tx, { id: { in: now } });",
+    "to": "          const tournaments = (await tournamentsRead(tx, { id: { in: now } })).filter((t) => t.organizationId === organizationId);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B20 a casual round named by its own name -> W \"a member's casual round, kept in the member's own name, was played there\"; F \"a member's casual round was played at it\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "    const named = t.casual || t.organizationId !== organizationId ? null : { round: round.listed, tournament: t.name };",
+    "to": "    const named = { round: round.listed, tournament: t.name };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B21 rounds still to play not looked at -> W \"two rounds of a published tournament are to be played there\"; F \"a coming round of a published tournament is at it\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (toPlay.length > 0) {",
+    "to": "  if (toPlay.length > 99) {",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B22 the course that would be left is not worked out -> W \"three courses, none chosen, and two are deleted one after the other\"; F \"one of two courses, neither chosen:\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "venues: t.said.venues.filter((id) => id !== courseId) };",
+    "to": "venues: t.said.venues };",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B23 a line for the first tournament written though the deletion is refused -> W \"one tournament would let it go with a line on its record, another was scored there\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (why) return { ok: false, error: why };",
+    "to": "          if (why) {\n            await tx.auditLog.create({ data: { eventId: tournaments[0].id, matchId: null, actor, action: \"course.removed\", detail: courseRemovedLine(course.name) } });\n            return { ok: false, error: why };\n          }",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B23 only one of two tournaments told -> W \"two tournaments offer the course and neither is to play there\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "          for (const t of tournaments) {",
+    "to": "          for (const t of tournaments.slice(0, 1)) {",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B24 the closed ending said only when the round named is the closed one, at all three doors -> W \"two rounds have scores and only the second is closed\"; F \"only Round 2 closed\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "closed: causes.some((r) => r.closed)",
+    "to": "closed: named.closed",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B25 a casual round sent to Clear scores, at Score entry and Event details -> W \"a casual round has scores\"; F \"a casual round was scored on the typed card\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  if (at.casual) return",
+    "to": "  if (at.casual && at.count > 99) return",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B26 Bracket results not counted as scores, at Score entry and Event details -> W \"a knockout has one result\"; F \"on the typed card has one result: choosing a course is refused\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "          (knockout && decided) ||",
+    "to": "          (knockout && decided && e.id === \"\") ||",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B27 an Organizer taken for one who may edit the club's courses -> W \"an Organizer who may not edit the club's courses types one\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": ": inTheClub ? \"may-edit\"",
+    "to": ": inTheClub || eventId !== \"\" ? \"may-edit\"",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B28 the first scored round named before one still asked -> W \"Round 2 was scored with none and Round 1 on the card typed after it\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "    named = round;",
+    "to": "    named = causes[0];",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B29 no line for a moved round -> W \"a published round still to play ${how}: Recent changes says so, under Rounds\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (to && to !== from) {",
+    "to": "    if (to && to !== from && stageId === \"\") {",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B29 a line for a draft's round -> W \"CONTROL: no such line for a draft's round\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "    const after = before.published && !before.casual ?",
+    "to": "    const after = !before.casual ?",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B30 the only course's round sent to Rounds & formats -> W \"a round is to be played there and it is the tournament's only course\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  const way = first.onlyCourse\n",
+    "to": "  const way = first.onlyCourse && count > 99\n",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B31 a casual round to play is not looked at -> W \"a casual round was set up there today and has no score\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "    if (casualHere && now.getTime() < expiryFrom(t.createdAt).getTime()) casualToPlay += 1;",
+    "to": "    if (casualHere && t.completed && now.getTime() < expiryFrom(t.createdAt).getTime()) casualToPlay += 1;",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B31 a casual round stops it for ever -> W \"CONTROL: a casual round was set up there 25 hours ago and was never scored\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "    if (casualHere && now.getTime() < expiryFrom(t.createdAt).getTime()) casualToPlay += 1;",
+    "to": "    if (casualHere && (t.casual || now.getTime() < expiryFrom(t.createdAt).getTime())) casualToPlay += 1;",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B32 Event details: a typed card not counted as a course -> F \"round was scored on the typed card: choosing a course is refused\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  const scored = moving.filter((r) => r.round.scored && r.before.from !== null);",
+    "to": "  const scored = moving.filter((r) => r.round.scored && r.before.from !== null && r.before.from !== TYPED);",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B33 only rounds that name a course looked at -> F \"round was scored on the tournament's own course, and none is left to play\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  const scored = moving.filter((r) => r.round.scored && r.before.from !== null);",
+    "to": "  const scored = moving.filter((r) => r.round.scored && r.before.from !== null && r.round.courseId !== null);",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B33 Round 1 named whichever follows -> F \"both are played, and only Round 2 follows the tournament\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "round: named.name, knockout",
+    "to": "round: t.rounds[0].name, knockout",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B34 asked only where the tournament is published -> F \"the tournament is not published and Round 1 is\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (scored.length === 0) return {",
+    "to": "  if (scored.length === 0 || !t.published) return {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B36 Event details: closed rounds scored with none not looked for -> F \"a closed Stableford round scored with no course is not given the tournament's first one\"; F \"closed gross singles scored with no course keep what their birdie pot paid when the tournament is given its course\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (closed) return { refused: detailsClosedRound(",
+    "to": "  if (closed && asked.open) return { refused: detailsClosedRound(",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B37 a new name taken for a new course -> F \"the typed course's name is put right with scores in\"; F \"36: the typed course's name is ${how} before any score\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "&& hasTyped && asked.course.trim() !== \"\") {",
+    "to": "&& hasTyped && asked.course === said.course) {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B38 Event details: read before the press's transaction, so scores entered meanwhile are not seen -> F \"the first scores land while another course is being saved: it is refused, and the round keeps the typed card it was scored on\"; F \"34: the first scores land in Round 1 of two while another course is being saved\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const write = async (db: Prisma.TransactionClient): Promise<{ said: string; roundsKept: boolean }> => {",
+    "to": "  const early = await tournamentRead(prisma, eventId);\n  const write = async (db: Prisma.TransactionClient): Promise<{ said: string; roundsKept: boolean }> => {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "    const now = await tournamentRead(db, eventId);",
+        "to": "    const now = early;"
+      }
+    ]
+  },
+  {
+    "what": "B39 asked only when another course is chosen, not when it is cleared or left to the players -> F \"refused, and a round scored on the tournament's own course stays there\"; F \"31: a name is typed in place of the tournament's own course\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (scored.length === 0) return {",
+    "to": "  if (scored.length === 0 || asked.courseId === null) return {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B40 the kept round's course is not written on its row -> F \"24: Round 1 is scored at the tournament's own course and Round 2 is to play\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (answer.keep) {\n      await db.stage.updateMany(",
+    "to": "    if (answer.keep && !event) {\n      await db.stage.updateMany(",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B41 the second press, which takes the old course off, is still sent (the screen's test) -> E \"where a round with scores stayed at the old course nothing more is sent\"",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "    if (kept.roundsKept) return kept;",
+    "to": "    if (kept.roundsKept && !kept.said) return kept;",
+    "unit": [
+      "src/lib/__tests__/event-screen.test.tsx"
+    ]
+  },
+  {
+    "what": "B41 the second press, which takes the old course off, is still sent (the browser walk) -> S \"Round 1 scored and Round 2 to play\"",
+    "file": "src/components/event/EventDetails.tsx",
+    "from": "    if (kept.roundsKept) return kept;",
+    "to": "    if (kept.roundsKept && !kept.said) return kept;",
+    "spec": "e2e/a-round-with-no-course.spec.ts",
+    "grep": "Round 1 scored and Round 2 to play"
+  },
+  {
+    "what": "B42 Event details: the knockout ending replaced by Clear scores -> F \"on the typed card has one result: choosing a course is refused\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  if (at.knockout) {",
+    "to": "  if (at.knockout && at.count > 99) {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B43 a round that names its own course counted as moved -> F \"Round 3, to play, names the first links itself\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  const toPlay = moving.filter(",
+    "to": "  const toPlay = after.filter(",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B43 '1 rounds' said for one -> F \"24: Round 1 is scored at the tournament's own course and Round 2 is to play\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "    kept.length > 1\n",
+    "to": "    kept.length > 0\n",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B43 the first kept round is not the one named -> F \"Rounds 1 and 2 are scored and Round 3 is to play\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "starting with ${kept[0]}.",
+    "to": "starting with ${kept[kept.length - 1]}.",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B44 a typed card treated as one a round can keep -> F \"29: Round 1 is scored on the typed card and Round 2 is to play\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (scored.length === 0) return {",
+    "to": "  if (scored.length === 0 || (asked.courseId !== null && toPlay.length > 0 && scored.every((r) => r.before.from === TYPED))) return {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B45 the round's own course taken for the card it was scored on, though it has none -> F \"30: Round 1 names a course with no card, so it was scored on the tournament's own\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "=> r.round.courseId === null && r.before.from === followed && r.before.teesAt === followed;",
+    "to": "=> r.round.courseId !== null || (r.before.from === followed && r.before.teesAt === followed);",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B46 a typed name treated as a course to move to -> F \"31: a name is typed in place of the tournament's own course\"; F \"Round 2 is to play\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (asked.courseId !== null && followed !== null && toPlay.length > 0 && cannotStay.length === 0) {",
+    "to": "  if (followed !== null && toPlay.length > 0 && cannotStay.length === 0) {",
+    "also": [
+      {
+        "from": "name(asked.courseId));",
+        "to": "name(asked.courseId ?? followed));"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B47 the name is saved though the course is refused -> F \"35: the course is refused and ${what} changed in the same press: neither is saved\"; F \"the tournament's name\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  ).catch((e: unknown) => {\n    if (e instanceof CourseNotSaved) return { ok: false as const, error: e.message };",
+    "to": "  ).catch(async (e: unknown) => {\n    if (e instanceof CourseNotSaved) {\n      await prisma.event.update({ where: { id: eventId }, data: { name } });\n      return { ok: false as const, error: e.message };\n    }",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B47 the last sentence said for a city -> F \"35: the course is refused and ${what} changed in the same press: neither is saved\"; F \"only the city and the address\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      stored.name !== name ||\n",
+    "to": "      data.city.trim() !== \"\" ||\n      stored.name !== name ||\n",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B47 the last sentence left out for a name -> F \"35: the course is refused and ${what} changed in the same press: neither is saved\"; F \"the tournament's name\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      stored.name !== name ||\n",
+    "to": "      (stored.name !== name && name === \"\") ||\n",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B48 the rename wipes the card before any score -> F \"36: the typed course's name is ${how} before any score\"; F \"put right\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "    return { dropTheTypedCard: false, keep: null, said: scored",
+    "to": "    return { dropTheTypedCard: !scored, keep: null, said: scored",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B48 the card is kept and the words are not said -> F \"36: the typed course's name is ${how} before any score\"; F \"put right\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "said: scored ? \"\" : TYPED_CARD_KEPT, line };",
+    "to": "said: scored ? \"\" : TYPED_CARD_KEPT.slice(0, 0), line };",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B49 no line for the tournament's course -> F \"39: a published tournament with nothing scored, and ${what}\"; F \"another course is chosen\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (answer.line) await db.auditLog.create(",
+    "to": "    if (answer.line && !event) await db.auditLog.create(",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B49 a line for each round as well -> F \"39: a round is kept, and the tournament is\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (answer.line) await db.auditLog.create(",
+    "to": "    if (answer.line) for (let i = 0; i < now.rounds.length; i += 1) await db.auditLog.create(",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B49 the kept round left out of the line -> F \"39: a round is kept, and the tournament is\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "      line: line && { ...line, detail: `${line.detail} ${words}` },",
+    "to": "      line,",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B50 a line for a draft with no scores -> F \"CONTROL 39: no line for a draft with no scores, nor where only the city changes\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (!onTheRecord) return null;",
+    "to": "  if (!onTheRecord && t.rounds.length > 99) return null;",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B50 a line for a change of city -> F \"CONTROL 39: no line for a draft with no scores, nor where only the city changes\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "  if (!playersChoose && from.id === to.id && ",
+    "to": "  if (!playersChoose && from.id === to.id && t.rounds.length > 99 && ",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B51 one round's ending said for two -> F \"and none is left to play: refused, Round 1 is named, and the way out is for both\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  if (at.count > 1) {",
+    "to": "  if (at.count > 99) {",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B52 a round still asked for its course sent to Score entry -> W \"a net match with a typed result\"; F \"Round 1 was scored with no course and a card was typed after it, so it is still asked for its course\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  if (at.stillAsked) return",
+    "to": "  if (at.stillAsked && at.count > 99) return",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B53 an empty name printed where the typed card has none -> F \"the typed card has no name: the refusal says it was typed by hand\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "\"a card typed by hand\";",
+    "to": "\"the card typed for \";",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B54 a committee correction asked for where the tournament is not published -> F \"the tournament is not published and Round 1 is\"",
+    "file": "src/lib/domain/course-after-scores-words.ts",
+    "from": "  const correction = (needs: string) => (at.published ?",
+    "to": "  const correction = (needs: string) => (at.published || at.count > 0 ?",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts",
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C1 a course only its TEES are read from can be deleted -> K \"a played tournament with a card of its OWN takes its strokes off the course's tees: the course is not deleted\"",
+    "file": "src/lib/services/course-after-scores.ts",
+    "from": "      const usesIt = isAt || before.teesAt === courseId;",
+    "to": "      const usesIt = isAt;",
+    "audit": [
+      "src/lib/__tests__/a-round-keeps-its-course-when-another-moves.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C2 scores landing while an assistant presses: the Organizer's way out is said -> W \"the first cards land while an assistant is changing the course: sent to an Organizer\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "justScored(at, session?.role === \"assistant\")",
+    "to": "justScored(at, false)",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C3 no record of the rounds scored with none before a card is typed over them -> W \"scored with no course, then a card is typed (\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "if (\"save\" in answer) await noteRoundsScoredWithNoCourse(tx, eventId, null);",
+    "to": "if (\"save\" in answer) await noteRoundsScoredWithNoCourse(tx, \"\", null);",
+    "audit": [
+      "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C4 no record of the rounds scored with none before Event details gives a course -> P \"a course is chosen for the tournament on Event details\"",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);",
+    "to": "    if (courseId) await noteRoundsScoredWithNoCourse(db, \"\", null);",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C5 no record of the rounds scored with none before a deletion leaves one course -> P \"one of two courses is deleted from the club's list\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "await noteRoundsScoredWithNoCourse(tx, t.id, null);",
+    "to": "await noteRoundsScoredWithNoCourse(tx, \"\", null);",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+    ]
+  },
+  {
+    "what": "C6 a round is given a course that was removed while it was being given -> F \"the course is deleted while the round is being given it: refused in words\"",
+    "file": "src/app/actions/courses.ts",
+    "from": "      if (!there) return { ok: false, error: courseJustRemovedFor(round.name, going.name) };",
+    "to": "      if (!there && going.id === \"\") return { ok: false, error: courseJustRemovedFor(round.name, going.name) };",
+    "audit": [
+      "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+    ]
+  }
+]
