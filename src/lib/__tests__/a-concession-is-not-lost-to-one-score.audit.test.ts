@@ -106,7 +106,7 @@ const desk = () => {
 const signIn = (who: Who) => {
   signedIn = { eventId, email: email(who), viewRole: "player", name: NAMES[who], role: "player", userId: `zz-${who}`, accountId: "" };
 };
-const useCode = (who: Who) => {
+const withCode = (who: Who) => {
   code = { eventId, stageId, playerId: ids[who], playerName: NAMES[who], roundLabel: "Round 1" };
 };
 
@@ -140,8 +140,8 @@ interface Door {
   /** How the mistaken score on 17 is put right: taken off, or (a blank in a file keeps what is saved) given to Ben. */
   putRight: HoleResult;
 }
-const tapByCode = (read: HoleResult[], next: HoleResult[]) => (useCode("ben"), savePlayMatchHoles(matchId, next, { readHoles: read }));
-const cardByCode = (read: HoleResult[], next: HoleResult[]) => (useCode("ben"), savePlayMatchCard(matchId, bens(next), { read: bens(read) }));
+const tapByCode = (read: HoleResult[], next: HoleResult[]) => (withCode("ben"), savePlayMatchHoles(matchId, next, { readHoles: read }));
+const cardByCode = (read: HoleResult[], next: HoleResult[]) => (withCode("ben"), savePlayMatchCard(matchId, bens(next), { read: bens(read) }));
 const DOORS: Record<string, Door> = {
   "a tap, signed in": { keptBy: "holes", putRight: null, send: (read, next) => (signIn("ann"), keepMyMatchHoles(matchId, next, read)) },
   "a tap, by round code": { keptBy: "holes", putRight: null, send: tapByCode },
@@ -201,7 +201,7 @@ async function wordsOn(screen: Screen): Promise<string> {
     signIn(who);
     html = await drawn(await MyMatchPage({ searchParams: asked }));
   } else {
-    useCode(who);
+    withCode(who);
     html = await drawn(await PlayPage({ searchParams: asked }));
   }
   const words = html
