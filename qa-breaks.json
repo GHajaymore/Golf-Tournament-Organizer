@@ -1,0 +1,50 @@
+[
+  {
+    "what": "Contact support points at a mistyped address (the shared SUPPORT_EMAIL plus a stray letter)",
+    "file": "src/app/account/page.tsx",
+    "from": "<a href={`mailto:${SUPPORT_EMAIL}`} className=\"btn btn-secondary\">",
+    "to": "<a href={`mailto:${SUPPORT_EMAIL}x`} className=\"btn btn-secondary\">",
+    "spec": "e2e/account-contact-support.spec.ts",
+    "unit": [
+      "src/lib/__tests__/account-offers-contact-support.test.ts"
+    ],
+    "project": "phone"
+  },
+  {
+    "what": "the browser is allowed to ask where the device is again (geolocation=(self))",
+    "file": "next.config.mjs",
+    "from": "microphone=(self), geolocation=(), payment=()",
+    "to": "microphone=(self), geolocation=(self), payment=()",
+    "spec": "e2e/a-course-typed-by-hand-takes-its-town-from-the-zip.spec.ts",
+    "unit": [
+      "src/lib/__tests__/public-surface.test.ts"
+    ]
+  },
+  {
+    "what": "the privacy page's list stops naming Twilio, which still receives every phone number a text goes to",
+    "file": "src/app/privacy/page.tsx",
+    "from": "            <strong>Twilio</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, Twilio receives each recipient&rsquo;s phone number and the",
+    "to": "            <strong>Texts</strong> — text messages, where they are switched on. When an organizer\n            sends a message by text, it receives each recipient&rsquo;s phone number and the",
+    "unit": [
+      "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+    ]
+  },
+  {
+    "what": "the zip lookup moves to a host nobody has classified or named on the privacy page",
+    "file": "src/components/event/EventWhere.tsx",
+    "from": "fetch(`https://api.zippopotam.us/us/${z}`)",
+    "to": "fetch(`https://api.zippopotam.org/us/${z}`)",
+    "unit": [
+      "src/lib/__tests__/every-outside-service-is-on-the-privacy-page.test.ts"
+    ]
+  },
+  {
+    "what": "the new Help topic is left out of every group, so the player never sees it",
+    "file": "src/lib/player-help.ts",
+    "from": "ids: [\"email-code\", \"other-devices\", \"contact-support\", \"switch\"]",
+    "to": "ids: [\"email-code\", \"other-devices\", \"switch\"]",
+    "unit": [
+      "src/lib/__tests__/player-start-here.test.ts"
+    ]
+  }
+]
