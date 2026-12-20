@@ -1,8 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BracketClient } from "@/components/BracketClient";
 import { buildBracket, drawBrackets, type BracketMode } from "@/lib/domain/bracket";
 import type { Player } from "@/lib/domain/types";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), useSearchParams: () => null }));
 
 /**
  * A SECOND BRACKET IS OFFERED ONLY WHERE THERE IS ONE, AND CALLED WHAT IT IS.

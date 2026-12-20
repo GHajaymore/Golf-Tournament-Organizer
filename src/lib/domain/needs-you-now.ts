@@ -159,7 +159,14 @@ export interface TournamentJobFacts {
    * The round the tee-sheet screen opens on (`state.nextUnplayedRound`), when
    * the tournament has a field to draw it from. Null when there is none.
    */
-  nextSheet: { roundId?: string; round: string; day: string; published: boolean } | null;
+  nextSheet: {
+    roundId?: string;
+    round: string;
+    day: string;
+    published: boolean;
+    /** Whether a sheet is saved at all. Absent reads as saved: only a known `false` lets a league's week or a cup's session go without. */
+    saved?: boolean;
+  } | null;
   /** The board's round (`state.boardStage`) and its `boardProgress`. Null with no round. */
   board: {
     /** The round's id, so "Close Round 1" opens that round (`/stages?round=`). Optional for older callers. */

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   planMatch,
   parseHandicap,
+  typedHandicapRefusal,
   matchNeedsCard,
   matchTitle,
   exactPlayersFor,
@@ -715,19 +716,89 @@ describe("reading a handicap somebody typed", () => {
     expect(parseHandicap("+2")).not.toBe(parseHandicap("2"));
   });
 
-  it("treats an unknown handicap as zero rather than refusing", () => {
+  it("treats a handicap nobody typed as zero rather than refusing", () => {
     // Half the people who play a Sunday match do not know their index, and
     // stopping the setup to demand one is the obstacle this whole path exists
     // to remove. Zero is a level match, which is what happens on the tee.
     expect(parseHandicap("")).toBe(0);
     expect(parseHandicap(null)).toBe(0);
-    expect(parseHandicap("no idea")).toBe(0);
   });
 
-  it("clamps a typo instead of allocating a stroke and a half a hole", () => {
+  it("never allocates a stroke and a half a hole, and keeps one decimal", () => {
     expect(parseHandicap("180")).toBe(HANDICAP_MAX);
     expect(parseHandicap("-99")).toBe(HANDICAP_MIN);
     expect(parseHandicap(12.44)).toBe(12.4);
+  });
+});
+
+/**
+ * SOMETHING TYPED THAT IS NOT A HANDICAP STOPS THE ROUND (2026-12-18).
+ *
+ * "abc" started a player on 0 and "124", typed for 12.4, on 54. Both are whole
+ * rounds scored on a figure nobody gave, and the screen said nothing.
+ */
+describe("a handicap typed wrongly at set-up", () => {
+  const NUMBER = "Enter the handicap as a number, like 12.4 — or +2.4 for a plus handicap.";
+  const RANGE = "A handicap index runs from +10 to 54.";
+  const round = (handicap: string | number | null | undefined, useHandicaps = true) =>
+    planMatch({ players: [{ name: "Ann", handicap: "8" }, { name: " Bea ", handicap }], format: "Match Play", useHandicaps });
+
+  it("is refused by name, saying how to write one or what the range is", () => {
+    const REFUSED: [string | number, string][] = [
+      ["abc", NUMBER],
+      ["12.4x", NUMBER],
+      ["1 2", NUMBER],
+      ["+", NUMBER],
+      ["1e1", NUMBER],
+      [Number.NaN, NUMBER],
+      ["124", RANGE],
+      ["54.1", RANGE],
+      ["+10.1", RANGE],
+      ["-11", RANGE],
+      [124, RANGE],
+    ];
+    for (const [typed, why] of REFUSED) {
+      expect(round(typed), String(typed)).toEqual({ ok: false, error: `Bea: ${why}` });
+      expect(typedHandicapRefusal({ name: " Bea ", handicap: typed }), String(typed)).toBe(`Bea: ${why}`);
+    }
+  });
+
+  it("CONTROL: an empty box is scratch, and every real handicap is the figure played off", () => {
+    const TAKEN: [string | number | null | undefined, number][] = [
+      ["", 0],
+      ["   ", 0],
+      [null, 0],
+      [undefined, 0],
+      ["0", 0],
+      ["12.4", 12.4],
+      ["12,4", 12.4],
+      ["+2.4", -2.4],
+      ["-2.4", -2.4],
+      ["54", 54],
+      ["+10", -10],
+      [18, 18],
+    ];
+    for (const [typed, plays] of TAKEN) {
+      const r = round(typed);
+      expect(r.ok, `${typed}: ${r.ok ? "" : r.error}`).toBe(true);
+      if (r.ok) expect(r.plan.players[1].handicap, String(typed)).toBe(plays);
+      expect(typedHandicapRefusal({ name: "Bea", handicap: typed }), String(typed)).toBeNull();
+    }
+  });
+
+  it("is refused on a round played level too, because the figure is stored either way", () => {
+    expect(round("124", false)).toEqual({ ok: false, error: `Bea: ${RANGE}` });
+    expect(round(0, false).ok, "CONTROL: what the screen sends for a level round").toBe(true);
+  });
+
+  it("is asked of players only: a row with no name is not one", () => {
+    expect(typedHandicapRefusal({ name: "  ", handicap: "abc" })).toBeNull();
+    const r = planMatch({
+      players: [{ name: "Ann" }, { name: "Bea" }, { name: "", handicap: "abc" }],
+      format: "Stroke Play",
+      useHandicaps: true,
+    });
+    expect(r.ok && r.plan.players.map((p) => p.name)).toEqual(["Ann", "Bea"]);
   });
 });
 
