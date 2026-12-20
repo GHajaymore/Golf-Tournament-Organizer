@@ -277,7 +277,7 @@ test("a flight renamed before the first card keeps its prize, and its best net o
     const red = await tee(hollins.id, "Red", 1, 67.0, 113, 71);
     const away = await tee(crane.id, "White", 0, 72.4, 130, 72);
     for (const c of [hollins, crane]) await rf.prisma.eventCourse.create({ data: { eventId: event.id, courseId: c.id } });
-    await rf.prisma.event.update({ where: { id: event.id }, data: { courseId: hollins.id, course: hollins.name, defaultTeeId: white.id, teePolicy: "flight", customPars: "", customStrokeIndex: "" } });
+    await rf.prisma.event.update({ where: { id: event.id }, data: { courseId: hollins.id, course: hollins.name, defaultTeeId: white.id, teePolicy: "flight", formationRule: "manual", customPars: "", customStrokeIndex: "" } }); // only flights arranged by hand draw a Rename button
     await rf.prisma.stage.update({ where: { id: stages[0].id }, data: { courseId: hollins.id, teeId: white.id, handicapAllowance: 100 } });
     await rf.prisma.stage.update({ where: { id: stages[1].id }, data: { courseId: crane.id, teeId: away.id, handicapAllowance: 100 } });
     await rf.prisma.group.update({ where: { id: flights[2].id }, data: { teeId: red.id } });
