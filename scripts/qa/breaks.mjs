@@ -466,7 +466,7 @@ async function batch(number, listPath) {
       if (running) return `${running} processes of the break before it would not stop`;
       const code = (turn > 0 && putFolderBack()) || treeProblem(sh("git status --porcelain --untracked-files=all"));
       if (code || !database) return code;
-      return turn === 0 ? ((await database.keep()) ?? "") : database.putBack();
+      return turn === 0 ? ((await database.keep()) ?? "") : "";
     },
     runOne(index, ms) {
       const began = Date.now();
