@@ -385,9 +385,7 @@ function said(was: MatchNow, match: Heard, works: Works, score?: { taken: Slot |
   const isThere = (m: SentMatch) => sameMatch(m, match) || (kept !== null && sameMatch(m, kept) && !isAgain(m));
   // What was entered before one that is there has been gone over. A card with no hole on it goes over nothing.
   const newest = Math.max(0, ...[was.typed, was.holes].map((m) => (m && isThere(m) && !blank(m.card) ? m.seq : 0)));
-  // Nor does one with no hole on it say anything of a Final result.
-  const says = (m: SentMatch) => !(match.result && blank(m.card));
-  const mine = keepMine(was, (m) => (!isThere(m) && m.seq > newest && says(m)) || was.out.some((o) => o.sent.seq === m.seq));
+  const mine = keepMine(was, (m) => (!isThere(m) && m.seq > newest) || was.out.some((o) => o.sent.seq === m.seq));
   const drop = fresh && was.out.length === 0;
   const gone: Gone[] = [];
   const say = (m: MatchCard | null) => {
@@ -580,14 +578,13 @@ function cleared(now: MatchNow, { answer, match }: Extract<MatchEvent, { is: "cl
   const none = now.held.card.map(() => null);
   if (answer === "saved") return { next: { ...matchAtStart({ holes: none, result: null, A: none, B: none }), seq: now.seq } };
   const all = none.map((_, i) => i);
-  const { shown, held } = now;
+  const { shown } = now;
+  const cards = onTheScreen(now.sides);
   // With no stroke here, and none the club has or may have, the match is all there is to wait.
   const strokes = SLOTS.some((slot) => [now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card) => !blank(card)));
   const waits = shown.tapped || shown.result !== null || (!strokes && !blank(shown.card));
-  const mine = mineShown(now);
-  const cards = !mine && held.byHand ? held.cards : onTheScreen(now.sides);
-  const it: SentMatch | null = waits ? { ...onScreen({ ...shown, off: blank(shown.card) ? undefined : all }), seq: now.seq + 1, cards, had: mine?.had } : null;
-  const clear: SentMatch = { card: none, result: null, tapped: true, seq: now.seq + 2, cards: onTheScreen(now.sides) };
+  const it: SentMatch | null = waits ? { ...onScreen({ ...shown, off: blank(shown.card) ? undefined : all }), seq: now.seq + 1, cards } : null;
+  const clear: SentMatch = { card: none, result: null, tapped: true, seq: now.seq + 2, cards };
   const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none], off: all }), {
     ...now, typed: it?.result ? it : null, holes: it && !it.result ? it : null, seq: clear.seq, doubted: true, unanswered: inDoubt([...now.unanswered, clear]),
   });

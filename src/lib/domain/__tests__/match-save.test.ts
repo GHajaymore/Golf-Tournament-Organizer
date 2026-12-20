@@ -330,6 +330,53 @@ describe("the cases each rule was written for", () => {
     expect(waits(w).match).toBeNull();
   });
 
+  describe("a score typed again after it was taken off goes over the match entered meanwhile, wherever the club may have lost it", () => {
+    it("its taking-off was taken: the hole tapped before it waits under it, and the screen has what the club has", () => {
+      const w = story(STROKES, "Ann's 4th tapped", "Ann 5 on the 1st", "nosignal", "ok", "Ann 5 on the 1st", "ok");
+      expect([ends(w), waits(w)]).toEqual([{ shown: "A---", club: "A---" }, AT_REST]);
+    });
+
+    it("its taking-off had no answer, and the hole tapped since was taken", () => {
+      const w = story(STROKES, "Ben 6 on the 1st", "lost", "Ann's 4th tapped", "ok");
+      expect(read(w.desk.shown), "CONTROL: the hole, with Ben's 6 off").toBe("---A");
+      expect(read(walk(w, "Ben 6 on the 1st").desk.shown)).toBe("A---");
+    });
+
+    it("another was saved in its place with no answer", () => {
+      const w = story(STROKES, "Ann 4 on the 1st", "nosignal", "Ann's 4th tapped");
+      expect(read(w.desk.shown), "CONTROL: the hole goes over the 4").toBe("A--A");
+      expect(read(walk(w, "Ann 5 on the 1st").desk.shown)).toBe("A---");
+    });
+  });
+
+  it("another phone's result, seen here once: a score put over it afterwards names it, and is taken", () => {
+    const seen = story(STROKES, "the phone enters 1 UP", "Ben 6 on the 1st", "ok");
+    expect(read(seen.desk.shown), "CONTROL: the answer showed it").toBe(read(ONE_UP));
+    const w = walk(walk(seen, "Ann 4 on the 1st"), "ok");
+    expect([ends(w), w.club.sides.A, waits(w)]).toEqual([{ shown: "----", club: "----" }, four, AT_REST]);
+  });
+
+  // The club's match is under a score that waits here, so it is never drawn: the refusal told her of it.
+  it("a hole refused over a match that is not drawn: tapped again by the person who was told, it is taken", () => {
+    const told = story(STROKES, "the phone saves Ben 5 5 5 5", "Ben 6 on the 1st", "lost", "Ann's 4th tapped", "ok");
+    expect([told.said, read(told.desk.shown), read(clubHolds(told.club))], "CONTROL").toEqual([["---A"], "----", "H---"]);
+    const w = walk(walk(told, "Ann's 4th tapped"), "ok");
+    expect(ends(w)).toEqual({ shown: "---A", club: "---A" });
+  });
+
+  // Of the two holes sent, the 1st was one the Clear was to take off: a stroke typed since has left only the 3rd.
+  it("a hole refused after a Clear with no answer: what is named is the hole tapped since", () => {
+    const w = story(STROKES, "clear", "nosignal", "Ben's 3rd tapped", "the phone saves Ben 5 5 5 5", "Ann 4 on the 1st", "ok");
+    expect(w.said).toEqual(["--B-"]);
+  });
+
+  it("a hole tapped over a result and off again before any answer: the card is blank until the club says which it has", () => {
+    const w = story(RESULT, "Ben's 3rd tapped", "Ben's 3rd tapped");
+    expect([read(w.desk.shown), waits(w).match]).toEqual(["----", "----"]);
+    expect(ends(walk(walk(w, "refused"), "refused")), "neither was taken").toEqual({ shown: two, club: two });
+    expect(ends(walk(walk(w, "ok"), "ok")), "both were").toEqual({ shown: two, club: two });
+  });
+
   describe("what the device keeps after a Clear with no answer", () => {
     const CLEAR: MatchEvent[] = [{ is: "shut" }, { is: "cleared", answer: "lost" }];
     const ANN = [4, 6, 4, n];
