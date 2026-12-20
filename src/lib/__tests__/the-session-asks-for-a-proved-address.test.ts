@@ -108,6 +108,23 @@ describe("a session is made only for a proved address", () => {
     expect(callers.sort()).toEqual(Object.keys(CALLERS).sort());
   });
 
+  /** These three make a club for somebody who has none, and whoever has one is staff (`isClubStaff`). */
+  const MAKES_STAFF = /\bawait (?:personalOrganizationFor|organizationForNewEvent|libraryOrganizationFor)\(/;
+  const STAFF_BY_THEIR_OWN_PRESS = ["src/app/actions/courses.ts", "src/app/actions/match-setup.ts", "src/app/actions/tournament.ts"];
+
+  it("a press that can make a player staff renews their sign-in first, and a new one fails here until it does", () => {
+    const pressed = files.filter((f) => f.rel !== "src/lib/services/organization.ts" && MAKES_STAFF.test(f.src));
+    expect(pressed.map((f) => f.rel).sort()).toEqual(STAFF_BY_THEIR_OWN_PRESS);
+    for (const { rel, src } of pressed) {
+      const lines = src.split("\n");
+      const makes = lines.flatMap((line, i) => (MAKES_STAFF.test(line) ? [i] : []));
+      expect(makes.length, rel).toBe(1);
+      const opens = lines.flatMap((line, i) => (i < makes[0] && /^(?:export )?async function /.test(line) ? [i] : []));
+      const before = lines.slice(opens[opens.length - 1], makes[0]).join("\n");
+      expect(before, `${rel}: makes a player staff without renewing their sign-in first, so their own press signs them out`).toContain("await renewSession();");
+    }
+  });
+
   it("the sign-in doors read createSession's answer rather than assume it", () => {
     const actions = readSource("src/app/actions/auth.ts");
     const calls = actions.split("createSession(").length - 1;

@@ -17,6 +17,8 @@ import { PrismaClient } from "@prisma/client";
  *   3  a password reset or "Sign out everywhere" ends every earlier sign-in at whatever moment it lands, a renewal
  *      on its way included
  *   4  a renewal touches the sign-in and nothing else: the tournament somebody has open is theirs to change
+ *   5  a press of their OWN that makes a player staff (a casual round, a first tournament, a course added for either)
+ *      leaves them signed in where they were, with staff's seven days from that press. Somebody else's press does not
  *
  * The clock is the test's own (`Date` only), so thirty days pass in an instant. A browser is a cookie jar that drops a
  * cookie when its max-age is up. A request reads the cookies the browser sent when it STARTED, and what it sets
@@ -80,6 +82,9 @@ vi.mock("@/lib/db", async (importOriginal) => {
 
 import { createSession, getSession, setActiveEvent, sign } from "@/lib/auth";
 import { resetPassword, signOutEverywhereAction } from "@/app/actions/auth";
+import { createMatch } from "@/app/actions/match-setup";
+import { createEvent } from "@/app/actions/tournament";
+import { importCourseFromDirectory } from "@/app/actions/courses";
 
 const prisma = new PrismaClient();
 const STEM = "zz-stay-signed-in";
@@ -172,9 +177,9 @@ let organizationId = "";
 let events: string[] = [];
 let made = 0;
 
-async function somebody(): Promise<{ id: string; email: string }> {
+async function somebody(name = "Zz Somebody"): Promise<{ id: string; email: string }> {
   return prisma.user.create({
-    data: { email: `${MARK}-${++made}@example.invalid`, name: "Zz Somebody", password: "x:unusable", emailVerifiedAt: new Date(SIGNED_IN - DAY) },
+    data: { email: `${MARK}-${++made}@example.invalid`, name, password: "x:unusable", emailVerifiedAt: new Date(SIGNED_IN - DAY) },
     select: { id: true, email: true },
   });
 }
@@ -201,6 +206,8 @@ async function resetLink(userId: string): Promise<string> {
 
 async function sweep() {
   await prisma.event.deleteMany({ where: { name: { startsWith: STEM } } });
+  await prisma.event.deleteMany({ where: { organization: { name: { startsWith: STEM } } } });
+  await prisma.courseCatalog.deleteMany({ where: { id: { startsWith: STEM } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: STEM } } });
   await prisma.user.deleteMany({ where: { email: { startsWith: STEM } } });
 }
@@ -506,5 +513,99 @@ describe("4: a renewal leaves the open tournament alone", () => {
     const { id, phone, shownFirst } = await withTheOtherOneOpen();
     await signIn(phone, id);
     expect(await eventOpen(phone)).toBe(shownFirst);
+  });
+});
+
+describe("5: a press of their own that makes a player staff leaves them signed in", () => {
+  /** Named with the mark: an organization made for a person is called after them, and the sweep finds it by its name. */
+  async function nobodysStaff() {
+    const person = await somebody(`${MARK} Somebody`);
+    const phone = newBrowser();
+    at(0);
+    await signIn(phone, person.id);
+    return { ...person, phone };
+  }
+  async function catalogued(): Promise<string> {
+    const id = `${MARK}-links`;
+    await prisma.courseCatalog.upsert({
+      where: { id },
+      update: {},
+      create: {
+        id,
+        name: `${MARK} Links`,
+        city: "Nowhere",
+        par: 72,
+        pars: JSON.stringify([4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 5]),
+        yards: JSON.stringify([400, 390, 170, 520, 410, 380, 160, 405, 530, 395, 175, 415, 510, 385, 400, 165, 420, 525]),
+        strokeIndex: JSON.stringify([1, 3, 5, 7, 9, 11, 13, 15, 17, 2, 4, 6, 8, 10, 12, 14, 16, 18]),
+      },
+    });
+    return id;
+  }
+  const casualRound = () =>
+    createMatch({
+      name: `${MARK} Sunday game`,
+      format: "Stroke Play",
+      holes: 18,
+      useHandicaps: false,
+      players: [{ name: `${MARK} Somebody` }, { name: `${MARK} Guest` }],
+    });
+  const PRESSES: Array<[string, () => Promise<{ ok: boolean; error?: string }>]> = [
+    ["a casual round", casualRound],
+    ["their first tournament", () => createEvent(`${MARK} First Medal`, "custom", "single", `${MARK} Society`, undefined, true, "community")],
+    ["a course added for the round they are setting up", async () => importCourseFromDirectory(await catalogued())],
+  ];
+
+  for (const [what, press] of PRESSES) {
+    it(`${what}, pressed on day ten: they are in on the next screen, and for seven days from that press`, async () => {
+      const { id, phone } = await nobodysStaff();
+      at(10 * DAY);
+      expect(await prisma.organizationMember.count({ where: { userId: id } }), "CONTROL: already staff").toBe(0);
+      const { answer } = await request(phone, press);
+      expect(answer.ok, answer.error).toBe(true);
+      expect(await prisma.organizationMember.count({ where: { userId: id } }), "CONTROL: the press did not make them staff").toBe(1);
+      expect(await whoIsIn(phone), "their own press signed them out").toBe(id);
+      const cookie = held(phone, "ng_session");
+      at(17 * DAY - 5 * MINUTE);
+      expect(await serverLetsIn(cookie)).toBe(id);
+      at(17 * DAY + 5 * MINUTE);
+      expect(await serverLetsIn(cookie)).toBeNull();
+    });
+  }
+
+  it("a course added on day ten, then the round it was added for: the round is made and is the one they have open", async () => {
+    const { id, phone } = await nobodysStaff();
+    at(10 * DAY);
+    const course = (await request(phone, async () => importCourseFromDirectory(await catalogued()))).answer;
+    expect(course.ok, course.error).toBe(true);
+    const round = (await request(phone, casualRound)).answer;
+    expect(round.ok, round.error).toBe(true);
+    expect(await whoIsIn(phone)).toBe(id);
+    expect(await eventOpen(phone)).toBe(round.eventId);
+  });
+
+  it("CONTROL: a club seat given by somebody else on day ten still asks them to sign in", async () => {
+    const { id, phone } = await nobodysStaff();
+    at(10 * DAY);
+    expect(await whoIsIn(phone)).toBe(id);
+    await seated(id, "member");
+    expect(await whoIsIn(phone)).toBeNull();
+    expect((await renew(phone)).set).toEqual([]);
+  });
+
+  it("a press of their own does not go past 180 days from the day they signed in", async () => {
+    const { id, phone } = await nobodysStaff();
+    for (let day = 25; day <= 175; day += 25) {
+      at(day * DAY);
+      expect((await renew(phone)).set, `day ${day}`).toEqual(["ng_session"]);
+    }
+    at(178 * DAY);
+    const { answer } = await request(phone, casualRound);
+    expect(answer.ok, answer.error).toBe(true);
+    const cookie = held(phone, "ng_session");
+    at(180 * DAY - 5 * MINUTE);
+    expect(await serverLetsIn(cookie)).toBe(id);
+    at(180 * DAY + 5 * MINUTE);
+    expect(await serverLetsIn(cookie)).toBeNull();
   });
 });
