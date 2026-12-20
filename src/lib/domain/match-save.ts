@@ -177,8 +177,8 @@ export function matchAtStart({ holes, result, A, B, kept = null }: { holes: Hole
 /** Has a score gone over this entry: one on either card that was not there under it (`newScore`, the club's own question)? */
 const isOver = ({ cards, had }: Pick<Entry, "cards" | "had">, sides: MatchNow["sides"]): boolean =>
   SLOTS.some((slot) => {
-    const { now, read } = sides[slot];
-    const theirs = (v: CardCell, i: number) => had !== undefined && sameHole(v, read[i] ?? null) && sameHole(v, had[slot][i] ?? null);
+    const { now, read, unanswered } = sides[slot];
+    const theirs = (v: CardCell, i: number) => had !== undefined && [had[slot], read, ...unanswered].every((card) => sameHole(v, card[i] ?? null));
     return newScore(cards[slot], now.map((v, i) => (theirs(v, i) ? null : v)));
   });
 
@@ -207,7 +207,7 @@ function shownOf(now: MatchNow, works: Works): OnScreen {
     const ours = sameMatch(held, { card: works(sides.A.read, sides.B.read), result: null });
     if (held.kept && ours && !sidesAsHeld(now)) return { ...asMatch(held.kept), tapped: held.kept.result === null };
   }
-  return doubted || !sidesAsHeld(now) ? made(sides, works) : { ...asMatch(held), tapped: false };
+  return doubted || !sidesAsHeld(now) ? made(sides, works) : { ...asMatch(held), tapped: held.byHand && held.result === null };
 }
 
 /* ── What is waiting ───────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -324,14 +324,15 @@ function heard(match: HeldMatch, sides: MatchNow["sides"]): Heard {
 /** The cards under the entry the club stands by or keeps. A score it has on a card under one that STANDS did not go over it. */
 function cardsUnder(now: MatchNow, { byHand, kept }: Heard, was: Entry | undefined, taken: Slot | null): Cards {
   const of = (slot: Slot): readonly CardCell[] => {
-    const { now: card, read } = now.sides[slot];
+    const { now: card, read, unanswered } = now.sides[slot];
     const before = was?.cards[slot] ?? [];
     // A score waiting here that was under the entry already is under it still.
     const waits = (i: number) => slot !== taken && !sameHole(card[i] ?? null, read[i] ?? null) && sameHole(card[i] ?? null, before[i] ?? null);
     if (kept?.by === "cards") return card.map((v, i) => (was && waits(i) ? v : (kept.cards[slot][i] ?? null)));
     if (!byHand || !was) return card;
-    // One only taken off here is still under it at the club.
-    return card.map((v, i) => (slot === taken || v === null || sameHole(v, read[i] ?? null) ? (read[i] ?? null) : (before[i] ?? null)));
+    // One only taken off here is still under it at the club, unless that take-off may have landed.
+    const gone = (i: number) => unanswered.some((one) => (one[i] ?? null) === null);
+    return card.map((v, i) => (v === null && gone(i) ? null : slot === taken || v === null || sameHole(v, read[i] ?? null) ? (read[i] ?? null) : (before[i] ?? null)));
   };
   return { A: of("A"), B: of("B") };
 }
@@ -487,6 +488,18 @@ function underTheirs(was: MatchNow, { next, gone = [] }: Changed): Changed {
   };
 }
 
+/**
+ * An answer to this screen's own card takes no match off it, for nobody has entered anything since: a score taken off and typed
+ * again while that card was out went over nothing when it was typed. It is under the match, whatever the answer was.
+ */
+function staysShown(was: MatchNow, { next, gone }: Changed): Changed {
+  const { shown } = was;
+  const stood = (entry: Entry) => !isOver(entry, was.sides) || ((shown.tapped || shown.result !== null) && sameMatch(entry, shown));
+  const under = <T extends Entry>(entry: T): T => (stood(entry) && isOver(entry, next.sides) ? { ...entry, cards: onTheScreen(next.sides) } : entry);
+  const { held, typed, holes } = next;
+  return { next: { ...next, held: held.byHand ? under(held) : held, typed: typed && under(typed), holes: holes && under(holes) }, gone };
+}
+
 /** A card the club took. What is waiting of the match has it under it now, unless it has a score over it. */
 function sideTaken(now: MatchNow, { slot, sent: card, match }: Extract<MatchEvent, { is: "side-taken" }>, works: Works): Changed {
   const under = (m: SentMatch | null): SentMatch | null => {
@@ -554,7 +567,7 @@ function cleared(now: MatchNow, { answer, match }: Extract<MatchEvent, { is: "cl
   const strokes = SLOTS.some((slot) => [now.sides[slot].now, now.sides[slot].read, ...now.sides[slot].unanswered].some((card) => !blank(card)));
   const waits = shown.tapped || shown.result !== null || (!strokes && !blank(shown.card));
   const mine = mineShown(now);
-  const cards = mine?.cards ?? (held.byHand ? held.cards : onTheScreen(now.sides));
+  const cards = !mine && held.byHand ? held.cards : onTheScreen(now.sides);
   const it: SentMatch | null = waits ? { ...onScreen({ ...shown, off: blank(shown.card) ? undefined : all }), seq: now.seq + 1, cards, had: mine?.had } : null;
   const clear: SentMatch = { card: none, result: null, tapped: true, seq: now.seq + 2, cards: onTheScreen(now.sides) };
   const next = SLOTS.reduce<MatchNow>((n, slot) => withSide(n, slot, { unanswered: [...n.sides[slot].unanswered, none], off: all }), {
@@ -613,11 +626,11 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
     case "answered":
       return answered(now, event, works);
     case "side-taken":
-      return sideTaken(now, event, works);
+      return staysShown(now, sideTaken(now, event, works));
     case "side-refused":
       return underTheirs(now, sideRefused(now, event, works));
     case "side-lost":
-      return { next: withSide(now, event.slot, { unanswered: [...now.sides[event.slot].unanswered, event.sent] }) };
+      return staysShown(now, { next: withSide(now, event.slot, { unanswered: [...now.sides[event.slot].unanswered, event.sent] }) });
     case "shut":
       return { next: { ...now, shut: true } };
     case "cleared":

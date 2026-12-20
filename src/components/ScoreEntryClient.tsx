@@ -1402,8 +1402,8 @@ export function ScoreEntryClient({
       // Asked for, so a Clear with no answer takes none of it off. The match goes now where no score waits.
       sendAgain(m);
       for (const slot of waits) saveSide(m, slot);
-      if (waits.length === 0 || !waitingNow(now).again) continue;
-      // After its side cards, whose answers say what the club holds; one press, so it is not "Saved" in between.
+      if (waits.length === 0) continue;
+      // After its side cards, whose answers say what the club holds and may leave a match waiting here; one press, so it is not "Saved" in between.
       outstanding.current += 1;
       void sideChain.current.then(() => {
         sendAgain(m);
