@@ -15,9 +15,10 @@ import { renderToStaticMarkup } from "react-dom/server";
  * Director's of the same day, with Q1b, Q1c, Q5b, 5.10b, 5.10c, Q13 to Q16 and P3 from the QA Director's decisions on the design.
  * Where the two differ, on "Aces best pair", the QA Director's binds. The words a screen must show are theirs to the letter.
  *
- * Rows S1 to S9, with Q4 and Q14 as they now read, are the QA Director's ruling 2 AS CORRECTED the same afternoon: a name the
- * tournament does not have puts nobody first only where it says SOME of the players ("Seniors"). Any other, a sponsor's above all,
- * is a prize of the whole field, and the page says so.
+ * Rows S1 to S9 are the QA Director's ruling 2 AS CORRECTED the same afternoon, and Q4 and Q14 as they now read are the last word of
+ * that evening: a name the tournament does not have puts nobody first where it says SOME of the players ("Seniors"), a part of the
+ * play ("Round 4", "Front nine", "Saturday") or a game no finishing order decides ("Skins"). Any other, a sponsor's above all, is a
+ * prize of the whole field, and the page says so.
  *
  * Par 72, every hole par 4. Net is gross less the handicap (whole handicaps, the full allowance).
  *
@@ -159,6 +160,8 @@ const EVERYBODY = FIELD.map(([id]) => `zz ${id}`);
 const UNKNOWN = (name: string) => `“${name}” is not a flight, team or round in this tournament, so nobody is put first. Choose the winner from everyone.`;
 /** A name that says nothing of who may win it: a sponsor's, or a flight's that is gone. There is never any advice after it. */
 const FOR_THE_FIELD = (name: string) => `“${name}” is not a flight, team or round in this tournament, so this prize is offered to the whole field.`;
+/** A game played for hole by hole, which no finishing order decides. The name is not wrong, so there is never any advice after it. */
+const GAME = (game: string) => `The order of the field does not decide “${game}”, so nobody is put first. Choose the winner from everyone.`;
 const GONE = (flight: string) => `There is no ${flight} in this tournament, so nobody is put first. Choose the winner from everyone.`;
 /** Added to either while the line may be removed and nobody has held it: not once completed, nor where its winner was taken back. */
 const PUT_IT_RIGHT = "If the name is wrong, remove this prize on Prizes and add it again with the right name.";
@@ -169,7 +172,7 @@ const NO_SUCH_SCREEN = "You can correct the name on Prizes";
 const notesOn = (reads: string) =>
   [
     ...reads.matchAll(
-      /(?:“[^”]+” is not a flight, team or round|There is no [^.]+?) in this tournament, so (?:nobody is put first\. Choose the winner from everyone|this prize is offered to the whole field)\.(?: If the name is wrong, remove this prize on Prizes and add it again with the right name\.)?/g,
+      /(?:(?:“[^”]+” is not a flight, team or round|There is no [^.]+?) in this tournament|The order of the field does not decide “[^”]+”), so (?:nobody is put first\. Choose the winner from everyone|this prize is offered to the whole field)\.(?: If the name is wrong, remove this prize on Prizes and add it again with the right name\.)?/g,
     ),
   ].map((m) => m[0]);
 /** What the page says of the name, or in words that it said nothing and whom it put first. */
@@ -1274,10 +1277,10 @@ describe("(Q) the club's own words, a name the app does not know, and gross or n
     await opensOn(typed, "1. zz b1 · Flight B");
   });
 
-  it("Q4 “Round 4 — Best net” with no Round 4: a name that says nothing of who may win, so the field's best net is first, and the note says so", async () => {
+  it("Q4 CONTROL: “Round 4 — Best net” with no Round 4: the best net of the whole tournament did not win it, so the list says so and puts nobody first", async () => {
     await line("Round 4 — Best net", 40);
     played();
-    await theFieldsOwn("Round 4 — Best net", "Round 4", "1. zz b1 · Flight B");
+    await nobodyFirst("Round 4 — Best net", advised(UNKNOWN("Round 4")));
   });
 
   it("Q4 CONTROL: “Round 1 — Best net” in a tournament of one round is that round's, with no note", async () => {
@@ -1428,13 +1431,29 @@ describe("(Q13 to Q16) the whole field by another word, and a flight really call
     });
   });
 
-  it.each(["Skins", "Nassau", "Championship", "Front nine", "Saturday"])("Q14 “%s — Winner” is not for some of the players: the field's order, and a note that says so", async (name) => {
-    await line(`${name} — Winner`, 40);
+  it.each(["Skins", "Nassau"])("Q14 “%s — Winner” is a game no finishing order decides: nobody first, and a note that says why, with no advice to remove it", async (game) => {
+    await line(`${game} — Winner`, 40);
     played();
-    await theFieldsOwn(`${name} — Winner`, name, BEST);
+    const { reads } = await nobodyFirst(`${game} — Winner`, GAME(game));
+    expect(reads).not.toContain(PUT_IT_RIGHT);
   });
 
-  it("Q14 CONTROL: “Skins” or “Nassau” alone says nothing of a winner, so it opens as it always did with no note", () => allTheFields(["Skins", "Nassau"]));
+  it("Q14 “Skins” or “Nassau” alone is that game too: nobody first on either, each with its own note", async () => {
+    const GAMES = ["Skins", "Nassau"];
+    expect(await onOnePage(GAMES)).toEqual({ opens: Object.fromEntries(GAMES.map((g) => [g, "zz a1 · Flight A"])), notes: GAMES.map(GAME) });
+  });
+
+  it.each(["Front nine", "Saturday"])("Q14 CONTROL: “%s — Winner” is for a part of the play, which the field's order does not decide: nobody first, and the note", async (name) => {
+    await line(`${name} — Winner`, 40);
+    played();
+    await nobodyFirst(`${name} — Winner`, advised(UNKNOWN(name)));
+  });
+
+  it("Q14 “Championship — Winner” says nothing of who may win it: the field's order, and a note that says so", async () => {
+    await line("Championship — Winner", 40);
+    played();
+    await theFieldsOwn("Championship — Winner", "Championship", BEST);
+  });
 
   it.each(["Team", "Medal", "Stableford", "Club Championship"])("Q15 CONTROL: Flight C is really called “%s”: its line opens on c1, and goes with it to Masters", async (called) => {
     expect(await T.renameGroup("C", called)).toEqual({ ok: true });
