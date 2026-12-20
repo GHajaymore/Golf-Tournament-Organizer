@@ -11,20 +11,28 @@ import {
   courseRenamedLine,
   detailsClosedRound,
   detailsScored,
+  detailsNeedsACard,
+  flightHasOneSet,
   matchesPlayedHere,
   matchesToPlayHere,
+  playersMatchClosedRound,
   removingClosedRound,
   removingCompleted,
+  roundsCourseClosedRound,
   roundsKeptWords,
   roundsPlayedHere,
   roundsToPlayHere,
+  THIS_MATCH,
   typedCardClosedRound,
+  typedCardOnAnother,
+  typedCardOnFinished,
   typedCardScored,
   type CardCorrector,
   type CourseAskedFor,
   type RoundInTheWay,
 } from "../domain/course-after-scores-words";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
+import { movedCardRefusal } from "../domain/round-card-status";
 import { expiryFrom } from "../domain/round-expiry";
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { courseModeOf, courseOfSets } from "../domain/venue";
@@ -32,16 +40,17 @@ import { isKnockoutRound, isPlayingRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseStillToChoose } from "./course-not-chosen";
 import { courseAnswer, type CourseAnswer } from "./course-resolution";
+import { roundCardLines, type RoundCardLine } from "./round-card-lines";
 import { hasAStroke } from "./round-cards";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
 /**
  * WHAT HAPPENS WHEN A COURSE IS CHANGED, REPLACED OR DELETED AFTER SCORES EXIST (golf rulings of 20 Dec 2026).
  *
- * The one rule: A ROUND WITH SCORES STAYS ON THE COURSE AND CARD IT WAS SCORED ON. Four doors used to change it without asking: a card
- * typed on Score entry, a round's course, the tournament's course on Event details, and a course deleted from the club's list. Each now
- * asks here, on its own transaction and AFTER the Event row is locked, so a score saved while the Organizer was pressing is seen. The
- * sentences are in `domain/course-after-scores-words.ts`.
+ * The one rule: A ROUND WITH SCORES STAYS ON THE COURSE AND CARD IT WAS SCORED ON. These doors used to change it without asking: a card
+ * typed on Score entry, a round's course, the tournament's course and its ticked courses on Event details, a match's own course, a
+ * flight's tees, and a course deleted from the club's list. Each now asks here, on its own transaction and AFTER the Event row is
+ * locked, so a score saved while the Organizer was pressing is seen. The sentences are in `domain/course-after-scores-words.ts`.
  *
  * "Which card is this round read from" is worked out as the card's own readers do (`courseForRound`, `teesForRound`), before the change
  * and after it, and not judged by the name on the round: the only course of a tournament counts, and so does a round at a course with
@@ -64,7 +73,7 @@ const TOURNAMENT = {
   bracketWinners: { select: { winnerId: true } },
 } as const;
 
-interface StoredCard {
+export interface StoredCard {
   id: string;
   name: string;
   pars: string;
@@ -230,6 +239,52 @@ const sameReading = (a: Reading, b: Reading) => a.from === b.from && a.figures =
 const gainsACard = (before: Reading, after: Reading) => before.figures === "" && after.figures !== "";
 
 /**
+ * A CLOSED ROUND SCORED WITH NO COURSE KEEPS ITS RESULTS: the first in playing order that these courses on the tournament would give a
+ * card to, or null. One course ticked answers for every round that names none, and so does the only one left when others are unticked.
+ * An open round is not asked about: it is given the card, and is still asked which course it was played on (ruling of 19 Dec 2026).
+ *
+ * `chosen` are the courses being put on it, which it may not have yet, each with the card it would then have.
+ */
+export function closedRoundGivenACard(t: TournamentRead, venues: readonly string[], chosen: readonly StoredCard[]): string | null {
+  const then: TournamentRead = { ...t, cards: new Map([...t.cards, ...chosen.map((c) => [c.id, c] as const)]) };
+  const given = t.rounds.find((r) => r.scored && r.closed && gainsACard(readingOf(t, r, t.said), readingOf(then, r, { ...t.said, venues })));
+  return given?.name ?? null;
+}
+
+/**
+ * THE ROUNDS STILL TO PLAY THAT ARE READ OFF THIS COURSE BY NAMING NONE. The course's card is being corrected and the results kept, so
+ * the old card is copied onto the tournament: it is for the rounds scored on it, and these are played on the corrected one, as a round
+ * that names the course is. None where players choose, or once the tournament is completed or in a lapsed club's archive.
+ */
+export function roundsToPlayOn(t: TournamentRead, courseId: string): string[] {
+  if (t.completed || t.archived || t.open) return [];
+  const toPlay = t.rounds.filter((r) => r.playing && !r.scored && !r.closed && r.courseId === null);
+  return toPlay.filter((r) => readingOf(t, r, t.said).from === courseId).map((r) => r.id);
+}
+
+/**
+ * IS A ROUND STILL TO PLAY LEFT WITH NO CARD by what this save has written? Launch's own question (`roundCardLines`), asked once
+ * published of the rows before and after, on the save's transaction: a course with no card was put on the tournament whole, and the
+ * round was read off another card or none. `before` is null where it is not asked: a draft is stopped by publishing, and a casual
+ * round is told at score entry. The answer is a sentence, and the caller throws it (`CourseNotSaved`) so nothing it wrote is kept.
+ */
+export async function cardsBefore(db: LockDb, t: TournamentRead): Promise<RoundCardLine[] | null> {
+  return t.published && !t.casual ? roundCardLines(t.id, undefined, db) : null;
+}
+
+export async function leftWithNoCard(db: LockDb, t: TournamentRead, before: readonly RoundCardLine[] | null, otherChanges: boolean): Promise<string | null> {
+  if (before === null) return null;
+  const toPlay = new Set(t.rounds.filter((r) => r.playing && !r.scored && !r.closed).map((r) => r.id));
+  const line = (await roundCardLines(t.id, undefined, db)).find((l) => {
+    // "" is no course at all, or several and none chosen. Neither is a course with no card: the round is asked for its own.
+    if (l.status !== "missing" || l.course === "" || !toPlay.has(l.stageId)) return false;
+    const was = before.find((b) => b.stageId === l.stageId);
+    return was?.status !== "missing" || was.course !== l.course;
+  });
+  return line ? detailsNeedsACard(movedCardRefusal(line), otherChanges) : null;
+}
+
+/**
  * THE ROUND A REFUSAL NAMES, and what its way out depends on. The first in playing order of those that cause it; where one of them is
  * still asked which course it was played on, the first of those, because choosing it is the way out and clearing its scores is not.
  */
@@ -314,6 +369,69 @@ export function coursePlayedAt(t: TournamentRead, stageId: string): string | nul
   const answer = courseAnswer({ match: null, round: named, event: said, venues: said.venues });
   if (answer.at === "course") return t.cards.get(answer.courseId)?.name ?? null;
   return answer.at === "typed-card" ? said.course.trim() || "the card typed by hand" : null;
+}
+
+/* ---- A match's own course ---- */
+
+/** Who is naming it. A player cannot open a closed round, and only an Organizer edits the club's courses. */
+export type CourseNamer = "organizer" | "assistant" | "player";
+
+/**
+ * MAY A MATCH BE GIVEN THIS COURSE, as far as every other round is concerned? Null, or the sentence. Its own round and its own cards
+ * are asked about by the door.
+ *
+ * Naming a course puts it on the tournament's list, and the only course there answers for every round with none: a closed one is
+ * refused. And where a card is TYPED for a course of the club's that has none (`typedOnto`: every tournament with that course, the
+ * match's own first among them), whatever names that course is read off the typed card from then on: scores read off another card are
+ * kept, and so is a finished round that had none. The match being pressed is not asked about: it is what the card is typed for.
+ */
+export function matchCourseRefusal(
+  own: TournamentRead,
+  course: StoredCard,
+  matchId: string,
+  who: CourseNamer,
+  typedOnto: readonly TournamentRead[] | null,
+): string | null {
+  const closed = closedRoundGivenACard(own, own.said.venues.includes(course.id) ? own.said.venues : [...own.said.venues, course.id], [course]);
+  if (closed) return who === "player" ? playersMatchClosedRound(closed) : roundsCourseClosedRound(THIS_MATCH, closed);
+  const organizer = who === "organizer";
+  for (const t of typedOnto ?? []) {
+    const then: TournamentRead = { ...t, cards: new Map([...t.cards, [course.id, course]]) };
+    const ours = t.id === own.id;
+    for (const round of t.rounds) {
+      // A round's own reading, and that of each scored match naming this course for itself.
+      const read: (string | null)[] = round.scored ? [round.courseId] : [];
+      if (round.matches.some((m) => m.scored && m.courseId === course.id && m.id !== matchId)) read.push(course.id);
+      const name = ours ? round.name : t.casual || t.organizationId !== own.organizationId ? "A casual round" : `${round.listed} of ${t.name}`;
+      for (const courseId of read) {
+        const [before, after] = [readingOf(t, { ...round, courseId }, t.said), readingOf(then, { ...round, courseId }, t.said)];
+        if (before.figures !== "" && !sameReading(before, after)) return typedCardOnAnother(name, course.name, organizer);
+        if (gainsACard(before, after) && (round.closed || t.completed)) {
+          if (!ours) return typedCardOnFinished(name, course.name, organizer);
+          return who === "player" ? playersMatchClosedRound(round.name) : roundsCourseClosedRound(THIS_MATCH, round.name);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/* ---- A flight's tees ---- */
+
+/**
+ * A FLIGHT HAS ONE SET OF TEES, and it is read only at its own course. Choosing one at a second course took the flight off its set at
+ * the first, and every round there with it. Refused where a round is played at the first; another set at the same course is not a move.
+ */
+export function flightTeeRefusal(
+  t: TournamentRead,
+  flight: string,
+  has: { name: string; courseId: string; course: string },
+  asked: { name: string; courseId: string; course: string },
+): string | null {
+  if (has.courseId === asked.courseId) return null;
+  const playedAt = (courseId: string) => t.rounds.filter((r) => r.playing && readingOf(t, r, t.said).teesAt === courseId).map((r) => r.name);
+  if (playedAt(has.courseId).length === 0) return null;
+  return flightHasOneSet(flight, { set: has.name, course: has.course }, { set: asked.name, course: asked.course }, playedAt(asked.courseId));
 }
 
 /* ---- A course deleted from the club's list ---- */

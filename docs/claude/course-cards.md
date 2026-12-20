@@ -197,7 +197,11 @@ is now the one write of a course's pars and index on a course already held, from
   changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;
   it is named on the Courses screen and stays on record, and the next save of that course finishes it, whether or not the
   card changes again.
-- "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write.
+- "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write. A round still to
+  play there is given the course by name in the same transaction (`roundsToPlayOn`, 20 Dec 2026), so it is played on the corrected
+  card. Not where either card is not a whole one.
+- The question is asked again when the card is written, with every tournament at the course locked (20 Dec 2026): first scores that
+  landed during the press are asked about before the card under them changes.
 - Not changed: a round already under way keeps the Course Handicap it froze, also when the par is what was corrected.
 
 **A new set of tees goes after the course's own (H13-8).** The first set by position is what a player with no tees chosen is
@@ -229,5 +233,19 @@ Score entry (`typedCardAnswer`), a round's own course (`setStageCourse`) and the
 (`detailsAnswer`), which saves where it can write the old course on each scored round and answers which stayed and which moved.
 "Which card a round reads" is worked out before and after the change by one function, `readingOf`, not by the name on the round.
 
+**And at the doors that were left (20 Dec 2026, the second group).** All of them ask under the Event lock and write nothing when they refuse:
+
+- **The ticked courses** (`setEventCourses`): not where a closed round scored with no course would be given a card
+  (`closedRoundGivenACard`), nor where a published round still to play would be left at a course with no card (`leftWithNoCard`, which
+  `saveEvent` asks too). That is asked of the rows as written, so the refusal is thrown (`CourseNotSaved`) and everything rolls back.
+- **One save for a whole round** (`saveRound`): `roundMayMove`, the same question as `setStageCourse`, before any part of it is written.
+- **Where a match was played** (`setMatchCourse`, `nameMatchVenue`): `matchMayBeAt`. A course new to the club, a card typed for one that
+  had only a name and a set of tees are stored with the match or not at all. A typed card reaches every tournament at that course, so
+  it is refused where a round scored there is read off another card, or is finished and was scored with none.
+- **A set of tees** (`deleteTee`): not while anybody's scores were worked off it, the ladies' set included (`scoredOffTheSet`).
+- **A flight's tees** (`setFlightTee`): one set at one course. A set at a second course is refused while the flight plays off one at
+  the first (`flightTeeRefusal`).
+
 Tested: `a-course-changed-or-taken-away-after-scores.audit.test.ts`, `what-a-course-refusal-says-and-keeps.audit.test.ts`,
-`a-round-keeps-its-course-when-another-moves.audit.test.ts`.
+`a-round-keeps-its-course-when-another-moves.audit.test.ts`, `the-other-doors-that-give-a-scored-round-a-course.audit.test.ts`,
+`what-the-course-doors-leave-alone.audit.test.ts`, `a-course-under-a-score-is-not-moved.test.ts`.

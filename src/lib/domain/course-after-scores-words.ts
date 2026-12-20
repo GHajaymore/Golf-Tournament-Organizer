@@ -1,8 +1,9 @@
 /**
  * A COURSE CHANGED, REPLACED OR TAKEN AWAY ONCE THERE ARE SCORES, in words (the three golf rulings of 20 Dec 2026).
  *
- * Four doors say these: the card typed at Score entry, a round's own course, the course on Event details, and a course removed from
- * the club's list. What each door refuses is worked out in `services/course-after-scores.ts`; only the sentences are here.
+ * Every door that can change the card under a score says these: the card typed at Score entry, a round's own course, the course and the
+ * ticked courses on Event details, a match's own course, a flight's tees, and a course or a set of tees removed from the club's list.
+ * What each door refuses is worked out in `services/course-after-scores.ts`; only the sentences are here.
  *
  * ONE SHAPE FOR EVERY REFUSAL: what stood in the way, that nothing was saved, and the one way out that fits. The opening and the way
  * out never name different rounds, and a committee correction is asked for only where the tournament is published.
@@ -10,6 +11,8 @@
 
 const PUBLISHED = "because the tournament is published.";
 const UNTICK = "untick “This round is finished” on";
+/** Said last, where the same press held something besides the course: one refusal saves neither. */
+const PUT_IT_BACK = " Put the course back as it was to save your other changes.";
 
 /** The round a refusal names, and what its way out depends on. */
 export interface RoundInTheWay {
@@ -91,7 +94,11 @@ export function typedCardScored(at: RoundInTheWay, assistant: boolean): string {
 
 // ---- A round's own course (`setStageCourse`), for what another desk did during the press.
 
-export function justScored(at: { round: string; course: string | null; knockout: boolean; published: boolean }, assistant: boolean): string {
+export function justScored(
+  at: { round: string; course: string | null; knockout: boolean; published: boolean },
+  assistant: boolean,
+  otherChanges: boolean,
+): string {
   const opening = `Somebody has just entered scores in ${at.round}, so`;
   if (at.course === null) return `${opening} its course was not saved. Choose the course it was played on, at the top of Rounds & formats.`;
   const clearing = at.published ? ` Clearing them needs a committee correction, ${PUBLISHED}` : "";
@@ -100,7 +107,7 @@ export function justScored(at: { round: string; course: string | null; knockout:
     : at.knockout
       ? `clear ${at.round}'s results on the Bracket first, then choose its course again.`
       : `clear ${at.round}'s scores on Score entry first, then choose its course again.${clearing}`;
-  return `${opening} it stays at ${at.course}. If that course is wrong, ${way}`;
+  return `${opening} it stays at ${at.course}. If that course is wrong, ${way}${otherChanges ? PUT_IT_BACK : ""}`;
 }
 
 /** Another round is closed and was scored with no course, and this round's course would be read by it too. */
@@ -113,6 +120,26 @@ export const courseJustRemovedFor = (round: string, course: string): string =>
 /** The line on the record when a published round's course really changed. `from` is null where it had none. */
 export const roundMovedLine = (round: string, from: string | null, to: string): string =>
   from === null ? `${round} is now at ${to}.` : `${round} moved from ${from} to ${to}.`;
+
+// ---- A match's own course (`setMatchCourse`, `nameMatchVenue`).
+
+/** How a refusal of the course names the match being pressed, beside the rounds it names. */
+export const THIS_MATCH = "this match";
+
+/** `roundsCourseClosedRound` for a player, who cannot open a round: the way out is somebody who can. */
+export const playersMatchClosedRound = (closed: string): string =>
+  `${closed} is closed and was scored with no course, so choosing this match's course would change ${closed}'s results. Nothing was saved. Ask an Organizer to untick “This round is finished” on ${closed}, then choose the course again.`;
+
+const addItsCard = (organizer: boolean): string =>
+  `so the card you typed was not saved. Nothing has changed. ${organizer ? "Add its card in Event details → Courses instead." : "Ask an Organizer to add its card in Event details → Courses."}`;
+
+/** A card typed at Score entry for a course of the club's that has none, where scores there are read off another card. */
+export const typedCardOnAnother = (round: string, course: string, organizer: boolean): string =>
+  `${round} was scored on another card at ${course}, ${addItsCard(organizer)}`;
+
+/** The same, where a finished round of another tournament was scored there with no card at all and would be given this one. */
+export const typedCardOnFinished = (round: string, course: string, organizer: boolean): string =>
+  `${round} is finished and was scored at ${course} with no card, ${addItsCard(organizer)}`;
 
 // ---- A course removed from the club's list (`deleteClubCourse`).
 
@@ -135,6 +162,30 @@ export const removingClosedRound = (round: string, tournament: string): string =
 
 export const removingCompleted = (tournament: string): string =>
   `${tournament} is completed and was scored with no course, so removing this course would change its results. ${NOTHING_REMOVED} An Organizer can reopen it on the dashboard first.`;
+
+// ---- A set of tees removed from a course of the club's (`deleteTee`).
+
+const ROUNDS_OFF_THE_SET = `worked out from this set. ${NOTHING_REMOVED} You can rename the tees instead.`;
+
+/** Rounds in which anybody's scores are worked out from the set. As above, a casual round is counted and never named. */
+export const roundsPlayedOff = (count: number, named: { round: string; tournament: string } | null, set: string): string =>
+  count > 1
+    ? `${count} rounds were played off ${set}, and their scores are ${ROUNDS_OFF_THE_SET}`
+    : `${named ? `${named.round} of ${named.tournament}` : "A casual round"} was played off ${set}, and its scores are ${ROUNDS_OFF_THE_SET}`;
+
+export const matchesPlayedOff = (count: number, tournament: string, set: string): string =>
+  count > 1
+    ? `${count} matches were played off ${set}, and their results are ${ROUNDS_OFF_THE_SET}`
+    : `A match in ${tournament} was played off ${set}, and its result is ${ROUNDS_OFF_THE_SET}`;
+
+// ---- One set of tees for a flight (`setFlightTee`).
+
+/** A flight's set at a second course would be read instead of the first, whose rounds would lose theirs. `there` are the rounds at the second. */
+export function flightHasOneSet(flight: string, has: { set: string; course: string }, asked: { set: string; course: string }, there: readonly string[]): string {
+  const opening = `${flight} plays off ${has.set} at ${has.course}, and a flight can have one set of tees. ${asked.set} at ${asked.course} was not saved, and nothing has changed.`;
+  if (there.length === 0) return opening;
+  return `${opening} At ${asked.course} the flight plays off the tees chosen for ${there.length === 1 ? there[0] : "each round there"} on Score entry.`;
+}
 
 /** Rounds still to play at a course. With no other course on the tournament, Rounds & formats draws no course to choose. */
 export function roundsToPlayHere(count: number, first: { round: string; tournament: string; onlyCourse: boolean }): string {
@@ -170,8 +221,6 @@ export type CardScoredOn = { course: string } | { typedFor: string };
 /** What she asked for in place of the course there is, where it is not another course of the club's. */
 export type CourseAskedFor = "players-choose" | "cleared" | "a-name-with-a-round-to-play" | null;
 
-const PUT_IT_BACK = " Put the course back as it was to save your other changes.";
-
 export function detailsScored(at: RoundInTheWay, card: CardScoredOn, asked: CourseAskedFor, otherChanges: boolean): string {
   const on = "course" in card ? `${card.course}'s card` : card.typedFor ? `the card typed for ${card.typedFor}` : "a card typed by hand";
   const way =
@@ -187,6 +236,9 @@ export function detailsScored(at: RoundInTheWay, card: CardScoredOn, asked: Cour
 
 export const detailsClosedRound = (round: string, otherChanges: boolean): string =>
   `${round} is closed and was scored with no course, so choosing the tournament's course would change its results. Nothing was saved. Untick “This round is finished” on ${round} first.${otherChanges ? PUT_IT_BACK : ""}`;
+
+/** A round still to play would be left at a course with no card: `refusal` is the sentence moving that round is refused with. */
+export const detailsNeedsACard = (refusal: string, otherChanges: boolean): string => `${refusal}${otherChanges ? PUT_IT_BACK : ""}`;
 
 /** What stayed and what moved, in playing order. Said after the save, and kept on the record. */
 export function roundsKeptWords(kept: readonly string[], at: string, moved: readonly string[], to: string): string {

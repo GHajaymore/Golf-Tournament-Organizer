@@ -175,7 +175,7 @@ export async function playedOnCourse(
   });
   const countedStages = new Set<string>();
   for (const s of stages) {
-    const cards = await enteredCardCount(s.eventId, s.id);
+    const cards = await enteredCardCount(s.eventId, s.id, db);
     if (cards === 0) continue;
     countedStages.add(s.id);
     touch(s.eventId, s.event.name, "round").parts += cards;
@@ -201,7 +201,7 @@ export async function playedOnCourse(
 
   const out: PlayedOnCourse[] = [];
   for (const [id, e] of found) {
-    const cards = wholeEvent.has(id) ? await enteredCardCount(id) : e.parts;
+    const cards = wholeEvent.has(id) ? await enteredCardCount(id, undefined, db) : e.parts;
     if (cards === 0) continue;
     out.push({ id, name: e.name, cards, routes: [...e.routes].sort() });
   }

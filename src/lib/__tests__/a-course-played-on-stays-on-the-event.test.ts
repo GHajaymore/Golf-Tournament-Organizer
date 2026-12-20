@@ -21,10 +21,21 @@ vi.mock("@/lib/db", () => {
     if (!("in" in a) && !("notIn" in a) && !("not" in a)) return true; // a relation, not asked of rows in memory
     return (!a.in || a.in.includes(value)) && (!a.notIn || !a.notIn.includes(value)) && (!("not" in a) || (value ?? null) !== a.not);
   };
-  const rows = (model: string, where: Row = {}) => (db.t[model] ?? []).filter((r) => Object.entries(where).every(([k, v]) => holds(r[k], v)));
+  const stored = (model: string, where: Row = {}) => (db.t[model] ?? []).filter((r) => Object.entries(where).every(([k, v]) => holds(r[k], v)));
+  /** The tournament with everything on it, as it is read once it is locked. The rows themselves are never changed by reading them. */
+  const withItsRows = (e: Row): Row => {
+    const course = (id: unknown) => db.t.course.find((c) => c.id === id) ?? null;
+    const at = (model: string) => (db.t[model] ?? []).map((r) => ({ closedAt: null, forfeitedBy: null, ...r, course: course(r.courseId) }));
+    return {
+      ...e, courseRef: course(e.courseId), courses: (e.courses as Row[]).map((c) => ({ ...c, course: course(c.courseId) })),
+      stages: at("stage"), matches: at("match"), scorecards: at("scorecard"), teamScorecards: at("teamScorecard"), bracketWinners: at("bracketWinner"),
+    };
+  };
+  const rows = (model: string, where: Row = {}) => (model === "event" ? stored(model, where).map(withItsRows) : stored(model, where));
   const client: Record<string, unknown> = new Proxy({}, {
     get: (_t, model: string) => {
       if (model === "$transaction") return async (run: (tx: unknown) => Promise<unknown>) => run(client);
+      if (model === "$queryRaw") return async () => [];
       return {
         findMany: async (a: { where?: Row }) => rows(model, a?.where),
         findFirst: async (a: { where?: Row }) => rows(model, a?.where)[0] ?? null,
@@ -42,15 +53,20 @@ const { setEventCourses } = await import("@/app/actions/courses");
 
 const CARD = JSON.stringify([5, 4, null]);
 const DECIDED = JSON.stringify(["A", "H", null]);
+/** A whole card, so that a round put on it can be scored. */
+const WHOLE = { pars: JSON.stringify(new Array(18).fill(4)), strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)), source: "custom", verifiedAt: null, tees: [] };
 const match = (over: Row = {}): Row => ({ id: "m", eventId: "e", stageId: "r2", courseId: "away", teeId: "aw", holes: "[]", matchScorecards: [], ...over });
-const round = (id: string, description: string, over: Row = {}): Row => ({ id, eventId: "e", description, type: "Round Robin", position: 1, courseId: null, teeId: null, ...over });
+const round = (id: string, description: string, over: Row = {}): Row => ({ id, eventId: "e", description, type: "Round Robin", format: "Match Play", scoringBasis: "net", position: 1, courseId: null, teeId: null, ...over });
 
 beforeEach(() => {
   db.writes = [];
   db.role = "admin";
   db.t = {
-    event: [{ id: "e", organizationId: "o", status: "live", courseId: "home", customPars: "", courses: [{ courseId: "home" }, { courseId: "away" }] }],
-    course: [{ id: "home", organizationId: "o", name: "zz Home" }, { id: "away", organizationId: "o", name: "zz Away" }],
+    event: [{
+      id: "e", organizationId: "o", name: "zz Cup", status: "live", shape: "series", archivedAt: null, createdAt: new Date(0), playKind: "", leaguePoints: "", attendanceMode: "",
+      course: "", courseId: "home", customPars: "", customStrokeIndex: "", courseMode: "fixed", defaultTeeId: null, courses: [{ courseId: "home" }, { courseId: "away" }],
+    }],
+    course: [{ id: "home", organizationId: "o", name: "zz Home", ...WHOLE }, { id: "away", organizationId: "o", name: "zz Away", ...WHOLE }],
     eventCourse: [{ eventId: "e", courseId: "home" }, { eventId: "e", courseId: "away" }],
     stage: [round("r1", "Round 1"), round("r2", "Round 2")],
     match: [], scorecard: [], matchScorecard: [], teamScorecard: [], bracketWinner: [],
@@ -88,7 +104,7 @@ describe("a course a match was played on", () => {
     expect(db.t.eventCourse).toEqual([{ eventId: "e", courseId: "home" }]);
   });
   it("CONTROL: played there and left ticked, another course comes off", async () => {
-    db.t.course.push({ id: "third", organizationId: "o", name: "zz Third" });
+    db.t.course.push({ id: "third", organizationId: "o", name: "zz Third", ...WHOLE });
     db.t.eventCourse.push({ eventId: "e", courseId: "third" });
     db.t.match = [match({ holes: DECIDED })];
     expect(await setEventCourses(["home", "away"])).toEqual({ ok: true });

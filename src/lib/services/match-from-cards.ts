@@ -660,6 +660,18 @@ export async function moveMatchTo(
   return { ok: false, error: MOVED_MEANWHILE };
 }
 
+/**
+ * Are this match's cards in, with a result worked from them that this course could not give? `moveMatchTo`'s own refusal, for a door that
+ * writes something before it gets there: it puts the course on the tournament first, and "Nothing was changed" has to be true.
+ */
+export async function cardsCannotBeScoredAt(eventId: string, matchId: string, courseId: string): Promise<string | null> {
+  const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
+  if (!match || isBlank(holesOf(match.holes))) return null;
+  const { sides, stage, work } = await workedWith(eventId, match);
+  if (!isNetBasis(stage?.scoringBasis ?? "") || (await canPlaceAStroke(courseId))) return null;
+  return (await cameFromItsCards(match, sides !== null, work)) ? CARDS_NEED_A_FULL_CARD : null;
+}
+
 /** How this match is worked from its cards: its two sides (or null, one player against one), its round, and who won each hole at `at`. */
 async function workedWith(eventId: string, match: MatchRow) {
   const { teamAId, teamBId } = match;

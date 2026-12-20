@@ -338,13 +338,11 @@ export function TeeEditor({
                           the course rating and slope, which is what every
                           course handicap on it is calculated from.
 
-                          The note says what `deleteTee` ACTUALLY does — the
-                          foreign key nulls each player's teeId rather than
-                          removing anyone. It deliberately does not promise
-                          their course handicaps are unchanged: those are
-                          derived from the rating and slope this row carries
-                          away, and a reassurance nobody checked is worse than
-                          none. */}
+                          The note says what `deleteTee` ACTUALLY does: a set
+                          scores were played off is refused, and the foreign
+                          key empties the teeId of a player still to play off
+                          any other, who is then given the flight's, the
+                          ladies' or the round's. */}
                       <ConfirmButton
                         // Air between two 34px icons that otherwise butt
                         // together, the same 4-6px every other action cell
@@ -352,7 +350,7 @@ export function TeeEditor({
                         style={{ marginLeft: 4 }}
                         title="Remove these tees"
                         confirmLabel="Remove them"
-                        note="Nobody who played off them is removed — their tee reference is cleared."
+                        note="Tees that scores were played off are kept. Otherwise players on these are given other tees."
                         disabled={pending}
                         onConfirm={() => remove(t.id)}
                       />
@@ -387,7 +385,7 @@ export function TeeEditor({
       )}
 
       {error && !(errorFromSave && editing && canEdit) && (
-        <p className="form-error" role="alert">
+        <p className="form-error" role="alert" ref={bringIntoView}>
           {error}
         </p>
       )}

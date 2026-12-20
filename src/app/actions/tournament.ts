@@ -189,7 +189,7 @@ import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-his
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
 import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
-import { CourseNotSaved, detailsAnswer, tournamentRead, typedCardAnswer } from "@/lib/services/course-after-scores";
+import { cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, tournamentRead, typedCardAnswer } from "@/lib/services/course-after-scores";
 import { courseJustRemovedFor, type CardCorrector } from "@/lib/domain/course-after-scores-words";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
@@ -1820,6 +1820,8 @@ export async function saveEvent(data: {
       (days !== null && (stored.startOn !== days.kept.startOn || (stored.endOn || stored.startOn) !== days.kept.endOn));
     const answer = await detailsAnswer(db, now, { courseId, course, open, otherChanges }, owned);
     if ("refused" in answer) throw new CourseNotSaved(answer.refused);
+    // A published round still to play is not left at a course with no card: asked of the rows as they are, and again once written.
+    const cards = owned && courseId !== now.said.courseId ? await cardsBefore(db, now) : null;
     const clearedCard = answer.dropTheTypedCard
       ? { customPars: "", customYards: "", customStrokeIndex: "" }
       : {};
@@ -1891,6 +1893,8 @@ export async function saveEvent(data: {
         create: { eventId, courseId: id },
       });
     }
+    const bare = await leftWithNoCard(db, now, cards, otherChanges);
+    if (bare) throw new CourseNotSaved(bare);
     if (answer.line) await db.auditLog.create({ data: { eventId, matchId: null, actor, ...answer.line } });
     return { said: answer.said, roundsKept: answer.keep !== null };
   };

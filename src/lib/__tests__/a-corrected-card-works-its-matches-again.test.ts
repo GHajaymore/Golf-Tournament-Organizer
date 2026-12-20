@@ -96,9 +96,11 @@ describe("a card corrected from par 71 to par 73, between two medal rounds (H13-
     expect(await correct(PAR73, SI)).toMatchObject({ ok: false, needsConfirm: true });
   });
 
-  it("the old card kept: day two is scored on par 71 and played off 13, not 11", async () => {
+  // The old card is for the results scored on it. Day two is still to play, so it is played on the corrected one (ruling of 20 Dec 2026).
+  it("the old card kept: day one stays on par 71 off 13, and day two, still to play, is par 73 off 11", async () => {
     expect(await correct(PAR73, SI, "keep-history")).toMatchObject({ ok: true });
-    expect(await round("s2")).toEqual({ par: 71, off: 13 });
+    expect(await round("s")).toEqual({ par: 71, off: 13 });
+    expect(await round("s2")).toEqual({ par: 73, off: 11 });
   });
 
   it("re-scored: day two is par 73 and played off 11", async () => {
