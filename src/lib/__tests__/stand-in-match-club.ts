@@ -24,6 +24,8 @@ export interface ClubMatch {
   sides: { A: Strokes; B: Strokes };
   /** `Match.under`: the entry kept under what went over it. */
   under?: string;
+  /** `Match.scoreStatus`, where a row sets it. No save here changes it, so it is for a match the save is to leave alone. */
+  status?: string;
 }
 export interface ClubAnswer {
   ok: boolean;
@@ -37,7 +39,7 @@ type Names = { a: string; b: string };
 const SIDES = { teamAId: "", teamBId: "" };
 const FIRST = 1;
 export const clubRow = (m: ClubMatch): RowHeld => ({
-  holes: JSON.stringify(m.holes), resultOnly: m.mark, under: m.under ?? "", scoreStatus: "pending", forfeitedBy: "", absentSide: "", enteredBy: "", enteredById: "",
+  holes: JSON.stringify(m.holes), resultOnly: m.mark, under: m.under ?? "", scoreStatus: m.status ?? "pending", forfeitedBy: "", absentSide: "", enteredBy: "", enteredById: "",
 });
 const write = (m: ClubMatch, row: { holes: string; resultOnly: string; under: string }) => void Object.assign(m, { holes: holesIn(row.holes), mark: row.resultOnly, under: row.under || undefined });
 const answer = (m: ClubMatch, said: Omit<ClubAnswer, "match">): ClubAnswer => ({ ...said, match: heldAs(clubRow(m)) });

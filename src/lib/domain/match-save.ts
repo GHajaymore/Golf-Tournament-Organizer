@@ -18,7 +18,8 @@ import type { HoleResult } from "@/lib/domain/types";
  *  2. Nothing of the match is sent without a press: a hole, Apply result, or Save them now.
  *  3. Over the club's match go only what was entered here and is not there yet: a Final result or the holes tapped (`typed`,
  *     `holes`), and scores on the cards. A score nobody had when a match was entered goes over it, and off it again (`isOver`).
- *  4. What a person entered goes off this screen without the club having it only with words (`gone`).
+ *  4. What a person entered goes off this screen without the club having it only with words (`gone`), and a match entered elsewhere
+ *     comes on to it with words too (`theirs`, or the club's own where it refused).
  *
  * `match-save.test.ts` walks every press against every answer, with another phone at the club.
  */
@@ -136,6 +137,11 @@ export interface MatchStep {
   send: { match: SentMatch; press: MatchPress; from: HoleResult[][] } | null;
   /** To be said, each of them. */
   gone: Gone[];
+  /**
+   * A match entered elsewhere has come on the screen with the answer to something taken off here: the club had nothing to refuse, so
+   * it said "saved", and nobody here had seen what it holds. To be said where the press was, in place of a bare "Saved".
+   */
+  theirs: boolean;
   /** Nothing was done: the match is shut (`MatchNow.shut`). */
   refused: boolean;
 }
@@ -677,8 +683,10 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
  */
 export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): MatchStep {
   const entry = event.is === "tap" || event.is === "result" || event.is === "strokes" || event.is === "again" || event.is === "shut";
-  if (entry && now.shut) return { next: now, send: null, gone: [], refused: true };
+  if (entry && now.shut) return { next: now, send: null, gone: [], theirs: false, refused: true };
   const { next, gone = [], send = null } = changed(now, event, works);
   const shown = shownOf(next, works);
-  return { next: { ...next, shown, unseen: next.unseen && !sameMatch(shown, next.held) }, send, gone, refused: false };
+  const drawn = sameMatch(shown, next.held);
+  const taken = event.is === "side-taken" || (event.is === "answered" && event.answer === "saved");
+  return { next: { ...next, shown, unseen: next.unseen && !drawn }, send, gone, theirs: taken && next.unseen && drawn && next.held.byHand, refused: false };
 }

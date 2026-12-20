@@ -10,6 +10,7 @@ import {
   SLOTS, goesOnceMore, keptOfMatch, matchAtStart, nextMatch, sideToSend, standsOverScore, waitingNow,
   type MatchCard, type MatchEvent, type MatchNow, type MatchStep,
 } from "../match-save";
+import { marginToHoles } from "../match";
 import { MAX_STARTING_CARDS } from "../pending-card";
 import { NO_NINES, resultOnlyColumn } from "../result-only";
 import type { HoleResult } from "../types";
@@ -354,6 +355,25 @@ describe("the cases each rule was written for", () => {
     expect(read(seen.desk.shown), "CONTROL: the answer showed it").toBe(read(ONE_UP));
     const w = walk(walk(seen, "Ann 4 on the 1st"), "ok");
     expect([ends(w), w.club.sides.A, waits(w)]).toEqual([{ shown: "----", club: "----" }, four, AT_REST]);
+  });
+
+  // QA, 20 Dec 2026. The club has nothing to refuse in a card with no hole on it, so its answer is "saved" with 3&2 in it.
+  it("a hole taken off after another phone entered 3&2 and the desk signed it off: 3&2 is drawn, and is to be said", () => {
+    const none = new Array<null>(18).fill(null);
+    const theirs = marginToHoles("B", "3&2", 18);
+    const answered = (seq: number, holes: HoleResult[], mark: string, status: string): MatchEvent => ({
+      is: "answered", seq, answer: "saved", match: heldAs(clubRow({ holes, mark, status, sides: { A: none, B: none } })),
+    });
+    const tap: MatchEvent = { is: "tap", hole: 0, value: "A" };
+    const steps: MatchStep[] = [];
+    [tap, answered(1, ["A", ...none.slice(1)], "", "pending"), tap, answered(2, theirs, resultOnlyColumn(theirs, NO_NINES), "confirmed")].reduce((now, event) => {
+      const step = nextMatch(now, event, () => none);
+      steps.push(step);
+      return step.next;
+    }, matchAtStart({ holes: none, result: null, A: none, B: none }));
+    expect(steps.map((step) => step.theirs), "only the answer that brought it").toEqual([false, false, false, true]);
+    expect(steps[3].next.shown).toMatchObject({ card: theirs, result: { winner: "B", margin: "3&2" } });
+    expect(steps[3].gone, "nothing entered here has gone").toEqual([]);
   });
 
   // The club's match is under a score that waits here, so it is never drawn: the refusal told her of it.

@@ -491,7 +491,8 @@ export function ScoreEntryClient({
     const step = nextMatch(nowOf(m), event, worksOf(m));
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
-    const { gone, refused } = step;
+    const { gone, theirs, refused } = step;
+    if (theirs) setSaveNote(`${versusOf(m)}: this match was entered elsewhere, and that is what is shown now.`);
     const entered = event.is === "tap" || event.is === "result" || event.is === "strokes";
     const late = `${m.id}:late`;
     if (entered && refused) {

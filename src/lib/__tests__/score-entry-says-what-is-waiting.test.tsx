@@ -870,6 +870,29 @@ describe("a Final result on the desk", () => {
     expect(thereIs(SAVE)).toBe(false);
   });
 
+  // QA, 20 Dec 2026: the cards first, and the result only where every card got there.
+  it.each(["nosignal", "lost"] as const)("both waiting, and the stroke lost (%s) on the press that sends them: the result is not sent, both still wait, and the next press sends both", async (how) => {
+    phone.kept.set(typedKey("match", "m1:A"), JSON.stringify({ cells: [5, n, n, n], read: [n, n, n, n] }));
+    await open("match-result", theMatch("m1"));
+    says("nosignal");
+    await apply();
+    const bothWait = () => {
+      expect(phone.text()).toContain("Ann Zz (1 hole)");
+      expect(phone.text()).toContain("Ann Zz v Ben Yy (the final result)");
+      expect(thereIs(SAVE)).toBe(true);
+    };
+    bothWait();
+    expect([sent("strokes").length, sent("result").length], "CONTROL: only Apply result has gone").toEqual([0, 1]);
+    says(how);
+    await press(SAVE);
+    expect([sent("strokes").length, sent("result").length], "the result went though its card was lost").toEqual([1, 1]);
+    bothWait();
+    await press(SAVE);
+    expect(club.held.m1.sides.A).toEqual([5, n, n, n]);
+    heldAsResult("m1", TWO_AND_ONE);
+    expect(thereIs(SAVE)).toBe(false);
+  });
+
   // It went with the stroke, and nobody was told. Another phone's 7 is not a score the result was entered over, so it is theirs that stands.
   it("waiting beside a stroke when the page is opened again, and the stroke refused for another phone's: the result is said by name, and can be entered over it", async () => {
     phone.kept.set(typedKey("match", "m1:A"), JSON.stringify({ cells: [5, n, n, n], read: [n, n, n, n] }));
@@ -902,6 +925,26 @@ describe("a Final result on the desk", () => {
     heldAsResult("m1", TWO_AND_ONE);
     expect(phone.text()).toContain("2&1");
     expect(phone.text()).toMatch(/\bSaved\b/);
+    expect(phone.text(), "CONTROL: it was on this screen before, so nothing came from elsewhere").not.toContain("entered elsewhere");
+    expect(thereIs(SAVE)).toBe(false);
+  });
+
+  // QA, 20 Dec 2026. By hand: Ben wins three holes of five, so he is 3 up with 2 to play.
+  it.each(["hole", "stroke"])("a %s taken off after another phone entered 3&2 and the desk signed it off: 3&2 is shown, and is said to have been entered elsewhere", async (what) => {
+    const five = [n, n, n, n, n];
+    const THREE_AND_TWO: HoleResult[] = ["B", "B", "B", n, n];
+    await open(what === "hole" ? "hole-results" : "gross-cards", theMatch("m1", { holes: five, aStrokes: five, bStrokes: five, pars: [4, 4, 4, 4, 4], strokeIndex: [1, 2, 3, 4, 5] }));
+    const toggle = (v: number | null) => (what === "hole" ? press(ann(1)) : stroke(v));
+    await toggle(5);
+    expect(phone.text(), "CONTROL: it was saved").toMatch(/\bSaved\b/);
+    const theirs = { holes: THREE_AND_TWO, mark: resultOnlyColumn(THREE_AND_TWO, NO_NINES), status: "confirmed" };
+    Object.assign(club.held.m1, theirs);
+    expect(phone.text(), "CONTROL: 3&2 is not on this screen yet").not.toContain("3 played · 2 to play");
+    await toggle(n);
+    expect(club.held.m1, "the result and its sign-off").toMatchObject(theirs);
+    expect(phone.text()).toContain("3 played · 2 to play");
+    expect(phone.text(), "a result nobody here had seen came with a bare Saved").toContain("Ann Zz v Ben Yy: this match was entered elsewhere, and that is what is shown now.");
+    expect(phone.text()).not.toMatch(/\bSaved\b/);
     expect(thereIs(SAVE)).toBe(false);
   });
 
