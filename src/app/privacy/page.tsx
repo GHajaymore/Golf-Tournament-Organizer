@@ -180,9 +180,12 @@ export default async function PrivacyPage() {
 
       <Section title="Cookies">
         <p>
-          One cookie signs you in and keeps you signed in. It holds a signed reference to your
-          account and nothing else. A second, similar cookie is used when a player joins a round with
-          a code instead of an account.
+          One cookie signs you in and keeps you signed in: for 30 days if you play, renewed as you use
+          the app, and for seven days if you help run a club or an event. After 180 days everybody is
+          asked to sign in again. It holds a signed reference to your account, when you signed in and
+          when that was last renewed, and nothing else. Another cookie remembers which tournament you
+          had open, for up to 180 days, and signing in or out clears it. A similar cookie is used when
+          a player joins a round with a code instead of an account.
         </p>
         <p>They are not used to track you between sites or to build a profile.</p>
       </Section>
