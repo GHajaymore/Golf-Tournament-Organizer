@@ -48,6 +48,23 @@ describe("the notes", () => {
     );
   });
 
+  it("a new number is said with both, and the way out of a number and an ID that are both new is said whole", () => {
+    expect(read({ updated: 1, notes: noted(["number-changed", ["zz-Tom Hale, 101 to 205"]]) })).toBe(
+      "1 updated Member number changed for 1 member: zz-Tom Hale, 101 to 205. Check it is the same person.",
+    );
+    expect(read({ updated: 2, notes: noted(["id-changed", ["zz-Tom Hale, 7001 to 7002", "zz-Ben Cole, 7003 to 7004"]]) })).toBe(
+      "2 updated Handicap ID changed for 2 members: zz-Tom Hale, 7001 to 7002; zz-Ben Cole, 7003 to 7004. Check each is the same person.",
+    );
+    expect(read({ notes: noted(["number-and-id", ["zz-Tom Hale"]]) })).toBe(
+      "Nothing was added or updated. Nothing was changed for 1 member, because the member number and the handicap ID are both different: " +
+        "zz-Tom Hale. If it is the same person, correct them on the member in Members, then import again.",
+    );
+    expect(read({ imported: 1, notes: noted(["other-number", ["zz-Tom Hale, 205 beside 101"]]) })).toBe(
+      "1 added 1 member added beside a member of the same name with another number or handicap ID: zz-Tom Hale, 205 beside 101. " +
+        "If that is one person, delete the new one in Members and put the new number on the other.",
+    );
+  });
+
   it("emails added are a count, and every name is behind one press", () => {
     const [note] = noted(["email-added", names(183)]);
     expect(importNoteWords(note, false)).toEqual({ before: "Email added to 183 members.", names: "", after: "", more: 183 });
@@ -65,8 +82,8 @@ describe("the notes", () => {
 
   it("every sentence is one a person can read: no reason is without words, and nobody is a someone", () => {
     const all: ImportNoteWhy[] = [
-      "not-told-apart", "inactive", "left-out", "big-move", "same-name", "beside-guest", "no-email", "email-not-saved",
-      "renamed", "email-changed", "still-inactive", "later-line", "repeated", "email-added",
+      "not-told-apart", "number-and-id", "inactive", "left-out", "number-changed", "id-changed", "big-move", "other-number",
+      "same-name", "beside-guest", "no-email", "email-not-saved", "renamed", "email-changed", "still-inactive", "later-line", "repeated", "email-added",
     ];
     for (const why of all) {
       for (const n of [1, 2]) {

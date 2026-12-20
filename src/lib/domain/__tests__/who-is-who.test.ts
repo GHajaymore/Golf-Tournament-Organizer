@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LARGE_MOVE, movedFar, whoIsWho, type FileLine, type HeldPerson } from "../who-is-who";
+import { LARGE_MOVE, movedFar, numberKey, numberToKeep, whoIsWho, type FileLine, type HeldPerson } from "../who-is-who";
 
 /**
  * WHO EVERY LINE OF A FILE IS, from QA's ruling of 20 Dec 2026 and not from the code. Letters in brackets are the ruled
@@ -193,6 +193,24 @@ describe("one name and one email, and a number that is not the same", () => {
   it("a bare line of the name beside a new number: either could be the one held, so neither is guessed", () => {
     expect(said([on("205"), line(TOM)], [numbered])).toEqual([doubt, doubt]);
     expect(said([on("205", "7002"), line(TOM)], [father])).toEqual(["cannot tell: number-and-id", doubt]);
+  });
+
+  it("somebody added beside a member of another number carries who that is, unless that member's own line is in the file [H13]", () => {
+    const beside = (lines: FileLine[], club: HeldPerson[]) =>
+      whoIsWho(lines, club, () => false).map((w) => (w.is === "new" ? w.otherNumber : w.is));
+    expect(beside([line(TOM, { memberNumber: "205" })], [noEmail])).toEqual([["b"]]);
+    expect(beside([line(TOM, { ghin: "7002" })], [held("c", TOM, { ghin: "7001" })])).toEqual([["c"]]);
+    expect(beside([line(TOM, { memberNumber: "205" }), line(TOM, { memberNumber: "102" })], [noEmail])).toEqual([[], "member"]);
+    expect(beside([line(TOM, { memberNumber: "205" })], [{ ...noEmail, guestOnly: true }])).toEqual([[]]);
+  });
+
+  it("a number is compared without its leading zeros, and the fuller of two is the one kept", () => {
+    expect(["0042", " 42 ", "000", "A0042", "a0042", ""].map(numberKey)).toEqual(["42", "42", "0", "a0042", "a0042", ""]);
+    expect(numberToKeep("0042", "42")).toBe("0042");
+    expect(numberToKeep("42", "0042")).toBe("0042");
+    expect(numberToKeep("A42", "a42")).toBe("A42");
+    expect(numberToKeep("101", "205")).toBe("205");
+    expect(numberToKeep("", "205")).toBe("205");
   });
 
   it("marks that make another letter are kept: two Hindi names and two Japanese ones are four people", () => {

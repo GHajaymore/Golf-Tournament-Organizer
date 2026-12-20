@@ -30,7 +30,7 @@ import { EMAIL_RE } from "@/lib/domain/typed-limits";
 import { GUEST } from "@/lib/domain/entry-standing";
 import { hasIndex, indexLabel } from "@/lib/domain/handicap-label";
 import { importNotes, type ImportNote, type ImportNoteWhy } from "@/lib/domain/import-notes";
-import { movedFar, whoIsWho } from "@/lib/domain/who-is-who";
+import { movedFar, numberKey, numberToKeep, whoIsWho } from "@/lib/domain/who-is-who";
 import { withClubRosterLock } from "@/lib/services/club-roster-lock";
 
 /**
@@ -334,6 +334,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   return { ...saved, skippedInvalid, unknownColumns };
 }
 
+/** The two cells that say who somebody is, and what is said when one changes. */
+const NUMBER_CELLS = [["memberNumber", "number-changed"], ["ghin", "id-changed"]] as const;
+type NumberCell = (typeof NUMBER_CELLS)[number][0];
+
 /** What the file changes, and what the secretary is told of it. `held` is the club's whole list, oldest first. */
 function whatToSave(lines: readonly ImportLine[], held: readonly (HeldMember & { id: string; status: string })[], guestOnly: ReadonlySet<string>) {
   const heldById = new Map(held.map((m) => [m.id, m]));
@@ -358,6 +362,9 @@ function whatToSave(lines: readonly ImportLine[], held: readonly (HeldMember & {
     if (w.is === "again" && !w.wordForWord) linesOf.get(w.line)!.push(lines[i]);
   });
 
+  /** Said once everybody is worked out: who else has the number then is not known before. */
+  const renumbered: { why: "number-changed" | "id-changed"; cell: NumberCell; id: string; name: string; from: string; to: string }[] = [];
+
   who.forEach((w, i) => {
     const { name } = lines[i].data;
     if (lines[i].refused) {
@@ -380,6 +387,7 @@ function whatToSave(lines: readonly ImportLine[], held: readonly (HeldMember & {
     if (!was) {
       added.push(now);
       if (w.is === "new" && w.beside) say(w.beside === "guest" ? "beside-guest" : "same-name", name);
+      if (w.is === "new" && w.otherNumber.length) say("other-number", besideNumber(now.cells, heldById.get(w.otherNumber[0])!));
       if (w.emailHeldBy !== null) say("no-email", w.emailHeldBy === name ? name : `${name} (${w.emailHeldBy} has it)`);
       return;
     }
@@ -397,18 +405,54 @@ function whatToSave(lines: readonly ImportLine[], held: readonly (HeldMember & {
       return;
     }
     changed.push({ id: was.id, patch });
+    // From what is stored, whatever way they were known: the number held is not the one they have now.
+    const before = renumbered.length;
+    for (const [cell, why] of NUMBER_CELLS) {
+      const [from, to] = [was[cell], now.cells[cell]];
+      if (from && numberKey(from) !== numberKey(to)) renumbered.push({ why, cell, id: was.id, name: was.name, from, to });
+    }
     if (now.cells.name !== was.name) say("renamed", `${was.name} is now ${now.cells.name}`);
     if (now.cells.email !== was.email) say(was.email ? "email-changed" : "email-added", was.name);
     if (was.status !== "active") say("still-inactive", was.name);
     // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
     if (now.kindAssumed && hasIndex(index) && index.handicapType === "9" && now.index.handicapType !== "9") nineReplaced += 1;
-    // Father out, son in: a name alone was enough to save it, and this is what she looks at.
-    if (by === "name" && hasIndex(index) && hasIndex(now.index) && movedFar(eighteenHoleFigure(index), eighteenHoleFigure(now.index))) {
+    // Father out, son in: a name alone, or an email with a new number, was enough to save it, and this is what she looks at.
+    const unsure = by === "name" || renumbered.length > before;
+    if (unsure && hasIndex(index) && hasIndex(now.index) && movedFar(eighteenHoleFigure(index), eighteenHoleFigure(now.index))) {
       say("big-move", `${was.name}: ${indexLabel(index)} to ${indexLabel(now.index)}`);
     }
   });
 
+  if (renumbered.length) {
+    // Everybody as the whole file leaves them: a number passed on further down is nobody's twice.
+    const patchOf = new Map(changed.map((c) => [c.id, c.patch]));
+    const everybody: { id: string | null; cells: MemberCells }[] = [
+      ...held.map((m) => ({ id: m.id, cells: { ...cellsOf(m), ...patchOf.get(m.id) } })),
+      ...added.map((p) => ({ id: null, cells: p.cells })),
+    ];
+    for (const [cell] of NUMBER_CELLS) {
+      const having = new Map<string, { id: string | null; name: string }[]>();
+      for (const { id, cells } of everybody) {
+        if (!cells[cell]) continue;
+        const those = having.get(numberKey(cells[cell])) ?? [];
+        those.push({ id, name: cells.name });
+        having.set(numberKey(cells[cell]), those);
+      }
+      for (const { why, id, name, from, to } of renumbered.filter((n) => n.cell === cell)) {
+        const [other, ...more] = (having.get(numberKey(to)) ?? []).filter((m) => m.id !== id);
+        const too = !other ? "" : more.length ? ` (${other.name} and ${more.length} more have ${to} too)` : ` (${other.name} has ${to} too)`;
+        say(why, `${name}, ${from} to ${to}${too}`);
+      }
+    }
+  }
+
   return { added, changed, skippedDuplicates: same, nineReplaced, notes: importNotes(found) };
+}
+
+/** "Tom Hale, 205 beside 101": added beside a member of the name who has another number, or another ID. */
+function besideNumber(now: MemberCells, held: HeldMember): string {
+  const cell: NumberCell = now.memberNumber && held.memberNumber && numberKey(now.memberNumber) !== numberKey(held.memberNumber) ? "memberNumber" : "ghin";
+  return `${now.name}, ${now[cell]} beside ${held[cell]}`;
 }
 
 type MemberCells = ReturnType<typeof cleanMemberData>;
@@ -436,7 +480,11 @@ function sameIndex(a: StoredIndex, b: StoredIndex): boolean {
 function saysOnlyWhatIsHeld(line: ImportLine, held: HeldMember): boolean {
   if (line.figure === null ? hasIndex(held) : !hasIndex(held) || line.figure !== held.handicap) return false;
   if (line.figure !== null && kindOfFigure(line.figure, line.said, held) !== heldIndex(held).handicapType) return false;
-  return Object.entries(line.filled).every(([k, v]) => k === "name" || k === "email" || v === held[k as keyof MemberCells]);
+  return Object.entries(line.filled).every(([k, v]) => {
+    if (k === "name" || k === "email") return true;
+    const has = held[k as keyof MemberCells];
+    return k === "memberNumber" || k === "ghin" ? numberKey(v) === numberKey(has) : v === has;
+  });
 }
 
 /** One person as they stand once their lines are carried out, in order, over what the club held of them. */
@@ -451,7 +499,13 @@ function carriedOut(
   let index = was ? heldIndex(was) : storedIndex(null, first.said ?? "18", "manual");
   let kindAssumed = false;
   for (const { filled, figure, said } of theirs) {
-    cells = { ...cells, ...filled };
+    cells = {
+      ...cells,
+      ...filled,
+      // "42" over a "0042" on file is the same number with its zeros lost, and a blank cell says nothing.
+      memberNumber: numberToKeep(cells.memberNumber, filled.memberNumber ?? cells.memberNumber),
+      ghin: numberToKeep(cells.ghin, filled.ghin ?? cells.ghin),
+    };
     // Only when the cell actually held a readable handicap: a blank one
     // must not write a 0 over a stored index, and neither must "n/a".
     // And the figure never without its kind: 14.2 imported over a nine-hole

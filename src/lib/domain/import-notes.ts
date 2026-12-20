@@ -8,9 +8,13 @@ import { LARGE_MOVE } from "./who-is-who";
  */
 export type ImportNoteWhy =
   | "not-told-apart"
+  | "number-and-id"
   | "inactive"
   | "left-out"
+  | "number-changed"
+  | "id-changed"
   | "big-move"
+  | "other-number"
   | "same-name"
   | "beside-guest"
   | "no-email"
@@ -34,20 +38,32 @@ export const NAMES_IN_SIGHT = 10;
 const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 const members = (n: number) => (n === 1 ? "1 member" : `${n} members`);
 
+const checkWho = (n: number) => (n === 1 ? "Check it is the same person." : "Check each is the same person.");
+
 /** What stands before the names, and after them. In the order they are said: what she has to do something about first. */
 const WORDS: Record<ImportNoteWhy, (n: number) => { before: string; after: string }> = {
   "not-told-apart": (n) => ({
     before: `Nothing was changed for ${n === 1 ? "1 name" : `${n} names`}, because nothing tells the people of ${n === 1 ? "that" : "each"} name apart:`,
     after: "Put the email or member number on the member in Members, and in your file, then import again.",
   }),
+  "number-and-id": (n) => ({
+    before: `Nothing was changed for ${members(n)}, because the member number and the handicap ID are both different:`,
+    after: `If it is the same person, correct ${n === 1 ? "them" : "each"} on the member in Members, then import again.`,
+  }),
   inactive: (n) => ({
     before: `${people(n)} not changed and not added, because the member of that name is inactive:`,
     after: `Make ${n === 1 ? "that member" : "them"} active in Members, then import again.`,
   }),
   "left-out": (n) => ({ before: `${n === 1 ? "1 line" : `${n} lines`} left out, because the email is not a valid address:`, after: "" }),
+  "number-changed": (n) => ({ before: `Member number changed for ${members(n)}:`, after: checkWho(n) }),
+  "id-changed": (n) => ({ before: `Handicap ID changed for ${members(n)}:`, after: checkWho(n) }),
   "big-move": (n) => ({
     before: `${n === 1 ? "1 handicap" : `${n} handicaps`} moved by more than ${LARGE_MOVE.toFixed(1)}:`,
     after: n === 1 ? "Check this is the same person." : "Check each is the same person.",
+  }),
+  "other-number": (n) => ({
+    before: `${members(n)} added beside a member of the same name with another number or handicap ID:`,
+    after: "If that is one person, delete the new one in Members and put the new number on the other.",
   }),
   "same-name": (n) => ({
     before: `${n === 1 ? "1 name" : `${n} names`} added that somebody else has too:`,
