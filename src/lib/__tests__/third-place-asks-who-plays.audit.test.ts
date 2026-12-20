@@ -162,7 +162,7 @@ describe("whatever is on the play-off holds both semi-finals, at every door, and
     expect(await playoff()).toEqual(made);
   });
 
-  it("the play-off's own card on Score entry says scores are in, which is where Change result is", async () => {
+  it("one stroke makes the card under way", async () => {
     const { eventId } = await bHasAFour();
     const state = (await loadEventState(eventId))!;
     expect(thirdPlaceCard(state.matches, (id) => id, false, state.matchCards)?.state).toBe("under-way");
@@ -199,14 +199,24 @@ describe("with nothing on it the play-off follows, as a match of its own", () =>
   it("a v d where it was played, with the card b had opened gone; the line on the record names them", async () => {
     const { eventId, semi1, a, b, d, playoff } = await bPlaysD();
     const made = (await playoff())!;
-    await prisma.match.update({ where: { id: made.id }, data: { nine: "back" } });
+    // Its own course, tees and nine: a Course and a Tee of this tournament, named on the match and nowhere else.
+    const { id: courseId } = await prisma.course.create({
+      data: {
+        organizationId: orgId, name: `${TAG} away`, pars: JSON.stringify(new Array(18).fill(4)), yards: JSON.stringify(new Array(18).fill(380)),
+        strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)), events: { create: { eventId } },
+      },
+    });
+    const { id: teeId } = await prisma.tee.create({ data: { courseId, name: "White", courseRating: 72, slopeRating: 113, par: 72 } });
+    await prisma.match.update({ where: { id: made.id }, data: { courseId, teeId, nine: "back" } });
     // A card opened and never written on is nobody's score, and holds nothing.
     await prisma.matchScorecard.create({ data: { eventId, matchId: made.id, slot: "A", strokes: JSON.stringify(card()) } });
-    const stood = await prisma.match.findUniqueOrThrow({ where: { id: made.id }, select: { stageId: true, groupId: true, nine: true, holes: true } });
+    const kept = { stageId: true, groupId: true, courseId: true, teeId: true, nine: true, holes: true } as const;
+    const stood = await prisma.match.findUniqueOrThrow({ where: { id: made.id }, select: kept });
+    expect(stood).toMatchObject({ courseId, teeId, nine: "back" });
     expect(await setBracketWinner(semi1.key, b.id)).toEqual({ ok: true });
     const now = (await playoff())!;
     expect(now).toMatchObject({ players: [a.id, d.id], cards: [], decided: [] });
-    expect(await prisma.match.findUniqueOrThrow({ where: { id: now.id }, select: { stageId: true, groupId: true, nine: true, holes: true } })).toEqual(stood);
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: now.id }, select: kept }), "played where the old one was to be").toEqual(stood);
     expect(await prisma.match.count({ where: { eventId, round: 0 } }), "one play-off, not two").toBe(1);
     const lines = await prisma.auditLog.findMany({ where: { eventId, action: "third-place" }, orderBy: { createdAt: "asc" }, select: { detail: true } });
     expect(lines.at(-1)?.detail).toBe(`The play-off for third is now ${a.name} v ${d.name}, after a semi-final was changed`);
