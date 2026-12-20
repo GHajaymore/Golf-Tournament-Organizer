@@ -1,0 +1,1024 @@
+[
+ {
+  "what": "several courses and none chosen: the first on the list answers for the round",
+  "file": "src/lib/services/course-resolution.ts",
+  "from": "  return { at: asked.venues.length > 1 ? \"not-chosen\" : \"none\" };",
+  "to": "  return asked.venues.length > 1 ? { at: \"course\", courseId: asked.venues[0] } : { at: \"none\" };",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "several courses and none chosen: the strokes come off the first set of tees in the list (the fallback put back)",
+  "file": "src/lib/domain/venue.ts",
+  "from": "  return new Set(sets.map((t) => t.courseId)).size === 1 ? sets[0].courseId : null;",
+  "to": "  return sets[0]?.courseId ?? null;",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round of cards where players choose is called ready with nobody having said which course",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  if (input.openCourse) return input.matchVenues === null && input.unchosen ? \"missing\" : \"ready\";",
+  "to": "  if (input.openCourse) return \"ready\";",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round of matches is published when one of its matches names a course and another does not",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "matches.length > 0 && matches.every(usable)",
+  "to": "matches.length > 0 && matches.some(usable)",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "a round with no course chosen is told it needs a card typed, and sent to the course library",
+  "file": "src/lib/domain/round-card-status.ts",
+  "from": "  const unchosen = all.filter((r) => r.unchosen);",
+  "to": "  const unchosen = all.filter((r) => r.unchosen && r.label === \"\");",
+  "unit": [
+   "src/lib/domain/__tests__/round-card-status.test.ts"
+  ]
+ },
+ {
+  "what": "a first score goes into a round nobody has chosen a course for",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "  return bare && bare.at === \"not-chosen\" && !bare.scored ?",
+  "to": "  return bare && bare.at === \"none\" && bare.scored ?",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round already being scored is shut on the day its course goes missing",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "  return bare && bare.at === \"not-chosen\" && !bare.scored ?",
+  "to": "  return bare && bare.at === \"not-chosen\" ?",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match that names its own course is refused because the one beside it names none",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "    if (matchId !== null && matches.some((m) => m.id === matchId) && !bare.some((m) => m.id === matchId)) return null;",
+  "to": "    void matchId;",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "where players choose, a match is refused for having no course on its round",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "  if (eachMatchIsAsked(stage)) return null;\n  let scored: boolean;",
+  "to": "  if (eachMatchIsAsked(stage) && stageId === \"\") return null;\n  let scored: boolean;",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a card is saved without asking whether the round has a course",
+  "file": "src/lib/services/scorecard-write.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(stageId, null, role === \"player\" ? \"player\" : \"staff\");",
+  "to": "  const noCourse = null as string | null;",
+  "unit": [
+   "src/lib/__tests__/every-score-writer-asks-for-the-course.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match's holes are tapped in without asking whether the round has a course",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === \"player\" ? \"player\" : \"staff\");",
+  "to": "  const noCourse = null as string | null;",
+  "unit": [
+   "src/lib/__tests__/every-score-writer-asks-for-the-course.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player is told to choose the course himself, on a screen he cannot open",
+  "file": "src/lib/domain/round-without-a-course.ts",
+  "from": "  return reader === \"staff\"",
+  "to": "  return reader !== (\"\" as string)",
+  "unit": [
+   "src/lib/__tests__/a-round-with-no-course-says-so.render.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry draws its boxes over a round with no course and says nothing",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "    return bare && !bare.scored && bare.at === \"not-chosen\" ?",
+  "to": "    return bare && bare.scored && bare.at === \"not-chosen\" ?",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "Score entry says a round has no course"
+ },
+ {
+  "what": "a player is told of a round scored with no course, which he can do nothing about",
+  "file": "src/components/entry/RoundNeedsCourse.tsx",
+  "from": "  if (!needs || (needs.scored && !isStaff)) return null;",
+  "to": "  if (!needs) return null;",
+  "unit": [
+   "src/lib/__tests__/a-round-with-no-course-says-so.render.test.tsx"
+  ]
+ },
+ {
+  "what": "Score entry hides a match's result behind \"Where was this played?\"",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        {openCourse && asksWhereBeforeScoring(active) ? (",
+  "to": "        {openCourse && active.venueNeeded ? (",
+  "unit": [
+   "src/lib/__tests__/render.test.tsx"
+  ]
+ },
+ {
+  "what": "naming the course of a match that already has a result works its strokes and its result again",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "  if (at !== \"not-chosen\" && at !== \"none\") return false;",
+  "to": "  if (at !== \"none\") return false;",
+  "audit": [
+   "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match whose strokes were never frozen is marked as having kept them",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "  const kept = (await everyFigureFrozen(tx, eventId, [match])).length > 0;",
+  "to": "  const kept = (await everyFigureFrozen(tx, eventId, [match])).length >= 0;",
+  "audit": [
+   "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round scored on a tournament with no course at all is never offered",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "roundsWithResults.has(r.id) && r.at !== \"typed-card\");",
+  "to": "roundsWithResults.has(r.id) && r.at !== \"typed-card\" && r.at !== \"none\");",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Home does not say that a round was scored with no course",
+  "file": "src/lib/domain/needs-you-now.ts",
+  "from": "  for (const r of input.noCourse ?? []) items.push(",
+  "to": "  for (const r of (input.noCourse ?? []).slice(1)) items.push(",
+  "unit": [
+   "src/lib/__tests__/needs-you-now.test.ts"
+  ],
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "put right from Home in four presses"
+ },
+ {
+  "what": "the first press writes the course without asking",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (asked.seen !== plan.seen) return",
+  "to": "  if (asked.seen !== null && asked.seen !== plan.seen) return",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a yes given to one question is taken for another: other tees, or figures that have moved since",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (asked.seen !== plan.seen) return",
+  "to": "  if (asked.seen === null) return",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "strokes are worked from the index a player has today, not the one he started the round on",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "    const index = rowOf.get(p.id)?.frozenIndex;",
+  "to": "    const index = null as number | null;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the question leaves out a player whose index on the day was never kept",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "  if (f.noIndex.length > 0) lines.push(",
+  "to": "  if (f.noIndex.length > 1) lines.push(",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a figure the committee set is worked again with the rest",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "frozen: { not: null }, override: null } }),",
+  "to": "frozen: { not: null } } }),",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a closed round has its course chosen under its results",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (closed.has(stageId)) return closedRefusal(round);",
+  "to": "  if (cut.has(stageId)) return closedRefusal(round);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a completed tournament has a round's course chosen under its results",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (completed) return completedRefusal(round);",
+  "to": "  void completed;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a course with no rated tees is taken, and the round stays on the bare indexes",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (!isWholeCard(course.pars, course.strokeIndex) || (!round.gross && rated.length === 0)) return",
+  "to": "  if (!isWholeCard(course.pars, course.strokeIndex)) return",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "another club's course can be chosen",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "    where: { id: courseId, organizationId: at.organizationId },",
+  "to": "    where: { id: courseId },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only the tournament's own course is offered for a round nobody chose a course for (M1, first half)",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  const round = still.offered;",
+  "to": "  const round = still.offered;\n  const linked0 = await prisma.eventCourse.findMany({ where: { eventId }, select: { courseId: true } });\n  if (linked0.length > 0 && linked0.every((v) => v.courseId !== courseId)) return no(round.said);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match whose holes come out the same loses its approval",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "  if (!next || !comesOutDifferent(next, stored)) return stays;",
+  "to": "  if (!next) return stays;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "holes the committee tapped are written over from the cards under them",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "    if (!fromCards) return stays;",
+  "to": "    void fromCards;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the matches are not worked again at the course chosen",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "    if (!result.next) return [];",
+  "to": "    if (!result.next || ofMatches) return [];",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round of matches changes its results under a knockout tie already played",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  const held = tiePlayed && ofMatches;",
+  "to": "  const held = tiePlayed && ofMatches && stage.position < 0;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a prize given on the old strokes is left as it was",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "plan.changes ? courseChosenCause(label) : null",
+  "to": "plan.changes && label === \"\" ? courseChosenCause(label) : null",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the player is not told that his strokes changed",
+  "file": "src/lib/services/course-chosen-notes.ts",
+  "from": "    if (his) said.push(",
+  "to": "    if (his && match) said.push(",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ],
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "put right from Home in four presses"
+ },
+ {
+  "what": "a player is told of old strokes after the round was cleared and scored afresh",
+  "file": "src/lib/services/course-chosen-notes.ts",
+  "from": ", frozen: { not: null }, frozenAt: { lt: line.createdAt } },",
+  "to": ", frozen: { not: null } },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the side games are worked out again and nobody is told why",
+  "file": "src/lib/services/course-chosen-notes.ts",
+  "from": "    if (reached) said.push(",
+  "to": "    if (!reached) said.push(",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round that must be opened first still offers the choice, which would be refused",
+  "file": "src/components/rounds/ChoosePlayedCourse.tsx",
+  "from": "      {of.blocked ? (",
+  "to": "      {of.blocked && asked ? (",
+  "unit": [
+   "src/lib/__tests__/a-round-with-no-course-says-so.render.test.tsx"
+  ]
+ },
+ {
+  "what": "the record's line for a round is written in words the player's card cannot read back",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "`${s.playerId} ${s.was} to ${s.now}`",
+  "to": "`${s.playerId} ${s.was} now ${s.now}`",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the change is listed under Other in Recent changes",
+  "file": "src/lib/domain/change-kind.ts",
+  "from": "  \"round.course-chosen\",",
+  "to": "  \"round.course-chosen-zz\",",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ]
+ },
+ {
+  "what": "the exact figure frozen is the rounded one",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "frozenExact: exactHandicapToFreeze(member),",
+  "to": "frozenExact: handicapToFreeze(member),",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player on tees of a higher par is not given the difference",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "frozenParStrokes: there.parStrokes(p.id),",
+  "to": "frozenParStrokes: 0,",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the course is taken with no tees chosen",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "if (!tees && rated.length > 0) return no(TEES_NOT_CHOSEN);",
+  "to": "if (!tees && rated.length > 99) return no(TEES_NOT_CHOSEN);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a player's own report of his match goes in with no course chosen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "courseNotChosenRefusal(match.stageId, match.id, \"player\")",
+  "to": "courseNotChosenRefusal(\"\", match.id, \"player\")",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match result goes in with no course chosen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "courseNotChosenRefusal(stageId, match?.id ?? null,",
+  "to": "courseNotChosenRefusal(\"\", match?.id ?? null,",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "holes tapped by Round Code go in with no course chosen",
+  "file": "src/app/actions/play.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // Not on a round kept on stroke cards (`matchKeptBy`).",
+  "to": "  const noCourse = await courseNotChosenRefusal(\"\", matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // Not on a round kept on stroke cards (`matchKeptBy`).",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a result typed by Round Code goes in with no course chosen",
+  "file": "src/app/actions/play.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // A round kept on stroke cards takes strokes, not a phoned-in result.",
+  "to": "  const noCourse = await courseNotChosenRefusal(\"\", matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // A round kept on stroke cards takes strokes, not a phoned-in result.",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match card by Round Code goes in with no course chosen",
+  "file": "src/app/actions/play.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // A closed round is refused at the sink, `mayWriteMatch`, below (B128).",
+  "to": "  const noCourse = await courseNotChosenRefusal(\"\", matchId, \"player\");\n  if (noCourse) return { ok: false, error: noCourse };\n  // A closed round is refused at the sink, `mayWriteMatch`, below (B128).",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a file of cards goes in with no course chosen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (!stage) return { ok: false, written: 0, error: \"That round isn't in this tournament.\" };\n  const noCourse = await courseNotChosenRefusal(stage.id, null, \"staff\");",
+  "to": "  if (!stage) return { ok: false, written: 0, error: \"That round isn't in this tournament.\" };\n  const noCourse = await courseNotChosenRefusal(\"\", null, \"staff\");",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a file of team cards goes in with no course chosen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const noCourse = await courseNotChosenRefusal(stage.id, null, \"staff\");\n  if (noCourse) return { ok: false, written: 0, error: noCourse };\n  if (!needsTeams(stage.format)) {",
+  "to": "  const noCourse = await courseNotChosenRefusal(\"\", null, \"staff\");\n  if (noCourse) return { ok: false, written: 0, error: noCourse };\n  if (!needsTeams(stage.format)) {",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a scored round that reads a course nobody chose is never offered (M1, second half)",
+  "file": "src/lib/domain/round-without-a-course.ts",
+  "from": "  if (at !== \"course\") return \"offered\";",
+  "to": "  if (at !== \"course\") return \"offered\";\n  if (pars.length >= 0) return \"priced\";",
+  "unit": [
+   "src/lib/domain/__tests__/may-a-scored-rounds-course-still-be-chosen.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "one late player priced at the course ends the offer for the rest (M2)",
+  "file": "src/lib/domain/round-without-a-course.ts",
+  "from": "pars.includes(0)",
+  "to": "pars.every((p) => p === 0)",
+  "unit": [
+   "src/lib/domain/__tests__/may-a-scored-rounds-course-still-be-chosen.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round held by a knockout is offered again after its course was chosen (M3)",
+  "file": "src/lib/domain/round-without-a-course.ts",
+  "from": "  if (record !== null) return record === \"chosen\" ? \"finished\" : \"offered\";",
+  "to": "  if (record === \"without\") return \"offered\";",
+  "unit": [
+   "src/lib/domain/__tests__/may-a-scored-rounds-course-still-be-chosen.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a completed tournament scored with no course is given its first one",
+  "file": "src/lib/services/course-played.ts",
+  "from": "    if (gains && rounds.some(",
+  "to": "    if (gains && rounds.length > 99 && rounds.some(",
+  "unit": [
+   "src/lib/__tests__/a-course-played-on-stays-on-the-event.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "unticking a course writes nothing down for a round scored with none",
+  "file": "src/app/actions/courses.ts",
+  "from": "    await noteRoundsScoredWithNoCourse(tx, eventId, null);",
+  "to": "    await noteRoundsScoredWithNoCourse(tx, \"\", null);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the line for a round scored with none is written on every change",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "=== \"without\") continue;",
+  "to": "=== \"without\" && stage.id === \"\") continue;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a closed round scored with none has its course changed by the press for another round",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "  if (!moved) return null;",
+  "to": "  if (moved?.stageId !== \"\") return null;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Home does not say a published round still has to be given its course",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "r.at === \"not-chosen\" && !roundsWithResults.has(r.id)",
+  "to": "r.at === \"none\" && !roundsWithResults.has(r.id)",
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ },
+ {
+  "what": "giving a round its course writes nothing down about the other rounds scored with none (addVenue)",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "  await noteRoundsScoredWithNoCourse(tx, eventId, moving);",
+  "to": "  await noteRoundsScoredWithNoCourse(tx, \"\", moving);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "choosing a course on Event details writes nothing down about the rounds scored with none (saveEvent)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);",
+  "to": "    if (courseId) await noteRoundsScoredWithNoCourse(db, \"\", null);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "deleting one of two courses from the club's list writes nothing down about the rounds scored with none (deleteClubCourse)",
+  "file": "src/app/actions/courses.ts",
+  "from": "select: { eventId: true } })) await noteRoundsScoredWithNoCourse(tx, eventId, null);",
+  "to": "select: { eventId: true } })) await noteRoundsScoredWithNoCourse(tx, eventId.slice(0, 0), null);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round cleared and scored afresh is offered for what was written about its first scores",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "  const since = froze.length > 0 ?",
+  "to": "  const since = froze.length > 99 ?",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the question asks about settled side games in the chosen round only (N1)",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "[{ stageId, round: round.round }, ...movedToo]",
+  "to": "[{ stageId, round: round.round }, ...movedToo.filter((r) => r.stageId === \"\")]",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "gross match play with a birdie pot is left out of the rounds the choice changes",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "    const scored = bare?.scored || (await enteredCardCount(eventId, s.id, db)) > 0;",
+  "to": "    const scored = bare?.scored || (await enteredCardCount(eventId, s.id, db)) > 9999;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a prize is not asked again where only another round's card changes",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "movedToo.some((r) => r.fromCards)",
+  "to": "movedToo.some((r) => r.stageId === \"\")",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a closed round of gross match play with a birdie pot has its money moved by the press for another round (4a)",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "others.find((r) => r.toPutRight || paid.has(r.stageId));",
+  "to": "others.find((r) => r.toPutRight || paid.has(\"\"));",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a closed gross match play round is refused for its results, not its side-game money",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "moved.toPutRight ? otherRoundClosedRefusal(",
+  "to": "moved.stageId !== \"\" ? otherRoundClosedRefusal(",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG the refusal names the first side game only",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "side-game money: ${listed(games)}.",
+  "to": "side-game money: ${listed(games.slice(0, 1))}.",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG the refusal does not say which group's game it is",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "game.groupKey ? `${game.groupKey} — ${label}` : label",
+  "to": "game.groupKey === \"zz\" ? `${game.groupKey} — ${label}` : label",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a game switched off at a zero stake refuses the press",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "stageId: { in: stageIds }, ...SOMETHING_TO_PLAY_FOR };",
+  "to": "stageId: { in: stageIds }, OR: [...SOMETHING_TO_PLAY_FOR.OR, { buyInCents: 0 }] };",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a game played for something other than money does not refuse",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "{ stakeNote: { not: \"\" } }] };",
+  "to": "{ stakeNote: { equals: \"zz\" } }] };",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a game with nobody in it refuses the press",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "if (entrants.length + pending.length === 0) return;",
+  "to": "if (entrants.length + pending.length === -1) return;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a game everybody is in is read as empty until somebody puts a name down",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "isPotEntryMode(g.entryMode) ? g.entryMode : \"opt-in\", g.entrants);",
+  "to": "isPotEntryMode(g.entryMode) && g.entryMode === \"opt-in\" ? g.entryMode : \"opt-in\", g.entrants);",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a group's net skins do not refuse",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "    where: { ...where, net: true },",
+  "to": "    where: { ...where, net: true, groupKey: \"\" },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG net skins over one nine do not refuse",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "    where: { ...where, net: true },",
+  "to": "    where: { ...where, net: true, scope: \"full\" },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a Nassau or a match bet refuses the press",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "      where: { ...where, kind },",
+  "to": "      where: { ...where, kind: { in: [kind, \"nassau\", \"match\"] } },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a pot read on a transaction's client takes a figure without saying whose pot it is",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "db.skinsPot.findMany({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } })",
+  "to": "db.skinsPot.findMany({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true, buyInCents: true } })",
+  "unit": [
+   "src/lib/__tests__/one-currency.test.ts"
+  ]
+ },
+ {
+  "what": "ENG a closed singles round has no tick to open it with",
+  "file": "src/lib/domain/closing-words.ts",
+  "from": "  return stage.closed ||",
+  "to": "  return (stage.closed && stage.type !== \"Round Robin\") ||",
+  "unit": [
+   "src/lib/domain/__tests__/closing-on-score-entry.test.ts"
+  ]
+ },
+ {
+  "what": "QA 79 a real stake is read as nothing to play for",
+  "file": "src/lib/services/tournament-facts.ts",
+  "from": "SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }",
+  "to": "SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 100000 } }",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 80 a game whose only names have asked is let through",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "if (entrants.length + pending.length === 0) return;",
+  "to": "if (entrants.length + pending.length * 0 === 0) return;",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 81 a game whose players paid and withdrew is let through",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "potMembership(mode, audience, decisions, everybody)",
+  "to": "potMembership(mode, audience, decisions, everybody.filter((id) => field.includes(id)))",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 82 a group's own birdie pot, eagle pot or low net is not looked for",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "where: { ...where, kind },",
+  "to": "where: { ...where, kind, groupKey: \"\" },",
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 83 a closed knockout has no tick to open it with",
+  "file": "src/lib/domain/closing-words.ts",
+  "from": "  return stage.closed ||",
+  "to": "  return (stage.closed && stage.type !== \"Bracket Stage\") ||",
+  "unit": [
+   "src/lib/domain/__tests__/closing-on-score-entry.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-scored-with-no-course-is-put-right.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 84 an open singles round has the tick and a closed one has none",
+  "file": "src/lib/domain/closing-words.ts",
+  "from": "  return stage.closed ||",
+  "to": "  return !stage.closed ||",
+  "unit": [
+   "src/lib/domain/__tests__/closing-on-score-entry.test.ts"
+  ]
+ },
+ {
+  "what": "QA 85 Score entry asks for the tick of a closed round as if it were open",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "closingTickShown({ ...activeStage, closed })",
+  "to": "closingTickShown({ ...activeStage, closed: false })",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "a closed round of singles in the way"
+ },
+ {
+  "what": "QA 86 Rounds & formats asks for the tick of a closed round as if it were open",
+  "file": "src/components/rounds/RoundOnTheDay.tsx",
+  "from": "closingTickShown(stage)",
+  "to": "closingTickShown({ ...stage, closed: false })",
+  "unit": [
+   "src/lib/__tests__/closing-a-round-has-one-home.test.tsx"
+  ]
+ },
+ {
+  "what": "ENG 87 with no course on the tournament at all, Score entry draws the course prompt and no tick for a closed round",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{activeStage?.closedAt && (await closingFor([]))}",
+  "to": "{activeStage?.closedAt && activeStage.id === \"\" && (await closingFor([]))}",
+  "unit": [
+   "src/lib/__tests__/closing-a-round-has-one-home.test.tsx"
+  ],
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "a closed round of singles in the way"
+ },
+ {
+  "what": "the tick is said to stay for a round that loses it once opened",
+  "file": "src/lib/domain/closing-words.ts",
+  "from": "scoringBasis: stage.scoringBasis, closed: false });",
+  "to": "scoringBasis: stage.scoringBasis, closed: true });",
+  "unit": [
+   "src/lib/domain/__tests__/closing-on-score-entry.test.ts"
+  ]
+ },
+ {
+  "what": "Score entry never says the tick goes",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "tickGoes={tickGoesWhenOpened(activeStage)}",
+  "to": "tickGoes={tickGoesWhenOpened(activeStage) && !closed}",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "a closed round of singles in the way"
+ },
+ {
+  "what": "a closed knockout is sent only to the Bracket, which has no tick",
+  "file": "src/components/rounds/RoundsEditors.tsx",
+  "from": "{knockout && stage.closed && (",
+  "to": "{knockout && !stage.closed && (",
+  "unit": [
+   "src/lib/__tests__/rounds-card.test.tsx"
+  ]
+ },
+ {
+  "what": "TOGETHER 1 naming Round 1's course leaves the round played at the only other course at neither",
+  "file": "src/lib/services/round-venue.ts",
+  "from": "  await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);\n",
+  "to": "  void [roundsKeepTheOnlyCourse, moving];\n",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 2 a flight renamed loses its tees, so the round put right plays it off the round's",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const named = await tx.group.updateMany({ where: { id: groupId, eventId, isCarrier: false }, data: { name: clean } });",
+  "to": "const named = await tx.group.updateMany({ where: { id: groupId, eventId, isCarrier: false }, data: { name: clean, teeId: null } });",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 3 a prize already won is left under the flight's old name, and belongs to no flight once the course takes it back",
+  "file": "src/app/actions/tournament.ts",
+  "from": "for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });\n    const said = wonPrizesRenamedSaid(lines);",
+  "to": "for (const l of lines.filter((p) => !p.won)) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });\n    const said = wonPrizesRenamedSaid(lines);",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 4 choosing the course takes a dispute off the result it moves",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "const dispute = over && match.scoreStatus === \"disputed\" ? { scoreStatus: match.scoreStatus } : {};",
+  "to": "const dispute = {};",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 5 a result the course moved keeps its old day, so it has confirmed itself before anybody sees it",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "...dispute, ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };",
+  "to": "...dispute, ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }), scoredAt: match.scoredAt };",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 6 a match no longer won keeps its dispute, so its players cannot play on",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "const over = match.forfeitedBy !== \"\" || matchIsOver(next, startHole);",
+  "to": "const over = true;",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 7 a conceded match in dispute loses the dispute because its holes are not over",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "const over = match.forfeitedBy !== \"\" || matchIsOver(next, startHole);",
+  "to": "const over = matchIsOver(next, startHole);",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 8 the players of a match still in dispute are not told its result moved",
+  "file": "src/lib/services/course-chosen-notes.ts",
+  "from": "(match.scoreStatus === \"pending\" || match.scoreStatus === \"disputed\")",
+  "to": "(match.scoreStatus === \"pending\")",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 9 a dispute that ended is said to be only a match to play on",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "return ended ? \"undisputed\" : \"playOn\";",
+  "to": "return \"playOn\";",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 10 a match still in dispute is said to need approving again",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "if (m.scoreStatus === \"disputed\") return \"dispute\";",
+  "to": "if (m.scoreStatus === \"disputed\") return \"approve\";",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 11 the press does not write down that the dispute ended",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "const ended = disputeEnded(match.scoreStatus, data.scoreStatus);",
+  "to": "const ended = disputeEnded(match.scoreStatus, undefined);",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 12 a corrected card ends a dispute and the history does not say so",
+  "file": "src/app/actions/courses.ts",
+  "from": "worked.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said",
+  "to": "worked.disputeEnded ? said : said",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 13 a match moved to another course loses its dispute and the history does not say so",
+  "file": "src/app/actions/courses.ts",
+  "from": "moved.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said",
+  "to": "moved.disputeEnded ? said : said",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 14 the question does not say the flights were not kept",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "if (f.flightTees.length > 0) lines.push(",
+  "to": "if (f.flightTees.length > 999) lines.push(",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 15 nobody's tees are put in the question though today's flights decide them",
+  "file": "src/lib/services/round-course-put-right.ts",
+  "from": "if (set) flightTees.push(",
+  "to": "if (set && flightTees.length > 999) flightTees.push(",
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 16 a player on his own set is named as playing off his flight's",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "return given(flightTeeId) === flightTeeId && given(null) !== flightTeeId;",
+  "to": "return given(null) !== flightTeeId;",
+  "unit": [
+   "src/lib/__tests__/the-organizer-decides-the-tees.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-course-and-the-scoring-group-together.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 17 a player whose own set is also his flight's is named",
+  "file": "src/lib/domain/handicap.ts",
+  "from": "return given(flightTeeId) === flightTeeId && given(null) !== flightTeeId;",
+  "to": "return given(flightTeeId) === flightTeeId;",
+  "unit": [
+   "src/lib/__tests__/the-organizer-decides-the-tees.test.ts"
+  ]
+ },
+ {
+  "what": "TOGETHER 18 Not now is taken for yes",
+  "file": "src/components/rounds/ChoosePlayedCourse.tsx",
+  "from": "onClick={() => setAsked(null)}>\n              Not now",
+  "to": "onClick={() => press(asked.seen)}>\n              Not now",
+  "spec": "e2e/a-round-with-no-course.spec.ts",
+  "grep": "with 120 players on a screen 320 wide"
+ }
+]
