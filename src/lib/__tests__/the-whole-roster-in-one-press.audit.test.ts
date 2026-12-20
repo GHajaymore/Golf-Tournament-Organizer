@@ -194,7 +194,8 @@ describe("never more than the button said, never twice, never half of it", () =>
     for (const bad of [-1, 1.5, Number.NaN, "1", null, undefined, { length: 1 }]) {
       const res = await addWholeRosterToEvent(bad as number);
       expect(res.ok, String(bad)).toBe(false);
-      expect(res.error, String(bad)).toContain("Nobody was added");
+      // Its own sentence: the number check further on would say "Nobody was added" too, for another reason.
+      expect(res.error, String(bad)).toContain("Nobody was added. Reload this screen");
     }
     expect(await field()).toEqual([]);
   });
