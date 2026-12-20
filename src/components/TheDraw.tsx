@@ -52,6 +52,7 @@ export function TheDraw({
             view={d.view}
             results={results}
             readOnly
+            margins={null}
             seeded={d.seeded}
             me={me}
             param={i === 0 ? "section" : `section-${d.view.kind}`}

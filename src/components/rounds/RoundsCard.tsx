@@ -1,5 +1,5 @@
 "use client";
-import { startTransition, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { setStageAllowance, setStageAllowanceWeights, setStageCountBest } from "@/app/actions/teams";
 import { setCupSettings } from "@/app/actions/cup";
@@ -29,8 +29,9 @@ import Link from "@/components/RoomLink";
 import { PointsControl, TableTiebreakControl, pointsInWords } from "@/components/ScoringClient";
 import { SeasonDates } from "@/components/SeasonDates";
 import type { StagesClient, StageView } from "@/components/StagesClient";
+import { useStoredFacts } from "@/components/useStoredFacts";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
-import { BRACKET_MODES } from "@/lib/domain/bracket";
+import { BRACKET_MODES, type BracketMode } from "@/lib/domain/bracket";
 import { cutAdvancesEveryone } from "@/lib/domain/cut";
 import { cutRuleOf, cutTieRuleOf } from "@/lib/domain/cut-ready";
 import { isSessionWord } from "@/lib/domain/round-label";
@@ -43,7 +44,24 @@ import { matchesAndCards } from "@/lib/domain/overall-rounds";
 import { leftByApply, rescoreWords } from "@/lib/domain/round-change";
 import { newRoundBasis } from "@/lib/domain/round-choices";
 import { shortDate } from "@/lib/domain/round-dates";
-import { NO_ADD, addMissing, carrySent, cutSent, manyOf, roundChangeOf, roundDraftOf, standingsAsked, type CarryDraft, type CutDraft, type RoundDraft } from "@/lib/domain/round-draft";
+import {
+  NO_ADD,
+  ROUND_FACTS,
+  addMissing,
+  carrySent,
+  cutSent,
+  manyOf,
+  roundAfter,
+  roundChangeOf,
+  roundDraftOf,
+  roundFactsIn,
+  roundFactsOf,
+  roundFromFacts,
+  standingsAsked,
+  type CarryDraft,
+  type CutDraft,
+  type RoundDraft,
+} from "@/lib/domain/round-draft";
 import { SCORE_KEEPING, eventAnswerNow, isRoundException, keepingShown } from "@/lib/domain/round-scoring";
 import { roundStanding } from "@/lib/domain/round-standing";
 import { roundUnderWay } from "@/lib/domain/round-under-way";
@@ -97,6 +115,7 @@ import { pressFailure } from "@/lib/domain/shown-event";
 import { typedAllowance } from "@/lib/domain/team";
 import { tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
 import type { CorrectionFacts, ScopeLock } from "@/lib/domain/tournament-status";
+import { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED, STILL_TO_SAVE } from "@/lib/domain/typed-box";
 import { DEFAULT_TIEBREAKERS } from "@/lib/domain/types";
 import { individualTieBreak } from "@/lib/domain/week-basis";
 import { carryForwardPrompt } from "@/lib/format-chain";
@@ -188,15 +207,51 @@ export interface RoundsCardExtras {
 
 export type RoundsCardProps = ComponentProps<typeof StagesClient> & RoundsCardExtras;
 
-type Sent = { ok: boolean; error?: string; said?: string; needsConfirm?: boolean; matches?: number; says?: string; headline?: string; confirmLabel?: string };
+/** `nothing`: no step had anything to send, so a yes here is nobody's answer. */
+type Sent = { ok: boolean; nothing?: boolean; error?: string; said?: string; needsConfirm?: boolean; matches?: number; says?: string; headline?: string; confirmLabel?: string };
 type Across = { of: { label: string; face: Face; round: CardRound }[]; face: Face };
 /** "Use the standard": what it sends, and what is said. */
 type Way = { send: () => Promise<Sent>; words: string; reset: () => void } | null;
 
 const HERE = "/stages";
 const FINE: Sent = { ok: true };
+const NONE_SENT: Sent = { ok: true, nothing: true };
 const same = (values: readonly string[]): string => (values.length > 0 && values.every((v) => v === values[0]) ? values[0] : "");
 const no = (answer: Sent): string => answer.error ?? answer.says ?? ROUND_WORDS.notSaved;
+
+/** 0 is the recommendation, so the recommended figure set by hand is the standard and not a change. */
+const shareOf = (r: CardRound): number => (r.allowance?.overridden && r.allowance.allowance !== r.allowance.recommended ? r.allowance.allowance : 0);
+
+// What the club stores behind a line, as one text each: written here and nowhere else, so two that are the same are the same text.
+type CutHow = "everyone" | "count" | "percent";
+const cutFact = (how: CutHow, count: number, percent: number): string => JSON.stringify([how, String(count), String(percent)]);
+const carryFact = (enabled: boolean, pct: number, asked: boolean): string => JSON.stringify([enabled, enabled ? pct : 0, asked]);
+const whoFact = (how: DrawDraft["how"], overall: number): string => JSON.stringify([how, overall]);
+const cupFact = (target: number, holder: string): string => JSON.stringify([target, holder]);
+
+/** What the club holds behind every line that is saved with a Save, as this screen was sent it. A round's are named by its id. */
+function storedFacts(p: RoundsCardProps): Record<string, string> {
+  const all: Record<string, string> = {
+    over: p.standingsOver?.saved ?? "",
+    mode: p.arrangement?.mode ?? "",
+    who: whoFact(p.qual.mode === "overall" ? "overall" : "perFlight", p.qual.overall),
+    "per-flight": String(p.qual.perFlight),
+    cup: cupFact(p.cup?.pointsToWin ?? 0, p.cup?.holder ?? ""),
+  };
+  for (const s of p.stages) {
+    const round = roundFactsOf(roundDraftOf(s));
+    for (const fact of ROUND_FACTS) all[`${s.id} ${fact}`] = round[fact];
+    all[`${s.id} cut`] = cutFact(s.cutEnabled ? cutRuleOf(s).mode : "everyone", s.cutCount, s.cutPercent);
+    all[`${s.id} cut-scope`] = cutRuleOf(s).scope;
+    all[`${s.id} cut-ties`] = cutTieRuleOf(s.cutTies);
+    all[`${s.id} carry`] = carryFact(s.carryEnabled, s.carryPct, s.carryAsked);
+  }
+  for (const r of p.cards) {
+    all[`${r.id} basis`] = r.scoringBasis;
+    all[`${r.id} share`] = String(shareOf(r));
+  }
+  return all;
+}
 
 /** One change to several rounds, one at a time: the first that refuses is named, and what was kept before it is said. */
 async function eachRound(rounds: readonly CardRound[], send: (r: CardRound) => Promise<Sent>): Promise<Sent> {
@@ -206,18 +261,21 @@ async function eachRound(rounds: readonly CardRound[], send: (r: CardRound) => P
     if (!answer.ok) return { ok: false, error: rounds.length === 1 ? no(answer) : `${r.label}: ${no(answer)}${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} changed.` : ""}` };
     kept.push(r.label);
   }
-  return FINE;
+  return rounds.length > 0 ? FINE : NONE_SENT;
 }
 
 /** The steps of one line, in turn. A refusal stops them. */
 async function inTurn(steps: readonly (false | (() => Promise<Sent>))[]): Promise<Sent> {
   const said: string[] = [];
+  let sent = false;
   for (const step of steps) {
     if (!step) continue;
+    sent = true;
     const answer = await step();
     if (!answer.ok) return answer;
     if (answer.said) said.push(answer.said);
   }
+  if (!sent) return NONE_SENT;
   return said.length > 0 ? { ok: true, said: said.join(" ") } : FINE;
 }
 
@@ -237,6 +295,9 @@ const plain = (answer: string, detail = ""): Face => ({ value: answer, answer, d
  * What each line says is `rounds-rows.ts`, read from the round's own terms; what is fixed, and why, is the machine's and the rounds
  * rule's. This holds only what is being chosen. One line is open at a time, and its Save keeps that line alone through the action the
  * old screen's control presses.
+ *
+ * What is chosen is compared with what the club is KNOWN to hold (`useStoredFacts`), never with what the screen was drawn with: after a
+ * save, before the screen has caught up, those differ.
  */
 export function RoundsCard(p: RoundsCardProps) {
   const { stages, cards, weekly, unit, today, scoring: pointsTable, tiebreakers, qual, confirmedCount } = p;
@@ -254,6 +315,9 @@ export function RoundsCard(p: RoundsCardProps) {
   const [agree, setAgree] = useState<{ row: string; matches: number; label: string } | null>(null);
   const [correcting, setCorrecting] = useState(false);
   const [all, setAll] = useState(false);
+  const facts = useStoredFacts(storedFacts(p));
+  const known = (fact: string): string => facts.now[fact] ?? "";
+  const knownFigure = (fact: string): number => Number(known(fact));
   const askedRound = p.asked?.startsWith("round-") ? p.asked.slice("round-".length) : null;
 
   const completed = locks.some((l) => l.by === "completed");
@@ -411,12 +475,14 @@ export function RoundsCard(p: RoundsCardProps) {
   const [term, setTerm] = useState<{ row: "scoring" | "allowance"; which: string; pick: string | null; typed: string } | null>(null);
   const [cutPick, setCutPick] = useState<CutDraft | null>(null);
   const [carryPick, setCarryPick] = useState<CarryDraft | null>(null);
-  const over = useDraft(asked.saved);
-  const shape = useDraft<DrawDraft>({ mode: arrangement?.mode ?? newEventDefaults().bracketMode, how: qual.mode === "overall" ? "overall" : "perFlight", perFlight: qual.perFlight, overall: String(qual.overall) });
-  const cup = useDraft({ target: p.cup && p.cup.pointsToWin > 0 ? String(p.cup.pointsToWin) : "", holder: p.cup?.holder ?? "" });
+  const over = useDraft(known("over"));
+  const [qualifyHow, qualifyOverall] = JSON.parse(known("who")) as [DrawDraft["how"], number];
+  const shape = useDraft<DrawDraft>({ mode: (known("mode") || newEventDefaults().bracketMode) as BracketMode, how: qualifyHow, perFlight: knownFigure("per-flight"), overall: String(qualifyOverall) });
+  const [cupTarget, cupHolder] = JSON.parse(known("cup")) as [number, string];
+  const cup = useDraft({ target: cupTarget > 0 ? String(cupTarget) : "", holder: cupHolder });
   const unplayed = unplayedRounds(cards, { today, published: launched });
   // "" and 0 are "they differ": nothing is chosen for her, and what she does not choose is left as each round has it.
-  const every = useDraft({ format: same(unplayed.map((r) => r.format)), holes: Number(same(unplayed.map((r) => String(r.holes))) || 0) });
+  const every = useDraft({ format: same(unplayed.map((r) => known(`${r.id} format`))), holes: Number(same(unplayed.map((r) => known(`${r.id} holes`))) || 0) });
 
   /** A new choice: the last refusal was about the one before it. */
   const choose =
@@ -428,16 +494,42 @@ export function RoundsCard(p: RoundsCardProps) {
     };
 
   // ---- saving
-  /** Sends one line. What is refused stays chosen, its line stays open, and the screen is read again: what changed elsewhere shows. */
-  const keep = async (row: string, room: Room, reset: () => void, send: () => Promise<Sent>, words: string) => {
+  /** What each line keeps. A line that is not here saves each control as it is changed, or is never compared. */
+  const factsOf: Record<string, readonly string[]> = {
+    scoring: scored.map((r) => `${r.id} basis`),
+    allowance: allowed.map((r) => `${r.id} share`),
+    cut: cutInto.flatMap((s) => [`${s.id} cut`, `${s.id} cut-scope`, `${s.id} cut-ties`]),
+    carry: carries.map(({ into }) => `${into.id} carry`),
+    result: ["over"],
+    draw: ["mode", "who", "per-flight"],
+    "to-win": ["cup"],
+    every: unplayed.flatMap((r) => [`${r.id} format`, `${r.id} holes`]),
+  };
+  for (const s of stages) factsOf[`round-${s.id}`] = ROUND_FACTS.map((fact) => `${s.id} ${fact}`);
+  const rowUnsure = (row: string): boolean => facts.unsure(...(factsOf[row] ?? []));
+  /** Each line whose lost answer is about a round that what is chosen does not reach: what to do about it, in words. */
+  const elsewhere: Record<string, string> = {};
+  /** What is chosen in each line now, for an answer that comes back after it was changed again. */
+  const chosen: Record<string, string> = {};
+  const chosenNow = useRef(chosen);
+  useLayoutEffect(() => {
+    chosenNow.current = chosen;
+  });
+  /**
+   * Sends one line. What is refused stays chosen, its line stays open, and the screen is read again: what changed elsewhere shows.
+   * `lost` is what is said where no answer came. Where nothing was sent while an answer is in doubt, there is no yes to say.
+   */
+  const keep = async (row: string, room: Room, reset: () => void, send: () => Promise<Sent>, words: string, lost: string) => {
+    const sent = chosenNow.current[row];
     setSaving(row);
     setRefused(null);
     let answer: Sent;
     try {
-      answer = await send();
+      const given = await send();
+      answer = given.nothing && rowUnsure(row) ? { ok: false, error: elsewhere[row] ?? ROUND_WORDS.doubtNotHere } : given;
     } catch (thrown) {
       setSaving(null);
-      setRefused({ row, says: pressFailure(thrown, ROUND_WORDS.noAnswer) });
+      setRefused({ row, says: pressFailure(thrown, lost) });
       return;
     }
     if (!answer.ok) {
@@ -451,57 +543,84 @@ export function RoundsCard(p: RoundsCardProps) {
     startTransition(() => {
       setSaving(null);
       setAgree(null);
+      const says = [words, answer.said].filter(Boolean).join(" ");
+      // Changed again while it was on its way: that is not saved, so it stays in the box.
+      if (chosenNow.current[row] !== sent) return room.say(`${says} ${STILL_TO_SAVE}`);
       reset();
-      room.saved([words, answer.said].filter(Boolean).join(" "));
+      room.saved(says);
     });
   };
 
   /** What the dock does while a line is open. `check` is what this line must hold before anything is sent. */
-  const save = (row: string, label: string, draft: { dirty: boolean; reset: () => void }, send: () => Promise<Sent>, words: string, check?: () => string | null): RowSave => ({
-    label,
-    dirty: draft.dirty,
-    busy: saving === row ? "Saving…" : null,
-    problem: refused?.row === row ? refused.says : null,
-    onSave: (room) => {
-      const missing = check?.() ?? null;
-      if (missing) setRefused({ row, says: missing });
-      else void keep(row, room, draft.reset, send, words);
-    },
-    onCancel: () => {
-      draft.reset();
-      setRefused(null);
-      setAgree(null);
-    },
-  });
+  const save = (
+    row: string,
+    label: string,
+    draft: { edit: unknown; dirty: boolean; reset: () => void },
+    send: () => Promise<Sent>,
+    words: string,
+    check?: () => string | null,
+    lost: string = FORM_MAY_NOT_HAVE_SAVED,
+  ): RowSave => {
+    const unsure = rowUnsure(row);
+    chosen[row] = JSON.stringify(draft.edit);
+    // "Press it again" is said of a press on the shut line: here there is a Save.
+    const says = refused?.row === row && refused.says !== PRESS_MAY_NOT_HAVE_SAVED ? refused.says : null;
+    return {
+      label,
+      dirty: draft.dirty || unsure,
+      unsure,
+      busy: saving === row ? "Saving…" : null,
+      problem: says ?? (unsure ? (elsewhere[row] ?? FORM_MAY_NOT_HAVE_SAVED) : null),
+      onSave: (room) => {
+        const missing = check?.() ?? null;
+        if (missing) setRefused({ row, says: missing });
+        else void keep(row, room, draft.reset, send, words, lost);
+      },
+      onCancel: () => {
+        draft.reset();
+        setRefused(null);
+        setAgree(null);
+      },
+    };
+  };
 
   // ---- scoring and allowance: which rounds, and what the change does to cards already in
   const resetTerm = () => setTerm(null);
   /** Every round's share is one figure of its own: one box answers them. A side's is today's own control, with its split. */
   const singles = allowed.length > 0 && allowed.every((r) => r.allowance !== null);
   const aim = (row: "scoring" | "allowance", rounds: readonly CardRound[]) => {
+    const factOf = (id: string) => `${id} ${row === "scoring" ? "basis" : "share"}`;
     const options = reachOf(rounds, isAdmin);
     const own = term?.row === row ? term : null;
-    const which = options.find((o) => o.value === own?.which)?.value ?? options[0]?.value ?? "";
-    return { options, which, pick: own?.pick ?? null, typed: own?.typed ?? "", ...reached(rounds, which, isAdmin) };
+    // With no round chosen, the one whose last answer was lost is the one to settle, and it stays the one while it is sent again.
+    const inDoubt = rounds.filter((r) => facts.owes(factOf(r.id), known(factOf(r.id))));
+    const which = (options.find((o) => o.value === own?.which) ?? options.find((o) => inDoubt.some((r) => r.id === o.value)) ?? options[0])?.value ?? "";
+    const to = reached(rounds, which, isAdmin);
+    const unsure = rounds.filter((r) => facts.unsure(factOf(r.id)));
+    if (unsure.length > 0 && !unsure.some((r) => to.changes.includes(r))) {
+      const open = unsure.find((r) => options.some((o) => o.value === r.id));
+      elsewhere[row] = open ? ROUND_WORDS.doubtElsewhere(open.label) : ROUND_WORDS.doubtFixed(unsure[0].label);
+    }
+    return { options, which, pick: own?.pick ?? null, typed: own?.typed ?? "", ...to };
   };
   const cardsIn = (rounds: readonly CardRound[]) => rounds.reduce((n, r) => n + r.cards, 0);
   const consequenceOf = (rounds: readonly CardRound[]) => (cardsIn(rounds) > 0 ? rescoreWords(rounds.map((r) => r.label), cardsIn(rounds)) : "");
   const labelled = (says: string, rounds: readonly CardRound[]) => (cardsIn(rounds) > 0 ? ROUND_WORDS.changeFor(cardsIn(rounds)) : says);
 
   const basisAim = aim("scoring", scored);
-  const basis = basisAim.pick ?? same(basisAim.changes.map((r) => r.scoringBasis));
-  const basisMoves = basis === "" ? [] : basisAim.changes.filter((r) => r.scoringBasis !== basis);
+  const basis = basisAim.pick ?? same(basisAim.changes.map((r) => known(`${r.id} basis`)));
+  const basisMoves = basis === "" ? [] : basisAim.changes.filter((r) => facts.owes(`${r.id} basis`, basis));
+  const setBasis = (r: CardRound, to: string, ...force: [force?: boolean]): Promise<Sent> => facts.send({ [`${r.id} basis`]: to }, () => setStageScoringBasis(r.id, to, ...force));
 
   const shareAim = aim("allowance", singles ? allowed : []);
-  /** 0 is the recommendation, so the recommended figure set by hand is the standard and not a change. */
-  const shareOf = (r: CardRound) => (r.allowance?.overridden && r.allowance.allowance !== r.allowance.recommended ? r.allowance.allowance : 0);
-  const shareStored = same(shareAim.changes.map((r) => String(shareOf(r))));
+  const shareStored = same(shareAim.changes.map((r) => known(`${r.id} share`)));
   const recommended = Number(same(shareAim.changes.map((r) => String(r.allowance?.recommended ?? 0))) || 0);
   const sharePick = shareAim.pick ?? (shareStored === "" ? "" : shareStored === "0" ? "standard" : shareStored === "100" && recommended !== 100 ? "100" : "other");
   const shareTyped = shareAim.pick === null && sharePick === "other" ? shareStored : shareAim.typed;
   const shareRead = sharePick === "other" ? typedAllowance(shareTyped) : null;
   const share = sharePick === "standard" ? 0 : sharePick === "100" ? 100 : shareRead?.ok ? (shareRead.percent === recommended ? 0 : shareRead.percent) : null;
-  const shareMoves = share === null ? [] : shareAim.changes.filter((r) => shareOf(r) !== share);
+  const shareMoves = share === null ? [] : shareAim.changes.filter((r) => facts.owes(`${r.id} share`, String(share)));
+  const setShare = (r: CardRound, to: number, ...force: [force?: boolean]): Promise<Sent> => facts.send({ [`${r.id} share`]: String(to) }, () => setStageAllowance(r.id, to, ...force));
   const firstShare = shareAim.changes[0];
   const shareOptions: ChoiceOption[] = [
     recommended > 0 && firstShare
@@ -525,17 +644,13 @@ export function RoundsCard(p: RoundsCardProps) {
 
   // ---- the cut and carried points: one round's at a time
   const cutStored = (id: string): CutDraft => {
-    const s = stageOf(id);
-    return {
-      into: id,
-      how: s?.cutEnabled ? cutRuleOf(s).mode : "everyone",
-      count: String(s?.cutCount ?? ""),
-      percent: String(s?.cutPercent ?? ""),
-      scope: s ? cutRuleOf(s).scope : "overall",
-      ties: cutTieRuleOf(s?.cutTies ?? ""),
-    };
+    const [how, count, percent] = JSON.parse(known(`${id} cut`) || `["everyone","",""]`) as [CutHow, string, string];
+    return { into: id, how, count, percent, scope: known(`${id} cut-scope`) || "overall", ties: cutTieRuleOf(known(`${id} cut-ties`)) };
   };
-  const cutDraft = cutPick ?? cutStored(cutInto.find((s) => s.cutEnabled)?.id ?? cutInto[0]?.id ?? "");
+  const isCut = (s: StageView): boolean => cutStored(s.id).how !== "everyone";
+  /** The round whose last answer was lost is the one to settle. */
+  const cutUnsure = (s: StageView): boolean => facts.unsure(`${s.id} cut`, `${s.id} cut-scope`, `${s.id} cut-ties`);
+  const cutDraft = cutPick ?? cutStored((cutInto.find(cutUnsure) ?? cutInto.find(isCut) ?? cutInto[0])?.id ?? "");
   const cutWas = cutStored(cutDraft.into);
   const cutDirty = JSON.stringify(cutDraft) !== JSON.stringify(cutWas) && !(cutDraft.how === "everyone" && cutWas.how === "everyone");
   const cutFigure = cutSent(cutDraft);
@@ -549,49 +664,71 @@ export function RoundsCard(p: RoundsCardProps) {
       confirmedCount,
       Array.from({ length: inFlights }, () => Math.ceil(confirmedCount / inFlights)),
     );
+  /** The cut into one round, or none. A figure that is not chosen stays as the club holds it. */
+  const setCut = (s: StageView, to: { mode: "count" | "percent"; figure: number } | null): Promise<Sent> => {
+    const was = cutStored(s.id);
+    const count = to?.mode === "count" ? to.figure : Number(was.count);
+    const percent = to?.mode === "percent" ? to.figure : Number(was.percent);
+    const mode = to?.mode ?? (was.how === "count" || was.how === "percent" ? was.how : s.cutMode);
+    return facts.send({ [`${s.id} cut`]: cutFact(to?.mode ?? "everyone", count, percent) }, () => setStageCut(s.id, to !== null, mode, count, percent));
+  };
   const sendCut = async (): Promise<Sent> => {
     if (!cutFigure.ok) return { ok: false, error: cutFigure.error };
     const s = stageOf(cutDraft.into);
     if (!s) return { ok: false, error: ROUND_WORDS.notSaved };
-    const on = cutFigure.enabled;
+    const { ties: tieRule, scope } = cutDraft;
+    const [tiesFact, scopeFact] = [`${s.id} cut-ties`, `${s.id} cut-scope`];
     return inTurn([
       // How a tie is settled goes first: the cut itself may be owed at once, and it is made by these.
-      on && cutDraft.ties !== cutWas.ties && (() => setStageCutTies(s.id, cutDraft.ties)),
-      on && cutDraft.scope !== cutWas.scope && (() => setStageCutScope(s.id, cutDraft.scope)),
-      () => setStageCut(s.id, on, on ? cutFigure.mode : s.cutMode, on && cutFigure.mode === "count" ? cutFigure.figure : s.cutCount, on && cutFigure.mode === "percent" ? cutFigure.figure : s.cutPercent),
+      (cutFigure.enabled || facts.unsure(tiesFact)) && facts.owes(tiesFact, tieRule) && (() => facts.send({ [tiesFact]: tieRule }, () => setStageCutTies(s.id, tieRule))),
+      (cutFigure.enabled || facts.unsure(scopeFact)) && facts.owes(scopeFact, scope) && (() => facts.send({ [scopeFact]: scope }, () => setStageCutScope(s.id, scope))),
+      () => setCut(s, cutFigure.enabled ? cutFigure : null),
     ]);
   };
 
+  const carryKnown = (id: string) => {
+    const [enabled, pct, answered] = JSON.parse(known(`${id} carry`) || "[false,0,true]") as [boolean, number, boolean];
+    return { pct: enabled ? pct : 0, answered };
+  };
   const carryStored = (id: string): CarryDraft => {
-    const s = stageOf(id);
-    const pct = s?.carryEnabled ? s.carryPct : 0;
+    const { pct } = carryKnown(id);
     return { into: id, how: pct <= 0 ? "fresh" : pct >= 100 ? "all" : "part", percent: String(pct > 0 && pct < 100 ? pct : 50) };
   };
-  const carryDraft = carryPick ?? carryStored(carries.find((c) => !c.into.carryAsked)?.into.id ?? carries[0]?.into.id ?? "");
+  const carryDraft = carryPick ?? carryStored((carries.find((c) => facts.unsure(`${c.into.id} carry`)) ?? carries.find((c) => !carryKnown(c.into.id).answered) ?? carries[0])?.into.id ?? "");
   // Never asked, "starts fresh" is worth keeping: it is the answer, and the question is not put again.
-  const carryDirty = JSON.stringify(carryDraft) !== JSON.stringify(carryStored(carryDraft.into)) || (carryPick !== null && stageOf(carryDraft.into)?.carryAsked === false);
+  const carryDirty = JSON.stringify(carryDraft) !== JSON.stringify(carryStored(carryDraft.into)) || (carryPick !== null && !carryKnown(carryDraft.into).answered);
   const carryFigure = carrySent(carryDraft);
+  const sendCarry = async (): Promise<Sent> => {
+    if (!carryFigure.ok) return carryFigure;
+    const { enabled, pct } = carryFigure;
+    return facts.send({ [`${carryDraft.into} carry`]: carryFact(enabled, pct, true) }, () => setStageCarry(carryDraft.into, enabled, pct));
+  };
 
   // ---- the draw, the cup, every round
   const overall = figureOr(readWhole(shape.draft.overall), 0);
   const sendDraw = (): Promise<Sent> => {
     const { mode, how, perFlight } = shape.draft;
-    const who = how !== (qual.mode === "overall" ? "overall" : "perFlight") || (how === "overall" && overall !== qual.overall);
+    const many = how === "overall" ? overall : qualifyOverall;
+    const each = String(perFlight);
     return inTurn([
-      isAdmin && mode !== arrangement?.mode && (() => setBracketMode(mode)),
-      !knockoutFirst && who && (() => setQualifyMode(how, how === "overall" ? overall : qual.overall)),
-      !knockoutFirst && how === "perFlight" && perFlight !== qual.perFlight && (() => setQualifyPerGroup(perFlight)),
+      isAdmin && facts.owes("mode", mode) && (() => facts.send({ mode }, () => setBracketMode(mode))),
+      !knockoutFirst && facts.owes("who", whoFact(how, many)) && (() => facts.send({ who: whoFact(how, many) }, () => setQualifyMode(how, many))),
+      !knockoutFirst && (how === "perFlight" || facts.unsure("per-flight")) && facts.owes("per-flight", each) && (() => facts.send({ "per-flight": each }, () => setQualifyPerGroup(perFlight))),
     ]);
   };
   const target = readCupTarget(cup.draft.target);
+  const setCup = (to: number, holder: string): Promise<Sent> => facts.send({ cup: cupFact(to, holder) }, () => setCupSettings(to, holder));
   const sendEvery = async (): Promise<Sent> => {
     const left: string[] = [];
     // What a skins pot is played over now, said once however many rounds it is true of. A nine is one round's, so it says which.
     const also = new Set<string>();
-    const { format, holes } = every.draft;
     for (const r of unplayed) {
-      const formatLeft = format !== "" && r.format !== format ? leftByApply(await setStageFormat(r.id, format)) : null;
-      const answer = holes > 0 && r.holes !== holes ? await setStageHoles(r.id, holes) : null;
+      const [formatFact, holesFact] = [`${r.id} format`, `${r.id} holes`];
+      // What she did not choose is left as the round has it, and sent only where it is not known to be kept.
+      const format = every.draft.format || known(formatFact);
+      const holes = every.draft.holes || knownFigure(holesFact);
+      const formatLeft = facts.owes(formatFact, format) ? leftByApply(await facts.send({ [formatFact]: format }, () => setStageFormat(r.id, format))) : null;
+      const answer = facts.owes(holesFact, String(holes)) ? await facts.send({ [holesFact]: String(holes) }, () => setStageHoles(r.id, holes)) : null;
       if (answer?.said) also.add(answer.nine ? `${r.label}: ${answer.said}` : answer.said);
       const holesLeft = leftByApply(answer);
       if (formatLeft !== null || holesLeft !== null) left.push(r.label);
@@ -614,46 +751,51 @@ export function RoundsCard(p: RoundsCardProps) {
   };
 
   // ---- each line's Save
-  const draftOf = (s: StageView): RoundDraft => (round?.id === s.id ? round.draft : roundDraftOf(s));
+  const knownRound = (id: string): RoundDraft =>
+    roundFromFacts({ format: known(`${id} format`), holes: known(`${id} holes`), playedOn: known(`${id} playedOn`), place: known(`${id} place`) });
+  const draftOf = (s: StageView): RoundDraft => (round?.id === s.id ? round.draft : knownRound(s.id));
   const saves: Record<string, RowSave> = {
-    "add-round": save("add-round", held(adding > 1 ? `Add ${adding} rounds` : `Add ${unit} ${total + 1}`), add, sendAdd, ROUND_WORDS.added(adding), () => addMissing(add.draft)),
+    "add-round": save("add-round", held(adding > 1 ? `Add ${adding} rounds` : `Add ${unit} ${total + 1}`), add, sendAdd, ROUND_WORDS.added(adding), () => addMissing(add.draft), ROUND_WORDS.addedOrNot),
     scoring: save(
       "scoring",
       labelled("Save scoring", basisMoves),
-      { dirty: basisMoves.length > 0, reset: resetTerm },
-      () => eachRound(basisMoves, (r) => setStageScoringBasis(r.id, basis, r.cards > 0)),
+      { edit: term, dirty: basisMoves.length > 0, reset: resetTerm },
+      () => eachRound(basisMoves, (r) => setBasis(r, basis, r.cards > 0)),
       ROUND_WORDS.scoringSaved,
       () => (basis === "" ? ROUND_WORDS.chooseWins : null),
     ),
-    cut: save("cut", "Save the cut", { dirty: cutDirty, reset: () => setCutPick(null) }, sendCut, ROUND_WORDS.cutSaved, () => (cutFigure.ok ? null : cutFigure.error)),
-    carry: save(
-      "carry",
-      "Save carried points",
-      { dirty: carryDirty, reset: () => setCarryPick(null) },
-      async () => (carryFigure.ok ? setStageCarry(carryDraft.into, carryFigure.enabled, carryFigure.pct) : carryFigure),
-      ROUND_WORDS.carrySaved,
-      () => (carryFigure.ok ? null : carryFigure.error),
-    ),
-    result: save("result", "Save the result", over, () => setStandingsOver(over.draft), ROUND_WORDS.resultSaved, () => (over.draft ? null : ROUND_WORDS.chooseResult)),
+    cut: save("cut", "Save the cut", { edit: cutPick, dirty: cutDirty, reset: () => setCutPick(null) }, sendCut, ROUND_WORDS.cutSaved, () => (cutFigure.ok ? null : cutFigure.error)),
+    carry: save("carry", "Save carried points", { edit: carryPick, dirty: carryDirty, reset: () => setCarryPick(null) }, sendCarry, ROUND_WORDS.carrySaved, () => (carryFigure.ok ? null : carryFigure.error)),
+    result: save("result", "Save the result", over, () => facts.send({ over: over.draft }, () => setStandingsOver(over.draft)), ROUND_WORDS.resultSaved, () => (over.draft ? null : ROUND_WORDS.chooseResult)),
     draw: save("draw", "Save the draw", shape, sendDraw, ROUND_WORDS.drawSaved, () => (shape.draft.how === "overall" && !knockoutFirst && overall < 1 ? ROUND_WORDS.howMany : null)),
-    "to-win": save("to-win", "Save the cup", cup, () => setCupSettings(target ?? 0, cup.draft.holder), ROUND_WORDS.cupSaved, () => (target === null ? CUP_TARGET : null)),
+    "to-win": save("to-win", "Save the cup", cup, () => setCup(target ?? 0, cup.draft.holder), ROUND_WORDS.cupSaved, () => (target === null ? CUP_TARGET : null)),
     every: save("every", weekly ? "Save every week" : "Save every round", every, sendEvery, ROUND_WORDS.everySaved(weekly)),
   };
   if (singles) {
     saves.allowance = save(
       "allowance",
       labelled("Save allowance", shareMoves),
-      { dirty: shareAim.pick !== null && (share === null || shareMoves.length > 0), reset: resetTerm },
-      () => eachRound(shareMoves, (r) => setStageAllowance(r.id, share ?? 0, r.cards > 0)),
+      { edit: term, dirty: shareAim.pick !== null && (share === null || shareMoves.length > 0), reset: resetTerm },
+      () => eachRound(shareMoves, (r) => setShare(r, share ?? 0, r.cards > 0)),
       ROUND_WORDS.allowanceSaved,
       () => (sharePick === "" ? ROUND_WORDS.chooseShare : shareRead && !shareRead.ok ? shareRead.error : null),
     );
   }
   for (const s of stages) {
     const row = `round-${s.id}`;
-    const change = roundChangeOf(s, draftOf(s));
+    const was = knownRound(s.id);
+    const wasFacts = roundFactsOf(was);
+    const change = roundChangeOf(s, draftOf(s), { was, owed: ROUND_FACTS.filter((fact) => facts.owes(`${s.id} ${fact}`, wasFacts[fact])) });
+    const after = roundFactsOf(roundAfter(was, change));
+    const sends = Object.fromEntries(roundFactsIn(change).map((fact) => [`${s.id} ${fact}`, after[fact]]));
     const yes = agree?.row === row ? agree : null;
-    saves[row] = save(row, yes ? yes.label : `Save ${labelOf(s.id)}`, { dirty: Object.keys(change).length > 0, reset: () => setRound(null) }, () => saveRound(s.id, change, yes?.matches), ROUND_WORDS.daySaved(labelOf(s.id)));
+    saves[row] = save(
+      row,
+      yes ? yes.label : `Save ${labelOf(s.id)}`,
+      { edit: round?.id === s.id ? round.draft : null, dirty: Object.keys(change).length > 0, reset: () => setRound(null) },
+      () => facts.send(sends, () => saveRound(s.id, change, yes?.matches)),
+      ROUND_WORDS.daySaved(labelOf(s.id)),
+    );
   }
 
   // ---- the lines
@@ -667,6 +809,7 @@ export function RoundsCard(p: RoundsCardProps) {
         value={face.value}
         answer={face.answer}
         detail={face.detail}
+        unsure={rowUnsure(id)}
         mark={null}
         dflt={face.dflt}
         asks={x.asks ?? false}
@@ -674,7 +817,7 @@ export function RoundsCard(p: RoundsCardProps) {
         locked={lockOf(id)}
         editor={x.editor}
         press={x.press}
-        {...(way && face.standardSays ? { onUseStandard: (room: Room) => void keep(id, room, way.reset, way.send, way.words), standardSays: face.standardSays } : { onUseStandard: null })}
+        {...(way && face.standardSays ? { onUseStandard: (room: Room) => void keep(id, room, way.reset, way.send, way.words, PRESS_MAY_NOT_HAVE_SAVED), standardSays: face.standardSays } : { onUseStandard: null })}
       />
     );
   };
@@ -967,7 +1110,7 @@ export function RoundsCard(p: RoundsCardProps) {
                         today={today}
                         result={asked}
                         focused={total > 0 || p.asked === "add-round"}
-                        plans={refused?.row === "add-round" && refused.says !== addMissing(add.draft)}
+                        plans={refused?.row === "add-round" && refused.says !== addMissing(add.draft) && refused.says !== ROUND_WORDS.addedOrNot}
                       />
                     }
                     onUseStandard={null}
@@ -988,7 +1131,7 @@ export function RoundsCard(p: RoundsCardProps) {
                 line("scoring", "Scoring", scoring.face, {
                   question: "What wins?",
                   press: basisPress.press,
-                  way: basisBack ? { send: () => eachRound(basisBack, (r) => setStageScoringBasis(r.id, newRoundBasis(r.format))), words: ROUND_WORDS.scoringSaved, reset: resetTerm } : null,
+                  way: basisBack ? { send: () => eachRound(basisBack, (r) => setBasis(r, newRoundBasis(r.format))), words: ROUND_WORDS.scoringSaved, reset: resetTerm } : null,
                   editor: basisPress.on ? (
                     <ScoringEditor value={basis} onPick={choose((pick: string) => setTerm({ row: "scoring", which: basisAim.which, pick, typed: "" }))} consequence={consequenceOf(basisMoves)} which={choosing("scoring", basisAim, scoring)} />
                   ) : null,
@@ -998,7 +1141,7 @@ export function RoundsCard(p: RoundsCardProps) {
                   question: "How much of the handicap counts?",
                   press: sharePress.press,
                   way: shareBack
-                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setStageAllowance(r.id, 0), r.team?.sharesOverridden === true && (() => setStageAllowanceWeights(r.id, []))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
+                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setShare(r, 0), r.team?.sharesOverridden === true && (() => setStageAllowanceWeights(r.id, []))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
                     : null,
                   editor: !sharePress.on ? null : singles ? (
                     <AllowanceEditor
@@ -1030,8 +1173,8 @@ export function RoundsCard(p: RoundsCardProps) {
               {cut &&
                 line("cut", "Cut", cut, {
                   question: "Is there a cut?",
-                  way: cutInto.some((s) => s.cutEnabled)
-                    ? { send: () => inTurn(cutInto.filter((s) => s.cutEnabled).map((s) => () => setStageCut(s.id, false, s.cutMode, s.cutCount, s.cutPercent))), words: ROUND_WORDS.cutSaved, reset: () => setCutPick(null) }
+                  way: cutInto.some((s) => s.cutEnabled || isCut(s))
+                    ? { send: () => inTurn(cutInto.filter((s) => s.cutEnabled || isCut(s)).map((s) => () => setCut(s, null))), words: ROUND_WORDS.cutSaved, reset: () => setCutPick(null) }
                     : null,
                   editor: (
                     <CutEditor
@@ -1103,7 +1246,7 @@ export function RoundsCard(p: RoundsCardProps) {
                 p.cup &&
                 line("to-win", "To win", toWin, {
                   question: "What wins the cup?",
-                  way: p.cup.pointsToWin > 0 ? { send: () => setCupSettings(0, p.cup?.holder ?? ""), words: ROUND_WORDS.cupSaved, reset: cup.reset } : null,
+                  way: p.cup.pointsToWin > 0 ? { send: () => setCup(0, cupHolder), words: ROUND_WORDS.cupSaved, reset: cup.reset } : null,
                   editor: (
                     <ToWinEditor
                       teams={p.cup.teams}
