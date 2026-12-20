@@ -281,9 +281,13 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A course's scoring card is written by one function** (H13-2, 18 Dec 2026):
   `writeScoringCard` in `services/corrected-card.ts`, behind the editor and the
   directory's corrections. It works the matches decided on the old card again
-  (`scoredFromCardsOn`, `workAgainOnTheNewCard` in `match-from-cards.ts`),
+  (`scoredFromCardsOn`, `workAgainOnTheNewCard` in `match-from-cards.ts`), or keeps their results in the same transaction,
   leaves completed and archived tournaments as they were, and keeps what it has not finished
   on record (`services/card-correction.ts`) for the next save of that course.
+- **How results are kept when the card under them is corrected** (20 Dec 2026): `howItIsKept` in `services/card-kept.ts` for a
+  tournament of the club's and `howACasualRoundIsKept` for a casual round, both asked of the card each scored round READS
+  (`readingOf`); `keepItsCard` and `keepACasualRoundsCard` are the only writers of it. The sentences, before the press and after it,
+  for both ways to change a card, are `domain/card-corrected-words.ts`.
 - **A round with scores stays on the course and card it was scored on** (20 Dec 2026): `services/course-after-scores.ts` says what
   stands in the way and `domain/course-after-scores-words.ts` says it in words, for every door that can change a course: the card typed
   on Score entry, a round's own course, the ticked courses and the course on Event details, a match's own, a flight's tees, and a

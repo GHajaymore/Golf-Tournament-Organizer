@@ -76,13 +76,13 @@ const tournamentName = async (eventId: string) =>
 
 /**
  * EVERY ROUND A SAVE OF THIS COURSE'S CARD HAS TO WORK: what earlier saves left unfinished and, where this one changes what
- * the card scores, every match whose result came from its cards. Asked before the card is written. `completed` names the
- * tournaments that are over: their results are final, so their matches are not in the list.
+ * the card scores, every match whose result came from its cards. Asked before the card is written. The results of a tournament that is
+ * over are final, so its matches are not in the list, and none is where the results are to be kept.
  *
  * A round deleted since has nothing left to work, so its record goes with it. Worked, it would compare the prizes' old results
  * with a round that holds none, and take the tournament's prizes back for nothing.
  */
-export async function roundsToWork(courseId: string, organizationId: string, scoringChanged: boolean): Promise<{ rounds: RoundToWork[]; completed: string[] }> {
+export async function roundsToWork(courseId: string, organizationId: string, scoringChanged: boolean): Promise<RoundToWork[]> {
   const records = await prisma.auditLog.findMany({
     where: { action: CARD_CORRECTION_OWED, event: { organizationId } },
     orderBy: { createdAt: "asc" },
@@ -98,7 +98,7 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
   const found = owed.filter((r) => still.has(r.stageId));
   for (const round of owed) if (!still.has(round.stageId)) await takeOffRecord(round);
 
-  const { matches, completed } = scoringChanged ? await scoredFromCardsOn(courseId, organizationId) : { matches: [], completed: [] };
+  const matches = scoringChanged ? (await scoredFromCardsOn(courseId, organizationId)).matches : [];
   for (const { eventId, stageId, matchId, holes } of matches) {
     let round = found.find((r) => r.stageId === stageId);
     if (!round) {
@@ -119,9 +119,7 @@ export async function roundsToWork(courseId: string, organizationId: string, sco
       names: await whoPlays(round.eventId, round.matches.map((m) => m.matchId)),
     });
   }
-  const over: string[] = [];
-  for (const eventId of completed) over.push(await tournamentName(eventId));
-  return { rounds, completed: over };
+  return rounds;
 }
 
 /** Write down what this round still owes, over its own record where it has one. */

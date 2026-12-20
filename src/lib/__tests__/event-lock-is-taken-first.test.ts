@@ -16,7 +16,8 @@ import { readSource } from "./source";
  */
 
 const WRITE = /\btx\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/;
-const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
+/** `holdEveryTournamentAt` locks each tournament at a course, in order, before it answers: asserted below of the helper itself. */
+const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock|holdEveryTournamentAt)\(/;
 
 /** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
 export function transactionBodies(src: string): string[] {
@@ -66,6 +67,8 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
   "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+  // A casual round's match is cut from the course whose card is corrected, with every tournament at the course locked.
+  "src/lib/services/card-kept.ts": ["keepACasualRoundsCard"],
 };
 
 /**
@@ -159,6 +162,15 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     const card = readSource("src/lib/services/corrected-card.ts");
     expect(card).toContain("keepTheSetInUse(");
     expect(callsWithoutTheLock(card, "keepTheSetInUse")).toBe(0);
+  });
+
+  it("holding every tournament at a course locks each Event before it answers (20 Dec 2026)", () => {
+    const held = readSource("src/lib/services/tournaments-at-a-course.ts").split("export async function holdEveryTournamentAt(")[1].split(/\n\}\r?\n/)[0];
+    const lock = held.search(/\bawait lockEventFirst\(tx, /);
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(held.search(/\breturn\b/));
+    expect(transactionBodies("await prisma.$transaction(async (tx) => { await holdEveryTournamentAt(tx, c); await tx.match.deleteMany({}); });").map(writesBeforeEventLock), "CONTROL").toEqual([false]);
+    expect(transactionBodies("await prisma.$transaction(async (tx) => { await tx.match.deleteMany({}); await holdEveryTournamentAt(tx, c); });").map(writesBeforeEventLock), "CONTROL: too late").toEqual([true]);
   });
 
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {

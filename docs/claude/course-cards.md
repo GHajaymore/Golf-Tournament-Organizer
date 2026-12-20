@@ -189,26 +189,36 @@ is now the one write of a course's pars and index on a course already held, from
   and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
 - A tournament in a lapsed club's ARCHIVE is left the same way and named with them (`archiveRefusalFor`), finished or not,
   because the archive is read-only. Its matches stay on record, so a save of that course after the club renews works them.
-- The card is written only over the one the save read, and "Keep those results" copies the old card onto a tournament only
-  while the course still holds it. A second correction saved in between is refused in words, and the screen is refreshed, so
-  opening the course again shows the other person's card.
+- The card is written only over the one the save read, and the results are kept in the same transaction, every tournament locked
+  first (20 Dec 2026): all of it is stored or none. A second correction saved in between is refused in words, and the screen is
+  refreshed, so opening the course again shows the other person's card.
 - The work can stop part way, so what is to be worked is put on record before the card is written
   (`services/card-correction.ts`, one line a round in the tournament's log under `card-correction-owed`, left out of recent
   changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;
   it is named on the Courses screen and stays on record, and the next save of that course finishes it, whether or not the
   card changes again.
-- "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write. A round still to
-  play there is given the course by name in the same transaction (`roundsToPlayOn`, 20 Dec 2026), so it is played on the corrected
-  card. Not where either card is not a whole one.
-- The question is asked again when the card is written, with every tournament at the course locked (20 Dec 2026): first scores that
-  landed during the press are asked about before the card under them changes.
+- "Keep those results as they were" changes no match. What it keeps is the card the scored rounds READ (`howItIsKept`,
+  `services/card-kept.ts`, 20 Dec 2026): the course's old card is copied onto the tournament, or, where the course had no card and
+  the tournament plays one typed for it, the typed card stays. The course's empty card used to be written over that typed one. A round
+  still to play is given the course by name (`roundsToPlayOn`), so it is played on the corrected card wherever that is a whole one.
+- It is not offered, and is refused if it is sent, where it cannot be done: a round or a match played there away from the
+  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep). The question names
+  each tournament under its own reason. Gross match play with no side game worked off the card needs no card and stops nothing.
+- The question is asked again when the card is written, with every tournament at the course locked: one scored during the press is
+  asked about before the card under it changes, and nothing is kept for the others until it is answered.
+- **A casual round** scored on the club's course keeps the card it was scored on whichever button is pressed, and where nothing is
+  asked (`keepACasualRoundsCard`): it is its players' own, and what it paid is settled between them. It is in no question, count or
+  list. One nobody has scored in plays the corrected card.
+- Known: there is no way back to the corrected card after Keep but to clear the scores, and a round ADDED after Keep reads the kept
+  card until it is given the course on Rounds & formats.
 - Not changed: a round already under way keeps the Course Handicap it froze, also when the par is what was corrected.
 
 **A new set of tees goes after the course's own (H13-8).** The first set by position is what a player with no tees chosen is
 given (`teeForPlay`). `saveTee` and `nameMatchVenue` both ask `nextTeePosition`; the second used to leave 0, so a set typed
 for one match could become the whole field's.
 
-Tested: `a-corrected-card-works-its-matches-again.test.ts`.
+Tested: `a-corrected-card-works-its-matches-again.test.ts`, `how-a-card-is-kept.test.ts`, and on rows
+`kept-results-keep-their-card.audit.test.ts` and `a-corrected-card-leaves-what-was-played.audit.test.ts`.
 
 ## A course with scores on it is not removed (20 Dec 2026)
 

@@ -486,11 +486,14 @@ describe("a course's card corrected", () => {
     const other = await tournament({ event: ownCourse(), venues: [f.first] }, "other");
     const t = await tournament({ event: ownCourse(), venues: [f.first] });
     await play(t);
+    const before = { courseId: f.first, customPars: "", customStrokeIndex: "", defaultTeeId: null };
     lands.ran = 0;
     lands.run = () => playElsewhere(other);
     const answer = await corrects({ played: "keep-history" });
     expect(lands.ran, "fixture: they landed").toBe(1);
-    expect(answer).toMatchObject({ ok: false, needsConfirm: true, cards: 2, events: [other.name] });
+    // Both are in the question again, by name, and neither is kept yet.
+    expect(answer).toMatchObject({ ok: false, needsConfirm: true, cards: 4, events: [other.name, t.name], cannotKeep: { away: [], noCard: [] } });
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { courseId: true, customPars: true, customStrokeIndex: true, defaultTeeId: true } }), "the first one is not kept yet").toEqual(before);
     expect(JSON.parse((await prisma.course.findUniqueOrThrow({ where: { id: f.first } })).pars), "the card is not written yet").toEqual(PAR_71);
     expect(await press(() => corrects({ played: "keep-history" }))).toEqual(DONE);
     expect([await roundReads(t), await roundReads(other)]).toEqual([[71, [22, 22]], [71, [22, 22]]]);

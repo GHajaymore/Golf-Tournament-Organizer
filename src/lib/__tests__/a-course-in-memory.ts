@@ -24,7 +24,7 @@ export function setUpMedal(fake: Fake, event: Row = {}, stage: Row = {}) {
   fake.add("Organization", { id: "o", name: "zz club", kind: "club" });
   fake.add("Event", {
     id: "e", organizationId: "o", name: "zz medal", dates: "", format: "stroke", course: "", city: "", address: "", regDeadline: "",
-    shareToken: "zz", status: "live", shape: "tournament", createdAt: new Date("2026-12-12T10:00:00Z"), ...event,
+    shareToken: "zz", status: "live", shape: "tournament", attendanceMode: "everyone", createdAt: new Date("2026-12-12T10:00:00Z"), ...event,
   });
   addRound(fake, "s", { position: 0, ...stage });
 }

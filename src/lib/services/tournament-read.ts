@@ -200,12 +200,18 @@ export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" |
 export const sameReading = (a: Reading, b: Reading) => a.from === b.from && a.figures === b.figures && a.teesAt === b.teesAt;
 
 /**
- * THE ROUNDS STILL TO PLAY THAT ARE READ OFF THIS COURSE BY NAMING NONE. The course's card is being corrected and the results kept, so
- * the old card is copied onto the tournament: it is for the rounds scored on it, and these are played on the corrected one, as a round
- * that names the course is. None where players choose, or once the tournament is completed or in a lapsed club's archive.
+ * THE ROUNDS STILL TO PLAY THAT ARE READ OFF THIS COURSE BY NAMING NONE, or off the card typed for it on the tournament. The course's
+ * card is being corrected and the results kept, so the old card is the tournament's own from here on: it is for the rounds scored on it,
+ * and these are played on the corrected one, as a round that names the course is. A card typed for this course is for its rounds already
+ * played in the same way (20 Dec 2026). None where players choose, or once the tournament is completed or in a lapsed club's archive.
  */
 export function roundsToPlayOn(t: TournamentRead, courseId: string): string[] {
   if (t.completed || t.archived || t.open) return [];
   const toPlay = t.rounds.filter((r) => r.playing && !r.scored && !r.closed && r.courseId === null);
-  return toPlay.filter((r) => readingOf(t, r, t.said).from === courseId).map((r) => r.id);
+  return toPlay
+    .filter((r) => {
+      const { from } = readingOf(t, r, t.said);
+      return from === courseId || (from === TYPED && t.said.courseId === courseId);
+    })
+    .map((r) => r.id);
 }

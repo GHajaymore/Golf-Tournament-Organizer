@@ -204,6 +204,11 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(put).toMatch(/const stood = await resultsUnderAwards\(eventId, match\.stageId\);\s*const moved = await moveMatchTo\([\s\S]*if \(moved\.holes\) \{[\s\S]*takeBackAwardsIfChanged\(eventId, match\.stageId, stood, SCORE_CORRECTED[\s\S]*drawAgainIfClosed\(/);
   });
 
+  it("a corrected card tells the board, and then asks the prizes and the draw, for a round where a result moved", () => {
+    const write = readSource("src/lib/services/corrected-card.ts").split("export async function writeScoringCard(")[1].split(/\n\}\r?\n/)[0];
+    expect(write).toMatch(/if \(moved\) \{\s*boardChanged\(eventId\);\s*await takeBackAwardsIfChanged\(eventId, stageId, round\.stood, SCORE_CORRECTED\);\s*await drawAgainIfClosed\(eventId, stageId\);\s*\}/);
+  });
+
   it("a course chosen for a round already scored is refused on a closed round, and writes only with the prizes taken back", () => {
     const service = readSource("src/lib/services/round-course-put-right.ts");
     expect(service.split("async function inTheWay(")[1].split(/\n\}\r?\n/)[0]).toMatch(/const cut = cutsMadeAfter\(stages\);\s*const closed = new Set\(stages\.filter\(\(s\) => s\.closedAt !== null \|\| cut\.has\(s\.id\)\)[^;]*;\s*if \(closed\.has\(stageId\)\) return closedRefusal\(round\);/);

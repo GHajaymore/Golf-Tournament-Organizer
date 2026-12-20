@@ -20,10 +20,10 @@
  * words rather than repair, and write nothing for a bad payload.
  */
 
-import type { CardCorrected } from "./card-corrected-words";
+import type { CannotKeep, CardCorrected, TournamentLeft } from "./card-corrected-words";
 import type { HoleResult } from "./types";
 
-/** With `CardCorrected`: what a corrected card left unfinished, and the completed or archived tournaments it did not touch, by name. */
+/** With `CardCorrected`: what a corrected card left unfinished, and what became of the completed and archived tournaments scored on it. */
 export interface CourseResult extends CardCorrected {
   ok: boolean;
   error?: string;
@@ -32,10 +32,14 @@ export interface CourseResult extends CardCorrected {
    *  force once they have been told what it costs. */
   needsConfirm?: boolean;
   cards?: number;
-  /** The tournaments those cards belong to, so the question names them. */
+  /** Every tournament of the club's those cards belong to, so the question names them. Never a casual round. */
   events?: string[];
-  /** Some of those results are on a round or match, which cannot keep the old card. */
-  cannotKeep?: boolean;
+  /** The ones whose old card cannot be kept. Both lists are on every question, and Keep is offered only when both are empty. */
+  cannotKeep?: CannotKeep;
+  /** The live ones, which Re-score moves. Names repeat in a club, so the screen is told and never works one list out from another. */
+  rescores?: string[];
+  /** The completed and archived ones. */
+  stays?: TournamentLeft[];
   courseId?: string;
   /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
   reworked?: HoleResult[];

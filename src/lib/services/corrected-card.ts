@@ -4,19 +4,23 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { isWholeCard, parseHoleArray } from "../courses";
 import { SCORE_CORRECTED } from "../domain/confirm-again";
+import { cannotKeepWords, type CannotKeep, type TournamentLeft } from "../domain/card-corrected-words";
 import type { CourseResult, PlayedCardChoice } from "../domain/course-payload";
 import { NO_LONGER_IN_DISPUTE } from "../domain/course-put-right";
 import { logAudit } from "./action-shared";
 import { boardChanged } from "./board-refresh";
-import { keepOnRecord, roundsToWork, takeOffRecord } from "./card-correction";
+import { keepOnRecord, roundsToWork, takeOffRecord, type RoundToWork } from "./card-correction";
+import { howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
 import { archiveRefusalFor } from "./club-archive";
 import { takeBackAwardsIfChanged } from "./confirm-again";
-import { canKeepHistory, playedOnCourse, type PlayedOnCourse } from "./course-played";
+import { canKeepHistory, playedOnCourse } from "./course-played";
+import { gamesOffTheCard } from "./games-off-the-card";
 import { drawAgainIfClosed } from "./knockout-result";
 import { workAgainOnTheNewCard } from "./match-from-cards";
-import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
+import { EVENT_BUSY_REFUSAL, refusedIfBusy } from "./round-cards";
 import { addVenue, keepTheSetInUse } from "./round-venue";
-import { roundsToPlayOn, tournamentsRead } from "./tournament-read";
+import type { LockDb } from "./tournament-facts";
+import { roundsToPlayOn, tournamentsRead, type TournamentRead } from "./tournament-read";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { holdEveryTournamentAt } from "./tournaments-at-a-course";
 
@@ -35,11 +39,69 @@ interface ScoringCard {
   strokeIndex: string;
 }
 
+/** A club tournament scored on the course, as it is stored, and how its results can be kept on the old card. */
+interface ScoredThere {
+  t: TournamentRead;
+  cards: number;
+  keeping: Keeping;
+}
+
+/**
+ * Every tournament of the CLUB'S with something scored on this course (`playedOnCourse`), which is what the question names and Keep keeps.
+ *
+ * A casual round is a player's own and nobody at the club is asked about it (`keepACasualRoundsCard`). Nor is a knockout decided only on
+ * the Bracket: nothing in it was read off a card. `read` are the tournaments where the caller has them already.
+ */
+async function scoredThere(db: LockDb, courseId: string, organizationId: string, read?: readonly TournamentRead[]): Promise<ScoredThere[]> {
+  const played = await playedOnCourse(courseId, organizationId, db);
+  if (played.length === 0) return [];
+  const all = read ?? (await tournamentsRead(db, { id: { in: played.map((p) => p.id) } }));
+  const found: ScoredThere[] = [];
+  for (const p of played) {
+    const t = all.find((x) => x.id === p.id);
+    if (!t || t.casual) continue;
+    if (!t.rounds.some((r) => r.scoredOffItsCard || r.matches.some((m) => m.scored))) continue;
+    const games = await gamesOffTheCard(db, t.id, roundsWithNoCard(t));
+    found.push({ t, cards: p.cards, keeping: howItIsKept(t, courseId, !canKeepHistory(p), games) });
+  }
+  return found;
+}
+
+/** What Re-score does in a tournament that is completed or in a lapsed club's archive, or null for a live one. One that is both is
+ * archived: nobody can reopen it there, so the words that say to reopen it first are not for it. */
+function staysAsItIs({ t, keeping }: ScoredThere): TournamentLeft | null {
+  if (!t.completed && !t.archived) return null;
+  const why = t.archived ? "archived" : "completed";
+  if (keeping.how === "nothing") return { name: t.name, why, moves: false };
+  // Its match results are final and stay. What is added up from its cards as it is read follows the new card.
+  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : "no-card" };
+}
+
+/** The tournaments whose old card cannot be kept, by why. */
+function cannotBeKept(scoredOn: readonly ScoredThere[]): CannotKeep {
+  const names = (why: "away" | "no-card") => scoredOn.flatMap(({ t, keeping }) => (keeping.how === "cannot" && keeping.why === why ? [t.name] : []));
+  return { away: names("away"), noCard: names("no-card") };
+}
+
+/** The question, whole: every tournament and every card, whichever of them made it be asked. */
+function theQuestion(scoredOn: readonly ScoredThere[]): CourseResult {
+  return {
+    ok: false,
+    needsConfirm: true,
+    cards: scoredOn.reduce((n, e) => n + e.cards, 0),
+    events: scoredOn.map((e) => e.t.name),
+    cannotKeep: cannotBeKept(scoredOn),
+    // A gross match with no card is decided without one, so a new card moves nothing in it.
+    rescores: scoredOn.filter((e) => staysAsItIs(e) === null && e.keeping.how !== "nothing").map((e) => e.t.name),
+    stays: scoredOn.flatMap((e) => staysAsItIs(e) ?? []),
+  };
+}
+
 /**
  * What stops a card being written over one these results were scored on, or null: the question nobody has answered yet, or an answer
  * that would leave them nothing to be scored against. Asked before the press does anything, and again with every tournament locked.
  */
-function playedCardQuestion(old: ScoringCard, next: ScoringCard, scoredOn: readonly PlayedOnCourse[], mode: PlayedCardChoice): CourseResult | null {
+function playedCardQuestion(old: ScoringCard, next: ScoringCard, scoredOn: readonly ScoredThere[], mode: PlayedCardChoice): CourseResult | null {
   if (scoredOn.length === 0) return null;
   /**
    * "Rescore" applies the new card to every round already scored, so it may not TAKE AWAY what those
@@ -58,114 +120,56 @@ function playedCardQuestion(old: ScoringCard, next: ScoringCard, scoredOn: reado
       };
     }
   }
-  if (mode !== "ask") return null;
-  return {
-    ok: false,
-    needsConfirm: true,
-    cards: scoredOn.reduce((n, e) => n + e.cards, 0),
-    events: scoredOn.map((e) => e.name),
-    cannotKeep: scoredOn.some((e) => !canKeepHistory(e)),
-  };
+  return mode === "ask" ? theQuestion(scoredOn) : null;
 }
 
 /**
  * Deal with the rounds already scored on a card that is about to change.
  *
- * Returns a refusal to hand straight back on the first attempt, or null
- * once the organizer has chosen — having snapshotted the old card onto the
- * played events when they chose to keep those results.
+ * ASKS AND REFUSES, AND WRITES NOTHING: a refusal to hand straight back on the first attempt, or the tournaments the question was about
+ * once the organizer has answered it. `writeScoringCard` keeps their results and writes the card in one go, and is told them so that one
+ * scored since is asked about and never kept unasked.
  *
  * Shared, because the club library has TWO ways to overwrite a card —
  * editing it by hand and taking the directory's — and a rule enforced in
  * one of them is a rule with a second door beside it.
- *
- * `kept` are the tournaments whose results were put on the old card, for `writeScoringCard`, which asks once more under the lock.
  */
 export async function settlePlayedCards(
-  course: { id: string; pars: string; yards: string; strokeIndex: string },
+  course: { id: string } & ScoringCard,
   organizationId: string,
   mode: PlayedCardChoice,
   /** What the course will hold after this save. */
   next: ScoringCard,
-): Promise<{ refused: CourseResult } | { kept: string[] }> {
+): Promise<{ refused: CourseResult } | { asked: string[] }> {
   // EVERY way a round or match can reach this course (`playedOnCourse`), not
   // only the tournament's own: the question and "keep history" ask the same one.
-  const scoredOn = await playedOnCourse(course.id, organizationId);
-  if (scoredOn.length === 0) return { kept: [] };
-  const cannotKeep = scoredOn.filter((e) => !canKeepHistory(e));
-  const asked = playedCardQuestion(course, next, scoredOn, mode);
-  if (asked) return { refused: asked };
-
-  if (mode === "keep-history" && cannotKeep.length > 0) {
-    /**
-     * A round or a match carries no card of its own, so the old card cannot be
-     * copied onto it, and cutting its course would score it on another one.
-     * Refused whole, writing nothing: keeping SOME results and re-scoring the
-     * rest is the silent half-answer this exists to stop.
-     */
-    const error = `Some rounds or matches were played on this course away from the tournament's own course (${cannotKeep.map((e) => e.name).join(", ")}), and they cannot keep the old card. Re-score them on the new card, or leave this course as it is and add the corrected card as a new course.`;
-    return { refused: { ok: false, error } };
-  }
-
-  if (mode === "keep-history") {
-    /**
-     * The OLD card onto the played events, and the link cut with it —
-     * `resolveCourse` reads `courseRef` FIRST, so a snapshot left beside a
-     * live reference would change nothing at all.
-     *
-     * An event that ALSO holds a card of its own is scored on the course's, because
-     * the link is read first; so the course's card replaces that custom card, which
-     * was never the one in use.
-     *
-     * AND ITS TEES, kept before the link is cut: with a second course on the tournament, a round not yet played had no course
-     * to find them at and fell to the first set in the list (21 strokes for 22, 19 Dec).
-     *
-     * ONE TRANSACTION, every tournament locked before anything is read or written: tees chosen on Event details between the keeping
-     * and the cut were written over, and a press that stopped half way left a tournament with its tees kept and its course still on.
-     * Locked in the order of their ids, so two cards corrected at once cannot each wait for the other.
-     *
-     * A ROUND STILL TO PLAY IS PLAYED ON THE CORRECTED CARD (20 Dec 2026), so it is given the course by name (`roundsToPlayOn`). It
-     * named none, and read the old card from the tournament with the rounds that were played on it. Not where either card is not a
-     * whole one: the old card would not answer for those results, or the new one for this round.
-     */
-    const bothWhole = isWholeCard(course.pars, course.strokeIndex) && isWholeCard(next.pars, next.strokeIndex);
-    const ids = scoredOn.map((e) => e.id).sort();
-    const refused = await refusedIfBusy(
-      () =>
-        prisma.$transaction(
-          async (tx) => {
-            for (const id of ids) await lockEventFirst(tx, id);
-            // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
-            const still = await tx.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
-            if (still === 0) return { ok: false as const, error: CARD_CHANGED };
-            const read = bothWhole ? await tournamentsRead(tx, { id: { in: ids } }) : [];
-            for (const id of ids) await keepTheSetInUse(tx, id, course.id);
-            await tx.event.updateMany({
-              where: { id: { in: ids } },
-              data: {
-                customPars: course.pars,
-                customYards: course.yards,
-                customStrokeIndex: course.strokeIndex,
-                courseId: null,
-              },
-            });
-            for (const t of read) {
-              const toPlay = roundsToPlayOn(t, course.id);
-              if (toPlay.length === 0) continue;
-              if (!t.said.venues.includes(course.id)) await addVenue(tx, t.id, course.id, null);
-              await tx.stage.updateMany({ where: { id: { in: toPlay } }, data: { courseId: course.id } });
-            }
-            return null;
-          },
-          { maxWait: 5_000, timeout: 15_000 },
-        ),
-      EVENT_BUSY_REFUSAL,
-    );
-    if (refused) return { refused };
-    return { kept: ids };
-  }
-  return { kept: [] };
+  const scoredOn = await scoredThere(prisma, course.id, organizationId);
+  const refused = playedCardQuestion(course, next, scoredOn, mode);
+  if (refused) return { refused };
+  const cannot = cannotBeKept(scoredOn);
+  /**
+   * A round or a match carries no card of its own, so the old card cannot be
+   * copied onto it, and cutting its course would score it on another one; and where
+   * there was no card there is none to copy. Refused whole, writing nothing: keeping
+   * SOME results and re-scoring the rest is the silent half-answer this exists to stop.
+   */
+  if (mode === "keep-history" && cannot.away.length + cannot.noCard.length > 0) return { refused: { ok: false, error: cannotKeepWords(cannot, true) } };
+  return { asked: scoredOn.map((e) => e.t.id) };
 }
+
+/** The card moved under this save, after it had begun to write. Thrown, so that what it wrote goes back with it, and caught where it is thrown. */
+class CardMoved extends Error {}
+
+/** What the one transaction did: nothing, and why; or the card, with these tournaments kept on the old one. */
+type Written =
+  | { refused: CourseResult }
+  | {
+      /** Kept on the card they were scored on, and every casual round: no match of theirs is worked again. */
+      kept: ReadonlySet<string>;
+      /** The completed and archived ones, by id, where the results were to be scored again. */
+      stays: ReadonlyMap<string, TournamentLeft>;
+      stillToPlay: boolean;
+    };
 
 /**
  * THE ONE WRITE OF A CARD THAT SCORES ROUNDS (H13-2, 18 Dec 2026): both ways to overwrite a card come through here, once
@@ -174,7 +178,7 @@ export async function settlePlayedCards(
  * A medal is added up as it is read, so the new card re-scored it. A match is stored hole by hole, so "Re-score" left it as
  * the old stroke index gave it: the stroke had moved and the winner of the hole had not. Each match whose result came from
  * its cards is worked again, as when the course it was played on is corrected (`putMatchAt`): prizes given on the old result
- * are taken back and a closed round's draw is asked again. Results kept on the old card no longer point here.
+ * are taken back and a closed round's draw is asked again. Results kept on the old card are in no list: they are not worked again.
  *
  * IT CAN STOP PART WAY, so what is to be worked is on record before the card is written (`card-correction.ts`). Each round is
  * finished on its own: a match that fails stops neither the others nor their prizes and draw. What was not finished is
@@ -187,43 +191,109 @@ export async function settlePlayedCards(
  * round, saved while its course's card was being corrected, were read off the new one. So with every tournament at the course locked
  * the question is asked again, and the card is not written until it has its answer.
  *
+ * KEEPING THE RESULTS AND WRITING THE CARD ARE ONE TRANSACTION, every tournament locked first. They were two, and a score between them
+ * left a tournament cut from its course beside a card that was never saved. A round still to play that named no course read the old card
+ * from the tournament, so it is given the course by name, and plays the corrected one, wherever the new card is a whole one.
+ *
  * A COMPLETED tournament is not touched (`refuseScoreWriteIfCompleted`), as by every other writer of a score, and is named.
  * Nor is one in a lapsed club's ARCHIVE (`archiveRefusalFor`), which is read-only whether or not it was finished.
  */
 export async function writeScoringCard(
   /** The course as this save read it. */
-  old: { id: string; pars: string; strokeIndex: string },
+  old: OldCard,
   organizationId: string,
   data: Prisma.CourseUncheckedUpdateManyInput & ScoringCard,
-  /** What was answered for the rounds scored on it, or null where this save changes nothing they are scored with. */
-  answer: { mode: PlayedCardChoice; kept: readonly string[] } | null,
+  /** What was answered, and the tournaments it was answered for; or null where this save changes nothing they are scored with. */
+  answer: { mode: PlayedCardChoice; asked: readonly string[] } | null,
 ): Promise<CourseResult> {
   const courseId = old.id;
-  const { rounds, completed } = await roundsToWork(courseId, organizationId, answer !== null);
-  for (const round of rounds) await keepOnRecord(courseId, round);
+  const keeping = answer?.mode === "keep-history";
+  const listed = await roundsToWork(courseId, organizationId, answer !== null && !keeping);
+  for (const round of listed) await keepOnRecord(courseId, round);
 
-  const onto = { where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data };
-  const write = async (tx: Prisma.TransactionClient): Promise<CourseResult | null> => {
-    if (answer) {
-      if ((await holdEveryTournamentAt(tx, courseId)) === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
-      const now = await playedOnCourse(courseId, organizationId, tx);
-      const keeping = answer.mode === "keep-history";
-      // The results just kept are answered for. A round of theirs given the course by name is not, once it has a score.
-      const unanswered = keeping ? now.filter((e) => !answer.kept.includes(e.id) || !canKeepHistory(e)) : now;
-      const no = playedCardQuestion(old, data, unanswered, keeping ? "ask" : answer.mode);
-      if (no) return no;
-    }
-    const { count } = await tx.course.updateMany(onto);
-    return count === 0 ? { ok: false, error: CARD_CHANGED } : null;
-  };
-  const refused = await refusedIfBusy(() => prisma.$transaction(write, { maxWait: 5_000, timeout: 15_000 }), EVENT_BUSY_REFUSAL);
-  if (refused) {
+  const theCardRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };
+  let written: Written;
+  try {
+    const done = await refusedIfBusy(
+      () =>
+        prisma.$transaction(
+          async (tx: Prisma.TransactionClient): Promise<Written> => {
+            const kept = new Set<string>();
+            const stays = new Map<string, TournamentLeft>();
+            let stillToPlay = false;
+            if (answer) {
+              const held = await holdEveryTournamentAt(tx, courseId);
+              if (held === null) return { refused: { ok: false, error: EVENT_BUSY_REFUSAL } };
+              // The card we read is the one these results were worked on. Corrected by somebody else since: ask nothing and copy nothing.
+              const still = await tx.course.count({ where: theCardRead });
+              if (still === 0) return { refused: { ok: false, error: CARD_CHANGED } };
+              const read = await tournamentsRead(tx, { id: { in: held } });
+              const scoredOn = await scoredThere(tx, courseId, organizationId, read);
+              // Keep answers for the tournaments it was asked about. One scored since, or that cannot be kept now, is asked about with them all.
+              const unanswered = scoredOn.some((e) => !answer.asked.includes(e.t.id) || e.keeping.how === "cannot");
+              const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, data, scoredOn, answer.mode);
+              if (again) return { refused: again };
+
+              const toKeep: { t: TournamentRead; keeping: Keeping }[] = [];
+              for (const e of scoredOn) {
+                const over = staysAsItIs(e);
+                if (!keeping && over) stays.set(e.t.id, over);
+                if (keeping) toKeep.push(e);
+              }
+              for (const t of read) {
+                if (!t.casual) continue;
+                kept.add(t.id);
+                toKeep.push({ t, keeping: howACasualRoundIsKept(t, courseId) });
+              }
+              const newIsWhole = isWholeCard(data.pars, data.strokeIndex);
+              for (const { t, keeping: how } of toKeep) {
+                if (how.how !== "copy" && how.how !== "typed") continue;
+                // Its tees first: once the link is cut, a round not yet played has no course to find them at.
+                if (t.said.courseId === courseId && !t.said.venues.includes(courseId)) await addVenue(tx, t.id, courseId, null);
+                await keepTheSetInUse(tx, t.id, courseId);
+                if (t.casual) {
+                  await keepACasualRoundsCard(tx, t, old, how);
+                  continue;
+                }
+                await keepItsCard(tx, t, old, how);
+                kept.add(t.id);
+                const toPlay = newIsWhole ? roundsToPlayOn(t, courseId) : [];
+                if (toPlay.length === 0) continue;
+                await tx.stage.updateMany({ where: { id: { in: toPlay } }, data: { courseId } });
+                stillToPlay = true;
+              }
+            }
+            const { count } = await tx.course.updateMany({ where: theCardRead, data });
+            if (count === 0) throw new CardMoved();
+            return { kept, stays, stillToPlay };
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
+      EVENT_BUSY_REFUSAL,
+    );
+    written = "ok" in done ? { refused: done } : done;
+  } catch (e) {
+    if (!(e instanceof CardMoved)) throw e;
+    written = { refused: { ok: false, error: CARD_CHANGED } };
+  }
+  if ("refused" in written) {
     // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
-    for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
-    return refused;
+    for (const round of listed) if (!round.resumed) await takeOffRecord(round);
+    return written.refused;
   }
 
-  const leftAsTheyWere = new Set(completed);
+  const { kept, stays, stillToPlay } = written;
+  // On the card they were scored on: nothing in them is worked again, so this save owes them nothing. What an earlier one left is finished.
+  const rounds: RoundToWork[] = [];
+  for (const round of listed) {
+    if (round.resumed || !kept.has(round.eventId)) rounds.push(round);
+    else await takeOffRecord(round);
+  }
+  const left = new Map(stays);
+  /** Over, or archived, since the question: its matches stay, and the rest of it is read off the new card unless its own was kept. */
+  const leaves = (round: RoundToWork, why: TournamentLeft["why"]) => {
+    if (!left.has(round.eventId)) left.set(round.eventId, { name: round.tournament, why, moves: kept.has(round.eventId) ? false : "no-card" });
+  };
   const notFinished: string[] = [];
   const couldNot = (what: string, e: unknown) => {
     unstable_rethrow(e);
@@ -234,22 +304,31 @@ export async function writeScoringCard(
     const { eventId, stageId } = round;
     const failed: typeof round.matches = [];
     try {
+      // In a lapsed club's archive: read-only. It stays on record, and a save after the club renews finishes it.
+      if (await archiveRefusalFor(eventId)) {
+        leaves(round, "archived");
+        continue;
+      }
       // Completed since it was put on record: its results are final now, and Reopen is the way back. Read fresh, not from this request's first look.
       if (await refuseScoreWriteIfCompleted(eventId, "correct a card", prisma)) {
-        leftAsTheyWere.add(round.tournament);
+        leaves(round, "completed");
         await takeOffRecord(round);
         continue;
       }
-      // In a lapsed club's archive: read-only. It stays on record, and a save after the club renews finishes it.
-      if (await archiveRefusalFor(eventId)) {
-        leftAsTheyWere.add(round.tournament);
-        continue;
-      }
       let moved = round.resumed;
+      let movedNow = false;
       for (const m of round.matches) {
         try {
           const worked = await workAgainOnTheNewCard({ eventId, stageId, ...m });
+          // Completed between the look above and this match: the rest of its matches stay too, and what did not move has no prize to answer for.
+          if (worked && "completed" in worked) {
+            leaves(round, "completed");
+            if (!movedNow) moved = false;
+            failed.length = 0;
+            break;
+          }
           if (!worked) continue;
+          movedNow = true;
           moved = true;
           const said = "The course card was corrected; result worked again from the cards";
           await logAudit(eventId, "score", worked.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said, { matchId: m.matchId });
@@ -273,6 +352,7 @@ export async function writeScoringCard(
   return {
     ok: true,
     ...(notFinished.length > 0 ? { notFinished } : {}),
-    ...(leftAsTheyWere.size > 0 ? { leftAsTheyWere: [...leftAsTheyWere] } : {}),
+    ...(left.size > 0 ? { leftAsTheyWere: [...left.values()] } : {}),
+    ...(stillToPlay ? { stillToPlay } : {}),
   };
 }

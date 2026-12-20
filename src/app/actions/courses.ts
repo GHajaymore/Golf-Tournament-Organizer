@@ -376,7 +376,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
     const settled = scoringChanged ? await settlePlayedCards(existing, organizationId, mode, data) : null;
     if (settled && "refused" in settled) { await refresh(); return settled.refused; }
 
-    const worked = await writeScoringCard(existing, organizationId, data, settled && { mode, kept: settled.kept });
+    const worked = await writeScoringCard(existing, organizationId, data, settled && { mode, asked: settled.asked });
     // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
     if (!worked.ok) { await refresh(); return worked; }
     await refresh();
@@ -910,7 +910,7 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
         if (why) return { ok: false, error: why };
         await tx.group.update({ where: { id: groupId }, data: { teeId } });
         return null;
-      }),
+      }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (kept) return kept;
@@ -1499,7 +1499,7 @@ export async function applySourceCard(
     // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
-  const worked = await writeScoringCard(course, organizationId, data, settled && { mode, kept: settled.kept });
+  const worked = await writeScoringCard(course, organizationId, data, settled && { mode, asked: settled.asked });
   if (!worked.ok) { await refresh(); return worked; }
   await refresh();
   return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };

@@ -37,8 +37,8 @@ vi.mock("@/lib/services/org-access", async (o) => ({
 vi.mock("@/lib/services/course-directory", async (o) => ({ ...(await o<object>()), fetchLiveDirectoryCourse: async () => directory.course }));
 vi.mock("@/lib/services/course-played", async (o) => {
   const real = await o<typeof import("@/lib/services/course-played")>();
-  const playedOnCourse: typeof real.playedOnCourse = async (courseId, organizationId) => {
-    const found = await real.playedOnCourse(courseId, organizationId);
+  const playedOnCourse: typeof real.playedOnCourse = async (courseId, organizationId, db) => {
+    const found = await real.playedOnCourse(courseId, organizationId, db);
     meanwhile.asking();
     return found;
   };
@@ -63,7 +63,7 @@ const { applySourceCard, nameMatchVenue, saveClubCourse, saveTee } = await impor
 const { saveCustomCourse } = await import("@/app/actions/tournament");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { directorySourceUrl } = await import("@/lib/domain/course-directory");
-const { leftAsTheyWereWords, notFinishedWords } = await import("@/lib/domain/card-corrected-words");
+const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, notFinishedWords, staysWords } = await import("@/lib/domain/card-corrected-words");
 const { recentChanges } = await import("@/lib/services/recent-changes");
 
 const strokes = (other: Record<number, number> = {}) => Array.from({ length: 18 }, (_, i) => other[i + 1] ?? 4);
@@ -290,7 +290,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
   it("a completed tournament's match, its signature and its prize stand, and it is named; the live one beside it moves", async () => {
     secondTournament({ status: "completed" });
-    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz autumn"] });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "completed", moves: "no-card" }] });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
@@ -303,7 +303,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true, notFinished: [expect.stringContaining("zz P v zz Q")] });
     broken.match = "";
     Object.assign(fake.db.Event[0], { status: "completed" });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz medal"] });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz medal", why: "completed", moves: "no-card" }] });
     expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual(["Q", "Q"]);
     expect(owed()).toEqual([]);
@@ -311,7 +311,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
   it("a tournament in a lapsed club's archive stands as it was and is named, and the same save after the club renews works it", async () => {
     secondTournament({ archivedAt: new Date("2026-12-01T10:00:00Z") });
-    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: ["zz autumn"] });
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: "no-card" }] });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
@@ -324,13 +324,60 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
+  it("the old card kept: no match is listed, worked or left on record, and the tournament holds the card it was signed on", async () => {
+    let listed = 0;
+    meanwhile.happens = () => void (listed += 1);
+    expect(await correct(PAR71, NEW, "keep-history")).toEqual({ ok: true, courseId: "home" });
+    expect(listed).toBe(0);
+    expect(owed()).toEqual([]);
+    expect(fake.db.Event[0]).toMatchObject({ courseId: null, customPars: JSON.stringify(PAR71), customStrokeIndex: JSON.stringify(SI) });
+  });
+
   it("the Courses screen says both in words, and neither when there is nothing to say", () => {
     expect(notFinishedWords({ notFinished: ["zz medal, zz s: zz P v zz Q"] }, "Save course")).toBe(
       "The card is saved, but this could not be worked again just now: zz medal, zz s: zz P v zz Q. Press Save course again to finish it.",
     );
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn"] })).toBe("zz autumn is completed or archived, so its match results stay as they were. To change them: if it is completed, reopen it and save those match cards again. If it is only archived, save this course again once the club has renewed.");
-    expect(leftAsTheyWereWords({ leftAsTheyWere: ["zz autumn", "zz spring"] })).toBe("These tournaments are completed or archived, so their match results stay as they were: zz autumn; zz spring. To change them: if one is completed, reopen it and save those match cards again. If one is only archived, save this course again once the club has renewed.");
+    const over = (name: string, moves: false | "away" | "no-card", why: "completed" | "archived" = "completed") => ({ name, why, moves });
+    const after = (...leftAsTheyWere: ReturnType<typeof over>[]) => leftAsTheyWereWords({ leftAsTheyWere });
+    expect(after(over("zz Spring Medal", false))).toBe("Nothing changed in zz Spring Medal: it is completed.");
+    expect(after(over("zz Spring Medal", false, "archived"))).toBe("Nothing changed in zz Spring Medal: it is archived.");
+    expect(after(over("zz Spring Medal", false), over("zz Autumn Medal", false))).toBe("Nothing changed in zz Spring Medal and zz Autumn Medal: they are completed.");
+    expect(after(over("zz Autumn Cup", "away"))).toBe(
+      "zz Autumn Cup is completed. Its match results stay as they were. Its other results, prizes and side games are now worked out on the new card.",
+    );
+    expect(after(over("zz Autumn Cup", "no-card", "archived"))).toContain("zz Autumn Cup is archived. Its match results stay as they were.");
     expect([notFinishedWords({}, "Save course"), leftAsTheyWereWords({})]).toEqual(["", ""]);
+  });
+
+  it("the question says why a card cannot be kept, each tournament under its own reason", () => {
+    const [away, noCard] = [
+      "zz Autumn Cup was played on this course away from its own course, so it cannot keep the old card. Re-score it, or add the corrected card as a new course.",
+      "zz Spring Medal was scored with no course card, so it has no old card to keep. Re-score gives it this card. To leave every result as it is, add this card as a new course instead.",
+    ];
+    expect(cannotKeepWords({ away: ["zz Autumn Cup"], noCard: [] })).toBe(away);
+    expect(cannotKeepWords({ away: [], noCard: ["zz Spring Medal"] })).toBe(noCard);
+    expect(cannotKeepWords({ away: ["zz Autumn Cup"], noCard: ["zz Spring Medal"] })).toBe(`${noCard} ${away}`);
+    expect(cannotKeepWords({ away: [], noCard: ["zz Spring Medal", "zz Autumn Medal"] })).toBe(
+      "zz Spring Medal and zz Autumn Medal were scored with no course card, so they have no old card to keep. Re-score gives them this card. To leave every result as it is, add this card as a new course instead.",
+    );
+    expect(cannotKeepWords({ away: [], noCard: ["zz Spring Medal"] }, true)).toContain("so it has no old card to keep. Nothing was saved. Re-score gives it this card.");
+    expect(cannotKeepWords({ away: [], noCard: [] })).toBe("");
+  });
+
+  it("the question says what becomes of a tournament that is over, and after Keep which rounds are on which card", () => {
+    expect(staysWords([{ name: "zz Spring Medal", why: "completed", moves: false }])).toEqual([
+      "zz Spring Medal is completed, so its results, prizes, side games and season points stay as they are, on the card it was played on. If that card was wrong on the day, reopen the tournament first.",
+    ]);
+    expect(staysWords([{ name: "zz Spring Medal", why: "archived", moves: false }])).toEqual([
+      "zz Spring Medal is archived, so its results, prizes, side games and season points stay as they are.",
+    ]);
+    expect(staysWords([{ name: "zz Autumn Cup", why: "completed", moves: "away" }, { name: "zz Winter Cup", why: "completed", moves: "no-card" }])).toEqual([
+      "zz Autumn Cup is completed, but it was played on this course away from its own course. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
+      "zz Winter Cup is completed. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
+    ]);
+    expect(staysWords()).toEqual([]);
+    expect(afterKeepWords({ stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");
+    expect(afterKeepWords({})).toBe("Every round with a score in it keeps the card it was scored on.");
   });
 });
 

@@ -7,6 +7,7 @@ import { roundKicker } from "@/lib/domain/round-label";
 import { courseAnswer } from "./course-resolution";
 import { enteredCardCount, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
+import { tournamentRead, tournamentsRead } from "./tournament-read";
 
 /**
  * WHICH PLAYED ROUNDS AND MATCHES ARE SCORED ON THIS COURSE CARD.
@@ -115,9 +116,17 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     const r = rounds.find((x) => x.id === id);
     return roundKicker(r?.description, r?.type ?? "this round");
   };
+  // What is SCORED on the round's card, not what is entered in the round: a match that names a course of its own is asked about below.
+  const t = atThem.length > 0 ? await tournamentRead(db, eventId) : null;
   for (const r of atThem) {
-    if ((await enteredCardCount(eventId, r.id, db)) === 0) continue;
+    const read = t?.rounds.find((x) => x.id === r.id);
+    if (!read?.scored) continue;
     const course = await named(r.courseId);
+    const { name, closed } = read;
+    const results = read.knockout ? `${name}'s results on the Bracket` : `${name}'s scores on Score entry`;
+    // A finished round's scores cannot be cleared, so the way out starts by unticking it.
+    if (closed) return `${name} was played at ${course}, and its ${read.knockout ? "results" : "scores"} are worked out from that card. Keep ${course} ticked. If it is the wrong course, untick “This round is finished” on ${name} first. Then clear ${results} and take ${course} off here.`;
+    if (read.knockout) return `${name} was played at ${course}, and its results are worked out from that card. Keep ${course} ticked, or clear ${results} first.`;
     return `${label(r.id)} was played at ${course}, and its scores are worked out from that card. Keep ${course} ticked, or clear that round’s scores on Score entry first.`;
   }
   const [played] = await playedOf(db, matches);
@@ -168,17 +177,19 @@ export async function playedOnCourse(
     wholeEvent.add(e.id);
   }
 
-  // round: a Stage with this course. Played when the round holds a card.
+  // round: a Stage with this course. Played when something in it is scored off the ROUND's card: a match with a course of its own is
+  // counted at that one, and a tie decided on the Bracket was read off no card at all.
   const stages = await db.stage.findMany({
     where: { courseId, event: { organizationId } },
     select: { id: true, eventId: true, event: { select: { name: true } } },
   });
   const countedStages = new Set<string>();
+  const read = stages.length > 0 ? await tournamentsRead(db, { id: { in: [...new Set(stages.map((s) => s.eventId))] } }) : [];
+  const offTheirCard = new Set(read.flatMap((t) => t.rounds.filter((r) => r.scoredOffItsCard).map((r) => r.id)));
   for (const s of stages) {
-    const cards = await enteredCardCount(s.eventId, s.id, db);
-    if (cards === 0) continue;
+    if (!offTheirCard.has(s.id)) continue;
     countedStages.add(s.id);
-    touch(s.eventId, s.event.name, "round").parts += cards;
+    touch(s.eventId, s.event.name, "round").parts += await enteredCardCount(s.eventId, s.id, db);
   }
 
   // match: a Match with this course. Played as `playedOf` says it: a hole decided, a card, or a side's card filed under it.

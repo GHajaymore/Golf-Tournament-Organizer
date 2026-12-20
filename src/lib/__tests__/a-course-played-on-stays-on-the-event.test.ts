@@ -63,7 +63,7 @@ beforeEach(() => {
   db.role = "admin";
   db.t = {
     event: [{
-      id: "e", organizationId: "o", name: "zz Cup", status: "live", shape: "series", archivedAt: null, createdAt: new Date(0), playKind: "", leaguePoints: "", attendanceMode: "",
+      id: "e", organizationId: "o", name: "zz Cup", status: "live", shape: "series", archivedAt: null, createdAt: new Date(0), playKind: "", leaguePoints: "", attendanceMode: "everyone",
       course: "", courseId: "home", customPars: "", customStrokeIndex: "", courseMode: "fixed", defaultTeeId: null, courses: [{ courseId: "home" }, { courseId: "away" }],
     }],
     course: [{ id: "home", organizationId: "o", name: "zz Home", ...WHOLE }, { id: "away", organizationId: "o", name: "zz Away", ...WHOLE }],
@@ -190,6 +190,42 @@ describe("a completed tournament with no course", () => {
   it("CONTROL: where no round needs a card it may be", async () => {
     expect(await given({ format: "Match Play", scoringBasis: "gross" })).toEqual({ ok: true });
   });
+});
+
+/** What there is to clear, and where, is said of the round as it is: open or finished, strokes or a tie on the Bracket (20 Dec 2026). */
+describe("the way out, and that it leads out", () => {
+  const CLEARED = "take zz Away off here.";
+  const atAway = (over: Row = {}) => Object.assign(db.t.stage[1], { courseId: "away", teeId: "aw", ...over });
+  const tie = { id: "w", eventId: "e", key: "0-0", winnerId: "p1" };
+  const off = async () => {
+    expect(await setEventCourses(["home"])).toEqual({ ok: true });
+    expect(db.t.stage[1]).toMatchObject({ courseId: null, teeId: null });
+  };
+
+  it("a knockout tie decided on the Bracket, with no card in: the course stays, and the words say the Bracket", async () => {
+    atAway({ type: "Bracket Stage" });
+    db.t.bracketWinner = [tie];
+    await stays(/^Round 2 was played at zz Away, and its results are worked out from that card\. Keep zz Away ticked, or clear Round 2's results on the Bracket first\.$/);
+    db.t.bracketWinner = [];
+    await off();
+  });
+
+  for (const [what, type, table, row, said] of [
+    ["stroke play", "Stroke Play Round", "scorecard", { eventId: "e", stageId: "r2", strokes: CARD }, "its scores are worked out from that card. Keep zz Away ticked. If it is the wrong course, untick “This round is finished” on Round 2 first. Then clear Round 2's scores on Score entry and "],
+    ["a knockout", "Bracket Stage", "bracketWinner", tie, "its results are worked out from that card. Keep zz Away ticked. If it is the wrong course, untick “This round is finished” on Round 2 first. Then clear Round 2's results on the Bracket and "],
+  ] as const) {
+    it(`${what}, finished: untick it, clear it, and the course comes off`, async () => {
+      atAway({ type, format: type === "Bracket Stage" ? "Match Play" : "Stroke Play", closedAt: new Date(0) });
+      db.t[table] = [row];
+      const refused = { ok: false, error: `Round 2 was played at zz Away, and ${said}${CLEARED}` };
+      expect(await setEventCourses(["home"])).toEqual(refused);
+      db.t.stage[1].closedAt = null;
+      expect(await setEventCourses(["home"]), "unticked and not cleared").toMatchObject({ ok: false, error: expect.stringMatching(/^Round 2 was played at zz Away/) });
+      expect(db.writes).toEqual([]);
+      db.t[table] = [];
+      await off();
+    });
+  }
 });
 
 it("a completed tournament's rounds are final, played there or not", async () => {
