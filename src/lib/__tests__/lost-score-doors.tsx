@@ -29,8 +29,13 @@ export type Cell = number | "A" | "B" | "H" | "P" | null;
 export type Card = Cell[];
 /** One save as it reaches the club: its card, and whichever of the three ways its screen says what it had read. */
 export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; id: string; clear?: boolean };
-/** `stored` null: refused in words, with no card in the answer. */
-export type Said = { ok: boolean; stored: Card | null; words: string };
+/**
+ * `stored` null: refused in words, with no card in the answer. `mayHold`: not ok, and the card was in by then, as the server says
+ * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
+ */
+export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean };
+/** What a door passes on of a refusal, whichever shape its own answer has. */
+const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
 export type MarkedClub = (card: (number | null)[], marks: (boolean | null)[], read: (number | null)[], readMarks: (boolean | null)[]) => Record<string, unknown>;
 /** A save that has left the phone. It reaches the club when it `arrive`s; the phone hears by `answer` or `refuse`, or never (`lose`). */
@@ -154,7 +159,7 @@ vi.mock("@/app/actions/play", () => ({
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
     const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "" });
     const held = res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {};
-    return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...held };
+    return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
   },
 }));
 vi.mock("@/app/actions/tournament", () => {
@@ -162,7 +167,7 @@ vi.mock("@/app/actions/tournament", () => {
   /** One side card's answer, the same from both of its doors. */
   const side = async (id: string, card: Card, read: Card) => {
     const res = await club.send!({ card, read, id });
-    return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, ...(res.stored ? { theirs: res.stored } : {}) };
+    return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}) };
   };
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: unused, disputeScorecard: unused,
@@ -190,7 +195,7 @@ vi.mock("@/app/actions/tournament", () => {
         cards.map(async ({ playerId, strokes, read }) => {
           const res = await club.send!({ card: strokes, read, id: playerId });
           const held = res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {};
-          return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...held };
+          return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...perhapsHeld(res), ...held };
         }),
       ),
     saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card) => side(playerId, card, read),
@@ -238,7 +243,7 @@ export const TAPPED: Door = {
       saveHoles={async (_id, card, read) => {
         const res = await club.send!({ card, read, id: "m1" });
         const held = res.stored ? { holes: res.stored as HoleResult[] } : {};
-        return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...held };
+        return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
       }}
     />
   ),
@@ -249,7 +254,7 @@ const onStrokes = (sideBall: boolean) => (
     match={{ ...pair, holes: [n, n, n, n] }} card={{ strokes: club.held as CardCell[], pickUps: sideBall, shots: [], sideBall }}
     save={async (_id: string, card: CardCell[], read: CardCell[]) => {
       const res = await club.send!({ card: card as Card, read: read as Card, id: "ann" });
-      if (!res.stored) return { ok: false, error: res.words };
+      if (!res.stored) return { ok: false, error: res.words, ...perhapsHeld(res) };
       const cells = res.stored as CardCell[];
       const stands = cells.map((v) => (typeof v === "number" ? v : null));
       return res.ok ? { ok: true, card: stands, cells } : { ok: false, error: res.words, card: stands, theirs: cells };
@@ -478,7 +483,15 @@ export const aFreshPhoneForEachRow = () => {
     club.held = [];
     club.sends = [];
     club.marked = null;
-    club.send = (sent) => post(() => clubWrites(sent), (words) => ({ ok: false, stored: null, words }));
+    club.send = (sent) => {
+      let wrote = false;
+      const write = () => {
+        const said = clubWrites(sent);
+        wrote = said.ok;
+        return said;
+      };
+      return post<Said>(write, (words) => ({ ok: false, stored: null, words, ...(wrote ? { mayHold: true } : {}) }));
+    };
     drawn.pages = {};
     pages = {};
     at = 0;

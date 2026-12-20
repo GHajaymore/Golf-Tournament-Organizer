@@ -151,6 +151,13 @@ export function useClubCard({
   });
 
   /**
+   * `base`, for the QUESTION after a refusal: a hole put back to it while this phone's own score may be at the club counts as
+   * changed here. Compared with the 4 the club last said, the 4 put back looked untouched, and another phone's 8 was taken in
+   * over it with nobody asked (QA's row N2). What is remembered is still judged on `base` itself (`settleOn`).
+   */
+  const asRead = (base: Card): Card => cardToSend<KeptHole>(shown(), { read: base, unheard: unheard.current }).read;
+
+  /**
    * The club's card is on the screen and is what the phone has read; whatever is still this phone's alone goes next. `base` is
    * the card this screen had read before. A hole an older save may still change goes too, though the two cards say the same.
    */
@@ -171,7 +178,7 @@ export function useClubCard({
   const chose = (whose: "mine" | "theirs") => {
     if (!open.current) return;
     const { base, now } = open.current;
-    const taken = takeInStored({ shown: shown(), base, stored: now.card });
+    const taken = takeInStored({ shown: shown(), base: asRead(base), stored: now.card });
     settleOn({ card: whose === "mine" ? withMine(taken, shown()) : taken.card, changed: taken.changed.filter((c) => !c.both), both: [] }, now, base);
   };
 
@@ -235,7 +242,7 @@ export function useClubCard({
     const base = took
       ? club.current.card.map((held, i) => ((sent[i] ?? null) !== (read[i] ?? null) ? (sent[i] ?? null) : held))
       : readWherePutBack<KeptHole>(asItWas, { sent, shown: shown(), base: club.current.card, stored: now.card });
-    const found = takeInStored({ shown: shown(), base, stored: now.card });
+    const found = takeInStored({ shown: shown(), base: took ? base : asRead(base), stored: now.card });
     // A score this phone sent is not somebody else's: it is said as its own, and one pressed since goes over it unasked.
     const mineAgain = found.both.filter((i) => own(i, now.card[i]));
     const taken: TakenIn = {

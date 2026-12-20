@@ -9,8 +9,9 @@ import { useSaveBeforeLeaving } from "@/components/useSaveBeforeLeaving";
 import { useKeptTyping } from "@/components/useKeptTyping";
 import { NotSavedYet } from "@/components/NotSavedYet";
 import { CardConflict } from "@/components/CardConflict";
-import { adoptStored, twoAnswers, type CardCell } from "@/lib/domain/card-write";
-import { cardAnswered, cardSent, cardToSend, clubHolds, notOkAnswer, thrownAnswer, type ClubCard } from "@/lib/domain/club-card";
+import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, type CardOnSave, type SaveAnswer, type SaveCameTo, type SaveGone } from "@/lib/domain/card-saves";
+import { twoAnswers, type CardCell } from "@/lib/domain/card-write";
+import { cardToSend, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
 import { notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -208,7 +209,7 @@ export function TeamEntryClient({
 
   /**
    * ONE CARD, HOLE BY HOLE: its strokes, or "P" where the ball was picked up (`CardCell`). What is on the screen, and what
-   * the club is known to have (`ClubCard`): every save names the second, so the server writes only the holes changed
+   * the club is known to have, with the card's own numbered saves (`CardOnSave`): every save names the second, so the server writes only the holes changed
    * here and a hole another phone saved since survives (`writeTeamCard`). It moves on with each answer.
    *
    * A SIDE DRAWN WHILE THIS CARD WAS OPEN has no typing here, so it is shown, and read, as the page drew it. The first tap
@@ -232,29 +233,25 @@ export function TeamEntryClient({
   /** The card as the page drew it, whatever is typed here. */
   const drawnAs = (key: string): CardCell[] => cellsIn({ draft: {}, picks: {} }, key);
   const cardOn = (t: TeamEntryRow | undefined) => t?.own ?? { name: "", pars, strokeIndex, firstHole };
-  const clubRef = useRef<Record<string, ClubCard<CardCell>>>(Object.fromEntries(everyCard.map(({ key }) => [key, clubHolds<CardCell>(drawnAs(key))])));
-  const clubOf = (key: string): ClubCard<CardCell> => clubRef.current[key] ?? clubHolds<CardCell>(drawnAs(key));
+  const cardSaves = useRef<Record<string, CardOnSave<CardCell>>>(Object.fromEntries(everyCard.map(({ key }) => [key, firstDrawn<CardCell>(drawnAs(key))])));
+  const savesOf = (key: string): CardOnSave<CardCell> => cardSaves.current[key] ?? firstDrawn<CardCell>(drawnAs(key));
   /** One card against the club's: what a save names as read, and the holes still to go. */
-  const toSend = (key: string, cells: readonly CardCell[]) => cardToSend<CardCell>(cells, clubOf(key));
+  const toSend = (key: string, cells: readonly CardCell[]) => cardToSend<CardCell>(cells, savesOf(key).club);
   /** From here this screen keeps the card: what it shows and what it has read of it, both as drawn now. */
   const hold = (key: string) => {
-    if (clubRef.current[key]) return;
+    if (cardSaves.current[key]) return;
     const [strokes, up] = [strokesIn(latest.current, key), picksIn(latest.current, key)];
-    clubRef.current[key] = clubHolds<CardCell>(drawnAs(key));
+    cardSaves.current[key] = firstDrawn<CardCell>(drawnAs(key));
     latest.current = { draft: { ...latest.current.draft, [key]: strokes }, picks: { ...latest.current.picks, [key]: up } };
     setDraft((d) => ({ ...d, [key]: d[key] ?? strokes }));
     setPicks((p) => ({ ...p, [key]: p[key] ?? up }));
   };
-  /** A save goes: what it names as read. Until it is answered the club may hold it (`cardSent`). */
-  const going = (key: string, sent: CardCell[]): CardCell[] => {
+  /** A save goes: what it carries, what it names as read, and its number. Until it is answered the club may hold it. */
+  const going = (key: string, sent: CardCell[]): SaveGone<CardCell> => {
     hold(key);
-    const { read } = toSend(key, sent);
-    clubRef.current[key] = cardSent<CardCell>(clubOf(key), sent);
-    return read;
-  };
-  /** It threw: refused in words, or its answer never came. */
-  const threw = (key: string, sent: CardCell[], err: unknown) => {
-    clubRef.current[key] = cardAnswered<CardCell>(clubOf(key), sent, thrownAnswer(err));
+    const { card, save } = cardGoes<CardCell>(savesOf(key), sent);
+    cardSaves.current[key] = card;
+    return save;
   };
   /** Put a card on the screen as of this instant, over whatever has been typed since the render. */
   const showCells = (key: string, next: (now: CardCell[]) => readonly CardCell[]) => {
@@ -276,19 +273,23 @@ export function TeamEntryClient({
   const noQuestion = (key: string) => setConflicts((asked) => asked.filter((c) => c.key !== key));
   const askWhich = (key: string, theirs: CardCell[]) =>
     setConflicts((asked) => (asked.some((c) => c.key === key) ? asked.map((c) => (c.key === key ? { key, theirs } : c)) : [...asked, { key, theirs }]));
-  /** What a save's answer does here: the holes another phone saved appear, and a hole both changed is asked about. */
-  const heard = (key: string, sent: CardCell[], res: { ok: boolean; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] }) => {
-    if (res.ok) {
-      const held = res.stored ?? sent;
-      const stored: CardCell[] = Array.from({ length: holes }, (_, h) => (held[h] === "P" && !pickUp ? null : (held[h] ?? null)));
-      clubRef.current[key] = cardAnswered<CardCell>(clubOf(key), sent, { is: "taken", stored });
-      showCells(key, (now) => adoptStored<CardCell>(now, sent, stored));
-      // Its question was answered by what was typed since.
-      noQuestion(key);
-    } else {
-      clubRef.current[key] = cardAnswered<CardCell>(clubOf(key), sent, notOkAnswer(res));
-      if (res.theirs) askWhich(key, res.theirs);
-    }
+  /** The club's card as this screen draws one: a "P" only where the round offers it. */
+  const drawn = (card: readonly CardCell[]): CardCell[] => Array.from({ length: holes }, (_, h) => (card[h] === "P" && !pickUp ? null : (card[h] ?? null)));
+  /** The answer to one save, for the card it was asked about: what that card knows, and what the screen shows (`cardCame`). */
+  const came = (key: string, save: SaveGone<CardCell>, answer: SaveAnswer<CardCell>): SaveCameTo => {
+    const { card, show, then } = cardCame<CardCell>(savesOf(key), save, answer, cellsIn(latest.current, key));
+    cardSaves.current[key] = card;
+    showCells(key, show);
+    return then;
+  };
+  /** An answer, not a throw: the holes another phone saved appear, and a hole both changed is asked about. */
+  const heard = (key: string, save: SaveGone<CardCell>, res: { ok: boolean; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] }): SaveCameTo => {
+    const theirs = res.theirs && drawn(res.theirs);
+    const then = came(key, save, res.ok ? { is: "taken", stored: drawn(res.stored ?? [...save.sent]) } : { is: notOkAnswer(res).is, theirs });
+    // Saved: a question still open was answered by what was typed since.
+    if (then === "saved") noQuestion(key);
+    if (then === "ask" && theirs) askWhich(key, theirs);
+    return then;
   };
 
   /** Typed and not saved stays on this device, and is back on the card after a reload (`useKeptTyping`). */
@@ -301,10 +302,10 @@ export function TeamEntryClient({
     }),
     found: (copies) => {
       for (const { id, kept } of copies) {
-        const back = putBack(kept, clubOf(id).read, holes);
+        const back = putBack(kept, savesOf(id).club.read, holes);
         if (!back) continue;
         hold(id);
-        clubRef.current[id] = clubHolds<CardCell>(back.read);
+        cardSaves.current[id] = foundHere<CardCell>(savesOf(id), back);
         showCells(id, () => back.cells);
       }
     },
@@ -319,6 +320,24 @@ export function TeamEntryClient({
   const refusalsNow = refusals.filter((r) => r.stays || notSaved.some((c) => c.id === r.key));
   const refusal = (key: string, who: string, sent: CardCell[], why: string): Refusal => ({ key, who, why, stays: toSend(key, sent).waits.length === 0 });
   const thrownWhy = (err: unknown) => (noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || "not saved");
+  /**
+   * One card, saved on its own account; null where the club has it. A save refused over nothing but this screen's own earlier
+   * score goes once more here, never a second time (`cardCame`).
+   */
+  const saveOne = async (x: (typeof everyCard)[number], sent: CardCell[], goneAgain = false): Promise<Refusal | null> => {
+    const { key, who, t, c } = x;
+    const save = going(key, sent);
+    try {
+      const strokes = sent.map((v) => (typeof v === "number" ? v : null));
+      const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, save.read);
+      const then = heard(key, save, res);
+      if (then === "again" && !goneAgain) return saveOne(x, cellsIn(latest.current, key), true);
+      return then === "saved" ? null : refusal(key, who, sent, res.error ?? "not saved");
+    } catch (err) {
+      came(key, save, thrownAnswer(err));
+      return refusal(key, who, sent, thrownWhy(err));
+    }
+  };
   /** The cards the last save did get in, said by name while another was refused: never a bare "Saved." then. */
   const [taken, setTaken] = useState<string[]>([]);
   const takenNow = refusalsNow.length > 0 ? everyCard.filter((x) => taken.includes(x.key) && !notSaved.some((c) => c.id === x.key)).map((x) => x.who) : [];
@@ -408,37 +427,48 @@ export function TeamEntryClient({
   /** The screen as the last send took it: what its note, or its refusal, is about. */
   const sentAs = useRef("");
   const sendChanged = () => {
-    const run = inFlight.current.then(async () => {
+    /** Every card with something to send, but for these. `again`: refused over nothing but this phone's own earlier score (`cardCame`). */
+    const send = async (but: readonly string[]): Promise<{ failed: { key: string; who: string; why: string }[]; again: { who: string; why: string }[] }> => {
+      const failed: { key: string; who: string; why: string }[] = [];
+      const again: { who: string; why: string }[] = [];
       const s: Snapshot = latest.current;
       sentAs.current = JSON.stringify([s.draft, s.picks]);
-      const changed = changedIn(s).map((card) => ({ ...card, sent: cellsIn(s, card.key) }));
-      if (changed.length === 0) return [];
-      const reads = changed.map(({ key, sent }) => going(key, sent));
-      const whoOf = ({ t, c }: (typeof changed)[number]) => (c.playerId ? c.playerName : t.teamName);
+      const sending = changedIn(s)
+        .filter(({ key }) => !but.includes(key))
+        .map(({ key, t, c }) => ({ key, t, c, who: c.playerId ? c.playerName : t.teamName, save: going(key, cellsIn(s, key)) }));
+      if (sending.length === 0) return { failed, again };
       // ONE request for every card — see `saveTeamScorecards`.
       try {
         const results = await saveTeamScorecards(
-          changed.map(({ t, c, key }, i) => ({
+          sending.map(({ t, c, key, save }) => ({
             teamId: t.teamId,
             playerId: c.playerId,
             matchId: t.matchId,
             strokes: strokesIn(s, key),
             pickedUp: pickUp ? picksIn(s, key) : undefined,
-            read: reads[i],
+            read: save.read,
           })),
         );
-        const failed: { who: string; why: string }[] = [];
-        changed.forEach((card, i) => {
+        sending.forEach(({ key, who, save }, i) => {
           const res = results[i];
-          if (res) heard(card.key, card.sent, res);
-          if (!res?.ok) failed.push({ who: whoOf(card), why: res?.error ?? "not saved" });
+          const then = res ? heard(key, save, res) : "not saved";
+          const why = res?.error ?? "not saved";
+          if (then === "again") again.push({ who, why });
+          else if (then !== "saved") failed.push({ key, who, why });
         });
-        return reasonsNotSaved(failed);
       } catch (err) {
-        const why = noSignal(err) ? NO_SIGNAL_WORDS : scoreRefusalWords(err) || "not saved";
-        changed.forEach(({ key, sent }) => threw(key, sent, err));
-        return reasonsNotSaved(changed.map((card) => ({ who: whoOf(card), why })));
+        sending.forEach(({ key, who, save }) => {
+          came(key, save, thrownAnswer(err));
+          failed.push({ key, who, why: thrownWhy(err) });
+        });
       }
+      return { failed, again };
+    };
+    const run = inFlight.current.then(async () => {
+      const first = await send([]);
+      if (first.again.length === 0) return reasonsNotSaved(first.failed);
+      const second = await send(first.failed.map((c) => c.key));
+      return reasonsNotSaved([...first.failed, ...second.failed, ...second.again]);
     });
     inFlight.current = run.catch(() => undefined);
     return run;
@@ -521,28 +551,22 @@ export function TeamEntryClient({
     startTransition(async () => {
       const failed: Refusal[] = [];
       const went: string[] = [];
-      for (const { key, who, t: team, c: card } of everyCard) {
+      for (const x of everyCard) {
+        const { key } = x;
         const sent = cellsIn(from, key);
         const { read: held, waits } = toSend(key, sent);
         // Nothing on it — no score and no pick-up — is a card left alone.
         // One cleared here still has its clearing to save.
         if (waits.length === 0 && (!onScreen.includes(key) || (sent.every((cell) => cell === null) && held.every((cell) => cell === null)))) continue;
-        try {
-          const read = going(key, sent);
-          const res = await saveTeamScorecard(team.teamId, card.playerId, team.matchId, strokesIn(from, key), pickUp ? picksIn(from, key) : undefined, read);
-          heard(key, sent, res);
-          if (res.ok) went.push(key);
-          else failed.push(refusal(key, who, sent, res.error ?? "not saved"));
-        } catch (err) {
-          threw(key, sent, err);
-          failed.push(refusal(key, who, sent, thrownWhy(err)));
-        }
+        const whyNot = await saveOne(x, sent);
+        if (whyNot) failed.push(whyNot);
+        else went.push(key);
       }
       setRefusals(failed);
       setTaken(went);
       if (failed.length) setSavedDraft("");
       // What the club holds now, another phone's holes included.
-      else setSavedDraft(JSON.stringify(group.rows.map(({ team, card }) => clubOf(keyFor(team.teamId, team.matchId, card.playerId)).read)));
+      else setSavedDraft(JSON.stringify(group.rows.map(({ team, card }) => savesOf(keyFor(team.teamId, team.matchId, card.playerId)).club.read)));
     });
   };
 
@@ -550,19 +574,10 @@ export function TeamEntryClient({
     const key = keyFor(teamId, matchId, playerId);
     // Falls back to what the server already holds, never to an empty card —
     // an untouched draft must not blank a score somebody already returned.
-    const strokes = draft[key] ?? saved;
-    const who = everyCard.find((x) => x.key === key)?.who ?? "A card";
-    const sent = cellsIn({ draft, picks }, key);
-    startTransition(async () => {
-      try {
-        const res = await saveTeamScorecard(teamId, playerId, matchId, strokes, pickUp ? picksFor(key) : undefined, going(key, sent));
-        heard(key, sent, res);
-        answeredOne(key, res.ok ? null : refusal(key, who, sent, res.error ?? "not saved"));
-      } catch (err) {
-        threw(key, sent, err);
-        answeredOne(key, refusal(key, who, sent, thrownWhy(err)));
-      }
-    });
+    const sent = cellsIn({ draft: { ...draft, [key]: draft[key] ?? saved }, picks }, key);
+    const card = everyCard.find((x) => x.key === key);
+    if (!card) return;
+    startTransition(async () => answeredOne(key, await saveOne(card, sent)));
   };
 
   /** The answer to two scores on one hole: what is then this screen's alone is sent at once. */
@@ -576,8 +591,8 @@ export function TeamEntryClient({
   const choose = (cells: readonly CardCell[]) => {
     if (!asking) return;
     const { key, theirs } = asking;
-    const { t, c, who } = asking.on!;
-    clubRef.current[key] = clubHolds<CardCell>(theirs);
+    const card = asking.on!;
+    cardSaves.current[key] = cardChosen<CardCell>(savesOf(key), theirs);
     showCells(key, () => cells);
     noQuestion(key);
     if (casual) {
@@ -586,22 +601,7 @@ export function TeamEntryClient({
       return;
     }
     if (toSend(key, cells).waits.length === 0) return;
-    const sent = [...cells];
-    startTransition(async () => {
-      try {
-        const res = await saveTeamScorecard(
-          t.teamId, c.playerId, t.matchId,
-          cells.map((v) => (typeof v === "number" ? v : null)),
-          pickUp ? cells.map((v) => v === "P") : undefined,
-          going(key, sent),
-        );
-        heard(key, sent, res);
-        answeredOne(key, res.ok ? null : refusal(key, who, sent, res.error ?? "not saved"));
-      } catch (err) {
-        threw(key, sent, err);
-        answeredOne(key, refusal(key, who, sent, thrownWhy(err)));
-      }
-    });
+    startTransition(async () => answeredOne(key, await saveOne(card, [...cells])));
   };
   const notSavedLine = (
     <NotSavedYet
