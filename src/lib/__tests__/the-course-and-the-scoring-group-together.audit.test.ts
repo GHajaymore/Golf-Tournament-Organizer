@@ -90,6 +90,14 @@ interface Made {
   ben: string;
   cat: string;
 }
+const emailOf = (who: string) => `${TAG}-${who}-${made}-${RUN}@example.invalid`;
+const asStaff = (eventId: string) => {
+  session.current = { email: STAFF, name: `${TAG} secretary`, eventId, role: "admin", viewRole: "admin" };
+};
+const asPlayer = (eventId: string, who: string) => {
+  session.current = { email: emailOf(who), name: `${TAG} ${who}`, eventId, role: "player", viewRole: "player" };
+};
+
 /** A live tournament of three, on no course, with the organizer signed in. Its rounds are put in by each case. */
 async function tournament(more: Record<string, unknown> = {}): Promise<Made> {
   made += 1;
@@ -106,14 +114,6 @@ async function tournament(more: Record<string, unknown> = {}): Promise<Made> {
   asStaff(event);
   return { event, ...players };
 }
-const emailOf = (who: string) => `${TAG}-${who}-${made}-${RUN}@example.invalid`;
-const asStaff = (eventId: string) => {
-  session.current = { email: STAFF, name: `${TAG} secretary`, eventId, role: "admin", viewRole: "admin" };
-};
-const asPlayer = (eventId: string, who: string) => {
-  session.current = { email: emailOf(who), name: `${TAG} ${who}`, eventId, role: "player", viewRole: "player" };
-};
-
 async function round(t: Made, position: number, more: Record<string, unknown> = {}): Promise<string> {
   const { id } = await prisma.stage.create({
     data: {
