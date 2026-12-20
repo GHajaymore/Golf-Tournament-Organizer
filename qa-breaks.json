@@ -1,0 +1,20 @@
+[
+ {
+  "what": "D1 the seed no longer uses dealSeed, so its import is unused and the build's lint refuses: expected DID NOT RUN",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "seededRandom(dealSeed(stageId, deal))",
+  "to": "seededRandom(deal)",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "project": "desktop",
+  "grep": "each round is dealt its own foursomes"
+ },
+ {
+  "what": "D2 B1 again, after a build that failed: expected CAUGHT",
+  "file": "src/components/FoursomeMaker.tsx",
+  "from": "seededRandom(dealSeed(stageId, deal))",
+  "to": "seededRandom(deal + dealSeed(stageId, deal) * 0)",
+  "spec": "e2e/organizer-teesheet.spec.ts",
+  "project": "desktop",
+  "grep": "each round is dealt its own foursomes"
+ }
+]
