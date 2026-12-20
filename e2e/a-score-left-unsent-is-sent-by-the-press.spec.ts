@@ -26,6 +26,9 @@ import { scoreFor } from "./score-pad";
  *   9   Keep mine, another player shown       "the score kept is not at the club"  Expected 5, Received 6
  *   10  the press the line asks for           "the press it asks for"              Expected 5, Received null
  *
+ * One more from the code review of the fix, whose one press can now put back more than one card:
+ *   11  completed while the page is open      "a score put back is not said"      the reason alone was said, and the scores were nowhere
+ *
  * Scores are read from the card the club stores. Wording still open is not asserted: only whose name is said, and that it is approval.
  * A phone. Own club `zz-unsent-*`, invented names, `@example.invalid`, dropped in a `finally`.
  */
@@ -108,6 +111,8 @@ async function strokeRound(mark: string, opts: { players: number; cards?: Cells[
     /** The committee approves the card. The open screen is not told. */
     deskApproves: (who: Who) =>
       prisma.scorecard.updateMany({ where: key(who), data: { status: "approved", approvedBy: "Rowan Secretary", approvedAt: new Date() } }),
+    /** The Organizer completes the tournament. The open screen is not told. */
+    deskCompletes: () => prisma.event.update({ where: { id: event.id }, data: { status: "completed", completedAt: new Date() } }),
   };
 }
 
@@ -443,6 +448,32 @@ test("10: a score said to be waiting is stored by the press the screen asks for"
       .poll(async () => (await stored(ann))?.[0] ?? null, { timeout: 15_000, message: "the press it asks for does not store the score it names" })
       .toBe(5);
     expect(await cardsHeld(), "the player on the screen, with nothing on the card, was given one").toEqual([ann.name]);
+  } finally {
+    await dropClub(mark);
+  }
+});
+
+test("11: completed while the page is open: every score one press puts back is said, by player and hole", async ({ page, context, baseURL }) => {
+  const mark = "zz-unsent-completed";
+  try {
+    const { club, event, players, stored, deskCompletes } = await strokeRound(mark, { players: 2, cards: [nine(4)] });
+    const [ann, bob] = players;
+    await signIn(context, baseURL!, club, event.id);
+    await openFullCard(page, ann);
+    await hole(page, 2).fill("5");
+    await picker(page).selectOption(bob.id);
+    await hole(page, 1).fill("7");
+    await expect(waiting(page), "CONTROL: the first player's score is not said to be waiting").toContainText(ann.name, SOON);
+    await deskCompletes();
+
+    await pressSave(page);
+    const refusal = main(page).locator("[data-not-taken]");
+    await expect(refusal, "CONTROL: the press was not refused as completed").toContainText("Locked because the tournament is completed.", SOON);
+    expect(await stored(ann), "a completed tournament's card was changed").toEqual(nine(4));
+    expect(await stored(bob), "a completed tournament was given a card").toBeNull();
+    await expect(hole(page, 1), "CONTROL: the card did not go back to the club's").toHaveValue("");
+    await expect(waiting(page), "a score put back is not said: the player off the screen").toContainText(`${ann.name}: this device had scores not saved (hole 2: 5).`);
+    await expect(waiting(page), "a score put back is not said: the player on the screen").toContainText(`${bob.name}: this device had scores not saved (hole 1: 7).`);
   } finally {
     await dropClub(mark);
   }

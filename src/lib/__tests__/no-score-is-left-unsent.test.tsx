@@ -27,7 +27,9 @@ const club = vi.hoisted(() => ({
   sends: [] as string[],
   /** What the club throws back for one card. */
   refuses: {} as Record<string, unknown>,
-  save: null as null | ((id: string, sent: Cell[], read: Cell[]) => { ok: boolean; stored: Cell[]; words: string }),
+  save: null as null | ((id: string, sent: Cell[], read: Cell[] | undefined) => { ok: boolean; stored: Cell[]; words: string }),
+  /** While set, a save of a stroke card waits for it before it reaches the club. */
+  out: null as null | Promise<void>,
 }));
 vi.mock("@/components/HoleByHoleCard", () => ({
   HoleByHoleCard: (props: Pad) => {
@@ -36,12 +38,13 @@ vi.mock("@/components/HoleByHoleCard", () => ({
   },
 }));
 vi.mock("@/app/actions/tournament", () => ({
-  saveScorecard: async (_s: string, id: string, sent: (number | null)[], _r: unknown, read: (number | null)[]) => {
+  saveScorecard: async (_s: string, id: string, sent: (number | null)[], _r: unknown, read?: (number | null)[]) => {
+    if (club.out) await club.out;
     const res = club.save!(id, sent, read);
     const marks = res.stored.map((c) => (c === null ? null : false));
     return res.ok ? { ok: true, stored: res.stored, storedPickUps: marks } : { ok: false, conflict: { strokes: res.stored, pickUps: marks, words: res.words } };
   },
-  saveTeamScorecard: async (teamId: string, playerId: string, matchId: string, sent: (number | null)[], _picks: unknown, read: Cell[]) => {
+  saveTeamScorecard: async (teamId: string, playerId: string, matchId: string, sent: (number | null)[], _picks: unknown, read?: Cell[]) => {
     const res = club.save!(`${teamId}:${matchId}:${playerId}`, sent, read);
     return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, theirs: res.stored };
   },
@@ -90,11 +93,13 @@ beforeEach(async () => {
   vi.useFakeTimers();
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  Object.assign(club, { held: {}, sends: [], refuses: {} });
+  Object.assign(club, { held: {}, sends: [], refuses: {}, out: null });
   club.save = (id, sent, read) => {
     club.sends.push(`${id} ${JSON.stringify(sent)}`);
     if (club.refuses[id]) throw club.refuses[id];
     const stored = club.held[id] ?? blank;
+    // A card that names nothing as read is written whole, over whatever is there, as the server does.
+    if (read === undefined) return { ok: true, stored: (club.held[id] = sent), words: "" };
     const verdict = writeWhatChanged<Cell>({ read, sent, stored });
     if (verdict.ok) club.held[id] = verdict.card;
     return { ok: verdict.ok, stored: club.held[id] ?? stored, words: verdict.ok ? "" : cardConflictWords(verdict.conflicts) };
@@ -181,6 +186,18 @@ describe("the stroke card at the desk", () => {
     expect(notTaken()).toBe("");
     expect(phone.text()).not.toMatch(/Not saved yet|changed while you had it open/);
     expect(confirmed()).toEqual(["Saved."]);
+  });
+
+  it("a card off the screen takes nothing another phone has scored since: only the hole typed here is written", async () => {
+    club.held = { ann: [4, n, n, n] };
+    await open(page());
+    await type("ann", 3, 5);
+    await player("bob");
+    club.held.ann = [6, 3, n, n];
+    await press(SAVE);
+    expect(club.held).toEqual({ ann: [6, 3, 5, n] });
+    expect(confirmed()).toEqual(["Saved."]);
+    expect(notTaken()).toBe("");
   });
 
   it("a question already settled by what was typed since does not stand in the way of the next one", async () => {
@@ -309,6 +326,87 @@ describe("the stroke card at the desk", () => {
     expect(notTaken()).toBe("");
     expect(confirmed()).toEqual(["Saved."]);
   });
+
+  /**
+   * THE TOURNAMENT IS COMPLETED WHILE THE PAGE IS OPEN. Its result is final, so every card goes back to what the club holds
+   * (Rule 20.2e) and nothing of it is left on the device. One press does that to every card waiting, so the screen is then the only
+   * place the scores are: each is said, by player and hole, in the words used where a reload finds the card final.
+   */
+  const COMPLETED = "Locked because the tournament is completed. Reopen it on the dashboard to correct a card.";
+  const putBackSaid = (who: string, holes: string) => `${who}: this device had scores not saved (${holes}). The card is final, so the club\u2019s is shown.`;
+  const times = (words: string) => phone.text().split(words).length - 1;
+
+  it("completed while the page was open: every score put back is said, by player and hole, whoever is on the screen", async () => {
+    club.held = { ann: [4, n, n, n] };
+    await open(page());
+    await type("ann", 1, null);
+    await type("ann", 3, 5);
+    await type("bob", 2, 6);
+    await player("cat");
+    club.refuses = { ann: refusedWith(COMPLETED), bob: refusedWith(COMPLETED) };
+    await press(SAVE);
+    expect(club.sends, "CONTROL: both were sent").toHaveLength(2);
+    expect(club.held).toEqual({ ann: [4, n, n, n] });
+    expect(notTaken()).toBe(`Ann Zz, Bob Zz: ${COMPLETED}`);
+    expect(confirmed()).toEqual([]);
+    const ANN = putBackSaid("Ann Zz", "hole 1: blank, hole 3: 5");
+    const BOB = putBackSaid("Bob Zz", "hole 2: 6");
+    expect(phone.text()).toContain(ANN);
+    expect(phone.text()).toContain(BOB);
+    expect(phone.text()).not.toContain("Not saved yet");
+
+    // The natural next press, with nothing left to send: the only copy of those scores does not go with it.
+    await press(SAVE);
+    expect(times(ANN)).toBe(1);
+    expect(times(BOB)).toBe(1);
+
+    // Ann's card as it now stands, and Bob's 6 typed and refused once more: each is still said once.
+    await player("ann");
+    expect(drawn.now!.cards.ann).toEqual([4, n, n, n]);
+    await type("bob", 2, 6);
+    expect(phone.text(), "CONTROL: it is waiting again").toContain("Not saved yet: Bob Zz (1 hole)");
+    await press(SAVE);
+    expect(times(ANN)).toBe(1);
+    expect(times(BOB)).toBe(1);
+  });
+
+  it("a score typed while that save was out is put back with the rest, so it is said with the rest", async () => {
+    await open(page());
+    await type("ann", 1, 5);
+    let answer = () => {};
+    club.out = new Promise<void>((done) => (answer = done));
+    club.refuses.ann = refusedWith(COMPLETED);
+    await press(SAVE);
+    expect(club.sends, "CONTROL: the save is still out").toEqual([]);
+    put("ann", 2, 3);
+    await wait(10);
+    answer();
+    await wait(10);
+    expect(drawn.now!.cards.ann).toEqual(blank);
+    expect(phone.text()).toContain(putBackSaid("Ann Zz", "hole 1: 5, hole 2: 3"));
+  });
+
+  it("completed while the question was open: the club's newer score is what the card goes back to, and only the hole typed here is said", async () => {
+    await open(page());
+    await type("ann", 1, 5);
+    await type("ann", 4, 4);
+    club.held.ann = [6, n, n, n];
+    await press(SAVE);
+    club.refuses.ann = refusedWith(COMPLETED);
+    await press("Use theirs");
+    expect(drawn.now!.cards.ann, "the club holds a 6 on the 1st").toEqual([6, n, n, n]);
+    expect(phone.text()).toContain(putBackSaid("Ann Zz", "hole 4: 4"));
+  });
+
+  it("CONTROL: a card with nothing typed on it, refused the same way, has no score to say", async () => {
+    club.held = { ann: [4, n, n, n] };
+    await open(page());
+    await player("ann");
+    club.refuses.ann = refusedWith(COMPLETED);
+    await press(SAVE);
+    expect(notTaken()).toBe(`Ann Zz: ${COMPLETED}`);
+    expect(phone.text()).not.toContain("this device had scores not saved");
+  });
 });
 
 describe("the side cards at the desk", () => {
@@ -342,6 +440,31 @@ describe("the side cards at the desk", () => {
     expect(club.held).toEqual({ [keyOf("ann")]: [5, n, n, n] });
     expect(club.sends).toHaveLength(1);
     expect(phone.text()).not.toContain("Not saved yet");
+  });
+
+  it("a card of another match takes nothing another phone has scored since: only the hole typed here is written", async () => {
+    club.held = { [keyOf("ann")]: [4, n, n, n] };
+    await open(page());
+    await type("ann", 3, 5);
+    await match("m2");
+    club.held[keyOf("ann")] = [6, 3, n, n];
+    await press(SAVE);
+    expect(club.held).toEqual({ [keyOf("ann")]: [6, 3, 5, n] });
+    expect(notTaken()).toBe("");
+  });
+
+  it("completed while the page was open: the side cards go back to nothing, so every score is still on its card and waiting", async () => {
+    const WHY = "Locked because the tournament is completed. Reopen it on the dashboard to correct a card.";
+    await open(page());
+    await type("ann", 1, 5);
+    await type("cat", 2, 4);
+    club.refuses = { [keyOf("ann")]: refusedWith(WHY), [keyOf("cat")]: refusedWith(WHY) };
+    await press(SAVE);
+    expect(club.sends, "CONTROL: both were sent").toHaveLength(2);
+    expect(notTaken()).toBe(`Ann Zz, Cat Zz: ${WHY}`);
+    expect(phone.text()).toContain("Not saved yet: Ann Zz (1 hole), Cat Zz (1 hole)");
+    await match("m1");
+    expect(drawn.now!.cards[keyOf("ann")]).toEqual([5, n, n, n]);
   });
 
   it("two cards changed elsewhere are asked about in turn, and the answer goes to the named card with another match on the screen", async () => {
