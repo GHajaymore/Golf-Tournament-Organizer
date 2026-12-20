@@ -121,7 +121,7 @@ async function line(category: string, amount = 50, winnerId: string | null = nul
 /** What the secretary reads beside the press, or in words that it was silent or not done. */
 const beside = (p: Pressed) => p.said ?? (p.ok ? "NOTHING WAS SAID beside the press" : `NOT DONE: ${p.error ?? JSON.stringify(p)}`);
 
-/** The whole of Winners & money as the secretary sees it, with its tags out and without. */
+/** The whole of Winners & money as the secretary sees it: the markup, and the words that stand between its tags. */
 async function moneyPage() {
   const f = prizeFieldFor((await loadEventState("e"))!, await prizeAwardWhenNow("e"));
   const stored = lines().map((p) => ({ id: String(p.id), category: String(p.category), detail: "", amount: Number(p.amount), winnerId: p.winnerId as string | null, counts: Boolean(p.countsForOnePrize) }));
@@ -130,8 +130,7 @@ async function moneyPage() {
   const html = renderToStaticMarkup(
     <PrizesClient part="settle" {...f} prizes={rows} onePrizePerPlayer={Boolean(event().onePrizePerPlayer)} locked={event().status === "completed"} />,
   );
-  const text = html.replace(/<!-- -->/g, "");
-  return { text, reads: text.replace(/<[^>]+>/g, "") };
+  return { text: html, reads: [...html.matchAll(/>([^<]+)</g)].map((m) => m[1]).join("") };
 }
 /** Every winner list of it, by its line: the names without its "Not awarded", and the one chosen. */
 const winnerLists = (text: string) =>

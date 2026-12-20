@@ -78,7 +78,7 @@ async function list(category: string): Promise<string[]> {
   const rows = lines().map((p) => ({ id: p.id as string, category: p.category as string, detail: "", amount: 0, winnerId: null, counts: Boolean(p.countsForOnePrize) }));
   const html = renderToStaticMarkup(<PrizesClient part="settle" prizes={rows} players={f.players} flights={f.flights} byScore={f.byScore} rounds={f.rounds} awardRefusal={f.awardRefusal} />);
   for (const m of html.matchAll(/<select[^>]*aria-label="Winner of ([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
-    if (m[1] === category) return [...m[2].matchAll(/<option[^>]*>([\s\S]*?)<\/option>/g)].map((o) => o[1].replace(/<!-- -->/g, "")).slice(1);
+    if (m[1] === category) return [...m[2].matchAll(/<option[^>]*>([\s\S]*?)<\/option>/g)].map((o) => o[1]).slice(1);
   }
   throw new Error(`no prize line "${category}" on the screen`);
 }

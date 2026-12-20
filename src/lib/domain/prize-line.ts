@@ -1,3 +1,4 @@
+import { flightLabel } from "./flight-label";
 import { placesByValue } from "./flight-places";
 import { looksLikeSkillPrize } from "./skill-prize";
 import { nameKey } from "./tournament-name";
@@ -126,8 +127,8 @@ function shortOf(label: string): string | null {
   return short && /[a-z]/i.test(short) ? short : null;
 }
 
-/** The name as a line has to say it: a flight of the draw called just "2" is Flight 2. */
-const inFull = (label: string): string => (/^[a-z0-9]{1,2}$/i.test(label.trim()) ? `Flight ${label.trim()}` : label.trim());
+/** The name as a line has to say it: a flight of the draw called just "2" is Flight 2. A name that is not there stays empty. */
+const inFull = (label: string): string => (label.trim() ? flightLabel(label, 0) : "");
 
 /**
  * Whether a flight's full name, standing here, NAMES the flight. "Flight C" is a flight wherever it stands. A flight the club
@@ -219,7 +220,7 @@ function flightInWords(category: string): string | null {
   const said = /(?:^|[^\p{L}\p{N}])flight\s+([a-z0-9]{1,2})(?![\p{L}\p{N}])/giu;
   for (let m = said.exec(category); m; m = said.exec(category)) {
     const sure = /^[A-Z0-9]+$/.test(m[1]) || setApartAfter(category.slice(m.index + m[0].length));
-    if (sure && !(m[1].length > 1 && ORDINARY_WORD.test(m[1]))) return `Flight ${m[1].toUpperCase()}`;
+    if (sure && !(m[1].length > 1 && ORDINARY_WORD.test(m[1]))) return flightLabel(m[1].toUpperCase(), 0);
   }
   return null;
 }
@@ -235,7 +236,7 @@ function flightByItsWords(category: string): string | null {
   let from = 0;
   while (from < flight - 1 && PRIZE_WORD.test(words[from])) from += 1;
   const name = words.slice(from, flight);
-  if (name.length === 1 && /^([a-z]|\d{1,2})$/i.test(name[0])) return `Flight ${name[0].toUpperCase()}`;
+  if (name.length === 1 && /^([a-z]|\d{1,2})$/i.test(name[0])) return flightLabel(name[0].toUpperCase(), 0);
   if (name.some((w) => ORDINARY_WORD.test(w) || (PRIZE_WORD.test(w) && !A_PLACE.test(w)))) return null;
   return words.slice(from, flight + 1).join(" ");
 }
@@ -246,7 +247,7 @@ function flightByItsLetter(category: string): string | null {
     const span = shortNameAt(category, l);
     return span !== null && category[span.at] === l;
   });
-  return letter ? `Flight ${letter}` : null;
+  return letter ? flightLabel(letter, 0) : null;
 }
 
 /** Whether a name is made only of words for the whole field, one or more: "Team Stableford", "stroke-play". */
@@ -510,9 +511,11 @@ export function linesWhenMadeAgain(
     if (!change || (change.gone && isTheWholeField(change.was, whole))) continue;
     const to = prizeLineRenamed(category, before, change.was, change.to, max, after);
     if (to === null) left.push(category);
-    else if (to !== category) lines.push({ id, from: category, to, noDash: hasNoDash(to, after) });
+    else if (to !== category) lines.push({ id, from: category, to, ...(hasNoDash(to, after) ? { noDash: true } : {}) });
   }
-  return { lines, awarded, left, equal: madeEqual(prizes, lines) };
+  // Only what there is: `noDash` and `equal` are left out where there is nothing to say of them.
+  const equal = madeEqual(prizes, lines);
+  return { lines, awarded, left, ...(equal.length > 0 ? { equal } : {}) };
 }
 
 type Moved = ReadonlyArray<{ from: string; to: string }>;

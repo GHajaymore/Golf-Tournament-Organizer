@@ -140,7 +140,7 @@ export async function renameCupTeam(groupId: string, name: string): Promise<Resu
     if (completed) return completed;
     const now = refusal(await teamsOf(eventId, tx));
     if (now) return { ok: false, error: now };
-    await tx.group.updateMany({ where: { id, eventId }, data: { name: clean } });
+    await tx.group.updateMany({ where: { id: String(groupId), eventId }, data: { name: clean } });
     return { ok: true };
   });
   if (!done.ok) return done;

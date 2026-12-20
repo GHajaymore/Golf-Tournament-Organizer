@@ -51,7 +51,7 @@ function canned(model: string, method: string, args: Row[]): unknown {
   if (model === "event" && method === "update") return {};
   // Every name the tournament has, read to say whose prize a line is (`prizeNamesNow`): no flight, no round, no side.
   if (model === "event" && method === "findUniqueOrThrow") {
-    return { name: "zz Prize tx", playKind: "", leaguePoints: "", attendanceMode: "", bracketMode: "single", bracketDraw: "" };
+    return { name: "zz Prize tx", playKind: "tournament", leaguePoints: "", attendanceMode: "everyone", bracketMode: "single", bracketDraw: "" };
   }
   if ((model === "group" || model === "stage" || model === "team") && method === "findMany") return [];
   if (model === "prize" && method === "findMany") return prizes;

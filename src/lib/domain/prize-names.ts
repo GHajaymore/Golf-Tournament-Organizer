@@ -33,7 +33,8 @@ export interface PrizeNameRows {
  */
 const THE_FIELD = ["Overall", "Field", "Whole field", "Tournament", "Event", "Competition", "Club", "Club Championship", "Cup", "League", "Season"];
 const HOW_ENTERED = ["Team", "Teams", "Individual", "Individuals", "Singles", "Doubles", "Pair", "Pairs", "Side", "Sides"];
-const ALSO_PLAYED = ["Chapman", "Pinehurst", "Fourball", "Better Ball", "Greensome", "Medal"];
+/** Words to recognise in what somebody typed, whatever its capitals. Never shown, so in no club's own spelling. */
+const ALSO_PLAYED = ["chapman", "pinehurst", "fourball", "better ball", "greensome", "medal"];
 const NO_ORDER_DECIDES = ["Skins", "Nassau", "Other (scored by hand)"];
 export const WHOLE_FIELD_WORDS: readonly string[] = [...THE_FIELD, ...HOW_ENTERED, ...FORMAT_NAMES.filter((f) => !NO_ORDER_DECIDES.includes(f)), ...ALSO_PLAYED];
 

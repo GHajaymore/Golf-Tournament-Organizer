@@ -90,6 +90,9 @@ async function linesOfTheRename(db: LockDb, eventId: string, flight: RenamedFlig
 /** `said` is for beside the press, `moved` for the record, to stand after the two names. */
 export type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
 
+/** Keeps the flight's own name, on the transaction that rewords its prize lines, or says why not. */
+type KeepsTheName = (tx: LockDb) => Promise<{ ok: boolean; error?: string; lock?: ScopeLock }>;
+
 /**
  * GIVE A FLIGHT A NEW NAME, AND ITS PRIZE LINES WITH IT (H12-2): the one way, for a flight of the field, one of the draw and a cup's
  * team (20 Dec 2026: a team renamed on Team cup left its prizes behind).
@@ -104,7 +107,7 @@ export async function renameFlightAndPrizes(
   eventId: string,
   flight: RenamedFlight,
   name: string,
-  write: (tx: LockDb) => Promise<{ ok: boolean; error?: string; lock?: ScopeLock }>,
+  write: KeepsTheName,
 ): Promise<FlightRenamed> {
   const what = "rename a flight that has prizes";
   if ((await linesOfTheRename(prisma, eventId, flight, name)).done.lines.length > 0) {
