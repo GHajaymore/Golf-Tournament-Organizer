@@ -408,6 +408,8 @@ export const FULL_ONLY = [
   "e2e/a-refusal-stays-put.spec.ts",
   "e2e/a-tie-at-the-cut.spec.ts",
   "e2e/access.spec.ts",
+  // A visit keeps a player signed in; an answer that comes after Sign out does not bring them back (sign-in: shared ground).
+  "e2e/a-player-who-signs-out-stays-out.spec.ts",
   "e2e/account.spec.ts",
   "e2e/an-address-is-proved.spec.ts",
   "e2e/a-course-not-found-is-entered-by-name.spec.ts",
