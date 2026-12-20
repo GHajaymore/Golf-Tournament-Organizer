@@ -118,6 +118,13 @@ describe("a refusal is brought into view by the one stable function", () => {
     expect(left.length).toBeGreaterThan(0);
   });
 
+  it("on a phone a refusal brought into view stops below the bar that stays put at the top (19 Dec 2026)", () => {
+    const css = readSource("src/app/globals.css");
+    const at = css.indexOf('html:has(.m-topbar) [role="alert"] {');
+    expect(at, "nothing keeps a refusal clear of the phone's top bar").toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf("}", at))).toMatch(/scroll-margin-top: max\(0px, calc\(78px \+ env\(safe-area-inset-top, 0px\) - var\(--console-sticky-top, 0px\)\)\);/);
+  });
+
   it("control: a refusal drawn by hand is found, and one brought into view is not", () => {
     expect(refusalsLeftWhereTheyFall('{error && <p className="form-error">{error}</p>}')).toHaveLength(1);
     expect(refusalsLeftWhereTheyFall("{error && (\n  <p style={{ margin: 0 }}>{error}</p>\n)}")).toHaveLength(1);

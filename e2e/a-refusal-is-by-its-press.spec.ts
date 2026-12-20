@@ -157,7 +157,8 @@ onAPhone("Save rules on points that are not numbers: the reason is in front of t
   await page.getByRole("button", { name: "Scoring & rules" }).click();
   await page.locator("#season-points").fill("50, thirty");
   const save = page.getByRole("button", { name: "Save rules" });
-  await inTheMiddle(save);
+  // Scrolled down until the button shows, and no further: in the middle of the window, the line under it was in sight by luck.
+  await save.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
   await save.click();
   const words = page.locator("main p.form-error").filter({ hasText: "Points must be numbers, like 100, 80, 65." });
   await expect(words).toBeVisible({ timeout: 20_000 });
