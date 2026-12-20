@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page, type TestInfo } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, type Club } from "./rounds-fixture";
 import { live } from "./live";
+import { shot } from "./ui-pictures";
 import { watchPageErrors } from "./page-errors";
 import { statusCard } from "./end-early";
 import { LAUNCH_WORDS } from "../src/lib/domain/launch-words";
@@ -101,6 +102,7 @@ const inTheMiddle = (control: Locator) => control.evaluate((el) => el.scrollInto
 
 /** Both are in front of the person at once: what they used, whole, and every line of what it answered. */
 async function seenBeside(words: Locator, used: Locator, what: string) {
+  await shot(used.page(), what.toLowerCase().replaceAll(" ", "-") + "-" + (test.info().title.match(/signed out|another event|already published/)?.[0] ?? "refused").replaceAll(" ", "-"));
   expect(await linesOutOfSight(words), `${what}: the words cannot be read where the person is`).toEqual([]);
   await expect(used, `${what}: what was used is no longer in front of them`).toBeInViewport({ ratio: 1 });
 }
@@ -119,7 +121,7 @@ async function openPublishBox(page: Page) {
   return { words: box.locator('p[role="alert"]'), publish: box.getByRole("button", { name: LAUNCH_WORDS.act, exact: true }) };
 }
 
-onAPhone("Publish, signed out in another tab: the reason is in front of the secretary in the box", "out", async ({ page }) => {
+onEvery("Publish, signed out in another tab: the reason is in front of the secretary in the box", "out", async ({ page }) => {
   const { words, publish } = await openPublishBox(page);
   await page.context().clearCookies({ name: "ng_session" });
   await page.context().clearCookies({ name: "ng_active_event" });
@@ -131,7 +133,7 @@ onAPhone("Publish, signed out in another tab: the reason is in front of the secr
   await seenBeside(words, publish, "Publish");
 });
 
-onAPhone("Publish, with another event open in this browser: the reason is in front of the secretary in the box", "other", async ({ page, club, today }) => {
+onEvery("Publish, with another event open in this browser: the reason is in front of the secretary in the box", "other", async ({ page, club, today }) => {
   const second = await draft(club, "Winter Cup", addDays(today, 30));
   const { words, publish } = await openPublishBox(page);
   await signIn(page.context(), new URL(page.url()).origin, club, second.id);
@@ -140,7 +142,7 @@ onAPhone("Publish, with another event open in this browser: the reason is in fro
   await seenBeside(words, publish, "Publish");
 });
 
-onAPhone("Publish, already published from another device: the reason is in front of the secretary in the box", "twice", async ({ page, open }) => {
+onEvery("Publish, already published from another device: the reason is in front of the secretary in the box", "twice", async ({ page, open }) => {
   const { words, publish } = await openPublishBox(page);
   await prisma.event.update({ where: { id: open.id }, data: { status: "live" } });
   await publish.click();
@@ -148,7 +150,7 @@ onAPhone("Publish, already published from another device: the reason is in front
   await seenBeside(words, publish, "Publish");
 });
 
-onAPhone("Save rules on points that are not numbers: the reason is in front of the organizer, by the button", "season", async ({ page }) => {
+onEvery("Save rules on points that are not numbers: the reason is in front of the organizer, by the button", "season", async ({ page }) => {
   await page.goto("/series");
   const name = page.getByLabel("Season name");
   await live(name);
@@ -211,5 +213,25 @@ onAPhone("Manage with the row's name scrolled off the top: the reason is not beh
   await manage.click();
   const words = row.locator('p[role="alert"]');
   await expect(words).toContainText("The event has already been deleted", { timeout: 25_000 });
+  await shot(page, "manage-refused");
   expect(await linesOutOfSight(words), "Manage: the words cannot be read where the person is").toEqual([]);
+});
+
+onEvery("Role changed on a staff member removed on another device: the reason is in front of the owner, in that row", "staff", async ({ page, club }) => {
+  const email = `${club.mark}-staff@example.invalid`;
+  const user = await prisma.user.create({ data: { email, name: "Otto Zed", password: "x:unusable" } });
+  const seat = await prisma.organizationMember.create({ data: { organizationId: club.orgId, userId: user.id, role: "member" } });
+  await page.goto("/organization");
+  const radio = page.locator(`input[name="orgrole-${seat.id}"]`);
+  await live(radio);
+  await prisma.organizationMember.delete({ where: { id: seat.id } });
+  const row = page.locator("main tbody tr").filter({ hasText: email });
+  await row.locator("label.seg-opt").filter({ hasText: "Guest" }).click();
+  const yes = row.getByRole("button", { name: /^Yes/ });
+  await inTheMiddle(yes);
+  await yes.click();
+  const words = row.locator("p").filter({ hasText: "Staff member not found." });
+  await expect(words).toBeVisible({ timeout: 20_000 });
+  await shot(page, "staff-role-refused");
+  expect(await linesOutOfSight(words), "Staff role: the words cannot be read where the person is").toEqual([]);
 });
