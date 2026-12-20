@@ -132,7 +132,7 @@ describe("finished, then reopened", () => {
       { ...winner, category: "Seniors — Winner", winnerId: null },
       { ...pin, category: "Seniors — Nearest the pin, hole 7", winnerId: t.players[5] },
     ]);
-    expect(pressed.said).toContain("“Seniors — Nearest the pin, hole 7”");
+    expect(pressed.said ?? "NOTHING WAS SAID beside the press").toContain("“Seniors — Nearest the pin, hole 7”");
   }, 60_000);
 
   it("a cup reopened, and a team renamed by a correction: its prize goes with it, won as it was, and the press says so", async () => {
@@ -143,6 +143,6 @@ describe("finished, then reopened", () => {
     const pressed: { ok: boolean; error?: string; said?: string } = await renameCupTeam(t.groups[0], "Albion");
     expect(pressed).toMatchObject({ ok: true });
     expect(await prizes(t.eventId)).toEqual([{ ...aces, category: "Albion — Winner", winnerId: t.players[1] }, blues]);
-    expect(pressed.said).toContain("“Albion — Winner”");
+    expect(pressed.said ?? "NOTHING WAS SAID beside the press").toContain("“Albion — Winner”");
   }, 60_000);
 });

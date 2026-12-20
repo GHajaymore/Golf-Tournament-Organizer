@@ -11,6 +11,10 @@ import { renderToStaticMarkup } from "react-dom/server";
  * What holds at every press: a line takes the new name, or keeps its words and the press says so BY NAME; and no rename ever
  * moves an amount, a winner, an order or whether a line counts.
  *
+ * Sections 4, 5 and 6 and the rows 4.1 to 6.11 are the Golf Product Lead's ruling of 20 Dec; (Q) and Q1 to Q12 are the QA
+ * Director's of the same day. Where the two differ, on "Aces best pair", the QA Director's binds. The words a screen must show are
+ * theirs to the letter.
+ *
  * Par 72, every hole par 4. Net is gross less the handicap (whole handicaps, the full allowance).
  *
  *   flight A   a1 33+37 = 70 -  2 = 68    a2 39+38 = 77 -  4 = 73    a3 40+40 = 80 -  6 = 74     a4 42+41 = 83 -  8 = 75
@@ -78,6 +82,14 @@ const event = () => fake.db.Event[0];
 const flightName = (id: string) => fake.db.Group.find((g: Row) => g.id === id)!.name;
 const launched = () => ({ status: "live", launchedAt: new Date("2026-12-11T08:00:00Z") });
 const COMPLETED = { status: "completed", completedAt: new Date("2026-12-12T19:00:00Z") };
+/** "Generate flights", pressed with nothing played: the cards are put in afterwards, as the club would have them. */
+const madeAgain = async (flights: number): Promise<Pressed> => {
+  const cards = fake.db.Scorecard ?? [];
+  fake.db.Scorecard = [];
+  const pressed: Pressed = await T.regenGroups("divisions", "count", flights);
+  fake.db.Scorecard = cards;
+  return pressed;
+};
 /** The round is over: prizes may be awarded, and each list opens on a place. */
 const played = () => {
   Object.assign(event(), launched());
@@ -103,22 +115,57 @@ async function line(category: string, amount = 50, winnerId: string | null = nul
   return String(made.id);
 }
 
-/** One prize line of Winners & money as the secretary sees it: the list without its "Not awarded", and the name chosen in it. */
-async function onTheMoneyPage(category: string) {
+/** What the secretary reads beside the press, or in words that it was silent or not done. */
+const beside = (p: Pressed) => p.said ?? (p.ok ? "NOTHING WAS SAID beside the press" : `NOT DONE: ${p.error ?? JSON.stringify(p)}`);
+
+/** The whole of Winners & money as the secretary sees it, with its tags out and without. */
+async function moneyPage() {
   const f = prizeFieldFor((await loadEventState("e"))!, await prizeAwardWhenNow("e"));
   const rows = lines().map((p) => ({ id: String(p.id), category: String(p.category), detail: "", amount: Number(p.amount), winnerId: p.winnerId as string | null, counts: Boolean(p.countsForOnePrize) }));
-  const html = renderToStaticMarkup(<PrizesClient part="settle" {...f} prizes={rows} />);
+  const html = renderToStaticMarkup(
+    <PrizesClient part="settle" {...f} prizes={rows} onePrizePerPlayer={Boolean(event().onePrizePerPlayer)} locked={event().status === "completed"} />,
+  );
   const text = html.replace(/<!-- -->/g, "");
+  return { text, reads: text.replace(/<[^>]+>/g, "") };
+}
+/** One prize line of it: the list without its "Not awarded", and the name chosen in it. */
+async function onTheMoneyPage(category: string) {
+  const { text, reads } = await moneyPage();
   for (const m of text.matchAll(/<select[^>]*aria-label="Winner of ([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
     if (m[1] !== category) continue;
     const options = [...m[2].matchAll(/<option([^>]*)>([\s\S]*?)<\/option>/g)].map((o) => ({ chosen: /\sselected/.test(o[1]), says: o[2] }));
-    return { offered: options.slice(1).map((o) => o.says), chosen: options.find((o) => o.chosen)?.says ?? "", text };
+    return { offered: options.slice(1).map((o) => o.says), chosen: options.find((o) => o.chosen)?.says ?? "", reads };
   }
   throw new Error(`no prize line "${category}" on the screen`);
 }
 const offered = async (category: string) => (await onTheMoneyPage(category)).offered;
 /** The names a list calls first, alone or tied. */
 const placedFirst = (list: readonly string[]) => list.filter((o) => /^T?1\. /.test(o));
+/** Only the names of a list, without a place or a flight. */
+const onlyNames = (list: readonly string[]) => list.map((o) => o.replace(/^T?\d+\. /, "").split(" · ")[0]);
+const EVERYBODY = FIELD.map(([id]) => `zz ${id}`);
+
+/** What the page says of a name it does not know, or in words that it said nothing and whom it put first. */
+const noteOn = (shown: { offered: string[]; reads: string }) =>
+  shown.reads.match(/“[^”]+” is not a flight, team or round in this tournament, so nobody is put first\. Choose the winner from everyone\./)?.[0] ??
+  shown.reads.match(/there is no [^.<]+? in this tournament/i)?.[0].replace(/^There/, "there") ??
+  `NO NOTE, and the list opens on “${shown.offered[0]}”`;
+const UNKNOWN = (name: string) => `“${name}” is not a flight, team or round in this tournament, so nobody is put first. Choose the winner from everyone.`;
+const PUT_IT_RIGHT = "You can correct the name on Prizes.";
+/** The page knows no such flight, team or round: it says so, places nobody, and offers the whole field in name order. */
+async function nobodyFirst(category: string, unknown: string) {
+  const shown = await onTheMoneyPage(category);
+  expect(noteOn(shown)).toBe(UNKNOWN(unknown));
+  expect(shown.offered.filter((o) => /^T?\d+\. |next in line/.test(o)), "no places, and nobody next in line").toEqual([]);
+  expect(onlyNames(shown.offered), "the whole field, in name order").toEqual(EVERYBODY);
+  return shown;
+}
+/** The list opens on this player, and the page has nothing to say of the line's name. */
+async function opensOn(category: string, first: string) {
+  const shown = await onTheMoneyPage(category);
+  expect(shown.offered[0]).toBe(first);
+  expect(noteOn(shown)).toMatch(/^NO NOTE/);
+}
 
 /** What became of a line at one press: it went with its flight, or it kept its words and the press named it. Anything else is the fault. */
 const became = (id: string, before: string, follows: string, pressed: Pressed) => {
@@ -127,8 +174,14 @@ const became = (id: string, before: string, follows: string, pressed: Pressed) =
   if (now !== before) return `now reads “${now}”`;
   return (pressed.said ?? "").includes(`“${before}”`) ? "left, and said" : "left, and nothing said";
 };
-const NEVER_SILENT = ["followed", "left, and said"];
 const leftAsTyped = (category: string) => `The prize “${category}” was left as typed. Check its name on Prizes.`;
+const nowReads = (was: string, now: string) => `The prize “${was}” is now “${now}”. Its winner and amount have not changed.`;
+/** Two lines that had different names have one, and nobody has won either. */
+const twoOfOneName = (name: string, its: "flight" | "team" = "flight") =>
+  `Two prizes are now called “${name}”. Each keeps its own amount. If one is not for this ${its}, remove it on Prizes and add it again under another name.`;
+/** The same where at least one is won: the app never advises removing a prize somebody has won. */
+const twoOfOneNameWon = (name: string) => `Two prizes are now called “${name}”. Each keeps its own amount and winner.`;
+const wonElsewhere = (name: string, where = "another flight") => `The prize “${name}” was won by somebody in ${where}, so it keeps its name.`;
 
 /** What somebody at another desk did while this press waited for the tournament's turn. */
 const meanwhile = (what: () => void) => {
@@ -164,7 +217,7 @@ beforeEach(() => {
   seed();
 });
 
-describe("(a) a flight renamed twice: its line goes with it both times, or the press says which line did not", () => {
+describe("(a) a flight renamed twice: its line goes with it both times, and the press names its new words", () => {
   const TYPED = "Flight C best net";
   const ONCE = "Seniors best net";
 
@@ -173,19 +226,40 @@ describe("(a) a flight renamed twice: its line goes with it both times, or the p
     ["Masters", "Masters best net", "c1"],
     ["C", TYPED, null],
     ["C", TYPED, "c1"],
-  ] as const)("Flight C is Seniors, then %s: the line typed with no dash is never left without a word (%s, winner %s)", async (next, follows, winner) => {
+  ] as const)("Flight C is Seniors, then %s: the line typed with no dash goes with it (%s, winner %s)", async (next, follows, winner) => {
     const id = await line(TYPED, 40, winner);
     expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
     expect(words(id), "CONTROL: the first rename takes it").toBe(ONCE);
     const before = money();
     const second: Pressed = await T.renameGroup("C", next);
     expect(second.ok).toBe(true);
-    expect(NEVER_SILENT).toContain(became(id, ONCE, follows, second));
-    expect(lastRecorded("flight.rename"), "the record says what became of the prize").toMatch(/prize/);
+    expect(became(id, ONCE, follows, second)).toBe("followed");
+    expect(beside(second), "the club typed this line, so it must see the new words").toContain(`“${follows}”`);
+    expect(lastRecorded("flight.rename"), "the record holds them too").toContain(`“${follows}”`);
     expect(money()).toEqual(before);
     played();
-    if (words(id) === follows) expect((await offered(follows))[0]).toMatch(/^1\. zz c1/);
+    expect((await offered(follows))[0]).toBe(`1. zz c1 · ${next === "C" ? "Flight C" : next}`);
   });
+
+  it("the first rename names the new words too: the club typed “Flight C best net” and sees what it reads now", async () => {
+    const id = await line(TYPED, 40);
+    const first: Pressed = await T.renameGroup("C", "Seniors");
+    expect(words(id)).toBe(ONCE);
+    expect(beside(first)).toContain(`“${ONCE}”`);
+    expect(lastRecorded("flight.rename")).toContain(`“${ONCE}”`);
+  });
+
+  it.each(["winner", "runner-up", "champion", "lowest gross score", "3rd place", "third net", "best nett"])(
+    "“Seniors %s”: only prize words come after the name, so it goes with the flight",
+    async (rest) => {
+      expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
+      const id = await line(`Seniors ${rest}`, 40);
+      const pressed: Pressed = await T.renameGroup("C", "Masters");
+      expect(became(id, `Seniors ${rest}`, `Masters ${rest}`, pressed)).toBe("followed");
+      expect(beside(pressed)).toContain(`“Masters ${rest}”`);
+      expect(lastRecorded("flight.rename")).toContain(`“Masters ${rest}”`);
+    },
+  );
 
   it.each([
     ["Masters", "Masters best net"],
@@ -198,8 +272,9 @@ describe("(a) a flight renamed twice: its line goes with it both times, or the p
     const before = money();
     const second: Pressed = await T.renameFlight(1, next);
     expect(second.ok).toBe(true);
-    expect(NEVER_SILENT).toContain(became(id, ONCE, follows, second));
-    expect(lastRecorded("knockout.flights"), "the record says what became of the prize").toMatch(/prize/);
+    expect(became(id, ONCE, follows, second)).toBe("followed");
+    expect(beside(second)).toContain(`“${follows}”`);
+    expect(lastRecorded("knockout.flights"), "the record holds the new words").toContain(`“${follows}”`);
     expect(money()).toEqual(before);
   });
 
@@ -224,7 +299,7 @@ describe("(b) a line is never given words that no longer say whose prize it is",
     const first: Pressed = await T.renameGroup("C", "Seniors");
     expect(first.ok).toBe(true);
     expect(words(id)).toBe(typed);
-    expect(first.said).toContain(leftAsTyped(typed));
+    expect(beside(first)).toContain(leftAsTyped(typed));
     expect(lastRecorded("flight.rename")).toMatch(/prize/);
     expect(await T.renameGroup("C", "C")).toMatchObject({ ok: true });
     expect(money()).toEqual(before);
@@ -238,8 +313,8 @@ describe("(b) a line is never given words that no longer say whose prize it is",
     const before = money();
     const pressed: Pressed = await T.renameGroup("C", "Seniors");
     expect([words(went), words(left)]).toEqual(["Seniors — Winner", "Best gross Flight C"]);
-    expect(pressed.said).toContain("“Flight C — Winner” is now “Seniors — Winner”");
-    expect(pressed.said).toContain("“Best gross Flight C”");
+    expect(beside(pressed)).toContain("“Flight C — Winner” is now “Seniors — Winner”");
+    expect(beside(pressed)).toContain("“Best gross Flight C”");
     expect(money()).toEqual(before);
   });
 
@@ -250,7 +325,7 @@ describe("(b) a line is never given words that no longer say whose prize it is",
     const pressed: Pressed = await T.renameFlight(1, "Seniors");
     expect(pressed.ok).toBe(true);
     expect(words(id)).toBe("Best net Flight 2");
-    expect(pressed.said).toContain(leftAsTyped("Best net Flight 2"));
+    expect(beside(pressed)).toContain(leftAsTyped("Best net Flight 2"));
   });
 
   it("Flight C's prize for its ladies is not turned into the Ladies flight's", async () => {
@@ -260,7 +335,7 @@ describe("(b) a line is never given words that no longer say whose prize it is",
     expect(pressed.ok).toBe(true);
     // "Gold — Ladies only" would be read as the Ladies flight's, and its list would open on b1.
     expect(words(id)).toBe("Flight C — Ladies only");
-    expect(pressed.said).toContain(leftAsTyped("Flight C — Ladies only"));
+    expect(beside(pressed)).toContain(leftAsTyped("Flight C — Ladies only"));
   });
 
   it("a name too long for the line: it keeps its words, and that is said", async () => {
@@ -271,7 +346,7 @@ describe("(b) a line is never given words that no longer say whose prize it is",
     const pressed: Pressed = await T.renameGroup("C", long);
     expect(flightName("C")).toBe(long);
     expect(words(id)).toBe(typed);
-    expect(pressed.said).toContain(leftAsTyped(typed));
+    expect(beside(pressed)).toContain(leftAsTyped(typed));
   });
 
   it("CONTROL: “Best net Flight C” and Flight C becomes Flight D: the new words still say whose it is, so it goes", async () => {
@@ -296,7 +371,7 @@ describe("(c) a prize already won is never left behind without a word", () => {
     const before = money();
     const first: Pressed = await T.renameGroup("A", "B");
     expect(first.ok).toBe(true);
-    expect(first.said).toContain("“Flight A — Winner”");
+    expect(beside(first)).toContain("“Flight A — Winner”");
     expect(lastRecorded("flight.rename")).toMatch(/prize/);
     expect(await T.renameGroup("B", "A")).toMatchObject({ ok: true });
     expect(names()).toEqual(THREE);
@@ -309,7 +384,7 @@ describe("(c) a prize already won is never left behind without a word", () => {
     expect(await T.renameGroup("A", "B")).toMatchObject({ ok: true });
     const second: Pressed = await T.renameGroup("B", "A");
     expect(second.ok).toBe(true);
-    expect(second.said).toContain("“Flight B — Winner”");
+    expect(beside(second)).toContain("“Flight B — Winner”");
     expect(lastRecorded("flight.rename")).toMatch(/prize/);
     expect(names()).toEqual(THREE);
     expect(money()).toEqual(before);
@@ -325,9 +400,9 @@ describe("(c) a prize already won is never left behind without a word", () => {
   it("CONTROL: changed by way of a third name, the won prize stays with the players who played for it", async () => {
     const { a, b } = await three("a1");
     const before = money();
-    expect((await T.renameGroup("A", "Waiting")).said).toContain("“Waiting — Winner”");
+    expect(beside(await T.renameGroup("A", "Waiting"))).toContain("“Waiting — Winner”");
     expect(await T.renameGroup("B", "A")).toEqual({ ok: true });
-    expect((await T.renameGroup("A", "B")).said).toContain("“Flight B — Winner”");
+    expect(beside(await T.renameGroup("A", "B"))).toContain("“Flight B — Winner”");
     expect([words(a), words(b)]).toEqual(["Flight B — Winner", "Flight A — Winner"]);
     expect(money()).toEqual(before);
     played();
@@ -339,7 +414,7 @@ describe("(c) a prize already won is never left behind without a word", () => {
   it("CONTROL: the prize is awarded at another desk while the rename waits: it goes with the flight, and is said", async () => {
     const id = await line("Flight C — Winner", 40);
     meanwhile(() => void Object.assign(lines()[0], { winnerId: "c1" }));
-    expect((await T.renameGroup("C", "Seniors")).said).toContain("“Seniors — Winner”");
+    expect(beside(await T.renameGroup("C", "Seniors"))).toContain("“Seniors — Winner”");
     expect(lines().find((p) => p.id === id)).toMatchObject({ category: "Seniors — Winner", winnerId: "c1", amount: 40 });
   });
 });
@@ -407,13 +482,18 @@ describe("(d) a cup team's prize goes with the team's new name", () => {
     const pressed = await rename("Albion");
     expect(names()).toEqual(["Albion — Winner", "Blues — Winner"]);
     expect(money()).toEqual(before);
-    expect(pressed.said).toContain("“Aces — Winner” is now “Albion — Winner”");
+    expect(beside(pressed)).toContain("“Aces — Winner” is now “Albion — Winner”");
   });
 
-  it("a line typed with no dash goes, or the press names it", async () => {
+  it("a line typed with no dash goes too, and the press names its new words", async () => {
     await cup();
     const id = await line("Aces best pair", 20);
-    expect(NEVER_SILENT).toContain(became(id, "Aces best pair", "Albion best pair", await rename("Albion")));
+    const before = money();
+    const pressed = await rename("Albion");
+    expect(became(id, "Aces best pair", "Albion best pair", pressed)).toBe("followed");
+    expect(beside(pressed)).toContain("“Albion best pair”");
+    expect(lastRecorded("cup.teams")).toContain("“Albion best pair”");
+    expect(money()).toEqual(before);
   });
 
   it("a line typed at another desk while the rename waits its turn goes too", async () => {
@@ -453,13 +533,13 @@ describe("(d) a cup team's prize goes with the team's new name", () => {
 });
 
 describe("(e) the flights made again, and a prize was won under a name that has gone", () => {
-  const again = (): Promise<Pressed> => T.regenGroups("divisions", "count", 3);
+  const again = () => madeAgain(3);
 
   it("CONTROL: while it is won it keeps its name, its winner and its amount, and the press says so", async () => {
     await T.renameGroup("C", "Seniors");
     const id = await line("Seniors — Winner", 40, "c1");
     const before = money();
-    expect((await again()).said).toContain("“Seniors — Winner”");
+    expect(beside(await again())).toBe("The prize “Seniors — Winner” already has a winner, so it keeps its name.");
     expect(flightName("C")).toBe("C");
     expect(words(id)).toBe("Seniors — Winner");
     expect(money()).toEqual(before);
@@ -467,14 +547,15 @@ describe("(e) the flights made again, and a prize was won under a name that has 
     expect((await onTheMoneyPage("Seniors — Winner")).chosen).toContain("zz c1");
   });
 
-  it("its winner is then taken back: the prize is not offered to the best of the whole field", async () => {
+  it("its winner is then taken back: there is no Seniors, so the list says so and puts nobody first", async () => {
     await T.renameGroup("C", "Seniors");
     const id = await line("Seniors — Winner", 40, "c1");
     expect(await again()).toMatchObject({ ok: true });
     played();
     expect(await T.setPrizeWinner(id, "")).toEqual({ ok: true });
-    // b1 has the best net of the field and never played in that flight. Right is c1 first, or nobody first.
-    expect((await offered(words(id)))[0]).not.toMatch(/^T?1\. zz b1/);
+    expect(words(id)).toBe("Seniors — Winner");
+    // b1 has the best net of the field and never played in that flight.
+    expect((await nobodyFirst("Seniors — Winner", "Seniors")).reads).toContain(`${UNKNOWN("Seniors")} ${PUT_IT_RIGHT}`);
   });
 
   it("the same where the flight was called D: there is no Flight D, so the list says so and puts nobody first", async () => {
@@ -485,7 +566,7 @@ describe("(e) the flights made again, and a prize was won under a name that has 
     expect(await T.setPrizeWinner(id, "")).toEqual({ ok: true });
     if (words(id) === "Flight C — Winner") return expect((await offered("Flight C — Winner"))[0]).toBe("1. zz c1 · Flight C");
     const shown = await onTheMoneyPage("Flight D — Winner");
-    expect(shown.text).toMatch(/there is no Flight D in this tournament/i);
+    expect(noteOn(shown)).toBe("there is no Flight D in this tournament");
     expect(placedFirst(shown.offered)).toEqual([]);
   });
 });
@@ -495,14 +576,14 @@ describe("(iv) a prize for a flight that is no longer made", () => {
   const two = () => seed(FIELD.map(([id, f, ...rest]): Entry => [id, f === "A" ? "A" : "B", ...rest]));
   const missing = async (category: string, flight: string) => {
     const shown = await onTheMoneyPage(category);
-    expect(shown.text).toMatch(new RegExp(`there is no ${flight} in this tournament`, "i"));
+    expect(noteOn(shown)).toBe(`there is no ${flight} in this tournament`);
     expect(placedFirst(shown.offered), "nobody is offered first").toEqual([]);
     expect(shown.offered, "the whole field can still be chosen").toHaveLength(12);
   };
 
   it("three flights made two, by the press: “Flight C — Winner” says there is no Flight C", async () => {
     const id = await line("Flight C — Winner", 40);
-    expect(await T.regenGroups("divisions", "count", 2)).toMatchObject({ ok: true });
+    expect(await madeAgain(2)).toMatchObject({ ok: true });
     expect(fake.db.Group, "CONTROL: two flights").toHaveLength(2);
     expect(words(id)).toBe("Flight C — Winner");
     played();
@@ -551,9 +632,7 @@ describe("(iv) a prize for a flight that is no longer made", () => {
     seed(FIELD.map(([id, , ...rest]): Entry => [id, "A", ...rest]));
     await line("Flight A — Winner", 40);
     played();
-    const shown = await onTheMoneyPage("Flight A — Winner");
-    expect(shown.offered[0]).toBe("1. zz b1");
-    expect(shown.text).not.toMatch(/there is no/i);
+    await opensOn("Flight A — Winner", "1. zz b1");
   });
 
   it.each(["Winner", "Best net", "Club Championship", "Flight of the day", "Flight winners dinner", "In flight meal voucher"])(
@@ -562,9 +641,7 @@ describe("(iv) a prize for a flight that is no longer made", () => {
       two();
       await line(typed, 40);
       played();
-      const shown = await onTheMoneyPage(typed);
-      expect(shown.offered[0]).toBe("1. zz b1 · Flight B");
-      expect(shown.text).not.toMatch(/there is no/i);
+      await opensOn(typed, "1. zz b1 · Flight B");
     },
   );
 });
@@ -575,15 +652,6 @@ describe("CONTROL: what a rename never does", () => {
     const before = money();
     expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
     expect(names()).toEqual(["Flight A — Best net", "Flight B — Best net", "Seniors — Best net"]);
-    expect(money()).toEqual(before);
-  });
-
-  it("the new name is one the club's own line already has: both lines stay, each with its own amount and winner", async () => {
-    await line("Seniors — Winner", 60, "a4");
-    await line("Flight C — Winner", 40, "c1");
-    const before = money();
-    expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
-    expect(names()).toEqual(["Seniors — Winner", "Seniors — Winner"]);
     expect(money()).toEqual(before);
   });
 
@@ -621,7 +689,7 @@ describe("CONTROL: what a rename never does", () => {
     expect(await T.renameGroup("C", "Seniors"), "CONTROL: locked once it is live").toMatchObject({ ok: false });
     correcting("flights");
     const before = money();
-    expect((await T.renameGroup("C", "Seniors")).said).toContain("“Seniors — Winner”");
+    expect(beside(await T.renameGroup("C", "Seniors"))).toContain("“Seniors — Winner”");
     expect(words(id)).toBe("Seniors — Winner");
     expect(money()).toEqual(before);
     expect(await onTheMoneyPage("Seniors — Winner")).toMatchObject({ chosen: "1. zz c1 · Seniors" });
@@ -635,5 +703,482 @@ describe("CONTROL: what a rename never does", () => {
     expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: false });
     expect(flightName("C")).toBe("C");
     expect(lines()).toEqual(before);
+  });
+});
+
+describe("(4) a space or a capital never makes another flight, or another team", () => {
+  const TWO_SPACES = "Flight  C — Winner";
+
+  it("4.1 “Flight  C — Winner” typed with two spaces is Flight C's: it opens on c1", async () => {
+    await line(TWO_SPACES, 40);
+    played();
+    await opensOn(TWO_SPACES, "1. zz c1 · Flight C");
+  });
+
+  it("4.2 and it goes with the flight, its amount and winner as they were", async () => {
+    const id = await line(TWO_SPACES, 40, "c1");
+    const before = money();
+    expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Seniors — Winner");
+    expect(money()).toEqual(before);
+  });
+
+  it("4.3 a new name typed with two spaces is kept with one, on the flight and on its line", async () => {
+    const id = await line("Flight C — Winner", 40);
+    expect(await T.renameGroup("C", "Senior  Men")).toMatchObject({ ok: true });
+    expect([flightName("C"), words(id)]).toEqual(["Senior Men", "Senior Men — Winner"]);
+  });
+
+  it("4.4 a flight stored with two spaces before this rule, and its line typed with one and in small letters", async () => {
+    Object.assign(fake.db.Group.find((g) => g.id === "C")!, { name: "Senior  Men" });
+    const id = await line("senior men — Winner", 40);
+    expect(await T.renameGroup("C", "Masters")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Masters — Winner");
+  });
+
+  it("4.5 a cup: Blues cannot be called “red  team” beside Red Team", async () => {
+    setUpCup(fake);
+    Object.assign(fake.db.Group.find((g) => g.id === "A")!, { name: "Red Team" });
+    await line("Blues — Winner", 30);
+    expect(await Cup.renameCupTeam("B", "red  team")).toEqual({ ok: false, error: "The other team already has that name." });
+    expect([flightName("A"), flightName("B"), ...names()]).toEqual(["Red Team", "Blues", "Blues — Winner"]);
+  });
+
+  it("4.6 two flights of a knockout's draw: the same clash is refused, and nothing has changed", async () => {
+    await knockout();
+    expect(await T.renameFlight(1, "Red Team")).toMatchObject({ ok: true });
+    await line("Second flight — Winner", 30);
+    const draw = event().bracketDraw;
+    const pressed: Pressed = await T.renameFlight(2, "red  team");
+    expect(pressed).toMatchObject({ ok: false, error: expect.stringMatching(/^There is already a bracket called /) });
+    expect(event().bracketDraw).toBe(draw);
+    expect(names()).toEqual(["Second flight — Winner"]);
+  });
+
+  /** Two flights pass through one name on the way to changing over: the lines stay as they were typed. */
+  const calledAsB = async (typed: string) => {
+    await line("Flight A — Winner", 40);
+    await line("Flight B — Winner", 30);
+    expect(await T.renameGroup("A", typed)).toEqual({ ok: true });
+    expect(names()).toEqual(["Flight A — Winner", "Flight B — Winner"]);
+  };
+  it("4.7 Flight A is called “flight  b” while there is a Flight B: one name, so no line moves", () => calledAsB("flight  b"));
+  it("4.7 CONTROL: the same typed as “b”", () => calledAsB("b"));
+
+  it("4.8 CONTROL: “Senior Men” and “Seniormen” are two flights, each with its own line", async () => {
+    await T.renameGroup("B", "Senior Men");
+    await T.renameGroup("C", "Seniormen");
+    await line("Senior Men — Winner", 40);
+    await line("Seniormen — Winner", 30);
+    expect(await T.renameGroup("C", "Masters")).toEqual({ ok: true });
+    expect(names()).toEqual(["Senior Men — Winner", "Masters — Winner"]);
+    played();
+    await opensOn("Senior Men — Winner", "1. zz b1 · Senior Men");
+    await opensOn("Masters — Winner", "1. zz c1 · Masters");
+  });
+});
+
+describe("(5) a short name set apart by a dash is the flight's, or the team's", () => {
+  it.each(["C — Winner", "C: Winner", "Winner (C)", "c — winner", "C Flight — Winner"])("5.1 “%s” opens on c1", async (typed) => {
+    await line(typed, 40);
+    played();
+    await opensOn(typed, "1. zz c1 · Flight C");
+  });
+
+  it("5.2 “C — Best gross” opens on c2, whose 90 is the flight's lowest", async () => {
+    await line("C — Best gross", 40);
+    played();
+    await opensOn("C — Best gross", "1. zz c2 · Flight C");
+  });
+
+  it("5.3 “C — Winner” goes to Seniors, and then to Flight D as the boards print it", async () => {
+    const id = await line("C — Winner", 40);
+    expect(await T.renameGroup("C", "Seniors")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Seniors — Winner");
+    expect(await T.renameGroup("C", "D")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Flight D — Winner");
+  });
+
+  it.each([
+    ["5.4 ", "C", "C Flight — Winner", "D", "Flight D — Winner"],
+    ["5.4 ", "C", "C Flight — Winner", "Seniors", "Seniors — Winner"],
+    ["5.5 ", "Seniors", "Seniors flight — Winner", "C", "Flight C — Winner"],
+    ["5.5 CONTROL: ", "Seniors", "Seniors flight — Winner", "Masters", "Masters flight — Winner"],
+  ])("%sthe flight is called %s, the line “%s”, and it becomes %s: “%s”, the word flight never twice", async (_, was, typed, next, reads) => {
+    expect(await T.renameGroup("C", was)).toMatchObject({ ok: true });
+    const id = await line(typed, 40);
+    expect(await T.renameGroup("C", next)).toMatchObject({ ok: true });
+    expect(words(id)).toBe(reads);
+  });
+
+  /** The second of the cup's two teams, so that the alphabet does not put its six at the head of every list. */
+  const US = ["B1", "B2", "B3", "B4", "B5", "B6"];
+  const cupOfUS = () => {
+    setUpCup(fake);
+    Object.assign(fake.db.Group.find((g) => g.id === "B")!, { name: "US" });
+  };
+  const firstSix = async (category: string) => onlyNames((await offered(category)).slice(0, 6));
+
+  it("5.6 “US — Winner” opens on the US six; the team becomes Albion, and “Albion — Winner” opens on the same six", async () => {
+    cupOfUS();
+    const id = await line("US — Winner", 60);
+    expect(await firstSix("US — Winner"), "whom “US — Winner” opens on").toEqual(US);
+    expect(await Cup.renameCupTeam("B", "Albion")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Albion — Winner");
+    expect(await firstSix("Albion — Winner")).toEqual(US);
+  });
+
+  it("5.7 the same, won by one of the US six: it goes, the winner and amount stay, and the press says so", async () => {
+    cupOfUS();
+    const id = await line("US — Winner", 60, "B1");
+    const before = money();
+    const pressed: Pressed = await Cup.renameCupTeam("B", "Albion");
+    expect(words(id)).toBe("Albion — Winner");
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(nowReads("US — Winner", "Albion — Winner"));
+  });
+
+  it("5.8 “US best pair” has no dash, so it keeps its words, and the press and the record say so", async () => {
+    cupOfUS();
+    const id = await line("US best pair", 20);
+    const pressed: Pressed = await Cup.renameCupTeam("B", "Albion");
+    expect(words(id)).toBe("US best pair");
+    expect(beside(pressed)).toBe(leftAsTyped("US best pair"));
+    expect(lastRecorded("cup.teams")).toMatch(/prize/);
+  });
+
+  it("5.8 “A prize for the youngest”, and Flight A is renamed: never reworded, and named once beside the press", async () => {
+    const id = await line("A prize for the youngest", 20);
+    const pressed: Pressed = await T.renameGroup("A", "Masters");
+    expect(words(id)).toBe("A prize for the youngest");
+    expect(beside(pressed)).toBe(leftAsTyped("A prize for the youngest"));
+  });
+
+  it("5.9 CONTROL: in flights 1 and 2, “1 — Winner” and “2 — Runner-up” are a numbered list of the whole field's", async () => {
+    seed(FIELD.map(([id, f, ...rest]): Entry => [id, f === "A" ? "1" : "2", ...rest]));
+    const LIST = ["1 — Winner", "2 — Runner-up"];
+    for (const l of LIST) await line(l, 40);
+    played();
+    for (const l of LIST) await opensOn(l, "1. zz b1 · Flight 2");
+    correcting("flights");
+    expect(await T.renameGroup("2", "Seniors")).toEqual({ ok: true });
+    expect(names()).toEqual(LIST);
+    for (const l of LIST) await opensOn(l, "1. zz b1 · Seniors");
+  });
+
+  it("5.10 CONTROL: “A) Winner” and “A/B — Winner” are not one flight's, and Flight A renamed changes neither", async () => {
+    for (const l of ["A) Winner", "A/B — Winner"]) await line(l, 40);
+    expect(await T.renameGroup("A", "Masters")).toMatchObject({ ok: true });
+    expect(names()).toEqual(["A) Winner", "A/B — Winner"]);
+  });
+
+  it("5.11 three flights made two: “C — Winner” says there is no Flight C, puts nobody first and offers all twelve", async () => {
+    await line("C — Winner", 40);
+    expect(await madeAgain(2)).toMatchObject({ ok: true });
+    expect(names()).toEqual(["C — Winner"]);
+    played();
+    const shown = await onTheMoneyPage("C — Winner");
+    expect(noteOn(shown)).toBe("there is no Flight C in this tournament");
+    expect(placedFirst(shown.offered)).toEqual([]);
+    expect(shown.offered).toHaveLength(12);
+  });
+
+  it("5.11 CONTROL: two letters do not say it is a flight: “US — Winner” in a medal opens on the field's best", async () => {
+    await line("US — Winner", 40);
+    played();
+    await opensOn("US — Winner", "1. zz b1 · Flight B");
+  });
+
+  it("5.12 CONTROL: with no flights at all, “A — Winner” and “B — Runner-up” open on the whole field", async () => {
+    seed(FIELD.map(([id, , ...rest]): Entry => [id, "", ...rest]));
+    const LIST = ["A — Winner", "B — Runner-up"];
+    for (const l of LIST) await line(l, 40);
+    played();
+    for (const l of LIST) await opensOn(l, "1. zz b1");
+  });
+
+  it("5.13 CONTROL: Seniors made again as Flight C, the prize not won: “Flight C — Winner”", async () => {
+    await T.renameGroup("C", "Seniors");
+    const id = await line("Seniors — Winner", 40);
+    expect(beside(await madeAgain(3))).toBe("The prize “Seniors — Winner” is now “Flight C — Winner”.");
+    expect(words(id)).toBe("Flight C — Winner");
+  });
+});
+
+describe("(6) two lines with one name both go, and the press that made them equal says so", () => {
+  const MINE = "Seniors — Winner";
+  const FLIGHTS = "Flight C — Winner";
+  /** The club's own "Seniors — Winner" at $60, then the flight's line at $40, and the flight is called Seniors. */
+  const nowEqual = async (club: string | null, flight: string | null, mine = MINE) => {
+    const ids = [await line(mine, 60, club), await line(FLIGHTS, 40, flight)];
+    const before = money();
+    const pressed: Pressed = await T.renameGroup("C", "Seniors");
+    expect(pressed.ok).toBe(true);
+    return { ids, before, pressed };
+  };
+
+  it("6.1 and R2: nothing won, so the press says what to do about it, and $60 and $40 stay in their own places", async () => {
+    const { before, pressed } = await nowEqual(null, null);
+    expect(names()).toEqual([MINE, MINE]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(twoOfOneName(MINE));
+    expect(lastRecorded("flight.rename")).toContain(`, and 2 prizes now called “${MINE}”`);
+  });
+
+  it("6.2 CONTROL: called Masters next, both go together with their amounts, and nothing is said twice", async () => {
+    const { before } = await nowEqual(null, null);
+    expect(await T.renameGroup("C", "Masters")).toEqual({ ok: true });
+    expect(names()).toEqual(["Masters — Winner", "Masters — Winner"]);
+    expect(money()).toEqual(before);
+    expect(lastRecorded("flight.rename")).toMatch(/with 2 prize lines$/);
+  });
+
+  it.each([
+    ["6.3 and R2: both won, the club's own by a4 of Flight A", "a4", "c1"],
+    ["R2: only the club's own is won", "a4", null],
+    ["R2: only the flight's is won", null, "c1"],
+  ])("%s: each keeps its amount and winner, and nobody is told to remove a prize", async (_, club, flight) => {
+    const { before, pressed } = await nowEqual(club, flight);
+    expect(names()).toEqual([MINE, MINE]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe([flight ? nowReads(FLIGHTS, MINE) : "", twoOfOneNameWon(MINE)].filter(Boolean).join(" "));
+  });
+
+  it("6.4 called Masters next: a4 of Flight A won the $60 as “Seniors — Winner”, so it keeps that name, and the $40 goes", async () => {
+    const { ids, before } = await nowEqual("a4", "c1");
+    const pressed: Pressed = await T.renameGroup("C", "Masters");
+    expect(ids.map(words)).toEqual([MINE, "Masters — Winner"]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(`${nowReads(MINE, "Masters — Winner")} ${wonElsewhere(MINE)}`);
+    expect(lastRecorded("flight.rename")).toContain(", and 1 prize won in another flight left as typed");
+  });
+
+  it("6.5 CONTROL: both won inside the flight, by c1 and c2: both go, each is named, and each keeps its winner and amount", async () => {
+    await T.renameGroup("C", "Seniors");
+    await line(MINE, 60, "c1");
+    await line(MINE, 40, "c2");
+    const before = money();
+    const both = "“Seniors — Winner” is now “Masters — Winner”, “Seniors — Winner” is now “Masters — Winner”";
+    expect(beside(await T.renameGroup("C", "Masters"))).toBe(`2 prizes already won have new names: ${both}. Their winners and amounts have not changed.`);
+    expect(names()).toEqual(["Masters — Winner", "Masters — Winner"]);
+    expect(money()).toEqual(before);
+  });
+
+  it("6.6 CONTROL: two lines of one name from the start, a pair's prize: both go, and there is nothing to say", async () => {
+    for (const amount of [40, 40]) await line(FLIGHTS, amount);
+    expect(await T.renameGroup("C", "Seniors")).toEqual({ ok: true });
+    expect(names()).toEqual([MINE, MINE]);
+  });
+
+  it("6.7 the club's own line is “SENIORS — winner”: the same name, so the same is said", async () => {
+    const { pressed } = await nowEqual(null, null, "SENIORS — winner");
+    expect(names()).toEqual(["SENIORS — winner", MINE]);
+    expect(beside(pressed)).toBe(twoOfOneName(MINE));
+  });
+
+  it("6.8 CONTROL: won by c1, who has withdrawn and is in no flight now: the prize goes with the flight", async () => {
+    const id = await line(FLIGHTS, 40, "c1");
+    Object.assign(fake.db.Player.find((p) => p.id === "c1")!, { groupId: null, status: "withdrawn" });
+    expect(beside(await T.renameGroup("C", "Seniors"))).toBe(nowReads(FLIGHTS, MINE));
+    expect(words(id)).toBe(MINE);
+  });
+
+  it("6.9 a cup: “Aces — Winner” was won by a player of Blues, so it keeps its name when Aces become Albion", async () => {
+    setUpCup(fake);
+    const id = await line("Aces — Winner", 60, "B1");
+    const before = money();
+    const pressed: Pressed = await Cup.renameCupTeam("A", "Albion");
+    expect(words(id)).toBe("Aces — Winner");
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(wonElsewhere("Aces — Winner", "the other team"));
+    expect(lastRecorded("cup.teams")).toContain(", and 1 prize won by the other team left as typed");
+  });
+
+  it("a cup: the club's own “Albion — Winner” and Aces become Albion: “this team”, not “this flight”", async () => {
+    setUpCup(fake);
+    await line("Albion — Winner", 60);
+    await line("Aces — Winner", 40);
+    const pressed: Pressed = await Cup.renameCupTeam("A", "Albion");
+    expect(names()).toEqual(["Albion — Winner", "Albion — Winner"]);
+    expect(beside(pressed)).toBe(twoOfOneName("Albion — Winner", "team"));
+  });
+
+  it("6.10 a flight of the knockout's draw, nothing won: the same sentence, and the amounts stay", async () => {
+    await knockout();
+    await line(MINE, 60);
+    await line("Second flight — Winner", 40);
+    const before = money();
+    const pressed: Pressed = await T.renameFlight(2, "Seniors");
+    expect(names()).toEqual([MINE, MINE]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(twoOfOneName(MINE));
+    expect(lastRecorded("knockout.flights")).toContain(`, and 2 prizes now called “${MINE}”`);
+  });
+
+  it("6.10 the same draw, the $60 won by a4 of the Championship flight: it keeps its name at the second rename", async () => {
+    await knockout();
+    const ids = [await line(MINE, 60, "a4"), await line("Second flight — Winner", 40, "c1")];
+    expect(await T.renameFlight(2, "Seniors")).toMatchObject({ ok: true });
+    const pressed: Pressed = await T.renameFlight(2, "Masters");
+    expect(ids.map(words)).toEqual([MINE, "Masters — Winner"]);
+    expect(beside(pressed)).toBe(`${nowReads(MINE, "Masters — Winner")} ${wonElsewhere(MINE)}`);
+  });
+
+  it("6.11 the flights made again, and two lines become “Flight C — Winner”: said there too", async () => {
+    await T.renameGroup("C", "Seniors");
+    await line(MINE, 60);
+    await line(FLIGHTS, 40);
+    const before = money();
+    const pressed = await madeAgain(3);
+    expect(names()).toEqual([FLIGHTS, FLIGHTS]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(`The prize “${MINE}” is now “${FLIGHTS}”. ${twoOfOneName(FLIGHTS)}`);
+    expect(lastRecorded("regenerate-flights")).toContain(`, and 2 prizes now called “${FLIGHTS}”`);
+  });
+
+  it("three lines of one name: the sentence counts them", async () => {
+    await line(MINE, 25);
+    const { pressed } = await nowEqual(null, null);
+    expect(names()).toEqual([MINE, MINE, MINE]);
+    expect(beside(pressed)).toBe(twoOfOneName(MINE).replace("Two prizes", "3 prizes"));
+  });
+
+  it("two names become equal at one press: the sentence is said once for each", async () => {
+    await line("Seniors — Best net", 25);
+    await line("Flight C — Best net", 15);
+    const { pressed } = await nowEqual(null, null);
+    expect(beside(pressed)).toContain(twoOfOneName(MINE));
+    expect(beside(pressed)).toContain(twoOfOneName("Seniors — Best net"));
+  });
+
+  it("two prizes won in other flights: both keep their names, in one sentence", async () => {
+    await T.renameGroup("C", "Seniors");
+    await line(MINE, 60, "a4");
+    await line("Seniors — Best net", 40, "b1");
+    const before = money();
+    const pressed: Pressed = await T.renameGroup("C", "Masters");
+    expect(names()).toEqual([MINE, "Seniors — Best net"]);
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe("2 prizes were won by somebody in another flight, so they keep their names: “Seniors — Winner”, “Seniors — Best net”.");
+    expect(lastRecorded("flight.rename")).toContain(", and 2 prizes won in another flight left as typed");
+  });
+});
+
+describe("(Q) the club's own words, a name the app does not know, and gross or net in a division's name", () => {
+  it("Q1 “Flight C Gold medal” is the club's own words: it keeps them at both renames, and the first press and the record name it", async () => {
+    const id = await line("Flight C Gold medal", 40);
+    const first: Pressed = await T.renameGroup("C", "Seniors");
+    expect(words(id)).toBe("Flight C Gold medal");
+    expect(beside(first)).toContain(leftAsTyped("Flight C Gold medal"));
+    expect(lastRecorded("flight.rename")).toMatch(/prize/);
+    expect(await T.renameGroup("C", "Masters")).toMatchObject({ ok: true });
+    expect(words(id)).toBe("Flight C Gold medal");
+  });
+
+  it("Q1 “Seniors Gold medal”, and Seniors become Masters: the same, named and recorded", async () => {
+    await T.renameGroup("C", "Seniors");
+    const id = await line("Seniors Gold medal", 40);
+    const pressed: Pressed = await T.renameGroup("C", "Masters");
+    expect(words(id)).toBe("Seniors Gold medal");
+    expect(beside(pressed)).toContain(leftAsTyped("Seniors Gold medal"));
+    expect(lastRecorded("flight.rename")).toMatch(/prize/);
+  });
+
+  const NOBODYS = ["Seniors — Winner", "Best net (Seniors)", "Seniors best net"];
+
+  it.each(NOBODYS)("Q2 “%s” with no Seniors: the list says so, puts nobody first and offers everybody", async (typed) => {
+    await line(typed, 40);
+    played();
+    expect((await nobodyFirst(typed, "Seniors")).reads).toContain(`${UNKNOWN("Seniors")} ${PUT_IT_RIGHT}`);
+  });
+
+  it.each(["Overall — Winner", "Club Champion", "zz medal — Winner"])("Q3 CONTROL: “%s” is the whole field's, so it opens on b1 with no note", async (typed) => {
+    await line(typed, 40);
+    played();
+    await opensOn(typed, "1. zz b1 · Flight B");
+  });
+
+  it("Q4 “Round 4 — Best net” with no Round 4: the same", async () => {
+    await line("Round 4 — Best net", 40);
+    played();
+    await nobodyFirst("Round 4 — Best net", "Round 4");
+  });
+
+  it("Q4 CONTROL: “Round 1 — Best net” in a tournament of one round is that round's, with no note", async () => {
+    await line("Round 1 — Best net", 40);
+    played();
+    await opensOn("Round 1 — Best net", "1. zz b1 · Flight B");
+  });
+
+  it.each(NOBODYS)("Q5 “%s” once the tournament is completed: the note no longer sends anybody to Prizes, which is locked", async (typed) => {
+    await line(typed, 40);
+    played();
+    Object.assign(event(), COMPLETED);
+    expect((await nobodyFirst(typed, "Seniors")).reads).not.toContain(PUT_IT_RIGHT);
+  });
+
+  it.each(NOBODYS)("Q6 “%s” with one prize per player: nobody is marked next in line", async (typed) => {
+    await line(typed, 40);
+    played();
+    Object.assign(event(), { onePrizePerPlayer: true });
+    expect((await offered(typed)).filter((o) => o.includes("next in line"))).toEqual([]);
+    await nobodyFirst(typed, "Seniors");
+  });
+
+  it.each([
+    ["Q7", "Gross division", "Best net", "c1", "net"],
+    ["Q7", "Gross division", "Winner", "c1", "net"],
+    ["Q8 CONTROL:", "Net division", "Best gross", "c2", "net"],
+    ["Q9", "Net division", "Winner", "c2", "gross"],
+    ["Q10 CONTROL:", "Gross division", "Best gross", "c2", "net"],
+  ])("%s Flight C is called “%s”: “— %s” opens on %s in a %s medal", async (_, called, prize, first, scoringBasis) => {
+    seed(FIELD, { stage: { scoringBasis } });
+    await T.renameGroup("C", called);
+    await line(`${called} — ${prize}`, 40);
+    played();
+    await opensOn(`${called} — ${prize}`, `1. zz ${first} · ${called}`);
+  });
+
+  /** One prize per player, and this player holds the first line already. What the server says of giving him the second. */
+  const giving = async (called: string, held: string, prize: string, player: string) => {
+    await T.renameGroup("C", called);
+    await line(held, 40, player);
+    const id = await line(prize, 40);
+    played();
+    Object.assign(event(), { onePrizePerPlayer: true });
+    const order = [...new Set([...(await moneyPage()).text.matchAll(/aria-label="Winner of ([^"]+)"/g)].map((m) => m[1]))];
+    return { refused: (await T.setPrizeWinner(id, player)).error, order };
+  };
+  const NEXT_PLAYER = (held: string) => `zz c1 already has ${held}. This tournament gives one prize per player — choose the next player.`;
+
+  it("Q11 “Gross division — Winner” is not a gross prize: it is not awarded first, and the refusal does not say gross first", async () => {
+    const { refused, order } = await giving("Gross division", "Best net", "Gross division — Winner", "c1");
+    expect(refused).toBe(NEXT_PLAYER("Best net"));
+    expect(order, "the committee's own order").toEqual(["Best net", "Gross division — Winner"]);
+  });
+
+  it("Q11 “Net division — Best gross” is a gross prize: it is awarded first, and the refusal says how", async () => {
+    const { refused, order } = await giving("Net division", "Best net", "Net division — Best gross", "c2");
+    expect(refused).toBe(
+      "zz c2 already has Best net. This tournament gives one prize per player, gross first — clear Best net to give Net division — Best gross here, or choose the next player.",
+    );
+    expect(order, "gross first").toEqual(["Net division — Best gross", "Best net"]);
+  });
+
+  it("Q11 CONTROL: “Best nett” is not a gross prize", async () => {
+    const { refused, order } = await giving("Seniors", "Best net", "Best nett", "c1");
+    expect(refused).toBe(NEXT_PLAYER("Best net"));
+    expect(order).toEqual(["Best net", "Best nett"]);
+  });
+
+  it("Q12 “Seniors best net” won by a4 of Flight A, and Seniors become Masters: it keeps its name, and the press says why", async () => {
+    await T.renameGroup("C", "Seniors");
+    const id = await line("Seniors best net", 40, "a4");
+    const before = money();
+    const pressed: Pressed = await T.renameGroup("C", "Masters");
+    expect(words(id)).toBe("Seniors best net");
+    expect(money()).toEqual(before);
+    expect(beside(pressed)).toBe(wonElsewhere("Seniors best net"));
+    expect(lastRecorded("flight.rename")).toContain(", and 1 prize won in another flight left as typed");
   });
 });
