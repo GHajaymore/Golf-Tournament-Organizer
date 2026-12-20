@@ -132,6 +132,10 @@ const SINGLES = { type: "Round Robin", format: "Match Play" };
 const ANN_BEN_CAL = [{ handicap: 0 }, { handicap: 9 }, { handicap: 0 }];
 const DONE = { ok: true, error: "" };
 
+let made = 0;
+/** What every tournament of the test running is called. */
+const itsName = () => `${TAG} weekend ${made} ${RUN}`;
+
 /** THE WORDS OF THE GOLF RULING OF 20 DEC 2026. Each is the whole sentence, not a piece of it. A typed card is refused: */
 const scoredWords = (round = "Round 1") =>
   `Somebody has already entered scores in ${round}, so your card was not saved. Those scores and their card have not changed. If that card is wrong, clear ${round}'s scores on Score entry first.`;
@@ -156,9 +160,6 @@ const THE_ROUND = /(Round|Session) 1|Stroke Play Round|Round Robin|Team Session/
 const RAW = /prisma|invocation|constraint|P20\d\d/i;
 
 const f = {} as { org: string; email: string; club: string; first: string; second: string };
-let made = 0;
-/** What every tournament of the test running is called. */
-const itsName = () => `${TAG} weekend ${made} ${RUN}`;
 const FIRST = `${TAG} first links`;
 const SECOND = `${TAG} second links`;
 
