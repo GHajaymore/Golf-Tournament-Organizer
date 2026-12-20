@@ -2,10 +2,12 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
 import { typedKey } from "@/lib/domain/kept-typing";
+import { heldAs } from "@/lib/domain/entry-under";
 import { deriveNetHoles, marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
+import { clubRow, clubWorksTheCards } from "./stand-in-match-club";
 
 /**
  * EVERY STATE SCORE ENTRY CAN BE IN AFTER A SAVE THAT FAILED (19 Dec 2026, the testers' gate on the true-reason change).
@@ -14,9 +16,9 @@ import { act, pressable } from "./pressable";
  * taken the whole card. And a Final result sent again by that button went as the holes it is written out in: the club then held a
  * card nobody had played, and a Nassau was paid on it.
  *
- * The real screen against a club that keeps its own record, by the server's own rules (`overwritesUnseenFromAll`, `resultOver`).
- * Each save is taken, refused on purpose (not stored), sent with no signal (not stored), or LOST (stored, and the screen hears a
- * failure). Two things are asked in every row: a button the words name is on the screen, and where nothing is said to be waiting
+ * The real screen against a club that keeps its own record, by the server's own rules (`stand-in-match-club.ts`): every answer
+ * carries the match, as theirs do, and an entry under scores is put back by the club and never by the screen. Each save is
+ * taken, refused on purpose (not stored), sent with no signal (not stored), or LOST (stored, and the screen hears a failure). Two things are asked in every row: a button the words name is on the screen, and where nothing is said to be waiting
  * the screen shows exactly what the club holds.
  */
 type How = "ok" | "refused" | "nosignal" | "lost";
@@ -24,7 +26,7 @@ const club = vi.hoisted(() => {
   const it = {
     next: [] as string[],
     calls: [] as { name: string; args: unknown[] }[],
-    held: {} as Record<string, { holes: ("A" | "B" | "H" | null)[]; mark: string; sides: Record<string, (number | null)[]> }>,
+    held: {} as Record<string, import("./stand-in-match-club").ClubMatch>,
     /** The save that stays on its way until `arrive`, by name. */
     hold: "",
     arrive: () => {},
@@ -35,6 +37,8 @@ const club = vi.hoisted(() => {
     named: [] as unknown[],
     /** The stroke cards each Clear said its screen had. */
     strokes: [] as unknown[],
+    /** Whether each stroke said the match on the screen stands over it. */
+    stands: [] as boolean[],
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -68,70 +72,29 @@ vi.mock("@/components/HoleByHoleCard", () => ({
 }));
 vi.mock("@/app/actions/tournament", async () => {
   const { OTHER_EVENT_DIGEST } = await import("@/lib/domain/shown-event");
-  const { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseenFromAll } = await import("@/lib/domain/pending-card");
-  const { refusedOver, resultOver } = await import("@/lib/domain/result-over-holes");
-  const { cardConflictWords, writeWhatChanged } = await import("@/lib/domain/card-write");
-  const match = await import("@/lib/domain/match");
-  const marks = await import("@/lib/domain/result-only");
-  const { enteredByHand, holesWithScores, namesTheMatch, notClearedWords, resultInWords, scoresNotClearedWords, strokesNotSavedWords, unnamedByClear } = await import(
-    "@/lib/domain/match-started-from"
-  );
-  /** The result somebody entered that a stroke does not name, in words, or null: the club's own question, of its own record. */
-  const unnamed = (id: string, from: unknown): string | null => {
-    const m = club.held[id];
-    const row = { holes: JSON.stringify(m.holes), resultOnly: m.mark };
-    const has = (slot: "A" | "B") => m.sides[slot].map((s) => s !== null);
-    if (namesTheMatch(from, row.holes, m.holes.length) || !enteredByHand(row, { between: "players", a: has("A"), b: has("B") }, 1)) return null;
-    return resultInWords(row.holes, 1, { a: "Ann Zz", b: "Ben Yy" });
-  };
+  const { deriveNetHoles, marginToHoles } = await import("@/lib/domain/match");
+  const { clubClears, clubTakesCard, clubTakesHoles, clubTakesResult } = await import("./stand-in-match-club");
+  const names = { a: "Ann Zz", b: "Ben Yy" };
   club.otherEvent = OTHER_EVENT_DIGEST;
   const { at } = club;
   const unused = async () => ({ ok: true });
   return {
     saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][]) =>
-      at("holes", [id, sent, from], () => {
-        const m = club.held[id];
-        if (overwritesUnseenFromAll(from.map(cardRevision), cardRevision(m.holes), cardRevision(sent))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-        m.holes = sent;
-        return { ok: true };
-      }),
+      at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
     applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][]) =>
-      at("result", [id, winner, margin, nines, from], () => {
-        const m = club.held[id];
-        const card = match.marginToHoles(winner, margin, m.holes.length);
-        const writing = { holes: card, resultOnly: marks.resultOnlyColumn(card, nines ?? marks.NO_NINES) };
-        const over = resultOver({ row: { holes: JSON.stringify(m.holes), resultOnly: m.mark }, total: m.holes.length, writing, startedFrom: from });
-        if (over === "already") return { ok: true };
-        if (over !== "write") return refusedOver(over);
-        Object.assign(m, { holes: card, mark: writing.resultOnly });
-        return { ok: true };
-      }),
-    saveMatchScorecard: (id: string, slot: string, sent: (number | null)[], read: (number | null)[], from?: HoleResult[][]) =>
+      at("result", [id, winner, margin, nines, from], () => clubTakesResult(club.held[id], marginToHoles(winner, margin, 4), nines, from)),
+    saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], from?: HoleResult[][], stands = false) =>
       at("strokes", [id, slot, sent], () => {
-        const m = club.held[id];
         club.named.push(from);
-        const standing = unnamed(id, from);
-        if (standing !== null) return { ok: false, error: strokesNotSavedWords(standing, "players") };
-        const wrote = writeWhatChanged<number | null>({ read, sent, stored: m.sides[slot] });
-        if (!wrote.ok) return { ok: false, error: cardConflictWords(wrote.conflicts), theirs: m.sides[slot] };
-        m.sides[slot] = wrote.card;
-        m.holes = match.deriveNetHoles(m.sides.A, m.sides.B, 0, 0, [1, 2, 3, 4]);
-        return { ok: true };
+        club.stands.push(stands);
+        const works = (a: (number | null)[], b: (number | null)[]) => deriveNetHoles(a, b, 0, 0, [1, 2, 3, 4]);
+        return clubTakesCard(club.held[id], slot, { sent, read, from, stands, works, names });
       }),
     clearMatch: (id: string, from?: HoleResult[][], _concession?: string, strokes?: unknown) =>
       at("clear", [id], () => {
         club.named.push(from);
         club.strokes.push(strokes);
-        const m = club.held[id];
-        const holes = JSON.stringify(m.holes);
-        const cards = (["A", "B"] as const).map((slot) => ({ slot, strokes: JSON.stringify(m.sides[slot]), pickedUp: "[]" }));
-        if (unnamedByClear({ holes, forfeitedBy: "" }, cards, { startedFrom: from, concession: "", strokes }, m.holes.length) !== null) {
-          const over = match.storedMatchIsOver({ holes }, 1);
-          return { ok: false, error: over ? notClearedWords(resultInWords(holes, 1, { a: "Ann Zz", b: "Ben Yy" })) : scoresNotClearedWords(holesWithScores(holes, cards), "players") };
-        }
-        // The two stroke cards go with it.
-        Object.assign(club.held[id], { holes: [null, null, null, null], mark: "", sides: { A: [null, null, null, null], B: [null, null, null, null] } });
-        return { ok: true };
+        return clubClears(club.held[id], from, strokes, names);
       }),
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
   };
@@ -182,13 +145,14 @@ const theMatch = (id: string, over: Partial<EntryMatch> = {}): EntryMatch => ({
   id, aId: `${id}a`, bId: `${id}b`, aName: "Ann Zz", bName: "Ben Yy", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
   holes: [n, n, n, n], status: "pending", aStrokes: [n, n, n, n], bStrokes: [n, n, n, n], ...over,
 });
-/** The page opened, on what the club holds now; what this browser kept is still in it. */
+/** The page opened, on what the club holds now, with the entry it keeps under that; what this browser kept is still in it. */
 const open = async (kept: "hole-results" | "match-result" | "gross-cards", ...matches: EntryMatch[]) => {
   for (const m of matches) {
     club.held[m.id] ??= { holes: m.holes, mark: m.resultOnly ? resultOnlyColumn(m.holes, m.resultOnly) : "", sides: { A: m.aStrokes, B: m.bStrokes } };
   }
   phone.show(<i />);
-  phone.show(<ScoreEntryClient pars={[4, 4, 4, 4]} strokeIndex={[1, 2, 3, 4]} matches={matches} venues={TWO_COURSES} format="Match Play" isStaff scoreInput={kept} />);
+  const served = matches.map((m) => ({ ...m, kept: heldAs(clubRow(club.held[m.id])).kept }));
+  phone.show(<ScoreEntryClient pars={[4, 4, 4, 4]} strokeIndex={[1, 2, 3, 4]} matches={served} venues={TWO_COURSES} format="Match Play" isStaff scoreInput={kept} />);
   await wait();
 };
 
@@ -216,12 +180,12 @@ const choose = async (course: string) => {
 const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
   const m = club.held.m1;
   m.sides = { ...m.sides, ...cards };
-  Object.assign(m, { holes: deriveNetHoles(m.sides.A, m.sides.B, 0, 0, [1, 2, 3, 4]), mark: "" });
+  clubWorksTheCards(m, (a, b) => deriveNetHoles(a, b, 0, 0, [1, 2, 3, 4]));
 };
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [] });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [] });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -780,7 +744,7 @@ describe("a Final result on the desk", () => {
     expect(namesIt()).toBe(false);
   });
 
-  // The club works a match out again from its two cards at every save of one: the blank card that takes the stroke off made no match of it at all.
+  // The blank card that takes the stroke off made no match of it at all. The club keeps the result under the stroke, and puts it back.
   it.each(["nosignal", "lost"] as const)("a stroke typed over one (%s) and taken off again: the club ends with the result, not no match at all", async (how) => {
     await open("gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
     says(how);
@@ -791,6 +755,7 @@ describe("a Final result on the desk", () => {
     await wait();
     expect(club.held.m1.sides.A).toEqual([n, n, n, n]);
     expect(sent("strokes"), "CONTROL: the club may hold the 5, so taking it off is sent").toHaveLength(2);
+    expect(sent("result"), "nobody entered a result here").toEqual([]);
     heldAsResult("m1", TWO_AND_ONE);
     expect(thereIs(SAVE)).toBe(false);
   });
@@ -888,8 +853,8 @@ describe("a Final result on the desk", () => {
     heldAsResult("m1", TWO_AND_ONE);
   });
 
-  // The club works the match out again at every save of a side's card, and would put that over the result it has just taken.
-  it("taken while a stroke was still waiting: one press sends the stroke, then the result again", async () => {
+  // The stroke was there when the result was applied over it, so it goes as one the match shown stands over: the club leaves its match.
+  it("taken while a stroke was still waiting: one press sends the stroke, and the result stands over it", async () => {
     phone.kept.set(typedKey("match", "m1:A"), JSON.stringify({ cells: [5, n, n, n], read: [n, n, n, n] }));
     await open("match-result", theMatch("m1"));
     await apply();
@@ -897,12 +862,14 @@ describe("a Final result on the desk", () => {
     expect(sent("strokes"), "CONTROL: the stroke has not gone").toEqual([]);
     await press(SAVE);
     expect(club.held.m1.sides.A).toEqual([5, n, n, n]);
+    expect([club.stands, sent("result").length], "the result is not sent a second time").toEqual([[true], 1]);
     heldAsResult("m1", TWO_AND_ONE);
     expect(phone.text()).toContain("2&1");
     expect(thereIs(SAVE)).toBe(false);
   });
 
-  it("waiting beside a stroke when the page is opened again, and the stroke refused: the result is not taken off the screen with it", async () => {
+  // It went with the stroke, and nobody was told. Another phone's 7 is not a score the result was entered over, so it is theirs that stands.
+  it("waiting beside a stroke when the page is opened again, and the stroke refused for another phone's: the result is said by name, and can be entered over it", async () => {
     phone.kept.set(typedKey("match", "m1:A"), JSON.stringify({ cells: [5, n, n, n], read: [n, n, n, n] }));
     await open("match-result", theMatch("m1"));
     says("nosignal");
@@ -913,21 +880,41 @@ describe("a Final result on the desk", () => {
     await press(SAVE);
     expect(club.held.m1.sides.A, "CONTROL: the stroke was refused").toEqual([7, n, n, n]);
     expect(sent("holes"), "a result was sent as holes").toEqual([]);
+    expect(phone.text()).toContain("Ann Zz v Ben Yy: the final result that was on this screen (Ann Zz won 2&1) has been taken off it.");
+    expect(phone.text()).toContain("Enter the result again if it still stands.");
+    expect(thereIs(SAVE)).toBe(false);
+    await apply();
     heldAsResult("m1", TWO_AND_ONE);
-    expect(phone.text()).toContain("2&1");
+    expect(club.held.m1.sides.A).toEqual([7, n, n, n]);
   });
 
-  it.each(["hole", "stroke"])("a %s the club took in its place, and then taken off: the result does not come back by itself", async (what) => {
+  it.each(["hole", "stroke"])("a %s the club took in its place, and then taken off: the club puts the result back, and nobody sent it", async (what) => {
     await open(what === "hole" ? "hole-results" : "gross-cards", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
     const putOn = () => (what === "hole" ? press(ben(1)) : stroke(5));
     const takeOff = () => (what === "hole" ? press(ben(1)) : stroke(n));
     await putOn();
     expect(phone.text(), "CONTROL: taken").not.toContain("2&1");
+    expect(club.held.m1, "CONTROL: it is the club's now").toMatchObject(what === "hole" ? { holes: ["B", n, n, n] } : { holes: [n, n, n, n], sides: { A: [5, n, n, n] } });
     await takeOff();
     expect(sent("result")).toEqual([]);
-    expect(club.held.m1.holes).toEqual([n, n, n, n]);
-    expect(phone.text()).not.toContain("2&1");
+    heldAsResult("m1", TWO_AND_ONE);
+    expect(phone.text()).toContain("2&1");
+    expect(phone.text()).toMatch(/\bSaved\b/);
     expect(thereIs(SAVE)).toBe(false);
+  });
+
+  it.each(["hole", "stroke"])("the same with the page opened again in between: the %s taken off there brings it back", async (what) => {
+    const by = what === "hole" ? "hole-results" : "gross-cards";
+    await open(by, theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
+    const toggle = (v: number | null) => (what === "hole" ? press(ben(1)) : stroke(v));
+    await toggle(5);
+    const { holes, sides } = club.held.m1;
+    await open(by, theMatch("m1", { holes, aStrokes: sides.A, bStrokes: sides.B }));
+    expect(phone.text(), "CONTROL: the result is not shown").not.toContain("2&1");
+    await toggle(n);
+    expect(sent("result")).toEqual([]);
+    heldAsResult("m1", TWO_AND_ONE);
+    expect(phone.text()).toContain("2&1");
   });
 
   it("a stroke over one that landed with its answer lost, and another typed over that: the club has the last, and the result is gone", async () => {
@@ -1063,6 +1050,13 @@ describe("a Final result on the desk", () => {
       expect(phone.text()).not.toContain("2&1");
       expect(thereIs(SAVE)).toBe(false);
     };
+    /** The Clear that never got there cleared nothing: the club has the result, the screen shows it, and nobody sent one. */
+    const stillThere = () => {
+      expect(sent("result")).toEqual([]);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text()).toContain("2&1");
+      expect(thereIs(SAVE)).toBe(false);
+    };
     /** Put on and taken off before the first of the two is answered. */
     const onAndOff = async (over: Over) => {
       for (const v of [5, n]) {
@@ -1111,8 +1105,9 @@ describe("a Final result on the desk", () => {
       expect(thereIs(SAVE)).toBe(false);
     });
 
-    // Whether the Clear got there nobody knows, so the blank card waits and is said; pressed, the club ends with it.
-    it.each(EACH.flatMap((over) => (["lost", "nosignal"] as const).map((how) => ({ over, how }))))("no signal after the Clear ($how), a $over put on and taken off in one go, then Save them now: it stays cleared", async ({ over, how }) => {
+    // Whether the Clear got there nobody knows, so the blank card waits and is said; pressed, the answer says what the club holds.
+    // Only Clear takes a result off, so one that never got there has cleared nothing, and the result is on the screen again.
+    it.each(EACH.flatMap((over) => (["lost", "nosignal"] as const).map((how) => ({ over, how }))))("no signal after the Clear ($how), a $over put on and taken off in one go, then Save them now: the screen shows what the club holds", async ({ over, how }) => {
       await opened(over);
       says(how);
       await press("Clear");
@@ -1120,18 +1115,21 @@ describe("a Final result on the desk", () => {
       await onAndOff(over);
       expect(phone.text()).not.toContain("2&1");
       expect(thereIs(SAVE), "something is waiting, and it is said").toBe(true);
+      expect(phone.text()).not.toContain("shows what the club holds, and nothing on it is waiting");
       await press(SAVE);
-      staysCleared();
+      if (how === "lost") return staysCleared();
+      stillThere();
     });
 
-    // The last thing anybody pressed for is still the Clear.
-    it.each(EACH)("the Clear never got there, a %s put on before it and taken off after: the club and the screen both end blank", async (over) => {
+    it.each(EACH)("the Clear never got there, a %s put on before it and taken off after: the answer brings the result the club has still, and nobody sent it", async (over) => {
       await opened(over);
       says("nosignal", "nosignal");
       await putOn(over);
       await press("Clear");
       expect(club.held.m1.holes, "CONTROL: the club has the result still").toEqual(TWO_AND_ONE);
       await takeOff(over);
+      stillThere();
+      await press("Clear");
       staysCleared();
     });
 
@@ -1161,6 +1159,9 @@ describe("a Final result on the desk", () => {
       await stroke(5);
       expect(phone.text(), "CONTROL: the stroke is over it").not.toContain("2&1");
       await stroke(n);
+      // Not there yet, it waits: it goes when the button is pressed, and not by itself.
+      expect([phone.text().includes("2&1"), thereIs(SAVE)]).toEqual([true, how === "nosignal"]);
+      if (how === "nosignal") await press(SAVE);
       heldAsResult("m1", TWO_AND_ONE);
       expect(phone.text()).toContain("2&1");
       expect(thereIs(SAVE)).toBe(false);
@@ -1177,6 +1178,8 @@ describe("a Final result on the desk", () => {
       says("nosignal");
       await stroke(5);
       await stroke(n);
+      expect([phone.text().includes("2&1"), thereIs(SAVE)]).toEqual([true, how === "nosignal"]);
+      if (how === "nosignal") await press(SAVE);
       heldAsResult("m1", TWO_AND_ONE);
       expect(phone.text()).toContain("2&1");
       expect(thereIs(SAVE)).toBe(false);
@@ -1223,14 +1226,17 @@ describe("a Final result on the desk", () => {
       await enterBy(/Final result only/);
       if (result === "waiting") says("nosignal");
       await apply();
+      // Over a finished result the phones' cards are refused, so another desk cleared it first.
+      if (result === "taken") Object.assign(club.held.m1, { holes: BLANK, mark: "", under: undefined });
       onAPhone({ A: SEVENS, B: FIVES });
-      expect(club.held.m1.holes, "CONTROL: the phones' match").toEqual(ALL_BEN);
+      const theirs = structuredClone(club.held.m1);
+      expect(theirs.holes, "CONTROL: the phones' match").toEqual(ALL_BEN);
       await press(SAVE);
       expect(sent("strokes"), "CONTROL: the stroke went again").toHaveLength(2);
       expect(phone.text(), "CONTROL: and was refused").toContain("hole 1 is now 7, you have 5");
       // Pressed for as long as it is there.
       if (thereIs(SAVE)) await press(SAVE);
-      expect(club.held.m1).toEqual({ holes: ALL_BEN, mark: "", sides: { A: SEVENS, B: FIVES } });
+      expect(club.held.m1).toEqual(theirs);
       expect(says2and1(), "the result is on the screen, or said").toBe(true);
       if (bens === "was") expect(phone.text()).toContain(`${OFF} The match was changed elsewhere since, so the club’s card is shown.`);
       expect(phone.text()).not.toMatch(/\bSaved\b/);

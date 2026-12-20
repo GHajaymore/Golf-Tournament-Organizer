@@ -377,8 +377,9 @@ describe("the cases each rule was written for", () => {
       const result = { holes: TWO_AND_ONE.card, result: TWO_AND_ONE.result, A: NONE, B: NONE };
       const now = run(result, { is: "strokes", slot: "A", card: five, at: [0] }, { is: "side-lost", slot: "A", sent: five }, ...CLEAR, { is: "strokes", slot: "A", card: NONE, at: [0] });
       expect(now.shown).toEqual({ ...BLANK, tapped: false });
-      expect(waitingNow(now).again, "and nothing of it goes to the club").toBeNull();
-      expect(sideToSend(now, "A").waits, "CONTROL: what is waiting is the stroke taken off").toBe(true);
+      // The club may have it still, so the blank card waits: "nothing is waiting" was said of a result standing at the club.
+      expect(waitingNow(now).again, "and no result goes to the club").toMatchObject({ ...BLANK, off: [0, 1, 2, 3] });
+      expect(sideToSend(now, "A").waits, "CONTROL: the stroke taken off waits too").toBe(true);
       expect(kept(now).result).toBeUndefined();
     });
 

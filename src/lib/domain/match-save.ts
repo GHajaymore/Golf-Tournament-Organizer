@@ -183,10 +183,10 @@ const isOver = ({ cards, had }: Pick<Entry, "cards" | "had">, sides: MatchNow["s
   });
 
 /** What is waiting and drawn: the holes tapped last, or the result typed here where there is none, unless a score went over it. */
-function mineShown({ typed, holes, sides }: Pick<MatchNow, "typed" | "holes" | "sides">): SentMatch | null {
+function mineShown({ typed, holes, sides, held, unanswered, out }: MatchNow): SentMatch | null {
   const onTop = [holes, typed].filter((m): m is SentMatch => m !== null && !isOver(m, sides));
-  // The last hole taken off a result that is not at the club: the result is what is there.
-  return onTop.find((m) => !blank(m.card)) ?? onTop[0] ?? null;
+  // The last hole taken off a result that is not at the club: the result is what is there. So is one the club holds, unless a hole may have gone over it.
+  return onTop.find((m) => !blank(m.card)) ?? (held.result && unanswered.length + out.length === 0 ? null : (onTop[0] ?? null));
 }
 
 /** The match two cards make. A hole made by a stroke that Clear was to take off is such a hole too. */
@@ -239,9 +239,16 @@ function holesWaiting(now: HoleResult[], { held, unanswered }: Pick<MatchNow, "h
   return { now, read: reads.find((read) => differs({ now, read })) ?? reads[0] };
 }
 
+/**
+ * Clear went with no answer, and nothing has been entered since: the screen is blank and the club may hold the match still. That
+ * blank card waits, for the press of the button brings the answer that says what the club holds. "Nothing is waiting" was not so.
+ */
+const clearedInDoubt = ({ doubted, shown, seq, sides }: MatchNow): SentMatch | null =>
+  doubted && blank(shown.card) ? { ...onScreen(shown), seq, cards: onTheScreen(sides), off: shown.card.map((_, i) => i) } : null;
+
 /** What was entered here of the match and is not known to be at the club: the button, the device's copy and the next press all ask this. */
 export function waitingNow(now: MatchNow): { holes: Compared; result: Compared; again: SentMatch | null } {
-  const mine = mineShown(now);
+  const mine = mineShown(now) ?? clearedInDoubt(now);
   if (!mine) return { holes: NOTHING_KEPT, result: NOTHING_KEPT, again: null };
   const { held, unanswered } = now;
   if (!mine.result) {
@@ -426,7 +433,7 @@ function sent(now: MatchNow, match: OnScreen, press: MatchPress, { cards, had }:
   const it: SentMatch = { ...onScreen(match), seq: now.seq + 1, cards, had };
   return {
     // A result goes in place of the holes. A hole goes over a result, which is there still when it is taken off, unless a score had gone over it.
-    next: { ...now, ...(it.result ? { typed: it, holes: null } : { holes: it, typed: now.typed && isOver(now.typed, now.sides) ? null : now.typed }), seq: it.seq, out: [...now.out, { sent: it, press, before: { typed: now.typed, holes: now.holes } }] },
+    next: { ...now, ...(it.result ? { typed: it, holes: null } : { holes: it, typed: now.typed && isOver(now.typed, now.sides) ? null : sinceTheClear(now.typed) }), seq: it.seq, out: [...now.out, { sent: it, press, before: { typed: now.typed, holes: now.holes } }] },
     send: { match: it, press, from: startingCards(now) },
   };
 }
@@ -627,9 +634,10 @@ function changed(now: MatchNow, event: MatchEvent, works: Works): Changed {
       return { next: { ...next, held: under(held), typed: typed && under(typed), holes: holes && under(holes) } };
     }
     case "again": {
-      // Asked for by the person it is named to, all of it is entered again, whatever a Clear was to take off.
-      const asked = <T extends { readonly off?: readonly number[] }>(it: T): T => ({ ...it, off: undefined });
-      const all: MatchNow = { ...now, typed: now.typed && asked(now.typed), holes: now.holes && asked(now.holes), sides: { A: asked(now.sides.A), B: asked(now.sides.B) } };
+      // Asked for by the person it is named to, the match is entered again, whatever a Clear was to take off. The scores are still what
+      // it was to take off: where the club has another match by now, they do not go into that one (`sideRefused`).
+      const asked = (it: SentMatch): SentMatch => ({ ...it, off: undefined });
+      const all: MatchNow = { ...now, typed: now.typed && asked(now.typed), holes: now.holes && asked(now.holes) };
       const { again } = waitingNow(all);
       // Still the match entered then: a score that was not under it goes over it.
       return again && now.out.length === 0 && sidesAsHeld(now) ? sent(all, again, "again", again) : { next: all };
