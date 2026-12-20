@@ -29,6 +29,7 @@ import { readSource, stripComments } from "./source";
 const PUBLIC_ROUTES: Record<string, string> = {
   "src/app/api/health/route.ts": "uptime probe: answers {ok} from SELECT 1, returns nothing about anyone",
   "src/app/api/logo/[org]/route.ts": "a club's own mark, already shown on every public board; a non-logo id is a 404",
+  "src/app/api/press-check/route.ts": "\"not signed in\" is one of its answers: two booleans about the caller's own session, the same for another club's event as for an id that never existed",
 };
 
 type Gate = { kind: string; at: number };

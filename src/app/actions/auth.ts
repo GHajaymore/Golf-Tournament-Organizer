@@ -519,6 +519,13 @@ export async function resetPassword(token: string, password: string): Promise<{ 
     data: { password: hashPassword(password), sessionsValidFrom: now, emailVerifiedAt: owner?.emailVerifiedAt ?? now },
   });
   await prisma.passwordResetToken.updateMany({ where: { userId: record.userId, usedAt: null }, data: { usedAt: now } });
+  /**
+   * AND EVERY DEVICE'S ALERTS STOP WITH THEM, as Sign out everywhere does
+   * (2026-12-18). AFTER `sessionsValidFrom` is written: until then an earlier
+   * sign-in still works and could turn its alerts straight back on. BEFORE the
+   * sign-in below, which can fail and return early.
+   */
+  await forgetEveryDevicePush(user.email);
 
   const signedIn = await startSessionFor(user.email);
   if (!signedIn) return { ok: false, error: "Password updated, but sign-in failed. Try logging in." };

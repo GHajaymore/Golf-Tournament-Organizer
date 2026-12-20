@@ -147,7 +147,7 @@ export function ReplacePlayer({
           </label>
           <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }}>
             Handicap index
-            <input className="input" style={{ minWidth: 0, minHeight: 44 }} inputMode="decimal" value={guestIndex} autoComplete="off" disabled={pending} onChange={(e) => setGuestIndex(e.target.value)} />
+            <input className="input" style={{ minWidth: 0, minHeight: 44 }} inputMode="text" value={guestIndex} autoComplete="off" disabled={pending} onChange={(e) => setGuestIndex(e.target.value)} />
             <span className="text-muted">
               {!isNetBasis(world.scoringBasis) ? "Leave blank: they play gross only." : `Type the handicap the committee gives ${guestName.trim() || "the guest"} — this round is scored net.`}
             </span>

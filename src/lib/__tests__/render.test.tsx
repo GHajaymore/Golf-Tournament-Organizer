@@ -9384,7 +9384,7 @@ describe("setting up a casual round", () => {
     expect(html).toContain("No — play level");
     // The suggestion list is closed, so the only place an index could appear
     // is a handicap field, and there is none.
-    expect(html).not.toContain('inputMode="decimal"');
+    expect(html).not.toContain('aria-label="Handicap for');
     expect(html).not.toContain("Handicap</label>");
   });
 

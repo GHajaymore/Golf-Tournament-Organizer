@@ -1,10 +1,13 @@
-import { test, expect, type Page } from "./coverage";
-import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
+import { test, expect, type Locator, type Page } from "./coverage";
+import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, withTeeTimesAs, type TeeTimesDay } from "./console/teeTimes";
 import { watchPageErrors } from "./page-errors";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession, MEDAL_COURSE } from "./organizer-fixture.mjs";
 import { expectLaunched } from "./end-early";
-import { addDays, dayIn, prisma } from "./rounds-fixture";
+import { addDays, dayIn, dropClub, makeClub, makeEvent, prisma, type Club } from "./rounds-fixture";
 import { live } from "./live";
+import { innerTextsOf } from "./firefox-two-worlds";
+import { pageSidewaysPx } from "./overflow";
+import { savedBeforeReload } from "./save-settled";
 
 /**
  * THE TEE SHEET, FROM THE SECRETARY'S DRAW TO A MEMBER'S PHONE.
@@ -274,5 +277,116 @@ test.describe("@redesign the draw on Tee times & draw", () => {
       // With nobody left in no group the card is not drawn at all (the first run showed "element(s) not found"), so count it.
       await expect(screen.section("teeTimes").locator('section[aria-label="Put in a group"]')).toHaveCount(0);
     });
+  });
+});
+
+/**
+ * EACH ROUND IS DEALT ITS OWN FOURSOMES (F-TEESHEET-3, 18 Dec 2026). Every round's random draw used to be dealt from the
+ * same number, so sixteen players who entered for two days were handed the same three partners on both.
+ *
+ * Why two draws can never match here by luck: the deal is worked out from the round's id and how many times it was dealt,
+ * so the two rounds are given FIXED ids below and the same sixteen always stand in the same order. The same three draws
+ * come out on every run. Worked out apart from the app (players by entry number):
+ *   Round 1, first deal   1 6 9 13 · 2 8 12 14 · 3 5 10 16 · 4 7 11 15
+ *   Round 2, first deal   1 3 5 11 · 2 6 13 16 · 4 7 10 12 · 8 9 14 15
+ *   Round 2, reshuffled   1 6 11 12 · 2 9 15 16 · 3 5 8 10 · 4 7 13 14
+ * The foursomes are compared as sets: who plays with whom, whatever order the groups or the names stand in.
+ * Service workers blocked (`withTeeTimesAs`). Memory: one browser context and one page, about 150 MB.
+ */
+test.describe("the random draw of a two-round tournament", () => {
+  const MARK = "zz-round-own-draw";
+  let club: Club;
+  let eventId = "";
+  let names = new Map<string, string>();
+  const ROUND_1 = `${MARK}-round-1`;
+  const ROUND_2 = `${MARK}-round-2`;
+
+  test.beforeAll(async () => {
+    club = await makeClub(MARK, { timeZone: "UTC" });
+    const made = await makeEvent(club, "Two Days", {
+      status: "live",
+      stages: [{ playedOn: addDays(dayIn("UTC"), 1) }, { playedOn: addDays(dayIn("UTC"), 2) }],
+      players: 16,
+    });
+    eventId = made.event.id;
+    for (const [i, id] of [ROUND_1, ROUND_2].entries()) await prisma.stage.update({ where: { id: made.stages[i].id }, data: { id } });
+    await prisma.player.updateMany({ where: { eventId }, data: { handicap: 12 } });
+    names = new Map(made.players.map((p) => [p.id, p.name]));
+  });
+  test.afterAll(async () => {
+    await dropClub(MARK);
+  });
+
+  /** Who plays with whom, one line a group, in an order of their own so that only the company counts. */
+  const company = (groups: string[][]) => groups.map((g) => [...g].sort().join(" + ")).sort();
+  const onScreen = async (draw: Locator) =>
+    company((await innerTextsOf(draw.locator('.card[id^="group-"]'))).map((card) => [...names.values()].filter((name) => card.includes(name))));
+  const row = async (roundId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: roundId }, select: { teeSheet: true } })).teeSheet;
+  const stored = async (roundId: string) =>
+    company(((JSON.parse((await row(roundId)) || "{}").groups ?? []) as { playerIds: string[] }[]).map((g) => g.playerIds.map((id) => names.get(id) ?? id)));
+  /** Sixteen in fours, everybody once. Without it two empty screens would be "the same". */
+  const fourFours = (foursomes: string[], where: string) => {
+    expect(foursomes.map((g) => g.split(" + ").length), `${where}: not four fours`).toEqual([4, 4, 4, 4]);
+    expect(foursomes.flatMap((g) => g.split(" + ")).sort(), `${where}: somebody is missing or twice`).toEqual([...names.values()].sort());
+  };
+  const save = async (page: Page, draw: Locator, roundId: string, shown: string[]) => {
+    await draw.getByRole("button", { name: "Save sheet" }).click();
+    await expect.poll(() => stored(roundId), { timeout: 20_000, message: "what was stored is not what was on the screen" }).toEqual(shown);
+    await savedBeforeReload(draw);
+    expect(await pageSidewaysPx(page), "the page scrolls sideways after Save sheet").toBeLessThanOrEqual(0);
+  };
+
+  test("each round is dealt its own foursomes, and each is stored and read back as it was shown", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    await withTeeTimesAs(browser, baseURL!, testInfo, { club, eventId }, async (screen, page) => {
+      watchPageErrors(page, errors);
+      let first: string[] = [];
+      let firstRow = "";
+
+      await test.step("Round 1: the draw on the screen is the one stored, and the one there after a reload", async () => {
+        await screen.open(ROUND_1);
+        const draw = await screen.openSection("draw");
+        await expect(draw.getByRole("button", { name: "Reshuffle" }), "Round 1 does not offer a draw").toBeVisible();
+        first = await onScreen(draw);
+        fourFours(first, "Round 1");
+        await save(page, draw, ROUND_1, first);
+        firstRow = await row(ROUND_1);
+        await page.reload();
+        await screen.openSection("draw");
+        await expect(draw.getByRole("button", { name: /Re-draw this sheet/ }), "Round 1 did not come back as a saved sheet").toBeVisible();
+        expect(await onScreen(draw), "Round 1 came back with other groups").toEqual(first);
+      });
+
+      await test.step("Round 2: other foursomes than Round 1, the same ones after a reload", async () => {
+        await screen.open(ROUND_2);
+        const draw = await screen.openSection("draw");
+        await expect(draw.getByRole("button", { name: "Reshuffle" }), "Round 2 does not offer a draw").toBeVisible();
+        const dealt = await onScreen(draw);
+        fourFours(dealt, "Round 2");
+        expect(dealt, "Round 2 was dealt Round 1's foursomes").not.toEqual(first);
+        await page.reload();
+        await screen.openSection("draw");
+        await expect(draw.getByRole("button", { name: "Reshuffle" })).toBeVisible();
+        expect(await onScreen(draw), "Round 2's draw changed with nothing pressed").toEqual(dealt);
+      });
+
+      await test.step("Round 2 reshuffled and saved is stored as shown, and Round 1's stored sheet is not touched", async () => {
+        const draw = screen.section("draw");
+        const dealt = await onScreen(draw);
+        await draw.getByRole("button", { name: "Reshuffle" }).click();
+        await expect.poll(() => onScreen(draw), { timeout: 10_000, message: "Reshuffle dealt the same foursomes" }).not.toEqual(dealt);
+        expect(await pageSidewaysPx(page), "the page scrolls sideways after Reshuffle").toBeLessThanOrEqual(0);
+        const again = await onScreen(draw);
+        fourFours(again, "Round 2 reshuffled");
+        await save(page, draw, ROUND_2, again);
+        await page.reload();
+        await screen.openSection("draw");
+        await expect(draw.getByRole("button", { name: /Re-draw this sheet/ }), "Round 2 did not come back as a saved sheet").toBeVisible();
+        expect(await onScreen(draw), "Round 2 came back with other groups").toEqual(again);
+        expect(await row(ROUND_1), "saving Round 2 changed Round 1's stored sheet").toBe(firstRow);
+      });
+    });
+    expect(errors, "a screen threw").toEqual([]);
   });
 });

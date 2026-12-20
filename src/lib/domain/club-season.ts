@@ -170,3 +170,60 @@ export function bySeason<T extends Dated>(items: readonly T[], w: SeasonWindow):
   if (undated.length) out.push({ season: null, items: undated });
   return out;
 }
+
+/** One season of a member's list, as it is drawn: the cards shown, and the rest behind one closed line. */
+export interface SeasonSection<T> {
+  season: Season | null;
+  thisSeason: boolean;
+  /** Shown without a press. Empty when the whole season is one line. */
+  drawn: T[];
+  /** Behind the line. Empty when there is no line. */
+  rest: T[];
+}
+
+/**
+ * WHICH TOURNAMENTS A MEMBER SEES WITHOUT A PRESS (the Golf Product Lead's ruling, 18 Dec 2026).
+ *
+ * One he can enter, is in, or that is being played today is never behind a season line, whatever season it belongs to.
+ * Only this season used to be open, so next January's medal was behind a closed line in December, its Enter button with
+ * it, and so was a winter league that began in October once the new year came.
+ *
+ * - One season: everything.
+ * - This season: everything.
+ * - Any other season, and "no dates yet": the ones that need him, and one line for the rest.
+ * - Nothing open by those: the newest dated season, so the list never reads as empty.
+ * - `drawAll` (a search, or a filter asking for what a line would hide): everything.
+ *
+ * In order: the seasons holding one that needs him, this season first among them, then the others; newest first within
+ * each, undated last. Order inside a season is the caller's, as in `bySeason`.
+ *
+ * Every argument is required. `today` is the CLUB's day, handed in (`club-clock.ts`).
+ */
+export function seasonSections<T extends Dated>(
+  items: readonly T[],
+  ask: { season: SeasonWindow; today: string; needsMember: (item: T) => boolean; drawAll: boolean },
+): SeasonSection<T>[] {
+  const groups = bySeason(items, ask.season);
+  const current = currentSeason(ask.today, ask.season)?.key;
+  const seen = groups.map((g) => ({
+    ...g,
+    thisSeason: g.season !== null && g.season.key === current,
+    needed: g.items.filter(ask.needsMember),
+  }));
+  const everything = ask.drawAll || seen.length === 1;
+  const opens = seen.some((g) => g.thisSeason || g.needed.length > 0);
+  // Newest first and undated last, so the first is the newest dated one.
+  const fallback = opens ? undefined : seen[0];
+  const place = (g: (typeof seen)[number]) => (g.needed.length === 0 ? 2 : g.thisSeason ? 0 : 1);
+  return [...seen]
+    .sort((a, b) => place(a) - place(b))
+    .map((g) => {
+      const whole = everything || g.thisSeason || g === fallback;
+      return {
+        season: g.season,
+        thisSeason: g.thisSeason,
+        drawn: whole ? g.items : g.needed,
+        rest: whole ? [] : g.items.filter((i) => !g.needed.includes(i)),
+      };
+    });
+}

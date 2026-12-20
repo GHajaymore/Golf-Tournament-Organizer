@@ -38,11 +38,15 @@ import type { CourseOption } from "./EventWhere";
  * screen's (`EventDetails.tsx`), Save and Cancel are the dock's, and no editor here saves anything.
  */
 
-/** A draft of one line: what is being chosen, and whether it differs from what is stored. `null` is "not touched". */
+/**
+ * A draft of one line: what is being chosen, and whether closing the line would lose a choice. `null` is "not touched".
+ * `stored` is what the club is KNOWN to hold (`useStoredFacts().now`), never the figure the screen was drawn with.
+ */
 export function useDraft<T>(stored: T) {
   const [edit, setEdit] = useState<T | null>(null);
   return {
     draft: edit ?? stored,
+    edit,
     set: (v: T) => setEdit(v),
     reset: () => setEdit(null),
     dirty: edit !== null && JSON.stringify(edit) !== JSON.stringify(stored),

@@ -52,7 +52,6 @@ export async function renameBet(
   if (to.length > AD_HOC_NAME_MAX) {
     return { ok: false, error: `Keep the name under ${AD_HOC_NAME_MAX} characters` };
   }
-  if (from === to) return { ok: true };
 
   /**
    * BOTH names are checked, and that is the point.
@@ -72,6 +71,24 @@ export async function renameBet(
   const eventId = mine.eventId;
 
   /**
+   * EVERY game under the old name moves together.
+   *
+   * A crew running skins and a birdie pot as one bet settles as one bet. Moving
+   * the row somebody happened to be looking at would split their money into two
+   * labels and leave half of it under a name nobody recognises.
+   */
+  const [pots, games] = await Promise.all([
+    prisma.skinsPot.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
+    prisma.sideGame.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
+  ]);
+  // Asked before "the same name is nothing to do": a rename whose answer was lost may have been kept, and
+  // the old name put back over it is then not stored, so it is not a yes.
+  if (pots.length + games.length === 0) {
+    return { ok: false, error: `No game on this round is called ${from} now. Reload the page to see its name.` };
+  }
+  if (from === to) return { ok: true };
+
+  /**
    * AND THE NEW NAME MUST BE FREE — of every game, not just this kind.
    *
    * The unique keys would not always stop this: a skins pot moving onto a name
@@ -85,21 +102,6 @@ export async function renameBet(
   ]);
   if (potsThere + gamesThere > 0) {
     return { ok: false, error: `There is already a game called ${to} on this round.` };
-  }
-
-  /**
-   * EVERY game under the old name moves together.
-   *
-   * A crew running skins and a birdie pot as one bet settles as one bet. Moving
-   * the row somebody happened to be looking at would split their money into two
-   * labels and leave half of it under a name nobody recognises.
-   */
-  const [pots, games] = await Promise.all([
-    prisma.skinsPot.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
-    prisma.sideGame.findMany({ where: { stageId, groupKey: from }, select: { id: true } }),
-  ]);
-  if (pots.length + games.length === 0) {
-    return { ok: false, error: "There's no game by that name on this round." };
   }
 
   // One transaction: a rename that moved the skins and not the birdie pot

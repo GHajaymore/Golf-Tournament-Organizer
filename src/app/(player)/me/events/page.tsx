@@ -22,10 +22,11 @@ export const metadata = screenMetadata("/me/events");
  * A TAB SINCE 2026-09-19, in place of Rules — the club's choice; see
  * PLAYER_TABS in `player-nav.ts`. The casual round lives here too.
  *
- * EVERY EVENT IS SHOWN, INCLUDING THE ONES THAT ARE SHUT. A closed tournament
+ * EVERY EVENT IS HERE, INCLUDING THE ONES THAT ARE SHUT. A closed tournament
  * with an honest band tells a member the club exists and is busy; hiding it
- * tells them nothing. The filters are how a member narrows the list, and they
- * are theirs to set — nothing is hidden by default.
+ * tells them nothing. This season is open. From any other season, one he can
+ * enter, is in, or that is being played today is drawn, and the rest are one
+ * closed line he can open, with the count on it (`seasonSections`).
  *
  * The list, the filters and the cards are `ClubEventsList`; every value on a
  * card — the band, "Closes in 9 days", places left — is decided on the server
