@@ -69,7 +69,7 @@ async function linesOutOfSight(words: Locator, settleMs = 1500): Promise<string[
           range.selectNodeContents(el);
           const lines = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
           if (lines.length === 0) return resolve(["no words are drawn"]);
-          const wide = document.documentElement.clientWidth;
+          const wide = window.innerWidth;
           const high = window.innerHeight;
           const out: string[] = [];
           for (const [i, r] of lines.entries()) {
