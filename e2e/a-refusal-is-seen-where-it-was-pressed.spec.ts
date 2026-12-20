@@ -138,7 +138,7 @@ onAPhone("Manage on a tournament deleted on another device: the reason is in fro
   await manage.click();
   await (await asked).finished();
 
-  const words = page.locator("tr").filter({ hasText: goes.name }).locator('p[role="alert"]');
+  const words = page.locator("main tr").filter({ hasText: goes.name }).locator('p[role="alert"]');
   await expect(words).toHaveText("The event has already been deleted, or you can no longer open it. Reload the screen to see what is there now.", { timeout: 20_000 });
   await seenBeside(words, manage, "Manage");
 });
