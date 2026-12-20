@@ -24,9 +24,20 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
   sendPushTo: async () => {},
 }));
 
-import { saveScorecard, setBracketWinner, setRoundClosed } from "@/app/actions/tournament";
+import {
+  createSingleMatch,
+  createThirdPlaceMatch,
+  divideIntoFlights,
+  removeSignup,
+  saveScorecard,
+  setBracketWinner,
+  setRoundClosed,
+} from "@/app/actions/tournament";
+import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { setTeeSheetPublished } from "@/app/actions/tee-sheet";
+import { serializeBracketDraw } from "@/lib/domain/bracket";
 import { clubToday } from "@/lib/domain/club-clock";
+import { bracketViewFor, levelForTheLastPlace } from "../services/bracket-view";
 import { loadEventStateUncached } from "../services/tournament";
 
 const prisma = new PrismaClient();
@@ -70,6 +81,14 @@ interface Round {
   scoringBasis: string;
   playedOn?: string;
   closedAt?: Date;
+  thirdPlace?: boolean;
+  singleMatchRule?: string;
+  cutEnabled?: boolean;
+  cutScope?: string;
+  cutMode?: string;
+  cutCount?: number;
+  cutTies?: string;
+  cutMadeAt?: Date;
 }
 const medal = (more: Partial<Round> = {}): Round => ({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", ...more });
 const knockout = (more: Partial<Round> = {}): Round => ({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", ...more });
@@ -83,15 +102,18 @@ interface Made {
   stages: string[];
   id: Record<Who, string>;
   groupId: string;
+  /** Flight A, and B where there are two. */
+  groups: string[];
 }
 
 /** One tournament: its rounds, and its players in their order of entry, whose handicaps rise in that order. */
-async function tournament(format: Format, rounds: Round[], o: { players?: number; status?: string; flights?: boolean; scratch?: boolean } = {}): Promise<Made> {
+async function tournament(format: Format, rounds: Round[], o: { players?: number; status?: string; flights?: boolean; scratch?: boolean; event?: { qualifyOverall?: number; bracketMode?: string } } = {}): Promise<Made> {
   const { id: eventId } = await prisma.event.create({
     data: {
       organizationId, name: `${TAG} ${++n}`, status: o.status ?? "live", shape: "series", dates: "", course: "", city: "", address: "", regDeadline: "",
       format, qualifyMode: o.flights ? "perGroup" : "overall", qualifyOverall: 4, qualifyPerGroup: 2, bracketMode: "single", shareToken: `${TAG}-${process.pid}-${n}`,
       customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(STROKE_INDEX),
+      ...o.event,
     },
     select: { id: true },
   });
@@ -110,16 +132,16 @@ async function tournament(format: Format, rounds: Round[], o: { players?: number
     ).id;
   }
   session = { eventId, email: `${TAG}.staff@example.invalid`, viewRole: "admin", name: "zz staff", role: "admin", userId: "zz", accountId: "" };
-  return { eventId, stages, id, groupId: groups[0] };
+  return { eventId, stages, id, groupId: groups[0], groups };
 }
 
 const cards = async (t: Made, round: number, scores: Partial<Record<Who, number>>) => {
   for (const [w, strokes] of Object.entries(scores) as [Who, number][])
     await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.stages[round], playerId: t.id[w], strokes: JSON.stringify(over(strokes)) } });
 };
-const match = async (t: Made, round: number, a: Who, b: Who, o: { holes?: string; number?: number; cardA?: string; cardB?: string } = {}) => {
+const match = async (t: Made, round: number, a: Who, b: Who, o: { holes?: string; number?: number; cardA?: string; cardB?: string; groupId?: string } = {}) => {
   const { id: matchId } = await prisma.match.create({
-    data: { eventId: t.eventId, stageId: t.stages[round], groupId: t.groupId, round: o.number ?? 1, playerAId: t.id[a], playerBId: t.id[b], holes: o.holes ?? soFar() },
+    data: { eventId: t.eventId, stageId: t.stages[round], groupId: o.groupId ?? t.groupId, round: o.number ?? 1, playerAId: t.id[a], playerBId: t.id[b], holes: o.holes ?? soFar() },
   });
   if (o.cardA) await prisma.matchScorecard.create({ data: { eventId: t.eventId, matchId, slot: "A", strokes: o.cardA } });
   if (o.cardB) await prisma.matchScorecard.create({ data: { eventId: t.eventId, matchId, slot: "B", strokes: o.cardB } });
@@ -155,6 +177,15 @@ async function drawn(t: Made) {
   };
 }
 const AS_DRAWN = { ties: DRAW, stored: QUALIFIED };
+const named = (w: Who) => `${TAG} ${w}`;
+/** The organizer's press that records who won a tie, with its answer, for rows where today's answer is the fault. */
+const wins = (t: Made, key: string, w: Who) => setBracketWinner(key, t.id[w]);
+const reopen = async (t: Made, round: number) => expect((await setRoundClosed(t.stages[round], false)).ok, "the round re-opens").toBe(true);
+/** The play-off for third as it is stored: its two players, in no order. */
+const forThird = async (t: Made, round: number) => {
+  const row = await prisma.match.findFirst({ where: { eventId: t.eventId, stageId: t.stages[round], round: 0 }, select: { playerAId: true, playerBId: true } });
+  return row ? WHO.filter((w) => t.id[w] === row.playerAId || t.id[w] === row.playerBId) : [];
+};
 
 /** The medal closed by the organizer's press while the knockout is three days off: the draw is out, and written down. */
 async function drawIsOut(format: Format): Promise<Made> {
@@ -409,9 +440,336 @@ describe.each(FORMATS)("a round robin, then a knockout of four (a %s tournament)
     expect((await drawn(t)).ties).toEqual(ROBIN_DRAW);
   });
 
+  /** The same second round robin, asked of the two other answers read off a table: who is level for the last place, and the line. */
+  it("QA: that second round robin makes nobody level for the last place, and does not move the line", async () => {
+    const t = await robin([roundRobin()]);
+    const before = (await loadEventStateUncached(t.eventId))!;
+    expect(levelForTheLastPlace(before).flat(), "Kiri, fourth, has one win and the next has none").toEqual([]);
+    await match(t, 2, "Ffion", "Tomas", { holes: WON_BY_A });
+    const after = (await loadEventStateUncached(t.eventId))!;
+    expect({ level: levelForTheLastPlace(after).flat(), line: after.qualifyingCutoff }).toEqual({ level: [], line: before.qualifyingCutoff });
+  });
+
+  it("QA: the first result after that second round robin is taken, and writes down the four who qualified", async () => {
+    const t = await robin([roundRobin()]);
+    await match(t, 2, "Ffion", "Tomas", { holes: WON_BY_A });
+    const took = await wins(t, "winners-0-0", "Bea");
+    expect({ took, ...(await drawn(t)) }).toEqual({ took: { ok: true }, ties: ROBIN_DRAW, stored: ["Bea", "Five", "Six", "Kiri"] });
+  });
+
+  /**
+   * Two from each flight. A: Tomas beat both, Kiri beat Ffion. B: Six beat both, Bea beat Five. Two wins each, Tomas (the
+   * lower handicap) and Six; one each, Kiri (the lower) and Bea. First v fourth Tomas v Bea, second v third Six v Kiri.
+   */
+  it("QA: two from each flight of a round robin, and a second round robin after the knockout: the draw is as it was", async () => {
+    const t = await tournament(format, [roundRobin(closedYesterday()), knockout(), roundRobin()], { flights: true });
+    const inFlights: [Who, Who][][] = [[["Tomas", "Ffion"], ["Kiri", "Ffion"], ["Tomas", "Kiri"]], [["Six", "Bea"], ["Six", "Five"], ["Bea", "Five"]]];
+    for (const [flight, played] of inFlights.entries())
+      for (const [i, [a, b]] of played.entries()) await match(t, 0, a, b, { holes: WON_BY_A, number: i + 1, groupId: t.groups[flight] });
+    const FLIGHTS_DRAW = ["Tomas v Bea", "Six v Kiri"];
+    expect((await drawn(t)).ties, "CONTROL: drawn on the round robin before it").toEqual(FLIGHTS_DRAW);
+    await match(t, 2, "Ffion", "Tomas", { holes: WON_BY_A, groupId: t.groups[0] });
+    await match(t, 2, "Five", "Six", { holes: WON_BY_A, groupId: t.groups[1] });
+    expect((await drawn(t)).ties).toEqual(FLIGHTS_DRAW);
+  });
+
   it("CONTROL case 16: a card in the knockout's own play-off for third: the draw is as it was", async () => {
     const t = await robin([]);
     await match(t, 1, "Bea", "Tomas", { number: 0, cardA: soFar(4) });
     expect((await drawn(t)).ties).toEqual(ROBIN_DRAW);
+  });
+});
+
+/**
+ * THE QA DIRECTOR'S EXTRA CASES (20 Dec 2026): what else happens on the morning of a knockout that a medal fed. The same
+ * medal and the same draw as above, Six v Five and Tomas v Bea.
+ */
+describe.each(FORMATS)("QA's extra cases, the knockout's day (a %s tournament)", (format) => {
+  /** The medal closed yesterday, the knockout `days` from today (none: undated), and no draw written down. */
+  const notWrittenDown = async (days: number | null, o: { knockout?: Partial<Round>; event?: { qualifyOverall?: number; bracketMode?: string }; after?: Round[] } = {}) => {
+    const rounds = [medal({ playedOn: YESTERDAY(), ...closedYesterday() }), knockout({ ...(days === null ? {} : { playedOn: clubDayFrom(days) }), ...o.knockout }), ...(o.after ?? [])];
+    const t = await tournament(format, rounds, { event: o.event });
+    await cards(t, 0, MEDAL);
+    return t;
+  };
+  /** The draw out before its day, then the knockout `days` from today: 0 is its day, 3 the control. */
+  const told = async (days = 0) => {
+    const t = await drawIsOut(format);
+    await dayIs(t, 1, clubDayFrom(days));
+    return t;
+  };
+  const level = async (t: Made) => levelForTheLastPlace((await loadEventStateUncached(t.eventId))!).flat().sort();
+
+  describe("a withdrawal", () => {
+    it("CONTROL QA 1a: Bea withdraws on the day, the draw written down: nobody else has a new opponent", async () => {
+      const t = await told();
+      expect((await removeSignup(t.id.Bea)).ok).toBe(true);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+
+    it("QA 1b: then Ffion's card is corrected and no place changes: still nobody has a new opponent", async () => {
+      const t = await told();
+      expect((await removeSignup(t.id.Bea)).ok).toBe(true);
+      await correct(t, 0, "Ffion", 6);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+
+    /** She qualified, so she was in the draw on the screen: her tie is Tomas's walkover, and Kiri, fifth, is not in it. */
+    it("QA 1c: no draw written down when Bea withdraws: the four who qualified are written down, her among them", async () => {
+      const t = await notWrittenDown(0);
+      expect((await removeSignup(t.id.Bea)).ok).toBe(true);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+
+    /** Kiri two under, so he is in and it is drawn again, from the players still here: Kiri -2, Six 0, Tomas 1, Five 3. */
+    it.each([{ row: "QA 1d: on the day", days: 0 }, { row: "CONTROL QA 1d: three days before", days: 3 }])("$row, Bea has withdrawn and Kiri's correction changes who qualified", async ({ days }) => {
+      const t = await told(days);
+      expect((await removeSignup(t.id.Bea)).ok).toBe(true);
+      await correct(t, 0, "Kiri", -2);
+      expect(await drawn(t)).toEqual({ ties: ["Kiri v Five", "Six v Tomas"], stored: ["Kiri", "Six", "Tomas", "Five"] });
+    });
+  });
+
+  /** A player disqualified for his medal card has no score in it (Rule 1.3c), so Six 0, Tomas 1, Five 3 and Kiri 4 are the four. */
+  describe("a disqualification", () => {
+    it("CONTROL QA 2a: Bea is disqualified on the day: the draw does not move by that alone", async () => {
+      const t = await told();
+      expect((await disqualifyPlayer(t.id.Bea, "zz signed for a wrong score")).ok).toBe(true);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+
+    it.each([{ row: "QA 2b: on the day", days: 0 }, { row: "CONTROL QA 2b: three days before", days: 3 }])("$row, the Committee is told who comes in if the round is closed again", async ({ days }) => {
+      const t = await told(days);
+      expect(await disqualifyPlayer(t.id.Bea, "zz signed for a wrong score")).toMatchObject({
+        ok: true, inDraw: { playerId: t.id.Bea, said: expect.stringContaining(`close it again: ${named("Kiri")} comes in and the draw is made again.`) },
+      });
+    });
+
+    it.each([{ row: "QA 2c: on the day", days: 0 }, { row: "CONTROL QA 2c: three days before", days: 3 }])("$row, the medal is closed again: Kiri is in for her, and it is said", async ({ days }) => {
+      const t = await told(days);
+      expect((await disqualifyPlayer(t.id.Bea, "zz signed for a wrong score")).ok).toBe(true);
+      await reopen(t, 0);
+      const closed = await setRoundClosed(t.stages[0], true, true);
+      expect({ closed, ...(await drawn(t)) }).toEqual({
+        closed: { ok: true, said: `The draw has changed: ${named("Kiri")} is in for ${named("Bea")}. Look at the Bracket and tell the players.` },
+        ties: ["Six v Kiri", "Tomas v Five"], stored: ["Six", "Tomas", "Five", "Kiri"],
+      });
+    });
+
+    it("QA 2d: on the day, Bea disqualified and Ffion's card corrected, no place changed: the draw stands", async () => {
+      const t = await told();
+      expect((await disqualifyPlayer(t.id.Bea, "zz signed for a wrong score")).ok).toBe(true);
+      await correct(t, 0, "Ffion", 6);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+  });
+
+  /** Kiri three over: Five's card hole for hole, so no matching of cards parts them, and who is fourth is the Committee's to settle. */
+  describe("two level for the last place", () => {
+    const LEVEL = [named("Five"), named("Kiri")];
+
+    it.each([{ row: "QA 3a: on the day", days: 0 }, { row: "CONTROL QA 3a: three days before", days: 3 }])("$row, a correction leaves Kiri and Five level: no draw is written down, and the two are named", async ({ days }) => {
+      const t = await told(days);
+      await correct(t, 0, "Kiri", 3);
+      expect({ level: await level(t), stored: (await drawn(t)).stored }).toEqual({ level: LEVEL, stored: [] });
+    });
+
+    it.each([{ row: "QA 3b: on the day", days: 0 }, { row: "CONTROL QA 3b: three days before", days: 3 }])("$row, Kiri's card is put back to four over: the first draw is back", async ({ days }) => {
+      const t = await told(days);
+      await correct(t, 0, "Kiri", 3);
+      await correct(t, 0, "Kiri", 4);
+      expect(await drawn(t)).toEqual(AS_DRAWN);
+    });
+
+    it.each([{ row: "QA 3c: on the day", days: 0 }, { row: "CONTROL QA 3c: three days before", days: 3 }])("$row, the medal is closed again with the two level: the organizer is told the draw waits", async ({ days }) => {
+      const t = await told(days);
+      await reopen(t, 0);
+      await correct(t, 0, "Kiri", 3);
+      const closed = await setRoundClosed(t.stages[0], true, true);
+      expect({ closed, level: await level(t), stored: (await drawn(t)).stored }).toEqual({
+        closed: { ok: true, said: "Two players are level for the last qualifying place, so the draw waits until that is settled." }, level: LEVEL, stored: [],
+      });
+    });
+  });
+
+  it.each([{ row: "QA 4a: on the day", days: 0 }, { row: "CONTROL QA 4a: the knockout undated", days: null }])("$row, no draw written down: the first result is taken, and writes down the four in their order", async ({ days }) => {
+    const t = await notWrittenDown(days);
+    const took = await wins(t, "winners-0-0", "Six");
+    expect({ took, ...(await drawn(t)) }).toEqual({ took: { ok: true }, ...AS_DRAWN });
+  });
+
+  /** Six and Tomas win, so the beaten two, Five and Bea, play for third. */
+  it.each([{ row: "QA 5a: on the day", days: 0 }, { row: "CONTROL QA 5a: the knockout undated", days: null }])("$row, no draw written down: the play-off for third is the two who lost", async ({ days }) => {
+    const t = await notWrittenDown(days, { knockout: { thirdPlace: true } });
+    const took = [await wins(t, "winners-0-0", "Six"), await wins(t, "winners-0-1", "Tomas"), await createThirdPlaceMatch(t.stages[1])];
+    expect({ took, forThird: await forThird(t, 1) }).toEqual({ took: [{ ok: true }, { ok: true }, { ok: true }], forThird: ["Bea", "Five"] });
+  });
+
+  it("CONTROL QA 5b: on the day, the draw written down: the play-off for third is the two who lost", async () => {
+    const t = await notWrittenDown(0, { knockout: { thirdPlace: true } });
+    await prisma.event.update({ where: { id: t.eventId }, data: { bracketDraw: serializeBracketDraw(QUALIFIED.map((w) => t.id[w])) } });
+    const took = [await wins(t, "winners-0-0", "Six"), await wins(t, "winners-0-1", "Tomas"), await createThirdPlaceMatch(t.stages[1])];
+    expect({ took, forThird: await forThird(t, 1) }).toEqual({ took: [{ ok: true }, { ok: true }, { ok: true }], forThird: ["Bea", "Five"] });
+  });
+
+  /** All six qualify, in their order: Six, Tomas, Bea, Five, Kiri, Ffion. Best against worst in each flight. */
+  describe("a knockout in flights, divided by qualifying order", () => {
+    const IN_FLIGHTS = { event: { bracketMode: "flights", qualifyOverall: 6 } };
+    const FOUR_AND_TWO = [DRAW, ["Kiri v Ffion"]];
+    const flights = async (t: Made) => {
+      const state = (await loadEventStateUncached(t.eventId))!;
+      return {
+        ties: (state.brackets.draws ?? []).map((d) => d.view.rounds[0].matches.map((m) => [m.a.name, m.b.name].map((x) => x.replace(`${TAG} `, "")).join(" v "))),
+        departed: state.flights?.departedIds,
+        unplaced: state.flights?.unplaced.map((p) => p.name),
+      };
+    };
+
+    it.each([
+      { row: "QA 6a: on the day, a four and a two", days: 0, sizes: [4, 2], ties: FOUR_AND_TWO },
+      { row: "QA 6b: on the day, three twos", days: 0, sizes: [2, 2, 2], ties: [["Six v Tomas"], ["Bea v Five"], ["Kiri v Ffion"]] },
+      { row: "CONTROL QA 6a: three days before, a four and a two", days: 3, sizes: [4, 2], ties: FOUR_AND_TWO },
+      { row: "CONTROL QA 6b: three days before, three twos", days: 3, sizes: [2, 2, 2], ties: [["Six v Tomas"], ["Bea v Five"], ["Kiri v Ffion"]] },
+    ])("$row: the organizer divides the field, best first", async ({ days, sizes, ties }) => {
+      const t = await notWrittenDown(days, IN_FLIGHTS);
+      const took = await divideIntoFlights("qualifying", sizes);
+      expect({ took, ...(await flights(t)) }).toEqual({ took: { ok: true }, ties, departed: [], unplaced: [] });
+    });
+
+    it("QA 6c: divided three days before, and the day arrives: the same flights, and nobody in them is said to have left", async () => {
+      const t = await notWrittenDown(3, IN_FLIGHTS);
+      expect(await divideIntoFlights("qualifying", [4, 2])).toEqual({ ok: true });
+      await dayIs(t, 1, TODAY());
+      expect(await flights(t)).toEqual({ ties: FOUR_AND_TWO, departed: [], unplaced: [] });
+    });
+  });
+
+  /** Six and Tomas win in the first round, so Five and Bea, who lost, are the plate. */
+  it.each([
+    { row: "QA 7a: on the day, no draw written down", days: 0, written: false },
+    { row: "CONTROL QA 7a: undated, no draw written down", days: null, written: false },
+    { row: "CONTROL QA 7b: on the day, the draw written down", days: 0, written: true },
+  ])("$row: a plate is the two who lost in the first round", async ({ days, written }) => {
+    const t = await notWrittenDown(days, { event: { bracketMode: "plate" } });
+    if (written) await prisma.event.update({ where: { id: t.eventId }, data: { bracketDraw: serializeBracketDraw(QUALIFIED.map((w) => t.id[w])) } });
+    const took = [await wins(t, "winners-0-0", "Six"), await wins(t, "winners-0-1", "Tomas")];
+    const plate = (await loadEventStateUncached(t.eventId))!.brackets.consolation.rounds[0]?.matches[0];
+    expect({ took, plate: plate && [plate.a.playerId, plate.b.playerId] }).toEqual({ took: [{ ok: true }, { ok: true }], plate: [t.id.Five, t.id.Bea] });
+  });
+
+  /**
+   * The medal, then a cut to the first five (Ffion, 5 over, is out), then a second medal, over par:
+   *   Five 3+1 = 4 · Bea 2+3 = 5 · Tomas 1+6 = 7 · Kiri 4+4 = 8 · Six 0+9 = 9.
+   * Four go through: Five v Kiri and Bea v Tomas. Six, first at the cut, is out; the cut is not who qualified.
+   */
+  it.each([{ row: "QA 8: on the day", days: 0 }, { row: "CONTROL QA 8: three days before", days: 3 }])("$row, a cut between two medals: drawn on both, from those who made it", async ({ days }) => {
+    const cut = { cutEnabled: true, cutScope: "overall", cutMode: "count", cutCount: 5, cutTies: "ties", cutMadeAt: closedYesterday().closedAt };
+    const t = await tournament(format, [medal({ playedOn: clubDayFrom(-2), ...closedYesterday() }), medal({ playedOn: YESTERDAY(), ...closedYesterday(), ...cut }), knockout({ playedOn: clubDayFrom(days) })]);
+    await cards(t, 0, MEDAL);
+    await cards(t, 1, { Six: 9, Tomas: 6, Bea: 3, Five: 1, Kiri: 4 });
+    expect((await drawn(t)).ties).toEqual(["Five v Kiri", "Bea v Tomas"]);
+  });
+
+  /** What Home counts, what the board lights, what Reports prints as Advancing, and the Bracket's qualifying panel: four, at three over. */
+  it.each([{ row: "QA 9: on the day", days: 0 }, { row: "CONTROL QA 9: three days before", days: 3 }])("$row, every screen that says who is through says the same four", async ({ days }) => {
+    const t = await told(days);
+    const state = (await loadEventStateUncached(t.eventId))!;
+    const panel = (await bracketViewFor(state, { isStaff: true })).qualification;
+    const four = (ids: ReadonlySet<string>) => WHO.filter((w) => ids.has(t.id[w]));
+    expect({
+      home: four(state.qualifierIds), lit: four(state.advancingIds), reports: state.advancingCount, line: state.qualifyingCutoff,
+      panel: panel && { count: panel.advancingCount, line: "cutoffText" in panel ? panel.cutoffText : "", who: panel.qualifiers.map((q) => q.name) },
+    }).toEqual({
+      home: ["Tomas", "Bea", "Five", "Six"], lit: ["Tomas", "Bea", "Five", "Six"], reports: 4, line: { kind: "toPar", value: 3 },
+      panel: { count: 4, line: "+3", who: QUALIFIED.map(named) },
+    });
+  });
+
+  /**
+   * One correction changes who qualified (Kiri two under) and one does not (Ffion six over), saved together, and then both
+   * put back together. Whichever is stored last, the two cards give one answer each time.
+   */
+  it("QA 10: on the day, two phones save corrections at the same moment: the draw is the one the two cards give", async () => {
+    const t = await told();
+    await Promise.all([correct(t, 0, "Ffion", 6), correct(t, 0, "Kiri", -2)]);
+    expect(await drawn(t), "both corrected").toEqual({ ties: ["Kiri v Bea", "Six v Tomas"], stored: ["Kiri", "Six", "Tomas", "Bea"] });
+    await Promise.all([correct(t, 0, "Kiri", 4), correct(t, 0, "Ffion", 5)]);
+    expect(await drawn(t), "both put back").toEqual(AS_DRAWN);
+  });
+
+  describe("what the organizer is told on closing the medal again", () => {
+    it.each([{ row: "QA 11a: on the day", days: 0 }, { row: "CONTROL QA 11a: three days before", days: 3 }])("$row, who qualified has changed: to look at the Bracket and tell the players", async ({ days }) => {
+      const t = await told(days);
+      await reopen(t, 0);
+      await correct(t, 0, "Kiri", -2);
+      const closed = await setRoundClosed(t.stages[0], true, true);
+      expect({ closed, ties: (await drawn(t)).ties }).toEqual({ closed: { ok: true, said: "The draw has changed. Look at the Bracket and tell the players." }, ties: ["Kiri v Bea", "Six v Tomas"] });
+    });
+
+    /** Case 18's close, with no card in the medal. The exact words are the Golf Product Lead's to settle; that it says something is not. */
+    it("QA 11b: nobody qualified, so the draw is kept: the close says something about the draw", async () => {
+      const t = await told();
+      await reopen(t, 0);
+      await prisma.scorecard.deleteMany({ where: { eventId: t.eventId, stageId: t.stages[0] } });
+      const closed = await setRoundClosed(t.stages[0], true, true);
+      expect(closed.ok, "the round closes").toBe(true);
+      expect(closed.said ?? "", "the organizer reads nothing about the draw").toMatch(/\bdraw\b/i);
+    });
+  });
+
+  /** First v second of the medal, Six v Tomas: this round has always read the medal before it, whatever day it is. */
+  it("CONTROL QA 12: a final seeded first v second from the standings does not move on its own day", async () => {
+    const final: Round = { type: "Single Match Stage", format: "Match Play", scoringBasis: "gross", playedOn: TODAY(), singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) };
+    const t = await tournament(format, [medal({ playedOn: YESTERDAY(), ...closedYesterday() }), final]);
+    await cards(t, 0, MEDAL);
+    await correct(t, 0, "Ffion", 6);
+    expect(await createSingleMatch(t.stages[1])).toEqual({ ok: true });
+    const made = await prisma.match.findFirstOrThrow({ where: { eventId: t.eventId, stageId: t.stages[1] }, select: { playerAId: true, playerBId: true } });
+    expect([made.playerAId, made.playerBId]).toEqual([t.id.Six, t.id.Tomas]);
+  });
+
+  /** A third round after the knockout, begun early: it fed nobody into the knockout. The knockout itself is three days off. */
+  describe("a round after the knockout that a medal fed", () => {
+    const answer = async (t: Made) => ({ ties: (await drawn(t)).ties, line: (await loadEventStateUncached(t.eventId))!.qualifyingCutoff });
+    const RIGHT = { ties: DRAW, line: { kind: "toPar", value: 3 } };
+
+    it("QA 13a: a second medal, and Ffion's card of three under is in: the draw and the line are as they were", async () => {
+      const t = await notWrittenDown(3, { after: [medal()] });
+      expect(await answer(t), "CONTROL: before the card").toEqual(RIGHT);
+      await cards(t, 2, { Ffion: -3 });
+      expect(await answer(t)).toEqual(RIGHT);
+    });
+
+    it("QA 13b: a round robin, and Ffion has beaten Kiri in it: the draw and the line are as they were", async () => {
+      const t = await notWrittenDown(3, { after: [roundRobin()] });
+      expect(await answer(t), "CONTROL: before the match").toEqual(RIGHT);
+      await match(t, 2, "Ffion", "Kiri", { holes: WON_BY_A });
+      expect(await answer(t)).toEqual(RIGHT);
+    });
+  });
+});
+
+/**
+ * NOTHING BEFORE THE KNOCKOUT, AND A ROUND AFTER IT THAT HAS BEGUN: Ffion v Bea and Tomas v Kiri, as entered. Live, and begun
+ * before draws were written down (12 Dec 2026).
+ */
+describe.each([
+  { format: "stroke" as const, after: medal(), what: "a medal, Bea's card in", plays: (t: Made) => cards(t, 1, { Bea: 0 }) },
+  { format: "match" as const, after: roundRobin(), what: "a round robin, Bea the winner of a match", plays: (t: Made) => match(t, 1, "Bea", "Tomas", { holes: WON_BY_A }) },
+])("QA's extra cases, a straight knockout and then $what (a $format tournament)", ({ format, after, plays }) => {
+  it("QA 4c: the first result is taken, and writes down the four in their order of entry", async () => {
+    const t = await tournament(format, [knockout(), after], { players: 4 });
+    await plays(t);
+    const took = await wins(t, "winners-0-0", "Ffion");
+    expect({ took, ...(await drawn(t)) }).toEqual({ took: { ok: true }, ties: ENTRY_DRAW, stored: ["Ffion", "Tomas", "Kiri", "Bea"] });
+  });
+
+  it("QA 5c: Ffion and Kiri have won: the play-off for third is Tomas and Bea", async () => {
+    const t = await tournament(format, [knockout({ thirdPlace: true }), after], { players: 4 });
+    await prisma.bracketWinner.create({ data: { eventId: t.eventId, key: "winners-0-0", winnerId: t.id.Ffion } });
+    await prisma.bracketWinner.create({ data: { eventId: t.eventId, key: "winners-0-1", winnerId: t.id.Kiri } });
+    await plays(t);
+    const took = await createThirdPlaceMatch(t.stages[0]);
+    expect({ took, forThird: await forThird(t, 0) }).toEqual({ took: { ok: true }, forThird: ["Tomas", "Bea"] });
   });
 });

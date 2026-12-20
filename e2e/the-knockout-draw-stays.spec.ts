@@ -7,7 +7,7 @@ import { CARD_PARS, NAMES, addDays, dayIn, dropClub, makeClub, makeEvent, member
 import { live } from "./live";
 
 /**
- * THE KNOCKOUT'S DAY, SEEN BY THE SECRETARY AND BY A PLAYER IN IT (20 Dec 2026).
+ * THE KNOCKOUT'S DAY, SEEN BY THE SECRETARY, BY A PLAYER IN IT AND BY ANYBODY WITH THE PUBLIC LINK (20 Dec 2026).
  *
  * Six play a medal yesterday, it is closed, and four go through to a knockout played today. Over par, in order of entry:
  * 5, 1, 4, 2, 3, 0. So the best four are the 6th entered (0), the 2nd (1), the 4th (2) and the 5th (3), and best plays
@@ -15,15 +15,16 @@ import { live } from "./live";
  * not there by luck.
  *
  *   the day arrives   no draw was written down: the secretary's Bracket lists the two ties to play, and the 2nd entered
- *                     reads the 4th's name under "Your tie" on the Board
+ *                     reads the 4th's name under "Your tie" on the Board; the public board, not signed in, has the two
+ *                     ties under "Still to play"
  *   a late correction the draw was written down. The secretary gives the player who came last one more stroke on Score
- *                     entry, so nobody's place changes: both screens show the pairings they showed before
+ *                     entry, so nobody's place changes: all three show the pairings they showed before
  *
  * The player's screen is the Board: My match is for matches with a card of their own, and an ordinary knockout tie is not
  * one of those. The same cases on real rows, with the rest of the family: `the-knockout-draw-stays.audit.test.ts`.
  *
  * Each test has its own club (`zz-draw-screens-*`), invented names, deleted in `finally`. One save through the app, so the
- * service worker is blocked. Memory: two contexts, one page each, about 250 MB.
+ * service worker is blocked. Memory: three contexts, one page each, about 350 MB.
  */
 const MEDAL = [5, 1, 4, 2, 3, 0];
 /** Places in `NAMES` (and so in the order of entry), best first. */
@@ -60,7 +61,7 @@ async function knockoutDay(mark: string, written: boolean) {
   }
   const member = await memberSession(event.id, players[ME].email, players[ME].name);
   await prisma.user.updateMany({ where: { email: { startsWith: mark } }, data: { emailVerifiedAt: new Date() } });
-  return { club, eventId: event.id, medal: stages[0].id, players, member: member.session };
+  return { club, eventId: event.id, shareToken: event.shareToken, medal: stages[0].id, players, member: member.session };
 }
 
 /** The picture of the screen, kept with the run, so somebody sees what the two of them see. */
@@ -90,12 +91,22 @@ async function playerSeesTheirTie(phone: Page, testInfo: TestInfo, when: string)
   await keepPicture(phone, testInfo, `player ${when}`);
 }
 
-test("the knockout's day arrives and no draw was written down: both screens name who plays whom", async ({ browser, baseURL }, testInfo) => {
+/** The club's public board, not signed in. Its last answer may be kept, so the correction is read only after the app's own save. */
+async function thePublicSeesThePairs(visitor: Page, testInfo: TestInfo, shareToken: string, when: string) {
+  await visitor.goto(`/live/${shareToken}?bust=${Date.now()}`);
+  await expect(visitor.getByRole("heading", { name: "Medal and Knockout", level: 1 })).toBeVisible({ timeout: 30_000 });
+  const still = visitor.getByRole("region", { name: "Still to play" });
+  await expect.soft(still.getByRole("listitem"), `${when}: the public board has the two ties to play`).toHaveText(PAIRS);
+  await keepPicture(visitor, testInfo, `public ${when}`);
+}
+
+test("the knockout's day arrives and no draw was written down: all three screens name who plays whom", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
   const mark = `zz-draw-screens-day-${testInfo.project.name}`;
   const errors: string[] = [];
   const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   const player = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  const anybody = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   try {
     const t = await knockoutDay(mark, false);
     await signIn(secretary, baseURL!, t.club, t.eventId);
@@ -104,21 +115,25 @@ test("the knockout's day arrives and no draw was written down: both screens name
     watchPageErrors(desk, errors, "secretary");
     const phone = await player.newPage();
     watchPageErrors(phone, errors, "player");
+    const visitor = await anybody.newPage();
+    watchPageErrors(visitor, errors, "public board");
     await secretarySeesThePairs(desk, testInfo, "on the day");
     await playerSeesTheirTie(phone, testInfo, "on the day");
+    await thePublicSeesThePairs(visitor, testInfo, t.shareToken, "on the day");
     expect(errors, "a screen threw").toEqual([]);
   } finally {
-    await closeAll(secretary, player);
+    await closeAll(secretary, player, anybody);
     await dropClub(mark);
   }
 });
 
-test("a medal card corrected on the knockout's day, and no place changed: both screens show the pairings they showed before", async ({ browser, baseURL }, testInfo) => {
+test("a medal card corrected on the knockout's day, and no place changed: all three screens show the pairings they showed before", async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(180_000);
   const mark = `zz-draw-screens-card-${testInfo.project.name}`;
   const errors: string[] = [];
   const secretary = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   const player = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+  const anybody = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
   try {
     const t = await knockoutDay(mark, true);
     await signIn(secretary, baseURL!, t.club, t.eventId);
@@ -127,9 +142,12 @@ test("a medal card corrected on the knockout's day, and no place changed: both s
     watchPageErrors(desk, errors, "secretary");
     const phone = await player.newPage();
     watchPageErrors(phone, errors, "player");
+    const visitor = await anybody.newPage();
+    watchPageErrors(visitor, errors, "public board");
 
     await secretarySeesThePairs(desk, testInfo, "before the correction");
     await playerSeesTheirTie(phone, testInfo, "before the correction");
+    await thePublicSeesThePairs(visitor, testInfo, t.shareToken, "before the correction");
 
     await test.step("the secretary gives the player who came last one more stroke on the 6th", async () => {
       const stored = cardOver(MEDAL[LAST]);
@@ -156,9 +174,10 @@ test("a medal card corrected on the knockout's day, and no place changed: both s
 
     await secretarySeesThePairs(desk, testInfo, "after the correction");
     await playerSeesTheirTie(phone, testInfo, "after the correction");
+    await thePublicSeesThePairs(visitor, testInfo, t.shareToken, "after the correction");
     expect(errors, "a screen threw").toEqual([]);
   } finally {
-    await closeAll(secretary, player);
+    await closeAll(secretary, player, anybody);
     await dropClub(mark);
   }
 });
