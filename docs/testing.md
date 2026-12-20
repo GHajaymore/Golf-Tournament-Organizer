@@ -595,11 +595,11 @@ unless every break in the list was reported, under its own name, and CAUGHT.
 
 | Result | What it means |
 |---|---|
-| CAUGHT | A test the break names failed — and the same tests PASS with nothing broken, which the run checks first on a machine of its own (job 0). If they do not, the verdict says NOTHING PROVEN: a break "caught" by a test that was already red proves nothing, and the first browser list this workflow was given did exactly that. |
+| CAUGHT | A test the break names failed, and the row says WHY: each failed test with the first line of its own error ("name: AssertionError: expected 1 to be 2"), so a red can be read for being the fault itself. The same tests PASS with nothing broken, which the run checks first on a machine of its own (job 0). If they do not, the verdict says NOTHING PROVEN: a break "caught" by a test that was already red proves nothing, and the first browser list this workflow was given did exactly that. |
 | NOT CAUGHT | They all passed. Either the tests cannot see that fault, or the break changes nothing anybody would notice. Work out which and write it in the pull request; do not assume. |
 | NOT APPLIED | The line was not found exactly once, so nothing was broken. Never read this as "not caught". |
 | DOES NOT COMPILE | The type checker refused the break, so nothing ran. Rewrite the break. |
-| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026), or it ran out of time, or the machine could not be put back as it started, or its machine stopped before its turn: the detail says which, and it is never a pass. Run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
+| DID NOT RUN | A browser test's build or server failed, or the type checker itself stopped (out of memory, 13 Dec 2026), or it ran out of time, or a unit or database run crashed, timed out, ran out of memory or could not reach its database (every failed test's error says so, or no test is named at all: the machine's red, never a catch and never a miss), or the machine could not be put back as it started, or its machine stopped before its turn: the detail says which, and it is never a pass. Run it again. A break that leaves a variable unused fails the build's lint: keep it used (`x * 0`, `x && ""`). |
 
 One break on a desk, to see it work before pushing a list: `node scripts/qa/breaks.mjs --run=1
 qa-breaks.json`. Quote the count in the pull request, with every break that was not caught explained.

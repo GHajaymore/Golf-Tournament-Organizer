@@ -43,7 +43,8 @@
  *                       silently did nothing leaves the tests green, which
  *                       reads exactly like "the test cannot catch this".
  *     DOES NOT COMPILE  the type checker refuses the break, so nothing ran.
- *     DID NOT RUN       a browser test's build or server failed. A break that
+ *     DID NOT RUN       a browser test's build or server failed, or a unit or database run stopped (no failed test named,
+ *                       or every one a timeout or a database that could not be reached: the machine's red, not the break's). A break that
  *                       leaves a variable unused fails the build's lint: keep
  *                       the variable used (`x * 0`, `x && ""`).
  *
@@ -182,6 +183,33 @@ export function typeCheckVerdict(text) {
   return { verdict: "DID NOT RUN", detail: `the type checker stopped: ${why.trim()}`.slice(0, 220) };
 }
 
+/** A red that is the machine's: said anywhere in a failed test's error, it proves nothing about the break. */
+const MACHINE = /Can't reach database server|ECONNREFUSED|\bP1001\b|\bP1003\b|too many clients|heap out of memory|Worker exited|timed out in \d+\s*ms|(?:Test|Hook) timed out/i;
+
+/**
+ * What a vitest run that went red says: each failed test WITH ITS REASON. vitest prints the FAIL lines of one error together and
+ * the error under the last of them, so a test's reason is read from the first line that is not a FAIL line to the next FAIL line.
+ * `stopped` is why the run is no result: no test was named (it crashed, ran out of memory, would not load), or every red is the
+ * machine's (a database that could not be reached, a timeout), which says nothing about the break.
+ */
+export function redTests(text) {
+  const lines = clean(text).split("\n");
+  const isFail = (l) => /^\s*FAIL\s/.test(l);
+  const red = lines.flatMap((line, i) => {
+    const name = /FAIL\s+\S+\s*>\s*(.*)/.exec(line)?.[1];
+    if (!name) return [];
+    const after = lines.slice(i + 1);
+    const start = after.findIndex((l) => !isFail(l));
+    const rest = start < 0 ? [] : after.slice(start);
+    const stop = rest.findIndex(isFail);
+    const block = (stop < 0 ? rest : rest.slice(0, stop)).slice(0, 30);
+    const why = block.find((l) => MACHINE.test(l)) ?? block.find((l) => l.trim()) ?? "";
+    return [`${name.trim()}${why ? `: ${why.trim().slice(0, 160)}` : ""}`];
+  });
+  if (red.length === 0) return { red, stopped: `the tests stopped without naming one: ${(lines.filter((l) => l.trim()).pop() ?? "no output").trim()}`.slice(0, 220) };
+  return { red, stopped: red.every((r) => MACHINE.test(r)) ? `the machine, not the break: ${red[0]}`.slice(0, 220) : "" };
+}
+
 /** Apply one break, run its tests, put the file back. `ms` is the most it may take, 0 for no limit. */
 function run(index, listPath, ms = 0) {
   const list = readBreaks(listPath);
@@ -210,13 +238,15 @@ function run(index, listPath, ms = 0) {
       return { ...result, ...typeCheckVerdict(clean(tsc.text)) };
     }
     const failures = [];
-    if (b.unit?.length) {
-      const r = ask(`npx vitest run ${b.unit.join(" ")}`);
-      if (r.status !== 0) failures.push(...[...clean(r.text).matchAll(/FAIL\s+\S+\s*>\s*([^\n]*)/g)].map((m) => m[1].trim()));
-    }
-    if (b.audit?.length) {
-      const r = ask(`npx vitest run --config vitest.audit.config.ts ${b.audit.join(" ")}`);
-      if (r.status !== 0) failures.push(...[...clean(r.text).matchAll(/FAIL\s+\S+\s*>\s*([^\n]*)/g)].map((m) => m[1].trim()));
+    const commands = [];
+    if (b.unit?.length) commands.push(`npx vitest run ${b.unit.join(" ")}`);
+    if (b.audit?.length) commands.push(`npx vitest run --config vitest.audit.config.ts ${b.audit.join(" ")}`);
+    for (const command of commands) {
+      const r = ask(command);
+      if (r.status === 0) continue;
+      const { red, stopped } = redTests(r.text);
+      if (stopped) return { ...result, verdict: "DID NOT RUN", detail: stopped };
+      failures.push(...red);
     }
     if (b.spec && failures.length === 0) {
       // The Playwright config builds and serves the app itself (`webServer`), so this is the one build.
@@ -467,11 +497,11 @@ function baseline(listPath) {
   const specs = [...new Map(list.filter((b) => b.spec).map((b) => [`${b.spec}|${b.project ?? "desktop"}|${b.grep ?? ""}`, b])).values()];
   if (unit.length) {
     const r = sh(`npx vitest run ${unit.join(" ")}`);
-    if (r.status !== 0) failures.push(...[...clean(r.text).matchAll(/FAIL\s+\S+\s*>\s*([^\n]*)/g)].map((m) => m[1].trim()), "unit tests failed");
+    if (r.status !== 0) failures.push(...redTests(r.text).red, "unit tests failed");
   }
   if (audit.length) {
     const r = sh(`npx vitest run --config vitest.audit.config.ts ${audit.join(" ")}`);
-    if (r.status !== 0) failures.push(...[...clean(r.text).matchAll(/FAIL\s+\S+\s*>\s*([^\n]*)/g)].map((m) => m[1].trim()), "database tests failed");
+    if (r.status !== 0) failures.push(...redTests(r.text).red, "database tests failed");
   }
   for (const b of specs) {
     const grep = b.grep ? ` -g "${b.grep}"` : "";

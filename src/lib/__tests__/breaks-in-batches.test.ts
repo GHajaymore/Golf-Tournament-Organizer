@@ -3,7 +3,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { VERDICTS, addUp, batchRefusal, planBatches, rowsProblem, runBatch, sh, stopLeftovers, treeProblem } from "../../../scripts/qa/breaks.mjs";
+import { VERDICTS, addUp, batchRefusal, planBatches, redTests, rowsProblem, runBatch, sh, stopLeftovers, treeProblem } from "../../../scripts/qa/breaks.mjs";
+import { readSource } from "./source";
 
 /**
  * SEVERAL DELIBERATE BREAKS ON ONE MACHINE, AND NONE LOST (`scripts/qa/breaks.mjs`, 2026-12-18).
@@ -15,6 +16,9 @@ import { VERDICTS, addUp, batchRefusal, planBatches, rowsProblem, runBatch, sh, 
  *   one that hangs or crashes hiding those after it  → runBatch: each has exactly one verdict, whatever came before
  *   one "caught" by what the last one left behind    → a machine not as it started tries nothing (code, rows, processes)
  *   a break nobody reported passing unnoticed        → addUp: counted and named against the list, not against the jobs
+ *   a red for the wrong reason read as CAUGHT        → redTests: the reason is kept, and a run that crashed, timed out or
+ *                                                      could not reach its database is DID NOT RUN
+ *   the put-back unplugged, every test still green   → the two lines that restore the database are pinned
  */
 type Named = { index: number; what: string };
 type Trial = Named & { browser: boolean; same: Named[] };
@@ -191,6 +195,62 @@ describe("a machine counts as put back only when that was seen", () => {
   });
 });
 
+describe("a run that went red says why, and only a red that is the break's counts", () => {
+  const reds = (text: string) => redTests(text) as { red: string[]; stopped: string };
+
+  it("each failed test is kept WITH its reason", () => {
+    const said = reds(" FAIL  src/lib/__tests__/a.test.ts > a rule > one thing\nAssertionError: expected 1 to be 2\n\n- Expected\n+ Received\n");
+    expect(said.red).toEqual(["a rule > one thing: AssertionError: expected 1 to be 2"]);
+    expect(said.stopped).toBe("");
+  });
+
+  it("two FAIL lines over one error both get it, and colours do not hide a name", () => {
+    const said = reds("\u001b[31m FAIL \u001b[39m  a.test.ts > first\n FAIL  a.test.ts > second\n\nAssertionError: expected 1 to be 2\n\n FAIL  b.test.ts > third\nError: nope\n");
+    expect(said.red).toEqual(["first: AssertionError: expected 1 to be 2", "second: AssertionError: expected 1 to be 2", "third: Error: nope"]);
+    expect(said.stopped).toBe("");
+  });
+
+  it("a database that cannot be reached is the machine, wherever in the error it says so", () => {
+    const said = reds(" FAIL  a.audit.test.ts > saves\nPrismaClientInitializationError:\nInvalid `prisma.organization.create()` invocation:\n\nCan't reach database server at `localhost:5432`\n");
+    expect(said.stopped).toContain("the machine, not the break");
+    expect(said.stopped).toContain("Can't reach database server");
+    // The control: the same shape with a reason of the break's own is a red that counts.
+    expect(reds(" FAIL  a.audit.test.ts > saves\nPrismaClientInitializationError:\nInvalid x invocation:\n\nExpected 2 rows\n").stopped).toBe("");
+  });
+
+  it("a test that timed out, or a worker that died, is the machine too", () => {
+    expect(reds(" FAIL  a.test.ts > slow\nError: Test timed out in 5000ms.\n").stopped).toContain("the machine");
+    expect(reds(" FAIL  a.test.ts > big\nError: Worker exited unexpectedly\n").stopped).toContain("the machine");
+  });
+
+  it("one real red among machine ones still counts", () => {
+    const said = reds(" FAIL  a.test.ts > slow\nError: Test timed out in 5000ms.\n\n FAIL  a.test.ts > wrong\nAssertionError: expected 1 to be 2\n");
+    expect(said.stopped).toBe("");
+    expect(said.red).toHaveLength(2);
+  });
+
+  it("output that names no failed test is the run stopping, never a miss", () => {
+    for (const text of ["", "Error: Cannot find module 'zz'\nRequire stack:\n- a.test.ts\n", " FAIL  a.test.ts [ a.test.ts ]\nError: failed to load\n"]) {
+      const said = reds(text);
+      expect(said.red, text).toEqual([]);
+      expect(said.stopped, text).toContain("the tests stopped without naming one");
+    }
+    expect(reds("Error: Cannot find module 'zz'\n").stopped).toContain("Cannot find module");
+  });
+});
+
+describe("the database is put back before every later break, and removing either line is seen", () => {
+  const script = readSource("scripts", "qa", "breaks.mjs");
+
+  it("the first break keeps a copy, every later one replaces the database from it", () => {
+    expect(script).toContain('return turn === 0 ? ((await database.keep()) ?? "") : database.putBack();');
+  });
+
+  it("a batch with a browser or database test, and more than one break, has a database to put back", () => {
+    expect(script).toContain("several && mine.breaks.some((b) => list[b.index - 1].spec || list[b.index - 1].audit?.length) ? freshDatabase() : null");
+  });
+});
+
 describe("the verdict counts breaks against the list, not jobs", () => {
   const base = { index: 0, what: "Nothing broken", verdict: "PASSES UNBROKEN", detail: "" };
   const list = upTo(3).map((n) => unit(n));
@@ -269,14 +329,16 @@ describe.runIf(process.platform === "linux")("on a real machine", () => {
       put("repo/.gitignore", "/.qa\n/node_modules\n/built\n");
       put("repo/rule.txt", "one\ntwo\nthree\nfour\n");
       put("repo/notes.txt", "kept\n");
-      const fails = (name: string) => `{ echo " FAIL  ${name}.sh > ${name}"; exit 1; }`;
+      const fails = (name: string) => `{ echo " FAIL  ${name}.sh > ${name}"; echo "AssertionError: zz ${name} went red"; exit 1; }`;
       // Catches break 1, and leaves a new file and a build folder behind it.
       put("repo/first.sh", `touch left.txt; mkdir -p built\ngrep -qx one rule.txt || ${fails("first")}\n`);
       // Says FAIL and then hangs, with a stray process: red before the time was up is still not a result.
       put("repo/hangs.sh", `grep -qx two rule.txt && exit 0\necho " FAIL  hangs.sh > hangs"\nsetsid sleep 300 &\necho $! > ${dir}/pid\nsleep 300\n`);
       // Cannot see break 3. It goes red for anything an EARLIER break left, which would read as "caught".
       put("repo/blind.sh", `if [ -e left.txt ] || [ -e built ] || ! grep -qx one rule.txt || ! grep -qx two rule.txt; then ${fails("blind")}; fi\n`);
-      // Catches break 5, and changes a file of the repository that nobody puts back.
+      // Goes red the way a run does with no database: a red that is the machine's, never a catch.
+      put("repo/machine.sh", `echo " FAIL  machine.sh > machine"\necho "PrismaClientInitializationError:"\necho "Can't reach database server at localhost:5432"\nexit 1\n`);
+      // Catches break 6, and changes a file of the repository that nobody puts back.
       put("repo/spoils.sh", `grep -qx four rule.txt && exit 0\necho changed >> notes.txt\n${fails("spoils")}\n`);
       const broken = (what: string, from: string, test: string) => ({ what, file: "rule.txt", from, to: `not ${from}`, unit: [test] });
       const list = [
@@ -284,6 +346,7 @@ describe.runIf(process.platform === "linux")("on a real machine", () => {
         broken("two hangs", "two", "hangs.sh"),
         broken("three is missed", "three", "blind.sh"),
         broken("nine is not there", "nine", "first.sh"),
+        broken("five cannot reach its database", "three", "machine.sh"),
         broken("four spoils the code", "four", "spoils.sh"),
         { ...broken("one again, with another test", "one", "blind.sh") },
         { ...broken("one under a second name", "one", "first.sh") },
@@ -308,29 +371,32 @@ describe.runIf(process.platform === "linux")("on a real machine", () => {
           },
         });
       const ran = tool("--run-batch=1", "--seconds=6", join(dir, "list.json"));
-      const results = upTo(7).map((n) => JSON.parse(readFileSync(join(repo, `.qa/breaks/${n}.json`), "utf8")) as Result);
+      const results = upTo(8).map((n) => JSON.parse(readFileSync(join(repo, `.qa/breaks/${n}.json`), "utf8")) as Result);
       expect(results.map((r) => `${r.what}: ${r.verdict}`), ran.stdout + ran.stderr).toEqual([
         "one is caught: CAUGHT",
         "two hangs: DID NOT RUN",
         "three is missed: NOT CAUGHT",
         "nine is not there: NOT APPLIED",
+        "five cannot reach its database: DID NOT RUN",
         "four spoils the code: CAUGHT",
         "one again, with another test: DID NOT RUN",
         "one under a second name: CAUGHT",
       ]);
+      expect(results[0].detail).toBe("first: AssertionError: zz first went red");
       expect(results[1].detail).toContain("timed out");
-      expect(results[5].detail).toContain("notes.txt");
-      expect(results[6].detail).toBe("same as break 1: first");
+      expect(results[4].detail).toContain("Can't reach database server");
+      expect(results[6].detail).toContain("notes.txt");
+      expect(results[7].detail).toBe("same as break 1: first: AssertionError: zz first went red");
       expect(ran.status).toBe(1);
       expect(running(readFileSync(join(dir, "pid"), "utf8").trim())).toBe(false);
       for (const { what } of list) expect(readFileSync(join(dir, "summary.md"), "utf8")).toContain(what);
 
       // Added up against the list: red, by name. And the same with nothing but catches is green.
-      const verdict = () => tool("--verdict", ".qa/breaks", join(dir, "list.json"), "--expect=7");
+      const verdict = () => tool("--verdict", ".qa/breaks", join(dir, "list.json"), "--expect=8");
       put("repo/.qa/breaks/0.json", JSON.stringify({ index: 0, what: "Nothing broken", verdict: "PASSES UNBROKEN", detail: "" }));
-      expect(verdict()).toMatchObject({ status: 1, stdout: expect.stringContaining("3 of 7 breaks caught") });
+      expect(verdict()).toMatchObject({ status: 1, stdout: expect.stringContaining("3 of 8 breaks caught") });
       for (const r of results) put(`repo/.qa/breaks/${r.index}.json`, JSON.stringify({ ...r, verdict: "CAUGHT" }));
-      expect(verdict()).toMatchObject({ status: 0, stdout: expect.stringContaining("7 of 7 breaks caught") });
+      expect(verdict()).toMatchObject({ status: 0, stdout: expect.stringContaining("8 of 8 breaks caught") });
       rmSync(join(repo, ".qa/breaks/4.json"));
       expect(verdict()).toMatchObject({ status: 1, stdout: expect.stringContaining("nine is not there | **DID NOT RUN**") });
     } finally {
