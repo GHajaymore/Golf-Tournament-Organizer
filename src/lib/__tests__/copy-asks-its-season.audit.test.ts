@@ -268,6 +268,75 @@ describe("a club whose season opens in October", () => {
   });
 });
 
+/** A club of its own for a case that would change what the others are told. The Commissioner is the same person. */
+async function anotherClub(name: string, over: { seasonStartsOn?: string; seasonEndsOn?: string } = {}) {
+  const org = (await prisma.organization.create({ data: { name: `${MARK} ${name}`, kind: "club", timeZone: ZONE, locale: "en-GB", ...over } })).id;
+  await prisma.subscription.create({ data: { organizationId: org, plan: "society", planTermsApply: false } });
+  await prisma.organizationMember.create({ data: { organizationId: org, userId: users.owner, role: "owner" } });
+  return org;
+}
+
+describe("two seasons of one name", () => {
+  it("are told apart wherever the form names them, and each one sent is the one stored", async () => {
+    const org = await anotherClub("Twin Club");
+    const season = async (name: string, made: string, status = "active") =>
+      (await prisma.series.create({ data: { organizationId: org, name: `${MARK} ${name}`, status, createdAt: new Date(`${made}T12:00:00Z`) } })).id;
+    // Last year's, with a medal in it and never marked finished; this year's, just started.
+    const dated = await season("Order of Merit", "2026-01-05");
+    const empty = await season("Order of Merit", "2026-02-05");
+    // One whose twin is finished: the twin is not offered here, and is still the one she would mistake it for.
+    const cup = await season("Winter Cup", "2026-03-05");
+    const oldCup = await season("Winter Cup", "2026-01-06", "complete");
+    const alone = await season("Seniors Cup", "2026-01-07");
+    const medal = await tournament(org, "Twin Medal", day("03-06"), { seriesId: dated });
+
+    const ask = (await copySeasonsFor([medal])).get(medal.id)!;
+    const told = new Map(ask.seasons.map((s) => [s.id, s.name]));
+    expect(told.get(dated)).toBe(`${MARK} Order of Merit (6 Mar ${YEAR})`);
+    expect(told.get(empty)).toBe(`${MARK} Order of Merit (created 5 Feb 2026)`);
+    expect(told.get(cup)).toBe(`${MARK} Winter Cup (created 5 Mar 2026)`);
+    expect(told.has(oldCup)).toBe(false);
+    expect(told.get(alone), "a name nobody else uses was changed").toBe(`${MARK} Seniors Cup`);
+    expect((await secretaryHomeFor(await signInAs(users.owner, medal.id))).season).toBe(`Counts for ${MARK} Order of Merit (6 Mar ${YEAR}).`);
+
+    const offered = copySeasonQuestion(ask, day("05-01")).seasons.map((s) => s.id);
+    expect(offered).toEqual(expect.arrayContaining([dated, empty]));
+    for (const [name, sent] of [["Twin May Medal", dated], ["Twin June Medal", empty]] as const) {
+      await signInAs(users.owner, medal.id);
+      expect(await copy(medal.id, name, day("05-01"), sent)).toEqual({ ok: true });
+      const made = await prisma.event.findFirstOrThrow({ where: { organizationId: org, name: `${MARK} ${name}` } });
+      expect(made.seriesId, name).toBe(sent);
+    }
+  });
+});
+
+describe("a season's own days", () => {
+  it("run from its first dated tournament to its last, and one with no day yet does not open it to any year", async () => {
+    const org = await anotherClub("Long Club", { seasonStartsOn: "01-01", seasonEndsOn: "12-31" });
+    const league = (await prisma.series.create({ data: { organizationId: org, name: `${MARK} Long League` } })).id;
+    await tournament(org, "Not Dated Yet", "", { seriesId: league });
+    await tournament(org, "Second May Medal", day("05-01", YEAR + 1), { seriesId: league });
+    const source = await tournament(org, "First May Medal", day("05-03"), { seriesId: league });
+
+    expect((await copySeasonsFor([source])).get(source.id)!.seasons).toEqual([
+      { id: league, name: `${MARK} Long League`, status: "active", first: day("05-03"), last: day("05-01", YEAR + 1) },
+    ]);
+
+    await signInAs(users.owner, source.id);
+    expect(await copy(source.id, "Second June Medal", day("06-05", YEAR + 1), league)).toEqual({ ok: true });
+    expect((await prisma.event.findFirstOrThrow({ where: { organizationId: org, name: `${MARK} Second June Medal` } })).seriesId).toBe(league);
+
+    const inClub = () => prisma.event.count({ where: { organizationId: org } });
+    const before = await inClub();
+    await signInAs(users.owner, source.id);
+    expect(await copy(source.id, "Must not exist", day("06-05", YEAR + 2), league)).toEqual({
+      ok: false,
+      error: `This copy cannot count for ${MARK} Long League: its tournaments are in ${YEAR} to ${YEAR + 1}. This day is in ${YEAR + 2}. Choose no season, and you can add it later on Seasons & honours.`,
+    });
+    expect(await inClub(), "a refused copy left a tournament behind").toBe(before);
+  });
+});
+
 /**
  * THE WHOLE TABLE, SENT BY HAND (product ruling, 20 Dec 2026). Its answers are worked by hand in `season-entry.test.ts`;
  * here each is posted to the action against real rows, and the form's own reading of the same rows must offer exactly

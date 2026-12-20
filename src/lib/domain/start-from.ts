@@ -67,8 +67,8 @@ export interface CopyableEvent {
   name: string;
   /** Its dates (and "#2"), where another tournament shares its name — `tellApart`. */
   toldApart?: string;
-  /** The seasons its copy could count for (`domain/season-entry.ts`); left out when there is nothing to ask. */
-  season?: CopySeasonAsk;
+  /** The seasons its copy could count for (`domain/season-entry.ts`); undefined when there is nothing to ask, and always said: a door that forgot asked nothing. */
+  season: CopySeasonAsk | undefined;
 }
 
 export interface StartFromOption {

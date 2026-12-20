@@ -16,7 +16,7 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
  * through the existing `cloneEvent` (no new action): a name, the first day (`CopyDayFields`, the one asking), and the
  * copy lands where a copy always has (the dashboard). A refusal is said where the press was.
  */
-export function CopyThisEvent({ eventId, eventName, seasons }: { eventId: string; eventName: string; seasons?: CopySeasonAsk }) {
+export function CopyThisEvent({ eventId, eventName, seasons }: { eventId: string; eventName: string; seasons: CopySeasonAsk | undefined }) {
   const fid = useId();
   const router = useRouter();
 

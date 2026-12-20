@@ -3,6 +3,7 @@ import { prisma } from "../db";
 import { savedSeasonWindow } from "../domain/club-season";
 import { orgProfile } from "../domain/org-profile";
 import { copySeasonRefusal, type CopySeason, type CopySeasonAsk } from "../domain/season-entry";
+import { tellApart } from "../domain/tournament-name";
 import { isMatch } from "../tournament-shape";
 
 /** The seasons a copy is asked about, and the check that the answer sent back is one the copy may have (`domain/season-entry.ts`). */
@@ -13,6 +14,24 @@ const SEASON = { id: true, name: true, status: true, events: { select: { startOn
 function daysOf(row: { id: string; name: string; status: string; events: { startOn: string }[] }): CopySeason {
   const days = row.events.map((e) => e.startOn).filter((d) => d !== "").sort();
   return { id: row.id, name: row.name, status: row.status, first: days[0] ?? "", last: days[days.length - 1] ?? "" };
+}
+
+type ClubSeasons = { id: string; timeZone: string; locale: string; series: (Parameters<typeof daysOf>[0] & { createdAt: Date })[] };
+
+/**
+ * A club's seasons, each named so it can be told from another of the same name: "Order of Merit" every year, never marked
+ * finished, read twice in one question. The rule is the tournaments' own (`tellApart`), asked of ALL the club's seasons; a
+ * name nobody else uses is left as it is. Only what is read: the log and the server's refusals keep the stored name.
+ */
+function seasonsOf(club: ClubSeasons): CopySeason[] {
+  const rows = club.series.map((row) => ({ row, season: daysOf(row) }));
+  const apart = tellApart(
+    rows.map(({ row, season }) => ({
+      id: season.id, organizationId: club.id, name: season.name, startOn: season.first, endOn: season.last, dates: "",
+      createdAt: row.createdAt, organization: { timeZone: club.timeZone, locale: club.locale },
+    })),
+  );
+  return rows.map(({ season }) => (apart.get(season.id) ? { ...season, name: `${season.name} (${apart.get(season.id)})` } : season));
 }
 
 /**
@@ -28,7 +47,10 @@ export async function copySeasonsFor(
   if (asked.length === 0) return asks;
   const clubs = await prisma.organization.findMany({
     where: { id: { in: [...new Set(asked.map((s) => s.organizationId))] } },
-    select: { id: true, kind: true, country: true, communityNoun: true, seasonStartsOn: true, seasonEndsOn: true, series: { orderBy: { createdAt: "desc" }, select: SEASON } },
+    select: {
+      id: true, kind: true, country: true, communityNoun: true, timeZone: true, locale: true, seasonStartsOn: true, seasonEndsOn: true,
+      series: { orderBy: { createdAt: "desc" }, select: { ...SEASON, createdAt: true } },
+    },
   });
   const of = new Map(
     clubs.map((c) => [
@@ -36,7 +58,7 @@ export async function copySeasonsFor(
       {
         window: savedSeasonWindow(c.seasonStartsOn, c.seasonEndsOn),
         settings: orgProfile(c.kind, c.country, c.communityNoun).settingsLabel,
-        seasons: c.series.map(daysOf),
+        seasons: seasonsOf(c),
       },
     ]),
   );

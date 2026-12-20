@@ -75,7 +75,7 @@ describe("the question, drawn", () => {
     expect(html).toContain("Counts for Winter League?");
     expect(radios(html)).toEqual(["Yes", "No"]);
     expect(html).toContain(
-      "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. To count copies like this automatically, set Season under Money in Society settings.",
+      "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. If your season runs over the new year, set Season under Money in Society settings.",
     );
     expect(sent(html)).toEqual(["", "Say whether the copy counts for Winter League."]);
   });
@@ -159,6 +159,14 @@ describe("every door to a copy asks it", () => {
       "src/components/create/CopyThisEvent.tsx",
     ]);
     for (const file of found) expect(owes(readSource(file)), file).toEqual([]);
+  });
+
+  // The question is drawn only from what the page hands over: a page that hands over nothing asks nothing and copies to no season.
+  it("each page that draws a door hands it the seasons", () => {
+    expect(readSource("src/app/choose/page.tsx")).toMatch(/season: seasons\.get\(a\.event\.id\)/);
+    expect(readSource("src/app/(app)/tournaments/page.tsx")).toMatch(/season: seasons\.get\(ev\.id\)/);
+    expect(readSource("src/lib/services/whats-next.ts")).toMatch(/season: seasons\.get\(e\.id\)/);
+    expect(readSource("src/components/EventSwitcher.tsx")).toMatch(/<CopyThisEvent[^>]*seasons=\{e\.season\}/);
   });
 
   it("the two doors that write a season ask one rule for it, and the form offers by the one the copy is refused by", () => {

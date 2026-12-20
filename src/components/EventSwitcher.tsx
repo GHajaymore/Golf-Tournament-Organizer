@@ -56,8 +56,8 @@ export interface EventRow {
    * and "#2" where they are shared too (`tellApart`). Empty when its name is its own.
    */
   toldApart?: string;
-  /** The seasons its copy could count for; left out when there is nothing to ask. */
-  season?: CopySeasonAsk;
+  /** The seasons its copy could count for; undefined when there is nothing to ask, and always said. */
+  season: CopySeasonAsk | undefined;
 }
 
 /** Said where the bin is pressed by somebody who may not delete (`deleteEvent`'s one refusal). */

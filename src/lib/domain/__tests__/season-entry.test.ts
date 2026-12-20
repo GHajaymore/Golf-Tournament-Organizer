@@ -179,7 +179,7 @@ describe("what is offered, what is chosen already, and what the club does with a
     expect(q).toEqual({
       seasons: [winter],
       offered: null,
-      why: "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. To count copies like this automatically, set Season under Money in Club settings.",
+      why: "The original counts for Winter League, whose tournaments are in 2026. This day is in 2027. If your season runs over the new year, set Season under Money in Club settings.",
     });
     expect(askBeforeCopy(q, openingAnswer(q, undefined, "a"))).toBe("Say whether the copy counts for Winter League.");
     expect(sent(winter, NEXT, null)).toBeNull();

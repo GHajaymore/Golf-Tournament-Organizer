@@ -9,16 +9,17 @@ import { expectAtLeastPx } from "./at-least-px";
  * A COPY ASKS WHETHER IT COUNTS FOR THE CLUB'S SEASON (journey decision 10a, 19 Dec 2026).
  *
  * Journey: a season. A secretary repeats the monthly medal from last month's. The copy used to drop the season and say nothing, so a
- * medal counted for nothing and nobody was told. Walked at 393, 320 and 1280 px, at two of the four doors to a copy:
+ * medal counted for nothing and nobody was told. Walked at 393, 320 and 1280 px, at three of the four doors to a copy:
  *
  *   Home, Copy last event    the question once a first day is picked, the original's own answer chosen; Yes, then No; nothing chosen
  *                            for a day in another year than the original's season, at a club that never saved its season dates and
- *                            at one that did; an answer dropped when another tournament is picked to copy from; no question once
- *                            the season is finished; Home's line
+ *                            at one that did; an answer dropped when another tournament is picked to copy from; two seasons of one
+ *                            name told apart; no question once the season is finished; Home's line
+ *   The picker, Start from   the same question, on the form a first tournament is made with
  *   Tournaments, Start from  the same question; the answer lost on the way back, and the copy made once
  *
- * WHAT IT CANNOT SEE: the refusals of an answer sent by hand, and the points table (`copy-asks-its-season.audit.test.ts`); the other two
- * doors, Copy on a row and the first-tournament form (`copy-asks-its-season.test.tsx` holds all four to the one question).
+ * WHAT IT CANNOT SEE: the refusals of an answer sent by hand, and the points table (`copy-asks-its-season.audit.test.ts`); the fourth
+ * door, Copy on a row (`copy-asks-its-season.test.tsx` holds all four to the one question); which season of one name is stored (the audit test).
  *
  * Each test makes its own club `zz-copyseason-*`, dropped in a `finally`.
  */
@@ -125,7 +126,7 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       const name = `${mark} Founders Medal, counted`;
       const card = await fillTheCard(page, old.name, name, day);
       const asked = card.getByRole("radiogroup", { name: "Which season does the copy count for?", exact: true });
-      await expect(says(card)).toHaveText(`${years} To count copies like this automatically, set Season under Money in Club settings.`);
+      await expect(says(card)).toHaveText(`${years} If your season runs over the new year, set Season under Money in Club settings.`);
       await expect(asked.getByRole("radio")).toHaveCount(3);
       await expect(asked.getByRole("radio", { checked: true }), "an answer was chosen that nobody gave").toHaveCount(0);
       await expect(card.getByText("Say which season the copy counts for.")).toBeVisible();
@@ -147,6 +148,24 @@ test("Copy last event asks whether the copy counts for the season, and Home says
       expect(await countsFor(club, name), "the season offered and pressed was not stored").toBe(oldSeason.id);
       // Out again, so the old season is all in 2019 for the steps below.
       await prisma.event.updateMany({ where: { organizationId: club.orgId, name }, data: { seriesId: null } });
+    });
+
+    await test.step("two seasons of one name: each answer says its own days, and both fit", async () => {
+      await prisma.series.update({ where: { id: oldSeason.id }, data: { name: SEASON } });
+      const card = await fillTheCard(page, old.name, `${mark} Founders Medal, two of one name`, day);
+      const asked = card.getByRole("radiogroup", { name: "Which season does the copy count for?", exact: true });
+      await expect(asked.getByRole("radio")).toHaveCount(3);
+      const names = (await asked.locator("label").allInnerTexts()).map((t) => t.trim()).filter((t) => t !== "No season");
+      expect(names).toHaveLength(2);
+      for (const name of names) expect(name.startsWith(`${SEASON} (`), `"${name}" does not say which one it is`).toBe(true);
+      expect(new Set(names).size, "two seasons read the same").toBe(2);
+      await fits(page, asked);
+      const older = names.find((name) => name.includes("2019")) ?? "";
+      expect(older, "neither answer says it is the season of 2019").not.toBe("");
+      await asked.getByText(older, { exact: true }).click();
+      await expect(says(card)).toHaveText(`The copy will count for ${older}, as the original does.`);
+      // Its own name again, and the season dates saved, for the step below.
+      await prisma.series.update({ where: { id: oldSeason.id }, data: { name: OLD_SEASON } });
       await prisma.organization.update({ where: { id: club.orgId }, data: { seasonStartsOn: "01-01", seasonEndsOn: "12-31" } });
     });
 
@@ -184,6 +203,18 @@ test("Start from on Tournaments asks the same, and a lost answer keeps the form 
     await signIn(context, baseURL!, club, medal.id);
     const name = `${mark} Medal, copied once`;
     const copies = () => prisma.event.count({ where: { organizationId: club.orgId, name } });
+
+    await test.step("the picker's form, the one a first tournament is made with: asked, and what the original did is chosen", async () => {
+      await page.goto(`/choose?stay=1&bust=${Date.now()}`);
+      const another = page.getByRole("button", { name: "Create another tournament" });
+      await live(another);
+      await another.click();
+      await page.getByLabel("Start from", { exact: true }).selectOption({ label: medal.name });
+      await page.getByLabel("First day", { exact: true }).fill(day);
+      await expect(question(page).getByRole("radio", { name: "Yes", exact: true })).toBeChecked();
+      await expect(says(page)).toHaveText(`The copy will count for ${SEASON}, as the original does.`);
+      await fits(page, question(page));
+    });
 
     await page.goto(`/tournaments?bust=${Date.now()}`);
     const from = page.getByLabel("Start from", { exact: true });
