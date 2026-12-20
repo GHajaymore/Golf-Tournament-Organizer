@@ -108,6 +108,12 @@ ranked on every press. Both answers are said beside the press and on the Bracket
 with one button that re-opens the round and closes it; it is advice, never a What's next job. Two level for the last place on
 that close take the draw down, and the close says so.
 
+**Looked at first, written after (20 Dec 2026).** A draw that is out is never emptied before there is another to put up: where fewer
+than two hold a qualifying place it is kept. A round SCORED BY HAND holds its places (`qualifiedByHand`, `domain/draw-seeding.ts`):
+the app has no score for it and never will, so the draw is made again from the field, by handicap, lowest first, then by entry. The
+write itself asks again that no tie has a result, so a first result saved meanwhile keeps the draw it was saved in. Tests:
+`the-knockout-draw-stays.audit.test.ts`, `the-knockout-draw-and-the-rounds-around-it.audit.test.ts`.
+
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
   waiting on a loser is `waiting`, never a bye and never "TBD"; a plate's gaps are byes from the start.

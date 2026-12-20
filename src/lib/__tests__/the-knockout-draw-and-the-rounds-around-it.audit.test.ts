@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * THE ROUNDS ROUND A KNOCKOUT, AND ITS DRAW (QA's rows of 20 Dec 2026), on real rows, pressed through the app's own doors.
  * Beside `the-knockout-draw-stays.audit.test.ts` and `a-corrected-card-and-the-knockout-draw.audit.test.ts`, and written by
- * somebody who did not build the fix. Four things those two do not ask:
+ * somebody who did not build the fix. Five things those two do not ask:
  *
  *   a  a round played AFTER the knockout does not make the draw provisional again: it sends nobody into it. CONTROLS: the
  *      medal before it opened again does, and so does a second medal before it that is still open;
@@ -13,7 +13,9 @@ import { PrismaClient } from "@prisma/client";
  *   c  a tie's result saved while a correction is being worked out is not left standing in somebody else's tie;
  *   d  how many qualify is changed once the draw is out (the Golf Product Lead's ruling, 20 Dec 2026): until a tie has a result
  *      the knockout is drawn again, after a round scored by hand too. Where the scores of a round the app scores have all been
- *      cleared, nobody holds a place and the draw is kept.
+ *      cleared, nobody holds a place and the draw is kept;
+ *   h  after a round scored by hand the players go by handicap, lowest first, level handicaps in their order of entry, and
+ *      somebody with no handicap last (the same Lead's second ruling, 20 Dec 2026): eight whose handicaps do NOT rise as entered.
  *
  * THE FIGURES ARE WORKED BY HAND from the Rules and not from the app. Strokes: a round is the strokes taken on its eighteen
  * holes, and two rounds are added (Rule 3.3b). Stableford, off scratch: two points for a hole in par, one for one over, three
@@ -53,7 +55,8 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
   sendPushTo: async () => {},
 }));
 
-import { openCorrection, saveScorecard, setBracketWinner, setQualifyMode, setRoundClosed } from "@/app/actions/tournament";
+import { disqualifyPlayer } from "@/app/actions/disqualify";
+import { openCorrection, saveScorecard, setBracketWinner, setQualifyMode, setRoundClosed, setRoundHandicapOverride } from "@/app/actions/tournament";
 import { clubToday } from "@/lib/domain/club-clock";
 import { bracketViewFor } from "../services/bracket-view";
 import { SCORE_DAY_ACTION } from "../services/score-day";
@@ -115,8 +118,11 @@ interface Made {
   id: Record<string, string>;
 }
 
-/** One tournament for four qualifiers: its rounds, and its players in their order of entry, whose handicaps rise in that order. */
-async function tournament(format: Format, rounds: Round[], o: { scratch?: boolean; field?: readonly string[] } = {}): Promise<Made> {
+/**
+ * One tournament for four qualifiers: its rounds, and its players in their order of entry, whose handicaps rise in that order
+ * unless `figures` gives each of them one (a plus below nought, null for none).
+ */
+async function tournament(format: Format, rounds: Round[], o: { scratch?: boolean; field?: readonly string[]; figures?: Record<string, number | null> } = {}): Promise<Made> {
   const { id: eventId } = await rows.event.create({
     data: {
       organizationId, name: `${TAG} ${++n}`, status: "live", shape: "series", dates: "", course: "", city: "", address: "", regDeadline: "",
@@ -131,7 +137,9 @@ async function tournament(format: Format, rounds: Round[], o: { scratch?: boolea
   const id: Record<string, string> = {};
   for (const [i, w] of (o.field ?? WHO).entries()) {
     const email = `${TAG}.${n}.${w}@example.invalid`.toLowerCase();
-    const row = { eventId, groupId, name: `${TAG} ${w}`, email, handicap: o.scratch ? 0 : 6 + i * 3.4, seed: i + 1, status: "confirmed" };
+    const figure: number | null = o.figures ? o.figures[w] : o.scratch ? 0 : 6 + i * 3.4;
+    const index = { handicap: figure ?? 0, handicapSource: figure === null ? "none" : "manual" };
+    const row = { eventId, groupId, name: `${TAG} ${w}`, email, ...index, seed: i + 1, status: "confirmed" };
     id[w] = (await rows.player.create({ data: row })).id;
   }
   session = { eventId, email: `${TAG}.staff@example.invalid`, viewRole: "admin", name: "zz staff", role: "admin", userId: "zz", accountId: "" };
@@ -299,7 +307,7 @@ describe("a tie's result saved while a correction is being worked out", () => {
  *
  * Best plays worst, next best plays next worst, so in a draw of N the two in every tie add up to N + 1. The ties are compared
  * without regard to where each stands on the sheet. The eight's handicaps rise in their order of entry, so these rows do not
- * tell which of the two a draw nobody has a score for is made in.
+ * tell which of the two a draw nobody has a score for is made in: the rows h do.
  */
 async function correctionOpened(t: Made) {
   expect(await openCorrection("rounds", "The committee put a wrong number through"), "the correction opens").toEqual({ ok: true });
@@ -386,5 +394,65 @@ describe.each(FORMATS)("how many qualify is changed once the draw is out (a %s t
     await correctionOpened(t);
     await takeTop(t, 2);
     expect(await drawn(t)).toEqual(ON_THE_FIRST);
+  });
+});
+
+/**
+ * h. THE ORDER OF A DRAW WHOSE QUALIFYING ROUND WAS SCORED BY HAND (the Golf Product Lead's hard case, rows 1 to 4; 5 and 6 are for
+ * a later change). Entered in this order: Ann 18.4, Bea 0.8, Cal 18.1, Dot none, Eve 12.6, Fay a plus 1.3, Gus 12.6, Hal 9.9.
+ *
+ * BY HANDICAP, worked by hand: Fay, Bea, Hal, Eve, Gus, Cal, Ann, Dot. A plus is below scratch; Eve was entered before Gus; 18.1
+ * comes before 18.4, and they are not both 18; nobody's handicap is taken for nought. Taken by entry the same presses would
+ * give Ann v Dot and Bea v Cal; then Ann v Bea; then Ann v Hal, Dot v Eve, Bea v Gus and Cal v Fay.
+ */
+describe.each(FORMATS)("the order of a draw after a round scored by hand (a %s tournament)", (format) => {
+  const FIGURES: Record<string, number | null> = { Ann: 18.4, Bea: 0.8, Cal: 18.1, Dot: null, Eve: 12.6, Fay: -1.3, Gus: 12.6, Hal: 9.9 };
+  const FOUR = { ties: ["Bea v Hal", "Fay v Eve"], byes: [], stored: ["Fay", "Bea", "Hal", "Eve"] };
+  const byHand = () =>
+    tournament(format, [medal({ format: "Other (scored by hand)", playedOn: clubDayFrom(-1) }), knockout(3)], { field: Object.keys(FIGURES), figures: FIGURES });
+  const published = async () => {
+    const t = await byHand();
+    await close(t, 0);
+    expect(await firstRound(t), "Top 4 is published").toEqual(FOUR);
+    return t;
+  };
+
+  it("h1: Top 4 overall: the four lowest, drawn in that order", async () => {
+    const t = await byHand();
+    await close(t, 0);
+    expect(await firstRound(t)).toEqual(FOUR);
+  });
+
+  it("h2: then Top 2: the two lowest", async () => {
+    const t = await correctionOpened(await published());
+    await takeTop(t, 2);
+    expect(await firstRound(t)).toEqual({ ties: ["Fay v Bea"], byes: [], stored: ["Fay", "Bea"] });
+  });
+
+  it("h3: then Top 8: all eight, Eve before Gus, Cal before Ann, and Dot last", async () => {
+    const t = await correctionOpened(await published());
+    await takeTop(t, 8);
+    expect(await firstRound(t)).toEqual({
+      ties: ["Bea v Ann", "Eve v Gus", "Fay v Dot", "Hal v Cal"], byes: [], stored: ["Fay", "Bea", "Hal", "Eve", "Gus", "Cal", "Ann", "Dot"],
+    });
+  });
+
+  it("h4: the committee gives Dot ten strokes over the eighteen holes before the close: fourth, after Hal on 9.9 and before Eve", async () => {
+    const t = await byHand();
+    expect(await setRoundHandicapOverride(t.stages[0], t.id.Dot, 10), "the strokes are given").toEqual({ ok: true });
+    await close(t, 0);
+    expect(await firstRound(t)).toEqual({ ties: ["Bea v Hal", "Fay v Dot"], byes: [], stored: ["Fay", "Bea", "Hal", "Dot"] });
+  });
+
+  /** The first ruling: a player disqualified after a round scored by hand is out of it once the round is closed again (Rule 1.3c). */
+  it("h, disqualified: Hal is disqualified and the round closed again: Gus, the fifth lowest, is in for him, and it is said", async () => {
+    const t = await published();
+    expect((await disqualifyPlayer(t.id.Hal, "zz signed for a wrong score")).ok, "the disqualification is taken").toBe(true);
+    await reopen(t, 0);
+    const closed = await setRoundClosed(t.stages[0], true, true);
+    expect({ closed, ...(await firstRound(t)) }).toEqual({
+      closed: { ok: true, said: `The draw has changed: ${TAG} Gus is in for ${TAG} Hal. Look at the Bracket and tell the players.` },
+      ties: ["Bea v Eve", "Fay v Gus"], byes: [], stored: ["Fay", "Bea", "Eve", "Gus"],
+    });
   });
 });
