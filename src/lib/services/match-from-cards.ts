@@ -24,6 +24,8 @@ import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { deriveNetHoles, type HoleResult } from "@/lib/domain";
+import { matchIsOver } from "@/lib/domain/match";
+import { disputeEnded } from "@/lib/domain/course-put-right";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { isNetBasis } from "@/lib/domain/match-entry";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
@@ -619,7 +621,7 @@ export async function moveMatchTo(
   matchId: string,
   asked: Omit<PlayedAt, "courseKept">,
   enteredBy: { name: string; playerId: string },
-): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string }> {
+): Promise<{ ok: true; holes?: HoleResult[]; disputeEnded?: boolean } | { ok: false; error: string }> {
   for (let i = 0; i < 5; i += 1) {
     const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
     if (!match) return { ok: false, error: "Match not found." };
@@ -638,10 +640,10 @@ export async function moveMatchTo(
       if (!next && !isBlank(stored)) return { ok: false, error: CARDS_NEED_A_FULL_CARD };
     }
     const changed = next !== null && comesOutDifferent(next, stored);
-    const worked = next && changed ? await asStored(eventId, match, next, enteredBy) : {};
+    const worked = next && changed ? await asStored(eventId, match, next, enteredBy) : null;
     const { count } = await prisma.match.updateMany({
       where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-      data: { ...to, ...worked },
+      data: { ...to, ...(worked ?? {}) },
     });
     if (count === 0) continue;
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
@@ -652,7 +654,8 @@ export async function moveMatchTo(
       const now = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true } });
       return { ok: true, holes: holesOf(now?.holes ?? "") };
     }
-    return next && changed ? { ok: true, holes: next } : { ok: true };
+    if (!next || !worked) return { ok: true };
+    return { ok: true, holes: next, ...(disputeEnded(match.scoreStatus, worked.scoreStatus) ? { disputeEnded: true } : {}) };
   }
   return { ok: false, error: MOVED_MEANWHILE };
 }
@@ -747,11 +750,16 @@ async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: Play
  * A RESULT IN DISPUTE STAYS IN DISPUTE (19 Dec 2026). A card's own save puts it back to pending, and a player's is refused over a
  * dispute for that reason (`mayWriteMatch`). Here nobody ruled on the match: a course was chosen or its card corrected, so the
  * committee still settles it (Confirm, Reopen, or a corrected score).
+ *
+ * WHILE THERE IS A RESULT TO SETTLE (20 Dec 2026). What was disputed was a finished match. One no longer over is under way (the golf
+ * ruling of 19 Dec, point 5): the players play on or one side concedes, and a dispute left on it refused their next hole. One
+ * conceded is over whatever its holes say.
  */
 async function asStored(eventId: string, match: MatchRow, next: HoleResult[], enteredBy: { name: string; playerId: string }) {
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, next);
   const also = await clearsConcession(match.id);
-  const dispute = match.scoreStatus === "disputed" ? { scoreStatus: match.scoreStatus } : {};
+  const over = match.forfeitedBy !== "" || matchIsOver(next, startHole);
+  const dispute = over && match.scoreStatus === "disputed" ? { scoreStatus: match.scoreStatus } : {};
   return { ...workedFromCards(next, enteredBy), ...dispute, ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };
 }
 
@@ -794,10 +802,10 @@ export async function scoredFromCardsOn(courseId: string, organizationId: string
 }
 
 /**
- * WORK ONE OF THEM AGAIN, its course's card having been corrected. Answers whether the result changed. The same holes
+ * WORK ONE OF THEM AGAIN, its course's card having been corrected. Answers whether the result changed, and ended a dispute. The same holes
  * again keep their signatures; a result somebody has changed since is theirs; one the new card cannot score stays.
  */
-export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<boolean> {
+export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<false | { disputeEnded: boolean }> {
   const { eventId, matchId: id, holes } = was;
   for (let i = 0; i < 5; i += 1) {
     const match = await prisma.match.findFirst({ where: { id, eventId, holes } });
@@ -811,7 +819,7 @@ export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<boole
       where: { id, eventId, holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
       data: { ...worked },
     });
-    if (count > 0) return true;
+    if (count > 0) return { disputeEnded: disputeEnded(match.scoreStatus, worked.scoreStatus) };
   }
   throw new Error("A match played on this course is being changed by somebody else. The card is saved; open that match and save its card again.");
 }

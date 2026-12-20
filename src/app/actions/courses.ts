@@ -28,6 +28,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
 import { keepOnRecord, roundsToWork, takeOffRecord } from "@/lib/services/card-correction";
 import type { CardCorrected } from "@/lib/domain/card-corrected-words";
+import { NO_LONGER_IN_DISPUTE } from "@/lib/domain/course-put-right";
 import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
@@ -175,7 +176,8 @@ async function putMatchAt(session: Session, match: { id: string; stageId: string
   const moved = await moveMatchTo(eventId, match.id, to, { name: session.name, playerId: author });
   if (!moved.ok) return { ok: false, error: moved.error };
   if (moved.holes) {
-    await logAudit(eventId, "score", "Where it was played was corrected; result worked again from the cards", { matchId: match.id });
+    const said = "Where it was played was corrected; result worked again from the cards";
+    await logAudit(eventId, "score", moved.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said, { matchId: match.id });
     await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED, session.role === "player" ? session.name : undefined);
     await drawAgainIfClosed(eventId, match.stageId);
   }
@@ -499,9 +501,11 @@ async function writeScoringCard(
       let moved = round.resumed;
       for (const m of round.matches) {
         try {
-          if (!(await workAgainOnTheNewCard({ eventId, stageId, ...m }))) continue;
+          const worked = await workAgainOnTheNewCard({ eventId, stageId, ...m });
+          if (!worked) continue;
           moved = true;
-          await logAudit(eventId, "score", "The course card was corrected; result worked again from the cards", { matchId: m.matchId });
+          const said = "The course card was corrected; result worked again from the cards";
+          await logAudit(eventId, "score", worked.disputeEnded ? `${said}. ${NO_LONGER_IN_DISPUTE}` : said, { matchId: m.matchId });
         } catch (e) {
           couldNot(`${round.words}: ${round.names.get(m.matchId) ?? "a match"}`, e);
           failed.push(m);

@@ -8,7 +8,7 @@
  * The two lines on the record are WRITTEN and READ BACK here, so a change to their words cannot part the writer from the player's
  * card, which says his line from them.
  */
-import { resolveMatch } from "./match";
+import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
 
 /** The audit actions: the round's line (its `matchId` is the round), and one for each match whose result moved. */
@@ -50,6 +50,26 @@ export function standingOf(holes: readonly HoleResult[], startHole: number): Sta
 /** "Ann 1 up", or "all square". */
 export const standingWords = (s: Standing, a: string, b: string): string => (s.ahead === null ? s.text : `${s.ahead === "A" ? a : b} ${s.text}`);
 
+/**
+ * WHAT IS LEFT TO DO ON A MATCH WHOSE RESULT MOVED, so nobody is told to approve what cannot be approved: a result to approve, a
+ * result still in dispute, one conceded (its holes moved, the concession did not), one whose dispute went with its result, or a match
+ * to play on.
+ */
+export type MatchLeft = "approve" | "dispute" | "conceded" | "undisputed" | "playOn";
+
+/** Whether working a match again ended its dispute: there is no result left to settle (`asStored` decides it, on every door). */
+export const disputeEnded = (was: string, now: string | undefined): boolean => was === "disputed" && now !== undefined && now !== "disputed";
+/** On the record, after what was done to the match: nobody ruled on what its players disagreed about, so it is said. */
+export const NO_LONGER_IN_DISPUTE = "No longer won, so it is under way and no longer in dispute.";
+
+/** Off the match as it is stored, or as it is about to be: the question and the player's card both ask here. */
+export function matchLeft(m: { holes: readonly HoleResult[]; scoreStatus: string; forfeitedBy: string }, startHole: number, ended: boolean): MatchLeft {
+  if (m.scoreStatus === "disputed") return "dispute";
+  if (matchIsOver([...m.holes], startHole)) return "approve";
+  if (m.forfeitedBy) return "conceded";
+  return ended ? "undisputed" : "playOn";
+}
+
 export interface StrokesMoved {
   name: string;
   was: number;
@@ -60,6 +80,7 @@ export interface MatchMoved {
   b: string;
   was: Standing;
   now: Standing;
+  left: MatchLeft;
 }
 
 /** Everything the question says. Built from the plan, so it cannot say one thing and the press do another. */
@@ -72,6 +93,8 @@ export interface CourseQuestionFacts {
   strokes: readonly StrokesMoved[];
   /** Players whose index on the day was never written down. */
   noIndex: readonly string[];
+  /** Players whose flight TODAY gives them their tees, because the flight they played in was never written down. */
+  flightTees: readonly { name: string; tees: string }[];
   matches: readonly MatchMoved[];
   /** A tie of a knockout after this round has a result. `matches`: the round is one of matches, which then keep theirs. */
   knockout: "matches" | "cards" | null;
@@ -95,10 +118,36 @@ const listed = (names: readonly string[]): string =>
 
 const movedWords = (s: StrokesMoved): string => `${s.name} ${s.was}, now ${s.now}`;
 
-function matchesLine(matches: readonly MatchMoved[]): string {
-  const one = matches.length === 1;
-  const each = matches.map((m) => `${m.a} v ${m.b} was ${standingWords(m.was, m.a, m.b)}, now ${standingWords(m.now, m.a, m.b)}`);
-  return `${matches.length} match ${one ? "result changes and needs" : "results change and need"} approving again: ${each.join("; ")}.`;
+/** "White for Cal, Yellow for Eve and Ann": the tees today's flights give, each set once, and how to leave the round alone. */
+function flightTeesLine(round: string, players: CourseQuestionFacts["flightTees"]): string {
+  const sets = [...new Set(players.map((p) => p.tees))];
+  const each = sets.map((tees) => `${tees} for ${listed(players.filter((p) => p.tees === tees).map((p) => p.name))}`).join(", ");
+  const who = players.length === 1 ? players[0].name : "they";
+  return `The flights for ${round} were not kept, so today's flights decide the tees: ${each}. If that is not where ${who} played from, choose Not now.`;
+}
+
+/** How a line of matches opens, for one and for more, and what it says once they are listed. */
+const MATCHES_LEFT: Record<MatchLeft, { one: string; more: string; then: string; thenMore?: string }> = {
+  approve: { one: "match result changes and needs approving again", more: "match results change and need approving again", then: "" },
+  dispute: { one: "match result changes and is still in dispute", more: "match results change and are still in dispute", then: " To be settled on Score entry." },
+  conceded: { one: "conceded match changes, and the concession stands", more: "conceded matches change, and the concessions stand", then: "" },
+  undisputed: {
+    one: "match in dispute is no longer won", more: "matches in dispute are no longer won",
+    then: " It is under way and no longer in dispute. The players play on, or one side concedes.",
+    thenMore: " They are under way and no longer in dispute. The players play on, or one side concedes.",
+  },
+  playOn: { one: "match changes and is not over", more: "matches change and are not over", then: " The players play on, or one side concedes." },
+};
+
+/** A line for each thing left to do, in that order, and none where there is nothing of its kind. */
+function matchesLines(matches: readonly MatchMoved[]): string[] {
+  return (Object.keys(MATCHES_LEFT) as MatchLeft[]).flatMap((left) => {
+    const these = matches.filter((m) => m.left === left);
+    if (these.length === 0) return [];
+    const { one, more, then, thenMore } = MATCHES_LEFT[left];
+    const each = these.map((m) => `${m.a} v ${m.b} was ${standingWords(m.was, m.a, m.b)}, now ${standingWords(m.now, m.a, m.b)}`);
+    return [`${these.length} ${these.length === 1 ? one : more}: ${each.join("; ")}.${these.length === 1 ? then : (thenMore ?? then)}`];
+  });
 }
 
 export function courseQuestion(f: CourseQuestionFacts): CourseQuestion {
@@ -110,8 +159,9 @@ export function courseQuestion(f: CourseQuestionFacts): CourseQuestion {
   }
   else if (held) lines.push(`${f.round}'s matches keep their results and their strokes, because the knockout has already started.`);
   else lines.push("Handicap strokes are worked out again for that course, and net scores, points and places with them. The scores entered stay as they are.");
+  if (f.flightTees.length > 0) lines.push(flightTeesLine(f.round, f.flightTees));
   if (f.noIndex.length > 0) lines.push(`No index was kept for ${listed(f.noIndex)}, so today's index is used.`);
-  if (f.matches.length > 0) lines.push(matchesLine(f.matches));
+  lines.push(...matchesLines(f.matches));
   if (f.knockout === "cards" && !f.gross) lines.push("The knockout draw stays as it is, because a tie has already been played.");
   if (f.money.length > 0) lines.push(`Side games already settled in ${listed(f.money)} are worked out again too, so what is left to pay can change.`);
   for (const other of f.others) lines.push(`${other.round} was scored with no course too. Until you choose the course it was played on, it uses ${f.course}'s card${other.gross ? "" : " and its strokes stay as they are"}.`);
@@ -187,31 +237,40 @@ export function strokesOnRecord(detail: string): Map<string, { was: number; now:
   return moved;
 }
 
-/** `a` and `b` are the players' ids, a side's joined by " & ". */
-export function matchWorkedAgainDetail(a: string, b: string, was: Standing, now: Standing, course: string, tees: string | null): string {
-  return `${a}${VERSUS}${b}${WAS}${standingWords(was, a, b)}${NOW}${standingWords(now, a, b)}${AT}${playedAtWords(course, tees)}.`;
+/** `a` and `b` are the players' ids, a side's joined by " & ". `ended`: its dispute went with its result. */
+export function matchWorkedAgainDetail(a: string, b: string, was: Standing, now: Standing, course: string, tees: string | null, ended: boolean): string {
+  const line = `${a}${VERSUS}${b}${WAS}${standingWords(was, a, b)}${NOW}${standingWords(now, a, b)}${AT}${playedAtWords(course, tees)}.`;
+  return ended ? `${line} ${NO_LONGER_IN_DISPUTE}` : line;
 }
 
-/** What a match was and became, off its line, and its two sides: the same words, ids and all. */
-export function matchOnRecord(detail: string): { a: string; b: string; was: string; now: string } | null {
+/** What a match was and became, off its line, its two sides, and whether its dispute ended there: the same words, ids and all. */
+export function matchOnRecord(detail: string): { a: string; b: string; was: string; now: string; ended: boolean } | null {
   const was = detail.indexOf(WAS);
   const now = detail.indexOf(NOW, was);
   const end = detail.indexOf(AT, now);
   const [a, b] = detail.slice(0, Math.max(was, 0)).split(VERSUS);
   if (!a || !b || now < 0 || end < 0) return null;
-  return { a, b, was: detail.slice(was + WAS.length, now), now: detail.slice(now + NOW.length, end) };
+  return { a, b, was: detail.slice(was + WAS.length, now), now: detail.slice(now + NOW.length, end), ended: detail.endsWith(NO_LONGER_IN_DISPUTE) };
 }
 
 /* WHAT A PLAYER IS TOLD, on his card. No message is sent, and where nothing of his moved nothing is said. */
 export const yourStrokesWords = (round: string, was: number, now: number, organizer: string): string =>
   `The ${organizer} has now chosen the course for ${round}, so your handicap strokes were worked out again: ${now}, not ${was}. The scores you entered have not changed.`;
 
-/** `was` and `now` as the record has them, and the two sides as they are named in both. */
-export function yourMatchWords(was: string, now: string, sides: readonly [string, string]): string {
+const YOUR_MATCH_LEFT: Record<MatchLeft, string> = {
+  approve: "Check it and approve it.",
+  dispute: "It is in dispute until it is settled.",
+  conceded: "The concession stands.",
+  undisputed: "It is no longer won, so it is under way and no longer in dispute. Play on, or one side concedes.",
+  playOn: "It is not over: play on, or one side concedes.",
+};
+
+/** `was` and `now` as the record has them, the two sides as they are named in both, and what is left to do on it. */
+export function yourMatchWords(was: string, now: string, sides: readonly [string, string], left: MatchLeft): string {
   const ahead = sides.find((name) => now.startsWith(`${name} `));
   const margin = ahead ? now.slice(ahead.length + 1) : now;
   const stands = !ahead ? `it is ${now}` : margin.includes("&") ? `${ahead} won ${margin}` : `${ahead} ${ahead.includes(" & ") ? "are" : "is"} ${margin}`;
-  return `Your match was worked out again with the right strokes. It was ${was}; now ${stands}. Check it and approve it.`;
+  return `Your match was worked out again with the right strokes. It was ${was}; now ${stands}. ${YOUR_MATCH_LEFT[left]}`;
 }
 
 /** Over the side games of a round whose strokes moved: one line for the round, since its games are listed together. `day` is the club's. */

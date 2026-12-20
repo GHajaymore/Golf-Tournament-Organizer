@@ -7,7 +7,7 @@ import { roundListPricing, playingHandicapPartsInRound } from "../round-allowanc
 import { findFormat } from "../formats";
 import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { cutsMadeAfter } from "../domain/cut-ready";
-import { isRatedSet } from "../domain/handicap";
+import { flightDecidesTheTee, isRatedSet } from "../domain/handicap";
 import { exactHandicapToFreeze, handicapToFreeze, indexToFreeze } from "../domain/round-handicap";
 import {
   MATCH_WORKED_AGAIN,
@@ -20,12 +20,15 @@ import {
   courseChosenWords,
   courseNotReadyRefusal,
   courseQuestion,
+  disputeEnded,
+  matchLeft,
   matchWorkedAgainDetail,
   otherRoundClosedRefusal,
   otherRoundsSideGamesRefusal,
   roundCourseChosenDetail,
   standingOf,
   type CourseQuestion,
+  type MatchLeft,
   type Standing,
 } from "../domain/course-put-right";
 import { DERIVED_LABEL, type DerivedKind } from "../domain/derived-games";
@@ -79,6 +82,10 @@ interface MatchMove {
   at: MatchAtTheChosenCourse;
   was: Standing;
   now: Standing;
+  /** What is left to do on it once this is written. */
+  left: MatchLeft;
+  /** Its dispute goes with its result. */
+  ended: boolean;
   /** The two sides as the record carries them: a player's id, or a side's joined. */
   a: string;
   b: string;
@@ -176,12 +183,27 @@ async function inTheWay(eventId: string, stageId: string, round: string, db?: Lo
   return moved.toPutRight ? otherRoundClosedRefusal(moved.round, round) : otherRoundsSideGamesRefusal(moved.round, round, paid.get(moved.stageId) ?? []);
 }
 
+/**
+ * THE TEES TODAY'S FLIGHT GIVES A PLAYER in a round already played, by name; null where his flight does not decide them. Nothing on the
+ * round says which flight he was in then, so the question names the tees and whoever knows can say no (the golf ruling of 20 Dec 2026).
+ * The one place that says whose tees were not kept: a round that keeps them is narrowed here.
+ */
+function teesOffTodaysFlight(
+  policy: string,
+  player: { teeId: string | null },
+  flightTeeId: string | null,
+  here: ReadonlyMap<string, { name: string }>,
+): string | null {
+  if (!flightTeeId || !flightDecidesTheTee(policy, player.teeId, flightTeeId, (id) => here.has(id))) return null;
+  return here.get(flightTeeId)?.name ?? null;
+}
+
 /** Each player who has a figure in this round, with it worked at the course being chosen. A committee's own figure stays as it is. */
 async function figuresThere(
   eventId: string,
   stage: Prisma.StageGetPayload<{ select: typeof ROUND }>,
   at: { courseId: string; teeId: string | null },
-): Promise<{ figures: Figure[]; frozen: number; strokes: Plan["strokes"]; noIndex: string[]; rows: RoundHandicapRows }> {
+): Promise<{ figures: Figure[]; frozen: number; strokes: Plan["strokes"]; noIndex: string[]; flightTees: { name: string; tees: string }[]; rows: RoundHandicapRows }> {
   const [stored, players, tees, flightTeeOf, rows] = await Promise.all([
     prisma.roundHandicap.findMany({ where: { eventId, stageId: stage.id, frozen: { not: null }, override: null } }),
     prisma.player.findMany({ where: { eventId }, orderBy: { seed: "asc" }, select: { ...FIELD_PLAYER, name: true, status: true } }),
@@ -208,12 +230,16 @@ async function figuresThere(
   const figures: Figure[] = [];
   const strokes: Plan["strokes"] = [];
   const noIndex: string[] = [];
+  const flightTees: { name: string; tees: string }[] = [];
+  const here = new Map(tees.filter((t) => t.courseId === at.courseId).map((t) => [t.id, t]));
   const next: RoundHandicapRows = new Map(rows);
   for (const p of priced) {
     const row = rowOf.get(p.id);
     const before = rows.get(p.id);
     if (!row || row.frozen === null || !before) continue;
     if (row.frozenIndex === null) noIndex.push(p.name);
+    const set = teesOffTodaysFlight(stage.event.teePolicy, p, flightTeeOf.get(p.id) ?? null, here);
+    if (set) flightTees.push({ name: p.name, tees: set });
     const member = { override: null, member: there.get(p.id) ?? p.handicap, memberExact: there.exact(p.id) ?? p.handicap };
     const data = {
       frozen: handicapToFreeze(member),
@@ -234,7 +260,7 @@ async function figuresThere(
     const [was, now] = [told(before), told(after)];
     if (was !== now) strokes.push({ playerId: p.id, name: p.name, was, now });
   }
-  return { figures, frozen: stored.length, strokes, noIndex, rows: next };
+  return { figures, frozen: stored.length, strokes, noIndex, flightTees, rows: next };
 }
 
 /** A few at a time: a round robin is sixty matches, each read from a dozen tables. */
@@ -274,7 +300,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
   const held = tiePlayed && ofMatches;
 
   const there = held
-    ? { figures: [], frozen: 0, strokes: [], noIndex: [], rows: new Map() as RoundHandicapRows }
+    ? { figures: [], frozen: 0, strokes: [], noIndex: [], flightTees: [], rows: new Map() as RoundHandicapRows }
     : await figuresThere(eventId, stage, { courseId, teeId: tees?.id ?? null });
   const rows = ofMatches && !held ? await prisma.match.findMany({ where: { eventId, stageId }, orderBy: [{ round: "asc" }, { id: "asc" }] }) : [];
   const asked = { courseId, teeId: tees?.id ?? null, venues, rows: there.rows };
@@ -285,8 +311,12 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     if (!result.next) return [];
     const stored = holesOf(match.holes);
     const was = standingOf(stored, startOf(match, stored).startHole);
-    const now = standingOf(result.next.holes, startOf({ ...match, holes: "" }, result.next.holes).startHole);
-    return [{ match, at: result, was, now, a: onSide(match.teamAId, match.playerAId), b: onSide(match.teamBId, match.playerBId) }];
+    const { holes, data } = result.next;
+    const { startHole } = startOf({ ...match, holes: "" }, holes);
+    const now = standingOf(holes, startHole);
+    const ended = disputeEnded(match.scoreStatus, data.scoreStatus);
+    const left = matchLeft({ holes, scoreStatus: data.scoreStatus, forfeitedBy: data.forfeitedBy ?? match.forfeitedBy }, startHole, ended);
+    return [{ match, at: result, was, now, left, ended, a: onSide(match.teamAId, match.playerAId), b: onSide(match.teamBId, match.playerBId) }];
   });
 
   const names = new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
@@ -298,7 +328,8 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     gross: round.gross,
     strokes: there.strokes,
     noIndex: there.noIndex,
-    matches: moved.map((m) => ({ a: namesIn(m.a, names), b: namesIn(m.b, names), was: m.was, now: m.now })),
+    flightTees: there.flightTees,
+    matches: moved.map((m) => ({ a: namesIn(m.a, names), b: namesIn(m.b, names), was: m.was, now: m.now, left: m.left })),
     knockout: tiePlayed ? (ofMatches ? "matches" : "cards") : null,
     money: await roundsWithSettledGames(eventId, [{ stageId, round: round.round }, ...movedToo]),
     // Each of them keeps its strokes, and is put right by a press of its own.
@@ -411,7 +442,7 @@ export async function chooseTheCourseItWasPlayedOn(
     }
     await tx.auditLog.createMany({
       data: [
-        ...plan.moved.map((m) => ({ eventId, actor, matchId: m.match.id, action: MATCH_WORKED_AGAIN, detail: matchWorkedAgainDetail(m.a, m.b, m.was, m.now, plan.course.name, tees) })),
+        ...plan.moved.map((m) => ({ eventId, actor, matchId: m.match.id, action: MATCH_WORKED_AGAIN, detail: matchWorkedAgainDetail(m.a, m.b, m.was, m.now, plan.course.name, tees, m.ended) })),
         { eventId, actor, matchId: stageId, action: ROUND_COURSE_CHOSEN, detail: roundCourseChosenDetail(label, plan.course.name, tees, plan.strokes) },
       ],
     });

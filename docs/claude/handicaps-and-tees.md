@@ -600,7 +600,10 @@ Player row in the app and allows exactly one to set tees.
   & formats and Score entry name the round. The first press asks and writes nothing; "Yes" writes the plan that was seen, or asks again
   (`round-course-put-right.ts`). Strokes are worked from the index each player STARTED on (`RoundHandicap.frozenIndex`), so the 20.6 goes from
   21 to 22 off White; with no index kept, today's is used and the player named. A committee's figure, every score, and a result tapped, typed or
-  conceded stay. A match from cards whose result moves needs approving again. Refused while the round is closed or the tournament completed or
+  conceded stay. A match from cards whose result moves needs approving again; one in dispute stays in dispute only while it is still over
+  (`matchIsOver`) or conceded, and otherwise is under way, its dispute ended in the question, on both players' cards and in the history
+  (`asStored`, on all three doors that work a match again). The flights on the day are not kept, so the question names the players whose tees
+  today's flights decide (`teesOffTodaysFlight`). Refused while the round is closed or the tournament completed or
   archived. Where a later knockout tie has a result, a round of matches keeps its results and strokes. Held by
   `a-round-scored-with-no-course-is-put-right.audit.test.ts`.
 - **Whether it may still be chosen is never judged by the course on the round** (19 Dec 2026, the golf ruling on a course the app

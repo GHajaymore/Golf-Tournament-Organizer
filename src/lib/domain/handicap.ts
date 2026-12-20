@@ -437,6 +437,21 @@ export function teeIdFor(
 }
 
 /**
+ * DOES THIS PLAYER'S FLIGHT DECIDE HIS TEES in a round? Asked of `teeIdFor` with the flight's set and without it: not where his own
+ * set counts, though it be the same one, nor where the flight's is at another course or the policy leaves flights out.
+ */
+export function flightDecidesTheTee(
+  policy: string,
+  playerTeeId: string | null,
+  flightTeeId: string | null,
+  onThisCourse: (teeId: string) => boolean,
+): boolean {
+  if (!flightTeeId) return false;
+  const given = (flight: string | null) => teeIdFor(policy, playerTeeId, flight, null, onThisCourse, null);
+  return given(flightTeeId) === flightTeeId && given(null) !== flightTeeId;
+}
+
+/**
  * Whether a recorded gender is a woman's. The roster takes what a club's file
  * says — "F", "female", "Ladies" — so this reads the spellings a file has.
  * Anything else, a blank included, is not known to be: nobody is moved to

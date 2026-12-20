@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import {
   MATCH_WORKED_AGAIN,
   ROUND_COURSE_CHOSEN,
+  matchLeft,
   matchOnRecord,
   roundOnRecord,
   sideGamesWorkedAgainWords,
@@ -68,14 +69,17 @@ export async function courseChosenNotes(of: { eventId: string; stageId: string; 
   }
   const result = match ? lines.find((l) => l.matchId === match.id) : undefined;
   const record = result ? matchOnRecord(result.detail) : null;
-  if (match && record && match.scoreStatus === "pending") {
+  // One still in dispute is told as well: its players see the result that moved, and not that they may approve it.
+  if (match && record && (match.scoreStatus === "pending" || match.scoreStatus === "disputed")) {
     const holes = holesOf(match.holes);
-    const stands = standingWords(standingOf(holes, (await matchStartsFor(eventId))(match, holes).startHole), record.a, record.b);
+    const { startHole } = (await matchStartsFor(eventId))(match, holes);
+    const stands = standingWords(standingOf(holes, startHole), record.a, record.b);
     if (stands === record.now) {
       const ids = `${record.a} & ${record.b}`.split(" & ");
       const people = await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { id: true, name: true } });
       const named = (words: string) => people.reduce((out, p) => out.split(p.id).join(p.name), words);
-      said.push(yourMatchWords(named(record.was), named(record.now), [named(record.a), named(record.b)]));
+      const left = matchLeft({ holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy }, startHole, record.ended);
+      said.push(yourMatchWords(named(record.was), named(record.now), [named(record.a), named(record.b)], left));
     }
   }
   return said;

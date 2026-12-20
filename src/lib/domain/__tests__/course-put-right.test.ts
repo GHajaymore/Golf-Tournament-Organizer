@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { changeKind } from "../change-kind";
 import {
   MATCH_WORKED_AGAIN,
+  NO_LONGER_IN_DISPUTE,
   ROUND_COURSE_CHOSEN,
   ROUND_SCORED_WITHOUT,
   alreadyChosenRefusal,
   courseQuestion,
+  disputeEnded,
+  matchLeft,
   matchOnRecord,
   matchWorkedAgainDetail,
   nothingToPutRightRefusal,
@@ -21,6 +24,7 @@ import {
   yourMatchWords,
   yourStrokesWords,
   type CourseQuestionFacts,
+  type MatchLeft,
 } from "../course-put-right";
 import type { HoleResult } from "../types";
 
@@ -35,6 +39,7 @@ const FACTS: CourseQuestionFacts = {
   gross: false,
   strokes: [{ name: "Ann", was: 21, now: 25 }, { name: "Ben", was: 10, now: 13 }],
   noIndex: [],
+  flightTees: [],
   matches: [],
   knockout: null,
   money: [],
@@ -44,6 +49,8 @@ const CHECK = "Check the course: to change it later you would have to clear Roun
 
 /** Eighteen holes, all halved but the ones named. */
 const holes = (won: Record<number, HoleResult>): HoleResult[] => Array.from({ length: 18 }, (_, i) => (i + 1 in won ? won[i + 1] : "H"));
+/** B ahead by this many after sixteen holes, with two to play: three is won 3&2, and two is not over. */
+const AFTER_16 = (by: number): HoleResult[] => Array.from({ length: 18 }, (_, i) => (i > 15 ? null : i < by ? "B" : "H"));
 
 describe("the question", () => {
   it("names the course and the tees, says who moves and by how much, and how it would be undone", () => {
@@ -66,7 +73,7 @@ describe("the question", () => {
     const { lines } = courseQuestion({
       ...FACTS,
       noIndex: ["Cal", "Dee"],
-      matches: [{ a: "Ann", b: "Ben", was: standingOf(holes({}), 1), now: standingOf(holes({ 12: "A" }), 1) }],
+      matches: [{ a: "Ann", b: "Ben", was: standingOf(holes({}), 1), now: standingOf(holes({ 12: "A" }), 1), left: "approve" }],
       money: ["Round 2", "Round 3"],
       others: [{ round: "Round 3", gross: false }, { round: "Round 4", gross: true }],
     });
@@ -78,6 +85,52 @@ describe("the question", () => {
       "Round 3 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card and its strokes stay as they are.",
       "Round 4 was scored with no course too. Until you choose the course it was played on, it uses zz Ardmore's card.",
       CHECK,
+    ]);
+  });
+
+  it("names the tees today's flights give, each set once, after the sentence on strokes, and says how to leave the round alone", () => {
+    const said = (flightTees: CourseQuestionFacts["flightTees"]) => courseQuestion({ ...FACTS, noIndex: ["Dee"], flightTees }).lines.slice(1, -1);
+    const dee = "No index was kept for Dee, so today's index is used.";
+    const [cal, eve, ann] = [{ name: "Cal", tees: "Red" }, { name: "Eve", tees: "Red" }, { name: "Ann", tees: "Red" }];
+    expect(said([cal, eve])).toEqual([
+      "The flights for Round 2 were not kept, so today's flights decide the tees: Red for Cal and Eve. If that is not where they played from, choose Not now.",
+      dee,
+    ]);
+    expect(said([cal])[0]).toBe(
+      "The flights for Round 2 were not kept, so today's flights decide the tees: Red for Cal. If that is not where Cal played from, choose Not now.",
+    );
+    expect(said([{ ...cal, tees: "White" }, { ...eve, tees: "Yellow" }, { ...ann, tees: "Yellow" }])[0]).toContain("decide the tees: White for Cal, Yellow for Eve and Ann. If that");
+    expect(said([])).toEqual([dee]);
+  });
+
+  it("says of each match what is left to do on it: approve it, settle it, nothing, or play on, and where its dispute is over", () => {
+    const [level, up] = [standingOf(holes({}), 1), standingOf(holes({ 12: "A" }), 1)];
+    const [won, under] = [standingOf(AFTER_16(3), 1), standingOf(AFTER_16(2), 1)];
+    const { lines } = courseQuestion({
+      ...FACTS,
+      matches: [
+        { a: "Ann", b: "Ben", was: won, now: under, left: "playOn" },
+        { a: "Cal", b: "Dee", was: level, now: up, left: "dispute" },
+        { a: "Eve", b: "Fay", was: level, now: up, left: "approve" },
+        { a: "Gil", b: "Hal", was: won, now: under, left: "conceded" },
+        { a: "Ivy", b: "Jon", was: won, now: under, left: "undisputed" },
+      ],
+    });
+    expect(lines.slice(1, -1)).toEqual([
+      "1 match result changes and needs approving again: Eve v Fay was all square, now Eve 1 up.",
+      "1 match result changes and is still in dispute: Cal v Dee was all square, now Cal 1 up. To be settled on Score entry.",
+      "1 conceded match changes, and the concession stands: Gil v Hal was Hal 3&2, now Hal 2 up after 16.",
+      "1 match in dispute is no longer won: Ivy v Jon was Jon 3&2, now Jon 2 up after 16. It is under way and no longer in dispute. The players play on, or one side concedes.",
+      "1 match changes and is not over: Ann v Ben was Ben 3&2, now Ben 2 up after 16. The players play on, or one side concedes.",
+    ]);
+    const two = (left: MatchLeft) =>
+      courseQuestion({ ...FACTS, matches: [{ a: "Ann", b: "Ben", was: won, now: under, left }, { a: "Cal", b: "Dee", was: won, now: under, left }] }).lines[1].split(":")[0];
+    expect((["approve", "dispute", "conceded", "undisputed", "playOn"] as const).map(two)).toEqual([
+      "2 match results change and need approving again",
+      "2 match results change and are still in dispute",
+      "2 conceded matches change, and the concessions stand",
+      "2 matches in dispute are no longer won",
+      "2 matches change and are not over",
     ]);
   });
 
@@ -128,6 +181,14 @@ describe("how a match stands", () => {
     expect(standingOf(three.map((h, i) => (i < 12 ? h : null)), 1)).toEqual({ ahead: "A", text: "3 up after 12" });
     expect(standingOf(new Array<HoleResult>(18).fill(null), 1)).toEqual({ ahead: null, text: "no result yet" });
   });
+
+  it("and what is left to do on it: only a match that is over is approved, and a dispute is settled first", () => {
+    const left = (by: number, scoreStatus = "pending", forfeitedBy = "", ended = false) => matchLeft({ holes: AFTER_16(by), scoreStatus, forfeitedBy }, 1, ended);
+    expect([left(3), left(2), left(2, "pending", "a"), left(3, "disputed"), left(2, "disputed", "a")]).toEqual(["approve", "playOn", "conceded", "dispute", "dispute"]);
+    expect(matchLeft({ holes: holes({}), scoreStatus: "pending", forfeitedBy: "" }, 1, false), "halved, and over").toBe("approve");
+    expect(left(2, "pending", "", true), "its dispute went with its result").toBe("undisputed");
+    expect([disputeEnded("disputed", "pending"), disputeEnded("disputed", "disputed"), disputeEnded("disputed", undefined), disputeEnded("pending", "pending")]).toEqual([true, false, false, false]);
+  });
 });
 
 describe("the record", () => {
@@ -141,8 +202,10 @@ describe("the record", () => {
 
   it("gives back a match, its two sides and how it stood, for two players and for two pairs", () => {
     for (const [a, b] of [["p1", "p2"], ["p1 & p3", "p2 & p4"]]) {
-      const line = matchWorkedAgainDetail(a, b, standingOf(holes({}), 1), standingOf(holes({ 12: "A" }), 1), "zz Ardmore", "White");
-      expect(matchOnRecord(line)).toEqual({ a, b, was: "all square", now: `${a} 1 up` });
+      const line = (ended: boolean) => matchWorkedAgainDetail(a, b, standingOf(holes({}), 1), standingOf(holes({ 12: "A" }), 1), "zz Ardmore", "White", ended);
+      expect(matchOnRecord(line(false))).toEqual({ a, b, was: "all square", now: `${a} 1 up`, ended: false });
+      expect(matchOnRecord(line(true)), "and that its dispute ended").toEqual({ a, b, was: "all square", now: `${a} 1 up`, ended: true });
+      expect(line(true)).toBe(`${line(false)} ${NO_LONGER_IN_DISPUTE}`);
     }
     expect(matchOnRecord("Approved by organizer")).toBeNull();
   });
@@ -160,10 +223,20 @@ describe("what a player is told", () => {
   });
 
   it("his match, with whoever is ahead", () => {
-    const told = (now: string, sides: [string, string] = ["Ann", "Ben"]) => yourMatchWords("all square", now, sides).split("; now ")[1];
+    const told = (now: string, sides: [string, string] = ["Ann", "Ben"]) => yourMatchWords("all square", now, sides, "approve").split("; now ")[1];
     expect(told("Ann 1 up")).toBe("Ann is 1 up. Check it and approve it.");
     expect(told("Ben 3&2")).toBe("Ben won 3&2. Check it and approve it.");
     expect(told("Ann & Cal 2 up after 12", ["Ann & Cal", "Ben & Dee"])).toBe("Ann & Cal are 2 up after 12. Check it and approve it.");
     expect(told("all square")).toBe("it is all square. Check it and approve it.");
+  });
+
+  it("and he is never told to approve a match in dispute, conceded or not over", () => {
+    const told = (left: MatchLeft) => yourMatchWords("Ben 3&2", "Ben 2 up after 16", ["Ann", "Ben"], left).split("after 16. ")[1];
+    expect([told("dispute"), told("conceded"), told("undisputed"), told("playOn")]).toEqual([
+      "It is in dispute until it is settled.",
+      "The concession stands.",
+      "It is no longer won, so it is under way and no longer in dispute. Play on, or one side concedes.",
+      "It is not over: play on, or one side concedes.",
+    ]);
   });
 });

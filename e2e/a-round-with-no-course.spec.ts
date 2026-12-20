@@ -18,6 +18,8 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    none on the club's card. She chooses the course, and the same three go in with nothing pressed on the phone.
  *   a closed round   no course on the tournament at all, and Round 2 is closed gross singles with a birdie pot: the choice for Round 1
  *                    is refused and names what to untick. She unticks it on Score entry, under its course prompt, and the choice goes in.
+ *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
+ *                    still be pressed, and Not now leaves the strokes and the round as they were.
  *
  * BY HAND (Rules of Handicapping 6.1a), White 72.1 / 128 on a par of 71: index x 128 / 113 + 1.1, rounded once.
  *   6.0  7.896  8      9.4  11.748  12      12.8  15.599  16      16.2  19.450  19
@@ -75,6 +77,27 @@ async function scoredOnBareIndexes(t: Awaited<ReturnType<typeof medalOnTwoCourse
       },
     });
   }
+}
+/** A field of 120, every one scored on a bare index and in one flight that plays White: the longest the question gets. */
+async function aFieldOf120(t: Awaited<ReturnType<typeof medalOnTwoCourses>>) {
+  await scoredOnBareIndexes(t);
+  const { eventId, stageId } = t;
+  const white = await prisma.tee.findFirstOrThrow({ where: { courseId: t.ardmore.id }, select: { id: true } });
+  const flight = await prisma.group.create({ data: { eventId, name: "Flight A", position: 0, teeId: white.id } });
+  await prisma.event.update({ where: { id: eventId }, data: { teePolicy: "flight" } });
+  await prisma.player.createMany({
+    data: Array.from({ length: 116 }, (_, i) => ({
+      eventId, name: `Zz Golfer ${i + 5}`, email: `${t.club.mark}-q${i + 5}@example.invalid`, handicap: 10, seed: i + 5, status: "confirmed",
+    })),
+  });
+  await prisma.player.updateMany({ where: { eventId }, data: { groupId: flight.id } });
+  const more = await prisma.player.findMany({ where: { eventId, id: { notIn: t.players.map((p) => p.id) } }, select: { id: true } });
+  await prisma.scorecard.createMany({
+    data: more.map((p) => ({ eventId, stageId, playerId: p.id, strokes: JSON.stringify(CARD_PARS.map((s) => s + 1)), status: "entered" })),
+  });
+  await prisma.roundHandicap.createMany({
+    data: more.map((p) => ({ eventId, stageId, playerId: p.id, frozen: 10, frozenExact: 10, frozenParStrokes: 0, frozenPar: 0, frozenIndex: 10, frozenAt: new Date() })),
+  });
 }
 const strokesNow = async (t: Awaited<ReturnType<typeof medalOnTwoCourses>>) => {
   const rows = await prisma.roundHandicap.findMany({ where: { stageId: t.stageId }, select: { playerId: true, frozen: true } });
@@ -258,6 +281,66 @@ test("a round scored with no course is put right from Home in four presses, and 
     expect(errors).toEqual([]);
   } finally {
     for (const c of open) await c.close().catch(() => {});
+    await dropClub(mark).catch(() => {});
+  }
+});
+
+test("with 120 players on a screen 320 wide both answers can be pressed, and Not now leaves the strokes as they were", async ({ browser, baseURL }, testInfo) => {
+  const mark = markFor("field", testInfo);
+  const errors: string[] = [];
+  let ctx: BrowserContext | null = null;
+  try {
+    const t = await medalOnTwoCourses(mark);
+    await aFieldOf120(t);
+    const asItStands = async () => ({
+      round: await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true, teeId: true } }),
+      strokes: await prisma.roundHandicap.findMany({ where: { stageId: t.stageId }, orderBy: { playerId: "asc" } }),
+    });
+    const before = await asItStands();
+    expect(before.strokes, "fixture: 120 players scored with no course").toHaveLength(120);
+    ctx = await browser.newContext({
+      ...testInfo.project.use, viewport: { width: 320, height: 640 }, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] },
+    });
+    await signIn(ctx, baseURL!, t.club, t.eventId);
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "secretary");
+    const ask = page.getByRole("region", { name: "The course Round 1 was played on" });
+    const which = ask.getByLabel("Course and tees Round 1 was played from");
+    const yes = ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` });
+    const notNow = ask.getByRole("button", { name: "Not now", exact: true });
+
+    await test.step("the question names every player whose flight decides the tees", async () => {
+      await page.goto(`/stages?bust=${Date.now()}`);
+      await live(which);
+      await which.selectOption({ label: `${t.ardmore.name}, White tees` });
+      await ask.getByRole("button", { name: "See what changes" }).click();
+      const strokes = ask.getByText("120 players' strokes change:");
+      await expect(strokes, "nothing was asked").toBeVisible({ timeout: 30_000 });
+      await strokes.click();
+      await expect(ask.getByRole("listitem")).toHaveCount(120);
+      const flights = ask.getByText("The flights for Round 1 were not kept, so today's flights decide the tees: White for ");
+      await expect(flights).toContainText("If that is not where they played from, choose Not now.");
+      for (const name of [NAMES[0], "Zz Golfer 5", "Zz Golfer 120"]) await expect(flights).toContainText(name);
+    });
+
+    await test.step("under all of it, both buttons come into view whole and take a press", async () => {
+      for (const button of [yes, notNow]) {
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ ratio: 1 });
+        // Everything a press does but the press: nothing may lie over the button.
+        await button.click({ trial: true });
+      }
+    });
+
+    await test.step("Not now: the question goes, and nothing was written", async () => {
+      await notNow.click();
+      await expect(which, "the question did not go").toBeVisible();
+      await expect(yes).toHaveCount(0);
+      expect(await asItStands()).toEqual(before);
+    });
+    expect(errors).toEqual([]);
+  } finally {
+    await ctx?.close().catch(() => {});
     await dropClub(mark).catch(() => {});
   }
 });
