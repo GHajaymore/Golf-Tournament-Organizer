@@ -219,7 +219,7 @@ test("Start again after a flight was renamed gives its prize line the plain name
   watchPageErrors(page, errors, "secretary");
   await divided(page);
   const prize = await prisma.prize.create({ data: { eventId: ids.event, category: "First flight — Winner", amount: 20 } });
-  const won = await prisma.prize.create({ data: { eventId: ids.event, position: 1, category: "First flight — Best net", amount: 20, winnerId: ids.players.Briar } });
+  const won = await prisma.prize.create({ data: { eventId: ids.event, position: 1, category: "First flight — Best net", amount: 20, winnerId: ids.players.Elm } });
   const category = async () => (await prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).category;
 
   const first = flightCard(page, "First flight");
@@ -241,7 +241,7 @@ test("Start again after a flight was renamed gives its prize line the plain name
   await expect(said, "the press did not say what it did to the prizes").toHaveText(
     "The prize “Seniors — Winner” is now “First flight — Winner”. The prize “Seniors — Best net” already has a winner, so it keeps its name.",
   );
-  expect(await prisma.prize.findUniqueOrThrow({ where: { id: won.id }, select: { category: true, winnerId: true, amount: true } })).toEqual({ category: "Seniors — Best net", winnerId: ids.players.Briar, amount: 20 });
+  expect(await prisma.prize.findUniqueOrThrow({ where: { id: won.id }, select: { category: true, winnerId: true, amount: true } })).toEqual({ category: "Seniors — Best net", winnerId: ids.players.Elm, amount: 20 });
   expect(await category()).toBe("First flight — Winner");
   expect(errors, errors.join("\n")).toEqual([]);
 });
