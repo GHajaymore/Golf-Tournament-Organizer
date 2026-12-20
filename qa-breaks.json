@@ -1,0 +1,93 @@
+[
+  {
+    "what": "1 after a knockout the prize list is placed by the medal's board, not by the draw",
+    "file": "src/lib/services/prize-field.ts",
+    "from": "  const prizeRank = hasKnockoutStage(board.stages)",
+    "to": "  const prizeRank = hasKnockoutStage(board.stages) && board.stages.length === 0",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "after a knockout, Winner opens"
+  },
+  {
+    "what": "2 the cup's report names the first man of the session who scored, where two did (a guess)",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "match: gave.length === 1 ? gave[0] : null",
+    "to": "match: gave[0] ?? null",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "names the session that clinched it"
+  },
+  {
+    "what": "3 the cup's report never names the player, though his was the one match that scored",
+    "file": "src/lib/domain/final-report.ts",
+    "from": "match: gave.length === 1 ? gave[0] : null",
+    "to": "match: gave.length === 99 ? gave[0] : null",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "names the session that clinched it"
+  },
+  {
+    "what": "4 a flight's Best net opens on the whole field's best net",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "  return thenTheRest(ofField ? amongTheFlight(ofField, ids) : flight.players, orders.players);",
+    "to": "  return thenTheRest(ofField ? (ids.size < 0 ? amongTheFlight(ofField, ids) : ofField) : flight.players, orders.players);",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "a flight renamed before the first card"
+  },
+  {
+    "what": "5 renaming a flight leaves its prize line with the old name",
+    "file": "src/app/actions/tournament.ts",
+    "from": "data: { category: l.to } });\n    const said = wonPrizesRenamedSaid(lines);",
+    "to": "data: { category: l.from } });\n    const said = wonPrizesRenamedSaid(lines);",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "a flight renamed before the first card"
+  },
+  {
+    "what": "6 a flight's own tees are used at a course they are not on",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "  if (policy === \"flight\") return here(flightTeeId) ?? here(ladiesTeeId) ?? defaultTeeId ?? \"\";",
+    "to": "  if (policy === \"flight\") return flightTeeId ?? here(ladiesTeeId) ?? defaultTeeId ?? \"\";",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "a flight renamed before the first card"
+  },
+  {
+    "what": "7 setting the field size says nothing about the prize lines it reworded",
+    "file": "src/components/EventSetupClient.tsx",
+    "from": "setSaveSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "nth": 1,
+    "to": "setSaveSaid(res.ok ? (res.said && \"\") ?? \"\" : \"\");",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "setting the field size makes the flights again"
+  },
+  {
+    "what": "8 the sentence does not say a line was left as typed",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "  return [moved, won, asTyped].filter(Boolean).join(\" \");",
+    "to": "  return [moved, won, asTyped && \"\"].filter(Boolean).join(\" \");",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "setting the field size makes the flights again"
+  },
+  {
+    "what": "9 the Arrangement card drops what the save said of the prize lines",
+    "file": "src/components/BracketModePicker.tsx",
+    "from": "setSaid(res.ok ? (res.said ?? \"\") : \"\");",
+    "to": "setSaid(res.ok ? (res.said && \"\") ?? \"\" : \"\");",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "the Arrangement card says"
+  },
+  {
+    "what": "10 the Draw line on Rounds & formats drops what the save said of the prize lines",
+    "file": "src/components/rounds/RoundsCard.tsx",
+    "from": "const says = [words, answer.said].filter(Boolean).join(\" \");",
+    "to": "const says = [words, answer.said && \"\"].filter(Boolean).join(\" \");",
+    "spec": "e2e/prize-lines-by-the-result.spec.ts",
+    "project": "phone",
+    "grep": "the Draw line on Rounds"
+  }
+]
