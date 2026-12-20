@@ -320,6 +320,8 @@ export function StrokePlayEntry({
 
   // Still true? `visibleSaveNote` carries the whole reason.
   const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);
+  // "Saved." is not said while a card on this screen is not: the rest of the note is (what the save did to a knockout's draw).
+  const saidNote = notSaved.length > 0 && saveNote.startsWith("Saved.") ? saveNote.slice("Saved.".length).trim() : saveNote;
 
   const player = players.find((p) => p.id === playerId);
   const kept = useMemo<KeptHole[]>(() => cards[playerId] ?? new Array(holes).fill(null), [cards, playerId, holes]);
@@ -986,11 +988,10 @@ export function StrokePlayEntry({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--color-divider)", flexWrap: "wrap", gap: 8 }}>
         <span className="text-muted" style={{ fontSize: 13 }}>
           {progressLine(card, holes)}
-          {/* "Saved." is not said while anything on this screen is not. */}
-          {saveNote && !(saveNote === "Saved." && notSaved.length > 0) && (
+          {saidNote && (
             <>
               {" · "}
-              <span role="status" aria-live="polite">{saveNote}</span>
+              <span role="status" aria-live="polite">{saidNote}</span>
             </>
           )}
         </span>

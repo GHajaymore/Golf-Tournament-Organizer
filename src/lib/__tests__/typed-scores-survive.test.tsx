@@ -147,6 +147,26 @@ describe("the staff stroke card", () => {
     expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
   });
 
+  /** Two players, no tee sheet: the press saves the card that is chosen, Ann's, and Bob's hole is on this device alone. */
+  it("that correction, with another card on the screen not saved: what it did to the draw is said, and Saved. is not", async () => {
+    const pair = [{ id: "ann", name: "Ann Zz", handicap: 0 }, { id: "bob", name: "Bob Zz", handicap: 0 }];
+    await open(<StrokePlayEntry {...four} yards={[]} stageId="r1" players={pair as never} cardsByPlayer={{ ann: [n, n, n, n], bob: [n, n, n, n] }} />);
+    club.said = "The draw has changed. Look at the Bracket and tell the players.";
+    put("bob", 1, 5);
+    put("ann", 1, 4);
+    await press(/Save scorecard/);
+    expect(club.held, "CONTROL: Ann's card is at the club and Bob's is not").toEqual({ ann: [4, n, n, n] });
+    expect(phone.text()).toContain("Not saved yet: Bob Zz (1 hole)");
+    expect(phone.text()).toContain("The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).not.toContain("Saved.");
+
+    put("bob", 1, n); // taken off again, so everything on the screen is at the club
+    put("ann", 1, 5);
+    await press(/Save scorecard/);
+    expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+  });
+
   it("a phone saved another hole meanwhile: both are kept", async () => {
     await open(screen());
     put("ann", 1, 5);

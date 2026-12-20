@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * THE ROUNDS ROUND A KNOCKOUT, AND ITS DRAW (QA's rows of 20 Dec 2026), on real rows, pressed through the app's own doors.
  * Beside `the-knockout-draw-stays.audit.test.ts` and `a-corrected-card-and-the-knockout-draw.audit.test.ts`, and written by
- * somebody who did not build the fix. Five things those two do not ask:
+ * somebody who did not build the fix. Nine things those two do not ask:
  *
  *   a  a round played AFTER the knockout does not make the draw provisional again: it sends nobody into it. CONTROLS: the
  *      medal before it opened again does, and so does a second medal before it that is still open;
@@ -15,16 +15,22 @@ import { PrismaClient } from "@prisma/client";
  *      the knockout is drawn again, after a round scored by hand too. Where the scores of a round the app scores have all been
  *      cleared, nobody holds a place and the draw is kept;
  *   h  after a round scored by hand the players go by handicap, lowest first, level handicaps in their order of entry, and
- *      somebody with no handicap last (the same Lead's second ruling, 20 Dec 2026): eight whose handicaps do NOT rise as entered.
+ *      somebody with no handicap last (the same Lead's second ruling, 20 Dec 2026): eight whose handicaps do NOT rise as entered;
+ *   n1 a medal scored net, or gross and net, sends in its four lowest NET scores, whichever round the board stands on;
+ *   n2 two corrections saved together: the draw is made on both, and one does not write over the other's with old scores;
+ *   n3 after a round scored by hand, so many from EACH FLIGHT go through, drawn by handicap across the flights;
+ *   n4 who is level for a flight's last place, and the Bracket's qualification panel by flight, are read on the round robin before
+ *      the knockout, whatever is won in another after it.
  *
  * THE FIGURES ARE WORKED BY HAND from the Rules and not from the app. Strokes: a round is the strokes taken on its eighteen
  * holes, and two rounds are added (Rule 3.3b). Stableford, off scratch: two points for a hole in par, one for one over, three
- * for one under (Rule 21.1b). First plays fourth and second plays third.
+ * for one under (Rule 21.1b). Net: the strokes taken less the whole handicap (an allowance of 100 per cent, and no tees on the
+ * course, so the handicap is the index). First plays fourth and second plays third.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts
  */
 
-/** For c: the other phone's press, run once, just before the app writes the draw down, with the scores already read. */
+/** For c and n2: the other phone's press, run once, just before the app writes the draw down, with the scores already read. */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
@@ -56,10 +62,19 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 }));
 
 import { disqualifyPlayer } from "@/app/actions/disqualify";
-import { openCorrection, saveScorecard, setBracketWinner, setQualifyMode, setRoundClosed, setRoundHandicapOverride } from "@/app/actions/tournament";
+import { setTeeSheetPublished } from "@/app/actions/tee-sheet";
+import {
+  openCorrection,
+  saveScorecard,
+  setBracketWinner,
+  setQualifyMode,
+  setQualifyPerGroup,
+  setRoundClosed,
+  setRoundHandicapOverride,
+} from "@/app/actions/tournament";
 import { parseBracketDraw } from "@/lib/domain/bracket";
 import { clubToday } from "@/lib/domain/club-clock";
-import { bracketViewFor } from "../services/bracket-view";
+import { bracketViewFor, levelForTheLastPlace } from "../services/bracket-view";
 import { SCORE_DAY_ACTION } from "../services/score-day";
 import { loadEventStateUncached } from "../services/tournament";
 
@@ -76,8 +91,10 @@ type Format = (typeof FORMATS)[number];
 
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
 const STROKE_INDEX = [7, 3, 15, 11, 1, 9, 17, 5, 13, 8, 4, 16, 12, 2, 10, 18, 6, 14];
-/** A whole card `n` over the par of 72 (or under, for a minus), the difference one stroke a hole from the 1st. */
-const over = (n: number) => PARS.map((par, hole) => par + (hole < Math.abs(n) ? Math.sign(n) : 0));
+/** A whole card `n` over the par of 72 (or under, for a minus), the difference one stroke a hole from the 1st, and round again past 18. */
+const over = (n: number) =>
+  PARS.map((par, hole) => par + Math.sign(n) * (Math.floor(Math.abs(n) / 18) + (hole < Math.abs(n) % 18 ? 1 : 0)));
+const WON_BY_A = JSON.stringify(Array(18).fill("A"));
 
 /** THE FIRST MEDAL, strokes over par. Four qualify on it: Six, Tomas, Bea, Five, so SIX v FIVE and TOMAS v BEA. */
 const FIRST: Record<Who, number> = { Six: 0, Tomas: 1, Bea: 2, Five: 3, Kiri: 4, Ffion: 5 };
@@ -87,6 +104,8 @@ const SECOND: Record<Who, number> = { Six: 9, Tomas: 6, Bea: 3, Five: 1, Kiri: 4
 
 /** Said to the organizer, written out here and not imported: the words are what is being tested. */
 const HELD = "Who qualified has changed, but the draw is kept because a tie has a result.";
+const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
+const HAND = "The draw has changed. Round 1 was scored by hand, so it takes the players by handicap, lowest first. Check on the Bracket that the right ones are in it, then tell the players.";
 
 const clubDayFrom = (days: number) => {
   const [y, m, d] = clubToday(ZONE).split("-").map(Number);
@@ -98,6 +117,7 @@ interface Round {
   type: string;
   format: string;
   scoringBasis: string;
+  handicapAllowance?: number;
   playedOn?: string;
   closedAt?: Date;
   cutEnabled?: boolean;
@@ -107,7 +127,11 @@ interface Round {
   cutTies?: string;
 }
 const medal = (more: Partial<Round> = {}): Round => ({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", ...more });
-const knockout = (days: number): Round => ({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", playedOn: clubDayFrom(days) });
+/** The knockout `days` from today, or with no day of its own. */
+const knockout = (days?: number): Round => ({
+  type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", ...(days === undefined ? {} : { playedOn: clubDayFrom(days) }),
+});
+const roundRobin = (more: Partial<Round> = {}): Round => ({ type: "Round Robin", format: "Match Play", scoringBasis: "net", ...more });
 
 let organizationId = "";
 let n = 0;
@@ -117,26 +141,38 @@ interface Made {
   stages: string[];
   /** Everybody in it, by the short name. */
   id: Record<string, string>;
+  /** Its flights in order: one, unless `flights` names more. */
+  groups: string[];
 }
 
 /**
  * One tournament for four qualifiers: its rounds, and its players in their order of entry, whose handicaps rise in that order
- * unless `figures` gives each of them one (a plus below nought, null for none).
+ * unless `figures` gives each of them one (a plus below nought, null for none). With `flights`, who is in each, entered flight by
+ * flight, and `fromEach` of them go through from every one.
  */
-async function tournament(format: Format, rounds: Round[], o: { scratch?: boolean; field?: readonly string[]; figures?: Record<string, number | null> } = {}): Promise<Made> {
+interface Asked {
+  scratch?: boolean;
+  field?: readonly string[];
+  figures?: Record<string, number | null>;
+  flights?: readonly (readonly string[])[];
+  fromEach?: number;
+}
+async function tournament(format: Format, rounds: Round[], o: Asked = {}): Promise<Made> {
   const { id: eventId } = await rows.event.create({
     data: {
       organizationId, name: `${TAG} ${++n}`, status: "live", shape: "series", dates: "", course: "", city: "", address: "", regDeadline: "",
-      format, qualifyMode: "overall", qualifyOverall: 4, qualifyPerGroup: 2, bracketMode: "single", shareToken: `${TAG}-${process.pid}-${n}`,
+      format, qualifyMode: o.flights ? "perFlight" : "overall", qualifyOverall: 4, qualifyPerGroup: o.fromEach ?? 2, bracketMode: "single", shareToken: `${TAG}-${process.pid}-${n}`,
       customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(STROKE_INDEX),
     },
     select: { id: true },
   });
-  const groupId = (await rows.group.create({ data: { eventId, name: "A", position: 0 } })).id;
+  const groups: string[] = [];
+  for (const position of (o.flights ?? [WHO]).keys()) groups.push((await rows.group.create({ data: { eventId, name: "ABC"[position], position } })).id);
   const stages: string[] = [];
   for (const [position, round] of rounds.entries()) stages.push((await rows.stage.create({ data: { eventId, position, holes: 18, ...round } })).id);
   const id: Record<string, string> = {};
-  for (const [i, w] of (o.field ?? WHO).entries()) {
+  for (const [i, w] of (o.flights?.flat() ?? o.field ?? WHO).entries()) {
+    const groupId = groups[o.flights ? o.flights.findIndex((flight) => flight.includes(w)) : 0];
     const email = `${TAG}.${n}.${w}@example.invalid`.toLowerCase();
     const figure: number | null = o.figures ? o.figures[w] : o.scratch ? 0 : 6 + i * 3.4;
     const index = { handicap: figure ?? 0, handicapSource: figure === null ? "none" : "manual" };
@@ -144,13 +180,19 @@ async function tournament(format: Format, rounds: Round[], o: { scratch?: boolea
     id[w] = (await rows.player.create({ data: row })).id;
   }
   session = { eventId, email: `${TAG}.staff@example.invalid`, viewRole: "admin", name: "zz staff", role: "admin", userId: "zz", accountId: "" };
-  return { eventId, stages, id };
+  return { eventId, stages, id, groups };
 }
 
 const cards = async (t: Made, round: number, scores: Partial<Record<Who, number>>) => {
   for (const [w, strokes] of Object.entries(scores) as [Who, number][])
     await rows.scorecard.create({ data: { eventId: t.eventId, stageId: t.stages[round], playerId: t.id[w], strokes: JSON.stringify(over(strokes)) } });
 };
+
+/** One match of a round robin, the first named winning every hole. */
+const beat = (t: Made, round: number, flight: number, winner: string, loser: string, number = 1) =>
+  rows.match.create({
+    data: { eventId: t.eventId, stageId: t.stages[round], groupId: t.groups[flight], round: number, playerAId: t.id[winner], playerBId: t.id[loser], holes: WON_BY_A },
+  });
 
 /** THE PRESSES. Each must be taken: a refused press would prove nothing. */
 const close = async (t: Made, round: number) => expect((await setRoundClosed(t.stages[round], true, true)).ok, "the round closes").toBe(true);
@@ -455,5 +497,199 @@ describe.each(FORMATS)("the order of a draw after a round scored by hand (a %s t
       closed: { ok: true, said: `The draw has changed: ${TAG} Gus is in for ${TAG} Hal. Look at the Bracket and tell the players.` },
       ties: ["Bea v Eve", "Fay v Gus"], byes: [], stored: ["Fay", "Bea", "Eve", "Gus"],
     });
+  });
+});
+
+/**
+ * n1. A MEDAL SCORED NET, or gross and net. Strokes over par, less the handicap, worked by hand:
+ *   Kiri 12-12 = 0 · Tomas 19-18 = 1 · Bea 22-20 = 2 · Ffion 8-5 = 3 · Five 4-0 = 4 · Six 5-0 = 5.
+ *   Four go through: KIRI v FFION, TOMAS v BEA.
+ * Then Bea is corrected to 19 over, 19-20 = one under: Bea, Kiri, Tomas, Ffion, so BEA v FFION and KIRI v TOMAS.
+ * Gross it would be Five 4, Six 5, Ffion 8, Kiri 12 both times, so Five v Kiri and Six v Ffion; by entry, Ffion v Bea and
+ * Tomas v Kiri. Gross and net on one round is a net competition with the gross shown beside it.
+ */
+const PLAYS_OFF: Record<Who, number> = { Ffion: 5, Tomas: 18, Kiri: 12, Bea: 20, Five: 0, Six: 0 };
+const TOOK: Record<Who, number> = { Ffion: 8, Tomas: 19, Kiri: 12, Bea: 22, Five: 4, Six: 5 };
+const ON_NET = { ties: ["Kiri v Ffion", "Tomas v Bea"], stored: ["Kiri", "Tomas", "Bea", "Ffion"] };
+const ON_NET_CORRECTED = { ties: ["Bea v Ffion", "Kiri v Tomas"], stored: ["Bea", "Kiri", "Tomas", "Ffion"] };
+
+describe("CONTROL n1: the cards and the handicaps", () => {
+  it("net, on a par of 72: Kiri 72, Tomas 73, Bea 74, Ffion 75, Five 76, Six 77, and the gross order is another", () => {
+    const gross = (w: Who) => over(TOOK[w]).reduce((a, b) => a + b, 0);
+    const net = (w: Who) => gross(w) - PLAYS_OFF[w];
+    const inOrder = (of: (w: Who) => number) => [...WHO].sort((a, b) => of(a) - of(b)).map((w) => `${w} ${of(w)}`);
+    expect(inOrder(net)).toEqual(["Kiri 72", "Tomas 73", "Bea 74", "Ffion 75", "Five 76", "Six 77"]);
+    expect(inOrder(gross)).toEqual(["Five 76", "Six 77", "Ffion 80", "Kiri 84", "Tomas 91", "Bea 94"]);
+  });
+});
+
+describe.each(FORMATS)("a medal on handicap, then a knockout of four (a %s tournament)", (format) => {
+  describe.each(["net", "both"])("the medal's scoring %s", (scoringBasis) => {
+    const onHandicap = (more: Partial<Round> = {}) => medal({ scoringBasis, handicapAllowance: 100, playedOn: clubDayFrom(-1), ...more });
+    const correctBea = async (t: Made) => expect((await saveScorecard(t.stages[0], t.id.Bea, over(19))).ok, "Bea's card is corrected").toBe(true);
+
+    it("n1: the medal closed yesterday, the knockout today, no draw written down: the four lowest net", async () => {
+      const t = await tournament(format, [onHandicap(closedYesterday()), knockout(0)], { figures: PLAYS_OFF });
+      await cards(t, 0, TOOK);
+      expect((await drawn(t)).ties).toEqual(ON_NET.ties);
+    });
+
+    it("n1: closed on the knockout's day, and then a card corrected: drawn on net, and drawn again on net", async () => {
+      const t = await tournament(format, [onHandicap(), knockout(0)], { figures: PLAYS_OFF });
+      await cards(t, 0, TOOK);
+      await close(t, 0);
+      expect(await drawn(t)).toEqual(ON_NET);
+      await correctBea(t);
+      expect(await drawn(t)).toEqual(ON_NET_CORRECTED);
+    });
+
+    it("n1: the knockout undated and its tee sheet already out: the same", async () => {
+      const t = await tournament(format, [onHandicap(), knockout()], { figures: PLAYS_OFF });
+      await cards(t, 0, TOOK);
+      const groups = [["Kiri", "Ffion"], ["Tomas", "Bea"]].map((pair, i) => ({
+        name: `Group ${i + 1}`, startHole: 1, time: `9:${i}0 AM`, half: "", playerIds: pair.map((w) => t.id[w]),
+      }));
+      await rows.stage.update({ where: { id: t.stages[1] }, data: { teeSheet: JSON.stringify({ savedAt: "2026-12-19T18:00:00.000Z", startType: "tee", groups }) } });
+      expect((await setTeeSheetPublished(t.stages[1], true)).ok, "the tee sheet is published").toBe(true);
+      await close(t, 0);
+      expect(await drawn(t)).toEqual(ON_NET);
+      await correctBea(t);
+      expect(await drawn(t)).toEqual(ON_NET_CORRECTED);
+    });
+  });
+});
+
+/**
+ * n2. TWO CORRECTIONS CROSSING. The draw is out on the medal: Six 0, Tomas 1, Bea 2, Five 3, Kiri 4, Ffion 5. Kiri is corrected to
+ * two under. Between the app reading the scores and its writing the new draw, the organizer's other screen corrects Tomas to six
+ * over. On both: Kiri -2, Six 0, Bea 2, Five 3, so KIRI v FIVE and SIX v BEA, with Tomas out.
+ * On the scores the first save had read, it would be Kiri v Bea and Six v Tomas, over the top of the right one.
+ *
+ * The draw's change is said to the correction that wrote it, and is on the record. Whether the other is told too is not asked.
+ */
+describe("two corrections saved together", () => {
+  it("n2: Tomas is corrected between the app's look at Kiri's scores and its write: the draw is made on both", async () => {
+    const t = await tournament("stroke", [medal({ playedOn: clubDayFrom(-1) }), knockout(3)]);
+    await cards(t, 0, FIRST);
+    await close(t, 0);
+    expect(await drawn(t), "the draw is out before the corrections").toEqual(ON_THE_FIRST);
+
+    let other: Awaited<ReturnType<typeof saveScorecard>> | null = null;
+    meanwhile.run = async () => {
+      other = await saveScorecard(t.stages[0], t.id.Tomas, over(6));
+    };
+    const answer = await saveScorecard(t.stages[0], t.id.Kiri, over(-2));
+    expect(meanwhile.ran, "the other correction never landed between the two: this row did not run").toBe(1);
+    expect(answer.ok, "Kiri's corrected card is taken").toBe(true);
+    expect(other, "Tomas's corrected card is taken, and what it did to the draw is said").toMatchObject({ ok: true, said: CHANGED });
+
+    expect(await drawn(t)).toEqual({ ties: ["Kiri v Five", "Six v Bea"], stored: ["Kiri", "Six", "Bea", "Five"] });
+    expect(await rows.auditLog.count({ where: { eventId: t.eventId, detail: CHANGED } }), "the change is on the record").toBeGreaterThan(0);
+  });
+});
+
+/**
+ * n3. A ROUND SCORED BY HAND, AND SO MANY FROM EACH FLIGHT. Entered flight by flight: A is Ann 18.4, Bea 0.8, Cal 18.1; B is Dot with
+ * none, Eve 12.6, Fay a plus 1.3; C is Gus 12.6, Hal 9.9, Ida with none.
+ *
+ * The first from each is the lowest handicap in it: Bea, Fay, Hal. Across the flights Fay, Bea, Hal: three in a draw of four, so
+ * Fay has nobody to play and BEA v HAL. By entry it would be Ann, Dot, Gus.
+ * Two from each adds Cal (18.1 before 18.4), Eve and Gus: Fay, Bea, Hal, Eve, Gus, Cal, level on 12.6 in their order of entry. Six in
+ * a draw of eight: Fay and Bea have nobody to play, HAL v CAL and EVE v GUS.
+ */
+describe.each(FORMATS)("so many from each flight after a round scored by hand (a %s tournament)", (format) => {
+  it("n3: the first from each, then two from each by a committee correction: drawn by handicap across the flights", async () => {
+    const figures = { Ann: 18.4, Bea: 0.8, Cal: 18.1, Dot: null, Eve: 12.6, Fay: -1.3, Gus: 12.6, Hal: 9.9, Ida: null };
+    const flights = [["Ann", "Bea", "Cal"], ["Dot", "Eve", "Fay"], ["Gus", "Hal", "Ida"]];
+    const t = await tournament(format, [medal({ format: "Other (scored by hand)", playedOn: clubDayFrom(-1) }), knockout(3)], { figures, flights, fromEach: 1 });
+    await close(t, 0);
+    expect(await firstRound(t), "the first from each flight").toEqual({ ties: ["Bea v Hal"], byes: ["Fay"], stored: ["Fay", "Bea", "Hal"] });
+
+    await correctionOpened(t);
+    expect(await setQualifyPerGroup(2), "the number is taken, and what the draw did is said").toEqual({ ok: true, said: HAND });
+    const { qualifyPerGroup } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyPerGroup: true } });
+    expect(qualifyPerGroup, "the number is saved").toBe(2);
+    expect(await firstRound(t), "two from each flight").toEqual({
+      ties: ["Eve v Gus", "Hal v Cal"], byes: ["Bea", "Fay"], stored: ["Fay", "Bea", "Hal", "Eve", "Gus", "Cal"],
+    });
+  });
+});
+
+/**
+ * n4. TWO FROM EACH FLIGHT OF A ROUND ROBIN, a knockout, and another round robin after it. A is Ffion, Tomas and Kiri (handicaps 6,
+ * 9.4 and 12.8), B is Bea, Five and Six. A win is 2 points. Every match is won on every hole, so nothing but the results parts them.
+ *
+ * PARTED. A: Tomas beat both, Kiri beat Ffion, so Tomas 4, Kiri 2, Ffion 0. B: Six beat both, Bea beat Five, so Six 4, Bea 2, Five 0.
+ * Through: Tomas and Six on 4, level and never met, the lower handicap first; then Kiri and Bea on 2, the same way.
+ * After the knockout Ffion beats Tomas and Five beats Six: on that round's own table Ffion and Five lead their flights.
+ *
+ * LEVEL. A: Ffion beat Tomas, Tomas beat Kiri, Kiri beat Ffion, so all three have one win, one loss and as many holes won as lost, for
+ * two places: nobody is through until that is settled. B is parted as above. Then Ffion beats Tomas again after the knockout: on that
+ * round's own table Ffion is first, Kiri second and Tomas last, and nobody would be level.
+ */
+describe.each(FORMATS)("two from each flight of a round robin, and another after the knockout (a %s tournament)", (format) => {
+  const FLIGHTS = [["Ffion", "Tomas", "Kiri"], ["Bea", "Five", "Six"]];
+  const B_PARTED: [string, string][] = [["Six", "Bea"], ["Six", "Five"], ["Bea", "Five"]];
+  const played = async (inA: [string, string][]) => {
+    const t = await tournament(format, [roundRobin(closedYesterday()), knockout(), roundRobin()], { flights: FLIGHTS, fromEach: 2 });
+    for (const [flight, matches] of [inA, B_PARTED].entries())
+      for (const [i, [winner, loser]] of matches.entries()) await beat(t, 0, flight, winner, loser, i + 1);
+    return t;
+  };
+  const stateOf = async (t: Made) => (await loadEventStateUncached(t.eventId))!;
+  const leadsTheBoard = (state: Awaited<ReturnType<typeof stateOf>>) => state.groupStandings.map((g) => short(g.ranked[0].player.name));
+
+  interface PanelRow {
+    name: string;
+    rank?: number | null;
+    points: number | null;
+    advancing: boolean;
+  }
+  /** What the Bracket's qualification panel prints, to the organizer. */
+  const panel = async (state: Awaited<ReturnType<typeof stateOf>>) => {
+    const { qualification } = await bracketViewFor(state, { isStaff: true });
+    const flights: readonly { label: string; rows: readonly PanelRow[] }[] = qualification?.flights ?? [];
+    const through: readonly PanelRow[] = qualification?.qualifiers ?? [];
+    return {
+      rule: qualification?.rule,
+      advancing: qualification?.advancingCount,
+      through: through.map((r) => `${short(r.name)} ${r.points}`),
+      flights: flights.map((f) => [f.label, ...f.rows.map((r) => `${r.rank} ${short(r.name)} ${r.points}${r.advancing ? " through" : ""}`)]),
+    };
+  };
+
+  it("n4: the panel prints the first round robin's places and points, by flight, and nothing won after the knockout", async () => {
+    const t = await played([["Tomas", "Ffion"], ["Kiri", "Ffion"], ["Tomas", "Kiri"]]);
+    const PRINTED = {
+      rule: "Top 2/flight",
+      advancing: 4,
+      through: ["Tomas 4", "Six 4", "Kiri 2", "Bea 2"],
+      flights: [
+        ["Flight A", "1 Tomas 4 through", "2 Kiri 2 through", "3 Ffion 0"],
+        ["Flight B", "1 Six 4 through", "2 Bea 2 through", "3 Five 0"],
+      ],
+    };
+    expect(await panel(await stateOf(t)), "before the round after the knockout").toEqual(PRINTED);
+    await beat(t, 2, 0, "Ffion", "Tomas");
+    await beat(t, 2, 1, "Five", "Six");
+    const state = await stateOf(t);
+    expect(leadsTheBoard(state), "CONTROL: the board has gone on to the later round robin").toEqual(["Ffion", "Five"]);
+    expect(await panel(state)).toEqual(PRINTED);
+    expect((await drawn(t)).ties).toEqual(["Tomas v Bea", "Six v Kiri"]);
+  });
+
+  it("n4: three level for a flight's two places are named, and a result after the knockout does not part them", async () => {
+    const t = await played([["Ffion", "Tomas"], ["Tomas", "Kiri"], ["Kiri", "Ffion"]]);
+    const LEVEL = [["Ffion", "Tomas", "Kiri"], []];
+    const level = async (state: Awaited<ReturnType<typeof stateOf>>) => ({
+      asked: levelForTheLastPlace(state).map((names) => names.map(short)),
+      onTheBracket: (await bracketViewFor(state, { isStaff: false })).levelAtLine.map((names) => names.map(short)),
+    });
+    expect(await level(await stateOf(t)), "before the round after the knockout").toEqual({ asked: LEVEL, onTheBracket: LEVEL });
+    await beat(t, 2, 0, "Ffion", "Tomas");
+    await beat(t, 2, 1, "Five", "Six");
+    const state = await stateOf(t);
+    expect(leadsTheBoard(state), "CONTROL: the board has gone on to the later round robin").toEqual(["Ffion", "Five"]);
+    expect(await level(state)).toEqual({ asked: LEVEL, onTheBracket: LEVEL });
   });
 });
