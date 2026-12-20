@@ -57,6 +57,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { openCorrection, saveScorecard, setBracketWinner, setQualifyMode, setRoundClosed, setRoundHandicapOverride } from "@/app/actions/tournament";
+import { parseBracketDraw } from "@/lib/domain/bracket";
 import { clubToday } from "@/lib/domain/club-clock";
 import { bracketViewFor } from "../services/bracket-view";
 import { SCORE_DAY_ACTION } from "../services/score-day";
@@ -160,7 +161,7 @@ const short = (name: string) => name.replace(`${TAG} `, "");
 async function drawn(t: Made) {
   const state = (await loadEventStateUncached(t.eventId))!;
   const { bracketDraw } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } });
-  const ids = bracketDraw ? (JSON.parse(bracketDraw) as string[]) : [];
+  const ids = parseBracketDraw(bracketDraw) ?? [];
   return {
     ties: (state.brackets.winners.rounds[0]?.matches ?? []).map((m) => `${short(m.a.name)} v ${short(m.b.name)}`),
     stored: ids.map((playerId) => Object.keys(t.id).find((w) => t.id[w] === playerId) ?? playerId),

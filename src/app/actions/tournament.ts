@@ -224,6 +224,8 @@ import {
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
 import type { DrawAsked } from "@/lib/domain/bracket";
+import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
+import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
 // box keep the same text.
 import { cleanMargin } from "@/lib/domain/score-payload";
@@ -246,6 +248,9 @@ import {
   holeStrokesReceived,
   allocationHoles,
   serializeBracketDraw,
+  drawMadeWith,
+  drawWordsForTheRecord,
+  settingInUse,
   tieNotReady,
   FORMATION_RULES,
 } from "@/lib/domain";
@@ -2380,17 +2385,15 @@ export async function saveScoring(data: {
   return { ok: true };
 }
 
-export async function setQualifyPerGroup(n: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+export async function setQualifyPerGroup(n: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
   const eventId = await requireStaffEvent();
+  const sent: WhoGoesThrough = { qualifyPerGroup: Math.min(3, Math.max(1, Math.round(n))) };
+  const { refuseWhoGoesThrough } = await import("@/lib/services/who-goes-through");
+  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);
+  if (refused) return refused;
   const locked = await refuseIfLocked(eventId, "rounds", "change who qualifies");
   if (locked) return locked;
-  await prisma.event.update({
-    where: { id: eventId },
-    data: { qualifyPerGroup: Math.min(3, Math.max(1, Math.round(n))) },
-  });
-  await drawAgain(eventId);
-  await refresh();
-  return { ok: true };
+  return whoGoesThroughSaved(eventId, sent);
 }
 
 /**
@@ -3242,20 +3245,35 @@ export async function saveTiebreakers(order: string[]): Promise<{ ok: boolean; e
   return { ok: true };
 }
 
-export async function setQualifyMode(mode: string, overall: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+export async function setQualifyMode(mode: string, overall: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
   const eventId = await requireStaffEvent();
+  const sent: WhoGoesThrough = { qualifyMode: mode === "overall" ? "overall" : "perFlight", qualifyOverall: Math.max(1, Math.round(overall)) };
+  const { refuseWhoGoesThrough } = await import("@/lib/services/who-goes-through");
+  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);
+  if (refused) return refused;
   const locked = await refuseIfLocked(eventId, "rounds", "change who qualifies");
   if (locked) return locked;
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      qualifyMode: mode === "overall" ? "overall" : "perFlight",
-      qualifyOverall: Math.max(1, Math.round(overall)),
-    },
-  });
-  await drawAgain(eventId);
+  return whoGoesThroughSaved(eventId, sent);
+}
+
+/** Both doors' write, once each has asked (`saveWhoGoesThrough`): what the draw answered is said where the press was. */
+async function whoGoesThroughSaved(eventId: string, sent: WhoGoesThrough): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
+  const { saveWhoGoesThrough } = await import("@/lib/services/who-goes-through");
+  const saved = await saveWhoGoesThrough(eventId, sent, { actor: await actorName(), flightsOn: await flightsAreDividedOn(eventId) });
+  if (!saved.ok) return saved;
   await refresh();
-  return { ok: true };
+  return saved.said ? { ok: true, said: saved.said } : { ok: true };
+}
+
+/** The screen whose Start again divides the field again, for this request: the Bracket page's own question (`knockoutSetupPlace`). */
+async function flightsAreDividedOn(eventId: string): Promise<"teeTimes" | "bracket"> {
+  const session = await getSession();
+  const first = await prisma.stage.findFirst({ where: { eventId, type: { in: [...KNOCKOUT_STAGE_TYPES] } }, orderBy: { position: "asc" }, select: { type: true, format: true } });
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { bracketMode: true } });
+  if (!session || !first || event?.bracketMode !== "flights") return "bracket";
+  const shown = await screensShownForAction(session);
+  const told = await tournamentStatusNow(eventId);
+  return told ? knockoutSetupPlace({ type: first.type, format: first.format, hasSavedSheet: false }, told.status.family, shown.has("teeTimes")) : "bracket";
 }
 
 /* Stage types live in src/lib/stage-types.ts, shared with the picker. Two
@@ -5261,7 +5279,8 @@ async function recordBracketWinner(eventId: string, key: string, winnerId: strin
       if (state && state.qualifiers.length > 0) {
         await prisma.event.update({
           where: { id: eventId },
-          data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) },
+          // A draw scored by hand keeps the setting it was made with; one written down here for the first time is made with the one in use.
+          data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id), drawMadeWith(event.bracketDraw) ?? (state.scoredByHand?.decides && !event.bracketDraw ? settingInUse(state.event) : null)) },
         });
       }
     }
@@ -9560,7 +9579,7 @@ export async function setRoundClosed(
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
   const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
   const asked = closed ? await closingAsksTheDraw(eventId) : "";
-  if (asked) await logAudit(eventId, "round-closed", asked, { matchId: stage.id });
+  if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
   // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
   const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
   await refresh();

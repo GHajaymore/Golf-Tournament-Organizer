@@ -10,14 +10,24 @@ import { qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
 import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
-import { drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { drawsSeeded, qualifiedDrawWords, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
 
-/** Who is level for the last qualifying place, a list per line, while the draw can still move. */
+/** A round as the draw's own sentences name it: what the organizer called it, or "Round 1" where its description is no name (`roundKicker`). */
+export function roundInTheDrawsWords(state: EventState, stageId: string): string {
+  return roundKicker(state.stages.find((s) => s.id === stageId)?.description, roundLabel(state.stages, stageId));
+}
+
+/**
+ * Who is level for the last qualifying place, a list per line, while the draw can still move. Nobody where a round scored by hand
+ * decides: level handicaps go in the order they were entered, so there is nothing to settle.
+ */
 export function levelForTheLastPlace(state: EventState): string[][] {
+  if (state.scoredByHand?.decides) return [];
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
   const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
   if (state.event.qualifyMode === "overall") {
@@ -57,7 +67,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
   const straight = isStraightKnockout(state.stages);
   /**
    * WHETHER ANYBODY HAS PLAYED THE ROUNDS THAT FEED THE DRAW (2026-10-16).
-   * Before then the draw is the entry order, and the screen said "Seeded from
+   * Before then the draw is by handicap for now, and the screen said "Seeded from
    * qualification" over a cutoff of 0 points — read as the qualifying being
    * over. Walked on a two-round-robin championship with nothing played.
    */
@@ -231,7 +241,13 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     mainLabel,
     secondLabel,
     straight,
-    qualifyingPlayed,
+    /** What a qualified draw is made on, in a sentence: the one under the draw's heading. */
+    madeOn: qualifiedDrawWords({
+      byHand: state.scoredByHand?.decides ? roundInTheDrawsWords(state, state.scoredByHand.decides) : "",
+      played: qualifyingPlayed,
+      anybody: state.qualifiers.length > 0,
+      notCounted: !!state.scoredByHand?.notCounted,
+    }),
     koStage,
     third,
     provisional,

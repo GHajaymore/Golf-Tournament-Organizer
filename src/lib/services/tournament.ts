@@ -136,6 +136,7 @@ import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../to
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { lowerIndexAfter, NO_FIGURE, type LowerIndexAfter } from "../domain/lower-index";
+import { byHandicapThenEntry, qualifiedByHand } from "../domain/draw-seeding";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -1070,6 +1071,12 @@ export interface EventState {
    */
   drawFrozen?: boolean;
   /**
+   * What rounds scored by hand are to the knockout draw (ruling, 20 Dec 2026): the id of the one that decides it, where no round
+   * scored in the app is left to, or null; and whether one was left out because another decides. Optional only for hand-built
+   * test states.
+   */
+  scoredByHand?: { decides: string | null; notCounted: boolean };
+  /**
    * Whether the qualifying race can still change anything.
    *
    * False while a screen may honestly describe a live cut. True once the
@@ -1361,10 +1368,10 @@ export const standingAfterRound = cache((eventId: string, roundId: string) =>
  * (`strokeCutOutcomeOf`) ask it: both read a round that has been played, whatever the board shows today.
  *
  * `stillIn`: players who have left the field but are ranked as if they had not, because a cut being made AGAIN holds the
- * place they won in it (`madeTheCutAndLeft`), or a published knockout draw does (`stillWhoQualified`).
+ * place they won in it (`madeTheCutAndLeft`), or a published knockout draw does (`whoQualifiedNow`).
  *
  * `whoQualified`: read who qualified for the knockout on the scores, not the draw written down, and count a result in
- * dispute as it stands: somebody saying a score is wrong has changed nobody's. Only `stillWhoQualified` asks it.
+ * dispute as it stands: somebody saying a score is wrong has changed nobody's. Only `whoQualifiedNow` asks it.
  *
  * `asFinished`: read `throughStageId` as the committee marking it finished would leave it, where a card with a hole
  * missing holds no place. A cut is made by that press, so what is said of it before the press is worked out after it.
@@ -3248,6 +3255,10 @@ export async function loadEventStateUncached(
    *
    * A round closed with no card in it was cancelled and seeds nobody; with every one of them cancelled the last is kept,
    * and nobody has qualified. While a round is still open with no card, the rounds already played give the order so far.
+   *
+   * A ROUND SCORED BY HAND IS LEFT OUT WHERE ANOTHER IS LEFT (ruling, 20 Dec 2026). The app holds nothing for it to be an
+   * order of. After a medal it stood as the last round, everybody was level on nought, and the draw waited for good. Where
+   * rounds scored by hand are all there is, the last of them decides, on handicap.
    */
   const qualifyingRounds = roundsOfTheCompetition(
     feeders
@@ -3259,8 +3270,10 @@ export async function loadEventStateUncached(
       }),
     boardRules,
   );
-  const begunQualifying = boardRules === "corrected" ? qualifyingRounds.filter((r) => r.played) : [];
-  const madeOf = (begunQualifying.length > 0 ? begunQualifying : qualifyingRounds).map((r) => r.round);
+  const scoredHere = boardRules === "corrected" ? qualifyingRounds.filter((r) => !isManualFormat(r.round.format)) : [];
+  const deciding = scoredHere.length > 0 ? scoredHere : qualifyingRounds;
+  const begunQualifying = boardRules === "corrected" ? deciding.filter((r) => r.played) : [];
+  const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).map((r) => r.round);
   const qualifier = qualifyingRoundOf(madeOf);
   const qualifiesOnCards = qualifier?.onCards ?? isStroke;
   const qualifyingTable = ((): StrokeTable => {
@@ -3279,8 +3292,18 @@ export async function loadEventStateUncached(
   const qualifiedAt = qualifier?.round.position ?? -1;
   const qualifyingRr = bracketIdx < 0 ? chainTo : rrStages.filter((s) => s.position <= qualifiedAt).length - 1;
   const qualifyingRound = rrStages[qualifyingRr] ?? stages[bracketIdx] ?? tableRound;
-  const { overall: qualifyingOverall, groupStandings: qualifyingGroups } =
-    qualifyingRr === chainTo ? boardChain : chainedTo(qualifyingRr, qualifyingRound, fieldAsOf(qualifyingRound.position, confirmed));
+  const qualifyingChain = qualifyingRr === chainTo ? boardChain : chainedTo(qualifyingRr, qualifyingRound, fieldAsOf(qualifyingRound.position, confirmed));
+  // With no result to rank on, a table that qualifies is in handicap order, then entry: never the club's tie-breakers.
+  const onHandicap =
+    boardRules === "corrected" && bracketIdx > 0 && !qualifiesOnCards && !qualifyingChain.overall.some((rp) => rp.stats.played > 0);
+  const inQualifyingOrder = (rows: RankedPlayer[]): RankedPlayer[] =>
+    onHandicap ? byHandicapThenEntry(rows, (id) => lowerIndex(id, qualifier?.round ?? qualifyingRound)) : rows;
+  const qualifyingOverall = inQualifyingOrder(qualifyingChain.overall);
+  const qualifyingGroups = qualifyingChain.groupStandings.map((gs) => ({ ...gs, ranked: inQualifyingOrder(gs.ranked) }));
+  const scoredByHand: EventState["scoredByHand"] = {
+    decides: boardRules === "corrected" && bracketIdx > 0 && qualifier && isManualFormat(qualifier.round.format) ? qualifier.round.id : null,
+    notCounted: scoredHere.length > 0 && qualifiedByHand(stages),
+  };
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
@@ -3321,9 +3344,8 @@ export async function loadEventStateUncached(
      * pure knockout has no qualifying round at all, so nobody has played
      * anything and `overall` is still its zero-point initialiser — filtering
      * there would draw an EMPTY bracket for a perfectly ordinary event. When
-     * nothing has been contested, seed order is all there is to seed on, and
-     * that is the behaviour this has always had. `generateCutRound` guards the
-     * same edge the same way.
+     * nothing has been contested, `onHandicap` above is the order.
+     * `generateCutRound` guards the same edge the same way.
      */
     const anyPlayed = qualifyingOverall.some((rp) => rp.stats.played > 0);
     const stillIn = (list: RankedPlayer[]) =>
@@ -4060,6 +4082,7 @@ export async function loadEventStateUncached(
     qualifyingStandings: qualifyingOrder,
     qualifyingOverall,
     qualifyingGroups,
+    scoredByHand,
     brackets,
     flights,
     // One bracket is frozen when its draw is written down: published, or its first result. A division into

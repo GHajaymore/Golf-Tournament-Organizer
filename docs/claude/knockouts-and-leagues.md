@@ -87,7 +87,7 @@ in at the foot; a stored id whose row is gone keeps its place by name. Until tha
 between launch and the first result drew everybody again.
 
 A score corrected in a closed round asks the draw again (`drawAgainIfClosed`), and it is made again only where
-WHO QUALIFIED, or their order, has changed: `stillWhoQualified` ranks those in the draw who have since left as if
+WHO QUALIFIED, or their order, has changed: `whoQualifiedNow` ranks those in the draw who have since left as if
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
 
@@ -109,10 +109,29 @@ with one button that re-opens the round and closes it; it is advice, never a Wha
 that close take the draw down, and the close says so.
 
 **Looked at first, written after (20 Dec 2026).** A draw that is out is never emptied before there is another to put up: where fewer
-than two hold a qualifying place it is kept. A round SCORED BY HAND holds its places (`qualifiedByHand`, `domain/draw-seeding.ts`):
-the app has no score for it and never will, so the draw is made again from the field, by handicap, lowest first, then by entry. The
-write itself asks again that no tie has a result, so a first result saved meanwhile keeps the draw it was saved in. Tests:
-`the-knockout-draw-stays.audit.test.ts`, `the-knockout-draw-and-the-rounds-around-it.audit.test.ts`.
+than two hold a qualifying place it is kept. The write itself asks again that no tie has a result, so a first result saved
+meanwhile keeps the draw it was saved in. Tests: `the-knockout-draw-stays.audit.test.ts`,
+`the-knockout-draw-and-the-rounds-around-it.audit.test.ts`.
+
+**A round scored by hand before a knockout (20 Dec 2026; Golf).** The app has no score for it and never will. `EventState.scoredByHand`
+is the one answer to what it is to the draw:
+- **It decides only where no round scored in the app is left to.** After a medal it used to stand as the last round, everybody
+  level on nought, and the draw waited for good. Beside a medal it does not count, and the Bracket says so (`qualifiedDrawWords`).
+- **Where it decides, the order is the handicaps'** (`byHandicapThenEntry`): lowest first, to one decimal, strokes given where
+  there is no index, nobody's figure last, then the order of entry. NEVER the club's tie-breakers. So is the order for now,
+  before any qualifying round has a score. A straight knockout is seeded as before.
+- **Once that draw is out, only a press made to move it moves it:** a changed setting, a close after somebody in it was
+  disqualified, or a close that finds another setting than the one it was made with. A new index, strokes given or a late
+  entry never does. So the draw is stored WITH its setting, last in the `Event.bracketDraw` list (`serializeBracketDraw`,
+  `drawMadeWith`); `parseBracketDraw` passes over it, and a draw stored before that is held to its count alone.
+
+**Changing who goes through once a draw is out (20 Dec 2026; Golf).** `setQualifyMode` and `setQualifyPerGroup` are two doors to
+one service (`services/who-goes-through.ts`). Asked in this order, before the committee correction: is the setting IN USE changed
+(no: saved, silent) → is the tournament completed → has a tie a result, in any flight (refused) → the rounds lock. Then
+the number, the draw and the record's line (`knockout.arrangement`) are one transaction. The answer is said beside the press
+and, less its instruction, kept in Recent changes. Flights already divided stay, and it says so. Tests:
+`a-round-scored-by-hand-draws-by-handicap.audit.test.ts`, `who-goes-through-once-a-tie-has-a-result.audit.test.ts`,
+`who-qualifies-says-what-the-draw-answered.test.tsx`.
 
 - **A plate's places belong to the first-round ties** (`plateField`), from the moment the main draw is
   made. It was seeded from the losers known so far and so was drawn again at every result. A seat
