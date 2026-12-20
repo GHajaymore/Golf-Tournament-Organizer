@@ -1,0 +1,29 @@
+[
+  {
+    "what": "72 the email's member has no number, the number is another's who has no email: the number wins (QA behaviour 4)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "return h.email.trim() !== \"\" || !twoPeople(line[i], other);",
+    "to": "return h.email.trim() !== \"\";",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "73 the email and the ID agree, and a number another of the name has outweighs both (QA behaviour 5)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "oneShared(line[i], h) ? [] : (ofName.get(key[i]) ?? [])",
+    "to": "(ofName.get(key[i]) ?? [])",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  },
+  {
+    "what": "74 the same ID under a new number, with no email, is taken as the member held, as finding A may have it one day (QA behaviour 6)",
+    "file": "src/lib/domain/who-is-who.ts",
+    "from": "!claimed.has(h.id) && !twoPeople(line[i], h) && oneShared(line[i], h)",
+    "to": "!claimed.has(h.id) && !bothChanged(line[i], h) && oneShared(line[i], h)",
+    "unit": [
+      "src/lib/domain/__tests__/who-is-who.test.ts"
+    ]
+  }
+]
