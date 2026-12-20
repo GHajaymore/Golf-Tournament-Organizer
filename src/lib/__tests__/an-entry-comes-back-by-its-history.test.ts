@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAULTS, SAMPLE, account, inWords, play, showsAs, startCalled, underTheFloors, walkAll, walkFor } from "../../../scripts/qa/put-back-account.mjs";
+import { FAULTS, SAMPLE, STARTS, account, inWords, isOver, play, showsAs, startCalled, underTheFloors, walkAll, walkFor } from "../../../scripts/qa/put-back-account.mjs";
 import { readSource } from "./source";
 
 /**
@@ -14,6 +14,32 @@ describe("the account of an entry put back", () => {
     const history = { start: startCalled(start), presses };
     expect(showsAs(account(history).held), inWords(history)).toBe(ends);
     expect(play(history), "and the stand-in club says the same after every press").toBeNull();
+  });
+
+  // Golf ruling, 20 Dec 2026: a time on a match that is not over would sign it off by the clock a day later.
+  it.each([
+    { start: "two holes tapped", scored: null },
+    { start: "a page from before, over two holes", scored: null },
+    { start: "a Final result", scored: 2 },
+    { start: "a finished match tapped", scored: 2 },
+    { start: "a match halved by absence", scored: 2 },
+  ])("a score on and off over $start: its scored time is from press $scored", ({ start, scored }) => {
+    const { presses } = SAMPLE[0];
+    expect(presses.map((p) => [p.did, p.value])).toEqual([["score", 5], ["score", null]]);
+    const is = account({ start: startCalled(start), presses });
+    expect(is.verdicts[1].was).toBe("the entry came back");
+    expect(is.held.scored).toBe(scored);
+  });
+
+  it("a match is over when one side leads by more holes than are left, and every start says truly whether it is", () => {
+    const halved = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 3, "H"]));
+    expect(isOver({ 1: "A", 2: "A", ...halved(14) }), "2 up with 2 to play").toBe(false);
+    expect(isOver({ 1: "A", 2: "A", ...halved(15) }), "2 up with 1 to play").toBe(true);
+    expect(isOver({ 1: "A", 2: "B", ...halved(15) }), "all square with 1 to play").toBe(false);
+    expect(isOver({ 1: "A", 2: "B", ...halved(16) }), "halved after 18").toBe(true);
+    const tapped = STARTS.flatMap(({ entry }) => (entry?.holes ? [entry] : []));
+    expect(tapped.length).toBeGreaterThanOrEqual(3);
+    for (const { id, holes, finished } of tapped) expect(isOver(holes ?? {}), id).toBe(finished);
   });
 
   it("every short history: nothing wrong, and nothing met too seldom to say so", { timeout: 60_000 }, () => {

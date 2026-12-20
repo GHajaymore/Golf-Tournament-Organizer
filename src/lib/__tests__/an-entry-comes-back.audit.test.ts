@@ -83,20 +83,24 @@ type Done = Awaited<ReturnType<OnRealRows["press"]>>;
 const isAResult = (h: Held) => h.entry !== null && holesSaid(h.holes) === "no result";
 const fits = (h: Held, row: Holds) => (isAResult(h) ? row.margin === marginOf(h.entry ?? "") : row.margin === null && holesSaid(row.won) === holesSaid(h.holes));
 
-/** The row in the account's own terms: which of this history's entries it is, if it is one, and the press it has stood since. */
+/** The row in the account's own terms: which of this history's entries it is, if it is one, and the press its scored time is from. */
 function asHeld(history: History, must: Account, row: Holds, times: readonly Done[]): Held {
   const earlier = history.presses.map((_, i) => account({ start: history.start, presses: history.presses.slice(0, i) }).held);
-  const typed: Held[] = history.presses.flatMap((p) => (p.did === "result" && p.entry ? [{ entry: p.entry.id, holes: {}, status: "pending", since: null }] : []));
+  const typed: Held[] = history.presses.flatMap((p) => (p.did === "result" && p.entry ? [{ entry: p.entry.id, holes: {}, status: "pending", scored: null }] : []));
   const is = [must.held, ...(must.orStill ? [must.orStill] : []), ...earlier, ...typed].find((h) => fits(h, row));
-  if (!is) return { entry: row.margin === null ? null : `a result nobody here entered: ${row.margin}`, holes: row.won, status: null, since: null };
+  if (!is) return { entry: row.margin === null ? null : `a result nobody here entered: ${row.margin}`, holes: row.won, status: null, scored: null };
   if (is.entry === null) return is;
-  // Its time is asked of an entry that came back: the time of the press that brought it, or of its landing.
-  const back = must.verdicts.some((v) => v.was.startsWith("the entry came back")) && is === must.held && is.since !== null && is.since > 0;
-  if (!back || is.since === null) return { ...is, status: row.status };
-  const lands = history.presses.findIndex((p, i) => i >= Number(is.since) && p.did === "lands");
-  const until = history.presses[is.since - 1].way === "apart" && lands >= 0 ? lands : is.since - 1;
-  const then = row.at >= times[is.since - 1].from - 20 && row.at <= times[until].to + 20;
-  return { ...is, status: row.status, since: then ? is.since : -1 };
+  const { scored } = is;
+  // No time at all is told as it is. An entry that is not over must have none, whenever it was entered or put back; one that is over must have one.
+  if (row.at === null) return { ...is, status: row.status, scored: null };
+  if (scored === null) return { ...is, status: row.status, scored: -1 };
+  // WHICH time is asked of an entry that came back: the time of the press that brought it, or of its landing.
+  const back = must.verdicts.some((v) => v.was.startsWith("the entry came back")) && is === must.held && scored > 0;
+  if (!back) return { ...is, status: row.status };
+  const lands = history.presses.findIndex((p, i) => i >= scored && p.did === "lands");
+  const until = history.presses[scored - 1].way === "apart" && lands >= 0 ? lands : scored - 1;
+  const then = row.at >= times[scored - 1].from - 20 && row.at <= times[until].to + 20;
+  return { ...is, status: row.status, scored: then ? scored : -1 };
 }
 
 /** What a person asked for at this press. Any other match that went was sent by nobody. */

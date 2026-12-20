@@ -27,7 +27,7 @@
  * @typedef {object} Entry                       something a person entered for the match
  * @property {string} id
  * @property {"result" | "holes" | "absence" | "concession"} kind
- * @property {boolean} finished
+ * @property {boolean} finished                  the match is over: a Final result, a concession, an absence, or holes that decide it (`isOver`)
  * @property {Record<number, string>} [holes]    who won each hole tapped
  * @property {string | null} [lays]              tapped over this Final result, by the screen that showed it
  * @typedef {object} Press
@@ -71,6 +71,18 @@ export function holesFrom({ A1, B1 }) {
 const none = (/** @type {Record<number, string>} */ holes) => Object.keys(holes).length === 0;
 export const holesSaid = (/** @type {Record<number, string>} */ holes) =>
   none(holes) ? "no result" : Object.keys(holes).map(Number).sort((a, b) => a - b).map((h) => `${h}${holes[h]}`).join(" ");
+
+/**
+ * Whether the holes won and halved so far end an 18-hole match: one side leads by more holes than are left to play
+ * (Rule 3.2a(3)), or none is left.
+ * @param {Record<number, string>} holes
+ */
+export function isOver(holes) {
+  const won = Object.values(holes);
+  const lead = Math.abs(won.filter((w) => w === "A").length - won.filter((w) => w === "B").length);
+  const left = 18 - won.length;
+  return left === 0 || lead > left;
+}
 
 /* ── 1. The account ───────────────────────────────────────────────────── */
 
@@ -119,7 +131,9 @@ function standing(acts) {
  * @property {string | null} entry   the id of the entry that shows, or null
  * @property {Record<number, string>} holes   who won each hole, where no Final result shows
  * @property {string | null} status  its sign-off; null where the match is worked from the cards
- * @property {number | null} since   the press it has stood since; null where worked
+ * @property {number | null} scored  the press its scored time is from, 0 for the start's own. Null for an entry whose match is not
+ *   over: it must have NO time, or 24 hours later it counts as signed off and the next hole is refused (golf ruling, 20 Dec).
+ *   Null too where the match is worked from the cards, and is not asked there.
  * @typedef {object} Account
  * @property {Verdict[]} verdicts
  * @property {Held} held
@@ -165,7 +179,9 @@ export function account({ start, presses }) {
 
   /** @param {Held["entry"]} id @param {ReturnType<typeof standing>} is @returns {Held} */
   const asHeld = (id, is) =>
-    id === null ? { entry: null, holes: holesFrom(is.now), status: null, since: null } : { entry: id, holes: is.entry?.holes ?? {}, status: is.status, since: is.since };
+    id === null
+      ? { entry: null, holes: holesFrom(is.now), status: null, scored: null }
+      : { entry: id, holes: is.entry?.holes ?? {}, status: is.status, scored: is.entry?.finished ? is.since : null };
   const held = (is = now()) => asHeld(is.entry && !is.over ? is.entry.id : null, is);
   let before = held();
 
@@ -240,7 +256,7 @@ export function account({ start, presses }) {
       const holes = { ...before.holes };
       if (p.won) holes[Number(p.hole)] = p.won;
       else delete holes[Number(p.hole)];
-      acts.push({ at, cards: is.now, word: none(holes) ? null : { .../** @type {Entry} */ (p.entry), holes } });
+      acts.push({ at, cards: is.now, word: none(holes) ? null : { .../** @type {Entry} */ (p.entry), holes, finished: isOver(holes) } });
       return { was: "a hole tapped elsewhere", refused: false };
     }
     if (none(tapped) && (standsNow ? standsNow.kind !== "holes" : none(holesFrom(is.now)))) return { was: "nothing new", refused: false };
@@ -251,7 +267,7 @@ export function account({ start, presses }) {
       return { was: "the entry came back off the holes", refused: false };
     }
     /** @type {Entry} */
-    const entry = { id: `T${at}`, kind: "holes", finished: false, holes: { ...tapped }, lays: under ? under.id : null };
+    const entry = { id: `T${at}`, kind: "holes", finished: isOver(tapped), holes: { ...tapped }, lays: under ? under.id : null };
     if (under) {
       laid.set(entry.id, under);
       if (standsNow === under) laidStatus.set(under.id, is.status);
@@ -369,6 +385,8 @@ export const FAULTS = {
   "1d-any": { plants: "any tap ends what was kept", seenAs: ["the entry is gone"] },
   "1d-every": { plants: "another phone's tap carries on what was kept", seenAs: ["an old entry came back over a newer one"] },
   "1e": { plants: "an entry comes back with its old time", seenAs: ["it came back with its old time"] },
+  "1e-always": { plants: "an entry whose match is not over comes back with a scored time", seenAs: ["an entry that is not over has a scored time"] },
+  "1e-never": { plants: "an entry whose match is over comes back with no scored time", seenAs: ["it came back with no scored time"] },
   "1f": { plants: "a disputed result comes back as not disputed", seenAs: ["the sign-off is wrong"] },
   "1g": { plants: "new players, or a first signature, leave what was kept", seenAs: ["an old entry came back over a newer one", "an entry came back after it was cleared"] },
   "off-is-new": { plants: "a score taken off counts as a new one", seenAs: ["the entry is gone"] },
@@ -389,9 +407,9 @@ class Club {
   constructor(start, fault) {
     this.fault = fault;
     this.cards = { ...blank(), ...start.cards };
-    /** @type {{ entry: Entry | null, holes: Record<number, string>, status: string, since: number }} */
-    this.row = { entry: start.entry, holes: start.entry ? start.entry.holes ?? {} : holesFrom(this.cards), status: start.status, since: 0 };
-    /** @type {{ entry: Entry, status: string, cards: Cards, since: number, by: "cards" | "holes" } | null} */
+    /** `since`: the press its scored time is from; null for none. @type {{ entry: Entry | null, holes: Record<number, string>, status: string, since: number | null }} */
+    this.row = { entry: start.entry, holes: start.entry ? start.entry.holes ?? {} : holesFrom(this.cards), status: start.status, since: start.entry?.finished ? 0 : null };
+    /** @type {{ entry: Entry, status: string, cards: Cards, since: number | null, by: "cards" | "holes" } | null} */
     this.kept = null;
     this.old = start.cards;
   }
@@ -407,7 +425,8 @@ class Club {
   putBack(/** @type {number} */ at) {
     if (!this.kept) return;
     const { entry, status, since } = this.kept;
-    this.row = { entry, holes: entry.holes ?? {}, status: status === "disputed" && this.fault !== "1f" ? "disputed" : "pending", since: this.fault === "1e" ? since : at };
+    const timed = this.fault === "1e-always" || (entry.finished && this.fault !== "1e-never");
+    this.row = { entry, holes: entry.holes ?? {}, status: status === "disputed" && this.fault !== "1f" ? "disputed" : "pending", since: this.fault === "1e" ? since : timed ? at : null };
     this.kept = null;
   }
   /** Step one: the card, and what is kept or put back with it. */
@@ -485,7 +504,7 @@ class Club {
     else if (!carriesOn) this.kept = null;
     this.row = none(holes)
       ? { entry: null, holes: {}, status: "pending", since: at }
-      : { entry: { id, kind: "holes", finished: false, holes }, holes, status: "pending", since: at };
+      : { entry: { id, kind: "holes", finished: isOver(holes), holes }, holes, status: "pending", since: isOver(holes) ? at : null };
     return true;
   }
   result(/** @type {Entry} */ entry, /** @type {Set<string> | "fresh"} */ names, /** @type {boolean} */ seenCards, /** @type {number} */ at) {
@@ -512,7 +531,7 @@ class Club {
   /** @returns {Held} */
   look() {
     const { entry, holes, status, since } = this.row;
-    return entry ? { entry: entry.id, holes: entry.holes ?? {}, status, since } : { entry: null, holes, status: null, since: null };
+    return entry ? { entry: entry.id, holes: entry.holes ?? {}, status, scored: since } : { entry: null, holes, status: null, scored: null };
   }
 }
 
@@ -690,6 +709,8 @@ function step({ club, phone, at, fault }, p) {
 const TWO_AND_ONE = { id: "2&1", kind: "result", finished: true };
 /** @type {Entry} */
 const TWO_HOLES = { id: "two holes", kind: "holes", finished: false, holes: { 5: "A", 6: "A" } };
+/** Three up with two to play: the first three won and the next thirteen halved. @type {Entry} */
+const TAPPED_OUT = { id: "tapped 3&2", kind: "holes", finished: true, holes: { 1: "A", 2: "A", 3: "A", ...Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 4, "H"])) } };
 /** @type {(name: string, over: Partial<Start>) => Start} */
 const start = (name, over) => ({ name, entry: TWO_AND_ONE, status: "pending", cards: {}, page: "now", on: 5, ...over });
 export const STARTS = [
@@ -698,7 +719,7 @@ export const STARTS = [
   start("a confirmed result", { status: "confirmed" }),
   start("a disputed result", { status: "disputed" }),
   start("two holes tapped", { entry: TWO_HOLES }),
-  start("a finished match tapped", { entry: { id: "tapped 3&2", kind: "holes", finished: true, holes: { 1: "A", 2: "A", 3: "A" } } }),
+  start("a finished match tapped", { entry: TAPPED_OUT }),
   start("a Final result, and a pick-up over it", { on: "P" }),
   start("a match halved by absence", { entry: { id: "the halve", kind: "absence", finished: true } }),
   start("a match conceded over strokes", { entry: { id: "the concession", kind: "concession", finished: true }, cards: { A1: 4 } }),
@@ -866,7 +887,9 @@ export function wrongIn(history, must, holds, cards) {
   if (right(must.held)) {
     if (cardsWrong) return cardsWrong;
     if (must.held.status !== holds.status) return "the sign-off is wrong";
-    return must.held.since !== holds.since ? "it came back with its old time" : null;
+    if (must.held.scored === holds.scored) return null;
+    if (must.held.scored === null) return "an entry that is not over has a scored time";
+    return holds.scored === null ? "it came back with no scored time" : "it came back with its old time";
   }
   if (must.orStill && right(must.orStill)) return cardsWrong;
   const typedAgain = must.kept !== null && must.kept === holds.entry && must.verdicts.some((v) => v.was === "an old score typed again");
@@ -883,14 +906,14 @@ export function wrongIn(history, must, holds, cards) {
  * @property {number} cells
  * @property {Record<string, number>} starts @property {Record<string, number>} kinds @property {Record<string, number>} answers
  * @property {Record<string, number>} rows
- * @property {{ kept: number, putBack: number, refused: number, metByAnother: number, stoppedBetween: number, twice: number, typedAgain: number }} entries
+ * @property {{ kept: number, putBack: number, putBackNotOver: number, refused: number, metByAnother: number, stoppedBetween: number, twice: number, typedAgain: number }} entries
  * @property {Record<string, number>} wrong @property {Record<string, string>} first   the first history of each kind of wrong
  * @property {Record<string, number>} wrongRows   the rows of the table the wrong ones end on
  */
 /** @returns {Walked} */
 const nothingWalked = () => ({
   cells: 0, starts: {}, kinds: {}, answers: {}, rows: Object.fromEntries(ROW_NAMES.map((r) => [r, 0])),
-  entries: { kept: 0, putBack: 0, refused: 0, metByAnother: 0, stoppedBetween: 0, twice: 0, typedAgain: 0 }, wrong: {}, first: {}, wrongRows: {},
+  entries: { kept: 0, putBack: 0, putBackNotOver: 0, refused: 0, metByAnother: 0, stoppedBetween: 0, twice: 0, typedAgain: 0 }, wrong: {}, first: {}, wrongRows: {},
 });
 const add = (/** @type {Record<string, number>} */ to, /** @type {string} */ key, n = 1) => void (to[key] = (to[key] ?? 0) + n);
 
@@ -945,6 +968,7 @@ function judge(/** @type {Walked} */ into, /** @type {History} */ history, /** @
   const { entries } = into;
   if (must.kept) entries.kept += 1;
   if (v.was.startsWith("the entry came back")) entries.putBack += 1;
+  if (v.was.startsWith("the entry came back") && must.held.scored === null) entries.putBackNotOver += 1;
   if (v.refused) entries.refused += 1;
   if (last.by !== "mine" && history.presses.some((p) => p.by === "mine" && p.did !== "reload")) entries.metByAnother += 1;
   if (must.orStill) entries.stoppedBetween += 1;
@@ -1050,6 +1074,7 @@ export const SAMPLE = [
   { name: "row 2: two scores, the first off first", start: "a Final result", presses: [on(), on("answered", "A2"), off(), off("answered", "A2")], ends: "2&1" },
   { name: "row 2: two scores, the last off first", start: "a Final result", presses: [on(), on("answered", "A2"), off("answered", "A2"), off()], ends: "2&1" },
   { name: "row 2: on and off over two holes", start: "two holes tapped", presses: [on(), off()], ends: "5A 6A" },
+  { name: "row 2: on and off over a match tapped until it was won", start: "a finished match tapped", presses: [on(), off()], ends: "1A 2A 3A 4H 5H 6H 7H 8H 9H 10H 11H 12H 13H 14H 15H 16H" },
   { name: "row 2: a confirmed result comes back waiting for approval", start: "a confirmed result", presses: [on(), off()], ends: "2&1" },
   { name: "row 2: a disputed result comes back disputed", start: "a disputed result", presses: [on(), off()], ends: "2&1, disputed" },
   { name: "row 3: on never arrived, then off", start: "a Final result", presses: [on("none"), off()], ends: "2&1" },
