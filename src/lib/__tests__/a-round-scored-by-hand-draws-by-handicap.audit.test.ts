@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { renderToStaticMarkup } from "react-dom/server";
 
 /**
- * A ROUND SCORED BY HAND SENDS ITS PLAYERS INTO THE KNOCKOUT BY HANDICAP (the Golf Product Lead's ruling of 20 Dec 2026), on
+ * A ROUND SCORED BY HAND SENDS ITS PLAYERS INTO THE KNOCKOUT BY HANDICAP (the Golf Product Lead's rulings of 20 Dec 2026), on
  * real rows, pressed through the app's own doors. Beside rows h of `the-knockout-draw-and-the-rounds-around-it.audit.test.ts`,
  * which ask the order with the tie-breakers as a new tournament has them. Asked here:
  *
@@ -13,9 +13,10 @@ import { renderToStaticMarkup } from "react-dom/server";
  *   e  level handicaps, a plus, a real scratch player, an index over nine holes, strokes given, and nobody's handicap at all;
  *   f  so many from each flight of the tournament, and a knockout of three flights, each its own draw;
  *   g  somebody who withdrew, or was disqualified, before the draw and after it;
- *   i  an index changed once the draw is out moves nobody, the round opened and closed again or not; a new number, or a
- *      disqualification and a close, draws on the indexes of that moment;
- *   m  a medal and then a round scored by hand: the draw is made, and does not wait for good (QA, 20 Dec 2026). And the reverse;
+ *   i  an index changed, or strokes given, once the draw is out moves nobody, the round opened and closed again or not; a new
+ *      number, or a disqualification and a close, draws on the handicaps of that moment;
+ *   m  a medal and a round scored by hand, in either order: the MEDAL decides. A round scored by hand decides only where no
+ *      round before the knockout is scored in the app, so a medal closed with no card in it leaves it to the handicaps;
  *   w  what the Bracket says the draw is made by.
  *
  * EVERY ORDER IS WORKED BY HAND from the ruling: the handicap to one decimal, lowest first, a plus below scratch; level ones in
@@ -329,6 +330,32 @@ describe.each(FORMATS)("i: an index changed (a %s tournament)", (format) => {
     expect(await club.draw(t)).toEqual(LESS_HAL);
   });
 
+  /** Dot has no handicap, so she is last. Given one stroke she would be third: Fay -1.3, Bea 0.8, Dot 1. */
+  const dotIsGivenOne = async () => {
+    const t = await published();
+    const seen = await club.linesNow(t);
+    expect((await setRoundHandicapOverride(t.stages[0], t.id.Dot, 1)).ok, "the stroke is given").toBe(true);
+    return { t, seen };
+  };
+
+  it("strokes given once the draw is out: it stands, and closing the round again moves nobody and says nothing", async () => {
+    const { t, seen } = await dotIsGivenOne();
+    const given = { ...(await club.draw(t)), record: await club.recorded(t, seen) };
+    await reopen(t);
+    const said = await close(t);
+    expect({ given, closedAgain: { said, ...(await club.draw(t)) } }).toEqual({ given: { ...FOUR, record: [] }, closedAgain: { said: "", ...FOUR } });
+  });
+
+  it("CONTROL: strokes given, and then a new number, Top 8: drawn on the strokes of now", async () => {
+    const { t } = await dotIsGivenOne();
+    await correction();
+    await takeTop(8);
+    // Fay -1.3 · Bea 0.8 · Dot 1 · Hal 9.9 · Eve 12.6 · Gus 12.6 · Cal 18.1 · Ann 18.4.
+    expect(await club.draw(t)).toEqual({
+      ties: ["Bea v Cal", "Dot v Gus", "Fay v Ann", "Hal v Eve"], byes: [], stored: ["Fay", "Bea", "Dot", "Hal", "Eve", "Gus", "Cal", "Ann"],
+    });
+  });
+
   it("CONTROL: and then a new number, Top 8: drawn on the indexes of now", async () => {
     const t = await published();
     await indexNow(t, "Hal", 14);
@@ -352,13 +379,13 @@ describe.each(FORMATS)("i: an index changed (a %s tournament)", (format) => {
 });
 
 /**
- * m. A MEDAL, AND THEN A ROUND SCORED BY HAND. Today nobody has a score in the round that qualifies, everybody reads as 1st, the app
- * takes the whole field to be level for the last place, and no score can ever part them: the draw waits for good.
+ * m. A MEDAL, AND THEN A ROUND SCORED BY HAND: THE MEDAL DECIDES. Read off the last round, nobody has a score, everybody is 1st, the
+ * whole field is level for the last place and no score can ever part them: the draw would wait for good.
  *
- * WHICH ORDER IS RIGHT, the medal's or by handicap, is the Golf Product Lead's to say. So in this field THE TWO ARE THE SAME, and
- * these rows are right whichever is chosen. In this order of entry, the handicap and the gross medal in strokes over par:
+ * First a field in which the handicaps and the medal agree, so that what is asked is only that a draw is made. In this order of
+ * entry, the handicap and the gross medal in strokes over par:
  *   Ann 20.1 and 10 · Bea 5.0 and 2 · Cal 16.0 and 8 · Dan 24.0 and 12 · Eve 9.0 and 4 · Fay 1.0 and 0 · Gus 28.0 and 14 · Hal 12.0 and 6
- * Either way: Fay, Bea, Eve, Hal, Cal, Ann, Dan, Gus.
+ * Either way: Fay, Bea, Eve, Hal, Cal, Ann, Dan, Gus. Then, below, the same field with a medal that turns the handicaps round.
  */
 const BOTH_AGREE: Record<string, Figure> = { Ann: 20.1, Bea: 5, Cal: 16, Dan: 24, Eve: 9, Fay: 1, Gus: 28, Hal: 12 };
 const THE_MEDAL = { Ann: 10, Bea: 2, Cal: 8, Dan: 12, Eve: 4, Fay: 0, Gus: 14, Hal: 6 };
@@ -366,9 +393,9 @@ const AGREED = { ties: ["Bea v Eve", "Fay v Hal"], byes: [], stored: ["Fay", "Be
 const TWO_FLIGHTS = { A: ["Ann", "Cal", "Eve", "Gus"], B: ["Bea", "Dan", "Fay", "Hal"] };
 const MEDAL_THEN_HAND = () => [medal({ playedOn: dayFromNow(-2), closedAt: new Date(Date.now() - 24 * 60 * 60 * 1000) }), byHand(), knockout()];
 const HAND_THEN_MEDAL = () => [byHand({ playedOn: dayFromNow(-2), closedAt: new Date(Date.now() - 24 * 60 * 60 * 1000) }), medal(), knockout()];
-const medalThenHand = async (format: SetUp["format"], chain: Chain, more: Partial<SetUp> = {}) => {
+const medalThenHand = async (format: SetUp["format"], chain: Chain, more: Partial<SetUp> = {}, scores: Record<string, number> = THE_MEDAL) => {
   const t = await made({ format, rounds: MEDAL_THEN_HAND(), field: BOTH_AGREE, ...more });
-  await club.cards(t, 0, THE_MEDAL);
+  await club.cards(t, 0, scores);
   if (chain) {
     await correction();
     await tieBreakers(chain);
@@ -428,11 +455,39 @@ describe.each(FORMATS)("m: the controls (a %s tournament)", (format) => {
 });
 
 /**
- * THE OTHER WAY ROUND: the medal is played last, so the medal decides, and here it is NOT the handicap's order. Strokes over par:
- * Gus 0, Dan 2, Ann 4, Cal 6, Hal 8, Eve 10, Bea 12, Fay 14. Four go through: Gus v Cal, Dan v Ann. Two from each flight: Gus and Ann
- * of A, Dan and Hal of B, and the four by the medal are Gus, Dan, Ann, Hal.
+ * THE TWO ORDERS DISAGREE, and the medal decides whichever round is last. Strokes over par: Gus 0, Dan 2, Ann 4, Cal 6, Hal 8, Eve 10,
+ * Bea 12, Fay 14. Four go through: Gus v Cal, Dan v Ann. By handicap it would be Fay v Hal and Bea v Eve, not one of them the same.
+ * Two from each flight: Gus and Ann of A, Dan and Hal of B, and the four by the medal are Gus, Dan, Ann, Hal.
  */
 const LAST_FIRST = { Gus: 0, Dan: 2, Ann: 4, Cal: 6, Hal: 8, Eve: 10, Bea: 12, Fay: 14 };
+describe.each(EACH_WAY)("m: a medal and then a round scored by hand, and the two orders disagree (a $format tournament, $called)", ({ format, chain }) => {
+  it("Top 4: the four best in the medal, in its order", async () => {
+    const t = await medalThenHand(format, chain, {}, LAST_FIRST);
+    await close(t, 1);
+    expect(await club.draw(t)).toEqual({ ties: ["Dan v Ann", "Gus v Cal"], byes: [], stored: ["Gus", "Dan", "Ann", "Cal"] });
+  });
+
+  it("the top 2 of each flight of the tournament: the two best in the medal of each", async () => {
+    const t = await medalThenHand(format, chain, { flights: TWO_FLIGHTS, each: 2 }, LAST_FIRST);
+    await close(t, 1);
+    expect(await club.draw(t)).toEqual({ ties: ["Dan v Ann", "Gus v Hal"], byes: [], stored: ["Gus", "Dan", "Ann", "Hal"] });
+  });
+
+  it("everybody level in the medal: the draw waits, as after any medal, and all eight are named", async () => {
+    const t = await medalThenHand(format, chain, {}, Object.fromEntries(Object.keys(BOTH_AGREE).map((w) => [w, 5])));
+    await close(t, 1);
+    expect({ stored: await club.stored(t), level: await club.level(t) }).toEqual({ stored: [], level: [["Ann", "Bea", "Cal", "Dan", "Eve", "Fay", "Gus", "Hal"]] });
+  });
+});
+
+/** A round finished with no card in it was cancelled, so the round scored by hand is the only one left, and the handicaps decide. */
+it.each(FORMATS)("m: a medal closed with no card in it, and then a round scored by hand: by handicap (a %s tournament)", async (format) => {
+  const t = await made({ format, rounds: MEDAL_THEN_HAND(), field: BOTH_AGREE });
+  await close(t, 1);
+  expect(await club.draw(t)).toEqual({ ties: ["Bea v Eve", "Fay v Hal"], byes: [], stored: ["Fay", "Bea", "Eve", "Hal"] });
+});
+
+/** The other way round: the medal is played last. */
 describe.each(EACH_WAY)("m: a round scored by hand and then a medal (a $format tournament, $called)", ({ format, chain }) => {
   const handThenMedal = async (scores: Record<string, number>, more: Partial<SetUp> = {}) => {
     const t = await made({ format, rounds: HAND_THEN_MEDAL(), field: BOTH_AGREE, ...more });
@@ -478,10 +533,12 @@ describe("w: the sentence over the draw", () => {
   };
   const SENTENCES = {
     hand: "Round 1 is scored by hand, so the draw is by handicap, lowest first.",
-    handicapForNow: "Nothing before the draw has been played, so it is by handicap for now, lowest first.",
-    nobodyYet: "Nothing before the draw has been played, so nobody is in it yet.",
+    handicapForNow: "No scores are in yet for the rounds before the draw, so it is by handicap for now, lowest first.",
+    nobodyYet: "No scores are in yet for the rounds before the draw, so nobody is in it yet.",
     entryOrder: "in entry order",
     qualified: "Seeded from qualification.",
+    // It begins as the one above does, so where this is said both are found, and where it is not only that one is.
+    notCounted: "Seeded from qualification. A round scored by hand does not count towards the draw.",
   };
   const which = (words: string) => Object.entries(SENTENCES).filter(([, s]) => words.includes(s)).map(([name]) => name);
 
@@ -512,16 +569,35 @@ describe("w: the sentence over the draw", () => {
     expect({ says: which(await says(t)), ties, byes }).toEqual({ says: ["nobodyYet"], ties: [], byes: [] });
   });
 
-  it("CONTROL: a medal that has been played: seeded from it", async () => {
+  it("a round scored by hand, closed, and then a medal with no card yet: nobody is in it yet, and no name is in it", async () => {
+    const t = await eight("stroke", { rounds: HAND_THEN_MEDAL() });
+    const { ties, byes } = await club.draw(t);
+    expect({ says: which(await says(t)), ties, byes }).toEqual({ says: ["nobodyYet"], ties: [], byes: [] });
+  });
+
+  it("a round scored by hand, and then a medal closed with no card: the handicaps decide, and it says so", async () => {
+    const t = await eight("stroke", { rounds: HAND_THEN_MEDAL() });
+    await close(t, 1);
+    expect({ says: which(await says(t)), ...(await club.draw(t)) }).toEqual({ says: ["hand"], ...FOUR });
+  });
+
+  it("CONTROL: a medal that has been played: seeded from it, and not a word of a round scored by hand", async () => {
     const t = await made({ format: "stroke", rounds: [medal(), knockout()], field: BOTH_AGREE });
     await club.cards(t, 0, THE_MEDAL);
     await close(t);
     expect(which(await says(t))).toEqual(["qualified"]);
   });
 
-  it("CONTROL: a medal that has been played and then a round scored by hand: nothing is said of by hand, or of nobody having played", async () => {
+  it("a medal that has been played and then a round scored by hand: seeded from the medal, and the other round was not counted", async () => {
     const t = await medalThenHand("stroke", null);
     await close(t, 1);
-    expect(which(await says(t)).filter((s) => s !== "qualified")).toEqual([]);
+    expect(which(await says(t))).toEqual(["qualified", "notCounted"]);
+  });
+
+  it("a round scored by hand and then a medal that has been played: the same sentence", async () => {
+    const t = await made({ format: "stroke", rounds: HAND_THEN_MEDAL(), field: BOTH_AGREE });
+    await club.cards(t, 1, LAST_FIRST);
+    await close(t, 1);
+    expect(which(await says(t))).toEqual(["qualified", "notCounted"]);
   });
 });

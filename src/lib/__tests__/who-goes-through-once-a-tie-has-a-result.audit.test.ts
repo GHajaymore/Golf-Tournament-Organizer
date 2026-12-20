@@ -3,13 +3,15 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * CHANGING WHO GOES THROUGH, ONCE THE KNOCKOUT IS DRAWN (the Golf Product Lead's two rulings of 20 Dec 2026), on real rows, pressed
+ * CHANGING WHO GOES THROUGH, ONCE THE KNOCKOUT IS DRAWN (the Golf Product Lead's three rulings of 20 Dec 2026), on real rows, pressed
  * at the two doors: Top N overall and Per flight or Overall (`setQualifyMode`), and Top N of each flight (`setQualifyPerGroup`).
  *
- *   r  a tie has a result: refused in the ruled words, asked BEFORE the committee correction, and nothing at all is written;
- *   s  the same number again is never refused, and never draws again;
- *   d  no tie has a result: drawn again, said at the press, and one line of Recent changes, `knockout.arrangement`;
- *   n  nothing the players hold has moved: nothing is said, and nothing is recorded;
+ *   r  a tie has a result: refused in the ruled words, asked BEFORE the committee correction, and nothing at all is written. A
+ *      completed tournament answers first, in its own words;
+ *   s  the same number again, or the number that is not in use, is never refused, and never draws again;
+ *   d  no tie has a result: drawn again, said at the press, and one line of Recent changes, `knockout.arrangement`: the number, then
+ *      what the press said without what to do about it. Flights already divided stay, and it says so;
+ *   n  nothing the players hold has moved: nothing is said;
  *   c  two presses landing together.
  *
  * Every draw expected is worked by hand from the ruling's order, and no order expected is the order of entry.
@@ -54,7 +56,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
 
-import { divideIntoFlights, openCorrection, setBracketWinner, setQualifyMode, setQualifyPerGroup, setRoundClosed } from "@/app/actions/tournament";
+import { clearFlights, divideIntoFlights, openCorrection, setBracketWinner, setQualifyMode, setQualifyPerGroup, setRoundClosed } from "@/app/actions/tournament";
+import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { loadEventStateUncached } from "../services/tournament";
 import { byHand, dayFromNow, knockout, knockoutDrawClub, medal, type Club, type Figure, type SetUp } from "./knockout-draw-club";
 
@@ -83,8 +86,11 @@ const REFUSAL = "This knockout has results, so who goes through was not changed.
 const HAND = "The draw has changed. Round 1 was scored by hand, so it takes the players by handicap, lowest first. Check on the Bracket that the right ones are in it, then tell the players.";
 const HAND_RECORD = "The draw has changed. Round 1 was scored by hand, so it takes the players by handicap, lowest first.";
 const DRAWN = "The draw has changed. Look at the Bracket and tell the players.";
+const DRAWN_RECORD = "The draw has changed.";
 const LEVEL = "Two players are level for the last qualifying place, so the draw waits until that is settled.";
 const KEPT = "Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.";
+const FLIGHTS_STAY = "The flights stay as they were divided, so the new number is not used yet. To use it, the Organizer presses Start again on the Bracket and divides the field again.";
+const COMPLETED = "Locked because the tournament is completed. Reopen it on the dashboard to change who qualifies.";
 
 /**
  * EIGHT, TWO WAYS. Scored by hand, the handicaps decide: Fay -1.3, Bea 0.8, Hal 9.9, Eve 12.6, Gus 12.6 (entered after Eve), Cal 18.1,
@@ -157,6 +163,31 @@ describe.each(HOW)("r: the qualifying round is %s, and a tie has a result", (how
   });
 });
 
+/** One test and no forecasting: the number in use has changed, so it is refused, though all eight are in it either way. */
+it.each(HOW)("r: a tie has a result, and Top 8 to Top 9 of a field of eight: refused, and not a row is written (%s)", async (how) => {
+  const t = await published(how, { top: 8 });
+  await aResult(t);
+  await correction();
+  const before = await club.everything(t);
+  expect(told(await setQualifyMode("overall", 9))).toEqual({ ok: false, error: REFUSAL, said: "", lock: undefined });
+  expect(await club.everything(t)).toEqual(before);
+});
+
+/** "Clear the results on the Bracket first" would send her to another locked door. */
+it.each([
+  { door: "Top N overall", more: { flights: FLIGHTS, top: 4 }, press: () => setQualifyMode("overall", 2) },
+  { door: "Top N of each flight", more: { flights: FLIGHTS, each: 2 }, press: () => setQualifyPerGroup(1) },
+])("r: the tournament is completed, a result in it: its own words win, and not a row is written ($door)", async ({ more, press }) => {
+  const t = await published("a medal", more);
+  await aResult(t);
+  await rows.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt: new Date() } });
+  const before = await club.everything(t);
+  expect(before.results.length, "CONTROL: one tie has a result").toBe(1);
+  const { lock, ...answer } = told(await press());
+  expect({ ...answer, by: (lock as { by?: string } | undefined)?.by }).toEqual({ ok: false, error: COMPLETED, said: "", by: "completed" });
+  expect(await club.everything(t)).toEqual(before);
+});
+
 /** Nine in three flights, by handicap Gil, Ben, Fin, Dan, Ann, Cat, Eve, Ida, Hap. */
 const NINE: Record<string, Figure> = { Ann: 14, Ben: 3, Cat: 14, Dan: 8, Eve: 22, Fin: 6, Gil: 1.5, Hap: null, Ida: 30 };
 const THREES = { A: ["Ann", "Ben", "Cat"], B: ["Dan", "Eve", "Fin"], C: ["Gil", "Hap", "Ida"] };
@@ -196,6 +227,24 @@ describe.each(HOW)("s: the same number again (%s)", (how) => {
   });
 });
 
+/** The setting IN USE has not changed: the number of the other kind is kept for the day it is chosen, and that is all. */
+describe.each(HOW)("s: the number that is not in use (%s)", (how) => {
+  const OTHER = [
+    { called: "the top 1 of each flight, while Top 4 overall is chosen", more: { flights: FLIGHTS, top: 4 }, press: () => setQualifyPerGroup(1), in: "top 4", kept: { qualifyOverall: 4, qualifyPerGroup: 1 } },
+    { called: "Top 8 overall, while the top 2 of each flight is chosen", more: { flights: FLIGHTS, each: 2 }, press: () => setQualifyMode("perFlight", 8), in: "top 2 of each flight", kept: { qualifyOverall: 8, qualifyPerGroup: 2 } },
+  ];
+  it.each(OTHER.flatMap((s) => [true, false].map((result) => ({ ...s, result }))))("$called, a tie having a result: $result. Stored, nothing is said or recorded, and nobody moves", async ({ more, press, result, in: inUse, kept }) => {
+    const t = await published(how, more);
+    if (result) await aResult(t);
+    await correction();
+    const before = await club.draw(t);
+    const seen = await club.linesNow(t);
+    expect(told(await press())).toEqual(taken());
+    const now = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyOverall: true, qualifyPerGroup: true } });
+    expect({ number: await number(t), now, ...(await club.draw(t)), record: await club.recorded(t, seen) }).toEqual({ number: inUse, now: kept, ...before, record: [] });
+  });
+});
+
 /** What a press leaves: its answer, the number, the draw, and its line of Recent changes. */
 const pressed = async (t: Club, press: () => Promise<object>) => {
   const seen = await club.linesNow(t);
@@ -229,7 +278,6 @@ describe("d: drawn again, scored by hand", () => {
   });
 
   /**
-   * How the line words a number for each flight is not ruled, so what is asked is one line, and the ruled end of it.
    * Top 1 of each: Eve of A (12.6, entered before Gus) and Fay of B. Top 3: Eve, Gus, Cal and Fay, Bea, Hal, so Fay and Bea have byes.
    */
   it.each([
@@ -239,10 +287,10 @@ describe("d: drawn again, scored by hand", () => {
     const t = await published("scored by hand", { flights: FLIGHTS, each: 2 });
     expect(await club.draw(t), "CONTROL: the top 2 of each").toEqual({ ties: ["Bea v Eve", "Fay v Gus"], byes: [], stored: ["Fay", "Bea", "Eve", "Gus"] });
     await correction();
-    const { record, ...rest } = await pressed(t, () => setQualifyPerGroup(to));
-    expect(rest).toEqual({ answer: taken(HAND), number: `top ${to} of each flight`, ...want });
-    expect(record).toEqual([expect.stringMatching(/^knockout\.arrangement: .*/)]);
-    expect(record[0].endsWith(HAND_RECORD), record[0]).toBe(true);
+    expect(await pressed(t, () => setQualifyPerGroup(to))).toEqual({
+      answer: taken(HAND), number: `top ${to} of each flight`, ...want,
+      record: [`knockout.arrangement: The knockout now takes the top ${to} of each flight. It was the top 2. ${HAND_RECORD}`],
+    });
   });
 
   it("a round with a name of its own is called by it", async () => {
@@ -269,9 +317,10 @@ describe("d: drawn again, scored in the app", () => {
   it("the top 2 of each flight to the top 1", async () => {
     const t = await published("a medal", { flights: FLIGHTS, each: 2 });
     await correction();
-    const { record, ...rest } = await pressed(t, () => setQualifyPerGroup(1));
-    expect(rest).toEqual({ answer: taken(DRAWN), number: "top 1 of each flight", ties: ["Fay v Eve"], byes: [], stored: ["Fay", "Eve"] });
-    expect(record.map((l) => [l.startsWith("knockout.arrangement: "), l.endsWith("The draw has changed.")])).toEqual([[true, true]]);
+    expect(await pressed(t, () => setQualifyPerGroup(1))).toEqual({
+      answer: taken(DRAWN), number: "top 1 of each flight", ties: ["Fay v Eve"], byes: [], stored: ["Fay", "Eve"],
+      record: [`knockout.arrangement: The knockout now takes the top 1 of each flight. It was the top 2. ${DRAWN_RECORD}`],
+    });
   });
 
   it("two level at the new line: the number is saved, the draw waits, and it is said", async () => {
@@ -279,32 +328,136 @@ describe("d: drawn again, scored in the app", () => {
     const t = await published("a medal", {}, { ...MEDAL, Eve: 2 });
     expect([...(await club.stored(t))].sort(), "CONTROL: Top 4 is published").toEqual(["Bea", "Eve", "Fay", "Hal"]);
     await correction();
-    const { answer, number: now, stored } = await pressed(t, () => setQualifyMode("overall", 2));
-    expect({ answer, now, stored }).toEqual({ answer: taken(LEVEL), now: "top 2", stored: [] });
+    const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    expect({ answer, now, stored, record }).toEqual({
+      answer: taken(LEVEL), now: "top 2", stored: [],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${LEVEL}`],
+    });
+  });
+
+  /** Bea and Eve level for second, so Top 2 waits. At Top 4 both are in: Fay 0, Bea and Eve 2, Hal 6. */
+  it("it waited on two level, and the new number settles it: the draw is made, and it is said", async () => {
+    const t = await published("a medal", { top: 2 }, { ...MEDAL, Eve: 2 });
+    expect(await club.stored(t), "CONTROL: Top 2 waits").toEqual([]);
+    await correction();
+    const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 4));
+    expect({ answer, now, stored: [...stored].sort(), record }).toEqual({
+      answer: taken("The draw is made. Look at the Bracket and tell the players."), now: "top 4", stored: ["Bea", "Eve", "Fay", "Hal"],
+      record: ["knockout.arrangement: The knockout now takes the top 4 overall. It was the top 2. The draw is made."],
+    });
+  });
+
+  /** Bea, Eve and Hal level for second: at Top 3 there are two places for the three of them. */
+  it("it waited on players level, and the new number does not settle it: it is said again", async () => {
+    const t = await published("a medal", { top: 2 }, { ...MEDAL, Eve: 2, Hal: 2 });
+    expect(await club.stored(t), "CONTROL: Top 2 waits").toEqual([]);
+    await correction();
+    const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 3));
+    expect({ answer, now, stored, record }).toEqual({
+      answer: taken(LEVEL), now: "top 3", stored: [],
+      record: [`knockout.arrangement: The knockout now takes the top 3 overall. It was the top 2. ${LEVEL}`],
+    });
   });
 
   it("its scores cleared since: the number is saved, the draw is kept, and it is said", async () => {
     const t = await published("a medal");
     await rows.scorecard.deleteMany({ where: { eventId: t.eventId } });
     await correction();
-    const { answer, number: now, stored } = await pressed(t, () => setQualifyMode("overall", 2));
-    expect({ answer, now, stored }).toEqual({ answer: taken(KEPT), now: "top 2", stored: ["Fay", "Bea", "Eve", "Hal"] });
+    const { answer, number: now, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    expect({ answer, now, stored, record }).toEqual({
+      answer: taken(KEPT), now: "top 2", stored: ["Fay", "Bea", "Eve", "Hal"],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${KEPT}`],
+    });
   });
 
-  /** A medal and then a round scored by hand: the handicaps are put in the medal's order, so the two are right whichever decides. */
-  it("a medal and then a round scored by hand: Top 4 to Top 2 draws it again, and says so", async () => {
+  /** The medal decides, and it is not the handicaps' order: by handicap the four are Fay, Bea, Hal, Eve. Nothing is said of by hand. */
+  it("a medal and then a round scored by hand: Top 4 to Top 2, drawn on the medal, in a medal's words", async () => {
     const t = await club.tournament({
       format: "stroke",
       rounds: [medal({ playedOn: dayFromNow(-2), closedAt: new Date(Date.now() - 24 * 60 * 60 * 1000) }), byHand(), knockout()],
-      field: { Ann: 20.1, Bea: 5, Cal: 16, Dot: 24, Eve: 9, Fay: 1, Gus: 28, Hal: 12 },
+      field: EIGHT,
     });
     signedIn(t);
-    await club.cards(t, 0, MEDAL);
+    await club.cards(t, 0, { Gus: 0, Dot: 2, Ann: 4, Cal: 6, Hal: 8, Eve: 10, Bea: 12, Fay: 14 });
     await close(t, 1);
     const first = await club.stored(t);
     await correction();
-    const { answer, stored } = await pressed(t, () => setQualifyMode("overall", 2));
-    expect({ first, stored, ok: answer.ok, changed: answer.said.startsWith("The draw has changed.") }).toEqual({ first: ["Fay", "Bea", "Eve", "Hal"], stored: ["Fay", "Bea"], ok: true, changed: true });
+    const { answer, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
+    expect({ first, answer, stored, record }).toEqual({
+      first: ["Gus", "Dot", "Ann", "Cal"], answer: taken(DRAWN), stored: ["Gus", "Dot"],
+      record: [`knockout.arrangement: The knockout now takes the top 2 overall. It was the top 4. ${DRAWN_RECORD}`],
+    });
+  });
+});
+
+/**
+ * d. FROM ONE KIND TO THE OTHER, four places either way. The top 2 of each flight by handicap: Eve and Gus of A, Fay and Bea of B; by
+ * the medal, Eve and Cal of A, Fay and Bea of B. The top 4 overall by handicap: Fay, Bea, Hal, Eve; by the medal, Fay, Bea, Eve, Hal.
+ */
+describe("d: drawn again, from one kind to the other", () => {
+  const TO_FLIGHTS = { start: { flights: FLIGHTS, top: 4 }, press: () => setQualifyMode("perFlight", 4), number: "top 2 of each flight", words: "The knockout now takes the top 2 of each flight. It was the top 4 overall." };
+  const TO_OVERALL = { start: { flights: FLIGHTS, each: 2, top: 4 }, press: () => setQualifyMode("overall", 4), number: "top 4", words: "The knockout now takes the top 4 overall. It was the top 2 of each flight." };
+  const SWITCHES: { how: How; to: typeof TO_FLIGHTS; said: string; then: string; want: { ties: string[]; stored: string[] } }[] = [
+    { how: "scored by hand", to: TO_FLIGHTS, said: HAND, then: HAND_RECORD, want: { ties: ["Bea v Eve", "Fay v Gus"], stored: ["Fay", "Bea", "Eve", "Gus"] } },
+    { how: "a medal", to: TO_FLIGHTS, said: DRAWN, then: DRAWN_RECORD, want: { ties: ["Bea v Eve", "Fay v Cal"], stored: ["Fay", "Bea", "Eve", "Cal"] } },
+    { how: "scored by hand", to: TO_OVERALL, said: HAND, then: HAND_RECORD, want: { ties: ["Bea v Hal", "Fay v Eve"], stored: ["Fay", "Bea", "Hal", "Eve"] } },
+    { how: "a medal", to: TO_OVERALL, said: DRAWN, then: DRAWN_RECORD, want: { ties: ["Bea v Eve", "Fay v Hal"], stored: ["Fay", "Bea", "Eve", "Hal"] } },
+  ];
+  it.each(SWITCHES)("$how, to the $to.number", async ({ how, to, said, then, want }) => {
+    const t = await published(how, to.start);
+    await correction();
+    expect(await pressed(t, to.press)).toEqual({ answer: taken(said), number: to.number, ...want, byes: [], record: [`knockout.arrangement: ${to.words} ${then}`] });
+  });
+});
+
+/**
+ * d. FLIGHTS ALREADY DIVIDED STAY AS THEY ARE. The Organizer divided them and may have moved somebody since, so a number never throws
+ * them away, and it says so. By handicap Gil, Ben, Fin, Dan, Ann, Cat, Eve, Ida; the top 2 of each flight are Ben and Ann, Fin and Dan,
+ * Gil and Ida, so by handicap Gil, Ben, Fin, Dan, Ann, Ida.
+ */
+describe("d: a knockout of three flights, and no result yet", () => {
+  const plan = async (t: Club) =>
+    (parseFlightPlan((await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw)?.brackets ?? []).map((b) => b.playerIds.map((id) => club.nameOf(t, id)));
+  const inFlights = (more: Partial<SetUp>) => published("scored by hand", { field: NINE, flights: THREES, inFlights: true, ...more });
+  const kept = async (t: Club) => (await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw;
+  const pressedInFlights = async (t: Club, press: () => Promise<object>) => {
+    const seen = await club.linesNow(t);
+    const before = await kept(t);
+    const answer = told(await press());
+    return { answer, number: await number(t), same: (await kept(t)) === before, record: await club.recorded(t, seen) };
+  };
+
+  it("divided, then Top 8 to Top 4: the flights stay, and it says how to use the new number; started again and divided, it is used", async () => {
+    const t = await inFlights({ top: 8 });
+    expect(await divideIntoFlights("qualifying", [4, 2, 2]), "the field is divided").toEqual({ ok: true });
+    await correction();
+    const change = await pressedInFlights(t, () => setQualifyMode("overall", 4));
+    expect(await clearFlights(), "Start again is taken").toEqual({ ok: true });
+    expect(await divideIntoFlights("qualifying", [2, 2]), "the four are divided").toEqual({ ok: true });
+    expect({ change, then: await plan(t) }).toEqual({
+      change: {
+        answer: taken(FLIGHTS_STAY), number: "top 4", same: true,
+        record: ["knockout.arrangement: The knockout now takes the top 4 overall. It was the top 8. The flights stay as they were divided."],
+      },
+      then: [["Gil", "Ben"], ["Fin", "Dan"]],
+    });
+  });
+
+  it("divided, then the top 2 of each flight of the tournament to the top 1: the same words", async () => {
+    const t = await inFlights({ each: 2 });
+    expect(await divideIntoFlights("qualifying", [2, 2, 2]), "the field is divided").toEqual({ ok: true });
+    expect(await plan(t), "CONTROL: the six, by handicap").toEqual([["Gil", "Ben"], ["Fin", "Dan"], ["Ann", "Ida"]]);
+    await correction();
+    expect(await pressedInFlights(t, () => setQualifyPerGroup(1))).toEqual({
+      answer: taken(FLIGHTS_STAY), number: "top 1 of each flight", same: true,
+      record: ["knockout.arrangement: The knockout now takes the top 1 of each flight. It was the top 2. The flights stay as they were divided."],
+    });
+  });
+
+  it("CONTROL: not divided yet: saved, and nothing is said or recorded", async () => {
+    const t = await inFlights({ top: 8 });
+    await correction();
+    expect(await pressedInFlights(t, () => setQualifyMode("overall", 4))).toEqual({ answer: taken(), number: "top 4", same: true, record: [] });
   });
 });
 
@@ -322,9 +475,23 @@ describe.each(HOW)("n: nothing the players hold has moved (%s)", (how) => {
     const out = await club.stored(t);
     expect((await setRoundClosed(t.stages[0], false)).ok, "the round re-opens").toBe(true);
     await correction();
-    const { answer, stored } = await pressed(t, () => setQualifyMode("overall", 2));
+    const { answer, stored, record } = await pressed(t, () => setQualifyMode("overall", 2));
     const closing = await close(t);
-    expect({ answer, stored, changed: closing.startsWith("The draw has changed."), then: await club.stored(t) }).toEqual({ answer: taken(), stored: out, changed: true, then: ["Fay", "Bea"] });
+    expect({ answer, stored, record, changed: closing.startsWith("The draw has changed."), then: await club.stored(t) }).toEqual({ answer: taken(), stored: out, record: [], changed: true, then: ["Fay", "Bea"] });
+  });
+
+  /** The number is kept, so it is recorded, and alone: nobody's opponent has changed. It is not for this press to say he has gone. */
+  it.each([{ gone: "nobody" }, { gone: "Hal" }])("Top 8 to Top 9 of a field of eight, $gone having withdrawn: nothing is said, and the record has the number alone", async ({ gone }) => {
+    const t = await published(how, { top: 8 });
+    const all = how === "a medal" ? ["Fay", "Bea", "Eve", "Hal", "Cal", "Ann", "Dot", "Gus"] : ["Fay", "Bea", "Hal", "Eve", "Gus", "Cal", "Ann", "Dot"];
+    expect(await club.stored(t), "CONTROL: all eight are in it").toEqual(all);
+    if (gone !== "nobody") await rows.player.update({ where: { id: t.id[gone] }, data: { status: "withdrawn" } });
+    await correction();
+    const before = await club.draw(t);
+    expect(await pressed(t, () => setQualifyMode("overall", 9))).toEqual({
+      answer: taken(), number: "top 9", ...before, stored: all,
+      record: ["knockout.arrangement: The knockout now takes the top 9 overall. It was the top 8."],
+    });
   });
 });
 

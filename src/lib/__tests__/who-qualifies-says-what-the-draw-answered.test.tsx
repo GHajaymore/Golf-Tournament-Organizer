@@ -4,19 +4,48 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * WHO QUALIFIES SAYS WHAT BECAME OF THE DRAW (the Golf Product Lead's rulings of 20 Dec 2026). Each of its three answers may draw a
  * published knockout again under the players. The club answers with a sentence, and it is shown where the press was, as news and not as a
  * refusal, until the next press. `who-qualifies-says-what-was-not-saved.test.tsx` is the other half: an answer that was not kept.
+ *
+ * The Draw line of Rounds & formats is another place for the same presses, and one Save of it may send two: it says the last answer.
  */
 type Answer = { ok: boolean; error?: string; said?: string };
+const { notPressed, nothingPressed } = vi.hoisted(() => {
+  const notPressed = (name: string) => async () => {
+    throw new Error(`${name} was pressed`);
+  };
+  const nothingPressed = () =>
+    new Proxy({} as Record<string, unknown>, { has: () => true, get: (_none, name) => (typeof name === "string" && name !== "then" ? notPressed(name) : undefined) });
+  return { notPressed, nothingPressed };
+});
 const club = vi.hoisted(() => ({ waiting: [] as ((a: { ok: boolean; error?: string; said?: string }) => void)[] }));
-vi.mock("next/navigation", async (original) => ({ ...(await original<typeof import("next/navigation")>()), useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/stages",
+}));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
 vi.mock("@/app/actions/tournament", () => {
   const held = () => new Promise<Answer>((answer) => void club.waiting.push(answer));
-  return { setQualifyMode: held, setQualifyPerGroup: held };
+  // The rounds card takes more of this file than the two, and presses none of it here: a press it should not make is an error.
+  const own: Record<string, unknown> = { setQualifyMode: held, setQualifyPerGroup: held };
+  return new Proxy(own, { has: () => true, get: (all, name) => (typeof name === "string" && name !== "then" ? (all[name] ?? notPressed(name)) : undefined) });
 });
+vi.mock("@/app/actions/attendance", () => nothingPressed());
+vi.mock("@/app/actions/committee-figure", () => nothingPressed());
+vi.mock("@/app/actions/courses", () => nothingPressed());
+vi.mock("@/app/actions/cup", () => nothingPressed());
+vi.mock("@/app/actions/rounds", () => nothingPressed());
+vi.mock("@/app/actions/teams", () => nothingPressed());
+// The rounds card's terms sit beside the event's own reader, which holds the database: nothing here asks it anything.
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+// A plain link: `next/link` watches the window, and there is none here.
+vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React.ComponentProps<"a">) => <a {...rest}>{children}</a> }));
 
 import { QualControl } from "@/components/QualControl";
+import { RoundsCard } from "@/components/rounds/RoundsCard";
 import { GUIDE_STEPS } from "@/lib/guide-steps";
 import { act, pressable } from "./pressable";
+import { round, roundsProps } from "./rounds-card-fixture";
 
 const HAND = "The draw has changed. Round 1 was scored by hand, so it takes the players by handicap, lowest first. Check on the Bracket that the right ones are in it, then tell the players.";
 const DRAWN = "The draw has changed. Look at the Bracket and tell the players.";
@@ -97,8 +126,46 @@ describe.each(PRESSES)("what the draw answered: $called", ({ mode, press, stored
   });
 });
 
+/**
+ * ONE SAVE, TWO PRESSES. From the top 4 overall to the top 3 of each flight the Draw line sends the kind and then the number, and each
+ * may draw the knockout again. The players hold the last draw, so the last answer is the one that is true.
+ */
+describe("the Draw line of Rounds & formats: one Save that sends two", () => {
+  const LEVEL = "Two players are level for the last qualifying place, so the draw waits until that is settled.";
+  const pick = (value: string) => screen.fire(screen.find(`the answer ${value}`, (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === value), "onChange");
+  const saveBoth = async (first: Answer, second: Answer) => {
+    screen.close();
+    const seeds = [round(1), round(2, { type: "Bracket Stage", format: "Match Play" })];
+    screen = await pressable(<RoundsCard {...roundsProps(seeds, { qual: { mode: "overall", perFlight: 2, overall: 4 }, flightCount: 2, arrangement: { mode: "single", secondLabel: "", canChange: true } })} />);
+    screen.press(screen.button("Change Draw"));
+    pick("perFlight");
+    pick("3");
+    screen.press(screen.button("Save the draw"));
+    await act(aMoment);
+    expect(club.waiting.length, "CONTROL: the kind is sent").toBe(1);
+    await answer(first);
+    expect(club.waiting.length, "CONTROL: and then the number").toBe(1);
+    await answer(second);
+    expect(times("The draw is saved."), "CONTROL: it is saved").toBe(1);
+  };
+
+  it("both say the draw has changed: it is read once", async () => {
+    await saveBoth({ ok: true, said: DRAWN }, { ok: true, said: DRAWN });
+    expect([times(DRAWN), alerts()]).toEqual([1, []]);
+  });
+
+  it("the first says the draw waits and the second that it has changed: only the second is read", async () => {
+    await saveBoth({ ok: true, said: LEVEL }, { ok: true, said: DRAWN });
+    expect([times(LEVEL), times(DRAWN), alerts()]).toEqual([0, 1, []]);
+  });
+});
+
+const LISTS = GUIDE_STEPS.flatMap((s) => s.blocks).flatMap((b) => (b.kind === "steps" ? [b.items.join("\n")] : []));
+/** Both are in this list, and the second is after the first. */
+const follows = (list: string, first: string, second: string) => list.includes(first) && list.indexOf(second) > list.indexOf(first);
+
 describe("the guide says it, in the knockout's own steps", () => {
-  const steps = GUIDE_STEPS.flatMap((s) => s.blocks).flatMap((b) => (b.kind === "steps" ? [b.items.join("\n")] : [])).filter((s) => s.includes("The draw is fixed once players can see it"));
+  const steps = LISTS.filter((s) => s.includes("The draw is fixed once players can see it"));
 
   it("CONTROL: there is one such list of steps", () => expect(steps.length).toBe(1));
 
@@ -107,5 +174,17 @@ describe("the guide says it, in the knockout's own steps", () => {
     "If the qualifying round was scored by hand, the app takes the players by handicap, lowest first, and level handicaps in the order they were entered. A player with no handicap comes last. Check that the right ones are in the draw.",
   ])("%s", (sentence) => {
     expect(steps[0].includes(sentence), sentence).toBe(true);
+  });
+
+  it("and which rounds count, where some were scored by hand: after the sentence on handicaps", () => {
+    const sentence = "If some rounds were scored by hand and others in the app, the draw is made on the rounds scored in the app.";
+    expect(follows(steps[0], "Check that the right ones are in the draw.", sentence), sentence).toBe(true);
+  });
+
+  it("and, in the steps for several flights, that a new number does not divide them again: after the sentence on starting again", () => {
+    const flights = LISTS.filter((s) => s.includes("[[Divide the field]]"));
+    expect(flights.length, "CONTROL: there is one such list of steps").toBe(1);
+    const sentence = "Changing how many qualify does not change flights already divided: press Start again and divide the field again.";
+    expect(follows(flights[0], "or start again.", sentence), sentence).toBe(true);
   });
 });
