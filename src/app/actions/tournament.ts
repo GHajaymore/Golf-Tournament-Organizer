@@ -117,7 +117,8 @@ import type { CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
+import { carryPrizeLines, prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeLinesRecorded, prizeLinesSaid, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -1877,6 +1878,14 @@ export async function saveEvent(data: {
   return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
 }
 
+/** What making the flights again did to the prize lines, from its answer. */
+const linesMovedIn = (made: object | null): PrizeLinesMoved =>
+  made && "prizes" in made ? (made as { prizes: PrizeLinesMoved }).prizes : { lines: [], awarded: [], left: [] };
+const saidOfPrizes = (moved: PrizeLinesMoved): { said?: string } => {
+  const said = prizeLinesSaid(moved);
+  return said ? { said } : {};
+};
+
 export async function applyManualCount(target: number, force = false): Promise<RegenResult> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the field limit");
@@ -1965,11 +1974,12 @@ export async function applyManualCount(target: number, force = false): Promise<R
   const busy = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId));
   if (busy && "ok" in busy) return busy;
   if (busy && "played" in busy) return { ok: false, error: busy.played };
-  if (scored > 0) {
-    await logAudit(eventId, "resize-field", `Resized field to ${t}, discarding ${scored} scored matches`);
+  const prizes = linesMovedIn(busy);
+  if (scored > 0 || prizeLinesRecorded(prizes)) {
+    await logAudit(eventId, "resize-field", `Resized field to ${t}${scored > 0 ? `, discarding ${scored} scored matches` : ""}${prizeLinesRecorded(prizes)}`);
   }
   await refresh();
-  return { ok: true };
+  return { ok: true, ...saidOfPrizes(prizes) };
 }
 
 /* ── Grouping ─────────────────────────────────────────────────────────── */
@@ -1985,6 +1995,8 @@ export interface RegenResult {
   /** Generate flights only: how many drawn matches the press would remove, and what is at stake in words. */
   drawnMatches?: number;
   says?: string;
+  /** The flights were made, and prize lines named after one took its new name, or were left: won already, or the club's own words. */
+  said?: string;
   error?: string;
 }
 
@@ -2237,18 +2249,19 @@ export async function regenGroups(
   });
   const held = await refusedIfBusy(() => regenerateGroupsAndSchedule(eventId, agreed));
   // Scored, or drawn, while this waited for the lock: nothing was changed but the rule, which is asked for again.
-  if (held) return "played" in held ? { ok: false, error: held.played } : "existing" in held ? ask(held.existing) : held;
-  if (replaces.existing > 0 || scored > 0) {
-    await logAudit(
-      eventId,
-      "regenerate-flights",
+  if (held && !("prizes" in held)) return "played" in held ? { ok: false, error: held.played } : "existing" in held ? ask(held.existing) : held;
+  const prizes = linesMovedIn(held);
+  if (replaces.existing > 0 || scored > 0 || prizeLinesRecorded(prizes)) {
+    const how =
       replaces.existing > 0
         ? `Made the flights again: ${plural(replaces.existing, "drawn match", "drawn matches")} removed, none of them played`
-        : "Made the flights again with scores already in. No score was removed",
-    );
+        : scored > 0
+          ? "Made the flights again with scores already in. No score was removed"
+          : "Made the flights again";
+    await logAudit(eventId, "regenerate-flights", how + prizeLinesRecorded(prizes));
   }
   await refresh();
-  return { ok: true };
+  return { ok: true, ...saidOfPrizes(prizes) };
 }
 
 /**
@@ -7360,7 +7373,7 @@ export async function removeAnnouncement(announcementId: unknown): Promise<{ ok:
  * flighted knockout be switched to one bracket, wiping the division, with no
  * correction and no record (`a-knockout-in-flights.audit.test.ts`).
  */
-export async function setBracketMode(mode: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+export async function setBracketMode(mode: string): Promise<{ ok: boolean; error?: string; said?: string; lock?: ScopeLock }> {
   const eventId = await requireAdminEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the bracket’s arrangement");
   if (locked) return locked;
@@ -7383,11 +7396,12 @@ export async function setBracketMode(mode: string): Promise<{ ok: boolean; error
     return { ok: false, error: "This knockout has results. Clear them before changing how the field is divided." };
   }
   if (current && current.bracketMode !== mode && (mode === "flights" || current.bracketMode === "flights")) {
-    await prisma.event.update({ where: { id: eventId }, data: { bracketMode: mode, bracketDraw: "" } });
+    const kept = await keepDivision(eventId, { bracketMode: mode, bracketDraw: "" }, "change the bracket’s arrangement");
+    if ("ok" in kept) return kept;
     await drawAgain(eventId);
-    await logAudit(eventId, "knockout.arrangement", `Knockout arrangement set to ${mode}`);
+    await logAudit(eventId, "knockout.arrangement", `Knockout arrangement set to ${mode}${prizeLinesRecorded(kept)}`);
     await refresh();
-    return { ok: true };
+    return { ok: true, ...saidOfPrizes(kept) };
   }
   await prisma.event.update({ where: { id: eventId }, data: { bracketMode: mode } });
   await refresh();
@@ -7451,7 +7465,7 @@ function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventSt
   });
 }
 
-type FlightRenamed = { ok: true; was: string; now: string; moved: string } | { ok: false; error?: string; lock?: ScopeLock };
+type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
 
 /**
  * GIVE A FLIGHT A NEW NAME, AND ITS PRIZE LINES WITH IT (H12-2): the one way, for a flight of the field and one of the draw.
@@ -7460,6 +7474,7 @@ type FlightRenamed = { ok: true; was: string; now: string; moved: string } | { o
  * flight itself is under, so the money lock is asked as well, but only where a line would be reworded: a name that touches no
  * prize is no business of it. It is asked again on the transaction, and the lines are read there, under the event's lock: the
  * tournament may be completed, or a line typed, while this waits. `write` keeps the flight's own name on that transaction.
+ * A prize already won takes the new name too, its winner and amount as they were; `said` is for beside the press, `moved` for the record.
  */
 async function renameFlightAndPrizes(
   eventId: string,
@@ -7482,8 +7497,8 @@ async function renameFlightAndPrizes(
     const kept = await write(tx);
     if (!kept.ok) return { ok: false as const, error: kept.error };
     for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });
-    const moved = lines.length === 0 ? "" : `, with ${lines.length} prize ${lines.length === 1 ? "line" : "lines"}`;
-    return { ok: true as const, was, now, moved };
+    const said = wonPrizesRenamedSaid(lines);
+    return { ok: true as const, was, now, moved: prizesRenamedRecorded(lines), ...(said ? { said } : {}) };
   });
 }
 
@@ -7493,6 +7508,19 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
   await logAudit(eventId, "knockout.flights", said(result.plan));
   await refresh();
   return { ok: true };
+}
+
+/**
+ * ANOTHER DIVISION OF THE DRAW IN PLACE OF THE ONE STORED, OR NONE, and its prize lines with it: the new flights have names of
+ * their own, and a line is tied to its flight by the name (`carryPrizeLines`). One transaction, under the event's lock.
+ */
+async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string) {
+  return prisma.$transaction(async (tx) => {
+    await lockEventForPrizes(tx, eventId);
+    const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
+    if (!("ok" in prizes)) await tx.event.update({ where: { id: eventId }, data });
+    return prizes;
+  });
 }
 
 const shapeOf = (plan: FlightPlan) => plan.brackets.map((b) => `${b.name} ${b.playerIds.length}`).join(", ");
@@ -7506,7 +7534,7 @@ const shapeOf = (plan: FlightPlan) => plan.brackets.map((b) => `${b.name} ${b.pl
  * here: what the organizer is shown afterwards is the stored result, which
  * does not change until they ask again.
  */
-export async function divideIntoFlights(criterion: unknown, counts: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function divideIntoFlights(criterion: unknown, counts: unknown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
@@ -7515,18 +7543,25 @@ export async function divideIntoFlights(criterion: unknown, counts: unknown): Pr
   if (Array.isArray(counts) && sizes.length !== counts.length) return { ok: false, error: "Say how many players each bracket holds." };
   if (sizes.length > 64) return { ok: false, error: "That is more brackets than a field can be divided into." };
   const result = planFlights(flightEntrants(open.state), criterion, sizes, randomUUID());
-  return keepFlights(open.eventId, result, (plan) => `Field divided into ${plan.brackets.length} flights (${criterion}): ${shapeOf(plan)}`);
+  if (!result.ok) return { ok: false, error: result.error };
+  const kept = await keepDivision(open.eventId, { bracketDraw: serializeFlightPlan(result.plan) }, "change the flights");
+  if ("ok" in kept) return kept;
+  const { plan } = result;
+  await logAudit(open.eventId, "knockout.flights", `Field divided into ${plan.brackets.length} flights (${criterion}): ${shapeOf(plan)}${prizeLinesRecorded(kept)}`);
+  await refresh();
+  return { ok: true, ...saidOfPrizes(kept) };
 }
 
 /** Undo the division: the field is one undivided field again, and the ways to divide it are offered afresh. */
-export async function clearFlights(): Promise<{ ok: boolean; error?: string }> {
+export async function clearFlights(): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
-  await prisma.event.update({ where: { id: open.eventId }, data: { bracketDraw: "" } });
-  await logAudit(open.eventId, "knockout.flights", "Flights cleared: the field is undivided");
+  const kept = await keepDivision(open.eventId, { bracketDraw: "" }, "change the flights");
+  if ("ok" in kept) return kept;
+  await logAudit(open.eventId, "knockout.flights", `Flights cleared: the field is undivided${prizeLinesRecorded(kept)}`);
   await refresh();
-  return { ok: true };
+  return { ok: true, ...saidOfPrizes(kept) };
 }
 
 /**
@@ -7568,7 +7603,7 @@ export async function reseedFlight(flight: unknown, order: unknown): Promise<{ o
 }
 
 /** Give a flight the club's own name for it. */
-export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
@@ -7591,7 +7626,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
   if (!done.ok) return done;
   await logAudit(open.eventId, "knockout.flights", `${done.was} renamed ${done.now}${done.moved}`);
   await refresh();
-  return { ok: true };
+  return done.said ? { ok: true, said: done.said } : { ok: true };
 }
 
 /* ── Manual flights: naming and sign-off ──────────────────────────────── */
@@ -7604,7 +7639,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
  * they run an A Flight and a B Flight, or Championship and Handicap, or name
  * them after the four courses a society is playing.
  */
-export async function renameGroup(groupId: string, name: string): Promise<{ ok: boolean; error?: string }> {
+export async function renameGroup(groupId: string, name: string): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
@@ -7627,7 +7662,7 @@ export async function renameGroup(groupId: string, name: string): Promise<{ ok: 
   if (!done.ok) return done;
   await logAudit(eventId, "flight.rename", `${done.was} renamed ${done.now}${done.moved}`);
   await refresh();
-  return { ok: true };
+  return done.said ? { ok: true, said: done.said } : { ok: true };
 }
 
 /**

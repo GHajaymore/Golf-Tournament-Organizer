@@ -474,6 +474,7 @@ export function EventSetupClient({
                     const res: Awaited<ReturnType<typeof applyManualCount>> = await inWords(async () =>
                       caughtUp(await applyManualCount(manualTarget)),
                     );
+                    setSaveSaid(res.ok ? (res.said ?? "") : "");
                     if (res.needsConfirm) setResizeScored(res.scoredMatches ?? 0);
                     else if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                   })
@@ -514,6 +515,7 @@ export function EventSetupClient({
                           caughtUp(await applyManualCount(manualTarget, true)),
                         );
                         setResizeScored(null);
+                        setSaveSaid(res.ok ? (res.said ?? "") : "");
                         if (!res.ok) setSaveError(res.error ?? "That didn't save. Try again.");
                       })
                     }
