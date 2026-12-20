@@ -569,6 +569,8 @@ export const FULL_ONLY = [
   // A board kept from players is kept on every screen, a member not in the event sees none of its money, and leaving a club ends every event seat.
   "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
+  // A save whose answer is lost is never called Saved or Not saved: a prize amount, a casual handicap, a knockout result, the Entry terms (QA gate of #1850).
+  "e2e/a-lost-answer-is-never-called-saved.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
