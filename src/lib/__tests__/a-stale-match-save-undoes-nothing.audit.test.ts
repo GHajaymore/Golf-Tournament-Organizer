@@ -42,7 +42,7 @@ let session: Record<string, string> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveMatchHoles, confirmMatches, keepMyMatchHoles } = await import("@/app/actions/tournament");
+const { saveMatchHoles, applyMatchResult, confirmMatches, keepMyMatchHoles } = await import("@/app/actions/tournament");
 
 const ids = { event: "", match: "" };
 /** Read from the round the fixture made, never assumed. */
@@ -109,7 +109,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await prisma.match.update({
     where: { id: ids.match },
-    data: { holes: JSON.stringify(new Array(roundHoles).fill(null)), scoredAt: null, scoreStatus: "pending", confirmedById: null, confirmedBy: "" },
+    data: { holes: JSON.stringify(new Array(roundHoles).fill(null)), resultOnly: "", under: "", scoredAt: null, scoreStatus: "pending", confirmedById: null, confirmedBy: "" },
   });
   asOrganizer();
 });
@@ -166,6 +166,19 @@ describe("one screen's own taps", () => {
     expect(await saveMatchHoles(ids.match, card("A"), [blank()])).toMatchObject({ ok: true });
     expect(await saveMatchHoles(ids.match, blank(), [card("A")])).toMatchObject({ ok: true });
     expect((await stored()).holes).toEqual(blank());
+  });
+
+  it("a tap taken back after somebody else entered a Final result: no hole is left on the card, so the result and its sign-off stand, and the desk is sent them", async () => {
+    expect(await saveMatchHoles(ids.match, card("A"), [blank()])).toMatchObject({ ok: true });
+    // Another screen enters 3&2 over that hole, and the committee signs it off.
+    expect(await applyMatchResult(ids.match, "A", "3&2", null, [card("A")])).toMatchObject({ ok: true });
+    expect((await confirmMatches(await asListed(ids.match))).confirmed).toBe(1);
+    const result = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true, resultOnly: true, scoreStatus: true } });
+    expect(result.resultOnly, "CONTROL: a winner and a margin, not holes").not.toBe("");
+
+    expect(await saveMatchHoles(ids.match, blank(), [card("A")])).toMatchObject({ ok: true, match: result });
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true, resultOnly: true, scoreStatus: true } })).toEqual(result);
+    expect(await saveMatchHoles(ids.match, card(null, "B"), [card("A")]), "CONTROL: a hole on the card is refused").toMatchObject({ ok: false });
   });
 
   it("a save that says what is already stored changes nothing — a signed-off match stays signed off", async () => {
