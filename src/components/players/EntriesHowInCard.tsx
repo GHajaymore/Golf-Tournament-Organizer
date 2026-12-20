@@ -5,6 +5,9 @@ import type { TournamentSettings } from "@/lib/tournament-settings";
 import { Icon } from "../Icon";
 import { StickySave } from "../StickySave";
 import { blockSave } from "../event/event-save-plan";
+import { useStoredFacts } from "../useStoredFacts";
+import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./EntriesHowIn";
 
 /**
@@ -25,20 +28,31 @@ export function EntriesHowInCard({
   askedWeekly: boolean;
   canEdit: boolean;
 }) {
-  const [form, setForm] = useState<TournamentSettings>(settings);
+  const facts = useStoredFacts({ access: settings.playerAccess, weekly: settings.attendanceMode });
+  /** What is chosen and not saved yet: the rest follows what the club holds. */
+  const [chosen, setChosen] = useState<Partial<Pick<TournamentSettings, "playerAccess" | "attendanceMode">>>({});
+  const stored: TournamentSettings = { ...settings, playerAccess: facts.now.access, attendanceMode: facts.now.weekly };
+  const form: TournamentSettings = { ...stored, ...chosen };
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
-  const dirty = form.playerAccess !== settings.playerAccess || form.attendanceMode !== settings.attendanceMode;
+  const dirty = facts.owes("access", form.playerAccess) || facts.owes("weekly", form.attendanceMode);
 
   const save = () => {
     setError("");
     startTransition(async () => {
-      const result = await saveTournamentSettings(blockSave(form, "howIn"));
+      let result: { ok: boolean; error?: string };
+      try {
+        result = await facts.send({ access: form.playerAccess, weekly: form.attendanceMode }, () => saveTournamentSettings(blockSave(form, "howIn")));
+      } catch (e) {
+        setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
+        return;
+      }
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");
         return;
       }
+      setChosen({});
       setSaved(true);
     });
   };
@@ -51,22 +65,22 @@ export function EntriesHowInCard({
         strandedCount={strandedCount}
         disabled={!canEdit || pending}
         onPlayerAccess={(v) => {
-          setForm((f) => ({ ...f, playerAccess: v }));
+          setChosen((was) => ({ ...was, playerAccess: v }));
           setSaved(false);
         }}
       />
       <EntriesWeeklySignUp
         form={form}
-        saved={settings}
+        saved={stored}
         asked={askedWeekly}
         disabled={!canEdit || pending}
         onAttendanceMode={(v) => {
-          setForm((f) => ({ ...f, attendanceMode: v }));
+          setChosen((was) => ({ ...was, attendanceMode: v }));
           setSaved(false);
         }}
       />
       {error && (
-        <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }} data-how-in-error>
+        <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }} data-how-in-error>
           <Icon name="warning-circle" /> {error}
         </p>
       )}

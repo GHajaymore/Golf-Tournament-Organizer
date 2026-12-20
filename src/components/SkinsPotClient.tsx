@@ -11,8 +11,11 @@ import { SCOPE_LABEL, SKINS_OVER_ALL_EIGHTEEN, type SkinsScope } from "@/lib/dom
 import { useMoney } from "@/components/CurrencyProvider";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
+import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
+import { useStoredFacts } from "./useStoredFacts";
 
 /**
  * The skins pot on one week of a league.
@@ -133,6 +136,7 @@ export function SkinsPotClient({
   /* A refused name is said in the rename box, where Save name was pressed — not at the foot of
      the card, a screen below — and the box stays open with what was typed (2026-10-21). */
   const [renamePressed, setRenamePressed] = useState(false);
+  const facts = useStoredFacts({ name: groupKey });
   // Prefilled from who has returned a card, so it is a tick-through rather
   // than twenty names typed out — but nothing counts until staff save it.
   const [chosen, setChosen] = useState<string[]>(() =>
@@ -257,11 +261,12 @@ export function SkinsPotClient({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending || !newName.trim() || newName.trim() === groupKey}
+            disabled={pending || !newName.trim() || !facts.owes("name", newName.trim())}
             onClick={() => {
               setRenamePressed(true);
               run(
-                () => renameBet(activeStageId, groupKey, newName.trim()),
+                // A lost answer is said here, where Save name was pressed.
+                () => facts.send({ name: newName.trim() }, () => renameBet(activeStageId, groupKey, newName.trim())).catch((e: unknown) => ({ ok: false, error: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) })),
                 () => {
                   setRenaming(false);
                   setRenamePressed(false);

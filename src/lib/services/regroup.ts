@@ -27,6 +27,9 @@ import { roundKicker, roundLabel } from "../domain/round-label";
 import { eighteenHoleFigure } from "../domain/stored-index";
 import { forgetTableCutsFrom, madeTheCutAndLeft, recordTableCut } from "./cut-record";
 import { cupLineupHoldsFlights, cupMoveRefusal } from "./cup-lineup";
+import { carryPrizeLines } from "./prize-lines-follow-a-flight";
+import type { PrizeLinesMoved } from "../domain/prize-line";
+import type { LockRefusal } from "./tournament-status";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -251,7 +254,7 @@ export async function regenerateGroupsAndSchedule(
    * caller has asked its own question (`applyManualCount`).
    */
   told?: number,
-): Promise<{ played: string } | { existing: number } | null> {
+): Promise<{ played: string } | { existing: number } | { prizes: PrizeLinesMoved } | LockRefusal | null> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: COURSE_REF });
   if (!event) return null;
 
@@ -400,6 +403,13 @@ export async function regenerateGroupsAndSchedule(
       const existing = await tx.match.count({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
       if (existing > told) return { existing };
     }
+    // The flights take their plain names back below, and a prize line is tied to its flight by the name alone. Read first.
+    const spare = existing.slice(groups.length).map((g) => g.id);
+    const staying = spare.length === 0 ? [] : await tx.match.findMany({
+      where: { groupId: { in: spare }, stageId: { notIn: rrStages.map((s) => s.id) } }, select: { groupId: true }, distinct: ["groupId"],
+    });
+    const prizes = await carryPrizeLines(tx, eventId, { staying: staying.map((m) => m.groupId) }, "make the flights again");
+    if ("ok" in prizes) return prizes;
     if (rrStages.length) {
       await tx.match.deleteMany({ where: { eventId, stageId: { in: rrStages.map((s) => s.id) } } });
       // A cut taken on those matches was taken on nothing that is still here.
@@ -521,7 +531,7 @@ export async function regenerateGroupsAndSchedule(
         }
       }
     }
-    return null;
+    return { prizes };
   });
 }
 

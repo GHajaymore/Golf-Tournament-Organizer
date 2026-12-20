@@ -2,13 +2,13 @@
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
 import { Fragment, useId, useOptimistic, useRef, useState } from "react";
 import { useSaveQueue } from "./useSaveQueue";
+import { useTypedBoxes } from "./useTypedBoxes";
 import { ScopeLockMark } from "./ScopeLockBanner";
 import {
   PRIZE_CATEGORY_BLANK,
   PRIZE_CATEGORY_MAX,
   PRIZE_DETAIL_MAX,
   prizeAmountRefusal,
-  amountNeedsSaving,
 } from "@/lib/domain/prize-amount";
 import {
   addPrize,
@@ -46,6 +46,13 @@ export interface PrizeRow {
   /** Its winner was taken back by a reopened result: who it was and why (`prizesToConfirmAgain`). Absent on every other line. */
   confirmAgain?: string;
 }
+
+/** The amount in a box. Left empty it is no amount; NaN is a box with no figure in it (`badInput`: a number box hands back "" for that). */
+const readAmount = (box: HTMLInputElement): number => {
+  const read = box.validity?.badInput ? ({ kind: "unreadable", text: "" } as const) : readDecimal(box.value);
+  return read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
+};
+const amountText = (amount: number) => (amount ? String(amount) : "");
 
 /**
  * WHICH HALF OF THE PRIZE TABLE THIS MOUNT DRAWS (R8b). Money is split by when (`domain/money-parts.ts`): what is OFFERED (the lines,
@@ -143,27 +150,28 @@ export function PrizesClient({
   const [ruleRefused, setRuleRefused] = useState("");
   /** A refused Add, said beside it; and a refused amount, said beside that prize's box. */
   const [addRefused, setAddRefused] = useState("");
-  const [amountRefused, setAmountRefused] = useState<{ id: string; error: string; server?: true } | null>(null);
+  const [amountRefused, setAmountRefused] = useState<{ id: string; error: string } | null>(null);
   const amountBoxRef = useRef<HTMLInputElement>(null);
-  /** The amount each row last SENT while its save is on its way; a typed amount is compared with this, not the stale stored one. */
-  const amountSent = useRef(new Map<string, number>());
   /** Saves wait their turn (`useSaveQueue`): a box is shut only by the lock, never by another box's save (WA-4). */
   const queue = useSaveQueue();
   const pending = queue.pending;
   const startTransition = queue.run;
+  // Each amount box shows what is stored, or its line says it is not saved (WA-4; 19 Dec 2026): one rule, for every line and both layouts.
+  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue });
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
   // One press, one verdict (B137-b): a press clears every refusal this screen holds before it runs, so a stale
-  // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused.
-  const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amountRefused?.server);
-  const press = (work: () => Promise<void>) => {
+  // one from another control can never hide a true "Saved"; the badge is told whether THIS press ended refused. An amount that is
+  // not saved is the exception: no other press stores it, so its words stay and nothing says Saved until its own line is answered.
+  const refusalHeld = Boolean(structureRefused || ruleRefused || addRefused || rowRefused || amounts.anyNotSaved);
+  /** `work` left out: an amount that was left has already put its own save in the queue. */
+  const press = (work?: () => Promise<void>) => {
     setStructureRefused("");
     setRuleRefused("");
     setAddRefused("");
     setRowRefused(null);
-    setAmountRefused((a) => (a?.server ? null : a)); // a refusal raised on the client survives the press that blurred its box
-    startTransition(work);
+    if (work) startTransition(work); // `amountRefused` is left alone: it was raised on the client by the press that blurred its box
   };
   const saveStatus = useSaveStatus(pending, refusalHeld);
   /**
@@ -217,10 +225,6 @@ export function PrizesClient({
    */
   const controls = (p: PrizeRow, asCells = false) => {
     const picker = pickerFor(optionsFor(p.category), holdings, p.id, on);
-    // A sent amount is let go once the screen shows it (the props caught up) and nothing is saving for this row: until then a
-    // typed amount is compared with what was SENT, never with the stale stored figure (WA-4).
-    const sentAlready = amountSent.current.get(p.id);
-    if (sentAlready !== undefined && sentAlready === p.amount && !queue.saving.has(p.id)) amountSent.current.delete(p.id);
     // What a prize is worth is offered; on Winners & money it is only read beside the winner.
     const amountBox = !offerHere ? (
       <span style={{ fontVariantNumeric: "tabular-nums" }}>{money(p.amount)}</span>
@@ -229,47 +233,44 @@ export function PrizesClient({
         className="input"
         type="number"
         min={0}
-        defaultValue={p.amount || ""}
+        ref={amounts.box(p.id)}
+        defaultValue={amountText(p.amount)}
         disabled={locked}
         aria-label={`Amount for ${p.category}`}
         style={{ width: asCells ? 100 : 84, textAlign: "right" }}
         onKeyDown={leaveOnEnter}
         onBlur={(e) => {
-          const box = e.target;
           // A box left empty is no amount. A figure nobody can pay — "-1", "1e9" — is REFUSED, said
-          // beside this box, and the box goes back to what is stored: the screen and the purse above
+          // beside this box, and the box goes back to what the line holds: the screen and the purse above
           // it never disagree. These were made into no prize without a word (the text-box crawl,
           // 2026-10-21); the server holds the same rule (`updatePrize`, `prize-amount.ts`).
-          // `validity.badInput`: a number box hands back "" for text it cannot read.
-          const read = box.validity?.badInput ? ({ kind: "unreadable", text: "" } as const) : readDecimal(box.value);
-          const typed = read.kind === "blank" ? 0 : figureOr(read, Number.NaN);
+          const typed = readAmount(e.target);
           const refused = prizeAmountRefusal(typed);
           if (refused) {
             saidAfterPress(() => setAmountRefused({ id: p.id, error: refused }));
-            const shown = amountSent.current.get(p.id) ?? p.amount; // what the row holds now: the amount on its way, else the stored one
-            box.value = shown ? String(shown) : "";
+            amounts.putBack(p.id, e.target);
             return;
           }
           setAmountRefused(null);
-          if (amountNeedsSaving(typed, p.amount, amountSent.current.get(p.id))) {
-            amountSent.current.set(p.id, typed);
-            press(queue.tag(p.id, async () => {
-              const result = caughtUp(await updatePrize(p.id, { amount: typed }));
-              if (!result.ok) {
-                if (amountSent.current.get(p.id) === typed) amountSent.current.delete(p.id);
-                setAmountRefused({ id: p.id, error: result.error ?? "That amount didn't save.", server: true });
-              }
-            }));
-          }
+          if (amounts.leave(p.id, typed, () => updatePrize(p.id, { amount: typed }))) press();
         }}
       />
     );
-    const amountSaid =
-      amountRefused?.id === p.id ? (
-        <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
-          <Icon name="warning-circle" /> {amountRefused.error}
-        </p>
-      ) : null;
+    const notSaved = amounts.notSaved(p.id);
+    const amountSaid = (
+      <>
+        {notSaved && (
+          <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
+            <Icon name="warning-circle" /> {notSaved}
+          </p>
+        )}
+        {amountRefused?.id === p.id && (
+          <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
+            <Icon name="warning-circle" /> {amountRefused.error}
+          </p>
+        )}
+      </>
+    );
     const savingNote = queue.saving.has(p.id) ? (
       <span className="text-muted" aria-live="polite" style={{ fontSize: 13 }}>
         Saving…

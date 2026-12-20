@@ -84,6 +84,19 @@ own line here, and its own test with a control.
 - `e2e/landing-demo-doors.spec.ts`: the five front-door borrowings, and the editions — a US visitor never
   reads "society", a British one does.
 
+## When the replay fails
+
+The 503 and the workflow's log name one word (`src/lib/domain/failure-reason.ts`), never an error's text: the log
+is public. `database-connect` is a database that could not be reached, `database-P2024` no free connection in time
+(any Prisma code reads the same way), `app-TypeError` a fault of ours. A word in capitals is the host's, such as
+`FUNCTION_INVOCATION_TIMEOUT`, the time limit; `no-answer-curl-28` is nothing at all inside 60 seconds. One failure
+that cures itself needs no repair of the demo, since the next tick writes what is due.
+
+**18 Dec 2026, 16:39 UTC, before the word existed:** 503, and fine at the next tick. Proved from the log: the
+route's own `catch` answered, so not the time limit; and nothing had been written, because the next tick wrote all
+432 holes of the day. So one of the replay's three opening reads of the database threw. Why it threw was not
+recorded; a moment without a database connection is likely, not proven.
+
 ## For Ajay, in production, after the merge
 
 1. Vercel → the project → Settings → Environment Variables, Production: add `DEMO_REPLAY_TOKEN` (a long random
