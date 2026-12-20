@@ -3,6 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, type Club } from "./roun
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
+import { shot } from "./ui-pictures";
 import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
 
 /**
@@ -69,7 +70,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
   watchPageErrors(page, errors, "secretary");
   try {
     const club = await makeClub(mark);
-    const { event } = await makeEvent(club, "Opening Medal", { status: "draft", stages: [{}], players: 0, event: { capacity: 3 } });
+    const { event } = await makeEvent(club, "Founders and Past Captains Memorial Invitational Medal", { status: "draft", stages: [{}], players: 0, event: { capacity: 3 } });
     await sixOnTheRoster(club, event.id, mark);
     await signIn(context, baseURL!, club, event.id);
     const before = await field(event.id);
@@ -86,9 +87,12 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await live(press);
       await expect(card).toContainText("One press puts 3 members in the field and 1 on the waiting list, in name order.");
       await expect(card).toContainText("Nobody is sent a message.");
+      await press.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await shot(page, "1-before-closed");
       await card.getByText("2 will be left out. See who, and why").click();
       await expect(card.getByText(`Withdrew from this tournament: ${WITHDREW}`)).toBeVisible();
       await expect(card.getByText(`Waiting for approval: ${WAITS_FOR_AN_ANSWER}`)).toBeVisible();
+      await shot(page, "1-before-open", card);
       expect(await pageSidewaysPx(page), "Entries scrolls sideways, by this many pixels").toBeLessThanOrEqual(0);
     });
 
@@ -96,6 +100,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await context.setOffline(true);
       await press.click();
       await expect(card.locator(".form-error").filter({ hasText: "Nobody was added, because there is no signal." })).toBeVisible({ timeout: 25_000 });
+      await shot(page, "4-no-signal-whole", card);
       await context.setOffline(false);
       expect(await field(event.id)).toEqual(before);
     });
@@ -108,6 +113,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       const said = card.locator(".form-error").filter({ hasText: "Nobody was added, because there is no signal." });
       await expect(said).toHaveCount(1, { timeout: 25_000 });
       await expect.poll(async () => ((await said.boundingBox())?.y ?? 0) > ((await addTicked.boundingBox())?.y ?? Infinity), { message: "the answer is not under the press" }).toBe(true);
+      await shot(page, "4-no-signal-ticks", card);
       await context.setOffline(false);
       await expect(tick, "the tick was lost").toBeChecked();
       expect(await field(event.id)).toEqual(before);
@@ -118,11 +124,14 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
       await press.click();
       await expect(card.locator(".form-error").filter({ hasText: WHOLE_ROSTER_AFTER_PUBLISH })).toBeVisible({ timeout: 30_000 });
+      await shot(page, "4-published-meanwhile", card);
       expect(await field(event.id)).toEqual(before);
       // A fresh load while it is published: the card is drawn, so the press that is not on it is not late.
       await page.goto(`/registration?bust=${Date.now()}`);
       await expect(card.getByText("Select all", { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: /^Add all / }), "published, it still offers the whole roster in one press").toHaveCount(0);
+      await card.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+      await shot(page, "5-published-list", card);
       await prisma.event.update({ where: { id: event.id }, data: { status: "draft" } });
       await page.goto(`/registration?bust=${Date.now()}`);
       await expect(press).toBeVisible({ timeout: 30_000 });
@@ -135,6 +144,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await expect(card.getByText("Not added", { exact: true })).toBeVisible();
       // The last one: the list opened before the press may still be drawn for a moment above the answer.
       await expect(card.getByText(`Withdrew from this tournament: ${WITHDREW}`).last()).toBeVisible();
+      await shot(page, "2-after", card);
       expect(await field(event.id)).toEqual([
         `${GOES[0]}: confirmed`,
         `${GOES[1]}: confirmed`,
@@ -154,6 +164,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await expect(card.getByText("Nobody is left to add from the roster.", { exact: true })).toBeVisible();
       await card.getByText("2 are not in the field. See who, and why").click();
       await expect(card.getByText(`Withdrew from this tournament: ${WITHDREW}`)).toBeVisible();
+      await shot(page, "3-fresh-load", card);
     });
 
     await test.step("a second member of that name is on the list, and the row says what to check before the tick", async () => {
@@ -163,6 +174,7 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await page.goto(`/registration?bust=${Date.now()}`);
       await expect(card.locator("label").filter({ hasText: GOES[0] })).toContainText("Same name as somebody already entered. Tick only if this is a different person.", { timeout: 30_000 });
       await expect(card.getByText("1 of these members shares a name with somebody else. Check the row before you select all.", { exact: true })).toBeVisible();
+      await shot(page, "3-same-name", card);
       expect(await pageSidewaysPx(page), "Entries scrolls sideways, by this many pixels").toBeLessThanOrEqual(0);
     });
   } finally {

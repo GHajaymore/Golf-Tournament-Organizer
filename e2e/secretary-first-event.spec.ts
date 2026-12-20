@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { landingSettled } from "./landing-settled";
 import { verifyByCode } from "./verify-by-code";
 import { journey, projectTag, ceilingBreaches, READ_MS, type Journey } from "./journey";
+import { shot } from "./ui-pictures";
 import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, addDays, dayIn } from "./rounds-fixture";
 import { clubToday } from "../src/lib/domain/club-clock";
 import { consoleUrl } from "../src/lib/console-url";
@@ -123,6 +124,7 @@ async function createFirstTournament(walk: Journey, page: Page, names: { tournam
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   await walk.type(page.getByLabel("Tournament name"), names.tournament, "Tournament name");
   await expect(page.getByRole("button", { name: /^A single round/ }), "a single round is not already chosen").toHaveAttribute("aria-pressed", "true");
+  await shot(page, "8-choose");
   walk.note("“A single round” is already chosen for how it is played: not pressed");
   // A club is named once, here, on the way to its first tournament.
   await walk.type(page.getByLabel(/Who.s running this\?/), names.club, "“Who's running this?”");
