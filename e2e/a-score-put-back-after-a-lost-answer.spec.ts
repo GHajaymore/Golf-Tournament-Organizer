@@ -118,7 +118,7 @@ const B1 = [
 ];
 
 for (const row of B1) {
-  test(`B1 RED: round-code card, ${row.title}, the answer lost: the club holds what the phone shows, after a reload and signed`, async ({ page, baseURL }, info) => {
+  test(`B1 RED: round-code card, ${row.title}, the answer lost: the club holds what the phone shows, after a reload and signed`, async ({ page }, info) => {
     test.skip(info.project.name === "small-phone", "nothing here is about a narrower phone");
     test.setTimeout(240_000);
     const mark = markOf(`code-${row.key}`, info.project.name);
