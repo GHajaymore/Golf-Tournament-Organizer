@@ -126,7 +126,7 @@ const nextConfig = {
    * — the camera for a card photo and the microphone for voice score entry
    * (`dictation.ts`) — and grants each of them to this origin only, while
    * switching OFF the high-risk ones nothing here touches. Geolocation is OFF
-   * since 8 Dec 2026: the course form's "use my location" was its one user and
+   * since 24 Dec 2026: the course form's "use my location" was its one user and
    * was dropped (Golf Product Lead), so no page can ask. `browsing-topics=()`
    * opts the site out of the Topics API, which is a privacy choice as much as a
    * security one.

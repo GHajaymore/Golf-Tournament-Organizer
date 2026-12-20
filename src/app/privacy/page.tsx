@@ -199,8 +199,7 @@ export default async function PrivacyPage() {
             address is removed before it is counted. When somebody signs up for an account, and only
             then, Vercel&rsquo;s bot check (BotID) runs a script in the browser that checks the
             sign-up comes from a person using a real browser rather than an automated script; its
-            answer is sent to Vercel with the sign-up. Vercel says the check is made without storing
-            how anybody behaves or any personal details.
+            answer is sent to Vercel with the sign-up.
           </li>
           <li>
             <strong>Our database provider</strong> — stores the tournament data described above.
@@ -358,7 +357,7 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
-          <strong>8 December 2026:</strong> four more services are listed. Each was already in use
+          <strong>24 December 2026:</strong> four more services are listed. Each was already in use
           and should have been listed when it began: Resend, which delivers our email; Twilio, which
           delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
           finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
@@ -389,7 +388,7 @@ export default async function PrivacyPage() {
           deletion on the free plan, which is built and running; the icon stylesheet on a public CDN is
           no longer listed, because the icons are now part of the page and nothing is fetched from it.
         </p>
-        <p className="lg-date">Last updated 8 December 2026.</p>
+        <p className="lg-date">Last updated 24 December 2026.</p>
       </Section>
 
       <p className="lg-back">

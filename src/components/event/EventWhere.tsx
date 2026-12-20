@@ -53,7 +53,7 @@ export function EventWhere({
   onCourseName: (v: string) => void;
   onCity: (v: string) => void;
   onAddress: (v: string) => void;
-  /** A zip or a location found a city: the caller sets it, and the address only if it was empty. */
+  /** A zip found a city: the caller sets it, and the address only if it was empty. */
   onPlaceFound: (city: string, addressIfEmpty: string) => void;
 }) {
   const golfWords = useGolfTerms();

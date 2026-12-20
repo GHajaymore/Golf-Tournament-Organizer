@@ -306,7 +306,7 @@ describe("response headers protect the tokens that live in URLs", () => {
   it("names a permissions policy that allows only the features the app uses", () => {
     // camera (card photo) and microphone (voice entry, `dictation.ts`) to this
     // origin; the high-risk features nothing here touches are switched off.
-    // Geolocation is off since 8 Dec 2026: its one user, the course form's
+    // Geolocation is off since 24 Dec 2026: its one user, the course form's
     // "use my location", was dropped (Golf Product Lead), so no page may ask.
     // Read from the header value, not a comment, so this pins the policy the
     // browser sees.
