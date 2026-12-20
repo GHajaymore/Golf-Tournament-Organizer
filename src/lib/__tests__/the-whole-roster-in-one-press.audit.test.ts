@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
- * THE WHOLE ROSTER INTO THE TOURNAMENT IN ONE PRESS (20 Dec 2026, a first event in five presses).
+ * THE WHOLE ROSTER INTO THE TOURNAMENT IN ONE PRESS (20 Dec 2026, journey decision row 5).
  *
  * One press decides for the secretary who goes in, so every decision is pressed here against real rows: who is left out and why,
  * the waiting list, who may press, a number that is not the one the button showed, a press while published, two presses at once,

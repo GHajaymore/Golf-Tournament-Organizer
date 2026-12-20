@@ -2,16 +2,18 @@ import { test, expect, type Page } from "./coverage";
 import { prisma, makeClub, dropClub, makeEvent, signIn, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
+import { pageSidewaysPx } from "./overflow";
+import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
 
 /**
- * THE WHOLE ROSTER IN ONE PRESS, AND A NEW TOURNAMENT FROM HOME (the set-up in five presses, 20 Dec 2026).
+ * THE WHOLE ROSTER IN ONE PRESS, AND A NEW TOURNAMENT FROM HOME (journey decision row 5, 20 Dec 2026).
  *
  * Journey: set up an event, as the club's secretary. Just before, the tournament was made and she landed on Entries; just after, she
  * draws the tee sheet. At a small club the roster IS the field, so one press on Entries puts everybody in.
  *
  *   1. Entries says how many one press puts in, how many wait, and who is left out, all before it. With no signal the press says nobody
- *      was added and keeps the screen. With the signal back the same press adds exactly that many, names who was left out with the
- *      reason, sends no message, and is gone on a fresh load.
+ *      was added and keeps the screen; published while the screen was open, it says nobody was added and to tick them. Otherwise it adds
+ *      exactly that many, names who was left out with the reason, sends no message, and is gone on a fresh load.
  *   2. With a tournament already on, Home's "Create tournament" goes to the form on Events, where a single round is already chosen: a
  *      name and one press make it, and it ends on that tournament's Entries.
  *
@@ -42,8 +44,6 @@ const rosterCard = (page: Page) =>
   page
     .locator(".card-title", { hasText: /^Add from the club roster$/ })
     .locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
-
-const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 /** Six members: four to go in, one who withdrew from this tournament, and one whose entry waits for her answer. */
 async function sixOnTheRoster(club: Club, eventId: string, mark: string) {
@@ -84,8 +84,8 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await expect(card).toContainText("Nobody is sent a message.");
       await card.getByText("2 will be left out. See who, and why").click();
       await expect(card.getByText(`Withdrew from this tournament: ${WITHDREW}`)).toBeVisible();
-      await expect(card.getByText(`Waiting for your approval: ${WAITS_FOR_AN_ANSWER}`)).toBeVisible();
-      expect(await noSidewaysScroll(page), "Entries scrolls sideways").toBe(true);
+      await expect(card.getByText(`Waiting for approval: ${WAITS_FOR_AN_ANSWER}`)).toBeVisible();
+      expect(await pageSidewaysPx(page), "Entries scrolls sideways, by this many pixels").toBeLessThanOrEqual(0);
     });
 
     await test.step("with no signal it says nobody was added, and nobody was", async () => {
@@ -96,7 +96,18 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       expect(await field(event.id)).toEqual(before);
     });
 
-    await test.step("with the signal back the same press adds exactly the four, and names the two", async () => {
+    await test.step("published while this screen was open: nobody goes in, and it says so beside the button", async () => {
+      await prisma.event.update({ where: { id: event.id }, data: { status: "live" } });
+      await press.click();
+      await expect(card.locator(".form-error").filter({ hasText: WHOLE_ROSTER_AFTER_PUBLISH })).toBeVisible({ timeout: 30_000 });
+      expect(await field(event.id)).toEqual(before);
+      await prisma.event.update({ where: { id: event.id }, data: { status: "draft" } });
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(press).toBeVisible({ timeout: 30_000 });
+      await live(press);
+    });
+
+    await test.step("before publish one press adds exactly the four, and names the two", async () => {
       await press.click();
       await expect(card.getByText("Added 3 members to the field and 1 to the waiting list.")).toBeVisible({ timeout: 30_000 });
       await expect(card.getByText("Not added", { exact: true })).toBeVisible();

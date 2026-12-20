@@ -200,8 +200,8 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // 10 → 7 and 13 → 9, 4 screens over 4 visits. CI's JOURNEY line confirms it, per project, in the same pull request.
   // LOWERED ON A PHONE BY THE NEW FRAME'S TABS (RD-16, 14 Dec 2026), desk-counted: while an event is set up Tee times is a tab, so that trip
   // is one press where it was "Open menu" and the link: 9 → 8. The desk's count does not move. CI's JOURNEY line confirms it.
-  // LOWERED BY THE SET-UP IN FIVE PRESSES (20 Dec 2026), desk-counted: nothing is on at this club, so Home draws the one create and the
-  // trip to Tournaments goes (on a phone "More" with it), and the whole roster goes in with one press where it was "Select all" and
+  // LOWERED BY THE WHOLE ROSTER IN ONE PRESS AND HOME'S CREATE (20 Dec 2026), desk-counted: nothing is on at this club, so Home draws
+  // the one create and the trip to Tournaments goes (on a phone "More" with it), and the whole roster goes in with one press where it was "Select all" and
   // "Add 8 members". 7 → 5 at a desk, 8 → 5 on a phone, 3 screens over 3 visits: "Create tournament", "Add all 8 members", "Tee times &
   // draw", "Publish to players" and its dialog. CI's JOURNEY line confirms it, per project, in the same pull request. A club with an
   // event already on finds the create one press away, on Events: 6 at a desk.

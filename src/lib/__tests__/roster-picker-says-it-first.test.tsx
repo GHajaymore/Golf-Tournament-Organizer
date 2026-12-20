@@ -68,7 +68,7 @@ describe("the roster picker", () => {
 });
 
 /**
- * THE WHOLE ROSTER IN ONE PRESS, SAID BEFORE IT IS PRESSED (20 Dec 2026, a first event in five presses).
+ * THE WHOLE ROSTER IN ONE PRESS, SAID BEFORE IT IS PRESSED (20 Dec 2026, journey decision row 5).
  *
  * One press decides for her who goes in, so the card says how many, where they go, who is left out and that nobody is
  * sent a message, all above the button.

@@ -12,7 +12,7 @@ import { AWAITING_APPROVAL } from "../registration";
  * asked of the function that already owns it (`contactGap`, `hasLeftTheField`, `isGuest`).
  *
  * A name is left out where putting them in is somebody's DECISION, or would be a second entry: an entry waiting for an
- * answer, a withdrawal, a ruling, a guest, an address already used. Each is named with the reason, never dropped.
+ * answer, a withdrawal, a ruling, a guest, an address or a name already used. Each is named with the reason, never dropped.
  */
 
 /** One entry of this event, as far as "are they already in?" needs it. */
@@ -33,7 +33,7 @@ export interface RosterPerson {
 }
 
 /** Why somebody on the roster is not put in by the one press. */
-export type LeftOutWhy = "waiting" | "withdrawn" | "disqualified" | "same-email" | "same-name" | "guest" | "mobile";
+export type LeftOutWhy = "waiting" | "withdrawn" | "disqualified" | "same-email" | "same-name" | "twin" | "guest" | "mobile";
 
 export interface LeftOut {
   name: string;
@@ -59,6 +59,16 @@ function ownEntry(entries: readonly FieldEntry[]): LeftOutWhy | null {
   return entries.some((e) => e.status === "disqualified") ? "disqualified" : "withdrawn";
 }
 
+/**
+ * ONE NAME, AND NOTHING TO TELL THEM APART (product ruling, 20 Dec 2026): the same name, and no email on one side or the other, so a
+ * second entry could be the same person twice: two entries, two tee times. An email each, and different, is two people.
+ *
+ * It does not matter that the entry is linked to another roster record. A name typed on Entries makes a record of the name alone, and
+ * the club's list brought in later makes a second one with the email (`importCsvMembers` matches an emailed row by email only).
+ */
+const couldBeOnePerson = (a: { name: string; email: string }, b: { name: string; email: string }): boolean =>
+  key(a.name) === key(b.name) && (!key(a.email) || !key(b.email));
+
 export interface WholeRosterPlan<M> {
   /** Who goes in, in the order they were given (the roster's, by name): the first go into the field, the rest wait. */
   take: M[];
@@ -80,7 +90,7 @@ export function planWholeRoster<M extends RosterPerson>(members: readonly M[], f
         ? (ownEntry(own) ?? "in")
         : sameEmail.length > 0
           ? "same-email"
-          : !key(m.email) && field.some((p) => !p.memberId && key(p.name) === key(m.name))
+          : field.some((p) => couldBeOnePerson(p, m))
             ? "same-name"
             : m.entries.length > 0 && m.entries.every((e) => isGuest(e))
               ? "guest"
@@ -89,15 +99,34 @@ export function planWholeRoster<M extends RosterPerson>(members: readonly M[], f
     else if (why) plan.leftOut.push({ id: m.id, name: m.name, why });
     else plan.take.push(m);
   }
-  return plan;
+  return oneOfEachName(plan);
+}
+
+/**
+ * The same question among the people going in: two records of one name on the roster are one entry, unless each has an email. The one
+ * with the email goes in, since it can sign in and be written to; with no email on either, the first does.
+ */
+function oneOfEachName<M extends RosterPerson>(plan: WholeRosterPlan<M>): WholeRosterPlan<M> {
+  const going = new Set(plan.take.filter((m) => key(m.email)).map((m) => key(m.name)));
+  const take = plan.take.filter((m) => {
+    if (key(m.email)) return true;
+    if (going.has(key(m.name))) {
+      plan.leftOut.push({ id: m.id, name: m.name, why: "twin" });
+      return false;
+    }
+    going.add(key(m.name));
+    return true;
+  });
+  return { ...plan, take };
 }
 
 const WHY_WORDS: Record<LeftOutWhy, string> = {
-  waiting: "Waiting for your approval",
+  waiting: "Waiting for approval",
   withdrawn: "Withdrew from this tournament",
   disqualified: "Disqualified from this tournament",
   "same-email": "Same email as somebody already entered",
   "same-name": "Same name as somebody already entered, and no email to tell them apart",
+  twin: "Same name as another member on the roster, and no email to tell them apart",
   guest: "Has only played here as a guest. Tick them below if they are playing",
   mobile: "Needs a mobile number, which this tournament asks for",
 };
@@ -147,9 +176,12 @@ export function afterWholeRoster({ added, waitlisted, alreadyIn }: { added: numb
 export const wholeRosterChanged = (n: number): string =>
   `Nobody was added, because the roster or the entries changed after this screen was opened. It is ${nMembers(n)} now. Check the list, then press again.`;
 
-/** Once the tournament is published, the one press is shut: it could not be undone in one press either. */
+/**
+ * Once the tournament is published the one press is shut: it could not be undone in one press either. The button is gone by then, so
+ * only a screen left open meets this, and it says first that nothing happened (product ruling, 20 Dec 2026).
+ */
 export const WHOLE_ROSTER_AFTER_PUBLISH =
-  "Adding the whole roster in one press is for before you publish. Tick the players who are joining now and add them.";
+  "Nobody was added. This tournament is published now, so tick the players who are joining, then add them.";
 
 /** A casual round has a handful of players and no entry list. */
 export const WHOLE_ROSTER_CASUAL = "A casual round takes its players by name. Tick the ones who are playing.";
