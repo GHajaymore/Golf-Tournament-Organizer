@@ -1,4 +1,5 @@
-import { norm } from "./find-a-player";
+import { firstName } from "@/lib/format";
+import { norm } from "./name-norm";
 
 /**
  * WHO IS WHO, FOR A LIST OF PEOPLE FROM OUTSIDE (QA's ruling, 20 Dec 2026).
@@ -77,7 +78,6 @@ function nameKey(name: string): string {
   return parts.length === 2 && parts[0] && parts[1] && !SUFFIX.test(parts[1]) ? `${parts[1]} ${parts[0]}` : folded;
 }
 
-const firstName = (key: string) => key.split(" ")[0];
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const differ = (a: string, b: string) => a.trim() !== "" && b.trim() !== "" && !same(a, b);
 const shared = (a: string, b: string) => a.trim() !== "" && same(a, b);

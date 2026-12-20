@@ -16,6 +16,7 @@
  */
 
 import { hasLeftTheField } from "./left-the-field";
+import { norm } from "./name-norm";
 
 export const FIND_MIN_LETTERS = 2;
 /** Rows drawn, never more: on a 375px phone they sit above the keyboard. */
@@ -74,11 +75,6 @@ const ENTRIES: FindWay = { says: "See Entries", href: "/registration" };
 /** "9:20 AM" → "9:20": the starter reads a time, not a meridiem (the sheet itself says which). */
 function shortTime(time: string): string {
   return time.replace(/\s*[AP]M$/i, "");
-}
-
-/** A name as it is compared: no accents, capitals or extra spaces. `who-is-who.ts` compares a club's list the same way. */
-export function norm(s: string): string {
-  return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 function teeWords(g: FindGroup): string {

@@ -39,7 +39,12 @@ const { importCsvMembers, updateMember } = await import("@/app/actions/roster");
 const { ImportSummary } = await import("@/components/RosterClient");
 type Answer = Awaited<ReturnType<typeof importCsvMembers>>;
 
+/** On every club this file makes. One mark for every run, so a run that dies is cleared up by the next one. */
+const MARK = "zz-import-names-";
+
 afterAll(async () => {
+  await prisma.event.deleteMany({ where: { organization: { name: { startsWith: MARK } } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
   await prisma.$disconnect();
 });
 
@@ -127,7 +132,7 @@ class Club {
 
 /** A throwaway club with one tournament, gone again whatever the body does. */
 async function withClub(body: (club: Club) => Promise<void>): Promise<void> {
-  const mark = `zz-import-names-${randomUUID().slice(0, 8)}`;
+  const mark = `${MARK}${randomUUID().slice(0, 8)}`;
   const org = await prisma.organization.create({
     data: { name: `${mark} club`, kind: "club", subscription: { create: { plan: "free", planTermsApply: true } } },
   });

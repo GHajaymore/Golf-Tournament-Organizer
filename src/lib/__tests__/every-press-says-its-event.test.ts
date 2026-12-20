@@ -10,6 +10,10 @@ import {
   pressFailure,
   sayingShownEvent,
 } from "@/lib/domain/shown-event";
+import { importCsvMembers } from "@/app/actions/roster";
+import { importMembers } from "@/components/import-press";
+
+vi.mock("@/app/actions/roster", () => ({ importCsvMembers: vi.fn() }));
 
 /**
  * EVERY PRESS THAT WRITES SAYS WHICH EVENT ITS SCREEN WAS SHOWING (12 Dec 2026, the break hunt's group B).
@@ -205,11 +209,23 @@ describe("the press carries it, from every screen", () => {
   it("a screen with a catch of its own says it too, and its own words for anything else", () => {
     expect(pressFailure(Object.assign(new Error("blanked"), { digest: OTHER_EVENT_DIGEST }), "Check the connection.")).toBe(OTHER_EVENT_WORDS);
     expect(pressFailure(new TypeError("Failed to fetch"), "Check the connection.")).toBe("Check the connection.");
-    for (const file of ["CasualRoundPanel", "EntryTermsCard", "GuestEntryStaff", "ThirdPlaceControl", "home/ShareCard", "RosterClient", "ImportMembers", "SeasonDates"]) {
+    for (const file of ["CasualRoundPanel", "EntryTermsCard", "GuestEntryStaff", "ThirdPlaceControl", "home/ShareCard", "SeasonDates"]) {
       const src = readSource(`src/components/${file}.tsx`);
       expect(src, file).toContain("pressFailure(e, ");
       expect(src, `${file}: a catch that cannot tell a refusal from an outage`).not.toMatch(/catch \{\s*(set\w+\([^"]*\);\s*)?set(Error|Result)\(/);
       expect(src, `${file}: a thrown message, which a production build blanks`).not.toContain("e.message");
     }
+  });
+
+  it("the two Import CSV buttons have no catch: they go through one press, which says it too", async () => {
+    // 20 Dec 2026: each had a catch here. What replaces it is held: neither screen can reach the action round the press.
+    for (const file of ["RosterClient", "ImportMembers"]) {
+      const src = readSource(`src/components/${file}.tsx`);
+      expect(src, file).toContain("await importMembers(text)");
+      expect(src, `${file}: the import called round its press, with nothing to answer a refusal`).not.toContain("importCsvMembers");
+      expect(src, `${file}: a catch of its own, so it belongs in the list above`).not.toMatch(/\bcatch\b/);
+    }
+    vi.mocked(importCsvMembers).mockRejectedValueOnce(Object.assign(new Error("blanked"), { digest: OTHER_EVENT_DIGEST }));
+    expect(await importMembers("name")).toEqual({ error: OTHER_EVENT_WORDS });
   });
 });
