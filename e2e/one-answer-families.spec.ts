@@ -134,7 +134,7 @@ test("one answer in a knockout: set up, ready, upcoming, live, the Final decided
     await w.at("knockout S2 ready", ["publish", "draw"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await w.at("knockout S3 upcoming", ["wait", "none"], { locked: true });
-    await prisma.event.update({ where: { id: f.eventId }, data: { startOn: today, endOn: today } });
+    await prisma.event.update({ where: { id: f.eventId }, data: { startOn: clubToday(ZONE), endOn: clubToday(ZONE) } });
     await win("winners-0-0", p1, "3&2");
     await win("winners-0-1", p4, "1 up");
     await w.at("knockout S4 live (two quarter-finals in)", ["wait", "score", "none"], { locked: true });
@@ -182,7 +182,7 @@ test("one answer in a club league: set up, ready, upcoming, a week live, a week 
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await prisma.stage.update({ where: { id: wk1 }, data: { teeSheetPublished: true } });
     await w.at("league S3 upcoming", ["wait"], { locked: true });
-    await prisma.stage.update({ where: { id: wk1 }, data: { playedOn: today } });
+    await prisma.stage.update({ where: { id: wk1 }, data: { playedOn: clubToday(ZONE) } });
     await cardsIn(f, wk1, f.playerIds.slice(0, 2));
     await w.at("league S4 week 1 live (2 of 6 cards in)", ["score"], { locked: true });
     await cardsIn(f, wk1, f.playerIds.slice(2));
@@ -237,7 +237,8 @@ test("one answer in a team cup: set up, ready, upcoming, a match live, a session
     await w.at("cup S2 ready", ["publish", "lineup", "draw"]);
     await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
     await w.at("cup S3 upcoming", ["wait", "lineup"], { locked: true });
-    await prisma.stage.update({ where: { id: s1 }, data: { playedOn: today } });
+    // The club's day is asked again HERE: the walk is minutes long and may cross the club's midnight (CI went red at 00:00 New York, 19 Dec 2026).
+    await prisma.stage.update({ where: { id: s1 }, data: { playedOn: clubToday(ZONE) } });
     const carrier = await prisma.group.create({ data: { eventId: f.eventId, stageId: s1, isCarrier: true, name: "Match Play — Round 1", position: 3 } });
     const single = (i: number, holes: Array<string | null>) =>
       prisma.match.create({
