@@ -1,4 +1,5 @@
-import { isKnockoutRound, isStraightKnockout } from "../stage-types";
+import { isManualFormat } from "../formats";
+import { isKnockoutRound, isStraightKnockout, isStructuralStage } from "../stage-types";
 import { isBracketMode, type BracketMode, type BracketView } from "./bracket";
 
 /**
@@ -10,6 +11,16 @@ import { isBracketMode, type BracketMode, type BracketView } from "./bracket";
 export function qualifyingPlayed(stages: ReadonlyArray<{ id: string; type: string }>, roundsWithResults: ReadonlySet<string>): boolean {
   const firstKnockout = stages.findIndex((s) => isKnockoutRound(s.type));
   return stages.slice(0, firstKnockout < 0 ? 0 : firstKnockout).some((s) => roundsWithResults.has(s.id));
+}
+
+/**
+ * WHETHER A ROUND SCORED BY HAND IS AMONG THOSE THAT FEED THE DRAW (Golf Product Lead, 20 Dec 2026). The app never holds a
+ * score for it, so `qualifyingPlayed` is false of it for good, and that is not a round nobody played: once it is closed, the
+ * places taken off it are held. A single match is two players and qualifies nobody (`qualifyingRoundOf`).
+ */
+export function qualifiedByHand(stages: ReadonlyArray<{ type: string; format: string }>): boolean {
+  const firstKnockout = stages.findIndex((s) => isKnockoutRound(s.type));
+  return stages.slice(0, firstKnockout < 0 ? 0 : firstKnockout).some((s) => !isStructuralStage(s.type) && isManualFormat(s.format));
 }
 
 /**

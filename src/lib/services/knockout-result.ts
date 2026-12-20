@@ -7,7 +7,7 @@ import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
-import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
+import { qualifiedByHand, qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace } from "./bracket-view";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
@@ -67,6 +67,9 @@ export function tieRoundWords(state: EventState, key: string): string {
  * NEVER TAKEN DOWN BEFORE THERE IS ANOTHER TO PUT UP (ruling, 20 Dec 2026). It was emptied first and worked out afterwards,
  * so a round closed again with no card in it left the players with no draw and nobody told. Asked in this order: nothing
  * has changed, a tie has a result, fewer than two hold a qualifying place, two are level. Only the last of these empties it.
+ *
+ * A ROUND SCORED BY HAND HOLDS ITS PLACES (ruling, 20 Dec 2026). The app has no score for it and never will, so "kept, and
+ * checked again as scores go in" would leave a draw of sixteen beside a line that says eight for good. It is drawn again.
  */
 export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; closing?: boolean; db?: Prisma.TransactionClient } = {}): Promise<DrawAsked> {
   // Two corrections saved together both ask: one that finds the draw moved since it read it, reads it all again.
@@ -77,7 +80,7 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
   return "unasked";
 }
 
-/** One reading of it: the answer, or null where the draw was written by somebody else meanwhile and nothing was written here. */
+/** One reading of it: the answer, or null where somebody else wrote the draw or a tie's first result meanwhile, and nothing was written here. */
 async function askTheDraw(eventId: string, opts: { again?: boolean; closing?: boolean; db?: Prisma.TransactionClient }): Promise<DrawAsked | null> {
   const db = opts.db ?? prisma;
   const event = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
@@ -93,12 +96,15 @@ async function askTheDraw(eventId: string, opts: { again?: boolean; closing?: bo
   // Read off the scores, the draw written down left where it is.
   const state = await loadEventStateUncached(eventId, undefined, db, { whoQualified: true });
   if (!state) return "unasked";
-  // With no score before the knockout, its qualifiers are the order of entry, and nobody in it holds a place.
-  const holders = qualifyingPlayed(state.stages, state.roundsWithResults) ? state.qualifiers.length : 0;
+  // With no score before the knockout, its qualifiers go by handicap and then by entry, and nobody in it holds a place: unless
+  // a round was scored by hand. Every round before the knockout is closed here (`drawIsPublished`), that one with them.
+  const held = qualifyingPlayed(state.stages, state.roundsWithResults) || qualifiedByHand(state.stages);
+  const holders = held ? state.qualifiers.length : 0;
   if (drawn && holders < 2) return "kept";
   if (state.qualifiers.length === 0) return "unasked";
-  const write = async (bracketDraw: string) =>
-    bracketDraw === event.bracketDraw || (await db.event.updateMany({ where: { id: eventId, bracketDraw: event.bracketDraw }, data: { bracketDraw } })).count > 0;
+  // Asked again in the write itself: a tie's first result, saved since the count above, belongs to the draw it was saved in.
+  const asRead = { id: eventId, bracketDraw: event.bracketDraw, bracketWinners: { none: {} } };
+  const write = async (bracketDraw: string) => bracketDraw === event.bracketDraw || (await db.event.updateMany({ where: asRead, data: { bracketDraw } })).count > 0;
   if (levelForTheLastPlace(state).some((g) => g.length > 1)) return (await write("")) ? "level" : null;
   return (await write(serializeBracketDraw(state.qualifiers.map((p) => p.id)))) ? (drawn ? "drawn" : "published") : null;
 }
