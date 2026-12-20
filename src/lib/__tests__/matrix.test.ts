@@ -46,7 +46,7 @@ import {
 import type { Role } from "@/lib/roles";
 import { bracketSizeFor, buildBracket, seedOrder, drawBrackets, knockoutProgress, plateField, bracketFinishOrderAll, flightKind, type DrawSeat } from "@/lib/domain/bracket";
 import { planFlights, proposeShapes } from "@/lib/domain/bracket-flights";
-import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
+import { laterTieHold, thirdPlaceFrom, type Draws } from "@/lib/domain/knockout-ties";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
@@ -5646,6 +5646,10 @@ describe("taking a knockout result back, at every field size and in any order", 
  *   refused because of the play-off ⇒ they would not be.
  *
  * And with the same play-off NOT played, nothing is refused because of it.
+ *
+ * PLAYED IS ANYTHING ON IT (20 Dec 2026). The same rows are asked again with the play-off as it is stored: one stroke
+ * on either player's card, with no hole decided, holds the very ties a decided play-off holds, because strokes belong to
+ * the player who played them; two cards opened and left blank hold none.
  */
 describe("taking a knockout result back, with a play-off for third, at every field size", () => {
   const rand = (seed: number) => () => {
@@ -5677,14 +5681,22 @@ describe("taking a knockout result back, with a play-off for third, at every fie
         const pairing = resolveThirdPlace(view).pairing;
         if (!pairing) continue;
         const playoff = [pairing.a.playerId!, pairing.b.playerId!];
+        const row = { id: "third", round: 0, playerAId: playoff[0], playerBId: playoff[1], holes: JSON.stringify(new Array(18).fill(null)), scoreStatus: "pending" };
+        const strokes = (first: number | null) => ({ matchId: row.id, strokes: JSON.stringify([first, ...new Array(17).fill(null)]) });
+        const blankCards = thirdPlaceFrom([row], false, [strokes(null), strokes(null)]);
+        const oneStroke = thirdPlaceFrom([row], false, order % 2 ? [strokes(4), strokes(null)] : [strokes(null), strokes(5)]);
         const draws: Draws = [{ label: "", view }];
         for (const m of view.rounds.flatMap((rd) => rd.matches)) {
           if (!m.winnerId || !m.a.playerId || !m.b.playerId || winners[m.key] !== m.winnerId) continue;
           // Undecided: the play-off holds nothing.
           const free = laterTieRefusal(draws, m.key, { plate: false, thirdPlace: { playerIds: playoff, played: false } });
           expect(free ?? "", `${m.key}: refused for a play-off with no result (n=${n})`).not.toMatch(/^Play-off for third/);
+          expect(laterTieRefusal(draws, m.key, { plate: false, thirdPlace: blankCards }), `${m.key}: two blank cards held it (n=${n})`).toBe(free);
 
           const refusal = laterTieRefusal(draws, m.key, { plate: false, thirdPlace: { playerIds: playoff, played: true } });
+          const byAStroke = laterTieHold(draws, m.key, { plate: false, thirdPlace: oneStroke });
+          const byAResult = laterTieHold(draws, m.key, { plate: false, thirdPlace: { playerIds: playoff, played: true } });
+          expect([byAStroke?.heldBy, byAStroke?.undoes], `${m.key}: one stroke on the play-off holds what its result holds (n=${n})`).toEqual([byAResult?.heldBy, byAResult?.undoes]);
           const other = m.winnerId === m.a.playerId ? m.b.playerId : m.a.playerId;
           const taken = Object.fromEntries(Object.entries(winners).filter(([k]) => k !== m.key));
           const changed = { ...winners, [m.key]: other };

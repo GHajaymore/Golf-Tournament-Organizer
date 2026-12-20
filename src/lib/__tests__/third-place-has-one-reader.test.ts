@@ -58,7 +58,7 @@ interface PlayOff {
 
 function stateWith(p: PlayOff | null) {
   const matches = p
-    ? [{ id: "tp", round: 0, playerAId: "s1", playerBId: "s2", holes: p.holes, forfeitedBy: p.forfeitedBy ?? null }]
+    ? [{ id: "tp", round: 0, playerAId: "s1", playerBId: "s2", holes: p.holes, forfeitedBy: p.forfeitedBy ?? null, scoreStatus: "pending" }]
     : [];
   return {
     brackets: { draws: null, winners: view(), consolation: { kind: "consolation", rounds: [], champion: null } as BracketView },
@@ -113,7 +113,7 @@ describe("the play-off for third: one table, both readers", () => {
         expect(rankOf(state, winner === "s1" ? "s2" : "s1")).toBe(4);
       }
       // The honours board and the console agree: the same card, the same answer.
-      const card = thirdPlaceCard(state.matches, (id) => id, false);
+      const card = thirdPlaceCard(state.matches, (id) => id, false, []);
       if (!playOff) {
         expect(card).toBeNull();
       } else {
@@ -138,7 +138,7 @@ describe("a knockout in three flights has no play-off for third, whatever row is
     const v = JSON.parse(JSON.stringify(view()).replaceAll('"p1"', `"f${i}p1"`).replaceAll('"p2"', `"f${i}p2"`).replaceAll('"s1"', `"f${i}s1"`).replaceAll('"s2"', `"f${i}s2"`)) as BracketView;
     return { label: `Flight ${i}`, view: v };
   };
-  const leftOver = [{ id: "tp", round: 0, playerAId: "f1s1", playerBId: "f1s2", holes: JSON.stringify(pad(run(1, 10, "A"))), forfeitedBy: null }];
+  const leftOver = [{ id: "tp", round: 0, playerAId: "f1s1", playerBId: "f1s2", holes: JSON.stringify(pad(run(1, 10, "A"))), forfeitedBy: null, scoreStatus: "pending" }];
   const state = () => {
     const draws = [flight(1), flight(2), flight(3)];
     return { ...stateWith(null), matches: leftOver, brackets: { draws, winners: draws[0].view, consolation: draws[1].view } } as unknown as Parameters<typeof finishingPositions>[0];
@@ -151,10 +151,10 @@ describe("a knockout in three flights has no play-off for third, whatever row is
   });
 
   it("the row is no card in flights, and is one in a single draw (CONTROL)", () => {
-    expect(thirdPlaceCard(leftOver, (id) => id, true)).toBeNull();
-    expect(thirdPlaceCard(leftOver, (id) => id, false)?.winnerId).toBe("f1s1");
-    expect(thirdPlaceFrom(leftOver, true)).toBeNull();
-    expect(thirdPlaceFrom(leftOver, false)?.decided).toBe(true);
+    expect(thirdPlaceCard(leftOver, (id) => id, true, [])).toBeNull();
+    expect(thirdPlaceCard(leftOver, (id) => id, false, [])?.winnerId).toBe("f1s1");
+    expect(thirdPlaceFrom(leftOver, true, [])).toBeNull();
+    expect(thirdPlaceFrom(leftOver, false, [])?.decided).toBe(true);
   });
 
   it("the switch plays off for third in one draw and never in flights", () => {

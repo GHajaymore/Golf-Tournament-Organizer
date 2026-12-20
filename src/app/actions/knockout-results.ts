@@ -7,10 +7,10 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
-import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
+import { clearTieResult, heldByThePlayoffNow, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
-import { drawRoundWords } from "@/lib/domain/knockout-ties";
+import { drawRoundWords, type TieHold } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
 import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
 
@@ -74,13 +74,20 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   const round = drawRoundWords(tie.draw, tie.round);
   const was = `${resultLine(round, m)}${marginWords(stored)}`;
   // A prize won on that result is confirmed again (U1).
+  // A play-off for third with nothing on it follows the semi-finals it is made from, in the same write; one that a score
+  // has reached since the press began holds this result, as it would have at the start of it.
+  let playoffMoved = "";
+  const since: { held: TieHold | null } = { held: null };
   const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    const heldNow = await heldByThePlayoffNow(eventId, key, tx);
+    since.held = heldNow;
+    if (heldNow) return { ok: false, error: heldNow.said };
     if (!(await clearTieResult(eventId, key, tx))) return { ok: false, error: "That tie has no result to take back." };
+    playoffMoved = await syncThirdPlace(eventId, tx);
   });
-  if (!back.ok) return back;
+  if (!back.ok) return since.held ? { ...back, heldBy: since.held.heldBy, undoes: since.held.undoes } : back;
   await logAudit(eventId, "knockout.undo", `${was}: taken back on Score entry`);
-  // A play-off for third not yet played follows the semi-finals it is made from.
-  await syncThirdPlace(eventId);
+  if (playoffMoved) await logAudit(eventId, "third-place", playoffMoved);
   revalidatePath("/", "layout");
   boardChanged(eventId);
   return { ok: true, said: was };

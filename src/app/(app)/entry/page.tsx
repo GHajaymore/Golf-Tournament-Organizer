@@ -1077,7 +1077,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           return {
             ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
-            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws),
+            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws, state.matchCards),
           };
         })()
       : undefined;

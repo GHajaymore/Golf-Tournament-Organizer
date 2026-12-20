@@ -77,6 +77,16 @@ list (`scoreEntryTies`: reported first, then to play, then decided; every flight
 `recordTieResult`. The matrix's "taking a knockout result back" cell holds the rule to what the
 rebuild does, at every field size, in random orders.
 
+**THE PLAY-OFF FOR THIRD ASKS WHO PLAYS IN IT (QA's question 8, 20 Dec 2026).** Strokes belong to the
+player who played them, never to whoever takes his place. The play-off is made from the semi-finals' losers and is a
+match of its own (`round: 0`), so unlike the Final, which is a tie and holds no strokes, it can have a card on it. Once
+ANYTHING is on it (`matchHasBegun`, `domain/single-match.ts`, the rule a drawn final and a cup lineup ask: one stroke, one
+hole, a concession, a sign-off or a dispute), both semi-finals are held until it is cleared from its own card. It used
+to count only decided holes, so b's 4 became a's when the semi-final was corrected. With nothing on it, it is made again
+by itself (`syncThirdPlace`), as a NEW match: a phone still showing the player who has gone is refused, where the old row
+under new names would have taken his strokes for somebody else. The doors ask twice, before and inside the write with
+the play-off's rows locked (`heldByThePlayoffNow`), so a stroke on its way is waited for and then seen.
+
 **THE DRAW IS FIXED WHEN IT IS PUBLISHED, NOT AT THE FIRST RESULT (ruling 14, 12 Dec 2026).**
 `drawIsPublished` (`domain/bracket.ts`) says when: launched, and every playing round before the
 knockout closed. `keepPublishedDraw` (`services/knockout-result.ts`) is the one writer, called by

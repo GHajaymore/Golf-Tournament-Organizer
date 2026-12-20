@@ -1,6 +1,7 @@
 import { tieNotReady, type BracketMatch, type BracketView } from "./bracket";
 import { marginWords } from "./my-tie";
 import { storedMatchIsOver, resolveMatch } from "./match";
+import { matchHasBegun } from "./single-match";
 import { playsOffForThird } from "./third-place";
 import type { HoleResult } from "./types";
 
@@ -57,11 +58,13 @@ function findTie(draws: Draws, key: string): { index: number; draw: string; view
   return null;
 }
 
-/** The play-off for third as the rule needs it: who is in it, and whether it has been played. */
+/** The play-off for third as the rule needs it: who is in it, whether anything is on it, and whether it is over. */
 export interface ThirdPlaceFact {
   playerIds: readonly string[];
-  /** Scores are in, or it was conceded: it has HAPPENED, and is held like a result. */
+  /** A stroke, a hole, a concession or a sign-off is on it (`matchHasBegun`): it has HAPPENED, and is held like a result. */
   played: boolean;
+  /** Whether it is over. False is a play-off with scores on it and no winner yet, and the refusal says so. */
+  decided?: boolean;
 }
 
 /** The key the play-off for third answers to in the list and in a refusal's link. */
@@ -90,10 +93,11 @@ export interface TieHold {
  * semi-final AND final undoes two.
  *
  * THE PLAY-OFF FOR THIRD is fed by the semi-finals' LOSERS (`third-place.ts`) and
- * stored as a match outside the draw. Once it has been played (`played`), a main
- * draw's semi-final, or a tie whose correction would undo one, is held the same way.
- * Made but not played, it holds nothing: its sides are drawn again from the
- * semi-finals (`syncThirdPlace`).
+ * stored as a match outside the draw. Once anything is on it (`played`), a main
+ * draw's semi-final, or a tie whose correction would undo one, is held the same way:
+ * strokes belong to the player who played them, never to whoever takes his place.
+ * Made with nothing on it, it holds nothing: it is made again from the semi-finals
+ * (`syncThirdPlace`).
  *
  * A plate is drawn from the main draw's first-round losers, so once any plate tie
  * has a result, the main draw's first round is held as a whole.
@@ -133,9 +137,11 @@ export function laterTieHold(
     const how = "with Change result on its card (on the Bracket, tap its winner again)";
     const said =
       undoes === 1
-        ? playoff
-          ? `${playoffWords} has been played, between this tie's loser and the other semi-final's. Take its result back first with Change result on the play-off's card, then change this one.`
-          : `${resting[0]} already has a result, and this tie's winner played in it. Take that result back first ${how}, then change this one.`
+        ? playoff?.decided === false
+          ? `${playoffWords} has scores in, between this tie's loser and the other semi-final's. Clear them first with Change result on the play-off's card, then change this one.`
+          : playoff
+            ? `${playoffWords} has been played, between this tie's loser and the other semi-final's. Take its result back first with Change result on the play-off's card, then change this one.`
+            : `${resting[0]} already has a result, and this tie's winner played in it. Take that result back first ${how}, then change this one.`
         : `${undoes} later results rest on this one: ${resting.join("; then ")}. Take them back first, in that order, each ${how}, then change this one.`;
     return { said, heldBy, undoes };
   }
@@ -157,26 +163,43 @@ export function laterTieHold(
 
 /**
  * The event's play-off for third, read off its matches: `round: 0` is the marker
- * `createThirdPlaceMatch` writes and nothing else does. PLAYED once a hole has a
- * result or it was conceded (what has happened, not what is arranged): a card half
- * filled in is a match under way, and its two players are no longer to be moved.
+ * `createThirdPlaceMatch` writes and nothing else does. PLAYED is `matchHasBegun`,
+ * the one rule for a match that may no longer be given other players (a drawn final
+ * asks it too): one stroke on one player's card is enough, though it decides no hole.
+ * Until 20 Dec 2026 only holes and a concession were read here, so a semi-final was
+ * changed under a card with a 4 on it, and the 4 became the next player's.
  *
- * None in a knockout in several flights, whatever row is left over (`playsOffForThird`). `inFlights` is REQUIRED.
+ * `cards` are the strokes of the event's matches (`MatchScorecard`), REQUIRED so that no
+ * reader forgets them. None in a knockout in several flights, whatever row is left over
+ * (`playsOffForThird`). `inFlights` is REQUIRED.
  */
 export function thirdPlaceFrom(
-  matches: readonly { round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
+  matches: readonly ThirdPlaceRow[],
   inFlights: boolean,
+  cards: readonly MatchStrokes[],
 ): (ThirdPlaceFact & { decided: boolean }) | null {
   const p = matches.find((x) => x.round === 0);
   if (!p || !playsOffForThird(true, inFlights)) return null;
-  let anyHole = false;
-  try {
-    const holes = JSON.parse(p.holes) as unknown[];
-    anyHole = Array.isArray(holes) && holes.some((h) => h !== null);
-  } catch {
-    anyHole = false;
-  }
-  return { playerIds: [p.playerAId, p.playerBId], played: !!p.forfeitedBy || anyHole, decided: storedMatchIsOver(p, p.startHole) };
+  const played = matchHasBegun(p, cards.filter((c) => c.matchId === p.id));
+  return { playerIds: [p.playerAId, p.playerBId], played, decided: storedMatchIsOver(p, p.startHole) };
+}
+
+/** One side's strokes on a match. */
+export interface MatchStrokes {
+  matchId: string;
+  strokes: string;
+}
+
+/** What is read of a stored match to find the play-off for third and say how far it has got. */
+export interface ThirdPlaceRow {
+  id: string;
+  round: number;
+  playerAId: string;
+  playerBId: string;
+  holes: string;
+  forfeitedBy?: string | null;
+  scoreStatus: string;
+  startHole?: number;
 }
 
 /**
@@ -195,12 +218,13 @@ export interface ThirdPlaceCard {
 }
 
 export function thirdPlaceCard(
-  matches: readonly { id: string; round: number; playerAId: string; playerBId: string; holes: string; forfeitedBy?: string | null; startHole?: number }[],
+  matches: readonly ThirdPlaceRow[],
   nameOf: (id: string) => string,
   inFlights: boolean,
+  cards: readonly MatchStrokes[],
 ): ThirdPlaceCard | null {
   const p = matches.find((x) => x.round === 0);
-  const fact = p ? thirdPlaceFrom([p], inFlights) : null;
+  const fact = p ? thirdPlaceFrom([p], inFlights, cards) : null;
   if (!p || !fact) return null;
   const a = { id: p.playerAId, name: nameOf(p.playerAId) };
   const b = { id: p.playerBId, name: nameOf(p.playerBId) };

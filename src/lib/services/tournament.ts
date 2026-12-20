@@ -554,6 +554,8 @@ export interface EventState {
   groups: DbGroup[];
   stages: DbStage[];
   matches: StartedMatch[];
+  /** Both sides' strokes on every match, as stored: whether the play-off for third has begun is read off them (`thirdPlaceFrom`). */
+  matchCards: { matchId: string; strokes: string }[];
   /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
@@ -3851,6 +3853,7 @@ export async function loadEventStateUncached(
     groups,
     stages,
     matches,
+    matchCards,
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
      * which the state machine's reader (`tournamentFactsFor`'s `hasResult`) calls
