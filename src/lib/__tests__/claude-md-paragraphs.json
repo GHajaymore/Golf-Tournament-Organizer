@@ -28,10 +28,6 @@
   "t": "Use a throwaway organization and event, prefix every row with a mark ("
  },
  {
-  "h": "62e343a4ce35c894",
-  "t": "**A fixture that signs itself in signs `signedInNow(user.id)`**, from "
- },
- {
   "h": "20d9cdc40569c3de",
   "t": "## Sign-ins until launch: production is held"
  },

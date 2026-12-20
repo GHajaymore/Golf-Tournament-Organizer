@@ -21,8 +21,10 @@ import { deleteClubAndEverything } from "@/lib/services/club-deletion";
  * The ROLE is read from this person's own membership of that club, not from
  * `canEdit`, which an admin also has.
  *
- * Afterwards the session is re-issued so no cookie still points at a
- * tournament that has gone, and they land where somebody with no club starts.
+ * Afterwards the session cookie is written again so no cookie still points at
+ * a tournament that has gone, and they land where somebody with no club starts.
+ * It is the sign-in they already had (`carryOn`): deleting a club is not
+ * signing in, so it does not make the sign-in any newer.
  */
 export async function deleteClub(typedNameInput: unknown): Promise<{ ok: false; error: string }> {
   const typedName = typeof typedNameInput === "string" ? typedNameInput : "";
@@ -55,6 +57,6 @@ export async function deleteClub(typedNameInput: unknown): Promise<{ ok: false; 
   if (refusal) return { ok: false, error: refusal };
 
   await deleteClubAndEverything(organizationId);
-  await createSession(session.userId);
+  await createSession(session.userId, { carryOn: true });
   redirect("/choose");
 }

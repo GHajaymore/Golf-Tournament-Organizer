@@ -43,6 +43,8 @@ import { BackLink } from "@/components/BackLink";
 // only where the Back link is drawn. Short of it, the controls wrap.
 const PLAYER_BRAND_ROOM = "[data-player-brand]{min-width:150px}[data-player-brand]:has(>a){min-width:216px}";
 import { PlayerSignOut } from "@/components/PlayerSignOut";
+import { KeepSignedIn } from "@/components/KeepSignedIn";
+import { signInIsDueForRenewal } from "@/lib/auth";
 import { Icon } from "@/components/Icon";
 import { TournamentSwitcher } from "@/components/TournamentSwitcher";
 import { clubEventsFor } from "@/lib/services/club-events";
@@ -138,6 +140,8 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
   // A guest whose entry is not confirmed: Today's waiting card only (S5).
   const guestWaiting = guestIsWaiting(session);
   const archived = session.eventId ? await archiveRefusalFor(session.eventId, "player") : null;
+  // A visit keeps a player signed in; staff are not renewed, so their screens do not ask. The renewal decides for itself.
+  const keepSignedIn = !isStaff && (await signInIsDueForRenewal());
 
   /**
    * Messages sit in the header, not the tab bar.
@@ -200,6 +204,7 @@ export default async function PlayLayout({ children }: { children: React.ReactNo
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: themeCss(theme, "#player-theme") + PLAYER_BRAND_ROOM }} />
+      {keepSignedIn && <KeepSignedIn />}
 
       {/* Off the printout with the tab bar — see the note on PlayTabs. A
           player printing their card was getting the club lockup, the messages

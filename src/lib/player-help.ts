@@ -610,6 +610,18 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
     ],
   },
   {
+    id: "stay-signed-in",
+    question: "How long do I stay signed in?",
+    href: "/me",
+    steps: [
+      "You stay signed in for 30 days on your own phone.",
+      "Using the app keeps you in.",
+      "Every 180 days we ask you to sign in once more.",
+      "Help run a club or an event? Yours lasts seven days.",
+      "On a shared phone or computer, sign out when you finish.",
+    ],
+  },
+  {
     id: "other-devices",
     question: "I'm signed in on a phone I don't have.",
     href: "/me",
@@ -654,7 +666,7 @@ export const PLAYER_HELP_GROUPS: readonly { title: string; ids: readonly string[
     ids: ["card", "sent", "match", "who-keeps", "end-check", "suspended", "strokes", "working", "uncarded", "knockout", "rules"],
   },
   { title: "After the round", ids: ["sign", "wrong", "board", "which-rounds-count", "money", "messages"] },
-  { title: "Your account", ids: ["email-code", "other-devices", "switch"] },
+  { title: "Your account", ids: ["email-code", "stay-signed-in", "other-devices", "switch"] },
 ];
 
 /** What a topic is searched on: its question and every line, as plain words. */

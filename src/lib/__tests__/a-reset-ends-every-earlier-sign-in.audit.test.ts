@@ -40,7 +40,7 @@ vi.mock("next/navigation", () => ({
 
 import { getSession, hashPassword, sign } from "@/lib/auth";
 import { resetPassword, signInWithPassword } from "@/app/actions/auth";
-import { SESSION_SECONDS, sessionValue } from "@/lib/domain/session-token";
+import { sessionSecondsFor, sessionValue } from "@/lib/domain/session-token";
 
 const prisma = new PrismaClient();
 const MARK = `zz-reset-${process.pid}`;
@@ -93,7 +93,7 @@ describe("a sign-in, before anything is reset", () => {
   });
 
   it("is refused once it is older than a sign-in lasts", async () => {
-    expect(await whoIs(sign(sessionValue(userId, ago(SESSION_SECONDS + 60))))).toBeNull();
+    expect(await whoIs(sign(sessionValue(userId, ago(sessionSecondsFor({ staff: false }) + 60))))).toBeNull();
   });
 
   it("is refused when it is the bare user id an old cookie holds", async () => {

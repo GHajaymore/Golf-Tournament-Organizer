@@ -1,7 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { SESSION_SECONDS, readSessionValue, sessionRefusal, sessionValue } from "../session-token";
+import {
+  SIGN_IN_LIMIT_SECONDS,
+  carriedSessionValue,
+  dueForRenewal,
+  readSessionValue,
+  renewedSession,
+  sessionRefusal,
+  sessionSecondsFor,
+  sessionValue,
+} from "../session-token";
 import { readSource } from "../../__tests__/source";
 
 /**
@@ -13,11 +22,29 @@ import { readSource } from "../../__tests__/source";
  */
 const NOON = new Date("2026-10-11T12:00:00.000Z");
 const later = (s: number) => new Date(NOON.getTime() + s * 1000);
+const DAY = 24 * 60 * 60;
+const AT_NOON = Math.floor(NOON.getTime() / 1000);
+const PLAYER = sessionSecondsFor({ staff: false });
+const STAFF = sessionSecondsFor({ staff: true });
 
 describe("what a session cookie carries", () => {
   it("is the person and the moment they signed in", () => {
     const held = readSessionValue(sessionValue("cmabc123user", NOON));
-    expect(held).toEqual({ userId: "cmabc123user", issuedAt: Math.floor(NOON.getTime() / 1000) });
+    expect(held).toEqual({ userId: "cmabc123user", issuedAt: AT_NOON, startedAt: AT_NOON });
+  });
+
+  it("once renewed, is the person, the moment it was issued and the moment they really signed in", () => {
+    const first = readSessionValue(sessionValue("cmabc123user", NOON))!;
+    const again = readSessionValue(carriedSessionValue(renewedSession(first, later(20 * DAY))))!;
+    // Dated a minute before the renewal was asked for.
+    expect(again).toEqual({ userId: "cmabc123user", issuedAt: AT_NOON + 20 * DAY - 60, startedAt: AT_NOON });
+    const twice = readSessionValue(carriedSessionValue(renewedSession(again, later(40 * DAY))))!;
+    expect(twice).toEqual({ userId: "cmabc123user", issuedAt: AT_NOON + 40 * DAY - 60, startedAt: AT_NOON });
+  });
+
+  it("carried as it is, reads back as it was", () => {
+    const held = readSessionValue(sessionValue("cmabc123user", NOON))!;
+    expect(readSessionValue(carriedSessionValue(held))).toEqual(held);
   });
 
   it("refuses the bare user id an old cookie holds", () => {
@@ -26,7 +53,9 @@ describe("what a session cookie carries", () => {
   });
 
   it("refuses anything that is not a person and a time", () => {
-    for (const bad of ["", "~", "~abc", "cmabc~", "cmabc~not a time", "cmabc~-5", "cmabc~0", "cmabc~" + "z".repeat(40), null, undefined]) {
+    const renewed = ["cmabc~~abc", "cmabc~abc~", "cmabc~0~abc", "cmabc~not a time~abc", "~abc~abd", "cmabc~abd~abc", "cmabc~abc~abd~abe"];
+    expect(readSessionValue("cmabc~abc~abd"), "CONTROL").not.toBeNull();
+    for (const bad of ["", "~", "~abc", "cmabc~", "cmabc~not a time", "cmabc~-5", "cmabc~0", "cmabc~" + "z".repeat(40), ...renewed, null, undefined]) {
       expect(readSessionValue(bad), String(bad)).toBeNull();
     }
   });
@@ -41,31 +70,47 @@ describe("how long it is good for", () => {
   const held = readSessionValue(sessionValue("u1", NOON))!;
 
   it("is good from the moment it is issued", () => {
-    expect(sessionRefusal(held, null, NOON)).toBeNull();
-    expect(sessionRefusal(held, null, later(60))).toBeNull();
+    expect(sessionRefusal(held, null, NOON, STAFF)).toBeNull();
+    expect(sessionRefusal(held, null, later(60), STAFF)).toBeNull();
   });
 
   it("is good for as long as the cookie says, and not a second more", () => {
-    expect(sessionRefusal(held, null, later(SESSION_SECONDS))).toBeNull();
-    expect(sessionRefusal(held, null, later(SESSION_SECONDS + 1))).toBe("expired");
+    for (const lasts of [STAFF, PLAYER]) {
+      expect(sessionRefusal(held, null, later(lasts), lasts)).toBeNull();
+      expect(sessionRefusal(held, null, later(lasts + 1), lasts)).toBe("expired");
+    }
   });
 
-  it("lasts the seven days the cookie has always claimed", () => {
-    // Pinned so that enforcing the life on the server changes nothing for a
-    // browser that was already honouring it.
-    expect(SESSION_SECONDS).toBe(7 * 24 * 60 * 60);
+  it("lasts 30 days for a player and 7 for club staff, and the cookie is kept as long", () => {
+    expect(PLAYER).toBe(30 * DAY);
+    expect(STAFF).toBe(7 * DAY);
     const auth = readSource("src", "lib", "auth.ts");
-    expect(auth, "the cookie's own max-age is no longer the session's life").toMatch(/maxAge: SESSION_SECONDS/);
+    expect(auth, "the cookie's own max-age is no longer the session's life").toMatch(/await writeSignIn\(value, sessionSecondsFor\(\{ staff: await isClubStaff\(/);
+  });
+
+  it("ends 180 days after the person really signed in, however new the cookie is", () => {
+    expect(SIGN_IN_LIMIT_SECONDS).toBe(180 * DAY);
+    const renewed = renewedSession(held, later(170 * DAY));
+    expect(sessionRefusal(renewed, null, later(180 * DAY), PLAYER)).toBeNull();
+    expect(sessionRefusal(renewed, null, later(180 * DAY + 1), PLAYER)).toBe("expired");
+    // CONTROL: the same cookie, on a sign-in begun the day it was issued, is good then.
+    expect(sessionRefusal({ ...renewed, startedAt: renewed.issuedAt }, null, later(180 * DAY + 1), PLAYER)).toBeNull();
+  });
+
+  it("is due for renewal from a day after it was issued, and not before", () => {
+    expect(dueForRenewal(held, later(DAY - 1))).toBe(false);
+    expect(dueForRenewal(held, later(DAY))).toBe(true);
+    expect(dueForRenewal(renewedSession(held, later(DAY)), later(DAY + 1))).toBe(false);
   });
 
   it("is not good when dated in the future", () => {
     const tomorrow = readSessionValue(sessionValue("u1", later(24 * 60 * 60)))!;
-    expect(sessionRefusal(tomorrow, null, NOON)).toBe("not yet");
+    expect(sessionRefusal(tomorrow, null, NOON, STAFF)).toBe("not yet");
   });
 
   it("CONTROL: a server whose clock is a few seconds behind does not sign people out", () => {
     const aMomentAhead = readSessionValue(sessionValue("u1", later(20)))!;
-    expect(sessionRefusal(aMomentAhead, null, NOON)).toBeNull();
+    expect(sessionRefusal(aMomentAhead, null, NOON, STAFF)).toBeNull();
   });
 });
 
@@ -73,7 +118,15 @@ describe("a password reset ends every earlier sign-in", () => {
   const before = readSessionValue(sessionValue("u1", NOON))!;
 
   it("refuses a session issued before the cutoff", () => {
-    expect(sessionRefusal(before, later(3600), later(3601))).toBe("ended");
+    expect(sessionRefusal(before, later(3600), later(3601), STAFF)).toBe("ended");
+  });
+
+  it("refuses a renewal that was on its way when the cutoff moved, in the same second or by a clock a little behind", () => {
+    const renewed = renewedSession(before, later(2 * DAY));
+    for (const cutoff of [2 * DAY, 2 * DAY + 2, 2 * DAY - 30]) {
+      expect(sessionRefusal(renewed, later(cutoff), later(2 * DAY + 5), PLAYER), String(cutoff - 2 * DAY)).toBe("ended");
+    }
+    expect(sessionRefusal(renewed, later(DAY), later(2 * DAY + 5), PLAYER), "CONTROL: a cutoff from the day before").toBeNull();
   });
 
   it("keeps the session the reset itself starts, issued in the same second", () => {
@@ -82,16 +135,16 @@ describe("a password reset ends every earlier sign-in", () => {
     // it by the clock and must not be ended by it.
     const cutoff = new Date(NOON.getTime() + 900);
     const reborn = readSessionValue(sessionValue("u1", cutoff))!;
-    expect(sessionRefusal(reborn, cutoff, later(5))).toBeNull();
+    expect(sessionRefusal(reborn, cutoff, later(5), STAFF)).toBeNull();
   });
 
   it("CONTROL: somebody who has never reset has no cutoff, and is not ended by its absence", () => {
-    expect(sessionRefusal(before, null, later(60))).toBeNull();
-    expect(sessionRefusal(before, undefined, later(60))).toBeNull();
+    expect(sessionRefusal(before, null, later(60), STAFF)).toBeNull();
+    expect(sessionRefusal(before, undefined, later(60), STAFF)).toBeNull();
   });
 
   it("CONTROL: a cutoff in the past ends nothing issued since", () => {
-    expect(sessionRefusal(before, new Date(NOON.getTime() - 60_000), later(60))).toBeNull();
+    expect(sessionRefusal(before, new Date(NOON.getTime() - 60_000), later(60), STAFF)).toBeNull();
   });
 });
 
@@ -159,13 +212,14 @@ describe("where it is enforced", () => {
   const read = auth.slice(auth.indexOf("export async function getSession"));
 
   it("every session is made with its issue time", () => {
-    expect(auth).toMatch(/jar\.set\(COOKIE, sign\(sessionValue\(userId\)\), COOKIE_OPTS\)/);
+    expect(auth).toMatch(/const value = already \? carriedSessionValue\(already\) : sessionValue\(userId\);/);
+    expect(auth).toMatch(/jar\.set\(COOKIE, sign\(value\), \{ \.\.\.COOKIE_OPTS, maxAge: seconds \}\)/);
     expect(auth, "a session is still signed from the bare user id somewhere").not.toMatch(/jar\.set\(COOKIE, sign\(userId\)/);
   });
 
   it("every session is read through both rules before anybody is signed in", () => {
     expect(read).toMatch(/readSessionValue\(verify\(jar\.get\(COOKIE\)\?\.value\)\)/);
-    expect(read).toMatch(/sessionRefusal\(held, user\.sessionsValidFrom\)/);
+    expect(read).toMatch(/if \(sessionRefusal\(held, user\.sessionsValidFrom, now, sessionSecondsFor\(\{ staff: false \}\)\)\) return null;/);
     // ORDER: refused before the tournaments this person can reach are looked up.
     expect(read.indexOf("sessionRefusal(")).toBeLessThan(read.indexOf("accessibleEvents("));
   });

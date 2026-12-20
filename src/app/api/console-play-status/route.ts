@@ -18,7 +18,7 @@ import { prisma } from "@/lib/db";
  * It takes NO argument: the tournament is the session's, never the caller's
  * choice, so nobody can ask about another club's. It answers one timestamp
  * (or "") and nothing else, and it writes nothing. `getSession` carries the
- * sign-in hold and the seven-day session (CLAUDE.md), and the middleware does
+ * sign-in hold and the life of a session (CLAUDE.md), and the middleware does
  * not run on `/api`, so the check here is the only one — and the whole one.
  */
 

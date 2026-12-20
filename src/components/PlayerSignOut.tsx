@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { signOutAction } from "@/app/actions/auth";
 import { releaseThisDevicesPush } from "@/lib/push-client";
 import { dropGuestCode } from "@/lib/guest-code-memory";
+import { stopKeeping } from "./KeepSignedIn";
 import { Icon } from "./Icon";
 
 /**
@@ -87,9 +88,11 @@ export function PlayerSignOut({ name }: { name: string }) {
                 className="btn btn-primary"
                 disabled={pending}
                 // This phone's alerts leave with the person signing out (safety sweep G-4), and so does any
-                // guest code the page holds: the sign-out's redirect is soft (security review, 9 Dec).
+                // guest code the page holds: the sign-out's redirect is soft (security review, 9 Dec). First the call that
+                // keeps them signed in is dropped: its answer must not land after this one and undo it.
                 onClick={() =>
                   startTransition(async () => {
+                    stopKeeping();
                     dropGuestCode();
                     await signOutAction(await releaseThisDevicesPush());
                   })

@@ -76,6 +76,14 @@ describe("a session is made only for a proved address", () => {
     expect(create).toMatch(/Promise<boolean>/);
   });
 
+  it("renewSession, which is not createSession, asks it for itself before it writes", () => {
+    const renew = body(readSource("src/lib/auth.ts"), "export async function renewSession(");
+    const refusal = renew.indexOf("if (!who?.emailVerifiedAt) return false;");
+    expect(refusal, "renewSession no longer asks whether the address is proved").toBeGreaterThan(-1);
+    expect(refusal).toBeLessThan(renew.indexOf("writeSignIn("));
+    expect(renew, "a renewal is not a sign-in").not.toContain("createSession(");
+  });
+
   it("nothing but lib/auth.ts writes the session cookie or makes its value", () => {
     const allowed = new Set(["src/lib/auth.ts", "src/lib/domain/session-token.ts"]);
     const minting = files.filter((f) => !allowed.has(f.rel) && mintsASession(f.src)).map((f) => f.rel);
@@ -91,7 +99,7 @@ describe("a session is made only for a proved address", () => {
   /** Every place a session is asked for, and why it may be. */
   const CALLERS: Record<string, string> = {
     "src/app/actions/auth.ts": "startSessionFor, which every sign-in door goes through, and which reads the answer",
-    "src/app/actions/club-deletion.ts": "re-issues the session of somebody already signed in, after their club is deleted",
+    "src/app/actions/club-deletion.ts": "writes again the sign-in somebody already holds, no newer than it was, after their club is deleted",
   };
 
   it("every caller of createSession is listed, and a new one fails here until it is", () => {

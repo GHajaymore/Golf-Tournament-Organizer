@@ -6,7 +6,18 @@ import { prisma } from "./db";
 import { SECURE_COOKIES } from "./secure-cookies";
 import { accessibleEvents, effectiveAccess } from "./services/access";
 import { landingEvent } from "./domain/landing-event";
-import { SESSION_SECONDS, readSessionValue, sessionRefusal, sessionValue } from "./domain/session-token";
+import {
+  SIGN_IN_LIMIT_SECONDS,
+  carriedSessionValue,
+  dueForRenewal,
+  readSessionValue,
+  renewedSession,
+  sessionRefusal,
+  sessionSecondsFor,
+  sessionValue,
+  type HeldSession,
+} from "./domain/session-token";
+import { isClubStaff } from "./services/club-staff";
 import { maySignInNow, signInsHeld } from "./services/signins-switch";
 
 // Lightweight signed-cookie sessions plus scrypt password hashing (both
@@ -46,15 +57,15 @@ function secret(): string {
 // runs on http://localhost, where `secure` cookies are rejected, so the flag
 // is conditional rather than hard-coded — decided once, in `secure-cookies.ts`.
 
-/** Shared flags for every cookie this module sets. */
+/**
+ * Shared flags for every cookie this module sets. Each says how long the browser is asked to keep it: a sign-in for as long as
+ * `sessionSecondsFor` says this person's lasts, which the server holds it to itself (`sessionRefusal`), because a max-age is a request.
+ */
 const COOKIE_OPTS = {
   httpOnly: true,
   sameSite: "lax",
   secure: SECURE_COOKIES,
   path: "/",
-  // What the browser is asked to keep it for. The server holds a session to
-  // the same life itself — `sessionRefusal` — because this line is a request.
-  maxAge: SESSION_SECONDS,
 } as const;
 
 /** Exported so the Round Code play session can sign its own cookie with the
@@ -184,8 +195,13 @@ export interface Session {
  * Answers whether it made one. Two rules are checked HERE, where every session
  * is made, so a door added later is shut without knowing either; the actions
  * check first only to say why.
+ *
+ * `carryOn` is for a press that is not a sign-in but has to leave the browser
+ * with no tournament open (deleting a club): the sign-in this browser holds is
+ * written again with both its times as they were, so nothing is made newer, and
+ * a browser that holds none of this person's gets none.
  */
-export async function createSession(userId: string): Promise<boolean> {
+export async function createSession(userId: string, { carryOn = false }: { carryOn?: boolean } = {}): Promise<boolean> {
   const who = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
   /**
    * NO SESSION FOR AN ADDRESS NOBODY HAS PROVED (2026-10-21). Access follows
@@ -199,12 +215,58 @@ export async function createSession(userId: string): Promise<boolean> {
   if (!who?.emailVerifiedAt) return false;
   // Sign-ins held until launch (sign-in-gate.ts).
   if ((await signInsHeld()) && !(await maySignInNow(who.email))) return false;
-  const jar = await cookies();
+  const already = carryOn ? await heldHere() : null;
+  if (carryOn && already?.userId !== userId) return false;
   // Who, and WHEN — see session-token.ts. The bare user id this used to sign
   // was one value per person for ever, with no end and no way to end it.
-  jar.set(COOKIE, sign(sessionValue(userId)), COOKIE_OPTS);
+  const value = already ? carriedSessionValue(already) : sessionValue(userId);
+  await writeSignIn(value, sessionSecondsFor({ staff: await isClubStaff(userId, who.email) }));
+  const jar = await cookies();
   jar.delete(PREVIEW_COOKIE);
   jar.delete(ACTIVE_COOKIE);
+  return true;
+}
+
+/** The one line that writes the session cookie, for a sign-in and for a renewal. */
+async function writeSignIn(value: string, seconds: number): Promise<void> {
+  const jar = await cookies();
+  jar.set(COOKIE, sign(value), { ...COOKIE_OPTS, maxAge: seconds });
+}
+
+/** What this browser's session cookie says, read and not yet judged: `getSession` says whether it is good. */
+async function heldHere(): Promise<HeldSession | null> {
+  const jar = await cookies();
+  return readSessionValue(verify(jar.get(COOKIE)?.value));
+}
+
+/** Is this browser's sign-in old enough for a visit to renew it? Reads the cookie and no row; the renewal judges the rest. */
+export async function signInIsDueForRenewal(): Promise<boolean> {
+  const held = await heldHere();
+  return !!held && dueForRenewal(held, new Date());
+}
+
+/**
+ * A VISIT KEEPS A PLAYER SIGNED IN (2026-12-19). Called by `POST /api/keep-signed-in` and by nothing else. Answers whether it
+ * renewed the sign-in.
+ *
+ * Never `createSession`: this is not a sign-in. It keeps the day the person signed in, so 180 days from it is still the end; it
+ * leaves the tournament they have open alone, because choosing another may be on its way at the same moment; and it writes
+ * nothing for club staff, whose seven days are not renewed.
+ *
+ * THE CLOCK IS READ FIRST, before any row is. The new cookie is dated from that moment (`renewedSession`), so a password reset
+ * or "Sign out everywhere" that lands at any point after it is the later of the two, and ends it.
+ */
+export async function renewSession(): Promise<boolean> {
+  const asked = new Date();
+  const held = await heldHere();
+  if (!held || !dueForRenewal(held, asked)) return false;
+  // The hold, the person, the cutoff and how long theirs lasts, by the one reader of all four.
+  const session = await getSession();
+  if (session?.userId !== held.userId) return false;
+  const who = await prisma.user.findUnique({ where: { id: held.userId }, select: { email: true, emailVerifiedAt: true } });
+  if (!who?.emailVerifiedAt) return false;
+  if (await isClubStaff(held.userId, who.email)) return false;
+  await writeSignIn(carriedSessionValue(renewedSession(held, asked)), sessionSecondsFor({ staff: false }));
   return true;
 }
 
@@ -215,10 +277,13 @@ export async function destroySession(): Promise<void> {
   jar.delete(ACTIVE_COOKIE);
 }
 
-/** Switch which tournament the organizer is managing (their events only). */
+/**
+ * Switch which tournament the organizer is managing (their events only). Kept for as long as a sign-in can last: a renewal does not
+ * touch it, and signing in or out clears it.
+ */
 export async function setActiveEvent(eventId: string): Promise<void> {
   const jar = await cookies();
-  jar.set(ACTIVE_COOKIE, sign(eventId), COOKIE_OPTS);
+  jar.set(ACTIVE_COOKIE, sign(eventId), { ...COOKIE_OPTS, maxAge: SIGN_IN_LIMIT_SECONDS });
 }
 
 /** Admin-only preview of another role's view: "assistant" | "player" (anything else clears it). */
@@ -253,7 +318,12 @@ async function readSession(): Promise<Session | null> {
   if (!user) return null;
   // Older than a sign-in lasts, or issued before this person last reset their
   // password: not a session, whatever the browser still holds.
-  if (sessionRefusal(held, user.sessionsValidFrom)) return null;
+  const now = new Date();
+  if (sessionRefusal(held, user.sessionsValidFrom, now, sessionSecondsFor({ staff: false }))) return null;
+  // Past the seven days club staff get, and good only for a player. Asked NOW and not when they signed in, so a player made
+  // staff since is asked to sign in again; and asked only here, so a sign-in under seven days old costs no extra read.
+  const pastStaffsDays = sessionRefusal(held, user.sessionsValidFrom, now, sessionSecondsFor({ staff: true })) !== null;
+  if (pastStaffsDays && (await isClubStaff(user.id, user.email))) return null;
   // A session made before sign-ins closed is not honoured either.
   if (!(await maySignInNow(user.email))) return null;
 
