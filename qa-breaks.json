@@ -1,0 +1,11 @@
+[
+ {
+  "what": "CI2 the matches are read for every tournament again, whether or not they decide anything",
+  "file": "src/lib/services/round-card-lines.ts",
+  "from": "const matches = asked.length === 0 ? [] :",
+  "to": "const matches = asked.length < 0 ? [] :",
+  "spec": "e2e/reads-per-draw.spec.ts",
+  "grep": "organizer's dashboard, counted",
+  "project": "phone"
+ }
+]
