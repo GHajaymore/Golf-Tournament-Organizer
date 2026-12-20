@@ -130,10 +130,10 @@ describe("the readers, on the story above", () => {
   });
 
   it("the play-off for third, and a stroke card that has stopped growing", () => {
-    const p = { id: "t", round: 0, playerAId: "ann", playerBId: "bea", holes: json(WON) };
-    expect(thirdPlaceFrom([{ ...p, startHole: 10 }], false)?.decided).toBe(true);
-    expect(thirdPlaceFrom([p], false)?.decided).toBe(false);
-    expect(thirdPlaceCard([{ ...p, startHole: 10 }], (id) => id, false)).toMatchObject({ state: "decided", winnerId: "ann" });
+    const p = { id: "t", round: 0, playerAId: "ann", playerBId: "bea", holes: json(WON), scoreStatus: "pending" };
+    expect(thirdPlaceFrom([{ ...p, startHole: 10 }], false, [])?.decided).toBe(true);
+    expect(thirdPlaceFrom([p], false, [])?.decided).toBe(false);
+    expect(thirdPlaceCard([{ ...p, startHole: 10 }], (id) => id, false, [])).toMatchObject({ state: "decided", winnerId: "ann" });
     expect(matchCardFinished({ holes: json(WON), startHole: 10 })).toBe(true);
     expect(matchCardFinished({ holes: json(WON) })).toBe(false);
   });

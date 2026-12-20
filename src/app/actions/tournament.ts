@@ -5172,17 +5172,22 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   // A result its winner has played on from is not changed or taken back here:
   // the later result would leave the draw without a word (cut 3, 2026-11-14).
   // The one rule, asked by Undo on Score entry too (`undoTieResult`).
-  const { clearTieResult, resultHeldBecause, syncThirdPlace, tieRoundWords } = await import("@/lib/services/knockout-result");
+  const { clearTieResult, heldByThePlayoffNow, resultHeldBecause, syncThirdPlace, tieRoundWords } = await import("@/lib/services/knockout-result");
   const held = existing ? resultHeldBecause(state!, key) : null;
   if (held) return { ok: false, error: held.said };
   // Every press on the draw is on the record: who (the actor), when, and from what to what.
   const round = tieRoundWords(state!, key);
   const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
+  // A play-off for third with nothing on it follows the semi-finals it is made from, in the write that moves them.
+  let playoffMoved = "";
   if (existing?.winnerId === winnerId) {
     // Toggle off if the same slot is clicked again: the one delete, which
     // re-opens a draw left with no results (`clearTieResult`).
     const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+      const heldNow = await heldByThePlayoffNow(eventId, key, tx);
+      if (heldNow) return { ok: false, error: heldNow.said };
       await clearTieResult(eventId, key, tx);
+      playoffMoved = await syncThirdPlace(eventId, tx);
     });
     if (!back.ok) return back;
     await logAudit(eventId, "knockout.undo", `${was}: taken back on the draw`);
@@ -5192,7 +5197,10 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
     // afresh it has none until the committee types one.
     if (existing) {
       const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+        const heldNow = await heldByThePlayoffNow(eventId, key, tx);
+        if (heldNow) return { ok: false, error: heldNow.said };
         await writeBracketWinner(tx, eventId, key, winnerId, "");
+        playoffMoved = await syncThirdPlace(eventId, tx);
       });
       if (!back.ok) return back;
       await markKnockoutScoreDay(eventId);
@@ -5200,8 +5208,7 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
     const now = resultLine(round, { ...tie.match, winnerId });
     await logAudit(eventId, "knockout.result", existing ? `${now}, changed on the draw (was: ${was})` : `${now}, recorded on the draw (it had no result)`);
   }
-  // A play-off for third not yet played follows the semi-finals it is made from.
-  if (existing) await syncThirdPlace(eventId);
+  if (playoffMoved) await logAudit(eventId, "third-place", playoffMoved);
   // Whatever a player reported for this tie, staff have now answered it
   // themselves — a report left behind would ask them the same question again.
   await prisma.bracketReport.deleteMany({ where: { eventId, key } });

@@ -28,7 +28,8 @@ function thirdPlaceWinner(state: EventState): string | null {
   // concession counts, an empty or unreadable card does not); a halved one, a
   // forfeit by nobody in the match and one not finished all have no winner, and
   // the two semi-finalists keep sharing third.
-  const card = thirdPlaceCard(state.matches, () => "", !!state.brackets.draws);
+  // No strokes are handed over: they say a match has begun, never who won it, and only a decided one is read here.
+  const card = thirdPlaceCard(state.matches, () => "", !!state.brackets.draws, []);
   if (!card || card.state !== "decided") return null;
   return card.winnerId || null;
 }

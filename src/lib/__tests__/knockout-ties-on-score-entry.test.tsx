@@ -125,6 +125,17 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     expect(laterTieHold(draws, "winners-0-1", { plate: false, thirdPlace })).toEqual(hold);
   });
 
+  it("with scores on it and nobody through yet, says that, and to clear them first", () => {
+    const thirdPlace = { playerIds: ["p4", "p2"], played: true, decided: false };
+    const hold = {
+      said: "Play-off for third: P Invented 4 v P Invented 2 has scores in, between this tie's loser and the other semi-final's. Clear them first with Change result on the play-off's card, then change this one.",
+      heldBy: THIRD_PLACE_KEY,
+      undoes: 1,
+    };
+    expect(laterTieHold(draws, "winners-0-0", { plate: false, thirdPlace })).toEqual(hold);
+    expect(laterTieHold(draws, "winners-0-1", { plate: false, thirdPlace })).toEqual(hold);
+  });
+
   it("counts the play-off with the final when both rest on a semi-final", () => {
     const withFinal = buildBracket("winners", field("p", 4), { "winners-0-0": "p1", "winners-0-1": "p3", "winners-1-0": "p3" });
     const hold = laterTieHold([{ label: "", view: withFinal }], "winners-0-0", { plate: false, thirdPlace: { playerIds: ["p4", "p2"], played: true } })!;
@@ -148,31 +159,43 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     expect(laterTieHold([{ label: "Flight A", view: eight }, { label: "Flight B", view: second }], "consolation-0-0", { plate: false, thirdPlace: { playerIds: ["q4", "q2"], played: true } })).toBeNull();
   });
 
-  it("reads the play-off off the matches: round 0; played once a hole is in or it was conceded, decided once it is over", () => {
+  it("reads the play-off off the matches: round 0; played once anything is on it, decided once it is over", () => {
     const empty = JSON.stringify(new Array(18).fill(null));
     const begun = JSON.stringify(["A", ...new Array(17).fill(null)]);
     const won = JSON.stringify([...new Array(10).fill("A"), ...new Array(8).fill(null)]);
-    expect(thirdPlaceFrom([{ round: 1, playerAId: "a", playerBId: "b", holes: won }], false)).toBeNull();
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty }], false)).toEqual({ playerIds: ["a", "b"], played: false, decided: false });
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: begun }], false)).toEqual({ playerIds: ["a", "b"], played: true, decided: false });
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: won }], false)?.decided).toBe(true);
-    expect(thirdPlaceFrom([{ round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], false)).toEqual({ playerIds: ["a", "b"], played: true, decided: true });
+    const row = (holes: string, over: object = {}) => [{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes, scoreStatus: "pending", ...over }];
+    const free = { playerIds: ["a", "b"], played: false, decided: false };
+    const underWay = { ...free, played: true };
+    expect(thirdPlaceFrom(row(won, { round: 1 }), false, [])).toBeNull();
+    expect(thirdPlaceFrom(row(empty), false, [])).toEqual(free);
+    expect(thirdPlaceFrom(row(begun), false, [])).toEqual(underWay);
+    expect(thirdPlaceFrom(row(won), false, [])?.decided).toBe(true);
+    expect(thirdPlaceFrom(row(empty, { forfeitedBy: "b" }), false, [])).toEqual({ ...underWay, decided: true });
+    // One stroke on one side's card decides no hole, and is somebody's all the same. So is a result in dispute or signed off.
+    const four = JSON.stringify([4, ...new Array(17).fill(null)]);
+    expect(thirdPlaceFrom(row(empty), false, [{ matchId: "m", strokes: empty }, { matchId: "m", strokes: four }])).toEqual(underWay);
+    expect(thirdPlaceFrom(row(empty, { scoreStatus: "disputed" }), false, [])).toEqual(underWay);
+    // A card opened and left blank, and another match's strokes, are nothing on this one.
+    expect(thirdPlaceFrom(row(empty), false, [{ matchId: "m", strokes: empty }, { matchId: "other", strokes: four }])).toEqual(free);
   });
 
   it("is drawn as its own card: to play, under way, or decided with who is third", () => {
     const nameOf = (id: string) => `Name ${id}`;
     const empty = JSON.stringify(new Array(18).fill(null));
     const won = JSON.stringify([...new Array(10).fill("B"), ...new Array(8).fill(null)]);
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty }], nameOf, false)).toEqual({
+    const row = (holes: string, over: object = {}) => [{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes, scoreStatus: "pending", ...over }];
+    expect(thirdPlaceCard(row(empty), nameOf, false, [])).toEqual({
       matchId: "m",
       a: { id: "a", name: "Name a" },
       b: { id: "b", name: "Name b" },
       state: "to-play",
       winnerId: "",
     });
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: won }], nameOf, false)?.winnerId).toBe("b");
-    expect(thirdPlaceCard([{ id: "m", round: 0, playerAId: "a", playerBId: "b", holes: empty, forfeitedBy: "b" }], nameOf, false)?.winnerId).toBe("a");
-    expect(thirdPlaceCard([{ id: "m", round: 1, playerAId: "a", playerBId: "b", holes: empty }], nameOf, false)).toBeNull();
+    expect(thirdPlaceCard(row(won), nameOf, false, [])?.winnerId).toBe("b");
+    expect(thirdPlaceCard(row(empty, { forfeitedBy: "b" }), nameOf, false, [])?.winnerId).toBe("a");
+    expect(thirdPlaceCard(row(empty, { round: 1 }), nameOf, false, [])).toBeNull();
+    // One player's 4 on the 1st and nothing from the other: under way, so its card offers Change result and not the two names.
+    expect(thirdPlaceCard(row(empty), nameOf, false, [{ matchId: "m", strokes: JSON.stringify([4, ...new Array(17).fill(null)]) }])?.state).toBe("under-way");
   });
 });
 

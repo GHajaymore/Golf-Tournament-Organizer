@@ -66,9 +66,11 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
   "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+  // The play-off for third follows a changed semi-final in the same write (`setBracketWinner`, `undoTieResult`).
+  "src/lib/services/knockout-result.ts": ["syncThirdPlace"],
 };
 
-/** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
+/** The calls of `name` in some source that are not inside a transaction body that locked the Event before them, or a write handed to the helper that does. */
 export function callsWithoutTheLock(src: string, name: string): number {
   const call = new RegExp(`(?<!function )\\b${name}\\(`, "g");
   const all = [...src.matchAll(call)].length;
@@ -76,7 +78,8 @@ export function callsWithoutTheLock(src: string, name: string): number {
     const l = body.search(LOCKED);
     return n + [...body.matchAll(call)].filter((m) => l !== -1 && l < m.index!).length;
   }, 0);
-  return all - held;
+  const handedOver = writesHandedOver(src).reduce((n, body) => n + [...body.matchAll(call)].length, 0);
+  return all - held - handedOver;
 }
 
 function files(dir: string): string[] {
@@ -138,6 +141,7 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     }
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await seat(tx); await lockEventFirst(tx, id); }); await seat(db);", "seat"), "CONTROL").toBe(2);
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await lockEventFirst(tx, id); await seat(tx); });", "seat"), "CONTROL").toBe(0);
+    expect(callsWithoutTheLock("await takeBackAwardsWith(e, C, async (tx) => { await seat(tx); }); await seat(db);", "seat"), "CONTROL: the helper locks for what it is handed, and for nothing beside it").toBe(1);
     // The helper that runs them takes the lock before anything else in its transaction, and then the write.
     const [own] = transactionBodies(readSource("src/lib/services/confirm-again.ts")).filter((b) => /await write\(tx\)/.test(b));
     expect(own.search(LOCKED)).toBeGreaterThan(-1);

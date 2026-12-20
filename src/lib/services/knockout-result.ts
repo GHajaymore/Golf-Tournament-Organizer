@@ -6,9 +6,11 @@ import { drawAskedWords, drawIsPublished, drawStillHolds, parseBracketDraw, seri
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
+import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
-import { logAudit, roundWordsFor } from "./action-shared";
+import { roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace } from "./bracket-view";
+import { lockRoundRows } from "./round-cards";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { loadEventState, loadEventStateUncached } from "./tournament";
 
@@ -24,8 +26,24 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 export function resultHeldBecause(state: EventState, key: string): TieHold | null {
   return laterTieHold(bracketDraws(state.brackets), key, {
     plate: state.event.bracketMode === "plate",
-    thirdPlace: thirdPlaceFrom(state.matches, !!state.brackets.draws),
+    thirdPlace: thirdPlaceFrom(state.matches, !!state.brackets.draws, state.matchCards),
   });
+}
+
+/**
+ * THE SAME QUESTION, ASKED AGAIN WITH THE PLAY-OFF FOR THIRD HELD STILL: the two doors ask `resultHeldBecause` of the
+ * tournament as the press found it, and a player's first stroke on the play-off can land between that and the write. Asked
+ * inside the press's own transaction, the Event locked first, once the play-off's match and cards are locked: a save in
+ * flight is waited for and then seen, and one that comes after finds the match as this press leaves it. No play-off made,
+ * nothing to ask.
+ */
+export async function heldByThePlayoffNow(eventId: string, key: string, tx: Prisma.TransactionClient): Promise<TieHold | null> {
+  const playoff = await tx.match.findFirst({ where: { eventId, round: 0 }, select: { stageId: true } });
+  if (!playoff) return null;
+  await lockRoundRows(tx, eventId, playoff.stageId);
+  const state = await loadEventStateUncached(eventId, undefined, tx);
+  const held = state ? resultHeldBecause(state, key) : null;
+  return held;
 }
 
 /** A tie named as every sentence and audit line names it: "Flight 2 · Semi-finals", or "" when it is not in the draw. */
@@ -236,42 +254,46 @@ async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): 
 }
 
 /**
- * A PLAY-OFF FOR THIRD THAT HAS NOT BEEN PLAYED FOLLOWS THE SEMI-FINALS (review of
+ * A PLAY-OFF FOR THIRD WITH NOTHING ON IT FOLLOWS THE SEMI-FINALS (review of
  * #1143, F1). It is made from the two beaten semi-finalists and stored as a match
  * outside the draw, so a semi-final changed after it was made left it between the
  * wrong players, and `createThirdPlaceMatch` refuses a second one. Called after
- * every change to a knockout result:
+ * every change to a knockout result, in the same transaction:
  *
- *   - played (a hole in, or conceded)  untouched: `laterTieHold` refused the change;
- *   - the semi-finals still have losers  its two sides drawn again from them;
+ *   - begun (`matchHasBegun`)             untouched: the change was refused
+ *                                         (`heldByThePlayoffNow`), and what is on it
+ *                                         belongs to the two who played it;
+ *   - the semi-finals still have losers   made again between them;
  *   - a semi-final has no result now      taken down, to be made again on Rounds
  *                                         when both are played;
- *   - the knockout is in flights         taken down: each flight's beaten two share third.
+ *   - the knockout is in flights          taken down: each flight's beaten two share third.
  *
- * Each move is on the record. Answers what it did, for the caller's sentence.
+ * MADE AGAIN IS A NEW MATCH, never new names on the old one (20 Dec 2026). A phone that opened the old one still shows the
+ * player who has gone out of it, and a save names only the match and a side: on the same row his strokes, his concession or
+ * his sign-off would land on whoever took his place. On a row that is gone it is refused. Where it is played goes with it.
+ *
+ * Answers the line for the record, "" when nothing moved: the caller writes it once this has committed.
  */
-export async function syncThirdPlace(eventId: string): Promise<"none" | "kept" | "redrawn" | "removed"> {
-  const playoff = await prisma.match.findFirst({
+export async function syncThirdPlace(eventId: string, tx: Prisma.TransactionClient): Promise<string> {
+  const playoff = await tx.match.findFirst({
     where: { eventId, round: 0 },
-    select: { id: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
+    select: {
+      id: true, stageId: true, groupId: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true, scoreStatus: true,
+      courseId: true, teeId: true, nine: true, matchScorecards: { select: { strokes: true } },
+    },
   });
-  if (!playoff) return "none";
-  if (thirdPlaceFrom([{ round: 0, ...playoff }], false)?.played) return "kept";
-  const state = await loadEventState(eventId);
-  if (state?.brackets.draws) {
-    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
-    await logAudit(eventId, "third-place", `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}`);
-    return "removed";
-  }
-  const pairing = state ? resolveThirdPlace(state.brackets.winners).pairing : null;
-  if (!pairing?.a.playerId || !pairing.b.playerId) {
-    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
-    await logAudit(eventId, "third-place", "Took down the play-off for third: a semi-final has no result now. Make it again on Rounds once both are played");
-    return "removed";
-  }
-  const same = [playoff.playerAId, playoff.playerBId].sort().join("|") === [pairing.a.playerId, pairing.b.playerId].sort().join("|");
-  if (same) return "kept";
-  await prisma.match.updateMany({ where: { id: playoff.id, eventId }, data: { playerAId: pairing.a.playerId, playerBId: pairing.b.playerId } });
-  await logAudit(eventId, "third-place", `The play-off for third is now ${pairing.a.name} v ${pairing.b.name}, after a semi-final was changed`);
-  return "redrawn";
+  if (!playoff || matchHasBegun(playoff, playoff.matchScorecards)) return "";
+  const state = await loadEventStateUncached(eventId, undefined, tx);
+  const inFlights = !!state?.brackets.draws;
+  const pairing = state && !inFlights ? resolveThirdPlace(state.brackets.winners).pairing : null;
+  const a = pairing?.a;
+  const b = pairing?.b;
+  const same = !!a && !!b && [playoff.playerAId, playoff.playerBId].sort().join("|") === [a.playerId, b.playerId].sort().join("|");
+  if (same) return "";
+  await tx.match.deleteMany({ where: { id: playoff.id, eventId } });
+  if (inFlights) return `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}`;
+  if (!a?.playerId || !b?.playerId) return "Took down the play-off for third: a semi-final has no result now. Make it again on Rounds once both are played";
+  const { stageId, groupId, holes, courseId, teeId, nine } = playoff;
+  await tx.match.create({ data: { eventId, stageId, groupId, round: 0, playerAId: a.playerId, playerBId: b.playerId, holes, courseId, teeId, nine } });
+  return `The play-off for third is now ${a.name} v ${b.name}, after a semi-final was changed`;
 }
