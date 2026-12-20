@@ -84,6 +84,7 @@ describe("the card that holds the box", () => {
     expect(src.match(/&& firstPlace\}|\{firstPlace\}/g)).toHaveLength(4);
     expect(src.match(/\{!askingFirst && <div className="dialog-actions">/g)).toHaveLength(3);
     expect(src.match(/<div className="dialog-actions">/g)).toHaveLength(3);
+    expect(src, "a save whose answer was lost is remembered while the box is shut").toContain("kept={firstPlaceFacts}");
     expect(readSource("src/app/(app)/dashboard/page.tsx")).toMatch(/firstPlaces=\{step === "play-over" \?/);
   });
 });

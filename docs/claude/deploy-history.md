@@ -223,3 +223,6 @@ Merge one at a time and let each `verify` finish when the history must mean some
 leaves a wall of `cancelled`); ask for a commit's run with `gh run list --branch main --json headSha,conclusion`.
 `main` auto-deploys (Hard rule 3).
 
+## Moved here from CLAUDE.md (18 Dec 2026), verbatim
+
+The `verify` check (ruleset "main must be green") gates a merge; `deploy.yml` gates a deploy (verify green, nightly cleared, no freeze) and never builds: Vercel does. Read WHICH JOB failed first: `verify` red is your change, `deploy` red on a green `verify` is the token, database or allowance. **A green PR is not a green commit:** tie the verdict to the head SHA (`--match-head-commit`). Only the main session merges. Long form, signatures and commands: `docs/claude/deploy-history.md`.

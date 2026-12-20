@@ -32,6 +32,7 @@ import {
   strokesOnHole,
   timeShownPattern,
   wordsOfHtml,
+  type KnownFinding,
 } from "../../../e2e/standard-setup-proof";
 import { layersFor, partsFor } from "../../../scripts/qa/layers.mjs";
 import { AREAS } from "../../../scripts/qa/specs-by-area.mjs";
@@ -50,6 +51,14 @@ import { readSource } from "./source";
 
 const SPEC = "e2e/standard-setup-under-ten.spec.ts";
 const ROOT = join(__dirname, "../../..");
+/** A finding of the shape the list takes: Q5 as it was listed until 18 Dec 2026. The list itself is empty. */
+const Q5: KnownFinding = {
+  check: "Q5",
+  says: "no closing date for entries is set (Event.regDeadline is empty)",
+  owner: "the builder of the create's default closing date",
+  plan: "U-Q5",
+  expires: "2026-12-22",
+};
 /** A YAML file with its comment lines blanked, so an assertion is about the workflow and not the prose describing it. */
 function strip(yaml: string): string {
   return yaml
@@ -260,16 +269,13 @@ describe("per project: one press more breaches a measured ceiling; the ≤9 goal
     // The desk figures before S4 (12 and 15) are no claim, whatever else holds.
     expect(standardSetupClaim(withCeilings(12, 15, 15), true, [])).toBeNull();
     // An open known finding holds the claim back even at 8.
-    expect(standardSetupClaim(withCeilings(7, 8, 8), true, STANDARD_SETUP_KNOWN)).toBeNull();
+    expect(standardSetupClaim(withCeilings(7, 8, 8), true, [Q5])).toBeNull();
   });
 });
 
 describe("a known finding passes only on its exact words, and expires", () => {
-  const Q5 = STANDARD_SETUP_KNOWN[0];
-
-  it("lists Q5 only, with an owner, a plan and a date at most 14 days ahead", () => {
-    expect(STANDARD_SETUP_KNOWN.map((k) => k.check)).toEqual(["Q5"]);
-    expect(Q5.says).toBe("no closing date for entries is set (Event.regDeadline is empty)");
+  it("lists nothing since Q5 was fixed, and what it says of an empty closing day is still exact", () => {
+    expect(STANDARD_SETUP_KNOWN, "a finding is listed again: the QA Director's ruling, named beside it").toEqual([]);
     // The words are exactly what the check says on the app as it is (a mismatch would fail on CI, not pass).
     expect(deadlineProblems("", "2026-12-12")).toEqual([Q5.says]);
     // Today's day as written, yyyy-mm-dd, compared as text: the list is judged on the day the suite runs.
@@ -287,16 +293,18 @@ describe("a known finding passes only on its exact words, and expires", () => {
   });
 
   it("passes the exact words as KNOWN, fails any other problem, and fails once the check passes while still listed", () => {
-    expect(knownVerdict("Q5", [Q5.says])).toEqual({ verdict: "known", problems: [] });
-    expect(knownVerdict("Q5", ["entries close on 2026-12-13, after Round 1 is played on 2026-12-12"]).verdict).toBe("fail");
-    expect(knownVerdict("Q5", [Q5.says, "Entries does not show the closing date"]).verdict).toBe("fail");
-    const fixed = knownVerdict("Q5", []);
+    const known = [Q5];
+    expect(knownVerdict("Q5", [Q5.says], known)).toEqual({ verdict: "known", problems: [] });
+    expect(knownVerdict("Q5", ["entries close on 2026-12-13, after Round 1 is played on 2026-12-12"], known).verdict).toBe("fail");
+    expect(knownVerdict("Q5", [Q5.says, "Entries does not show the closing date"], known).verdict).toBe("fail");
+    const fixed = knownVerdict("Q5", [], known);
     expect(fixed.verdict).toBe("fail");
     expect(fixed.problems[0]).toContain("Q5 passes now: the known finding U-Q5 is fixed; remove it");
     // A check not on the list is plain: ok when clean, fail on any problem.
-    expect(knownVerdict("Q1", [])).toEqual({ verdict: "ok", problems: [] });
-    expect(knownVerdict("Q1", [Q5.says]).verdict).toBe("fail");
-    expect(knownVerdict("Q5", [], [])).toEqual({ verdict: "ok", problems: [] });
+    expect(knownVerdict("Q1", [], known)).toEqual({ verdict: "ok", problems: [] });
+    expect(knownVerdict("Q1", [Q5.says], known).verdict).toBe("fail");
+    expect(knownVerdict("Q5", [])).toEqual({ verdict: "ok", problems: [] });
+    expect(knownVerdict("Q5", [Q5.says]).verdict, "an event with no closing day fails the proof now").toBe("fail");
   });
 });
 

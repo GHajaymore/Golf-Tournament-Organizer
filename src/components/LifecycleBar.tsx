@@ -16,7 +16,7 @@ import { MoreInfo } from "./MoreInfo";
 import { RefusedAction } from "./RefusedAction";
 import { CorrectionButton, CorrectionOpenLine } from "./CommitteeCorrection";
 import { LaunchConfirm } from "./launch/LaunchConfirm";
-import { FirstPlaceSettle } from "./FirstPlaceSettle";
+import { FirstPlaceSettle, useFirstPlaceFacts } from "./FirstPlaceSettle";
 import type { FirstPlace } from "@/lib/domain/first-place";
 import type { PlayersSee } from "@/lib/domain/launch-lists";
 
@@ -169,6 +169,8 @@ export function LifecycleBar({
   const [confirming, setConfirming] = useState(false);
   /** The play-off question is open in the box: its Save and Cancel are then the only presses (`FirstPlaceSettle`). */
   const [askingFirst, setAskingFirst] = useState(false);
+  /** Held here: the box is shut and opened again, and a save whose answer was lost is still not known to be stored. */
+  const firstPlaceFacts = useFirstPlaceFacts(firstPlaces);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   /**
    * COMPLETING AND REOPENING ARE CONFIRMED (2026-10-10). Completing publishes
@@ -218,7 +220,7 @@ export function LifecycleBar({
    * inches. One function answers it now, and the dashboard reads the same one
    * to decide whether its own header still deserves a primary button.
    */
-  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly) : cardPressOf(status.nextAction, job ?? null);
+  const press: CardPress = next ? pressOf(next.job, status.nextAction, !!endEarly, launchHere) : cardPressOf(status.nextAction, job ?? null);
   /** The one phase word while launched (`cardTagOf`), never "Live" over an event still ahead. */
   const tag = cardTagOf(status, next);
   /** Where the job's link leads NOW: the room that holds the job while its screen is shown (`relocate`), the preview kept. */
@@ -284,7 +286,7 @@ export function LifecycleBar({
 
   /** Drawn in whichever box is the one that makes the results final: the confirmation, the free plan's, or an unplayed round's. */
   const firstPlace = firstPlaces.length > 0 && (
-    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} />
+    <FirstPlaceSettle places={firstPlaces} canSettle={isAdmin} asking={askingFirst} onAsking={setAskingFirst} kept={firstPlaceFacts} />
   );
 
   return (
@@ -333,8 +335,9 @@ export function LifecycleBar({
             </span>
           )}
           <div style={{ flex: 1 }} />
-          {/* The job's own line and its way there, when it is not a status move (the stepper's switch). */}
-          {press.kind !== "move" && press.text && (
+          {/* The job's own line and its way there: always, except beside this card's own status button, which says it. With Home
+              shown the track above draws "Publish to players", and this card used to say only "Setting up" (18 Dec 2026). */}
+          {press.text && (press.kind !== "move" || !action) && (
             <span className="text-muted" style={{ fontSize: 13 }}>
               {press.text}
             </span>

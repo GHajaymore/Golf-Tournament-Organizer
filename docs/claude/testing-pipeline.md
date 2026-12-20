@@ -77,3 +77,25 @@ run cut off at the step limit (nightly 9 Dec 19:53, 2h) or failed in its dry run
 finished night saves it; GitHub evicts least-recently-used entries when the total passes 10 GB. With the java saves
 stopped, the first finished night's Stryker entry should survive; if `java-kotlin` or `swift` returns to the
 language list, so does the eviction.
+
+## Moved here from CLAUDE.md (18 Dec 2026), verbatim
+
+Ajay, 2026-10-13: "you should be building these permanent test script which covers all aspects
+of the app and use it whenever we make any change in the app. Keep it updated whenever we add
+any functionality." That is `scripts/qa/` and `docs/testing.md`, and three habits come with it:
+
+- **`npm run qa:changed` first, on every finished change.** It reads the files touched and says which tier
+  of testing the change needs (tests, words and the front door need none; function in one area ONE round;
+  core ONE round that visits all six countries and then waits for the nightly; money or handicap arithmetic
+  keeps THREE) and prints the exact branches. Quote it in the pull request.
+- **A change is not done until the tests know about it.** A new action needs a spec that DOES it as the person
+  who would; a new format needs a scenario; a new language needs a line in the date table. `docs/testing.md`
+  has the table of what to add for what, and `qa-framework.test.ts` holds the framework's lists to the files on disk.
+- **"Is everything covered?" is answered with the measured figure** (`node scripts/e2e-coverage.mjs`), never
+  with the size of the suite.
+
+Since 2026-10-23 the pipeline is the testing panel's (`docs/testing-panel-2026-10-23.md`; manual `docs/testing.md`): rounds by tier, the nightly and weekly, zero retries, `e2e/quarantine.json`. **Two sessions on one machine share one e2e fixture and a Playwright run in either wipes the other's:** send "fixture turn: starting" and wait for "go". A round stopped with TaskStop is not stopped; kill what is left. Read `docs/claude/testing-pipeline.md`.
+
+- **The machine is not the app**: a part the runner, the setup, the build download or the browser
+  install stopped makes the verdict `INCOMPLETE — re-run`, never NOT CLEAN, and `round-waiter.yml`
+  re-runs it. A crashed browser or a timed-out test is still a finding.

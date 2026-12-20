@@ -19,6 +19,17 @@ export const STATE_WORD: Record<TrackState | "held", string> = {
 };
 
 /**
+ * THE WORD ONE STOP READS, and the one place it is made: the stepper, the desktop rail and the phone's More sheet all draw this. The
+ * head counts the stops an event cannot do without ("4 of 5 done · 2 optional"), and a finished optional stop used to read a plain
+ * "Done", so the stops on the screen did not add up to the figures above them (the one-answer spec, 13 Dec 2026). It now says both:
+ * "Done · optional". "Optional" and "Not used" already say it. `optional` is REQUIRED: a caller cannot forget to ask.
+ */
+export function stopWord(state: TrackState | "held", optional: boolean): string {
+  const word = STATE_WORD[state];
+  return optional && state !== "optional" && state !== "not-used" ? `${word} · optional` : word;
+}
+
+/**
  * WHERE THE TRACK IS DRAWN IN FULL: the event home, and nowhere else (the navigation design, S2). Every room keeps its first
  * screen for its own job, so everywhere else, Event details included, it is folded to ONE line of 48px at most. Written here, a
  * leaf, so the stepper's chunk (`LifecycleStepper.tsx`, on every event screen) never downloads `lifecycle-track` / `event-next` /
