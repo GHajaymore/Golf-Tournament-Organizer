@@ -224,6 +224,14 @@ describe("where it is enforced", () => {
     expect(read.indexOf("sessionRefusal(")).toBeLessThan(read.indexOf("accessibleEvents("));
   });
 
+  it("Sign out in the player's app drops the call that keeps them signed in, before it asks to be signed out", () => {
+    // The browser spec sees the late answer refused once the screen has gone; this holds the moment before it goes.
+    const press = readSource("src", "components", "PlayerSignOut.tsx");
+    const drops = press.indexOf("stopKeeping();");
+    expect(drops, "Sign out no longer drops the call").toBeGreaterThan(-1);
+    expect(drops).toBeLessThan(press.indexOf("await signOutAction("));
+  });
+
   it("a password reset moves the cutoff, before it signs the person back in", () => {
     const actions = readSource("src", "app", "actions", "auth.ts");
     const reset = actions.slice(actions.indexOf("export async function resetPassword"), actions.indexOf("export async function signUp"));
