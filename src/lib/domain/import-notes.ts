@@ -7,14 +7,18 @@ import { LARGE_MOVE } from "./who-is-who";
  * worth a look is never lost among two hundred who are not. The import says who; the words are only here.
  */
 export type ImportNoteWhy =
-  | "not-told-apart"
-  | "number-and-id"
+  | "changed-meanwhile"
+  | "two-rows-one-member"
+  | "answer-together"
+  | "waits"
   | "inactive"
   | "left-out"
+  | "shared-id"
   | "number-changed"
   | "id-changed"
+  | "number-added"
+  | "id-added"
   | "big-move"
-  | "other-number"
   | "same-name"
   | "beside-guest"
   | "no-email"
@@ -42,32 +46,41 @@ const checkWho = (n: number) => (n === 1 ? "Check it is the same person." : "Che
 
 /** What stands before the names, and after them. In the order they are said: what she has to do something about first. */
 const WORDS: Record<ImportNoteWhy, (n: number) => { before: string; after: string }> = {
-  "not-told-apart": (n) => ({
-    before: `Nothing was changed for ${n === 1 ? "1 name" : `${n} names`}, because nothing tells the people of ${n === 1 ? "that" : "each"} name apart:`,
-    after: "Put the email or member number on the member in Members, and in your file, then import again.",
+  // Her answers, where one could not be saved: the question comes back with these, as it now stands.
+  "changed-meanwhile": (n) => ({
+    before: `${n === 1 ? "1 name was" : `${n} names were`} changed while you were answering, so nothing was saved for ${n === 1 ? "it" : "them"}:`,
+    after: n === 1 ? "Here is the question again." : "Here are the questions again.",
   }),
-  "number-and-id": (n) => ({
-    before: `Nothing was changed for ${members(n)}, because the member number and the handicap ID are both different:`,
-    after: `If it is the same person, correct ${n === 1 ? "them" : "each"} on the member in Members, then import again.`,
+  "two-rows-one-member": (n) => ({
+    before: `Nothing was saved for ${n === 1 ? "1 name" : `${n} names`}, because two rows were set to one member:`,
+    after: "If two rows are one person, choose “The same person as” that row.",
+  }),
+  "answer-together": (n) => ({
+    before: `Nothing was saved yet for ${n === 1 ? "1 name" : `${n} names`}, because every row of a name is saved together:`,
+    after: "Answer each of its rows.",
+  }),
+  waits: (n) => ({
+    before: `${n === 1 ? "1 row waits" : `${n} rows wait`} for your answer, because another row has the same name:`,
+    after: "",
   }),
   inactive: (n) => ({
     before: `${people(n)} not changed and not added, because the member of that name is inactive:`,
     after: `Make ${n === 1 ? "that member" : "them"} active in Members, then import again.`,
   }),
   "left-out": (n) => ({ before: `${n === 1 ? "1 line" : `${n} lines`} left out, because the email is not a valid address:`, after: "" }),
+  // QA S5: a handicap ID on three or more people is nobody's. Each is its own sentence.
+  "shared-id": () => ({ before: "", after: "" }),
   "number-changed": (n) => ({ before: `Member number changed for ${members(n)}:`, after: checkWho(n) }),
   "id-changed": (n) => ({ before: `Handicap ID changed for ${members(n)}:`, after: checkWho(n) }),
-  "big-move": (n) => ({
-    before: `${n === 1 ? "1 handicap" : `${n} handicaps`} moved by more than ${LARGE_MOVE.toFixed(1)}:`,
-    after: n === 1 ? "Check this is the same person." : "Check each is the same person.",
-  }),
-  "other-number": (n) => ({
-    before: `${members(n)} added beside a member of the same name with another number or handicap ID:`,
-    after: "If that is one person, delete the new one in Members and put the new number on the other.",
-  }),
+  // QA S4: a first number or ID, filled in from a row known by the name alone, where the club has two or more of it.
+  "number-added": (n) => ({ before: `Member number added to ${members(n)}:`, after: checkWho(n) }),
+  "id-added": (n) => ({ before: `Handicap ID added to ${members(n)}:`, after: checkWho(n) }),
+  // QA S3: every saved move of more than 5.0, however the member was known.
+  "big-move": (n) => ({ before: `Handicap moved by more than ${LARGE_MOVE.toFixed(1)} for ${members(n)}:`, after: checkWho(n) }),
+  // Finding B: every member of the name is named, with the number that tells them apart.
   "same-name": (n) => ({
-    before: `${n === 1 ? "1 name" : `${n} names`} added that somebody else has too:`,
-    after: "If that is one person, delete one in Members and correct your file.",
+    before: `${members(n)} added beside others of the same name:`,
+    after: n === 1 ? "Check it is not the same person." : "Check each is not the same person.",
   }),
   "beside-guest": (n) => ({ before: `${members(n)} added beside a guest of the same name:`, after: "" }),
   "no-email": (n) => ({ before: `${members(n)} added without the email, because only one member can have it:`, after: "" }),

@@ -1,10 +1,8 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useRef } from "react";
 import Link from "@/components/RoomLink";
-import type { MemberImportResult } from "@/app/actions/roster";
 import { csvSizeRefusal } from "@/lib/csv";
-import { ImportSummary } from "./RosterClient";
-import { importMembers } from "./import-press";
+import { MemberImportAnswer, useMemberImport } from "./ImportQuestions";
 import { Icon } from "./Icon";
 
 /**
@@ -19,26 +17,18 @@ import { Icon } from "./Icon";
  * are there to pick (the action revalidates the layout).
  */
 export function ImportMembersButton({ primary = false }: { primary?: boolean }) {
-  const [result, setResult] = useState<MemberImportResult | null>(null);
-  const [pending, startTransition] = useTransition();
+  // The import, its questions, and the file while they are open (in memory only): `ImportQuestions.tsx`.
+  const importing = useMemberImport();
+  const { pending } = importing;
   const chooser = useRef<HTMLInputElement | null>(null);
 
   const onFile = async (file: File) => {
-    setResult(null);
     // Over the body limit the request never reaches the server, so this is the
     // only place it can be explained (the same rule as the Members screen).
     const tooBig = csvSizeRefusal(file.size);
-    const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
-    if (tooBig) {
-      setResult({ ...empty, error: tooBig });
-    } else {
-      const text = await file.text();
-      startTransition(async () => {
-        // The action revalidates the whole layout, so the new names are on the screen it returns to.
-        const said = await importMembers(text);
-        setResult("result" in said ? said.result : { ...empty, error: said.error });
-      });
-    }
+    // The action revalidates the whole layout, so the new names are on the screen it returns to.
+    if (tooBig) importing.refuse(tooBig);
+    else importing.start(await file.text());
   };
 
   /**
@@ -69,7 +59,7 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
       <button type="button" className={`btn ${primary ? "btn-primary" : "btn-secondary"}`} disabled={pending} onClick={choose}>
         <Icon name="upload-simple" /> {pending ? "Importing…" : "Import members"}
       </button>
-      {result && <ImportSummary result={result} onDismiss={() => setResult(null)} />}
+      <MemberImportAnswer state={importing} />
     </div>
   );
 }

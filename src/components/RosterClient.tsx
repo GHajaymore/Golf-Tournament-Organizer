@@ -15,7 +15,7 @@ import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registr
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { importNoteWords, type ImportNote } from "@/lib/domain/import-notes";
 import { Icon } from "./Icon";
-import { importMembers } from "./import-press";
+import { MemberImportAnswer, useMemberImport } from "./ImportQuestions";
 import { useAction } from "./useAction";
 import {
   addMember,
@@ -153,7 +153,6 @@ export function RosterClient({
   unlinkedCount,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [importResult, setImportResult] = useState<MemberImportResult | null>(null);
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   /** all | in this tournament | not in it. Not everyone plays every event. */
@@ -178,7 +177,9 @@ export function RosterClient({
   // Ties each add/edit form label to its field (see the form below).
   const fid = useId();
   const [adding, setAdding] = useState(false);
-  const { pending, error, setError, run: runAction, startTransition } = useAction();
+  const { pending, error, setError, run: runAction } = useAction();
+  // The import, its questions, and the file while they are open (in memory only): `ImportQuestions.tsx`.
+  const importing = useMemberImport(setError);
   const [notice, setNotice] = useState("");
 
   /**
@@ -283,22 +284,16 @@ export function RosterClient({
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setImportResult(null);
     setError("");
     // Same reason as the entry import: over the body limit the request never
     // reaches the server, so this is the only place it can be explained.
     const tooBig = csvSizeRefusal(file.size);
     if (tooBig) {
-      setError(tooBig);
+      importing.refuse(tooBig);
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
-    const text = await file.text();
-    startTransition(async () => {
-      const said = await importMembers(text);
-      if ("result" in said) setImportResult(said.result);
-      else setError(said.error);
-    });
+    importing.start(await file.text());
     // Cleared so re-picking the same file after a correction still fires
     // onChange — otherwise the second upload silently does nothing.
     if (fileRef.current) fileRef.current.value = "";
@@ -755,7 +750,7 @@ export function RosterClient({
           )}
         </div>
 
-        {importResult && <ImportSummary result={importResult} onDismiss={() => setImportResult(null)} />}
+        <MemberImportAnswer state={importing} />
 
         {/* Shown whenever anything is ticked, not only when something can be
             added. It used to render on `addable.length > 0`, so ticking three
@@ -1055,12 +1050,19 @@ export function RosterClient({
 export function ImportSummary({
   result,
   onDismiss,
+  onLeave,
+  children,
 }: {
   result: MemberImportResult;
   onDismiss: () => void;
+  /** While questions are open the close reads "Leave them as they are", and this is what it does. */
+  onLeave?: () => void;
+  /** The questions, between the counts and the notes. */
+  children?: React.ReactNode;
 }) {
   const bad = !!result.error;
   const notes = result.notes ?? [];
+  const asked = bad ? 0 : (result.questions ?? []).length;
   const parts = [
     result.imported > 0 ? `${result.imported} added` : "",
     result.updated > 0 ? `${result.updated} updated` : "",
@@ -1098,8 +1100,16 @@ export function ImportSummary({
                 ? parts.join(" · ")
                 : notes.length
                   ? "Nothing was added or updated."
-                  : "Nothing to import — every row was already on the roster."}
+                  : asked
+                    ? ""
+                    : "Nothing to import — every row was already on the roster."}
             </span>
+            {asked > 0 && (
+              <span>
+                {`${parts.length || notes.length ? " " : ""}${asked === 1 ? "1 row needs an answer" : `${asked} rows need an answer`}. Nothing has been changed for ${asked === 1 ? "it" : "them"}.`}
+              </span>
+            )}
+            {children}
             {notes.map((note) => (
               <ImportNoteLine key={note.why} note={note} />
             ))}
@@ -1118,15 +1128,21 @@ export function ImportSummary({
           </>
         )}
       </div>
-      <button
-        type="button"
-        className="btn btn-icon"
-        onClick={onDismiss}
-        aria-label="Dismiss"
-        style={{ width: 24, height: 24, flex: "none" }}
-      >
-        <Icon name="x" style={{ fontSize: 13 }} />
-      </button>
+      {asked > 0 && onLeave ? (
+        <button type="button" className="btn btn-ghost" onClick={onLeave} style={{ fontSize: 13, flex: "none", whiteSpace: "normal" }}>
+          Leave them as they are
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn btn-icon"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          style={{ width: 24, height: 24, flex: "none" }}
+        >
+          <Icon name="x" style={{ fontSize: 13 }} />
+        </button>
+      )}
     </div>
   );
 }

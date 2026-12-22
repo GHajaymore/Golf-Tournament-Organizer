@@ -219,9 +219,12 @@ describe("the press carries it, from every screen", () => {
 
   it("the two Import CSV buttons have no catch: they go through one press, which says it too", async () => {
     // 20 Dec 2026: each had a catch here. What replaces it is held: neither screen can reach the action round the press.
-    for (const file of ["RosterClient", "ImportMembers"]) {
+    // 22 Dec 2026: both screens' imports, with the questions the import now asks, are one hook (ImportQuestions), and the
+    // press is there: so each screen goes through the hook, and the hook through the press.
+    expect(readSource("src/components/ImportQuestions.tsx"), "ImportQuestions").toContain("await importMembers(text, answers)");
+    for (const file of ["RosterClient", "ImportMembers", "ImportQuestions"]) {
       const src = readSource(`src/components/${file}.tsx`);
-      expect(src, file).toContain("await importMembers(text)");
+      if (file !== "ImportQuestions") expect(src, file).toContain("useMemberImport(");
       expect(src, `${file}: the import called round its press, with nothing to answer a refusal`).not.toContain("importCsvMembers");
       expect(src, `${file}: a catch of its own, so it belongs in the list above`).not.toMatch(/\bcatch\b/);
     }

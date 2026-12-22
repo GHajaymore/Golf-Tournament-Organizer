@@ -211,8 +211,9 @@ describe("the club's member file is imported again", () => {
 
   it("two lines for one person: the second is compared with the first, not with what was there before", async () => {
     golfer("9", false);
-    await roster.importCsvMembers("Name,Email,Handicap\nZz Pat,pat@example.invalid,14.2\nZz Pat,pat@example.invalid,6.8\n");
-    // 6.8 replaced 14.2, so it is a new figure and an 18-hole one.
+    // Within 5.0 of each other: two lines on one email more than 5.0 apart are asked, not saved (QA's S05, 22 Dec).
+    await roster.importCsvMembers("Name,Email,Handicap\nZz Pat,pat@example.invalid,10.2\nZz Pat,pat@example.invalid,6.8\n");
+    // 6.8 replaced 10.2, so it is a new figure and an 18-hole one.
     expect(eighteenHoleFigure(member() as never)).toBe(6.8);
   });
 
