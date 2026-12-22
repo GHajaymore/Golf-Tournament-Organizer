@@ -627,7 +627,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     db.teamScorecard.groupBy({ by: ["stageId"], where: { eventId, stageId } }),
     db.match.findMany({
       where: { eventId, stageId },
-      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true },
+      select: { id: true, eventId: true, stageId: true, round: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, resultOnly: true, forfeitedBy: true, absentSide: true },
     }),
     db.bracketWinner.count({ where: { eventId } }),
     // This round's own: one across the whole tournament is decided when the tournament is completed.
@@ -666,6 +666,11 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
       event.leaguePoints === "nassau"
         ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
         : 0,
+    // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as the close section counts them.
+    unfinishedMatches:
+      stage.type === "Round Robin"
+        ? { left: matches.filter((m) => !matchIsDone(m, startOf(m).startHole)).length, total: matches.length }
+        : { left: 0, total: 0 },
     unwonContests,
   };
 }

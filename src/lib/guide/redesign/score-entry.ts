@@ -52,7 +52,7 @@ export const SCORE_ENTRY_GUIDE: GuideVariant = {
         { kind: "h", text: "A round of matches" },
         {
           kind: "p",
-          text: "A round played as matches (a cup's four-balls, tapped or on cards) counts matches, not cards or places. The section's line reads **1 of 2 matches finished**, then **All 2 matches finished**, then **Round 2 is closed**, and a match is finished when it is decided on the holes or conceded. The line beside the tick says **Tell the board this round's matches are over**, and the ⓘ adds that a match that isn't finished keeps the holes it has and the committee decides it, so leave the tick alone while matches are still on the course. A four-ball medal (a Stroke Play Round) keeps the card words.",
+          text: "A round played as matches (a cup's four-balls, tapped or on cards) counts matches, not cards or places. The section's line reads **1 of 2 matches finished**, then **All 2 matches finished**, then **Round 2 is closed**, and a match is finished when it is decided on the holes or conceded. The line beside the tick says **Tell the board this round's matches are over**, and the ⓘ adds that a match that isn't finished keeps the holes it has and the committee decides it, so leave the tick alone while matches are still on the course. Every round robin has the tick, Match Play and Nassau too, and asks first when a match in it is not finished. Where that match holds the league on the round, or every match is over and the next round's day is still to come, the sentence over the tick says what opens the next one. A four-ball medal (a Stroke Play Round) keeps the card words.",
         },
         { kind: "h", text: "Scoring window" },
         {

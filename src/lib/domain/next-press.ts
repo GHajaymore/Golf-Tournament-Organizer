@@ -37,7 +37,8 @@ const ENTRIES_JOBS: ReadonlySet<NextJob["key"]> = new Set<NextJob["key"]>(["wait
  *     with an interrupt pending the interrupt's door is the press and Launch is offered beside it (`launchOffered`);
  *     where another card holds Launch (`launchHere` false: Home's track draws it), an entries job is the press here and Launch
  *     stays the track's secondary, so the screen has one primary button and it is the job's (18 Dec 2026);
- *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first);
+ *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first, and so does a
+ *     league's round that holds the next one, `holdsTheNext`: its scores or its close);
  *   - a move carries the job's line as its text. The card says it when the button itself is drawn elsewhere, so it is never silent;
  *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.
  */
@@ -56,7 +57,7 @@ export function pressOf(job: NextJob, machine: NextAction | null, endEarly = fal
       if (!launchHere && door.kind === "go" && job.action && ENTRIES_JOBS.has(job.key)) return { kind: "link", label: job.action, href: door.href, text: job.text };
       return { kind: "move", act: "publish", action: machine, text: job.enabled ? job.text : "" };
     }
-    if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled) {
+    if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled && !job.holdsTheNext) {
       const href = machine.roundId ? `${machine.href}?round=${machine.roundId}` : machine.href;
       return { kind: "link", label: machine.label, href, text: job.text };
     }
