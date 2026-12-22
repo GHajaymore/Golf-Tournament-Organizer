@@ -175,6 +175,8 @@ jobs:
           TARGET=""
           # The nightly is the full round, whatever it is asked: all six, the crawl in full. So is the weekly.
           if [ "$SCHEDULE" = "nightly" ]; then COUNTRIES=all; CRAWL=on; fi
+          # A train is one round for several changes: always all six, unless somebody asked for something else.
+          if [ "$COUNTRIES" = "auto" ]; then case "$REF" in round/train-*) COUNTRIES=all ;; esac; fi
           if [ "$SCHEDULE" != "pr" ]; then TARGET_MODE=full; fi
           if [ "$COUNTRIES" = "auto" ] || [ "$CRAWL" = "auto" ] || [ "$TARGET_MODE" = "auto" ]; then
             # What the change touches, read by the same function `npm run qa:changed` prints from.
