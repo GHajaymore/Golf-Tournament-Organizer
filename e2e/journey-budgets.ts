@@ -51,10 +51,11 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
     // no "Add member" twice, no "Create your first tournament" back on /choose (the form is open where the
     // code lands), and the member's three boxes (name, address, index: 14 + 45 + 4 characters) are gone:
     // 7 presses, 3 screens over 3 visits (/ → /choose → /registration), 0 returns, 6 boxes, 148 characters.
+    // A single round is already chosen (20 Dec 2026, cut E): 6 presses.
     // Desk-counted from the spec; CI's JOURNEY line confirms it.
-    ceiling: { presses: 7, screens: 3, visits: 3, returns: 0, boxes: 6, chars: 148, seconds: 120 },
+    ceiling: { presses: 6, screens: 3, visits: 3, returns: 0, boxes: 6, chars: 148, seconds: 120 },
     target: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 5, seconds: 70 },
-    by: "cuts D (the code submits itself: no Confirm, no code box) and E (a single round already chosen); A and B are in",
+    by: "cut D (the code submits itself: no Confirm, no code box); A, B and E (a single round already chosen) are in",
   },
   // J2. Measured on #1140 at 0a29c5e4, desktop: 24 presses, 8 screens over 10 visits, 2 returns
   // (/choose after /roster, /dashboard after /registration), 13 boxes, 216 characters, 130 s against a
@@ -70,8 +71,9 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // press and its confirm save the draw on the screen, take it live and send the sheet. Gone: "Dashboard" in the sidebar,
   // "Save & publish" and "Publish the tee sheet": 16 presses, 6 screens over 6 visits (/ → /choose → /registration → /event →
   // /stages → /foursomes). Desk-counted from the spec; CI's JOURNEY line confirms it.
+  // A single round already chosen on the create (20 Dec 2026): 16 → 15 presses, the rest as it was.
   "secretary-playable-event": {
-    ceiling: { presses: 16, screens: 6, visits: 6, returns: 0, boxes: 10, chars: 154, seconds: 180 },
+    ceiling: { presses: 15, screens: 6, visits: 6, returns: 0, boxes: 10, chars: 154, seconds: 180 },
     target: { screens: 6, returns: 0, seconds: 600 },
     by: "console step 3 (the draw on one screen per round), row 6b (the day asked once), row 7, P4 (first score entry launches); cut A (no members step) is in; under ten minutes at the panel's pace",
   },
@@ -129,7 +131,7 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
 
   // J1 THROUGH THE ONE CREATE (R5, behind the Events switch; `secretary-first-event@redesign`). The kind, the first day and
   // the course are already answered, so the secretary presses none of them and does not type the name (it is pre-filled):
-  // the 7 presses of J1 less "A single round" is 6 (Sign up, "A golf club or course", Create account, Confirm, Create
+  // the same 6 presses as J1 since 20 Dec 2026, when a single round was chosen there too (Sign up, "A golf club or course", Create account, Confirm, Create
   // tournament, Open entries), the 6 boxes less the tournament's name is 5 (full name, email, password, the code, the
   // club's name) and the 148 characters less its 36 is 112, over the same 3 screens (/ → /choose → /registration). The
   // preview's own address of /choose is the same path, so it is not a visit. DESK-COUNTED from the spec, not yet read
@@ -149,7 +151,7 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // sheet"; the one press saves the draw on the screen and sends it). 7 boxes: full name,
   // email, password, the code, the club's name, the members' file, the course. 121 characters: J1@redesign's 112 (its mark
   // and this one are both 22) and "Larchmere" (9). 5 screens over 5 visits: / → /choose → /registration → /event →
-  // /foursomes. Against J2's 16 · 6 · 6 · 10 · 154. The build preview's own address of the screen a press landed on is the
+  // /foursomes. Against J2's 15 · 6 · 6 · 10 · 154. The build preview's own address of the screen a press landed on is the
   // same path, so not a visit. DESK-COUNTED from the spec, not yet read off CI's JOURNEY line: the first CI run confirms
   // it, and a mismatch is lowered or raised there, with the figure, in the same pull request. The seconds are J2's 180.
   "secretary-playable-event@redesign": {
@@ -198,30 +200,36 @@ export const JOURNEY_BUDGETS: Record<string, JourneyBudget> = {
   // 10 → 7 and 13 → 9, 4 screens over 4 visits. CI's JOURNEY line confirms it, per project, in the same pull request.
   // LOWERED ON A PHONE BY THE NEW FRAME'S TABS (RD-16, 14 Dec 2026), desk-counted: while an event is set up Tee times is a tab, so that trip
   // is one press where it was "Open menu" and the link: 9 → 8. The desk's count does not move. CI's JOURNEY line confirms it.
-  // Route: /dashboard → /tournaments → /registration → /foursomes. No seconds ceiling until the panel sets one.
+  // LOWERED BY THE WHOLE ROSTER IN ONE PRESS AND HOME'S CREATE (20 Dec 2026), desk-counted: nothing is on at this club, so Home draws
+  // the one create and the trip to Tournaments goes (on a phone "More" with it), and the whole roster goes in with one press where it was "Select all" and
+  // "Add 8 members". 7 → 5 at a desk, 8 → 5 on a phone, 3 screens over 3 visits: "Create tournament", "Add all 8 members", "Tee times &
+  // draw", "Publish to players" and its dialog. CI's JOURNEY line confirms it, per project, in the same pull request. A club with an
+  // event already on finds the create one press away, on Events: 6 at a desk.
+  // Route: /dashboard → /registration → /foursomes. No seconds ceiling until the panel sets one.
   "secretary-standard-setup@redesign": {
-    ceiling: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+    ceiling: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
     ceilingByProject: {
-      desktop: { presses: 7, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-      phone: { presses: 8, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-      "small-phone": { presses: 8, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
+      desktop: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
+      phone: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
+      "small-phone": { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
     },
-    target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
-    by: "the roster on Entries in one press — the GPL's slices; the tees at the create (U2) and one publish (S4) are in",
+    target: { presses: 5, screens: 3, visits: 3, returns: 0, boxes: 0, chars: 0 },
+    by: "nothing: the tees at the create (U2), one publish (S4), the create on Home and the roster in one press are in",
   },
   // THE SAME WALK ON THE SCREENS AS THEY ARE (no preview), printed beside the headline and held by its own ratchet.
-  // Desk count, at a desk: "Tournaments" in the sidebar, the kind of tournament ("A single round"), "Create tournament",
-  // "Select all", "Add 8 members", "Tournament details" in the sidebar, the first day's box and the last day's (the tap
+  // Desk count, at a desk: "Create tournament" on Home, "Create tournament" (a single round already chosen),
+  // "Add all 8 members", "Tournament details" in the sidebar, the first day's box and the last day's (the tap
   // that opens a date picker is a press, plan §1; the pick is a box), "Save event", the club's tee, "Save settings",
-  // "Tee times & draw" in the sidebar, "Publish to players" and its dialog: 14 at the desk's count, 17 as CI measures it; 3 boxes (the name, the first and last day where the create leaves
+  // "Tee times & draw" in the sidebar, "Publish to players" and its dialog, and the round's own presses: 15 (17 as CI measured it before 20 Dec 2026,
+  // less "A single round" and "Select all"; on a phone 21 → 18, those two and the "Open menu" before Tournaments); 3 boxes (the name, the first and last day where the create leaves
   // the day unset) and the name's 20 characters (`zz-std10-` + the 5-character project tag + " Medal").
   // Route: /dashboard → /tournaments → /registration → /event → /stages → /foursomes (no return: the press is on Tee times).
   "secretary-standard-setup": {
-    ceiling: { presses: 17, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
+    ceiling: { presses: 15, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
     ceilingByProject: {
-      desktop: { presses: 17, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
-      phone: { presses: 21, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
-      "small-phone": { presses: 21, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
+      desktop: { presses: 15, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
+      phone: { presses: 18, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
+      "small-phone": { presses: 18, screens: 6, visits: 6, returns: 0, boxes: 3, chars: 20 },
     },
     target: { presses: 5, screens: 4, visits: 4, returns: 0, boxes: 0, chars: 0 },
     by: "the redesign (it replaces these screens at launch), and with it every cut the redesign's key names",

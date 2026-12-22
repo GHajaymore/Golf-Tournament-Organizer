@@ -2168,10 +2168,10 @@ describe("settings screens", () => {
 
   it("says which tournament shape is chosen without relying on a colour", () => {
     /**
-     * The three shapes decide what the whole of setup then asks, nothing is
-     * preselected, and Create stays disabled until one is picked — so an
-     * unannounced answer is worse than harmless here: the button says no and
-     * the form does not say why.
+     * The three shapes decide what the whole of setup then asks, and the form
+     * opens on a single round already chosen (`shapeToOpenOn`, 20 Dec 2026):
+     * somebody who never touches the three makes one, so what is chosen for
+     * them has to be said, and said of one shape only.
      *
      * Both values asserted, because an `aria-pressed` written as a constant
      * would satisfy either one alone.
@@ -2179,15 +2179,17 @@ describe("settings screens", () => {
     const html = render(<CreateFirstTournament first />);
     const pressed = html.match(/aria-pressed="(true|false)"/g) ?? [];
     expect(pressed.length, "one per shape").toBeGreaterThanOrEqual(3);
-    expect(html, "and nothing is chosen on a fresh form").not.toContain('aria-pressed="true"');
+    const buttons = html.match(/<button[^>]*aria-pressed="true"[\s\S]*?<\/button>/g) ?? [];
+    expect(buttons.length, "one shape is chosen on a fresh form, and only one").toBe(1);
+    expect(buttons[0], "and it is the single round").toContain("A single round");
 
     /**
      * AND IT IS BOUND TO THE SELECTION, which the render above cannot show.
      *
      * The shape is internal state with no prop, so every render here is the
-     * fresh form and every button is correctly unpressed — which means a
-     * hard-coded `aria-pressed={false}` passes the assertions above exactly as
-     * the real thing does. Caught by mutating it and watching nothing go red.
+     * fresh form — which means an `aria-pressed` that asks only "is this the
+     * single round?" passes the assertions above exactly as the real thing
+     * does. Caught by mutating it and watching nothing go red.
      *
      * So the binding is read from source, through `readSource`: it must be the
      * SAME `active` the background colour reads, or the attribute is decoration

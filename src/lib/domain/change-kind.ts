@@ -35,6 +35,8 @@ export const FIELD_ACTIONS = [
   "disqualified", "reinstated",
   // A withdrawal undone, and a late entrant placed in a flight (day-of field changes, PR A).
   "put-back", "placed",
+  // The whole club roster put in with one press (journey decision row 5).
+  "roster-entered",
   // One player's place on the tee sheet handed to another: a no-show, a cancellation (B43).
   "replaced",
   // A guest's player link (J39/J40): opened on a new phone, handed over, replaced, turned off.

@@ -426,6 +426,23 @@ describe("what's next, for the same people", () => {
     expect(home.jobs).toEqual([]);
     expect(home.mayAct).toBe(false);
   });
+
+  it("nothing is on once every tournament at THIS club is completed, whatever is on at another one they run", async () => {
+    const at = async (eventId: string) => {
+      const { organizationId, nothingOn } = await secretaryHomeFor(await signInAs(users.both, eventId));
+      return { organizationId, nothingOn };
+    };
+    expect(await at(ids.elsewhere)).toEqual({ organizationId: ids.other, nothingOn: false });
+    const { status } = await prisma.event.findUniqueOrThrow({ where: { id: ids.elsewhere }, select: { status: true } });
+    await prisma.event.update({ where: { id: ids.elsewhere }, data: { status: "completed" } });
+    try {
+      expect(await at(ids.elsewhere)).toEqual({ organizationId: ids.other, nothingOn: true });
+      // CONTROL: the club with a tournament on is not emptied by next door's.
+      expect(await at(ids.running)).toEqual({ organizationId: ids.org, nothingOn: false });
+    } finally {
+      await prisma.event.update({ where: { id: ids.elsewhere }, data: { status } });
+    }
+  });
 });
 
 /**

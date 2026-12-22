@@ -1,5 +1,6 @@
 import { byAddress } from "../domain/my-entry";
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 /**
@@ -21,9 +22,14 @@ import { prisma } from "../db";
  * creating a brand new Account for that email.
  */
 export async function syncPlayerAccount(eventId: string, name: string, email: string): Promise<void> {
+  await syncPlayerAccountOn(prisma, eventId, name, email);
+}
+
+/** The same, on the client it is handed: inside a transaction, so an entry that is undone leaves no sign-in behind it. */
+export async function syncPlayerAccountOn(db: Prisma.TransactionClient, eventId: string, name: string, email: string): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return;
-  await prisma.account.upsert({
+  await db.account.upsert({
     where: { eventId_email: { eventId, email: cleanEmail } },
     update: { name },
     create: { eventId, name, email: cleanEmail, role: "player" },

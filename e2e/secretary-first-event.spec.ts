@@ -111,7 +111,7 @@ async function signUpAsClub(walk: Journey, page: Page, email: string) {
 }
 
 /**
- * Names the club and its first tournament, "a single round", on /choose, where the emailed code lands: the
+ * Names the club and its first tournament, already "a single round", on /choose, where the emailed code lands: the
  * form is open there and nothing is asked first (event-first, Cut A, Ajay 15 Nov: the members list is asked
  * for at the draw and offered on Entries, never before the first event). The club's kind is pressed only
  * when the screen has not already chosen it: the person said "A golf club or course" at sign-up, and a
@@ -122,7 +122,8 @@ async function createFirstTournament(walk: Journey, page: Page, names: { tournam
   // CONTROL: no members step stands between the code and the first tournament (the old gate's link).
   await expect(page.getByRole("link", { name: /Add your members/ })).toHaveCount(0);
   await walk.type(page.getByLabel("Tournament name"), names.tournament, "Tournament name");
-  await walk.press(page.getByRole("button", { name: /^A single round/ }), "“A single round”");
+  await expect(page.getByRole("button", { name: /^A single round/ }), "a single round is not already chosen").toHaveAttribute("aria-pressed", "true");
+  walk.note("“A single round” is already chosen for how it is played: not pressed");
   // A club is named once, here, on the way to its first tournament.
   await walk.type(page.getByLabel(/Who.s running this\?/), names.club, "“Who's running this?”");
   const kind = page.getByRole("radiogroup", { name: "What kind of outfit runs it" }).locator("label.seg-opt").filter({ hasText: /club/i }).first();

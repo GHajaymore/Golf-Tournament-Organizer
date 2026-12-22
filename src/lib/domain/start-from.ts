@@ -1,5 +1,5 @@
-import { TOURNAMENT_TEMPLATES, suggestedFor, type TournamentTemplate } from "../tournament-templates";
-import { TOURNAMENT_SHAPES } from "../tournament-shape";
+import { TOURNAMENT_TEMPLATES, suggestedFor, templateFor, type TournamentTemplate } from "../tournament-templates";
+import { TOURNAMENT_SHAPES, type TournamentShape } from "../tournament-shape";
 import type { CopySeasonAsk } from "./season-entry";
 
 /**
@@ -95,6 +95,26 @@ export interface StartFromGroup {
  * repeat is nearly always the last one they ran.
  */
 export const MAX_COPYABLE_OFFERED = 6;
+
+/**
+ * WHAT "HOW IS IT PLAYED?" OPENS ON: A SINGLE ROUND (the journey map, 18 Dec 2026).
+ *
+ * Most events are one round on one day, and the new create already opens on one. These two forms asked for it every time, so the
+ * commonest event cost a choice the form could have shown as made. It is in the box to be read, and changed there with one press.
+ *
+ * IT NEVER CONTRADICTS WHAT THEY START FROM. The shape is stored as it is sent while the rounds come from the starting point, so "a
+ * single round" beside a knockout would be a bracket filed as a medal. Until somebody answers the question themselves, the answer
+ * follows the starting point: a single round wherever one suits it (and for a blank tournament, or a copy, which is not asked), else
+ * the first shape it is suggested for (`suggestedFor`, the same rule the list is grouped by). Suggested for none, it is left to ask.
+ * Once they have answered, the forms stop calling this: an answer somebody gave is never changed for them.
+ */
+export function shapeToOpenOn(source: string): TournamentShape | "" {
+  if (copiedEventId(source)) return "single";
+  const template = templateFor(source);
+  if (template.blank) return "single";
+  // In the order the question lists them, so a single round is tried first.
+  return TOURNAMENT_SHAPES.find((s) => suggestedFor(s.key).some((t) => t.key === template.key))?.key ?? "";
+}
 
 const SHAPE_LABEL = new Map(TOURNAMENT_SHAPES.map((s) => [s.key as string, s.label]));
 
