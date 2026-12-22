@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect } from "./coverage";
 import { ScoreEntryPage } from "./console/scoreEntry";
+import { pageSidewaysPx } from "./overflow";
 import { statusCard } from "./end-early";
 import { consoleUrl } from "../src/lib/console-url";
 import { shortDate } from "../src/lib/domain/round-dates";
@@ -56,8 +57,6 @@ async function leagueWithOneOut(club: Club, name: string, format: "Match Play" |
   return { eventId: event.id, round1: stages[0].id, round2: stages[1].id };
 }
 
-const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-
 const HELD = "Round 1: 3 of 4 matches finished. Round 2 opens when the last one is in, or when you close Round 1.";
 const QUESTION = "1 of 4 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it. Close Round 1 anyway?";
 
@@ -84,7 +83,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         await expect(statusCard(page)).toContainText(HELD);
         const press = statusCard(page).getByRole("link", { name: /Open Round 1 scores/ });
         await expect(press).toHaveAttribute("href", new RegExp(`^/entry\\?.*round=${round1}`));
-        expect(await sideways(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
+        expect(await pageSidewaysPx(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
 
         await press.click();
         await page.getByRole("heading", { level: 1, name: "Score entry" }).waitFor({ state: "visible" });
@@ -99,7 +98,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         // A press, not `check()`: the tick asks first, so it stays as it was.
         await tick.click();
         await expect(ask).toContainText(QUESTION);
-        expect(await sideways(page), "the question scrolls Score entry sideways").toBeLessThanOrEqual(0);
+        expect(await pageSidewaysPx(page), "the question scrolls Score entry sideways").toBeLessThanOrEqual(0);
         await ask.getByRole("button", { name: "Keep it open" }).click();
         await expect(tick).toBeEnabled();
         await expect(ask).toHaveCount(0);
@@ -145,7 +144,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
           await expect(statusCard(page)).toContainText(said);
           const link = statusCard(page).getByRole("link", { name: press });
           await expect(link).toBeVisible();
-          expect(await sideways(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
+          expect(await pageSidewaysPx(page), "the event home scrolls sideways").toBeLessThanOrEqual(0);
           return link;
         };
 
@@ -177,7 +176,7 @@ test.describe("@redesign a match-play round closes with one match still out", ()
         const screen = new ScoreEntryPage(page);
         const section = await screen.openClose();
         await expect(section.locator("[data-round-held]")).toHaveText(ALL_IN);
-        expect(await sideways(page), "the sentence scrolls Score entry sideways").toBeLessThanOrEqual(0);
+        expect(await pageSidewaysPx(page), "the sentence scrolls Score entry sideways").toBeLessThanOrEqual(0);
         await screen.finishedTick(section).click();
         await expect(screen.finishedTick(section)).toBeChecked();
         await expect(section.getByRole("group", { name: "Close the round anyway?" })).toHaveCount(0);
