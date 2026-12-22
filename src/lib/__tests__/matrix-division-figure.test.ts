@@ -53,7 +53,7 @@ const TEES: TeeWithCard[] = (Object.keys(RATINGS) as TeeKey[]).map((k) => ({
   position: RATINGS[k].position,
   gender: null,
   pars: "",
-  course: { pars: HOLES18 },
+  course: { pars: HOLES18, strokeIndex: "" },
 }));
 
 /** Eight decimal indexes, in tenths; seeds deliberately out of index order. Even ones are moved. */
@@ -148,7 +148,7 @@ function figuresFor(c: Cell) {
     field: players,
     flightTeeOf: new Map(FIELD.map((p) => [p.id, c.level === "flight" && p.moved ? c.set : null])),
     stage: firstPlayingRound(rounds),
-    event: { defaultTeeId: c.level === "event" ? c.set : "neutral", courseId: "zz-course", teePolicy: "own" },
+    event: { defaultTeeId: c.level === "event" ? c.set : "neutral", courseId: "zz-course", customPars: "", customStrokeIndex: "", teePolicy: "own" },
   });
 }
 

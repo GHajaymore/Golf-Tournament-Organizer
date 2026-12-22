@@ -31,7 +31,7 @@ const TEE = {
   pars: "",
   yards: "",
   strokeIndex: "",
-  course: { pars: CARD_72 },
+  course: { pars: CARD_72, strokeIndex: "" },
 };
 const PLAYER = { id: "p1", handicap: 12.5, handicapType: "18", teeId: null, gender: "M", groupId: null };
 
