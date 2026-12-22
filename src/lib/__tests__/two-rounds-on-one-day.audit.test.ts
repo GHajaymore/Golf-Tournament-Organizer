@@ -551,6 +551,51 @@ describe("rounds of matches", () => {
     expect(await d.says()).toMatchObject(on(2));
   });
 
+  describe("round robins nobody dated, each drawn up front (F-RR-NEXT)", () => {
+    const UNDATED: Round = { ...RR, playedOn: "" };
+    const BEGUN = JSON.stringify(["A", ...new Array(17).fill(null)]);
+    const series = async () => {
+      const d = await day([UNDATED, UNDATED], { format: "match" });
+      const one = [await d.match(1, 0, 1, ["A"]), await d.match(1, 2, 3, ["A"])].map((m) => m.id);
+      const two = [await d.match(2, 0, 2), await d.match(2, 1, 3)].map((m) => m.id);
+      const begin = (id: string) => prisma.match.update({ where: { id }, data: { holes: BEGUN } });
+      return { ...d, one, two, begin };
+    };
+
+    it("a hole in every match of Round 1: still Round 1, its table and its Score entry; over, Round 2", async () => {
+      const d = await series();
+      const early = await d.says();
+      expect(early).toMatchObject(on(1));
+      expect(early.state.rrMatches.map((m) => m.id).sort(), "the table is not of Round 1's matches").toEqual([...d.one].sort());
+      await d.won(d.one[0]);
+      expect(await d.says(), "one match is still out").toMatchObject(on(1));
+      await d.won(d.one[1]);
+      expect(await d.says()).toMatchObject(on(2));
+    });
+
+    /** The round every screen names, and whose matches its table is made of: the board on one round over another's table was the fault. */
+    const allOn = async (d: Awaited<ReturnType<typeof series>>, round: number, when: string) => {
+      const now = await d.says();
+      expect(now, when).toMatchObject(on(round));
+      expect(now.state.domainMatches.map((m) => m.id).sort(), `${when}: the table's matches`).toEqual([...(round === 1 ? d.one : d.two)].sort());
+    };
+
+    it("a match of Round 1 never finished: every screen stays while half are out on Round 2, and goes on with one more", async () => {
+      const d = await series();
+      await d.won(d.one[0]);
+      await d.begin(d.two[0]);
+      await allOn(d, 1, "half of Round 2 is out");
+      await d.begin(d.two[1]);
+      await allOn(d, 2, "more than half of it is");
+    });
+
+    it("Round 1 closed with a match unfinished: Round 2", async () => {
+      const d = await series();
+      await d.close(1);
+      await allOn(d, 2, "Round 1 is closed");
+    });
+  });
+
   it("a medal in the morning, its round robin already drawn for the afternoon: Round 1", async () => {
     const d = await day([{}, RR]);
     await d.match(2, 0, 1);
