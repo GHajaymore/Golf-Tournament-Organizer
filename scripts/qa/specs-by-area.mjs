@@ -457,6 +457,8 @@ export const FULL_ONLY = [
   "e2e/event-setup-calm.spec.ts",
   // A press lands on the event its screen shows, or on none (two tabs, an event deleted elsewhere); the event's days are kept as picked and its round moves with them.
   "e2e/right-event-right-dates.spec.ts",
+  // D19-UNTOUCHED-BOX hard cases (22 Dec 2026): a box nobody typed in never puts an old figure over another tab's (prizes, a member's index, the event's course and days).
+  "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
   "e2e/a-failed-press-keeps-the-screen.spec.ts",
   // The words of a refusal are inside the phone's window with nothing over them, beside what was pressed: Manage on a deleted event, a handicap that is no number, a Start that is shut.
