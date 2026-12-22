@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { Icon } from "@/components/Icon";
 import { ClubBand } from "@/components/card/ClubBand";
 import { RuledCard } from "@/components/card/RuledCard";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { RoomState, type WayOut } from "./RoomState";
 import "@/components/card/card.css";
 import "./room.css";
@@ -65,7 +66,7 @@ export interface Room {
   cancel: () => void;
   /** Closes the open row and leaves the keyboard alone. False, and the dock says why, when it holds an unsaved change. */
   closeRow: () => boolean;
-  /** Says the words once, at the top of the card, until the next press, and closes the row that was open when it was handed out. */
+  /** Says the words once, at the top of the card and brought into view, until the next press, and closes the row that was open when it was handed out. */
   saved: (words: string) => void;
   /** Says the words and closes nothing: what was saved is not the open row. */
   say: (words: string) => void;
@@ -84,8 +85,10 @@ interface CardState {
   lost: boolean;
   backTo: string | null;
   askedAgain: number;
+  /** Counts the times something was said, so the same words said again are brought into view again. */
+  told: number;
 }
-const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0 };
+const SHUT: CardState = { open: null, blocked: false, said: null, lost: false, backTo: null, askedAgain: 0, told: 0 };
 
 /** Said at the top of the card when a line is fixed under the person who has it open. Why is the card's own note. */
 export const FIXED_WHILE_OPEN = "That line was fixed while you had it open.";
@@ -158,17 +161,29 @@ export function RoomCard({
   dock?: ReactNode;
   children: ReactNode;
 }) {
-  const [{ open, blocked, said, lost, backTo, askedAgain }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
+  const [{ open, blocked, said, lost, backTo, askedAgain, told }, setCard] = useState<CardState>(() => ({ ...SHUT, open: arriveOpen?.row ?? null }));
   const notes = useId();
   const status = useRef<HTMLDivElement>(null);
+  /**
+   * WHAT IS SAID IS BROUGHT INTO VIEW (QA, 20 Dec 2026: on the redesigned Rounds & formats the answer to Save was drawn at the top of
+   * the card while the person was at the line they saved, lower down, at every width). The shared keeper (`bringIntoView`) scrolls the
+   * least it can, stops under the bar at the top (`scroll-padding-top`, and `room.css` on a phone), keeps it there while the screen
+   * is drawn again, and lets go at the person's own scroll. An effect, not a ref: the card's effects run after its rows', so the
+   * row's Change has taken the keyboard back first and its own scroll does not carry the words away again. Only once the card is
+   * shut: while another line is open, the person is at work there and the page is not moved under them.
+   */
+  useEffect(() => {
+    if (!said || open !== null) return;
+    return bringIntoView(status.current);
+  }, [told, said, open]);
   const save = open === null ? null : (saves[open] ?? null);
   const held = save !== null && (save.dirty || Boolean(save.busy));
 
   const noteIds = lockNotes.map((n) => n.id).join("\n");
   const lockNoteId = useCallback((note: string) => (noteIds.split("\n").includes(note) ? `${notes}-${note}` : null), [noteIds, notes]);
   // Read where it lands, not where it was pressed: a save answers later, and by then another row may be open with a change in it.
-  const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open } : { ...s, said: words, lost: false })), [open]);
-  const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words, lost: false })), []);
+  const saved = useCallback((words: string) => setCard((s) => (s.open === open ? { ...SHUT, said: words, backTo: open, told: s.told + 1 } : { ...s, said: words, lost: false, told: s.told + 1 })), [open]);
+  const say = useCallback((words: string) => setCard((s) => ({ ...s, said: words, lost: false, told: s.told + 1 })), []);
   const focusOnArrival = arriveOpen?.focus ?? false;
   const room = useMemo<Room>(
     () => ({
@@ -199,7 +214,7 @@ export function RoomCard({
       fixed: (row, seen) => {
         const words = saves[row]?.dirty ? `${FIXED_WHILE_OPEN} ${saves[row].unsure ? CHANGE_UNSURE : CHANGE_LOST}` : FIXED_WHILE_OPEN;
         saves[row]?.onCancel();
-        setCard((s) => (s.open === row ? { ...SHUT, said: seen ? words : null, lost: seen } : s));
+        setCard((s) => (s.open === row ? { ...SHUT, said: seen ? words : null, lost: seen, told: s.told + 1 } : s));
         if (seen) status.current?.focus();
       },
     }),

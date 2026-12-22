@@ -406,6 +406,15 @@
 [data-look="card"] .r-status:focus {
   outline: none;
 }
+/* What is said is brought into view (RoomCard), and on a phone it stops below the bar that stays put at the top: 78px is that bar
+   at its tallest and a little air, less the band under it the page already keeps clear (`scroll-padding-top`). Every phone screen a
+   room is drawn on has a bar there; it is not asked for by name (`html:has(.m-topbar)`, the form a refusal's rule in globals.css takes, #1865) because
+   every selector in this file starts with the card's scope (`the-card-look-is-scoped.test.ts`). */
+@media (max-width: 820px) {
+  [data-look="card"] .r-status {
+    scroll-margin-top: max(0px, calc(78px + env(safe-area-inset-top, 0px) - var(--console-sticky-top, 0px)));
+  }
+}
 [data-look="card"] .r-saved > svg {
   color: var(--color-link);
 }
