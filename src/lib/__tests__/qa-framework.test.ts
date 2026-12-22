@@ -447,8 +447,8 @@ describe("a deliberate break is applied exactly, or is said not to have been", (
     expect(script).toContain('process.exit(result.verdict === "CAUGHT" ? 0 : 1);');
     // A browser run that never ran a test is not a failure of a test.
     expect(script).toMatch(/if \(!ran\) \{\s*result\.verdict = "DID NOT RUN";/);
-    // The verdict counts against how many breaks were asked for, so one that never reported is missed, not ignored.
-    expect(script).toContain("caught === (expected || results.length) && results.length > 0");
+    // The same for a machine that takes several, and its verdict: breaks-in-batches.test.ts.
+    expect(script).toContain('results.every((r) => r.verdict === "CAUGHT") ? 0 : 1;');
   });
 
   it("a type checker that ran out of memory is the machine, never a break that does not compile", () => {
@@ -472,18 +472,21 @@ describe("a deliberate break is applied exactly, or is said not to have been", (
     const script = readSource("scripts/qa/breaks.mjs");
     expect(script).toContain('const sound = base?.verdict === "PASSES UNBROKEN";');
     expect(script).toContain('const caught = sound ? results.filter((r) => r.verdict === "CAUGHT").length : 0;');
-    expect(script).toContain("return sound && caught === (expected || results.length) && results.length > 0 ? 0 : 1;");
+    expect(script).toContain("ok: sound && total > 0 && caught === total && missing === 0 && problems.length === 0");
     const flow = readVerbatim(".github/workflows/breaks.yml");
     expect(flow).toContain("node scripts/qa/breaks.mjs --baseline qa-breaks.json");
     expect(flow).toContain("needs: [plan, baseline, break]");
   });
 
-  it("the workflow gives each break a machine, and the every-push checks leave its branches alone", () => {
+  it("the workflow runs every batch of the list, and the every-push checks leave its branches alone", () => {
     const flow = readVerbatim(".github/workflows/breaks.yml");
     expect(flow).toContain('branches: ["breaks/**"]');
     expect(flow).toContain("node scripts/qa/breaks.mjs --plan qa-breaks.json");
-    expect(flow).toContain("node scripts/qa/breaks.mjs --run=${{ matrix.break.index }} qa-breaks.json");
-    expect(flow).toContain("--expect=${{ needs.plan.outputs.count }}");
+    expect(flow).toContain("batch: ${{ fromJson(needs.plan.outputs.batches) }}");
+    expect(flow).toContain("node scripts/qa/breaks.mjs --run-batch=${{ matrix.batch.batch }} qa-breaks.json");
+    // The verdict counts BREAKS against the list, never jobs.
+    expect(flow).toContain('echo "count=$(node scripts/qa/breaks.mjs --plan --count qa-breaks.json)"');
+    expect(flow).toContain("node scripts/qa/breaks.mjs --verdict results qa-breaks.json --expect=${{ needs.plan.outputs.count }}");
     expect(flow).toContain("fail-fast: false");
     // ci.yml's push trigger names `main` alone, so a breaks (or round) branch never runs it.
     const ci = readVerbatim(".github/workflows/ci.yml");
