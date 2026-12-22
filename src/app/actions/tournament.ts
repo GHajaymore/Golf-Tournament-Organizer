@@ -5154,6 +5154,16 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
 
 /* ── Bracket ──────────────────────────────────────────────────────────── */
 
+/**
+ * THE DRAW'S BACKSTOP FOR A PAIRS KNOCKOUT (product ruling, 22 Dec 2026, section 3). The draw seats single players, and
+ * the first result freezes it, so a knockout played by sides (`isPairsKnockout`, the one rule) takes no result while it
+ * is unpublished: Publish refuses it first, and this is the door behind. One published before the ruling is not touched.
+ * Taking a result back is never refused (`setBracketWinner` asks this only of a winner being recorded).
+ */
+function pairsDrawRefusal(state: { event: { status: string }; stages: { type: string; format: string }[] }): string | null {
+  return !isLaunched(state.event.status) && state.stages.some((s) => isPairsKnockout(s.type, s.format)) ? PAIRS_KNOCKOUT_REFUSAL : null;
+}
+
 export async function setBracketWinner(key: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
@@ -5181,7 +5191,7 @@ export async function setBracketWinner(key: string, winnerId: string): Promise<{
   const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
   // Taking a result back is always allowed; recording one needs both players
   // (`tieNotReady` — the same rule a player's report is held to).
-  const notReady = existing?.winnerId === winnerId ? null : tieNotReady(tie.match);
+  const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
   if (notReady) return { ok: false, error: notReady };
   // A result its winner has played on from is not changed or taken back here:
   // the later result would leave the draw without a word (cut 3, 2026-11-14).
@@ -5361,7 +5371,7 @@ export async function recordTieResult(input: {
   const tie = state ? tieByKey(bracketDraws(state.brackets), key) : null;
   const m = tie?.match;
   if (!tie || !m) return { ok: false, error: "That tie isn't in the draw any more. Reload and record it again." };
-  const notReady = tieNotReady(m);
+  const notReady = pairsDrawRefusal(state!) ?? tieNotReady(m);
   if (notReady) return { ok: false, error: notReady };
   if (!tieStillHolds(m, players)) {
     return { ok: false, error: "The draw has changed: that place now holds a different tie. Reload and record it again." };
