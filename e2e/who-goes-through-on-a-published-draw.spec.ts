@@ -321,6 +321,9 @@ test.describe("@redesign the Draw line of Rounds & formats, with the draw out", 
         await choose(top, top === 8 ? 4 : 8);
         await expect(rounds.said(), `${when}: the answer is not on the card`).toHaveText(`The draw is saved. ${CHANGED}`, { timeout: 20_000 });
         await expect(rounds.row("draw"), `${when}: the line does not show the new number`).toContainText(`The top ${top}`);
+        // What decides the draw is the Bracket's own sentence: Round 1 was scored by hand, so by handicap, never "the standings".
+        await expect(rounds.row("draw"), `${when}: the Draw line does not say what the Bracket says decides the draw`).toContainText(MADE_ON.replace(/\.$/, ""));
+        await expect(rounds.row("draw"), `${when}: the Draw line still says the standings decide it`).not.toContainText("standings");
         await allOnTheScreen(rounds.said(), `${when}, the answer on the new card`);
         await nothingRunsOffTheSide(desk, `${when}, the new Rounds & formats`);
         await keepPicture(desk, testInfo, `new card ${when}`);
