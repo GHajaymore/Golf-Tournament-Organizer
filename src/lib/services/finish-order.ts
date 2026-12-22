@@ -1,5 +1,5 @@
 import "server-only";
-import { bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFor, knockoutProgress } from "../domain/bracket";
+import { bracketFinishOrder, bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFor, knockoutProgress } from "../domain/bracket";
 import { bracketDraws } from "../domain/my-tie";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
@@ -39,6 +39,42 @@ function thirdPlaceWinner(state: EventState): string | null {
  * keeps the answer its champion was published on (`publishedOnCards`).
  */
 export const decidedOnCards = (state: EventState): boolean => publishedOnCards(state) ?? resultView(state).boardIsStroke;
+
+/**
+ * Whether the places are the draw's: a knockout, unless it was published before that rule, or was COMPLETED with no tie ever
+ * played (abandoned), which is decided on the rounds before it.
+ */
+const placesAreTheDraws = (state: EventState): boolean =>
+  hasKnockoutStage(state.stages) &&
+  knockoutPlacesRuleFor(state.event) === "from-the-draw" &&
+  !(state.event.status === "completed" && knockoutProgress(...bracketDraws(state.brackets).map((d) => d.view)).decided === 0);
+
+const disqualified = (state: EventState) => new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
+
+/**
+ * EACH FLIGHT OF A KNOCKOUT BY ITSELF (H12-2, 18 Dec 2026): its name, and everybody drawn in it in the order that draw left
+ * them, for a prize given to the winner of a flight. `finishingPositions` places the second flight below the whole of the
+ * first, which is right for a season and is nobody's place in his own flight. Nobody has a place until his flight's Final is won.
+ *
+ * Empty where one draw decides the tournament, and for a plate, whose second draw is the first one's losers and not a flight.
+ * "Two flights" are called Flight A and Flight B, as the field's own flights are: with flights in the field the name is theirs.
+ */
+export function flightDrawPlaces(state: EventState): { label: string; players: { id: string; name: string; place: number | null }[] }[] {
+  const several = (state.brackets.draws?.length ?? 0) > 1 || (state.event.bracketMode === "split" && state.groups.length < 2);
+  const draws = several ? bracketDraws(state.brackets) : [];
+  if (draws.length < 2 || !placesAreTheDraws(state)) return [];
+  const ruledOut = disqualified(state);
+  return draws.map(({ label, view }) => {
+    const seats = view.rounds.flatMap((r) => r.matches.flatMap((m) => [m.a, m.b]));
+    const everybody = new Map(seats.flatMap((s) => (s.playerId ? [[s.playerId, s.name] as const] : [])));
+    const placed = bracketFinishOrder(view).filter((p) => !ruledOut.has(p.playerId));
+    for (const p of placed) everybody.delete(p.playerId);
+    return {
+      label,
+      players: [...placed.map((p) => ({ id: p.playerId, name: p.name, place: p.rank })), ...[...everybody].map(([id, name]) => ({ id, name, place: null }))],
+    };
+  });
+}
 
 /**
  * The order a finished tournament ended in. One answer, for everybody who asks.
@@ -92,12 +128,9 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   const fromBracket = state.brackets.draws
     ? bracketFinishOrderAll(state.brackets.draws.map((d) => d.view))
     : bracketFinishOrderCombined(state.brackets.winners, state.brackets.consolation, thirdPlaceWinner(state));
-  if (hasKnockoutStage(state.stages) && knockoutPlacesRuleFor(state.event) === "from-the-draw") {
-    const abandoned = state.event.status === "completed" && knockoutProgress(...bracketDraws(state.brackets).map((d) => d.view)).decided === 0;
-    if (!abandoned) {
-      const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
-      return fromBracket.filter((p) => !ruledOut.has(p.playerId));
-    }
+  if (placesAreTheDraws(state)) {
+    const ruledOut = disqualified(state);
+    return fromBracket.filter((p) => !ruledOut.has(p.playerId));
   }
   if (fromBracket.length > 0) return fromBracket;
 

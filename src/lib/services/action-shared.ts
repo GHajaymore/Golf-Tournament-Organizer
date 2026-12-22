@@ -52,16 +52,18 @@ import { roundLabel } from "@/lib/domain/round-label";
  * line, every setting. The four `logMoney` copies hard-coded that null; keeping
  * it as a parameter is what lets this replace `logAudit` as well, rather than
  * being a sixth variant beside it.
+ *
+ * `id` is for a caller that has to find its own line again (`card-correction.ts`); anybody else leaves it to the database.
  */
 export async function logAudit(
   eventId: string,
   action: string,
   detail: string,
-  opts: { matchId?: string | null; actor?: string } = {},
+  opts: { matchId?: string | null; actor?: string; id?: string } = {},
 ): Promise<void> {
   const actor = opts.actor || (await getSession())?.name || "system";
   await prisma.auditLog.create({
-    data: { eventId, matchId: opts.matchId ?? null, actor, action, detail },
+    data: { ...(opts.id ? { id: opts.id } : {}), eventId, matchId: opts.matchId ?? null, actor, action, detail },
   });
 }
 

@@ -40,21 +40,28 @@ describe("a casual round's home moves with it", () => {
   it("so a course with no tees is played off the index, as it is when the match is set up there", () => {
     // 7.6 and 12.4 off 72.3 / 136, par 72: 1033.6/113 + 0.3 = 9.447 and 1686.4/113 + 0.3 = 15.224, so 9 and 15, six strokes.
     // With no tees there is no conversion: 7.6 is 8 and 12.4 is 12, so four.
-    const white = { id: "w", courseId: "old", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0, gender: "any", pars: "", course: { pars: JSON.stringify(Array(18).fill(4)) } };
+    // Off the new course's own 72.0 / 155, par 72: 1178/113 = 10.425 and 1922/113 = 17.009, so 10 and 17, seven strokes.
+    const white = { id: "w", courseId: "old", name: "White", courseRating: 72.3, slopeRating: 136, par: 72, position: 0, gender: "any", pars: "", course: { pars: JSON.stringify(Array(18).fill(4)), strokeIndex: "" } };
+    const blue = { ...white, id: "b", courseId: "new", name: "Blue", courseRating: 72, slopeRating: 155 };
     const p = (id: string, handicap: number) => ({ id, handicap, handicapType: "18", teeId: null, gender: "" });
     const players = [p("a", 7.6), p("b", 12.4)];
-    const strokes = (home: string, at: string, venues: string[]) => {
+    const strokes = (sets: (typeof white)[], home: string, at: string, venues: string[]) => {
       const h = roundCourseHandicaps({
-        tees: [white].filter((t) => venues.includes(t.courseId)), players, field: players, flightTeeOf: new Map(),
-        stage: { holes: 18, teeId: null, courseId: at }, event: { defaultTeeId: null, courseId: home, teePolicy: "own" },
+        tees: sets.filter((t) => venues.includes(t.courseId)), players, field: players, flightTeeOf: new Map(),
+        stage: { holes: 18, teeId: null, courseId: at }, event: { defaultTeeId: null, courseId: home, customPars: "", customStrokeIndex: "", teePolicy: "own" },
       });
       return h.get("b")! - h.get("a")!;
     };
-    expect(strokes("old", "old", ["old"])).toBe(6);
+    expect(strokes([white, blue], "old", "old", ["old"])).toBe(6);
     const moved = casualHomeAfter(true, 1, "old", "new", [null])!;
-    expect(strokes(moved.courseId, "new", moved.keep)).toBe(4);
-    // CONTROL: the old course left on the event is what kept the six.
-    expect(strokes("old", "new", ["old", "new"])).toBe(6);
+    expect(strokes([white], moved.courseId, "new", moved.keep)).toBe(4);
+    // With a set of its own the new course is played off that: `keep` names it, and the event's courses are where a round's sets are read from.
+    expect(strokes([white, blue], moved.courseId, "new", moved.keep)).toBe(7);
+    // CONTROL: the event's courses left as they were, without the new one. Its set is not read, and it is the four of a course with none.
+    expect(strokes([white, blue], "old", "new", ["old"])).toBe(4);
+    // The old course left on the event beside the new one decides nothing since H13-1: never its six.
+    expect(strokes([white], "old", "new", ["old", "new"])).toBe(4);
+    expect(strokes([white, blue], "old", "new", ["old", "new"])).toBe(7);
   });
 });
 

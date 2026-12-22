@@ -63,7 +63,7 @@ const BY_HAND = ["A", "B", ...new Array(16).fill("H")];
 /** Ann wins the 3rd as well: won 1 up. Level after eighteen is not won, and takes no concession off. */
 const ANN_WON = ["A", "B", "A", ...new Array(15).fill("H")];
 const THREE_AND_TWO = marginToHoles("A", "3&2", 18);
-const base: Row = { id: "m", eventId: "e", stageId: "s", groupId: null, round: 1, playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "", courseId: null, teeId: null, nine: null, resultOnly: "", forfeitedBy: "", scoreStatus: "pending", confirmedById: n, confirmedBy: "", scoredAt: new Date(0), enteredBy: "Ann Zz", enteredById: "ann", attestedBy: '["ben"]' };
+const base: Row = { id: "m", eventId: "e", stageId: "s", groupId: null, round: 1, playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "", courseId: null, teeId: null, courseKept: false, nine: null, resultOnly: "", forfeitedBy: "", scoreStatus: "pending", confirmedById: n, confirmedBy: "", scoredAt: new Date(0), enteredBy: "Ann Zz", enteredById: "ann", attestedBy: '["ben"]' };
 const result: Row = { holes: JSON.stringify(THREE_AND_TWO), resultOnly: resultOnlyColumn(THREE_AND_TWO, NO_NINES) };
 const HELD: [string, Row][] = [
   ["a final result signed off", { ...base, ...result, scoreStatus: "confirmed", confirmedById: "u", confirmedBy: "Desk" }],
