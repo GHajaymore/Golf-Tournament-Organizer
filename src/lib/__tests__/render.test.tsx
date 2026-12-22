@@ -1991,7 +1991,7 @@ describe("course library", () => {
 describe("event switcher", () => {
   const event = {
     id: "e1", name: "Rowan Hale Invitational", word: { label: "Live", tag: "tag-accent-2" }, dates: "12–14 Jun",
-    course: "Bushwood", players: 32, isActive: true, hasAccess: true, isOrganizer: true,
+    course: "Bushwood", players: 32, isActive: true, hasAccess: true, isOrganizer: true, season: undefined,
   };
 
   it("renders the list with the active event marked", () => {
@@ -9604,6 +9604,7 @@ describe("the event switcher, with a quick round in the list", () => {
     isActive: false,
     hasAccess: true,
     isOrganizer: true,
+    season: undefined,
     ...over,
   });
 

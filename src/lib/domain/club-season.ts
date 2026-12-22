@@ -69,6 +69,17 @@ export function seasonWindow(startsOn: string, endsOn: string): SeasonWindow {
   return { startMonth: start.month, startDay: start.day, endMonth: end.month, endDay: end.day };
 }
 
+/**
+ * The window the club has SAVED, or null where it never said when its season opens.
+ *
+ * `seasonWindow` reads "never said" as the calendar year, which is right for grouping a list and wrong for a decision: it
+ * looks the same as a club whose season really is January to December. Which year a day is in turns on the OPENING day
+ * alone (`seasonOf`), so a club that saved only the last day has not said either.
+ */
+export function savedSeasonWindow(startsOn: string, endsOn: string): SeasonWindow | null {
+  return monthDay(startsOn) ? seasonWindow(startsOn, endsOn) : null;
+}
+
 /** Whether the window crosses the new year — April to March, October to May. */
 export function seasonWraps(w: SeasonWindow): boolean {
   return w.endMonth < w.startMonth || (w.endMonth === w.startMonth && w.endDay < w.startDay);

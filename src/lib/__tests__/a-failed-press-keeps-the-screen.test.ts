@@ -241,13 +241,12 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ConfirmMatchResult.tsx": 1,
   "src/components/ContestSponsor.tsx": 1,
   "src/components/ContestsClient.tsx": 2,
-  "src/components/CopyLastEvent.tsx": 1,
   "src/components/CourseCardCamera.tsx": 1,
   "src/components/CourseLibrary.tsx": 8,
   "src/components/CoursePicker.tsx": 3,
   "src/components/CourseSearch.tsx": 4,
   "src/components/CourseSetupPrompt.tsx": 1,
-  "src/components/CreateFirstTournament.tsx": 2,
+  "src/components/CreateFirstTournament.tsx": 1,
   "src/components/CupOtherPoints.tsx": 3,
   "src/components/CupTile.tsx": 1,
   "src/components/CurrencyPicker.tsx": 1,
@@ -349,7 +348,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/WithdrawButton.tsx": 1,
   "src/components/WithdrawnList.tsx": 1,
   "src/components/courses/StandingTeesForm.tsx": 1,
-  "src/components/create/CopyThisEvent.tsx": 1,
   "src/components/create/CreateEvent.tsx": 1,
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
@@ -368,7 +366,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 303;
+const STILL_BARE_IN_ALL = 300;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];

@@ -143,6 +143,7 @@ const CARDS: [string, () => string][] = [
   )],
   ["time zone, not set", () => render(<TimeZonePicker timeZone="" zones={["America/New_York", "Europe/London"]} clock="" />)],
   ["season", () => render(<SeasonPicker startsOn="" endsOn="" />)],
+  ["season, only its last day", () => render(<SeasonPicker startsOn="" endsOn="03-31" />)],
   ["money", () => render(<MoneySetup mode="organization" orgMode="" orgKind="club" clubName="zz-Club" canEdit />)],
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ["staff & access", () => render(<OrganizationAccess report={report as any} canEdit actorRole="owner" asks={asks as any} seats={2} />)],
@@ -167,6 +168,15 @@ describe("nothing on Club settings runs long before you tap", () => {
 
 describe("the long explanations are still there, one tap away", () => {
   const card = (name: string) => CARDS.find(([n]) => n === name)![1]();
+
+  it("a season with only its last day says it is not set yet, and one with its first day does not", () => {
+    // The year a day is in turns on the OPENING day alone (`savedSeasonWindow`), so the last day by itself sets nothing.
+    const ask = "Pick the first day too. Until then your season is the calendar year.";
+    expect(card("season, only its last day")).toContain(ask);
+    for (const [first, last] of [["", ""], ["04-01", ""], ["04-01", "03-31"]]) {
+      expect(render(<SeasonPicker startsOn={first} endsOn={last} />), `${first} to ${last}`).not.toContain(ask);
+    }
+  });
 
   it("the roles legend, billing and all", () => {
     const html = card("staff & access");
