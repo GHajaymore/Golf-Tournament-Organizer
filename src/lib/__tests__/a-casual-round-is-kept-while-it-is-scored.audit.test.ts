@@ -35,8 +35,8 @@ const HOST = `${TAG}.host@example.invalid`;
 
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;
 
-vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { saveScorecards, saveMatchHoles } = await import("@/app/actions/tournament");
 const { sweepExpiredRounds, dueRounds, deleteIfStillDue } = await import("@/lib/services/round-sweep");
