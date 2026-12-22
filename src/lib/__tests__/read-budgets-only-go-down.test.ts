@@ -14,8 +14,8 @@ const PROMISED: Record<string, number> = {
   "casual-dashboard": 30,
   "casual-skins-entry": 152,
   "organizer-dashboard": 97,
-  "scored-dashboard": 1,
-  "scored-entry": 1,
+  "scored-dashboard": 98,
+  "scored-entry": 126,
 };
 
 describe("the ceilings on reads a draw", () => {

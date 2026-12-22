@@ -1154,10 +1154,13 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   });
 
   inAClub("Round 1 is scored at the first links and open, and Round 2 was scored with no course and is closed: the closed round is what is said", async () => {
-    const t = await tournament({ venues: [f.first, f.second], rounds: [{ courseId: f.first }, { format: "Stableford" }], golfers: ANN_BEN_CAL });
-    await play(t, t.rounds[0], [ANN, BEN, CAL]);
+    // Round 2 is scored while the tournament has no course, which a round naming none of two cannot be: both are put on it afterwards.
+    const t = await tournament({ rounds: [{}, { format: "Stableford" }], golfers: ANN_BEN_CAL });
     await play(t, t.rounds[1], [ANN, BENS_POINTS, CALS_POINTS]);
     await close(t.rounds[1]);
+    await prisma.eventCourse.createMany({ data: [f.first, f.second].map((courseId) => ({ eventId: t.event, courseId })) });
+    await prisma.stage.update({ where: { id: t.rounds[0] }, data: { courseId: f.first } });
+    await play(t, t.rounds[0], [ANN, BEN, CAL]);
     await correcting(t);
     await refusedWhole(t, details(t, toTheSecond()), CLOSED_HERE_WITH_NONE);
   });

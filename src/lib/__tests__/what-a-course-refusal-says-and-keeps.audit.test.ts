@@ -880,8 +880,9 @@ describe("a round's course (setStageCourse)", () => {
   });
 
   for (const decided of [true, false]) {
-    inAClub(`a second course is added for another round: a knockout ${decided ? "with a tie decided keeps the one course it was played at" : "nobody is through in names none, as before"}`, async () => {
-      const t = await tournament({ venues: [f.first], event: { bracketMode: "single" }, rounds: [KNOCKOUT, {}], golfers: 4 });
+    inAClub(`players choose, and a second course is added for another round: a knockout ${decided ? "with a tie decided keeps the one course it was played at" : "nobody is through in names none, as before"}`, async () => {
+      // Where players choose: in a tournament at one course every round naming none is given it, decided or not.
+      const t = await tournament({ venues: [f.first], event: { bracketMode: "single", courseMode: "open" }, rounds: [KNOCKOUT, {}], golfers: 4 });
       if (decided) await tieDecidedIn(t);
       expect(await press(() => setStageCourse(t.rounds[1], f.second))).toEqual(DONE);
       const { courseId } = await prisma.stage.findUniqueOrThrow({ where: { id: t.rounds[0] } });
@@ -889,12 +890,13 @@ describe("a round's course (setStageCourse)", () => {
     });
   }
 
-  // Only the tees, or only the nine: the refusal is about what she changed, and not about a course nobody touched.
+  // Only the tees, or only the nine: the refusal is about what she changed, and not about a course nobody touched. Tees are sent with the
+  // course they are on, as the screen sends them.
   const PUT_BACK = { tees: " Put the tees back as they were to save your other changes.", nine: " Put the nine back as it was to save your other changes." };
   const ALONE: [string, (white: string) => Parameters<typeof saveRound>[1], string][] = [
-    ["only its tees", (teeId) => ({ course: { teeId } }), justScoredItsTees()],
+    ["only its tees", (teeId) => ({ course: { courseId: f.first, teeId } }), justScoredItsTees()],
     ["only its nine", () => ({ course: { nine: "back" } }), justScoredItsNine()],
-    ["its tees and its day", (teeId) => ({ course: { teeId }, playedOn: "2031-05-04" }), justScoredItsTees(PUT_BACK.tees)],
+    ["its tees and its day", (teeId) => ({ course: { courseId: f.first, teeId }, playedOn: "2031-05-04" }), justScoredItsTees(PUT_BACK.tees)],
     ["its nine and its day", () => ({ course: { nine: "back" }, playedOn: "2031-05-04" }), justScoredItsNine(PUT_BACK.nine)],
   ];
   for (const [what, change, says] of ALONE) {

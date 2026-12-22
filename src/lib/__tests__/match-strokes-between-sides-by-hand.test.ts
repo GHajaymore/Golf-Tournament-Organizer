@@ -74,7 +74,7 @@ function rowsFor(stage: Row, match: Row, idx: Record<string, number>) {
   const players = Object.entries(idx).map(([id, handicap]) => ({ id, name: `zz ${id}`, eventId: "e", status: "confirmed", handicap, handicapType: "18", teeId: null, gender: "", groupId: null, group: null }));
   db.t = {
     course: [home, away],
-    event: [{ id: "e", status: "live", completedAt: null, createdAt: new Date("2026-12-12T12:00:00Z"), organizationId: "o", course: "zz Home", city: "", courseId: "home", courseRef: home, courses: [], customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: "hw", teePolicy: "own", settings: "{}", playKind: "", leaguePoints: "", attendanceMode: "" }],
+    event: [{ id: "e", status: "live", completedAt: null, createdAt: new Date("2026-12-12T12:00:00Z"), organizationId: "o", course: "zz Home", city: "", courseId: "home", courseRef: home, courses: [], customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: "hw", teePolicy: "own", settings: "{}", playKind: "", leaguePoints: "", attendanceMode: "everyone" }],
     tee: [tee("hw", home, 70.3, 124, 71, 0), tee("aw", away, 73.6, 138, 72, 1)],
     stage: [{ id: "s", eventId: "e", holes: 18, nine: "full", courseId: null, teeId: null, type: "Round Robin", scoringBasis: "net", format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], countBest: 0, scoreInput: "", teeSheet: "", ...stage }],
     match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, courseKept: false, nine: "", resultOnly: "", scoreStatus: "", scoredAt: null, ...match }],

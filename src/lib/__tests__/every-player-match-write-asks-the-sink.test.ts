@@ -69,7 +69,7 @@ describe("every action that writes a match or its cards", () => {
     // Who is pressing is the session's to say: an author's id may be "" for a player too.
     expect(inside("match-played-at.ts", "putMatchAt")).toMatch(/moveMatchTo\([^;]*, session\.role === "player"\);/);
     expect(inside("match-from-cards.ts", "moveMatchTo")).toMatch(
-      /lockEventFirst\(tx, eventId\)[\s\S]*if \(byAPlayer\) \{[^}]*tx\.stage\.findUnique\([\s\S]*closedAt\) return \{ ok: false, error: matchKeptClosed\(await roundCalled\(tx, [^}]*\)\) \};[\s\S]*tx\.match\.updateMany\(/,
+      /lockEventFirst\(tx, eventId\)[\s\S]*if \(byAPlayer\) \{[^}]*tx\.stage\.findUnique\([\s\S]*closedAt\) return \{ ok: false, closed: true \};[\s\S]*tx\.match\.updateMany\([\s\S]*"closed" in wrote \? \{ ok: false, error: matchKeptClosed\(await roundCalled\(/,
     );
   });
 

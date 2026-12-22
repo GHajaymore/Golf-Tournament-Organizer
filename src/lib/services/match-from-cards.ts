@@ -652,12 +652,12 @@ export async function moveMatchTo(
     const wrote = await refusedIfBusy(
       () =>
         prisma.$transaction(
-          async (tx: Prisma.TransactionClient): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
+          async (tx: Prisma.TransactionClient): Promise<{ ok: true; count: number } | { ok: false; error: string } | { ok: false; closed: true }> => {
             await lockEventFirst(tx, eventId);
             if (await refuseScoreWriteIfCompleted(eventId, "change where a match was played", tx)) return { ok: false, error: MATCH_KEPT_COMPLETED };
             if (byAPlayer) {
               const round = await tx.stage.findUnique({ where: { id: match.stageId }, select: { closedAt: true } });
-              if (round?.closedAt) return { ok: false, error: matchKeptClosed(await roundCalled(tx, eventId, match.stageId)) };
+              if (round?.closedAt) return { ok: false, closed: true };
             }
             const { count } = await tx.match.updateMany({
               where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
@@ -669,7 +669,7 @@ export async function moveMatchTo(
         ),
       EVENT_BUSY_REFUSAL,
     );
-    if (!wrote.ok) return wrote;
+    if (!wrote.ok) return "closed" in wrote ? { ok: false, error: matchKeptClosed(await roundCalled(eventId, match.stageId)) } : wrote;
     if (wrote.count === 0) continue;
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
     const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
@@ -685,10 +685,10 @@ export async function moveMatchTo(
   return { ok: false, error: MOVED_MEANWHILE };
 }
 
-/** The round as its own tournament names it, for the words of a refusal: "Round 2", or a league's "Week 3". */
-async function roundCalled(tx: Prisma.TransactionClient, eventId: string, stageId: string): Promise<string> {
-  const stages = await tx.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
-  const event = await tx.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } });
+/** The round as its own tournament names it, for the words of a refusal: "Round 2", or a league's "Week 3". Read once the lock is let go. */
+async function roundCalled(eventId: string, stageId: string): Promise<string> {
+  const stages = await prisma.stage.findMany({ where: { eventId }, select: { id: true, type: true, position: true } });
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { playKind: true, leaguePoints: true, attendanceMode: true } });
   return roundOrWeekLabel(stages, stageId, event !== null && leagueOf(event)) || "This round";
 }
 

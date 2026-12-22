@@ -745,7 +745,7 @@ describe("where one match was played (setMatchCourse, nameMatchVenue)", () => {
     ["chosen on Score entry", (m) => putAt(m, f.first)],
     ["named", (m) => names(m, { courseId: f.first })],
   ];
-  /** Gross singles of two holes up, scored with no course in Round 2 and closed, with no side game on them. */
+  /** Gross singles won 2&1 (two holes up with one to play), scored with no course in Round 2 and closed, with no side game on them. */
   async function twoUp(one: Record<string, unknown> = {}, golfers = ANN_BEN): Promise<Made & { theirs: string }> {
     const t = await tournament({ rounds: [one, GROSS_SINGLES], golfers });
     const [theirs] = await singles(t, t.rounds[1]);
@@ -754,10 +754,10 @@ describe("where one match was played (setMatchCourse, nameMatchVenue)", () => {
     return { ...t, theirs };
   }
   for (const [how, to] of BOTH_DOORS) {
-    inAClub(`a match of a closed gross round with no side game is given its course (${how}): saved, and it is still 2 up`, async () => {
+    inAClub(`a match of a closed gross round with no side game is given its course (${how}): saved, and it is still won 2&1`, async () => {
       const t = await twoUp();
       const was = await resultOf(t.theirs);
-      expect(resolveMatch(JSON.parse(was.holes)).resultText, "fixture: two up").toBe("2 UP");
+      expect(resolveMatch(JSON.parse(was.holes)).resultText, "fixture: won 2&1").toBe("2&1");
       expect(await press(to(t.theirs))).toEqual(DONE);
       const { courseId } = await prisma.match.findUniqueOrThrow({ where: { id: t.theirs } });
       expect({ courseId, result: await resultOf(t.theirs) }).toEqual({ courseId: f.first, result: was });
