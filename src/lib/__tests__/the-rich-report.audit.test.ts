@@ -178,15 +178,15 @@ describe("each format leads with its result in its own words", () => {
     expect([bram.weeks, bram.played, bram.points]).toEqual([[true, true, true], 3, "111"]);
   });
 
-  it("a cup: its score, session by session, and the match that clinched it", async () => {
+  it("a cup: its score, session by session, and what clinched it", async () => {
     const r = await cup(seeded.events.cup.eventId);
     expect(r.score).toEqual([5.5, 2.5]);
     expect(r.progress.sessions.map((s) => [s.title, s.a, s.b])).toEqual([
       ["Saturday singles", 2.5, 1.5],
       ["Sunday singles", 5.5, 2.5],
     ]);
-    // 2½ after Saturday, 3½ after Ailsa's 4&3, 4½ — the cup — after Bram's 1 up.
-    expect(r.progress.clinch).toBe(`${NAMES[1]} clinched it for Reds in Sunday singles, 1 up.`);
+    // 2½ after Saturday, 5½ after Sunday and 4½ wins it. More than one Red scored on Sunday, so nobody is named (H10-2).
+    expect(r.progress.clinch).toBe("Sunday singles clinched it for Reds.");
   });
 
   it("a casual round: the match's one line, no champion, and the settle-up as its picture", async () => {

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { openCourses } from "./console/courses";
+import { live } from "./live";
+import { CARD_PARS, centre, dropClub, gotoStages, makeClub, makeEvent, openCustomize, openRound, signIn } from "./rounds-fixture";
 
 /**
  * A CLUB TYPES ITS OWN COURSE: THE CARD, THE TEES AND THEIR RATINGS.
@@ -41,6 +43,10 @@ import { openCourses } from "./console/courses";
  *   …"keep those results as they were"  → the course takes the new card, and the
  *                                          round already played keeps the old one
  *   the course removed — asked first    → gone, and its tees with it
+ *
+ * And on a tournament of its own, at laptop and phone size (19 Dec): the tournament's OWN course unticked beside a second one →
+ * refused in words that are on the screen, ticked again, nothing stored, and the way out it names works: the second course
+ * chosen on Event details, the first one comes off and the players have the second course's strokes.
  *
  * The fixture could not reach the last three: its own tournament carries its
  * card itself, so no stored course of the club's had a score on it, and the
@@ -185,6 +191,114 @@ test.describe("@redesign", () => {
     expect(await storedHere(), "one press removed a course without asking").not.toBeNull();
     await listed().getByRole("button", { name: "Remove the course" }).click();
     await expect.poll(storedHere, { timeout: 20_000, message: "the course was not removed" }).toBeNull();
+    expect(errors, "a screen threw").toEqual([]);
+  });
+});
+
+/**
+ * THE TOURNAMENT'S OWN COURSE STAYS TICKED UNTIL ANOTHER IS CHOSEN (19 Dec 2026). Unticked, it left the list and every round was
+ * still scored on it: 22 strokes where the course left ticked gives 25. By hand, an index of 20.6: off White 70.1 / 125 at par 71,
+ * 22.788 - 0.9 = 21.888, so 22; off White 72.9 / 131 at par 72, 23.881 + 0.9 = 24.781, so 25.
+ */
+test.describe("the tournament's own course, unticked", () => {
+  test.use({ storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
+
+  test("is refused in words on the screen and ticked again; chosen away on Event details, it comes off", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(!["desktop", "phone"].includes(testInfo.project.name), "walked at laptop and phone size");
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = `zz-owncourse-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    try {
+      const par = (pars: number[]) => pars.reduce((a, b) => a + b, 0);
+      expect([par(CARD_PARS), par(PARS)], "the worked example is a par 71 and a par 72").toEqual([71, 72]);
+      const made = async (name: string, pars: number[], courseRating: number, slopeRating: number) => {
+        const c = await prisma.course.create({
+          data: { organizationId: club.orgId, name: `${mark} ${name}`, city: "Invented Bay", pars: JSON.stringify(pars), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(SI), source: "manual" },
+        });
+        await prisma.tee.create({ data: { courseId: c.id, name: "White", gender: "any", position: 0, courseRating, slopeRating, par: par(pars) } });
+        return c;
+      };
+      const own = await made("Rowan Hill", CARD_PARS, 70.1, 125);
+      const second = await made("Craigmore Links", PARS, 72.9, 131);
+      const { event, stages, players } = await makeEvent(club, "Spring Medal", {
+        status: "draft",
+        stages: [{ scoringBasis: "net" }],
+        players: 2,
+        event: { course: own.name, city: own.city, courseId: own.id, customPars: "", customStrokeIndex: "" },
+      });
+      await prisma.eventCourse.create({ data: { eventId: event.id, courseId: own.id } });
+      await prisma.stage.update({ where: { id: stages[0].id }, data: { handicapAllowance: 100 } });
+      await prisma.player.update({ where: { id: players[0].id }, data: { handicap: 20.6 } });
+      await signIn(context, baseURL!, club, event.id);
+
+      const kept = async () => ({
+        own: (await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { courseId: true } })).courseId,
+        ticked: (await prisma.eventCourse.findMany({ where: { eventId: event.id }, select: { courseId: true } })).map((v) => v.courseId).sort(),
+      });
+      const bothTicked = [own.id, second.id].sort();
+      const tick = (courses: Locator, name: string) => courses.getByRole("checkbox", { name: `Use ${name}`, exact: true });
+      const refused = page.getByText(
+        `${own.name} is the tournament’s own course, and every round that names no other is scored on it. Keep ${own.name} ticked, or choose another course on Event details first.`,
+      );
+      /** What the round's own list of players says this player plays off, read from a fresh load. */
+      const playsOff = async (strokes: RegExp) => {
+        await gotoStages(page);
+        const card = await openRound(page, stages[0].id);
+        await openCustomize(card);
+        const opener = card.getByRole("button", { name: "Change a player's handicap" });
+        await centre(opener);
+        await live(opener, "Change a player's handicap");
+        await opener.click();
+        const line = card.locator("div").filter({ has: page.locator("span", { hasText: players[0].name }) }).filter({ hasText: "plays off" }).last();
+        await expect(line).toContainText(strokes, { timeout: 20_000 });
+      };
+
+      await test.step("on its own course the player has 22 strokes", () => playsOff(/plays off 22(?!\d)/));
+
+      await test.step("a second course is ticked, and the first unticked: refused in words on the screen, and nothing changes", async () => {
+        const courses = await open(page);
+        await centre(tick(courses, second.name));
+        await live(tick(courses, second.name), "the second course's tick");
+        await tick(courses, second.name).click();
+        await expect.poll(kept, { timeout: 20_000, message: "the second course was not added" }).toEqual({ own: own.id, ticked: bothTicked });
+        await expect(tick(courses, own.name)).toBeEnabled({ timeout: 20_000 });
+
+        await centre(tick(courses, own.name));
+        await tick(courses, own.name).click();
+        await expect(refused, "the tournament's own course was unticked, and nobody said why it cannot be").toBeVisible({ timeout: 20_000 });
+        await expect(refused, "the refusal is not on the screen the person is looking at").toBeInViewport({ ratio: 0.9 });
+        await expect(tick(courses, own.name), "the tick did not go back: the list shows a course off that the field is scored on").toBeChecked();
+        await expect(tick(courses, second.name), "the second course lost its tick").toBeChecked();
+        expect(await kept(), "a refused press stored something").toEqual({ own: own.id, ticked: bothTicked });
+      });
+
+      await test.step("the way out it names: the second course chosen on Event details, and the first comes off", async () => {
+        let courses = await open(page);
+        // Chosen from the list the box opens, with nothing typed: typing can look a course up in the paid directory.
+        const where = page.getByRole("combobox", { name: "Golf course" });
+        await centre(where);
+        await live(where, "the Golf course box");
+        await where.click();
+        await page.getByRole("option", { name: new RegExp(second.name) }).first().click();
+        await page.getByRole("button", { name: "Save event", exact: true }).click();
+        await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible({ timeout: 20_000 });
+        await expect.poll(async () => (await kept()).own, { timeout: 20_000, message: "the course chosen on Event details was not stored" }).toBe(second.id);
+
+        courses = await open(page);
+        await centre(tick(courses, own.name));
+        await live(tick(courses, own.name), "the first course's tick");
+        await tick(courses, own.name).click();
+        await expect.poll(kept, { timeout: 20_000, message: "the first course did not come off" }).toEqual({ own: second.id, ticked: [second.id] });
+        await expect(tick(courses, own.name)).not.toBeChecked();
+        await expect(refused).toHaveCount(0);
+      });
+
+      await test.step("and the player has the second course's 25", () => playsOff(/plays off 25(?!\d)/));
+    } finally {
+      await dropClub(mark);
+    }
     expect(errors, "a screen threw").toEqual([]);
   });
 });

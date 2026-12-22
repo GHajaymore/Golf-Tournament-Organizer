@@ -32,7 +32,7 @@
 // repeated, for the reason lifecycle-state.ts gives beside it: launched means
 // NOT on this list, and two copies of that is two answers.
 import { PRE_LAUNCH_STATUSES } from "./lifecycle-state";
-import { missingCardsRefusal } from "./round-card-status";
+import { missingCardsRefusal, type RoundWithoutCard } from "./round-card-status";
 import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { roundNumber, type NumberedStage } from "./round-label";
 
@@ -61,7 +61,7 @@ export interface LaunchFacts {
    * optional, so a caller that forgets it fails to compile instead of offering
    * a Launch button the action then refuses (Ajay, 2026-09-28).
    */
-  missingCards: readonly { label: string; course: string }[];
+  missingCards: readonly RoundWithoutCard[];
   /**
    * Playing rounds whose type and format cannot produce a result together
    * (`roundShapeMismatch`, the stages step's own fact), by name. Required for the same reason as the

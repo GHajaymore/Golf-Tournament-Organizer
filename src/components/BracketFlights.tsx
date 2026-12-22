@@ -84,6 +84,8 @@ export function BracketFlights({
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  /** What dividing the field, undoing it or renaming a flight did to the prize lines named after one, as the server says it. */
+  const [said, setSaid] = useState("");
   const firstOpen = criteria.find((c) => !c.unavailable)?.key ?? "handicap";
   const [by, setBy] = useState<FlightCriterion>(firstOpen);
   const recommended = shapes.findIndex((s) => s.recommended);
@@ -101,16 +103,24 @@ export function BracketFlights({
 
   const fixed = lockBy !== null;
   const canChange = !readOnly && !finished && !fixed;
-  const run = (action: () => Promise<{ ok: boolean; error?: string }>, then?: () => void, at: number | null = null) => {
+  const run = (action: () => Promise<{ ok: boolean; error?: string; said?: string }>, then?: () => void, at: number | null = null) => {
     setError("");
+    setSaid("");
     startTransition(async () => {
       const res = await action();
+      setSaid(res.ok ? (res.said ?? "") : "");
       if (!res.ok) {
         setErrorAt(at);
         setError(res.error ?? "Couldn't save that.");
       } else then?.();
     });
   };
+
+  const prizesSaid = said && (
+    <p role="status" data-prizes-said style={{ fontSize: 13, margin: 0 }} ref={bringIntoView}>
+      {said}
+    </p>
+  );
 
   const ownCounts = own
     .split(",")
@@ -204,6 +214,7 @@ export function BracketFlights({
             )}
 
             {error && <p className="form-error" role="alert" ref={bringIntoView}>{error}</p>}
+            {prizesSaid}
             <div>
               <button
                 type="button"
@@ -269,6 +280,8 @@ export function BracketFlights({
           </div>
         )}
       </div>
+
+      {prizesSaid}
 
       {unplaced.length > 0 && (
         <p className="form-error" role="status" style={{ margin: 0 }}>

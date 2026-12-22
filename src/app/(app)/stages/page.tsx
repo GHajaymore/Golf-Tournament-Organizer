@@ -45,11 +45,12 @@ import { roundRobinCutOf } from "@/lib/services/regroup";
 import { shapeOf, effectiveCapabilities, signsCards } from "@/lib/tournament-shape";
 import { TEE_CARD, cardParOf, teesForEvent, unratedWarning, frozenParNotice } from "@/lib/services/handicaps";
 import { roundTeesView } from "@/lib/domain/round-tees-view";
+import { chosenEventTee } from "@/lib/domain/venue";
 import { roundCardLines, roundsMissingCards } from "@/lib/services/round-card-lines";
 import { toughestHolesUnknownIn } from "@/lib/services/course-resolution";
 import { matchesAndCards, roundNotices } from "@/lib/domain/overall-rounds";
 import { standingsOverMatters } from "@/lib/domain/standings-over";
-import { missingCardsRefusal } from "@/lib/domain/round-card-status";
+import { missingCardsNotice } from "@/lib/domain/round-card-status";
 import { CardTrustNote } from "@/components/CardTrustNote";
 import { cardTrustNote, parseIndex } from "@/lib/domain/card-trust";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -373,7 +374,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     nine: s.nine,
     tees: roundTeesView({
       round: s,
-      event: { courseId: state.event.courseId, teeId: state.event.defaultTeeId },
+      event: { courseId: state.event.courseId, teeId: chosenEventTee(state.event) },
       sets: eventSets,
       owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
     }),
@@ -390,14 +391,14 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   /**
    * ROUNDS THE FORMAT CANNOT SCORE, said while they are being built (Ajay,
    * 2026-09-28). The same reader and the same sentence launch refuses with —
-   * `roundsMissingCards` and `missingCardsRefusal` — so this screen cannot
+   * `roundsMissingCards` and `missingCardsNotice` — so this screen cannot
    * pass a round the Launch button then stops on.
    */
   // Before launch only: the sentence is about launching, and once a
   // tournament is live score entry's own prompt says the same thing where
   // the card is needed.
   const missingCardsNote = settingUp
-    ? missingCardsRefusal(await roundsMissingCards(session.eventId))
+    ? missingCardsNotice(await roundsMissingCards(session.eventId))
     : null;
   const venueRows = await prisma.course.findMany({
     where: { ...playedOnBy(session.eventId) },
@@ -563,7 +564,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const library = shown.has("courses") ? "/courses" : "/event#courses";
         const says: { key: string; words: string; href?: string; go?: string }[] = [
           ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
-          ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote, href: library, go: "Go to Courses" }] : []),
+          ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote.words, ...(missingCardsNote.library ? { href: library, go: "Go to Courses" } : {}) }] : []),
           ...(handicapWarning && !missingCardsNote ? [{ key: "handicaps", words: `${handicapWarning} Add tees with a rating and slope under the course.`, href: library, go: "Go to Courses" }] : []),
           ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
         ];
@@ -817,11 +818,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             ? [{
                 key: "cards",
                 tone: "block" as const,
-                title: "A course card is missing",
+                title: missingCardsNote.title,
                 body: (
                   <>
-                    {missingCardsNote}{" "}
-                    <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Open the course library</Link>
+                    {missingCardsNote.words}{" "}
+                    {missingCardsNote.library && <Link href="/event" style={{ color: "var(--color-accent-200)" }}>Open the course library</Link>}
                   </>
                 ),
               }]

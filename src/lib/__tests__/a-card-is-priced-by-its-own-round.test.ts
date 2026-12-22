@@ -189,6 +189,6 @@ describe("a card is priced by its own round", () => {
     expect(src).toMatch(/matchTeeId: match\?\.teeId/);
     expect(src).toMatch(/stageTeeId: stage\?\.teeId/);
     expect(src).toMatch(/eventDefaultTeeId: event\?\.defaultTeeId/);
-    expect(src).toMatch(/match\?\.courseId \?\? stage\?\.courseId \?\? event\?\.courseId/);
+    expect(src).toMatch(/at\.match\?\.courseId \?\? at\.stage\?\.courseId \?\? at\.event\?\.courseId/);
   });
 });

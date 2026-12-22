@@ -250,10 +250,13 @@ describe("a league fixture played from its own tees", () => {
 describe("leagueFixtureVenue", () => {
   it("is the fixture's own tees, course or nine, and the week's (null) when it names neither or the season was completed before", () => {
     const inPlay = { status: "live", completedAt: null };
-    expect(leagueFixtureVenue({ teeId: "t", courseId: null, nine: "full" }, inPlay)).toEqual({ teeId: "t", courseId: null, nine: "full" });
-    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "back" }, inPlay)).toEqual({ teeId: null, courseId: null, nine: "back" });
-    expect(leagueFixtureVenue({ teeId: null, courseId: "c", nine: "" }, { status: "completed", completedAt: AFTER })).toEqual({ teeId: null, courseId: "c", nine: "" });
-    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "full" }, inPlay)).toBeNull();
-    expect(leagueFixtureVenue({ teeId: "t", courseId: "c", nine: "back" }, { status: "completed", completedAt: BEFORE })).toBeNull();
+    const named = { courseKept: false };
+    expect(leagueFixtureVenue({ teeId: "t", courseId: null, nine: "full", ...named }, inPlay)).toEqual({ teeId: "t", courseId: null, nine: "full", ...named });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "back", ...named }, inPlay)).toEqual({ teeId: null, courseId: null, nine: "back", ...named });
+    expect(leagueFixtureVenue({ teeId: null, courseId: "c", nine: "", ...named }, { status: "completed", completedAt: AFTER })).toEqual({ teeId: null, courseId: "c", nine: "", ...named });
+    expect(leagueFixtureVenue({ teeId: null, courseId: null, nine: "full", ...named }, inPlay)).toBeNull();
+    expect(leagueFixtureVenue({ teeId: "t", courseId: "c", nine: "back", ...named }, { status: "completed", completedAt: BEFORE })).toBeNull();
+    // A course the app only kept says so to whoever prices it: the week's frozen strokes hold there.
+    expect(leagueFixtureVenue({ teeId: null, courseId: "c", nine: "full", courseKept: true }, inPlay)).toMatchObject({ courseId: "c", courseKept: true });
   });
 });

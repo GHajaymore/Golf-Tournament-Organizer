@@ -354,6 +354,15 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
 }
 
 /**
+ * THE TOURNAMENT'S TEES, ONLY WHERE SOMEBODY CHOSE THEM (19 Dec 2026): for publishing's question, and the screens that show a
+ * choice. A set the app kept when a second course was added (`keepTheSetInUse`) is played off and is nobody's choice. Never for
+ * strokes: those are worked from `defaultTeeId` as it stands.
+ */
+export function chosenEventTee(event: { defaultTeeId: string | null; defaultTeeKept: boolean }): string | null {
+  return event.defaultTeeKept ? null : event.defaultTeeId;
+}
+
+/**
  * THE SET A ROUND OR A MATCH IS PLAYED FROM, ONCE ITS VENUE HAS BEEN WRITTEN.
  *
  * A tee belongs to ONE course, so the rule is one sentence: keep the set while
@@ -386,8 +395,9 @@ export function teeAfterVenue(
  *
  * HOW A FOLLOWER IS TOLD FROM A CHOICE, off the rows. In a casual round no screen asks where the match was played, so a
  * course on its match was copied there and follows; a set of tees is only ever named by a person (`nameMatchVenue`), so a
- * match with one keeps its venue. In every other tournament the only writers of a match's course are the presses that
- * name it, so it is always kept, the round's own course included.
+ * match with one keeps its venue. In every other tournament a match's course is written by the presses that name it, and by
+ * the app on a match already played where players choose (`Match.courseKept`). Either way it is where that match was played,
+ * so it is always kept, the round's own course included.
  *
  * The nine is the same question: a casual match still on the nine the round was on goes to the round's new one, and a
  * match somebody put on the other nine stays there. Written out rather than left to inherit, because Score entry asks
