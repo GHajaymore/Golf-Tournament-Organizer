@@ -201,7 +201,7 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
 }
 
 /** Whether an entry carries anything that tells a namesake apart from it: a handicap ID or a member number. */
-const carriesASign =(e: Pick<EntrantKeys, "ghin" | "memberNumber">): boolean => !!idKey(e.ghin) || !!numberKey(e.memberNumber);
+const carriesASign = (e: Pick<EntrantKeys, "ghin" | "memberNumber">): boolean => !!idKey(e.ghin) || !!numberKey(e.memberNumber);
 
 /**
  * WHAT ADD PLAYER SAYS WHEN THE NAME IS ALREADY IN THE FIELD AND NOTHING TELLS THE TWO APART (Golf, 22 Dec, Q3): the
