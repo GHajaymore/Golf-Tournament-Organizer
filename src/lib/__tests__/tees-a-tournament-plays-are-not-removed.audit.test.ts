@@ -1,0 +1,208 @@
+import "dotenv/config";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { randomBytes } from "node:crypto";
+
+/**
+ * HARD CASES, WRITTEN BEFORE THE BUILD (round E, the tees group): H13-12 "Tees a tournament is playing can be removed",
+ * on real rows, through the press a secretary makes (`deleteTee`, the tee list's Remove).
+ *
+ * Every link to a set empties itself when the set is deleted (`onDelete: SetNull`), so removing the White that a live
+ * tournament plays from moves its next round, silently, to whatever set comes next. The question before it says only
+ * that a tee reference is cleared.
+ *
+ * The cure (PE build note, pe-review-1830-1831 PR 2): REFUSE while a tournament that is published and not completed
+ * names the set, at any of its levels (`Event.defaultTeeId`, and `teeId` on `Stage`, `Match`, `Group`, `Player`), or
+ * plays from it through the fallback once scores are in; say the tournament's name and what to do. An unused set still goes.
+ *
+ * By hand, Rules of Handicapping 6.1a, the card's par 71, 100%, Dan 12.4:
+ *   off White 70.1 / 125: 1550.0 / 113 = 13.717; - 0.9 = 12.817  ->  13
+ *   off Blue  73.5 / 139: 1723.6 / 113 = 15.253; + 2.5 = 17.753  ->  18   (where the removal moves him)
+ *
+ * Rows are this file's, under `zz-tees-in-play`, deleted by the mark in a `finally`.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts
+ */
+type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
+const session: { current: Session | null } = { current: null };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+
+const { deleteTee } = await import("@/app/actions/courses");
+const { loadEventState } = await import("@/lib/services/tournament");
+const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
+
+const prisma = new PrismaClient();
+const TAG = "zz-tees-in-play";
+const RUN = randomBytes(4).toString("hex");
+const EMAIL = `${TAG}-sec-${RUN}@example.invalid`;
+
+const byTheRule = (indexTenths: number, ratingTenths: number, slope: number, par: number) =>
+  Math.floor((2 * (indexTenths * slope + (ratingTenths - par * 10) * 113) + 1130) / 2260);
+
+const PARS = [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4];
+const SI = [7, 15, 3, 11, 1, 17, 5, 13, 9, 8, 16, 4, 12, 2, 18, 6, 14, 10];
+const CARD_PAR = PARS.reduce((a, b) => a + b, 0);
+const OFF_WHITE = byTheRule(124, 701, 125, CARD_PAR);
+const OFF_BLUE = byTheRule(124, 735, 139, CARD_PAR);
+
+const f = { org: "" };
+let made = 0;
+
+async function cleanup() {
+  const orgs = await prisma.organization.findMany({ where: { name: { startsWith: TAG } }, select: { id: true } });
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { id: { in: orgs.map((o) => o.id) } } });
+  await prisma.user.deleteMany({ where: { email: { startsWith: TAG } } });
+}
+
+interface Made {
+  name: string;
+  event: string;
+  one: string;
+  two: string;
+  dan: string;
+  white: string;
+  blue: string;
+  gold: string;
+}
+
+/**
+ * A live two-day medal at one course: White first, Blue second, Gold third and played by nobody. Dan 12.4 is the field.
+ * `tees` says which set the tournament names (none: the fallback, White). `roundTwo` makes the second day a round of matches.
+ */
+async function medal(over: { tees?: "white" | "blue" | "none"; roundTwo?: "matches" } = {}): Promise<Made> {
+  made += 1;
+  const course = await prisma.course.create({
+    data: {
+      organizationId: f.org, name: `${TAG} links ${made}`, city: "",
+      pars: JSON.stringify(PARS), strokeIndex: JSON.stringify(SI), yards: JSON.stringify(new Array(18).fill(380)),
+    },
+  });
+  const set = (name: string, courseRating: number, slopeRating: number, position: number) =>
+    prisma.tee.create({ data: { courseId: course.id, name, gender: "any", courseRating, slopeRating, par: CARD_PAR, position } });
+  const white = await set("White", 70.1, 125, 0);
+  const blue = await set("Blue", 73.5, 139, 1);
+  const gold = await set("Gold", 72.0, 130, 2);
+  const tees = over.tees ?? "white";
+  const name = `${TAG} spring medal ${made} ${RUN}`;
+  const event = await prisma.event.create({
+    data: {
+      organizationId: f.org, name, status: "live", shape: "single", format: "stroke",
+      formationRule: "balanced", dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 40,
+      shareToken: randomBytes(10).toString("hex"), courseId: course.id, teePolicy: "own",
+      defaultTeeId: tees === "white" ? white.id : tees === "blue" ? blue.id : null,
+    },
+  });
+  await prisma.eventCourse.create({ data: { eventId: event.id, courseId: course.id } });
+  const round = (position: number, matches: boolean) =>
+    prisma.stage.create({
+      data: {
+        eventId: event.id, position, type: matches ? "Round Robin" : "Stroke Play Round", format: matches ? "Match Play" : "Stroke Play",
+        holes: 18, scoringBasis: "net", handicapAllowance: 100,
+      },
+    });
+  const one = await round(0, false);
+  const two = await round(1, over.roundTwo === "matches");
+  const dan = await prisma.player.create({
+    data: { eventId: event.id, name: `${TAG} Dan`, email: `${TAG}-dan-${made}-${RUN}@example.invalid`, seed: 1, status: "confirmed", handicap: 12.4, gender: "M" },
+  });
+  await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
+  session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: event.id, role: "admin", viewRole: "admin" };
+  return { name, event: event.id, one: one.id, two: two.id, dan: dan.id, white: white.id, blue: blue.id, gold: gold.id };
+}
+
+/** Day one is in: Dan's card, and the round frozen at it, as the save door does. */
+async function dayOneIn(t: Made) {
+  await prisma.scorecard.create({ data: { eventId: t.event, stageId: t.one, playerId: t.dan, strokes: JSON.stringify(new Array(18).fill(5)) } });
+  await freezeRoundHandicaps(t.event, t.one);
+}
+
+const dayTwo = async (t: Made) => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.two);
+const stillThere = async (id: string) => (await prisma.tee.count({ where: { id } })) === 1;
+
+/** The refusal the cure owes: not done, the set still there, the tournament named in it, and day two still off White. */
+async function refusedAndUnmoved(t: Made, read: () => Promise<number> = () => dayTwo(t)) {
+  expect(await read(), "the fixture: day two is off White before the press").toBe(OFF_WHITE);
+  const res = await deleteTee(t.white);
+  expect(res.ok, "White was removed from under a live tournament").toBe(false);
+  expect(res.error ?? "", "the refusal names the tournament").toContain(t.name);
+  expect(await stillThere(t.white)).toBe(true);
+  expect(await read(), `day two moved off White (${OFF_WHITE}) to Blue (${OFF_BLUE})`).toBe(OFF_WHITE);
+}
+
+beforeAll(async () => {
+  await cleanup();
+  f.org = (await prisma.organization.create({ data: { name: `${TAG} club ${RUN}`, kind: "club" } })).id;
+  await prisma.user.create({ data: { email: EMAIL, name: `${TAG} secretary`, password: "x", emailVerifiedAt: new Date() } });
+});
+afterAll(async () => {
+  try {
+    await cleanup();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+describe("the figures, worked by hand", () => {
+  it("Dan 12.4 is 13 off White and 18 off Blue, on a par-71 card", () => {
+    expect(CARD_PAR).toBe(71);
+    expect([OFF_WHITE, OFF_BLUE]).toEqual([13, 18]);
+    expect(Math.abs((12.4 * 139) / 113 + (73.5 - 71) - 17.753)).toBeLessThan(0.001);
+  });
+});
+
+describe("H13-12: a set a live tournament plays from is not removed", () => {
+  it("the tournament's own tees, day one in: refused, and day two stays off White", async () => {
+    const t = await medal();
+    await dayOneIn(t);
+    await refusedAndUnmoved(t);
+  });
+
+  it("the tees nobody chose but the field plays from (the first by position), day one in: refused", async () => {
+    const t = await medal({ tees: "none" });
+    await dayOneIn(t);
+    await refusedAndUnmoved(t);
+  });
+
+  it("a round's own tees: refused", async () => {
+    const t = await medal({ tees: "blue" });
+    await prisma.stage.update({ where: { id: t.two }, data: { teeId: t.white } });
+    await refusedAndUnmoved(t);
+  });
+
+  it("a flight's tees: refused", async () => {
+    const t = await medal({ tees: "blue" });
+    const flight = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} seniors`, position: 0, teeId: t.white } });
+    await prisma.player.update({ where: { id: t.dan }, data: { groupId: flight.id } });
+    await refusedAndUnmoved(t);
+  });
+
+  it("one player's tees, set by the organizer: refused", async () => {
+    const t = await medal({ tees: "blue" });
+    await prisma.player.update({ where: { id: t.dan }, data: { teeId: t.white } });
+    await refusedAndUnmoved(t);
+  });
+
+  it("a match's tees: refused", async () => {
+    const t = await medal({ tees: "blue", roundTwo: "matches" });
+    const eli = await prisma.player.create({
+      data: { eventId: t.event, name: `${TAG} Eli`, email: `${TAG}-eli-${made}-${RUN}@example.invalid`, seed: 2, status: "confirmed", handicap: 20.6, gender: "M" },
+    });
+    const flight = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} flight`, position: 0 } });
+    const m = await prisma.match.create({
+      data: { eventId: t.event, stageId: t.two, groupId: flight.id, round: 1, playerAId: t.dan, playerBId: eli.id, holes: "[]", teeId: t.white },
+    });
+    await refusedAndUnmoved(t, async () => (await loadEventState(t.event))!.matchHandicapFor(t.dan, m.id));
+  });
+
+  it("CONTROL: a set nobody plays from (Gold) is removed, and nobody's strokes move", async () => {
+    const t = await medal();
+    await dayOneIn(t);
+    const res = await deleteTee(t.gold);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await stillThere(t.gold)).toBe(false);
+    expect(await dayTwo(t)).toBe(OFF_WHITE);
+  });
+});
