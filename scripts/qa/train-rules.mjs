@@ -32,6 +32,18 @@ export const trainBranch = (n) => `round/train-${n}-1`;
 export const TRAIN_REF = /^refs\/heads\/round\/train-[0-9]+-1$/;
 
 /**
+ * What `gh` is asked, to start a train's one round. ALL SIX COUNTRIES, said and never left to the plan (QA ruling,
+ * 18 Dec 2026): several finished changes share this round and none of them gets another, and `auto` gives a train with
+ * no core change in it only the three countries its round number picks. The crawl and the target stay the plan's.
+ * @param {string} repo    "owner/name"
+ * @param {string} branch  `trainBranch(n)`
+ */
+export const trainRoundArgs = (repo, branch) => [
+  ...["workflow", "run", "round.yml", "-R", repo, "--ref", branch],
+  ...["-f", "round=1", "-f", "schedule=pr", "-f", "countries=all", "-f", "crawl=auto", "-f", "target=auto"],
+];
+
+/**
  * Whether a change is money or handicap arithmetic, which keeps THREE rounds (`roundPlan` in
  * layers.mjs, ARITHMETIC_KEEPS_THREE_ROUNDS). A train runs one round, so such a PR never rides one.
  * @param {{ rounds: number, arithmetic: string[] }} plan

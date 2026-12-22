@@ -110,3 +110,42 @@ change carefully, commit, push your branch, and GitHub's CI runs all of it; say 
 No screenshot loops. Never use `tail -f /dev/null` as a timer. Leave nothing running when you hand back.
 *Why:* 13 Dec 2026: 924 leftover `tail` processes (5.4 GB) and four agents' test runs hung Ajay's PC, two days after he first
 said so; "one at a time" was one at a time per agent. *Enforced:* `.claude/hooks/guard.mjs` refuses both on Windows.
+
+**r. Push a finished head once; finished changes are tested together, and no check is dropped.** Close the review points
+first, then push once and write "final head: <full sha>" in the hand-back. Do not push while that branch's CI is running,
+and do not merge main in unless the main session asks for it. Planted faults start on a final head only. Every change keeps
+its own review, its own green CI and its own planted faults; changes that have passed all of that share one full round, 4 to 6
+at a time and never more than 8, after the unit, real-rows and build checks have passed on the combined commit. Arithmetic
+(what `npm run qa:changed` lists as arithmetic) is its own group and keeps three rounds; an urgent fix, a sign-in door, a
+change to the test tools or workflows, and a destructive migration each go alone. A red shared round: the change at fault
+leaves and the rest get one fresh full round. Only the QA Director makes an exception. A saving that loses a check is refused.
+*Why:* Ajay, 18 Dec 2026: "go with the QA director recommendation", "no compromise on quality". Measured that day: 18 of 45
+CI runs were cancelled, 2,520 job-minutes, mostly by a push to a branch whose checks were still running.
+*Enforced:* the train tool refuses more than 8 and refuses arithmetic; the single push is on you.
+
+**s. Impact first, in writing.** Before the first edit, search for everything that reads, writes or shows what you are about to
+change, and list it in the pull request under "Impact": other screens and devices; each person affected (organizer, member,
+guest, club staff, family watching); the step before and after in the process; messages, prints and exports; figures and money;
+help and guide; events already running or finished; and other open pull requests. For each say changed too, checked and
+unaffected, or a follow-up with an owner. "None" names the search that shows it. The Principal Engineer checks the list against
+the code, the QA Director checks that each affected screen has a test that visits it, and a process or navigation change goes to
+the Golf Product Lead and the Service Designer before it is built. No Impact section, no GO at gate 1.
+Size it to the change: a word or a test needs one line; a shared rule, a process, money or scoring needs the full list.
+*Why:* Ajay, 18 Dec 2026, asked whether the team assesses the impact on other screens and processes before a change. Reviews
+did look, but no rule asked for it and none of six finished pull requests had a section saying what else it touched.
+*Enforced:* by the Principal Engineer's review and gate 1; no hook checks it.
+
+**t. Scoring, handicap, money, sign-in and saved data: the hard cases are written first, by somebody other than the builder.**
+Before the build, another helper writes the cases that could go wrong as failing tests, or as a table with the answer worked
+by hand from the Rules (a lost answer, a second phone, a reload, a Clear and re-entry, a withdrawn player, each kind of round,
+every way the value is stored or sent). The builder is done when all of them pass; review and QA start from that list, look for
+what it lacks, and add what they find. A question about "could this go over a newer entry" follows another phone's entry over
+every save of the sequence, with and without a Clear, signal lost and signal fine. These changes keep the strongest model.
+*Why:* about a third of helper use went on correcting first attempts and checking them again. *Enforced:* on you and the review.
+
+**u. One correction pass, then a design.** The builder answers the code review and the QA gate in ONE pass, from a fresh helper
+with a short notes file, not the old one resumed. A second correction on the same change stops and goes to the Principal Engineer
+for a short design before anybody edits again. Before saying "final head", run the final-check script the brief names on your
+impact list and paste its last line; without READY the work is not taken for review.
+*Why:* a file sent back three times for one family of fault was patched again each time. *Enforced:* on you; the main session
+runs the final check again before a review.
