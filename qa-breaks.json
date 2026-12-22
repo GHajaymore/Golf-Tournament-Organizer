@@ -1,0 +1,124 @@
+[
+  {
+    "what": "P1 the ruled sentence drifts by one word (the rule still refuses, the words are not the ruled ones)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "Pairs knockouts are not ready yet: the draw could put two partners",
+    "to": "Pairs knockouts are not ready: the draw could put two partners",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P2 the rule is asked of every head-to-head round, not only the Bracket (a member-guest round robin refused)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isHeadToHead(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts", "src/lib/domain/__tests__/round-shape.test.ts"],
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P3 the rule refuses every format on a Bracket, singles Match Play too",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 0;",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P4 the rule is only Four-Ball, by name: Foursomes, Greensomes, Scramble on a Bracket pass again",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1 && lookupFormat(format)?.name === \"Four-Ball\";",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P5 the set-up questions offer In pairs for a knockout again",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "if (running === \"knockout\") return [SIDES.own];",
+    "to": "if (running === \"knockout\") return [SIDES.own, SIDES.pairs];",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P6 the set-up refusal says something else: a hand-sent pairs knockout is refused in the wrong words",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "A knockout is for single players for now.",
+    "to": "A knockout is for single players.",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P7 the knockout choice no longer says pairs are not ready",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "lose and you are out. Pairs knockouts are not ready yet.",
+    "to": "lose and you are out.",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"],
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P8 the round card's own instruction is dropped (the sentence stays, the way out goes)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "Change this round to Match Play before you publish.",
+    "to": "Change this round before you publish.",
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P9 the guide loses its knockout line",
+    "file": "src/lib/guide-steps.ts",
+    "from": "Pairs knockouts are not ready yet, so the app will not set one up",
+    "to": "Pairs knockouts are coming, so the app will not set one up",
+    "unit": ["src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"]
+  },
+  {
+    "what": "P10 a described set-up stores a Bracket in Foursomes again (the proposal's check asks the wrong way round)",
+    "file": "src/app/actions/setup-suggest.ts",
+    "from": "checked.rounds.some((r) => isPairsKnockout(r.type, r.format))",
+    "to": "checked.rounds.some((r) => isPairsKnockout(r.format, r.type))",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P11 Publish still refuses a pairs knockout but no longer says why (the general sentence instead of the ruled words)",
+    "file": "src/lib/domain/phase-gate.ts",
+    "from": "if (pairs.length > 0) {",
+    "to": "if (pairs.length > 99) {",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P12 the setup facts stop marking a pairs knockout, so Publish names no reason",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "...(isPairsKnockout(r.type, r.format) ? { pairsKnockout: true } : {}),",
+    "to": "...(isPairsKnockout(r.format, r.type) ? { pairsKnockout: true } : {}),",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P13 the draw's backstop is dropped from the draw: a winner pressed on an unpublished pairs knockout is recorded and freezes the draw",
+    "file": "src/app/actions/tournament.ts",
+    "from": "(pairsDrawRefusal(state!) ?? tieNotReady(tie.match))",
+    "to": "tieNotReady(tie.match)",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P14 the backstop is dropped from To play: recordTieResult records a tie on an unpublished pairs knockout",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const notReady = pairsDrawRefusal(state!) ?? tieNotReady(m);",
+    "to": "const notReady = tieNotReady(m);",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P15 the backstop touches a pairs knockout published before the ruling: its results are refused too",
+    "file": "src/app/actions/tournament.ts",
+    "from": "return !isLaunched(state.event.status) && state.stages.some((s) => isPairsKnockout(s.type, s.format))",
+    "to": "return state.stages.some((s) => isPairsKnockout(s.type, s.format))",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  },
+  {
+    "what": "P16 the backstop asks the wrong way round (format as type): no knockout round is ever a pairs knockout, so nothing is refused",
+    "file": "src/app/actions/tournament.ts",
+    "from": "state.stages.some((s) => isPairsKnockout(s.type, s.format)) ? PAIRS_KNOCKOUT_REFUSAL : null;",
+    "to": "state.stages.some((s) => isPairsKnockout(s.format, s.type)) ? PAIRS_KNOCKOUT_REFUSAL : null;",
+    "audit": ["src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"]
+  }
+]
