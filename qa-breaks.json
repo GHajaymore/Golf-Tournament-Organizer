@@ -1,0 +1,286 @@
+[
+  {
+    "what": "9 of each flight is stored as 9, so the same number again draws again",
+    "file": "src/app/actions/tournament.ts",
+    "from": "qualifyPerGroup: Math.min(3, Math.max(1, Math.round(n)))",
+    "to": "qualifyPerGroup: Math.max(1, Math.round(n))",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the number for each flight, saved while Overall is chosen, also chooses Per flight",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const sent: WhoGoesThrough = { qualifyPerGroup:",
+    "to": "const sent: WhoGoesThrough = { qualifyMode: \"perFlight\", qualifyPerGroup:",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the overall number sent with Per flight is dropped",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"perFlight\", qualifyOverall: Math.max(1, Math.round(overall)) };",
+    "to": "\"perFlight\", ...(mode === \"overall\" ? { qualifyOverall: Math.max(1, Math.round(overall)) } : {}) };",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N of each flight: the correction is asked before the refusal",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n",
+    "to": "  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n",
+    "nth": 1,
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N overall: the correction is asked before the refusal",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n",
+    "to": "  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n",
+    "nth": 2,
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "4.2 overall is taken for another number than 4",
+    "file": "src/app/actions/tournament.ts",
+    "from": "qualifyOverall: Math.max(1, Math.round(overall)) };",
+    "to": "qualifyOverall: Math.max(1, Math.ceil(overall)) };",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the flights' sentence names the Bracket although the set-up is on Tee times & draw",
+    "file": "src/app/actions/tournament.ts",
+    "from": "told.status.family, shown.has(\"teeTimes\"))",
+    "to": "told.status.family, shown.has(\"teeTimes\") && event.bracketMode !== \"flights\")",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the record of a close keeps Check on the Bracket",
+    "file": "src/app/actions/tournament.ts",
+    "from": "drawWordsForTheRecord(asked, \"close\")",
+    "to": "(asked.length < 0 ? drawWordsForTheRecord(asked, \"close\") : asked)",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two cards in one save: the words of the one that changed the draw are dropped (batch)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "...(r.said ? { said: r.said } : {})",
+    "to": "...(r.said ? {} : {})",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N5: Score entry's save does not hand on what was said of the draw (needs: row 4b in a-corrected-card-and-the-knockout-draw)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "if (result.ok && draw && session.role !== \"player\") return { ...result, said: draw };",
+    "to": "if (result.ok && draw && session.role === \"player\") return { ...result, said: draw };",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "by hand, the order goes back to the club's tie-breakers",
+    "file": "src/lib/services/tournament.ts",
+    "from": "onHandicap ? byHandicapThenEntry(",
+    "to": "onHandicap && rows.length < 0 ? byHandicapThenEntry(",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round scored by hand decides although a medal was played",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const deciding = scoredHere.length > 0 ? scoredHere",
+    "to": "const deciding = scoredHere.length > 99 ? scoredHere",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts",
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 1: who qualified is read off the board's round (1c, 2b, 4a, 6a, 6b, 9)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const scored = qualifyingOrder.filter(",
+    "to": "const scored = table.strokeStandings.filter(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 2: the order is read off the board's round (8, 9)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map(",
+    "to": "? table.strokeStandings.filter((s) => qualifierIds.has(s.player.id)).map(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 2, match points: the order is read off the board's round robin (15, QA round robin)",
+    "file": "src/lib/services/tournament.ts",
+    "from": ": qualifyingOverall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);",
+    "to": ": overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 3: with nothing before the knockout, its own cards are counted (10, 11, 12)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "if (bracketIdx === 0 && qualifiesOnCards) return tableInTheUnitOf(stages[0], () => false);",
+    "to": "if (bracketIdx === 0 && qualifiesOnCards) return table;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 4: a medal played after the knockout is counted (13a)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);",
+    "to": "const madeTheDraw = (s: DbStage) => (madeOf.includes(s) || s.position > qualifier.round.position) && within(s);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 5: a round robin played after the knockout is counted (14, 15, 4c, 5c, QA round robin)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "rrStages.filter((s) => s.position <= qualifiedAt).length - 1",
+    "to": "rrStages.filter((s) => s.position <= qualifiedAt || s.position >= 0).length - 1",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 6: only the last of two medals is counted (8, QA 8)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);",
+    "to": "const madeTheDraw = (s: DbStage) => s.id === qualifier.round.id && within(s);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 7: two from each flight of a round robin, read off the board's table (QA flights)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "qualifyingGroups.flatMap((gs) =>",
+    "to": "groupStandings.flatMap((gs) =>",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 12: the date or the tee sheet decides again: the draw is made on the board's table (every row on the day, 6, 6b)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const qualifyingTable = ((): StrokeTable => {",
+    "to": "const qualifyingTable = ((): StrokeTable => {\n    if (table.strokeStandings.length >= 0) return table;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the qualifying line is read off the board's round robin (QA level and line)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const advTotals = qualifyingOverall",
+    "to": "const advTotals = overall",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round nobody has a card in is still counted as one that qualified them (counts only on rows 19e and 19f; 19 may stay green)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "return { round: s, over, played: played ||",
+    "to": "return { round: s, over, played: s.id.length > 0 || played ||",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a1: a round played after the knockout keeps the draw provisional again (the two rows named a: go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "(feeders.length === 0 || feeders.includes(s))",
+    "to": "(feeders.length >= 0 || feeders.includes(s))",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a2: one closed qualifying round is enough, with the second still open (CONTROL a, two medals, goes red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "feederRounds.every((s) => s.closedAt !== null)",
+    "to": "feederRounds.some((s) => s.closedAt !== null)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a3: nothing is provisional, whatever is open (both CONTROLS a go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "feederRounds.every((s) => s.closedAt !== null)",
+    "to": "feederRounds.every((s) => s.position >= 0)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "b1: a cut set and never made takes its field out all the same (all eight rows b go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const qualifyingOrder = qualifyingTable.strokeStandings;",
+    "to": "const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => madeOf.every((r) => !r.cutEnabled || r.cutMadeAt !== null || (tableOfRound(cutFeederOf(playRounds, r.id)?.feeder.id ?? \"\")?.strokeStandings.find((x) => x.player.id === s.player.id)?.rank ?? 0) <= r.cutCount));",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "b2: a round whose cut was never made is left out of the order (all eight rows b go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).map((r) => r.round);",
+    "to": "const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).filter((r) => !r.round.cutEnabled || r.round.cutMadeAt !== null).map((r) => r.round);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N1: a medal scored gross and net is drawn on its gross scores (needs: the three rows n1 under \"the medal's scoring both\" and \"net\", each format)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "qualifier.round.scoringBasis === \"gross\" || (bases.length > 0 && bases.every((b) => b === \"gross\"))",
+    "to": "bases.length >= 0",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a medal now decides, and the draw made by hand stays for good",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "(now.byHand && !toMoveIt)",
+    "to": "((now.byHand || madeWith !== null) && !toMoveIt)",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "h: nobody has played and the handicap is not asked, so the order is by entry (the rows h go red, the rows d stay green)",
+    "file": "src/lib/domain/standings.ts",
+    "from": "return own((_, p) => -p.handicap);",
+    "to": "return own((_, p) => (p.handicap < -100 ? 1 : 0));",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  }
+]
