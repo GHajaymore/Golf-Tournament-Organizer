@@ -15,6 +15,10 @@ A round is the browser suite on GitHub's runners, about thirty parts side by sid
   then the nightly before production. Money or handicap arithmetic: THREE, while
   `ARITHMETIC_KEEPS_THREE_ROUNDS` in `scripts/qa/layers.mjs` is on.
 
+- Finished changes SHARE a full round: 4 to 6, never more than 8 (`scripts/qa/train.mjs`); which may share, and what
+  goes alone, is rule r of `.claude/agents/STANDARDS.md`. Before that round, the unit, real-rows and build jobs must be
+  green on the combined commit (`gh workflow run ci.yml --ref <combined branch>`); a red there stops it.
+
 ## 2. Make the head worth testing
 - The head must contain `origin/main`: `git merge-base --is-ancestor origin/main <head>`. If not,
   merge main into the branch FIRST and push — a round on a head that will need main merged later is
