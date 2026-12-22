@@ -51,7 +51,9 @@ import { parseBracketDraw } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { clubToday } from "@/lib/domain/club-clock";
 import { bracketDraws } from "@/lib/domain/my-tie";
-import { levelForTheLastPlace } from "../services/bracket-view";
+import { cutMadeAgainWords } from "@/lib/domain/who-may-be-drawn";
+import { levelForTheLastPlace, playOffAtTheCutWords } from "../services/bracket-view";
+import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
 import { loadEventStateUncached } from "../services/tournament";
 
 const prisma = new PrismaClient();
@@ -744,5 +746,76 @@ describe.each(ROWS)("$called", ({ play, cut, draw, level, unplaced, open }) => {
         level: [],
         unplaced: unplaced ?? [],
       });
+  });
+});
+
+/**
+ * G4 AND G1, PRESSED AS THE ORGANIZER (22 Dec 2026): what the secretary is told, and the close that is refused. Worked by hand
+ * from the ruling, never from the app: on BY_FLIGHT cut to 5 and divided by the flights, Eve's card put right to 10 makes the
+ * cut again with Fay in and Eve out. Eve never qualified, so she is out of flight B at once and said to be; Fay made the cut
+ * and is in no flight, so the close of the round by hand, which would publish the draw, is refused naming her, and nothing is
+ * closed; "Divide again" puts her in flight B and the same close is taken. Once the draw is out, one sentence says both halves.
+ * The words a staff screen shows are read off the same props the screen is handed (`bracketFlightsPropsOf`).
+ */
+describe("G4 and G1, as the organizer meets them", () => {
+  const EVE_OUT = `${TAG} Eve missed the cut as it now stands, so ${TAG} Eve is no longer in Flight B's draw.`;
+  const panelSays = async (t: Tournament) => {
+    const state = (await loadEventStateUncached(t.eventId))!;
+    const p = bracketFlightsPropsOf(state, { isAdmin: true, drawLock: null });
+    return cutMadeAgainWords({ out: p.cutOut, comeIn: p.unplaced.map((u) => u.name), published: p.published, canChange: true });
+  };
+  const roundOne = async (t: Tournament) => prisma.stage.findUniqueOrThrow({ where: { id: t.stages[1] }, select: { closedAt: true } });
+
+  it("7d: the close that would publish the draw is refused while Fay is in no flight, and is taken after Divide again", async () => {
+    const t = await dividedThenCutAgain(false, false);
+    const stored = (await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw;
+    expect(parseFlightPlan(stored)?.brackets.map((b) => [b.name, b.playerIds.map((id) => nameOf(t, id)), (b.cutOut ?? []).map((id) => nameOf(t, id))]), "the division as the cut left it").toEqual([
+      ["A", ["Ann", "Ben", "Cal"], []],
+      ["B", ["Dee"], ["Eve"]],
+    ]);
+    expect(await panelSays(t), "the flights panel, before the draw is out").toEqual([EVE_OUT]);
+    // G3: after a medal, "By the flights you already have" says the flights are seeded by it.
+    const props = bracketFlightsPropsOf((await loadEventStateUncached(t.eventId))!, { isAdmin: true, drawLock: null });
+    expect(props.criteria.find((c) => c.key === "flights")?.blurb).toBe("Each of your flights is its own knockout, seeded by the qualifying scores.");
+
+    const refused = await setRoundClosed(t.stages[1], true, true);
+    expect(refused).toEqual({ ok: false, error: `${TAG} Fay made the cut and is in no flight. Put ${TAG} Fay in one, or divide the field again, before the draw is published.` });
+    expect((await roundOne(t)).closedAt, "the round was closed over the refusal").toBeNull();
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw, "the refusal wrote the draw").toBe(stored);
+
+    await dividedByFlights();
+    expect(await panelSays(t), "Divide again leaves nothing to say").toEqual([]);
+    await close(t, 1);
+    expect((await roundOne(t)).closedAt, "CONTROL: with everybody in a flight the close is taken").not.toBeNull();
+  });
+
+  it("7e: once the draw is out, the panel says the cut was made again after it was published, both halves in one sentence", async () => {
+    const t = await dividedThenCutAgain(true, false);
+    expect(await panelSays(t)).toEqual([
+      `The cut was made again after the draw was published. ${TAG} Eve is out and ${TAG} Fay is in: divide the field again, so the players see the corrected draw.`,
+    ]);
+    await dividedByFlights();
+    expect(await panelSays(t), "the corrected draw leaves nothing to say").toEqual([]);
+  });
+
+  it("4c: two who both came through one play-off at the cut and are level for the last place are told so; a level pair with no play-off is not", async () => {
+    const playedOff = await tournament({ rounds: [medal(), byHand(cutTo(5, { cutTies: "playoff" })), knockout()], top: 4 });
+    await cards(playedOff, 0, LEVEL_THREE);
+    await settled(playedOff, 0, ["Dee", "Eve", "Fay"], ["Dee", "Eve"]);
+    await close(playedOff, 0);
+    await close(playedOff, 1);
+    const said = playOffAtTheCutWords((await loadEventStateUncached(playedOff.eventId))!);
+    expect(said.map((w) => w.split(`${TAG} `).join("")), "the play-off settled the cut, not their order").toEqual([
+      expect.stringMatching(/^(Dee and Eve|Eve and Dee) both came through the play-off at the cut; it did not decide between them\.$/),
+    ]);
+
+    // CONTROL: the same two level for the last place on the medal alone, every tie at the cut going through.
+    const noPlayOff = await tournament({ rounds: [medal(), byHand(cutTo(5)), knockout()], top: 4 });
+    await cards(noPlayOff, 0, LEVEL);
+    await close(noPlayOff, 0);
+    await close(noPlayOff, 1);
+    const state = (await loadEventStateUncached(noPlayOff.eventId))!;
+    expect(levelForTheLastPlace(state).filter((g) => g.length > 1).map((g) => g.map(short).sort()), "CONTROL: Dee and Eve are level here too").toEqual([["Dee", "Eve"]]);
+    expect(playOffAtTheCutWords(state), "no play-off, so nothing is said of one").toEqual([]);
   });
 });

@@ -1071,7 +1071,19 @@ export interface EventState {
    * are beaten by walkover). Null for every other arrangement, and for
    * "several flights" chosen but not yet divided.
    */
-  flights?: { plan: FlightPlan; unplaced: Player[]; departedIds: string[] } | null;
+  flights?: {
+    plan: FlightPlan;
+    unplaced: Player[];
+    departedIds: string[];
+    /**
+     * Who a cut made again after the division took out, flight by flight, as the cut now stands (G4, `cutMadeAgainWords`):
+     * the stored mark (`FlightBracket.cutOut`) and anybody the read drops, less anybody who has made the cut again since.
+     * Optional only for hand-built test states.
+     */
+    cutOut?: { flight: string; ids: string[] }[];
+    /** The draw has been published (`drawIsPublished`), so a cut made again is said as a correction of a draw the players have seen. */
+    published?: boolean;
+  } | null;
   /**
    * The draw has been fixed, by being published or by its first recorded result, so who qualified is
    * no longer a live question — see `drawnIds` in `loadEventState`. Optional
@@ -3756,7 +3768,22 @@ export async function loadEventStateUncached(
         const asDrawn = { ...flightPlan, brackets: flightPlan.brackets.map((b, i) => ({ ...b, playerIds: flightPlayers(b.playerIds, i) })) };
         const against = planAgainstField(asDrawn, qualifiers.map((p) => p.id));
         const unplacedIds = new Set(against.unplaced);
-        return { plan: flightPlan, unplaced: qualifiers.filter((p) => unplacedIds.has(p.id)), departedIds: against.departed };
+        // Who a cut made again took out (G4): the write's mark and the read's drop, while the cut as it stands still leaves them out.
+        const missedACut = (id: string) => whoMayBeDrawn([id], stages, cutMadeIntoRound).size === 0;
+        const cutOut = flightPlan.brackets
+          .map((b, i) => {
+            const now = new Set(flightPlayers(b.playerIds, i));
+            const ids = [...new Set([...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));
+            return { flight: flightLabel(b.name, i), ids };
+          })
+          .filter((f) => f.ids.length > 0);
+        return {
+          plan: flightPlan,
+          unplaced: qualifiers.filter((p) => unplacedIds.has(p.id)),
+          departedIds: against.departed,
+          cutOut,
+          published: drawIsPublished(event, stages),
+        };
       })()
     : null;
 

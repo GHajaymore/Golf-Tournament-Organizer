@@ -180,7 +180,9 @@ export const BRACKET_MODES: Array<{ key: BracketMode; label: string; blurb: stri
   // professional and tournament director on the review panel): the first round is the first round
   // of the main draw, and on the same screen a stroke round can be the qualifier.
   { key: "plate", label: "Main + plate", blurb: "Lose in the first round and you go into the plate, a knockout of its own. Everyone starts with a shot at the main prize." },
-  { key: "flights", label: "Several flights", blurb: "A big field divided into brackets before a ball is struck — by handicap, by your flights, or at random. Each flight is its own knockout." },
+  // Not "before a ball is struck" (the Golf Professional, G3, 22 Dec 2026): after a qualifying round the field is divided once it
+  // is in, and each flight is seeded by it. Before the knockout only from entry is that true, so the line says neither.
+  { key: "flights", label: "Several flights", blurb: "A big field divided into brackets — by handicap, by your flights, by qualifying score, or at random. Each flight is its own knockout." },
 ];
 
 export function isBracketMode(v: string): v is BracketMode {

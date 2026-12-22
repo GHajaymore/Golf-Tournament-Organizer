@@ -1,9 +1,10 @@
 "use client";
 import { useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
 import { flightsNote, type FlightCriterion } from "@/lib/domain/bracket-flights";
-import { inNoFlightWords } from "@/lib/domain/who-may-be-drawn";
+import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 
@@ -60,6 +61,8 @@ export function BracketFlights({
   flights,
   unplaced,
   madeTheCut,
+  cutOut,
+  published,
   departed,
   lockBy,
   readOnly,
@@ -75,6 +78,10 @@ export function BracketFlights({
   unplaced: { id: string; name: string }[];
   /** A cut was made before the knockout, so whoever is in no flight made it as it now stands (`inNoFlightWords`). */
   madeTheCut: boolean;
+  /** Who a cut made again after the division took out of each flight, as the cut now stands (G4, `cutMadeAgainWords`). */
+  cutOut: CutOutOfAFlight[];
+  /** The draw has been published, so a cut made again corrects a draw the players have seen. */
+  published: boolean;
   /** In a flight, no longer in the field. They stay in the draw. */
   departed: string[];
   /** What the draw lock says (`locks.draw`, as the Bracket's banner draws it): null while the division can change. */
@@ -246,6 +253,17 @@ export function BracketFlights({
     [ids[at], ids[to]] = [ids[to], ids[at]];
     run(() => reseedFlight(flight, ids), undefined, flight);
   };
+  /**
+   * A CUT MADE AGAIN SINCE THE FIELD WAS DIVIDED (G4, 22 Dec 2026). Who it left out is already out of his flight; who it let
+   * in, and the seeding, are the organizer's: "Divide again" makes the flights again the way they were made, from the field as
+   * it now stands, so they follow the qualifying scores. At random has its own press ("Draw again"); a shape of the organizer's
+   * that no longer adds up to the field is made again from "Start again".
+   */
+  const cutMovedTheDivision = madeTheCut && (cutOut.length > 0 || unplaced.length > 0);
+  const sameShape = flights.map((f) => f.players.length);
+  const againCounts = criterion === "flights" ? [] : sameShape.reduce((a, b) => a + b, 0) === fieldSize ? sameShape : null;
+  const divideAgain = canChange && cutMovedTheDivision && criterion !== null && criterion !== "random" && againCounts !== null;
+  const saidOfTheCut = madeTheCut ? cutMadeAgainWords({ out: cutOut, comeIn: unplaced.map((p) => p.name), published, canChange }) : [];
 
   return (
     <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
@@ -271,6 +289,18 @@ export function BracketFlights({
                 <Icon name="shuffle" /> Draw again
               </button>
             )}
+            {divideAgain && (
+              <ConfirmButton
+                onConfirm={() => run(() => inWords(() => divideIntoFlights(criterion, againCounts)))}
+                label="Divide again"
+                title="Divide the field again, as the cut now stands"
+                confirmLabel="Divide the field again"
+                icon="arrows-clockwise"
+                note="The flights are made again the way they were made, from the field as the cut now stands. A move or a seeding made by hand is undone."
+                className="btn btn-secondary"
+                disabled={pending}
+              />
+            )}
             <ConfirmButton
               onConfirm={() => run(() => clearFlights())}
               label="Start again"
@@ -287,7 +317,13 @@ export function BracketFlights({
 
       {prizesSaid}
 
-      {unplaced.length > 0 && (
+      {/* A cut made again (G4): who it took out, flight by flight; once the draw is out, one sentence for both halves. */}
+      {saidOfTheCut.map((words) => (
+        <p key={words} data-cut-made-again="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {words}
+        </p>
+      ))}
+      {unplaced.length > 0 && !(madeTheCut && published) && (
         <p className="form-error" role="status" style={{ margin: 0 }}>
           {inNoFlightWords(unplaced.map((p) => p.name), { madeTheCut, canChange })}
         </p>

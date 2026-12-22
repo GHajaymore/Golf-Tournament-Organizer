@@ -1,4 +1,5 @@
-import { FLIGHT_CRITERIA, proposeShapes } from "@/lib/domain/bracket-flights";
+import { FLIGHT_CRITERIA, FLIGHTS_SEEDED_BY_QUALIFYING, proposeShapes } from "@/lib/domain/bracket-flights";
+import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { isStraightKnockout } from "@/lib/stage-types";
@@ -18,8 +19,11 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
   const straight = isStraightKnockout(state.stages);
   const playerRow = new Map(state.players.map((p) => [p.id, p]));
   const flightless = state.qualifiers.filter((q) => !playerRow.get(q.id)?.groupId).length;
+  // A qualifying round has placed the field, and not one scored by hand (which gives handicap order): G3's words.
+  const seededByTheMedal = !straight && qualifyingPlayed(state.stages, state.roundsWithResults) && !state.scoredByHand?.decides;
   const criteria = FLIGHT_CRITERIA.map((c) => ({
     ...c,
+    blurb: c.key === "flights" && seededByTheMedal ? FLIGHTS_SEEDED_BY_QUALIFYING : c.blurb,
     unavailable:
       c.key === "qualifying" && straight
         ? "This knockout has no qualifying round before it."
@@ -50,6 +54,9 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
     unplaced: (state.flights?.unplaced ?? []).map((p) => ({ id: p.id, name: p.name })),
     // After a cut, somebody in no flight made it as it now stands: the cut was made again since the field was divided (G4).
     madeTheCut: !!state.cutMadeBeforeTheKnockout,
+    // Who that cut, made again, took out of a flight, and whether the players have already seen the draw (G4).
+    cutOut: (state.flights?.cutOut ?? []).map((f) => ({ flight: f.flight, names: f.ids.map((id) => state.players.find((p) => p.id === id)?.name ?? "A player") })),
+    published: !!state.flights?.published,
     departed: (state.flights?.departedIds ?? []).map((id) => state.players.find((p) => p.id === id)?.name ?? "A player"),
     lockBy: who.drawLock?.by === "results" || who.drawLock?.by === "completed" ? who.drawLock.by : null,
     readOnly: !who.isAdmin,

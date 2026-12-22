@@ -106,6 +106,62 @@ export function inNoFlightWords(names: readonly string[], o: { madeTheCut: boole
   return `${one ? `${names[0]} has` : `${names.length} players have`} entered since the field was divided and ${one ? "is" : "are"} in no flight${o.canChange ? " — put them in one below." : "."}`;
 }
 
+/** Who a cut made again took out of one flight: the flight as the panel names it, and their names. */
+export interface CutOutOfAFlight {
+  flight: string;
+  names: string[];
+}
+
+/**
+ * THE CUT MADE AGAIN, IN THE GOLF PROFESSIONAL'S WORDS (G4, 22 Dec 2026). Staff only, on the flights panel.
+ *
+ * Before the draw is out, each flight a corrected cut took somebody out of says so: he never qualified, so he is simply no
+ * longer in that draw, and nobody has a walkover against him. Who comes in is said by `inNoFlightWords`.
+ *
+ * Once the draw has been published (no tie of the flight played: after one, the flight stands and takes nobody out), one
+ * sentence says both halves and what to do: the players have already seen a draw, and the corrected one reaches them when the
+ * field is divided again. Ruled: "divide the field again and publish the draw again". In this app a division IS the published
+ * draw (`serializeFlightPlan`): there is no second press, so the words name the one there is.
+ */
+export function cutMadeAgainWords(o: { out: readonly CutOutOfAFlight[]; comeIn: readonly string[]; published: boolean; canChange: boolean }): string[] {
+  const outNames = o.out.flatMap((f) => f.names);
+  if (o.published) {
+    if (outNames.length === 0 && o.comeIn.length === 0) return [];
+    const halves = [
+      outNames.length > 0 && `${listed(outNames)} ${outNames.length === 1 ? "is" : "are"} out`,
+      o.comeIn.length > 0 && `${listed(o.comeIn)} ${o.comeIn.length === 1 ? "is" : "are"} in`,
+    ].filter(Boolean);
+    const what = o.canChange ? ": divide the field again, so the players see the corrected draw." : ".";
+    return [`The cut was made again after the draw was published. ${halves.join(" and ")}${what}`];
+  }
+  return o.out
+    .filter((f) => f.names.length > 0)
+    .map((f) => {
+      const one = f.names.length === 1;
+      return `${listed(f.names)} missed the cut as it now stands, so ${one ? f.names[0] : "they"} ${one ? "is" : "are"} no longer in ${f.flight}'s draw.`;
+    });
+}
+
+/**
+ * LEVEL FOR THE KNOCKOUT'S LAST PLACE AFTER COMING THROUGH ONE PLAY-OFF AT THE CUT (G1, 22 Dec 2026). A play-off at the cut
+ * settles only who makes the cut, so two who both came through it are level for the knockout's last place: a new tie, which
+ * the draw waits for. Staff are told so, because "they won the play-off" reads as an order between them. True where every one
+ * of `level` went through on the same recorded play-off (`Stage.cutTieDecisions`, on a round whose ties are settled by
+ * play-off); a draw by lot or a countback is not a play-off, and is not said.
+ */
+export function throughOnePlayOff(
+  level: readonly string[],
+  rounds: ReadonlyArray<{ cutTies: string | null; decisions: ReadonlyArray<{ through: readonly string[] }> }>,
+): boolean {
+  if (level.length < 2) return false;
+  return rounds.some((r) => r.cutTies === "playoff" && r.decisions.some((d) => level.every((id) => d.through.includes(id))));
+}
+
+/** The staff sentence for `throughOnePlayOff` (G1). */
+export function throughOnePlayOffWords(names: readonly string[]): string {
+  return `${listed(names)} ${names.length === 2 ? "both" : "all"} came through the play-off at the cut; it did not decide between them.`;
+}
+
 /** The draw is not published while somebody who made the cut is in no flight (G4): said where the press that would publish it was. */
 export function inNoFlightRefusal(names: readonly string[]): string {
   const one = names.length === 1;

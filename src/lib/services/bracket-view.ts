@@ -6,7 +6,7 @@ import { plateEntrants } from "@/lib/domain/bracket";
 import { isStraightKnockout, isKnockoutRound } from "@/lib/stage-types";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { qualifyingCutoffText } from "@/lib/domain/cut";
+import { cutTieDecisionsOf, qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
 import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
@@ -16,6 +16,8 @@ import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
+import { cutTieRuleOf } from "@/lib/domain/cut-ready";
+import { throughOnePlayOff, throughOnePlayOffWords } from "@/lib/domain/who-may-be-drawn";
 
 /** A round as the draw's own sentences name it: what the organizer called it, or "Round 1" where its description is no name (`roundKicker`). */
 export function roundInTheDrawsWords(state: EventState, stageId: string): string {
@@ -27,9 +29,36 @@ export function roundInTheDrawsWords(state: EventState, stageId: string): string
  * decides: level handicaps go in the order they were entered, so there is nothing to settle.
  */
 export function levelForTheLastPlace(state: EventState): string[][] {
+  const level = levelIdsForTheLastPlace(state);
+  if (level.length === 0) return [];
+  // Named off the very rows the line was read from, so a name is never looked up somewhere else.
+  const names = new Map<string, string>();
+  for (const s of state.qualifyingStandings ?? []) names.set(s.player.id, s.player.name);
+  for (const rp of [...(state.qualifyingOverall ?? []), ...(state.qualifyingGroups ?? []).flatMap((gs) => gs.ranked)]) names.set(rp.player.id, rp.player.name);
+  return level.map((g) => g.map((id) => names.get(id) ?? "A player"));
+}
+
+/**
+ * Staff's sentence where two or more level for the knockout's last place all came through one play-off at the cut (the Golf
+ * Professional's ruling G1, 22 Dec 2026): it settled the cut, not the order between them. The decisions are kept on the round
+ * the cut is into (`settleCutTie`), and only a round whose ties are settled by play-off is asked.
+ */
+export function playOffAtTheCutWords(state: EventState): string[] {
+  const level = levelIdsForTheLastPlace(state).filter((g) => g.length > 1);
+  if (level.length === 0) return [];
+  const firstKnockout = state.stages.findIndex((s) => isKnockoutRound(s.type));
+  const rounds = state.stages
+    .slice(0, firstKnockout < 0 ? 0 : firstKnockout)
+    .map((s) => ({ cutTies: cutTieRuleOf(s.cutTies), decisions: cutTieDecisionsOf(s.cutTieDecisions) }));
+  const named = levelForTheLastPlace(state).filter((g) => g.length > 1);
+  return level.flatMap((g, i) => (throughOnePlayOff(g, rounds) ? [throughOnePlayOffWords(named[i])] : []));
+}
+
+/** The same lines as `levelForTheLastPlace`, by player id: who is level is asked once, and named after. */
+function levelIdsForTheLastPlace(state: EventState): string[][] {
   if (state.scoredByHand?.decides) return [];
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
-  const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
+  const named = (s: { player: { id: string }; rank: number | null }) => ({ name: s.player.id, rank: s.rank });
   if (state.event.qualifyMode === "overall") {
     const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.qualifyingOverall.map(named);
     return [levelAtTheLine(rows, state.event.qualifyOverall)];
@@ -254,6 +283,8 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     levelAtLine,
     /** Staff only: why the draw holds fewer than the number, where players were cut (`drawIsShortWords`). */
     drawIsShort: who.isStaff ? (state.drawIsShort ?? []) : [],
+    /** Staff only: two level for the last place both came through one play-off at the cut, which did not order them (G1). */
+    playOffAtTheCut: who.isStaff ? playOffAtTheCutWords(state) : [],
     locale,
     playByDates,
     playBy,
