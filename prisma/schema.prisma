@@ -1553,6 +1553,9 @@ model Event {
    * wrong about as often as it was right.
    */
   defaultTeeId          String?
+  /// True where nobody chose that set: the app kept the one in use when a second course was added (`keepTheSetInUse`).
+  /// Strokes are worked from it like any other; whoever asks "did somebody choose?" reads `chosenEventTee`.
+  defaultTeeKept        Boolean @default(false)
   /// Declared because migration 53 creates `Event_defaultTeeId_fkey` for real.
   /// The column was added here without the relation, so schema.prisma and the
   /// migrations disagreed and every CI run stopped at the drift check.
@@ -2547,6 +2550,10 @@ model Match {
    */
   teeId    String?
   teeRef   Tee?    @relation("MatchTee", fields: [teeId], references: [id], onDelete: SetNull)
+  /// True where nobody named that course: the app wrote it on a match already played, when a second course was named, and its round
+  /// had already frozen every player's strokes there (`whatWasPlayedKeeps`). It keeps those frozen strokes (`rowForMatch`).
+  /// False again when somebody gives the match a course or tees of its own.
+  courseKept Boolean @default(false)
   /**
    * Which nine, when the round is 9 holes. full | front | back
    */

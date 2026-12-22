@@ -4,7 +4,7 @@ import { prisma } from "../db";
 import { hasUsableIndex, parseHoleArray } from "../courses";
 import { roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
-import { isPlayingRound } from "../stage-types";
+import { isHeadToHead, isPlayingRound } from "../stage-types";
 import { roundLabel, roundKicker } from "../domain/round-label";
 
 /** One playing round's card, for Rounds & formats and for launch. */
@@ -15,6 +15,8 @@ export interface RoundCardLine {
   /** The course the card would come from, or "" when there is none. */
   course: string;
   status: RoundCardStatus;
+  /** More than one course on the tournament, none of them its own, and this round names none (`RoundWithoutCard`). */
+  unchosen: boolean;
 }
 
 /** One round as a change not yet written would leave it: where it would be played, and what it would be scored as. */
@@ -93,13 +95,14 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved): Promi
         // A name, never the type's blurb every round is added with — `roundKicker`.
         label: roundKicker(s.description, roundLabel(stages, s.id)),
         course: (roundVenue ?? eventCard)?.name ?? "",
-        status: roundCardStatus({ round: s, roundVenue, eventCard, cardedVenues, indexedVenues, openCourse }),
+        status: roundCardStatus({ round: s, roundVenue, eventCard, cardedVenues, indexedVenues, playedInMatches: isHeadToHead(s.type), openCourse }),
+        unchosen: !roundVenue && !eventCard && venues.length > 1,
       };
     });
 }
 
 /** The rounds that stop a launch — see `missingCardsRefusal`. */
-export async function roundsMissingCards(eventId: string): Promise<{ stageId: string; label: string; course: string }[]> {
+export async function roundsMissingCards(eventId: string): Promise<{ stageId: string; label: string; course: string; unchosen?: boolean }[]> {
   // `stageId` with the words, so the machine says WHICH round needs its card (J16).
-  return (await roundCardLines(eventId)).filter((l) => l.status === "missing").map(({ stageId, label, course }) => ({ stageId, label, course }));
+  return (await roundCardLines(eventId)).filter((l) => l.status === "missing").map(({ stageId, label, course, unchosen }) => ({ stageId, label, course, ...(unchosen ? { unchosen } : {}) }));
 }

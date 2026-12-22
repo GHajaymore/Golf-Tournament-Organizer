@@ -32,6 +32,7 @@ import { eventBand, eventDock, eventRows, standardSettings, teesStillOwed, type 
 import { golfRegister } from "@/lib/domain/golf-terms";
 import { markOf } from "@/lib/domain/setup-field";
 import { onlySetAt, teesBlankWords } from "@/lib/domain/launch-check";
+import { chosenEventTee } from "@/lib/domain/venue";
 import { eventNextFor } from "@/lib/services/event-next";
 import { organizationAccess } from "@/lib/services/org-access";
 import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
@@ -244,7 +245,7 @@ export default async function EventPage({
     </SettingsSectionAnchor>
   );
   const status = told?.status ?? null;
-  const teesMark = status ? markOf("tees", status, e.defaultTeeId ?? "", null) : null;
+  const teesMark = status ? markOf("tees", status, chosenEventTee(e) ?? "", null) : null;
 
   /**
    * EVENT DETAILS IN THE NEW LOOK (RD-07): one card, and nothing of the old screen round it. No second title, no "On this page",
@@ -286,7 +287,7 @@ export default async function EventPage({
       homeCourseId,
       teeCourses,
       askedOf: standardTeesAsked,
-      defaultTeeId: e.defaultTeeId,
+      defaultTeeId: chosenEventTee(e),
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
       teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
       teesDoor,
@@ -479,7 +480,7 @@ export default async function EventPage({
             slopeRating: t.slopeRating,
             rated: t.rated,
           }))}
-          defaultTeeId={e.defaultTeeId}
+          defaultTeeId={chosenEventTee(e)}
           teesDoor={teesDoor}
           teesBlank={teesBlank}
           teesMark={teesMark}

@@ -443,6 +443,15 @@ saw it.
   `teeRatingFor`, `regroup.ts` and `loadEventState`.
 - The tees every builder takes are `TeeWithCard`, and the card is REQUIRED: a loader selects it with
   `include: TEE_CARD`, so the compiler found every one and a new one cannot leave it out.
+- **The course and the card are the round's (H13-1, H13-3, H13-4, 18 Dec 2026).** `teesForRound(tees, at)` is what every
+  reader of a round or a match hands the figures above. It keeps the sets of the course PLAYED (`courseIdPlayed`: the
+  match's, else the round's, else the tournament's) and reads each against the card `courseForMatch` scores it on, so the
+  par of `CR - Par` and the par on the card are one number. Before it: a round away at a course with no set of tees was
+  played off the HOME course's rating (12.4 off 12 became 13 or 18); the tournament's own kept card, or a card typed at
+  Score entry, scored the round while the library's card, or the 72 typed for the tee, priced it (one or two strokes for
+  the whole field). A course with no rated set gives the Handicap Index unconverted, as the app always said it did. The
+  figure beside a player's name on the roster belongs to no round and keeps every set (`teesForRoster`).
+  Tested: `a-round-is-priced-on-the-course-and-card-it-is-played-on.test.ts` and its cell in `matrix.test.ts`.
 - **A nine halves the card's par**, as it halves the Course Rating (`nineHoleTee`): the app holds no
   nine-hole rating, and pairing a halved eighteen-hole rating with a nine's own 35 or 37 is a stroke
   wrong for the whole field. A par-71 card is 35.5 a nine (the Golf Pro's follow-up (a)).
@@ -574,6 +583,50 @@ Player row in the app and allows exactly one to set tees.
   (US Open): on a directory-imported course the strokes printed on cards were worked off one set and
   the nets off another (in production from #639, 26 Sep). Held by `one-default-tee-for-board-card-and-print`
   (unit and audit) and a cell in `matrix.test.ts`. Rounds already frozen keep the strokes they froze.
+- **One venue and no course named is that venue** (H13-14, 2026-12-18). "Decide later" and then one course in the
+  venue list leaves `Event.courseId` null. `teeForPlay` took the first row there, so an unrated set listed first
+  priced the field off bare indexes (20.6 off White 70.1 / 125 / par 71 was 21; it is 22), and publishing did not
+  refuse it. With every set at one course it now asks `defaultTeeFor` for that course. Sets at two venues and
+  none named: the first row still stands, as before. It judges the SETS, so of two venues where only one has tees on
+  file, that one's are used. Held by `the-only-venue-prices-off-its-rated-set` (unit and audit) and a cell in
+  `matrix.test.ts`.
+- **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).
+  Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
+  the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
+  `roundsKeepTheOnlyCourse` (`services/round-venue.ts`) now writes the only venue on every unnamed round before another is
+  linked: a round moved, a match put at another course, a second course ticked. Not where the tournament names its course.
+  Where players choose, only what was PLAYED is written (`whatWasPlayedKeeps`, 19 Dec 2026): a match with a hole decided or a
+  card on the match itself, never on its round, so the pairs still to play are asked; a round returned on cards once a card has
+  a stroke. Before it, one match named at a second course, by a player too, took the card and the strokes off every match and
+  medal already played (22 went to 21). Held by `what-was-played-keeps-its-course-where-players-choose.audit.test.ts`.
+  Which of the two a round is, is asked of how it is played (`filedOnMatches` in `stage-types.ts`): a Round Robin set to Stroke
+  Play is cards, a Stroke Play Round with Nassau is matches. A match kept this way whose players all have a figure their round
+  has FROZEN is marked (`Match.courseKept`) and goes on reading those strokes. Only a card freezes a round, so a match scored hole
+  by hole or by its final result is not marked unless another pair's card froze the round: marked, it read what the round froze
+  later, with two courses and none of its own, and 22 off White came out at 21. Not marked, it is worked from the index at the
+  course it was played on. A match that names a course is worked again off the tees of today, and those may be changed
+  after a round of matches has cards in: Blue chosen later made its 22 and 10 into 29 and 16. The mark goes when somebody gives
+  the match another course or other tees, and when the round's frozen figures are let go.
+  Where the tournament has a card of its own (par AND stroke index, `isWholeCard`), writing the course
+  would change that card, so the SET in use is kept instead (`keepTheSetInUse`): the same 21 for 22 came back there too.
+  It is written once, on the TOURNAMENT, and marked as kept and not chosen (`Event.defaultTeeKept`). Written on each round, as
+  it first was, it stood in front of the tees chosen afterwards on Event details: Blue stored, the field still off White, 22
+  for 26. So a choice made later takes its place, a round added later has it, a round's own tees are read before it, and
+  publishing still asks for the tees (`chosenEventTee`). "Keep those results" keeps the set the same way, with every tournament it
+  reaches locked first. A set somebody CHOSE at another course is written on the rounds and matches played there before the kept
+  one takes its place (Blue there was 28 strokes and became White's 25), never over tees of their own. A press that read
+  the round before a colleague's press wrote it is told to try again (`writeRoundVenue`). Deleting a course copies its card
+  onto a tournament that names it, or has only it, where something was scored on it, players do not choose and it has no card
+  of its own (a round at another course is left out of that count only where that course has a whole card; one with none is
+  scored on this card); on one nobody has played, that card stood in front of the next course. A tournament already in that state is NOT altered, since which
+  course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
+  `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
+  `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.
+- **The tournament's own course cannot be unticked** (2026-12-19). It was gone from the list of courses and, being what a round
+  that names none is read through first, was still scored on: 22 strokes for the 25 of the course left ticked. `keepsItsCourse`
+  (`services/course-played.ts`) refuses the press in words that say to choose another on Event details, and with a score in
+  says which round was played there. Held by `a-course-played-on-stays-on-the-event.test.ts` and, on rows,
+  `a-round-keeps-its-course-when-another-moves.audit.test.ts`.
 - **No event is published on tees nobody chose** (RD-39, the Golf Pro's GP-2, 2026-12-14). That first set by
   `position` is a fallback, not an answer: the numbers look real and nobody named the set. `teesOwedFact`
   (`domain/launch-check.ts`) puts every confirmed player through `teeIdFor` for each round scored off a handicap,
