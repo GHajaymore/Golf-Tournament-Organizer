@@ -117,7 +117,7 @@ export async function hold(db: PrismaClient, c: Club, m: Held): Promise<string> 
   return row.id;
 }
 
-const MEMBER_SEEN = { name: true, email: true, phone: true, ghin: true, memberNumber: true, handicap: true, preferredTee: true } as const;
+const MEMBER_SEEN = { name: true, email: true, phone: true, ghin: true, memberNumber: true, handicap: true, preferredTee: true, smsOptIn: true } as const;
 export const member = (db: PrismaClient, id: string) => db.member.findUniqueOrThrow({ where: { id }, select: MEMBER_SEEN });
 export const membersNamed = (db: PrismaClient, c: Club, name: string) =>
   db.member.count({ where: { organizationId: c.orgId, name: { equals: name, mode: "insensitive" } } });

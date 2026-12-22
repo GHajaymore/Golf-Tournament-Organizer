@@ -276,6 +276,8 @@ describe("Edit an entry: two members of one name", () => {
         data: { eventId: t.eventId, memberId: t.son, name: TOM, ghin: "7002", handicap: 20.1, seed: 1, status: "confirmed" },
         select: { id: true },
       });
+      // The son said yes to texts while no number was held for him.
+      await prisma.member.update({ where: { id: t.son }, data: { smsOptIn: true } });
       await asTheSecretary(jar, organizerId, t.eventId);
       const r = await updateSignup(entry.id, { phone: "+1 555 0102" });
       expect(r.ok, `${order}: ${r.error}`).toBe(true);
@@ -287,6 +289,8 @@ describe("Edit an entry: two members of one name", () => {
       if (father.phone !== "") wrong.push(`${order}: the son's mobile was written on the father's record`);
       if (father.ghin !== "7001" || father.handicap !== 12.4) wrong.push(`${order}: the father's record changed`);
       if (son.phone !== "+1 555 0102") wrong.push(`${order}: the mobile typed for the son is not on the son's record`);
+      if (son.smsOptIn) wrong.push(`${order}: the son's yes to texts, given before any number was held, carried over to the number the secretary typed`);
+      if (father.smsOptIn) wrong.push(`${order}: the father was signed up for texts`);
       const under = filedUnder(t, after.memberId);
       if (under !== "the son") wrong.push(`${order}: the son's entry moved to ${under} after an edit of its mobile`);
     }
@@ -318,6 +322,33 @@ describe("Edit an entry: two members of one name", () => {
     }
     wrong.push(...bothOrdersReached(played));
     expect(wrong, "a namesake's handicap ID at Edit").toEqual([]);
+  });
+
+  it("the father's entry given an ID that a member of another name holds: not saved anywhere, the entry stays his, and the secretary is told", async () => {
+    const c = await club(prisma, organizerId, "edit other name id");
+    const father = await hold(prisma, c, { name: TOM, memberNumber: "101", ghin: "7001", handicap: 12.4 });
+    const bob = await hold(prisma, c, { name: `${MARK} Bob Hale`, ghin: "7002", handicap: 18.0 });
+    const entry = await prisma.player.create({
+      data: { eventId: c.eventId, memberId: father, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" },
+      select: { id: true },
+    });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const r = await updateSignup(entry.id, { ghin: "7002" } as unknown as SignupPatch);
+    const [held, other, after] = await Promise.all([
+      member(prisma, father),
+      member(prisma, bob),
+      prisma.player.findUniqueOrThrow({ where: { id: entry.id }, select: { memberId: true, ghin: true } }),
+    ]);
+    const wrong: string[] = [];
+    if (held.ghin !== "7001") wrong.push(`Bob Hale's ID 7002 was written on Tom Hale's record`);
+    if (after.ghin !== "7001") wrong.push(`Bob Hale's ID 7002 was written on Tom Hale's entry`);
+    if (after.memberId !== father) wrong.push("the entry moved off Tom Hale's record");
+    if (other.ghin !== "7002" || other.handicap !== 18.0) wrong.push("Bob Hale's record changed");
+    const said = r.ok ? "" : (r.error ?? "");
+    if (!said.includes("7002") || !said.includes("so it was not saved")) {
+      wrong.push(`the secretary was not told that 7002 is another member's and was not saved (answered ${JSON.stringify(r)})`);
+    }
+    expect(wrong, "an ID another member holds, of any name, at Edit").toEqual([]);
   });
 });
 
@@ -438,6 +469,9 @@ describe("the entry list: two people of one name", () => {
 
   it("zeros in front never make another member number (00101 is the father); punctuation does (101-2 is not 101)", async () => {
     const wrong: string[] = [];
+    // Another club that also has a Tom Hale numbered 101: a list only ever reads the importing club's own members.
+    const elsewhere = await club(prisma, organizerId, "list number another club");
+    const theirTom = await hold(prisma, elsewhere, { name: TOM, memberNumber: "101", handicap: 9.9 });
     const played: Toms[] = [];
     for (const order of ORDERS) {
       const t = await twoToms(prisma, organizerId, order, "list number zeros");
@@ -462,6 +496,12 @@ describe("the entry list: two people of one name", () => {
     if (held.handicap !== 12.4) wrong.push(`101-2: the Tom Hale held as 101 was given ${held.handicap}, though the line's number is another`);
     if (held.memberNumber !== "101") wrong.push(`101-2: the held number became ${held.memberNumber}`);
     if (entries[0]?.memberId === tom) wrong.push("101-2: the line was filed under the Tom Hale held as 101");
+    const [theirs, filedThere] = await Promise.all([
+      member(prisma, theirTom),
+      prisma.player.count({ where: { memberId: theirTom } }),
+    ]);
+    if (theirs.handicap !== 9.9 || theirs.memberNumber !== "101") wrong.push("another club's Tom Hale (101) was written by this club's list");
+    if (filedThere > 0) wrong.push(`${filedThere} entries of this club's list were filed under another club's member`);
     expect(wrong, "leading zeros or punctuation decided who a member number belongs to").toEqual([]);
   });
 
@@ -484,7 +524,7 @@ describe("the entry list: two people of one name", () => {
 /* ------------------------------------------------------------------ The entry link (the public) */
 
 describe("the entry link: one family address, two people", () => {
-  it("Tom's entry on the address Pat holds writes nothing on Pat's record and is not filed under it", async () => {
+  it("Tom's entry on the address Pat holds writes nothing on Pat's record, is filed under no member, and makes no member", async () => {
     const c = await club(prisma, organizerId, "link family email");
     const pat = await hold(prisma, c, { name: PAT, email: at("family"), handicap: 30.0 });
     await provedAs(prisma, jar, at("family"), TOM);
@@ -503,6 +543,10 @@ describe("the entry link: one family address, two people", () => {
     if (held.preferredTee !== "") wrong.push("Tom Hale's tee was written on Pat Hale's record");
     if (held.name !== PAT) wrong.push(`Pat Hale's record was renamed "${held.name}"`);
     if (entries[0]?.memberId === pat) wrong.push("Tom Hale's entry was filed under Pat Hale's record because they share an address");
+    else if (entries[0]?.memberId) wrong.push("Tom Hale's entry was filed under a member record the entry link made for him");
+    if (entries.length !== 1) wrong.push(`${entries.length} entries, not 1: the entry must stand`);
+    const members = await prisma.member.count({ where: { organizationId: c.orgId } });
+    if (members !== 1) wrong.push(`${members} members in the club, not 1: the entry link made a member for Tom Hale`);
     expect(wrong, "the entry link matched an email without the name").toEqual([]);
   });
 });
