@@ -1,0 +1,704 @@
+[
+  {
+    "what": "1 a flight's line opens on the whole field's order, not its own players (CONTROL rows of (a), (b), 4.8, Q8)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return thenTheRest(ofField ? amongTheFlight(ofField, ids) : flight.players, orders.players);",
+    "to": "return ids.size > 99 ? thenTheRest(ofField ? amongTheFlight(ofField, ids) : flight.players, orders.players) : orders.players;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "2 a renamed line loses the words after the flight's name",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const renamed = category.slice(0, span.at) + called + (saysFlight(full) || saysFlight(called) ? \"\" : flight) + rest;",
+    "to": "const renamed = category.slice(0, span.at) + called + (rest ? \"\" : flight);",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "3 a line typed in another case is not the flight's",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": ".join(\"\\\\s+\"), \"gi\");",
+    "to": ".join(\"\\\\s+\"), \"g\");",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "4 best gross is not read as gross (Q8 and Q10 CONTROL)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return gross ? \"gross\" : \"net\";",
+    "to": "return gross ? null : \"net\";",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "5 Best nett is taken for a gross prize (Q11 CONTROL)",
+    "file": "src/lib/domain/one-prize.ts",
+    "from": "return prizeBasis(category, names) === \"gross\";",
+    "to": "return prizeBasis(category, names) !== null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "6 two names that differ only in capitals are two flights (4.7 CONTROL)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const same = (a: string) => (b: string) => nameKey(a) === nameKey(b);",
+    "to": "const same = (a: string) => (b: string) => nameKey(a) === nameKey(b) && a === b;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "7 a line moves while two flights pass through one name ((c) CONTROL, nothing won)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "if (others.some((o) => same(o)(was) || same(o)(now))) return",
+    "to": "if (others.some((o) => same(o)(was))) return",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "8 a won prize takes a new name and the press does not say so",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "won: winnerId !== null, noDash:",
+    "to": "won: false, noDash:",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "9 flights made again: a won line is said to have moved ((e) CONTROL)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (winnerId !== null) {",
+    "to": "if (winnerId === \"\") {",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "10 a rename takes the prize from its winner",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "for (const l of done.lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to } });",
+    "to": "for (const l of done.lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from }, data: { category: l.to, winnerId: null } });",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "11 a cup team may take the other team's name in other capitals ((d) CONTROL)",
+    "file": "src/app/actions/cup.ts",
+    "from": "t.id !== id && nameKey(t.name) === nameKey(clean)) ?",
+    "to": "t.id !== id && t.name.trim() === clean) ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "12 P3: a list leaves out the winner it already has",
+    "file": "src/components/PrizesClient.tsx",
+    "from": "{picker.free.map((pl) => (",
+    "to": "{picker.free.filter((pl) => pl.id !== p.winnerId).map((pl) => (",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx -t CONTROL"
+    ]
+  },
+  {
+    "what": "13 P1: Prizes stores the words it read when it is opened",
+    "file": "src/app/(app)/prizes/page.tsx",
+    "from": "const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);",
+    "to": "const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes); await prisma.prize.updateMany({ where: { eventId: session.eventId, category: \"C — Winner\" }, data: { category: \"Flight C — Winner\" } });",
+    "audit": [
+      "src/lib/__tests__/a-prize-list-opened-changes-nothing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "14 P1: Winners & money writes a line on the record when it is opened",
+    "file": "src/app/(app)/money/page.tsx",
+    "from": "const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes);",
+    "to": "const confirmAgain = await prizesToConfirmAgain(session.eventId, prizes); await prisma.auditLog.create({ data: { eventId: session.eventId, action: \"prize.read\" } });",
+    "audit": [
+      "src/lib/__tests__/a-prize-list-opened-changes-nothing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "15 P2: the player's list loses the winners' names",
+    "file": "src/lib/services/player-prizes.ts",
+    "from": "winner: p.winnerId ? names.get(p.winnerId) ?? null : null,",
+    "to": "winner: names.size > 99 ? names.get(p.winnerId ?? \"\") ?? null : null,",
+    "audit": [
+      "src/lib/__tests__/a-prize-list-opened-changes-nothing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "16 P2: My season leaves out what a completed tournament's prize was worth",
+    "file": "src/lib/services/my-season.ts",
+    "from": "final && amount > 0 ? money(",
+    "to": "!final && amount > 0 ? money(",
+    "audit": [
+      "src/lib/__tests__/a-prize-list-opened-changes-nothing.audit.test.ts"
+    ]
+  },
+  {
+    "what": "17 MUST: gross or net is read over the whole line, the flight's own name with it (Q7, Q9, Q11)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const rest = withoutAll(category, namedIn(category, names));",
+    "to": "const rest = category.length > 999 ? withoutAll(category, namedIn(category, names)) : category;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "18 MUST: a name the app does not know gets no note (Q2, Q14, (e))",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return unknownNameIn(category, names);",
+    "to": "return category === \"\" ? unknownNameIn(category, names) : null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "19 the best of the field is put first although the note is shown, and marked next in line (Q2, Q6)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (not && putsNobodyFirst(not)) return",
+    "to": "if (not && category === \"\" && putsNobodyFirst(not)) return",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "20 a completed tournament still sends somebody to Prizes, which is locked (Q5)",
+    "file": "src/components/PrizesClient.tsx",
+    "from": "nameNotHereSaid(p.category, names, !locked && !p.confirmAgain)",
+    "to": "nameNotHereSaid(p.category, names, !p.confirmAgain)",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "21 the last sentence is kept for a prize whose winner was taken back, so removing it would lose who had it (Q5b)",
+    "file": "src/components/PrizesClient.tsx",
+    "from": "nameNotHereSaid(p.category, names, !locked && !p.confirmAgain)",
+    "to": "nameNotHereSaid(p.category, names, !locked)",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "22 the note is shown beside a prize already won (Q2 CONTROL)",
+    "file": "src/components/PrizesClient.tsx",
+    "from": "const notHere = names && !p.winnerId ?",
+    "to": "const notHere = names ?",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "23 Winners & money does not tell the list that the tournament is completed",
+    "file": "src/app/(app)/money/page.tsx",
+    "from": "locked={moneyLocked}",
+    "to": "locked={moneyLocked && false}",
+    "unit": [
+      "src/lib/__tests__/money-parts.test.ts"
+    ]
+  },
+  {
+    "what": "24 a line typed with no dash does not go with its flight ((a), (d), Q15)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (!setApartAfter(rest) && !onlyAPrize(rest)) continue;",
+    "to": "if (!setApartAfter(rest)) continue;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "25 a line typed with no dash goes, and its new words are not shown ((a), (d))",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return named !== null && !setApartAfter(",
+    "to": "return named !== null && category === \"\" && !setApartAfter(",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "26 the club's own words after the name are written over (Gold medal, Q1)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (!setApartAfter(rest) && !onlyAPrize(rest)) continue;",
+    "to": "if (!setApartAfter(rest) && rest === \"\") continue;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "27 a line that keeps its words is not named beside the press ((b), Q1)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "else if (to === null) done.left.push(category);",
+    "to": "else if (to === null) continue;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "28 a line takes new words that no longer say whose prize it is ((b))",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "readBack !== undefined && sameName(readBack, now)) return",
+    "to": "(readBack === undefined || sameName(readBack, now) || now !== \"\")) return",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "29 a line longer than a prize's name may be is written ((b), the long name)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (renamed.length <= max && readBack",
+    "to": "if (renamed.length > 0 && readBack",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "30 a won prize left while two flights pass through one name is not named ((c))",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "left: its.map((p) => p.category), equal: [] };",
+    "to": "left: its.slice(0, 0).map((p) => p.category), equal: [] };",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "31 a cup team's new name does not reach its prizes ((d))",
+    "file": "src/app/actions/cup.ts",
+    "from": "renameFlightAndPrizes(eventId, { groupId: id }, clean,",
+    "to": "renameFlightAndPrizes(eventId, { groupId: \"\" }, clean,",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "32 a cup team's name is written outside the transaction that writes its prizes (real rows: the prize line cannot be written)",
+    "file": "src/app/actions/cup.ts",
+    "from": "await tx.group.updateMany({ where: { id: String(groupId), eventId }, data: { name: clean } });",
+    "to": "await prisma.group.updateMany({ where: { id: String(groupId), eventId }, data: { name: clean } });",
+    "audit": [
+      "src/lib/__tests__/a-prize-line-follows-two-desks.audit.test.ts"
+    ]
+  },
+  {
+    "what": "33 the money lock is asked again under the event's lock and its answer is dropped",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "            if (completed) return completed;",
+    "to": "            if (completed && eventId === \"\") return completed;",
+    "unit": [
+      "src/lib/__tests__/every-lock-scope-is-asked.test.ts"
+    ]
+  },
+  {
+    "what": "34 two desks rename one flight at once, and the event's lock is not taken",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "await lockEventFirst(tx, eventId);",
+    "to": "if (eventId === \"\") await lockEventFirst(tx, eventId);",
+    "audit": [
+      "src/lib/__tests__/a-prize-line-follows-two-desks.audit.test.ts"
+    ]
+  },
+  {
+    "what": "35 “There is no Flight C” is left out ((iv), 5.11)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (inWords) return { flight: inWords };",
+    "to": "if (inWords === \"\") return { flight: inWords };",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "36 two spaces make another name, where a line is read (4.1, 4.2)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": ".join(\"\\\\s+\"), \"gi\");",
+    "to": ".join(\" \"), \"gi\");",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "37 two spaces make another name, where a cup team is refused the other's (4.5)",
+    "file": "src/app/actions/cup.ts",
+    "from": "t.id !== id && nameKey(t.name) === nameKey(clean)) ?",
+    "to": "t.id !== id && t.name.trim().toLowerCase() === clean.toLowerCase()) ?",
+    "also": [
+      {
+        "from": "String(typed ?? \"\").replace(/\\s+/g, \" \").trim();",
+        "to": "String(typed ?? \"\").trim();"
+      }
+    ],
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "38 “C — Winner” is not Flight C's (5.1 to 5.3, 5.6)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const span = short ? shortNameAt(line, short) : null;",
+    "to": "const span = short && line === \"\" ? shortNameAt(line, short) : null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "39 a bare number is read as a flight (5.9)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return short && /[a-z]/i.test(short) ? short : null;",
+    "to": "return short ? short : null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "40 one letter is read as a flight in a tournament with none (5.12)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "(names.flights.length > 1 && !names.isCup ? flightByItsLetter(category) : null)",
+    "to": "(!names.isCup ? flightByItsLetter(category) : null)",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "41 “Flight C flight — Winner”: the word is printed twice (5.5)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "(saysFlight(full) || saysFlight(called) ? \"\" : flight)",
+    "to": "flight",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "42 “US best pair” and “A/B — Winner” are left and not named (5.8, 5.10)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (noSuchFlight || opensWithShort(category, was)) done.left.push(category);",
+    "to": "if (noSuchFlight) done.left.push(category);",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "43 the second naming is left out: “Flight C Gold medal” once there is no Flight C (Q1)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (noSuchFlight || opensWithShort(category, was)) done.left.push(category);",
+    "to": "if (opensWithShort(category, was)) done.left.push(category);",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "44 the short name is asked before the full name, so “B — Best net (Flight C)” is Flight B's (QA, 20 Dec, the Sunday ruling)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const span = wordsAt(line, full).find((s) => countsAt(line, s.at, full));",
+    "to": "const span = known.some((k) => shortNameAt(line, shortOf(k.label) ?? \"\")) ? undefined : wordsAt(line, full).find((s) => countsAt(line, s.at, full));",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "45 two lines made equal, and the press does not say so (6.1, 6.10)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return { ...done, equal: madeEqual(prizes, done.lines) };",
+    "to": "return done;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "46 flights made again: two lines made equal, and the press does not say so (6.11)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return { lines, awarded, left, ...(equal.length > 0 ? { equal } : {}) };",
+    "to": "return { lines, awarded, left };",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "47 “remove it” is said where one of the two is already won (6.3)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (won) return `${are} Each keeps its own amount and winner.`;",
+    "to": "if (won && inACup) return `${are} Each keeps its own amount and winner.`;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "48 two lines of one name from the start are said again at every rename (6.2, 6.6)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (its.length < 2 || new Set(its.map((p) => nameKey(p.category))).size < 2) return [];",
+    "to": "if (its.length < 2) return [];",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "49 a prize won by somebody in another flight takes the new name (6.4, 6.9, Q12)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (winnerId !== null && inAnother(winnerId)) done.elsewhere",
+    "to": "if (winnerId === \"\" && inAnother(winnerId)) done.elsewhere",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "50 a winner who has withdrawn counts as being in another flight (6.8)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "return groups.some((g) => g.id === its && g.id !== flight.groupId);",
+    "to": "return its !== flight.groupId;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "51 a flight of the draw: a prize won by somebody of another flight takes the new name (6.10)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": ".some((b, i) => i !== at && b.playerIds.includes(playerId));",
+    "to": ".some((b, i) => i !== at && i < 0 && b.playerIds.includes(playerId));",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "52 the list of games is left out, so Skins is read as a sponsor (Q14)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const game = gameIn(category, names);",
+    "to": "const game = category === \"\" ? gameIn(category, names) : null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "53 the whole field's words are asked before the flight really called Team (Q15)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "const named = line.flight;",
+    "to": "const named = line.flight !== null && names?.whole.includes(line.flight) ? null : line.flight;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "54 “Team — Winner” is reworded when the flight called Team is made no more (Q15)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (!change || (change.gone && isTheWholeField(change.was, whole))) continue;",
+    "to": "if (!change) continue;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "55 two lines left at one press are counted, not named (5.10b, (e))",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return `${left.length} prizes were left as typed: ${quoted(left)}. Check their names on Prizes.`;",
+    "to": "return `${left.length} prizes were left as typed. Check their names on Prizes.`;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "56 a list that puts nobody first leaves somebody out (P3, Q2)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return orders.players.map((p) => ({ ...p, place: null })).sort(",
+    "to": "return orders.players.slice(1).map((p) => ({ ...p, place: null })).sort(",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "57 the one-prize refusal does not know the flights' names (Q11)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "names: event?.onePrizePerPlayer ? await prizeNamesNow(tx, eventId) : NO_NAMES,",
+    "to": "names: event ? NO_NAMES : await prizeNamesNow(tx, eventId),",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "58 the Cup screen does not show what the press says",
+    "file": "src/components/CupTeams.tsx",
+    "from": "{said && (",
+    "to": "{said === \"-\" && (",
+    "spec": "e2e/team-cup.spec.ts"
+  },
+  {
+    "what": "59 a team that is not one of this cup's two is not refused",
+    "file": "src/app/actions/cup.ts",
+    "from": "if (!teams?.some((t) => t.id === id)) return",
+    "to": "if (!teams) return",
+    "audit": [
+      "src/lib/__tests__/a-cup-makes-its-teams.audit.test.ts"
+    ]
+  },
+  {
+    "what": "60 a cup team's name is written by its id alone",
+    "file": "src/app/actions/cup.ts",
+    "from": "tx.group.updateMany({ where: { id: String(groupId), eventId }, data",
+    "to": "tx.group.updateMany({ where: { id: String(groupId) }, data",
+    "unit": [
+      "src/lib/__tests__/audit-idor.test.ts"
+    ]
+  },
+  {
+    "what": "61 flights made again: a line with a dash carries the mark of one without",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "to, ...(hasNoDash(to, after) ? { noDash: true } : {}) });",
+    "to": "to, noDash: hasNoDash(to, after) });",
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ]
+  },
+  {
+    "what": "62 flights made again: no prizes made equal is handed back as an empty list",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return { lines, awarded, left, ...(equal.length > 0 ? { equal } : {}) };",
+    "to": "return { lines, awarded, left, equal };",
+    "audit": [
+      "src/lib/__tests__/carrier-is-not-a-flight.audit.test.ts"
+    ]
+  },
+  {
+    "what": "63 “Fourball — Winner” is a name the app does not know",
+    "file": "src/lib/domain/prize-names.ts",
+    "from": "\"pinehurst\", \"fourball\", \"better ball\"",
+    "to": "\"pinehurst\", \"better ball\"",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "64 a flight missing by its letter is said by the letter alone",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return letter ? flightLabel(letter, 0) : null;",
+    "to": "return letter ? letter : null;",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "65 a missing flight is said without the word flight",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "return flightLabel(m[1].toUpperCase(), 0);",
+    "to": "return m[1].toUpperCase();",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx"
+    ]
+  },
+  {
+    "what": "66 a line typed with no dash stays behind when the flights are made again, on the Flights screen",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (!setApartAfter(rest) && !onlyAPrize(rest)) continue;",
+    "to": "if (!setApartAfter(rest)) continue;",
+    "spec": "e2e/flight-board.spec.ts"
+  },
+  {
+    "what": "67 nobody is marked next in line for the best gross, on Winners & money",
+    "file": "src/components/PrizesClient.tsx",
+    "from": "pl.suggested ? \" · next in line\"",
+    "to": "pl.suggested && p.category === \"\" ? \" · next in line\"",
+    "spec": "e2e/one-prize-per-player.spec.ts"
+  },
+  {
+    "what": "68 every name the app does not know puts nobody first, a sponsor's as well: as on a40bb8796 (S1 to S5)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "? null : { name, some: false };",
+    "to": "? null : { name, some: name !== \"\" };",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-prize-picker-reads-a-tie-on-real-rows.audit.test.ts"
+    ]
+  },
+  {
+    "what": "69 Seniors is read as a sponsor: the field's best is first for a prize for some of the players (S6, Q2, Q6)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "\"senior\",",
+    "to": "\"zz-nobody\",",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "70 the new note is left out: a sponsor's line says nothing of its name (S1 to S5)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (!putsNobodyFirst(not)) return ",
+    "to": "if (!putsNobodyFirst(not)) return category !== \"\" ? null : ",
+    "unit": [
+      "src/lib/__tests__/a-prize-line-follows-every-rename.test.tsx",
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "71 a part of the play is read as a sponsor: Round 4 opens on the field's best (ruling 2)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "|| PART_OF_THE_PLAY.test(listed.join(\" \")) ?",
+    "to": "|| (listed.length > 999 && PART_OF_THE_PLAY.test(listed.join(\" \"))) ?",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "72 the place before a division is dropped: the note names “division”, not “Second division” (ruling 3)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "(A_PLACE.test(words[at]) || aScore(at))",
+    "to": "((words.length > 999 && A_PLACE.test(words[at])) || aScore(at))",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "73 any Group is some of the players: a company called a group puts nobody first (ruling 4)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (word !== \"group\") return SOME_OF_THE_PLAYERS.has(word);",
+    "to": "if (word !== \"group\" || words.length > 0) return word === \"group\" || SOME_OF_THE_PLAYERS.has(word);",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "74 a prize's words in front of the name are not read: Best net Seniors opens on the field's best net (ruling 5)",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "while (isOfThePrize(words[from]) && !ofTheName(from)) from += 1;",
+    "to": "while (words.length > 999 && isOfThePrize(words[from]) && !ofTheName(from)) from += 1;",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "75 a game is asked after the flight the tournament has: Flight A Skins opens on Flight A's best",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "if (game) return { game };",
+    "to": "if (game && !flightNamed(category, names.flights)) return { game };",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "76 the tournament's own names are not taken out before a game is looked for: a flight called Eagles is a game",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "withoutAll(category, [...namedIn(category, names), ...itsOwn])",
+    "to": "withoutAll(category, itsOwn.slice(0, 0))",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  },
+  {
+    "what": "77 accents are not taken off: Séniors is read as a sponsor",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": ".normalize(\"NFD\")",
+    "to": ".normalize(\"NFC\")",
+    "unit": [
+      "src/lib/domain/__tests__/a-sponsors-prize-is-the-fields.test.ts"
+    ]
+  }
+]
