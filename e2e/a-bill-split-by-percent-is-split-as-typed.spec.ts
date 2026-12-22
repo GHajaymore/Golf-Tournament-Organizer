@@ -29,6 +29,10 @@ test.use({ storageState: join(process.cwd(), ".e2e", "player.json") });
  * Refused, with nothing saved: 50 / 49.6 (99.6%, "0.4% still to allocate"), 50.4 / 50 (100.4%, "0.4% over 100").
  * CONTROLS (green on main, `-g CONTROL`): 60 / 40 moves +4000; 60 / 30 is refused "10% still to allocate"; $10.01 in four
  * quarters moves +750 or +751 (a dead heat of a quarter cent each: one of the four takes the extra cent).
+ *
+ * RULED 22 Dec 2026 (Golf Product Lead, Q5): at most 2 decimal places, a third REFUSED in words ("Use up to 2 decimal
+ * places, like 33.33."), never rounded (P8); a box below 0 refused in words ("A percentage can't be below 0.", P10); a 0%
+ * box allowed, its person owing $0.00 and never in a $0.00 handover (CONTROL P9).
  */
 
 const data = JSON.parse(readFileSync(join(process.cwd(), ".e2e", "data.json"), "utf8")) as { eventId: string };
@@ -88,6 +92,15 @@ async function aPercentBill(page: Page, what: string, amount: string, mine: stri
     await main.getByLabel(`Percent for ${p.name}`, { exact: true }).fill(i === 0 ? mine : others[i - 1]);
   }
   return main.getByRole("button", { name: "Save expense" });
+}
+
+/** Who is on the open form's bill, in the order `aPercentBill` types them: me first, then the other three. */
+async function onTheBill(page: Page) {
+  const me = await page.locator("main").getByLabel("Who paid").inputValue();
+  const field = await prisma.player.findMany({ where: { eventId: data.eventId, status: "confirmed" }, orderBy: { seed: "asc" }, select: { id: true, name: true } });
+  const mine = field.find((f) => f.id === me);
+  if (!mine) throw new Error("the one who paid is not in the field");
+  return { mine, rest: field.filter((p) => p.id !== me) };
 }
 
 /** Save a bill the form accepts, wait for the whole answer, and say how far what I am owed moved. */
@@ -168,6 +181,66 @@ test("P7 a decimal comma: $100.00 at 50,4 / 49,6 moves by $49.60", async ({ page
     const before = await standing(page);
     const save = await aPercentBill(page, "p7 comma", "100.00", "50,4", ["49,6", "0", "0"]);
     expect(await savedAndMoved(page, before, "p7 comma", save)).toBe(4960);
+  } finally {
+    await sweep();
+  }
+});
+
+test("P8 a third decimal place, 33.333 / 33.333 / 33.334: refused in words, never rounded, and nothing is saved", async ({ page }) => {
+  // Ruled 22 Dec (Q5): a percentage takes at most 2 decimal places, and a third is REFUSED in words. Main rounds each box
+  // to a whole percent, 33 / 33 / 33, and says "1% still to allocate", which is not what was typed.
+  try {
+    const save = await aPercentBill(page, "p8 three places", "10.00", "33.333", ["33.333", "33.334", "0"]);
+    await expect(page.locator("main").getByText("Use up to 2 decimal places, like 33.33."), "a third decimal place was not refused in words").toBeVisible();
+    await expect(save, "a percentage with three decimal places could be saved").toBeDisabled();
+    expect(await prisma.expense.count({ where: { eventId: data.eventId, description: { startsWith: MARK } } })).toBe(0);
+  } finally {
+    await sweep();
+  }
+});
+
+test("P10 a minus in a box, -5 / 105: refused in words (\"can't be below 0\"), never clamped to 0 unsaid", async ({ page }) => {
+  // Ruled 22 Dec (Q5): "A percentage can't be below 0." if the box takes a minus at all. Main's box is text, takes "-5"
+  // and clamps it to 0 without a word (then 105% is "5% over 100"). If the cure's box refuses the minus as it is typed,
+  // that is asserted instead: the box does not hold one. Either way Save stays off and nothing is stored.
+  try {
+    const save = await aPercentBill(page, "p10 minus", "100.00", "-5", ["105", "0", "0"]);
+    const { mine } = await onTheBill(page);
+    const main = page.locator("main");
+    const held = await main.getByLabel(`Percent for ${mine.name}`, { exact: true }).inputValue();
+    if (held.includes("-")) {
+      await expect(main.getByText(/A percentage can(’|')t be below 0\./), "a minus was taken and not refused in words").toBeVisible();
+    } else {
+      expect(held, "the box dropped what was typed instead of refusing the minus alone").toBe("5");
+    }
+    await expect(save, "a split with a minus in it could be saved").toBeDisabled();
+    expect(await prisma.expense.count({ where: { eventId: data.eventId, description: { startsWith: MARK } } })).toBe(0);
+  } finally {
+    await sweep();
+  }
+});
+
+test("CONTROL P9 a 0% box is on the trip, not on this bill: the two at 0% owe $0.00, and no $0.00 handover is shown", async ({ page }) => {
+  // Ruled 22 Dec (Q5): a 0% box is allowed. Worked by hand: a share is the bill times its percentage, $100.00 x 0% =
+  // $0.00, so each of the two owes nothing on this bill whatever the other two boxes are rounded to (green on main, which
+  // stores 50 / 50 / 0 / 0). The fixture's own bill already names them in the settle-up, so "named in no line" is held
+  // here as: their stored share is nothing, and no handover of $0.00 is drawn.
+  try {
+    const before = await standing(page);
+    const save = await aPercentBill(page, "c-p9 zero", "100.00", "50.4", ["49.6", "0", "0"]);
+    const { rest } = await onTheBill(page);
+    await savedAndMoved(page, before, "c-p9 zero", save);
+    const shares = await prisma.expenseShare.findMany({
+      where: { expense: { eventId: data.eventId, description: `${MARK}: c-p9 zero` } },
+      select: { playerId: true, weight: true, amountCents: true },
+    });
+    for (const p of [rest[1], rest[2]]) {
+      const row = shares.find((s) => s.playerId === p.id);
+      expect({ weight: row?.weight ?? 0, cents: row?.amountCents ?? 0 }, `${p.name} at 0% was given a share of the bill`).toEqual({ weight: 0, cents: 0 });
+    }
+    // Each handover is one row beside its own Mark settled press (`standing` has drawn the page).
+    const handovers = page.locator("main").getByRole("button", { name: "Mark settled", exact: true }).locator("xpath=..");
+    for (const row of await handovers.all()) await expect(row, "a $0.00 handover was drawn").not.toContainText(/\$0\.00(?!\d)/);
   } finally {
     await sweep();
   }

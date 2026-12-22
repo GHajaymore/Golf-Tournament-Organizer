@@ -37,12 +37,19 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));
+// W5b draws the pot's own card (`SkinsPotClient`), whose round picker and presses ask the router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
+  usePathname: () => "/prizes",
+  useSearchParams: () => new URLSearchParams(""),
+}));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setSkinsEntrants } from "@/app/actions/skins";
 import { moneyFor } from "@/lib/services/expenses";
 import { skinsPotFor } from "@/lib/services/skins-pot";
 import { LEVEL, moneyClub, type MoneyEvent, type Who } from "./money-fixture";
+import { CARDS_NOT_RETURNED, HOLES_BLANK, potCardText } from "./skins-pot-words";
 
 const prisma = new PrismaClient();
 const TAG = "zz-money-five-wdred";
@@ -167,14 +174,20 @@ describe("a withdrawn player's half card wins nothing and holds nothing open (Ru
    * Ruled: Cat's card is no card. Holes 1-11: Ann, Bea and Dot all 4, a tie that carries. 12th: Ann 3 alone, 12 skins.
    * 13-18 tie: 6 unclaimed. Pot 4 x $10 = $40 (Cat's stake stays), every skin won is Ann's: Ann +$30.00, the rest -$10.00.
    * Main lets Cat's 3 on the 1st take a skin: 1 of 12 claimed, $3.33, so Ann +$26.67 and Cat -$6.67.
+   *
+   * On an OPEN round (Golf Product Lead, 22 Dec 2026, Q1 and Q2) the card level comes first: Cat's half card is no card,
+   * so it neither holds the pot open nor needs returning. Then ONE finality rule for all round money: before the close a
+   * skins pot counts a card only once it is returned (`certified` or `approved`). So W5 returns the three full cards and
+   * leaves Cat's `entered`, and W5b leaves all three `entered`: provisional until the close, which pays the same $30.00.
    */
-  const walkedIn = async (e: MoneyEvent, stage: { closedAt?: Date }) => {
+  const SIGNED = { status: "certified", certifiedBy: "zz marker", certifiedAt: new Date() } as const;
+  const walkedIn = async (e: MoneyEvent, stage: { closedAt?: Date }, fullCards: Parameters<MoneyEvent["card"]>[3] = {}) => {
     const stageId = await e.stage(stage);
     await skinsPot(e, stageId, [e.id.Ann, e.id.Bea, e.id.Cat, e.id.Dot]);
-    await e.card(stageId, e.id.Ann, birdiesOn(12));
-    await e.card(stageId, e.id.Bea, LEVEL);
+    await e.card(stageId, e.id.Ann, birdiesOn(12), fullCards);
+    await e.card(stageId, e.id.Bea, LEVEL, fullCards);
     await e.card(stageId, e.id.Cat, outAtTheTurn(birdiesOn(1)));
-    await e.card(stageId, e.id.Dot, LEVEL);
+    await e.card(stageId, e.id.Dot, LEVEL, fullCards);
     await withdraw(e.id.Cat);
     return stageId;
   };
@@ -191,13 +204,27 @@ describe("a withdrawn player's half card wins nothing and holds nothing open (Ru
     expect(await games(e, "Bea")).toBe(-1000);
   });
 
-  it("W5 round still open, the three still playing all in: the pot is final now, and pays what the close would", async () => {
+  it("W5 round still open, the three full cards RETURNED, Cat's half card only entered: final now, and pays what the close would", async () => {
     const e = await club.event();
-    const stageId = await walkedIn(e, {});
+    const stageId = await walkedIn(e, {}, SIGNED);
     const view = await skinsPotFor(e.eventId, stageId, false, "full", "");
     expect(view?.result?.provisional, "a card nobody will finish holds the pot open for the three who did").toBe(false);
     expect(await games(e, "Ann")).toBe(3000);
     await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
     expect(await games(e, "Ann"), "closing the round moved the money").toBe(3000);
+  });
+
+  it("W5b round open, the three full cards only ENTERED: provisional for the cards, $0, then the close pays Ann +$30.00", async () => {
+    const e = await club.event();
+    const stageId = await walkedIn(e, {});
+    const view = await skinsPotFor(e.eventId, stageId, false, "full", "");
+    expect(view?.result?.provisional, "a pot paid off cards nobody has returned").toBe(true);
+    expect(await games(e, "Ann")).toBe(0);
+    const said = potCardText(stageId, view);
+    expect(said, "the pot did not say it waits on the cards being returned").toContain(CARDS_NOT_RETURNED);
+    expect(said, "the pot blamed blank holes: Cat's are not still to come").not.toContain(HOLES_BLANK);
+    await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    expect(await games(e, "Ann"), "the close pays what returned cards would: Cat's 1st is nobody's").toBe(3000);
+    expect(await games(e, "Cat")).toBe(-1000);
   });
 });

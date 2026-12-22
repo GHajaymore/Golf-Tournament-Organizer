@@ -17,8 +17,10 @@ import { PrismaClient } from "@prisma/client";
  * (`event.leaguePoints === "nassau"`, `teamAId !== ""`), so a staked Nassau, or league points on singles, is halved by
  * the close without a word, and Make results final asks nothing at all.
  *
- * The exact words wait for the Golf Pro (the ruling says so), so these rows hold the words main and the ruling share:
- * "1 match has a nine unfinished" / "2 matches have a nine unfinished", "has a nine unfinished" on completing.
+ * THE WORDS (Golf Product Lead, 22 Dec 2026, Q4): final, and each row asserts the WHOLE sentence with the round's own label
+ * (`roundOrWeekLabel`: every event here has one playing round, so "Round 1", and "Week 1" where league points make it a
+ * league). Main says "If one side walked off" and lacks "so nobody wins that nine in a Nassau"; both change. The sentence
+ * comes first, any other sentence the dialog asks follows it, then the one question (N32).
  *
  * Cards (holes 1 to 18; A Ann's side won it, H halved, . not played), worked from Rule 3.2a and the Nassau's three legs:
  *   WON_5_4    AAAAAHHHHHHHHH....  front: Ann 5 up, done. Back: 10-14 halved, 15-18 unplayed, level with 4 to play:
@@ -53,6 +55,12 @@ afterAll(async () => {
 const WON_5_4 = "AAAAAHHHHHHHHH....";
 const OFF_TENTH = "HHHHH....AAAAAHHHH";
 
+/** The ruled sentences, written out as the ruling gives them (22 Dec, Q4). */
+const ONE_ON_CLOSE = (label: string) =>
+  `1 match has a nine unfinished: closing ${label} halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first.`;
+const TWO_ON_CLOSE = "2 matches have a nine unfinished: closing Round 1 halves each one, so nobody wins those nines in a Nassau. If one side gave it up, give the other side the holes left first.";
+const ONE_ON_COMPLETE = "1 match in Round 1 has a nine unfinished: making the results final halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first.";
+
 /** A launched tournament with its secretary at the desk. */
 async function anEvent(data: NonNullable<Parameters<typeof club.event>[0]> = {}) {
   const e = await club.event({ launchedAt: new Date(), ...data });
@@ -80,11 +88,11 @@ async function fourBall(e: MoneyEvent, holes: string) {
   return stageId;
 }
 
-/** The close was asked, in the shared words, and wrote nothing. */
+/** The close was asked, in the ruled sentence, and wrote nothing. */
 async function askedOnClose(stageId: string, words: string) {
   const r = await setRoundClosed(stageId, true);
   expect(r.ok, "closing halved a Nassau nine without asking").toBe(false);
-  expect(r.error ?? "").toContain(words);
+  expect(r.error ?? "", "the close did not say the ruled sentence, whole").toContain(words);
   expect(await closedAt(stageId), "asked, and closed anyway").toBeNull();
   return r.error ?? "";
 }
@@ -95,14 +103,15 @@ describe("closing a round asks before it halves a Nassau nine", () => {
     const { stageId } = await e.singles([["Ann", "Bea", WON_5_4]]);
     await agreed(stageId);
     await e.game(stageId, "nassau");
-    await askedOnClose(stageId, "1 match has a nine unfinished");
+    await askedOnClose(stageId, ONE_ON_CLOSE("Round 1"));
   });
 
   it("N23b league Nassau points on a SINGLES match, no stake: asked (singles count as sides do)", async () => {
     const e = await anEvent({ leaguePoints: "nassau" });
     const { stageId } = await e.singles([["Ann", "Bea", WON_5_4]]);
     await agreed(stageId);
-    await askedOnClose(stageId, "1 match has a nine unfinished");
+    // League points make it a league, and a league closes a Week: the round's own label.
+    await askedOnClose(stageId, ONE_ON_CLOSE("Week 1"));
   });
 
   it("N26 sent off the 10th and won 5&4 with the FRONT undecided: asked", async () => {
@@ -110,14 +119,14 @@ describe("closing a round asks before it halves a Nassau nine", () => {
     const { stageId } = await e.singles([["Ann", "Bea", OFF_TENTH]], { off: 10 });
     await agreed(stageId);
     await e.game(stageId, "nassau");
-    await askedOnClose(stageId, "1 match has a nine unfinished");
+    await askedOnClose(stageId, ONE_ON_CLOSE("Round 1"));
   });
 
   it("N27 sides (four-ball) with a staked Nassau and no league: asked", async () => {
     const e = await anEvent();
     const stageId = await fourBall(e, WON_5_4);
     await e.game(stageId, "nassau");
-    await askedOnClose(stageId, "1 match has a nine unfinished");
+    await askedOnClose(stageId, ONE_ON_CLOSE("Round 1"));
   });
 
   it("N28 a group's own staked Nassau: only that group's match is counted, and nobody, no group and no stake is named", async () => {
@@ -126,7 +135,7 @@ describe("closing a round asks before it halves a Nassau nine", () => {
     const { stageId } = await e.singles([["Ann", "Bea", WON_5_4], ["Cat", "Dot", WON_5_4]], { off: 1 });
     await agreed(stageId);
     await e.game(stageId, "nassau", { groupKey: "Group 1" });
-    const said = await askedOnClose(stageId, "1 match has a nine unfinished");
+    const said = await askedOnClose(stageId, ONE_ON_CLOSE("Round 1"));
     for (const private_ of ["Group 1", `${TAG} Ann`, `${TAG} Bea`, "$10", "10.00"]) {
       expect(said, `the question names "${private_}" of a group's private game`).not.toContain(private_);
     }
@@ -137,7 +146,24 @@ describe("closing a round asks before it halves a Nassau nine", () => {
     const { stageId } = await e.singles([["Ann", "Bea", WON_5_4], ["Cat", "Dot", WON_5_4]]);
     await agreed(stageId);
     await e.game(stageId, "nassau");
-    await askedOnClose(stageId, "2 matches have a nine unfinished");
+    await askedOnClose(stageId, TWO_ON_CLOSE);
+  });
+
+  it("N32 the four-ball with a staked Nassau AND a $2 nearest-the-pin nobody won: ONE dialog, both sentences, one question", async () => {
+    // Case 32 as ruled (22 Dec, Q4): an unfinished nine plus a contest with money in it that nobody was named for. The nine
+    // sentence first, then the contest's, then the one question; No writes nothing.
+    const e = await anEvent();
+    const stageId = await fourBall(e, WON_5_4);
+    await e.game(stageId, "nassau");
+    // "KP 7th" holds its hole in its name, so that is its title (`contestTitle` adds no " · 7th"). Everyone in, at $2.
+    await prisma.contest.create({ data: { eventId: e.eventId, stageId, kind: "closest-pin", name: "KP 7th", hole: 7, buyInCents: 200, entryMode: "opt-out" } });
+    const r = await setRoundClosed(stageId, true);
+    expect(r.ok, "closing halved the nine and settled the contest without asking").toBe(false);
+    expect(r.error, "not the one dialog, in the ruled words").toBe(
+      `${ONE_ON_CLOSE("Round 1")} Nobody is named as the winner of KP 7th, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.`,
+    );
+    expect(await closedAt(stageId), "No wrote something: the round closed").toBeNull();
+    expect(await prisma.contestEntry.count({ where: { contest: { stageId }, won: true } }), "No named a winner").toBe(0);
   });
 });
 
@@ -149,7 +175,7 @@ describe("Make results final asks too", () => {
     await e.game(stageId, "nassau");
     const r = await setEventStatus(e.eventId, "completed");
     expect(r.ok, "making the results final halved a Nassau nine without asking").toBe(false);
-    expect(r.error ?? "").toContain("has a nine unfinished");
+    expect(r.error ?? "", "Make results final did not say the ruled sentence").toContain(ONE_ON_COMPLETE);
     expect((await prisma.event.findUniqueOrThrow({ where: { id: e.eventId } })).status, "asked, and completed anyway").toBe("live");
     expect(await closedAt(stageId)).toBeNull();
   });

@@ -335,7 +335,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
-   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 90,
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 115,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,
