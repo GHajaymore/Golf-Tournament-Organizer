@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { NOT_PARTS, STATUS_CONTEXT, line, pageStatus, runState, statusForVerdict, stillWaiting } from "../../../scripts/qa/reader.mjs";
+import { NOT_PARTS, STATUS_CONTEXT, line, pageStatus, reading, runState, statusForVerdict, stillWaiting } from "../../../scripts/qa/reader.mjs";
 import { readVerbatim } from "./source";
 
 /**
@@ -167,5 +167,66 @@ describe("a cancelled run has answered the watch", () => {
 
   it("CONTROL: the same round still in flight does", () => {
     expect(stillWaiting({ at: "", runs: [run("in flight")], heads: [{ sha: head, verify: "not started" }] }, [head])).toBe(true);
+  });
+});
+
+/**
+ * A HEAD'S OWN ROUND IS ASKED FOR, NOT ONLY THE RECENT FORTY (18 Dec 2026). About forty newer
+ * runs pushed round run 50402047582 off `actions/runs?per_page=40`; verify on that head was
+ * already green, so the watch ended with two jobs still running.
+ */
+describe("a reading finds the asked head's round though the recent list has lost it", () => {
+  const head = "e".repeat(40);
+  const newer = (id: number) => ({ id, name: "CI", path: ".github/workflows/ci.yml", head_branch: "main", head_sha: "f".repeat(40), status: "completed", conclusion: "success", html_url: "" });
+  const mine = { id: 50402047582, name: "Round", path: ".github/workflows/round.yml", head_branch: "round/x-1", head_sha: head, status: "in_progress", conclusion: null, html_url: "" };
+  const jobsOf = (id: number) => (id === mine.id ? [...fixed(["queued", null]), job("part-1", "in_progress", null)] : [job("verify")]);
+  /** A stand-in for GitHub: the recent list is forty unrelated runs, the head's own question finds the round. */
+  const github = (opts: { refuseHead?: boolean } = {}) => {
+    const asked: string[] = [];
+    const ask = (...a: string[]) => {
+      const url = a[1];
+      asked.push(url);
+      const run = /actions\/runs\/(\d+)\/jobs/.exec(url);
+      if (run) return { value: { jobs: jobsOf(Number(run[1])) } };
+      if (url.includes("head_sha=")) return opts.refuseHead ? { error: "HTTP 403" } : { value: { workflow_runs: url.includes(head) ? [mine] : [] } };
+      if (url.includes("actions/runs?per_page=40")) return { value: { workflow_runs: Array.from({ length: 40 }, (_, i) => newer(i + 1)) } };
+      if (url.includes("check-runs")) return { value: { check_runs: [{ status: "completed", conclusion: "success" }] } };
+      return { value: [] };
+    };
+    return { ask, asked };
+  };
+  const same = (s: string) => s;
+
+  it("the in-flight round on the asked head is found and holds the watch, with verify already green", async () => {
+    const g = github();
+    const r = await reading([head], g.ask, same, async () => null);
+    expect(r.refused).toBeUndefined();
+    expect(r.runs.map((x) => x.id)).toContain(mine.id);
+    expect(stillWaiting(r, [head])).toBe(true);
+  });
+
+  it("asks once per asked head, not once per run", async () => {
+    const g = github();
+    await reading([head], g.ask, same, async () => null);
+    expect(g.asked.filter((u) => u.includes("head_sha=")).length).toBe(1);
+    expect(g.asked.some((u) => u.includes(`head_sha=${head}&per_page=20`))).toBe(true);
+  });
+
+  it("a run in both lists is read once", async () => {
+    const both = { ...mine };
+    const ask = (...a: string[]) => (a[1].includes("jobs") ? { value: { jobs: jobsOf(mine.id) } } : a[1].includes("check-runs") ? { value: { check_runs: [] } } : { value: { workflow_runs: [both] } });
+    const r = await reading([head], ask, same, async () => null);
+    expect(r.runs.filter((x) => x.id === mine.id).length).toBe(1);
+  });
+
+  it("a refused question about the head is a refused reading, which keeps the watch waiting", async () => {
+    const r = await reading([head], github({ refuseHead: true }).ask, same, async () => null);
+    expect(r.refused).toContain("HTTP 403");
+    expect(r.runs).toEqual([]);
+  });
+
+  it("a short sha that cannot be expanded is said so, never skipped", async () => {
+    const r = await reading(["abc1234"], github().ask, () => null, async () => null);
+    expect(r.refused).toContain("abc1234");
   });
 });

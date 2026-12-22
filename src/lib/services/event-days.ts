@@ -1,11 +1,14 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { formatDeadline } from "@/lib/deadline";
+import { closingDayWithFirstDay } from "@/lib/domain/create-answers";
 import { daysInWords, daysToKeep, roundMovesInWords, roundsWithTheEvent, type RoundMoves } from "@/lib/domain/event-days";
 import { leagueOf } from "@/lib/domain/league-of";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
+import { todayForEvent } from "./club-clock";
 import { formattingForEvent } from "./organization";
 import { acrossRoundsRefusal } from "./round-change";
 import { notifyRoundsMoved } from "./round-moved-notify";
@@ -34,12 +37,18 @@ export async function eventDaysToSave(
 > {
   const event = await prisma.event.findUniqueOrThrow({
     where: { id: eventId },
-    select: { startOn: true, endOn: true, dates: true, status: true, playKind: true, leaguePoints: true, attendanceMode: true },
+    select: {
+      startOn: true, endOn: true, dates: true, status: true, playKind: true, leaguePoints: true, attendanceMode: true,
+      regOpens: true, regDeadline: true, registrationOpen: true,
+    },
   });
   const days = daysToKeep({ ...typed, launched: isLaunched(event.status), hadFirst: event.startOn !== "" });
   if (!days.ok) return days;
   const { locale } = await formattingForEvent(eventId);
   const kept: KeptDays = { startOn: days.startOn, endOn: days.endOn, dates: daysInWords(days.startOn, days.endOn, locale, event) };
+
+  // An event made without a day (the old create) is given the day its entries close with its first one, in the club's own day.
+  const closes = closingDayWithFirstDay({ ...event, launched: isLaunched(event.status) }, kept.startOn, await todayForEvent(eventId));
 
   const nothing: RoundMoves = { moves: [], left: [] };
   const planned = async (): Promise<RoundMoves> => {
@@ -68,25 +77,33 @@ export async function eventDaysToSave(
 
   // What really moved, known once `keep` has committed.
   let done = nothing;
+  let closingKept = false;
   const keep = async <T>(write: (db: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
     const plan = await planned();
-    const { value, moved } = await prisma.$transaction(async (tx) => {
+    const { value, moved, closing } = await prisma.$transaction(async (tx) => {
       const value = await write(tx);
+      // Only where the organizer has still set none, opened none and kept the opening day it was worked from: what they did in
+      // another tab in the meantime stands.
+      const closed = closes
+        ? await tx.event.updateMany({ where: { id: eventId, regOpens: event.regOpens, regDeadline: "", registrationOpen: false }, data: { regDeadline: closes } })
+        : { count: 0 };
       const moved: RoundMoves["moves"] = [];
       for (const m of plan.moves) {
         // Only a round still on the day it was read on: one moved in another tab in the meantime keeps the day it was given there.
         const changed = await tx.stage.updateMany({ where: { id: m.id, eventId, playedOn: m.from }, data: { playedOn: m.to, deadline: m.deadline } });
         if (changed.count === 1) moved.push(m);
       }
-      return { value, moved };
+      return { value, moved, closing: closed.count === 1 };
     });
     done = { moves: moved, left: plan.left };
+    closingKept = closing;
     return value;
   };
   // Told as a round moved on its own is (`setStagePlayedOn`): once launched, every entry a push can reach, ONE notice. Never throws.
   const tellRounds = async (): Promise<string> => {
     const unreached = done.moves.length > 0 ? await notifyRoundsMoved(eventId, done.moves.map((m) => ({ stageId: m.id, before: m.from, after: m.to }))) : "";
-    return [roundMovesInWords(done, locale), unreached].filter(Boolean).join(" ");
+    const closing = closingKept ? `Entries close ${formatDeadline(closes, locale)}. Change it on Entries.` : "";
+    return [roundMovesInWords(done, locale), closing, unreached].filter(Boolean).join(" ");
   };
   return { ok: true, kept, keep, tellRounds };
 }

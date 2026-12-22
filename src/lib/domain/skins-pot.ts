@@ -38,7 +38,13 @@ export interface PotResult {
   unclaimedSkins: number;
   /** Always zero. Kept so a reader does not go looking for a carry. */
   carryCents: number;
+  /**
+   * What each player won and is up or down. EMPTY while `provisional`: the next card can change every amount, so none is
+   * worked out (`money-layout.ts`: final only, never live). Held here, not in each screen, so no reader can print one early.
+   */
   readonly shares: readonly PotShare[];
+  /** Everybody in the pot and the skins he holds so far, in play or settled. Golf, not money, so it never waits. */
+  readonly skinsByPlayer: readonly { playerId: string; skins: number }[];
   /** True while any hole is still unplayed or an entrant's card is in dispute, so the sheet is provisional. */
   provisional: boolean;
 }
@@ -124,7 +130,8 @@ export function skinsPot(
 
   const claimedSkins = outcome.standings.reduce((a, s) => a + s.skins, 0);
   const unclaimedSkins = Math.max(0, outcome.unclaimed);
-  const skinsByPlayer = new Map(outcome.standings.map((s) => [s.playerId, s.skins]));
+  const skinsOf = new Map(outcome.standings.map((s) => [s.playerId, s.skins]));
+  const provisional = holesUnplayed > 0 || cardInDispute;
 
   // Divided by the skins actually WON, so the week goes out in full. Holes
   // that were tied and never won are not a share of the pot going begging —
@@ -136,15 +143,16 @@ export function skinsPot(
   // takes back exactly what they put in.
   const weights =
     claimedSkins > 0
-      ? players.map((id) => skinsByPlayer.get(id) ?? 0)
+      ? players.map((id) => skinsOf.get(id) ?? 0)
       : players.map(() => 1);
   const amounts = splitExactly(potCents, weights);
 
-  const shares: PotShare[] = players.map((id, i) => {
+  // Nothing is won until nothing can change. See `PotResult.shares`.
+  const shares: PotShare[] = provisional ? [] : players.map((id, i) => {
     const wonCents = amounts[i] ?? 0;
     return {
       playerId: id,
-      skins: skinsByPlayer.get(id) ?? 0,
+      skins: skinsOf.get(id) ?? 0,
       wonCents,
       stakeCents: stake,
       netCents: wonCents - stake,
@@ -160,19 +168,21 @@ export function skinsPot(
     /** Always zero: a week settles on its own and carries nothing forward. */
     carryCents: 0,
     shares,
-    provisional: holesUnplayed > 0 || cardInDispute,
+    skinsByPlayer: players.map((id) => ({ playerId: id, skins: skinsOf.get(id) ?? 0 })),
+    provisional,
   };
 }
 
 /**
- * Nobody won a hole outright, so every player takes their stake back.
+ * Nobody won a hole outright, so every player takes their stake back. Only a
+ * FINAL pot says so: before the first card every pot has no skin won.
  *
  * Asked of `claimedSkins`, never of the payouts: in exactly this case every
  * share HAS a payout — its own stake — so "nobody has winnings" is never true
  * and a screen asking it printed each player as a winner of 0 skins.
  */
 export function stakesGoBack(result: PotResult): boolean {
-  return result.claimedSkins === 0;
+  return !result.provisional && result.claimedSkins === 0;
 }
 
 export interface NightPurseRow {
@@ -209,7 +219,8 @@ export interface NightPurse {
  * the screen prints both numbers rather than only the rows.
  *
  * Most up first; ties by id so the order is stable. Games not yet entered
- * (no result) are skipped.
+ * (no result) are skipped. A game still in play has no shares, so the figures
+ * are the finished games' alone and `final` says the night is not over.
  */
 export function nightPurse(results: readonly (PotResult | null)[]): NightPurse {
   const rows = new Map<string, NightPurseRow>();
@@ -374,10 +385,11 @@ export function ownSkinsOnly<
   },
 >(view: V, mine: ReadonlySet<string>): V {
   const shares = (view.result?.shares ?? []).filter((s) => mine.has(s.playerId));
+  const skinsByPlayer = (view.result?.skinsByPlayer ?? []).filter((s) => mine.has(s.playerId));
   return {
     ...view,
     // A reader with no line of his own in it is shown the pot and its people, and no working.
-    result: view.result && shares.length > 0 ? { ...view.result, shares } : null,
+    result: view.result && skinsByPlayer.length > 0 ? { ...view.result, shares, skinsByPlayer } : null,
     transfers: [],
     holes: view.holes.map((h) => (h.playerId && !mine.has(h.playerId) ? { ...h, playerId: null } : h)),
   };

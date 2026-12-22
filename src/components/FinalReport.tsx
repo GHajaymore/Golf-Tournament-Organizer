@@ -270,7 +270,7 @@ export function FinalReport({
               <h2 id="fr-stars-h">Won every match</h2>
               <div className="fr-stars">
                 {report.stars.map((s) => (
-                  <div key={`${s.side}:${s.name}`} className="fr-star">
+                  <div key={s.id ?? `${s.side}:${s.name}`} className="fr-star">
                     <div className="fr-who">{s.name}</div>
                     <div className="fr-rec">
                       {s.played} – 0 · {s.side === "A" ? ta : tb}
@@ -296,7 +296,7 @@ export function FinalReport({
                   <div key={side}>
                     <div className="fr-rec-h">{side === "A" ? ta : tb}</div>
                     {report.records[side].map((r) => (
-                      <div key={r.name} className="fr-row">
+                      <div key={r.id ?? r.name} className="fr-row">
                         <span>{r.name}</span>
                         <span className="fr-bar">
                           <i

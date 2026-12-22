@@ -1,15 +1,17 @@
-import { test, expect, type Page } from "./coverage";
+import { test, expect, closeAll, type Browser, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { EventScreen } from "./console/event";
 import { pressRadio } from "./press-radio";
+import { keepCardOf } from "./keep-on-play";
 import { makeCommitteeCorrection } from "./committee-correction";
+import { overflowing, pageSidewaysPx } from "./overflow";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, openRound, type Club } from "./rounds-fixture";
 
 /**
  * WHERE A MATCH IS PLAYED DECIDES WHICH HOLES ITS STROKES FALL ON (13 Dec 2026, H4).
  *
- * Four things the secretary does, each read back from the rows and from Score entry after a reload:
+ * Seven things the secretary does, each read back from the rows and, but for the last, from Score entry after a reload:
  *
  *   the round moves        a match with no course of its own goes with its round; one the secretary gave another course stays there
  *   the only venue         a net match is scored off the tournament's one venue, with no course chosen on the tournament
@@ -17,6 +19,12 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, open
  *                          tournament is completed the same press is refused in words and nothing moves
  *   after the first card   the round's first card freezes everybody's handicap at the round's course; a match at another course
  *                          still gives the strokes of its own, and that course cannot then be taken off the tournament
+ *   a second course        players choose their course and a match has been scored at the only one ticked: another is ticked, the
+ *                          scored match keeps its course, strokes and result, and a pair still to play may name either
+ *   a corrected card       the course's stroke index is put right with scores in: left for later nothing moves, re-scored it does
+ *   a long name            "Where was this played?" on a phone, 320 and 393 wide, with a course whose name is longer than the
+ *                          screen: nothing slides sideways, the boxes for another set of tees are drawn only when asked for, and
+ *                          "Use this course" stores the course and the set
  *
  * A PHONE OPENS A HOLE AT A TIME ("Hole by hole"), with the whole card one press away ("Full card"): there the par row is not
  * drawn until it is asked for. So the whole card is opened before it is read, as a person would (`openMatch`).
@@ -29,7 +37,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, centre, gotoStages, open
  * WHAT IT CANNOT SEE: a casual round moved to another course. No screen of a casual round offers that press (`/stages` sends it
  * to Score entry), so it is held on rows in `casual-round-strokes-by-hand.audit.test.ts`.
  *
- * The fourth has rated tees, and is worked beside it.
+ * The fourth has rated tees, and is worked beside it. So are the two about a course changed after the scores are in, which run
+ * at all three screen sizes.
  *
  * Memory: one light page a test. The service worker is blocked (a save it sends never meets the page's requests on WebKit).
  */
@@ -72,7 +81,7 @@ async function course(club: Club, which: keyof typeof CARD) {
 }
 
 /** A live net round robin, kept on full cards: one match for every two players. */
-async function netMatches(club: Club, players: 2 | 4, event: Record<string, unknown>) {
+async function netMatches(club: Club, players: 2 | 4 | 6, event: Record<string, unknown>, who: readonly (readonly [string, number])[] = PLAYERS) {
   const made = await makeEvent(club, "Matchplay League", {
     status: "live",
     stages: [{ type: "Round Robin", format: "Match Play", scoringBasis: "net" }],
@@ -82,7 +91,7 @@ async function netMatches(club: Club, players: 2 | 4, event: Record<string, unkn
   });
   await prisma.stage.update({ where: { id: made.stages[0].id }, data: { scoreInput: "gross-cards", matchKeptBy: "cards" } });
   for (const [i, p] of made.players.entries()) {
-    await prisma.player.update({ where: { id: p.id }, data: { name: PLAYERS[i][0], handicap: PLAYERS[i][1] } });
+    await prisma.player.update({ where: { id: p.id }, data: { name: who[i][0], handicap: who[i][1] } });
   }
   const matches = [];
   for (let i = 0; i < players; i += 2) {
@@ -345,6 +354,340 @@ test("the secretary corrects where a match was played after its cards are in: th
       expect((await row(match.id)).courseId, "a completed tournament's match was moved").toBe(away.id);
       expect(await holesOf(match.id), "a completed tournament's result was worked again").toEqual(bWins(16, 17, 18));
     });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * THE COURSE IS CHANGED AFTER THE SCORES ARE IN (19 Dec 2026). Two walks, at all three screen sizes.
+ *
+ * Every pair is an index of 20.6 against 10.0. Rule 6.1a and the WHS course handicap: index x Slope / 113 + (Course Rating - par),
+ * a singles match at 100%, rounded once, and the higher is given the difference.
+ *   home, par 71, 70.1 / 125    20.6 is 22.788 - 0.9 = 21.888, so 22     10.0 is 11.062 - 0.9 = 10.162, so 10     12 strokes
+ *   away, par 72, 72.9 / 131    20.6 is 23.881 + 0.9 = 24.781, so 25     10.0 is 11.593 + 0.9 = 12.493, so 12     13 strokes
+ *   no course at all            the bare indexes, 21 and 10                                                       11 strokes
+ *
+ * The one receiving takes 5 on every hole and the other 4, so a hole with a stroke is halved and one without is lost.
+ *   12 at home      none on S.I. 13-18: holes 5, 7, 9, 14, 16 and 18. Four down after the 14th, the 15th halved: 4&3.
+ *   13              the 9th (S.I. 13) is halved too: four down after the 16th, 4&2.
+ *   11              the 12th (S.I. 12) is lost too: five down after the 14th, 5&4.
+ *   home corrected  the S.I. of holes 14 and 17 the other way round, 11 and 16. Still 12, now none on 5, 7, 9, 16, 17 and 18.
+ *                   Three down after the 15th, four down after the 16th: 4&2.
+ */
+const PAIRS = [["zzAnn Moor", 20.6], ["zzBea Holt", 10], ["zzCat Reed", 20.6], ["zzDan Frost", 10], ["zzEve Lamb", 20.6], ["zzFay Nunn", 10]] as const;
+const CORRECTED_SI = CARD.home.si.map((s, i) => (i === 13 ? 11 : i === 16 ? 16 : s));
+
+/** The club's Courses list on Event set-up, where a course is ticked for the tournament and its card is corrected. */
+async function coursesOnEvent(page: Page): Promise<Locator> {
+  await page.goto(`/event?bust=${Date.now()}`);
+  const card = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Courses$/ }) }).first();
+  await expect(card, "Event set-up has no list of courses").toBeVisible({ timeout: 20_000 });
+  return card;
+}
+
+/** One match on Score entry, from a fresh load: the course and its card, the strokes given, and the result if it has one. */
+async function matchReads(page: Page, name: string, which: keyof typeof CARD, strokes: number, result?: RegExp, si: readonly number[] = CARD[which].si) {
+  await openMatch(page, name);
+  expect(await cardOnScreen(page), `${name}'s match is not on the ${which} card`).toEqual({ pars: [...CARD[which].pars], si: [...si] });
+  await expect(page.getByText(CARD[which].name).locator("visible=true").first(), `${name}'s match does not name its course`).toBeVisible();
+  await expect(page.getByTitle(new RegExp(` receives ${strokes} shots over the round$`)).first(), `${name}'s match does not give ${strokes} strokes`).toBeVisible();
+  if (result) await expect(page.getByText(result).locator("visible=true").first(), `${name}'s match does not read ${result}`).toBeVisible();
+}
+
+/** A match with no course yet, opened on Score entry: it asks where it was played. */
+async function askedWherePlayed(page: Page, name: string) {
+  await page.goto(`/entry?bust=${Date.now()}`);
+  const inList = page.locator("button.match-row").filter({ hasText: name });
+  await expect(inList, `Score entry does not list ${name}'s match`).toBeVisible({ timeout: 20_000 });
+  await live(inList, `${name}'s match`);
+  await inList.click();
+  await expect(inList, `${name}'s match did not open`).toHaveAttribute("aria-current", "true");
+  await expect(page.getByText("Where was this played?"), `${name}'s match, still to play, is not asked where`).toBeVisible({ timeout: 20_000 });
+}
+
+/** The question answered: the secretary presses one of the club's courses, then "Use this course". */
+async function saysWherePlayed(page: Page, name: string, which: keyof typeof CARD) {
+  await askedWherePlayed(page, name);
+  const choice = page.getByRole("button", { name: new RegExp(CARD[which].name) });
+  await centre(choice);
+  await choice.click();
+  const use = page.getByRole("button", { name: "Use this course" });
+  await expect(use).toBeEnabled();
+  await centre(use);
+  await use.click();
+}
+
+/** The player on their own phone, with the round's code: one hole scored on a card they have begun. */
+async function bogeysOnPhone(browser: Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; userAgent?: string }, at: { code: string; matchId: string; name: string; hole: number }, errors: string[]) {
+  const { code, matchId, name, hole } = at;
+  const phone = await browser.newContext({
+    baseURL,
+    storageState: { cookies: [], origins: [] },
+    viewport: use.viewport ?? { width: 393, height: 851 },
+    userAgent: use.userAgent,
+    isMobile: true,
+    hasTouch: true,
+    serviceWorkers: "block",
+  });
+  try {
+    const page = await phone.newPage();
+    watchPageErrors(page, errors, "player");
+    await page.goto("/play");
+    await expect(page.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
+    await page.getByLabel("Your code").fill(code);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await keepCardOf(page, name);
+    const mark = page.getByRole("button", { name: new RegExp(`^Hole ${hole},`) });
+    await expect(mark, "the player's card never opened").toBeVisible({ timeout: 30_000 });
+    await live(mark, `hole ${hole} on the player's card`);
+    await mark.click();
+    await expect(page.getByLabel(`Strokes on hole ${hole}`)).toBeVisible({ timeout: 10_000 });
+    const bogey = page.getByRole("button", { name: /Bogey$/ });
+    await expect(bogey).toBeEnabled();
+    await bogey.click();
+    // Read back from the rows before the phone is put away: closing it would end a save still on its way.
+    await expect
+      .poll(async () => JSON.parse((await prisma.matchScorecard.findUniqueOrThrow({ where: { matchId_slot: { matchId, slot: "A" } } })).strokes)[hole - 1], {
+        message: `the player's hole ${hole} did not land`,
+        timeout: 20_000,
+      })
+      .toBe(5);
+  } finally {
+    await closeAll(phone);
+  }
+}
+
+test("players choose their course, one is ticked and a match is scored there: a second course ticked leaves it as it was, and a pair still to play may name either", async ({ page, context, browser, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("choose", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const [home, away] = [await course(club, "home"), await course(club, "away")];
+    await rate(home.id, "home", 70.1, 125);
+    await rate(away.id, "away", 72.9, 131);
+    const { event, stages, matches } = await netMatches(
+      club,
+      6,
+      { course: "", courseMode: "open", playerAccess: "code", scoreEntryBy: "players", scoreEntryWindow: "during" },
+      PAIRS,
+    );
+    await prisma.eventCourse.create({ data: { eventId: event.id, courseId: home.id } });
+    const letters = "ABCDEFGHJKMNPQRTWXYZ2346789";
+    const code = "ZZ" + Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
+    await prisma.stage.update({ where: { id: stages[0].id }, data: { accessCode: code, lineupPublished: true } });
+    const [scored, second, third] = matches;
+    // The match is walked in from the 15th: Bea's card is in, and Ann has the 15th to write down.
+    await prisma.matchScorecard.createMany({
+      data: [
+        { eventId: event.id, matchId: scored.id, slot: "A", strokes: JSON.stringify(new Array(18).fill(null).map((_, i) => (i < 14 ? 5 : null))) },
+        { eventId: event.id, matchId: scored.id, slot: "B", strokes: JSON.stringify(new Array(18).fill(null).map((_, i) => (i < 15 ? 4 : null))) },
+      ],
+    });
+    const fourAndThree = bWins(5, 7, 9, 14).map((h, i) => (i < 15 ? h : null));
+
+    await test.step("zzAnn writes down the 15th on her phone: twelve strokes at the one course ticked, beaten 4&3", async () => {
+      await bogeysOnPhone(browser, baseURL!, testInfo.project.use, { code, matchId: scored.id, name: "zzAnn Moor", hole: 15 }, errors);
+      await expect.poll(() => holesOf(scored.id), { message: "the match has not the result its cards give at the home course", timeout: 30_000 }).toEqual(fourAndThree);
+      // Nobody said where it was played, so ticking another course is what could lose it.
+      expect((await row(scored.id)).courseId, "the match already names a course, and this walk proves nothing").toBeNull();
+    });
+
+    await signIn(context, baseURL!, club, event.id);
+    await test.step("the secretary ticks the second course on Event set-up", async () => {
+      const courses = await coursesOnEvent(page);
+      const tick = courses.getByRole("checkbox", { name: `Use ${away.name}`, exact: true });
+      await expect(courses.getByRole("checkbox", { name: `Use ${home.name}`, exact: true })).toBeChecked();
+      await expect(tick).not.toBeChecked();
+      await centre(tick);
+      await live(tick, "the second course's tick");
+      await tick.click();
+      await expect
+        .poll(async () => (await prisma.eventCourse.findMany({ where: { eventId: event.id } })).map((c) => c.courseId).sort(), { message: "the second course was not stored", timeout: 20_000 })
+        .toEqual([home.id, away.id].sort());
+      await expect(tick).toBeChecked();
+    });
+
+    await test.step("the match already scored keeps its course, its twelve strokes and its 4&3", async () => {
+      await matchReads(page, "zzAnn", "home", 12, /zzBea 4&3(?!\d)/);
+      expect(await row(scored.id), "the scored match does not keep the course it was played at").toEqual({ courseId: home.id, holes: JSON.stringify(fourAndThree) });
+      expect([(await row(second.id)).courseId, (await row(third.id)).courseId], "a pair still to play was given a course nobody named").toEqual([null, null]);
+    });
+
+    await test.step("a pair still to play is asked where, and says the second course: thirteen strokes", async () => {
+      await saysWherePlayed(page, "zzCat", "away");
+      await expect.poll(async () => (await row(second.id)).courseId, { message: "the second course was not stored on the match", timeout: 20_000 }).toBe(away.id);
+      await matchReads(page, "zzCat", "away", 13);
+    });
+
+    await test.step("the last pair says the first course: twelve", async () => {
+      await saysWherePlayed(page, "zzEve", "home");
+      await expect.poll(async () => (await row(third.id)).courseId, { message: "the first course was not stored on the match", timeout: 20_000 }).toBe(home.id);
+      await matchReads(page, "zzEve", "home", 12);
+    });
+
+    await test.step("and the scored match is still as it was", async () => {
+      await matchReads(page, "zzAnn", "home", 12, /zzBea 4&3(?!\d)/);
+      expect(await row(scored.id)).toEqual({ courseId: home.id, holes: JSON.stringify(fourAndThree) });
+    });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * There is no "Decide later" button: the way to leave the question is its Cancel, which also leaves the card uncorrected. So the
+ * question is found again by correcting the card again, and that is what is walked.
+ */
+test("a course's card is corrected with scores in: left for later nothing moves and the question comes back, and Re-score works the result again", async ({ page, context, baseURL }, testInfo) => {
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("recard", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const home = await course(club, "home");
+    await rate(home.id, "home", 70.1, 125);
+    // The course was left for later when the tournament was made: none is chosen on it, and one is ticked.
+    const { event, stages, matches } = await netMatches(club, 2, { course: "" }, PAIRS);
+    await prisma.eventCourse.create({ data: { eventId: event.id, courseId: home.id } });
+    const match = matches[0];
+    await prisma.matchScorecard.createMany({
+      data: [
+        { eventId: event.id, matchId: match.id, slot: "A", strokes: JSON.stringify(new Array(18).fill(5).map((s, i) => (i < 17 ? s : null))) },
+        { eventId: event.id, matchId: match.id, slot: "B", strokes: JSON.stringify(new Array(18).fill(4)) },
+      ],
+    });
+    /** Everything a correction could move: the course's card, the result, both players' cards and what each was frozen at. */
+    const held = async () => ({
+      si: JSON.parse((await prisma.course.findUniqueOrThrow({ where: { id: home.id } })).strokeIndex) as number[],
+      holes: await holesOf(match.id),
+      cards: (await prisma.matchScorecard.findMany({ where: { matchId: match.id }, orderBy: { slot: "asc" } })).map((c) => JSON.parse(c.strokes) as number[]),
+      frozen: (await prisma.roundHandicap.findMany({ where: { stageId: stages[0].id }, orderBy: { frozen: "desc" } })).map((h) => h.frozen),
+    });
+    await signIn(context, baseURL!, club, event.id);
+
+    await test.step("the secretary types the last hole of zzAnn's card: twelve strokes, beaten 4&3", async () => {
+      await openMatch(page, "zzAnn");
+      const last = page.getByLabel(`zzAnn Moor, hole 18, par ${CARD.home.pars[17]}`, { exact: true });
+      await live(last, "the last score box");
+      await last.fill("5");
+      await expect.poll(() => holesOf(match.id), { message: "the cards are in and the match has not its result", timeout: 30_000 }).toEqual(bWins(5, 7, 9, 14, 16, 18));
+      await matchReads(page, "zzAnn", "home", 12, /zzBea 4&3(?!\d)/);
+    });
+    const before = await held();
+    expect(before).toEqual({ si: [...CARD.home.si], holes: bWins(5, 7, 9, 14, 16, 18), cards: [FIVES, new Array(18).fill(4)], frozen: [22, 10] });
+
+    /** The card opened and corrected: holes 14 and 17 the other way round, then Save, which asks about the scores already in. */
+    const correct = async () => {
+      const courses = await coursesOnEvent(page);
+      const edit = courses.locator("tbody tr").filter({ hasText: home.name }).first().getByRole("button", { name: "Edit" });
+      await centre(edit);
+      await live(edit, "the course's Edit");
+      await edit.click();
+      const index = (hole: number) => courses.getByLabel(`Stroke index, hole ${hole}`, { exact: true });
+      await expect(index(14), "the card does not open as it is stored").toHaveValue("16");
+      await expect(index(17)).toHaveValue("11");
+      await index(14).fill("11");
+      await index(17).fill("16");
+      await courses.getByRole("button", { name: "Save course" }).click();
+      const question = courses.getByRole("button", { name: "Re-score them on the new card" });
+      await expect(question, "a card with scores on it is changed without asking").toBeVisible({ timeout: 20_000 });
+      await expect(courses, "the question does not name the tournament").toContainText(`changing them re-scores ${event.name}`);
+      expect(await held(), "something moved before anybody answered").toEqual(before);
+      return { courses, question };
+    };
+
+    await test.step("left for later: the card, the result, the strokes and both cards are as they were", async () => {
+      const { courses, question } = await correct();
+      await courses.getByRole("button", { name: "Cancel", exact: true }).first().click();
+      await expect(question, "the question did not close").toHaveCount(0);
+      await matchReads(page, "zzAnn", "home", 12, /zzBea 4&3(?!\d)/);
+      expect(await held(), "leaving the question moved something").toEqual(before);
+    });
+
+    await test.step("the question is found again, and Re-score is pressed: 4&2, still twelve strokes, and it says it is saved", async () => {
+      const { courses, question } = await correct();
+      await question.click();
+      await expect(courses.getByText(`${home.name} saved to the`), "the secretary is told nothing").toBeVisible({ timeout: 30_000 });
+      expect(await held(), "the result is not the one the corrected card gives, or the players' cards moved").toEqual({
+        ...before,
+        si: CORRECTED_SI,
+        holes: bWins(5, 7, 9, 16, 17, 18),
+      });
+      await matchReads(page, "zzAnn", "home", 12, /zzBea 4&2(?!\d)/, CORRECTED_SI);
+    });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * Both widths are set here, so one screen size runs it. Two matches still to play: the first is answered at 320, the second at
+ * 393. The width is read with the club's courses offered, with the long one chosen, and with the boxes for another set open.
+ */
+test("where was this played, on a phone: a long course name does not widen the page, and the tee boxes are drawn only for another set", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "a phone's question, asked here at 320 and at 393 wide");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("wide", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const [home, away] = [await course(club, "home"), await course(club, "away")];
+    await rate(home.id, "home", 70.1, 125);
+    const white = await rate(away.id, "away", 72.9, 131);
+    const longName = `${mark} Craigmore Links and Invented Bay Golf and Country Club, the Old Championship Course by the Northern Shore`;
+    await prisma.course.update({ where: { id: away.id }, data: { name: longName } });
+    const { event, matches } = await netMatches(club, 4, { course: "", courseMode: "open" }, PAIRS);
+    await prisma.eventCourse.createMany({ data: [home, away].map((c) => ({ eventId: event.id, courseId: c.id })) });
+    await signIn(context, baseURL!, club, event.id);
+
+    for (const { width, height, name, match } of [
+      { width: 320, height: 568, name: "zzAnn", match: matches[0] },
+      { width: 393, height: 851, name: "zzCat", match: matches[1] },
+    ]) {
+      await test.step(`${width} wide: ${name}'s match is given the long-named course`, async () => {
+        const fits = async (when: string) => {
+          const over = await pageSidewaysPx(page);
+          expect(over, `${width} wide, ${when}: the page slides sideways by ${over}px. Past the edge: ${JSON.stringify((await overflowing(page)).slice(0, 3))}`).toBeLessThanOrEqual(0);
+        };
+        await page.setViewportSize({ width, height });
+        await askedWherePlayed(page, name);
+        const question = page.locator(".card").filter({ has: page.getByLabel("Golf course", { exact: true }) }).last();
+        const offered = question.getByRole("button", { name: longName });
+        await expect(offered, "the long-named course is not offered").toBeVisible();
+        await fits("with the courses offered");
+
+        await centre(offered);
+        await offered.click();
+        await expect(question.getByText(`saved card for ${longName}`), "the question does not say whose card it uses").toBeVisible();
+        const set = question.getByLabel("This course’s tees");
+        await expect(set, "the course's own set is not the one chosen").toHaveValue(white.id);
+        const boxes = ["Tees", "Rating", "Slope"].map((label) => question.getByLabel(label, { exact: true }));
+        for (const box of boxes) await expect(box, "a box for another set is drawn under a set already chosen").toHaveCount(0);
+        await fits("with the long name chosen");
+
+        await set.selectOption({ label: "Another set — enter it below" });
+        for (const box of boxes) await expect(box, "another set is asked for and a box is missing").toBeVisible();
+        await fits("with the boxes for another set");
+        await boxes[0].fill("Red");
+        await set.selectOption({ label: "White" });
+        await expect(set).toHaveValue(white.id);
+        for (const box of boxes) await expect(box, "the boxes stay once the course's own set is chosen again").toHaveCount(0);
+
+        const use = question.getByRole("button", { name: "Use this course" });
+        await expect(use).toBeEnabled();
+        await centre(use);
+        await use.click();
+        await expect
+          .poll(() => prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { courseId: true, teeId: true } }), { message: "the course and its set were not stored on the match", timeout: 20_000 })
+          .toEqual({ courseId: away.id, teeId: white.id });
+        await expect(question, "the match is still asked where it was played").toHaveCount(0);
+      });
+    }
   } finally {
     await dropClub(mark);
   }

@@ -72,6 +72,7 @@ describe("every screen that holds a refusal hands it to the save hook", () => {
 const SCREENS: Record<string, { file: string; arg: RegExp }> = {
   prizes: { file: "PrizesClient.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   cut: { file: "CutControl.tsx", arg: /useSaveStatus\(saving, refused\)/ },
+  qualifiers: { file: "QualControl.tsx", arg: /useSaveStatus\(saving, refused\)/ },
   registration: { file: "RegistrationClient.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   rounds: { file: "rounds/use-round-ctx.tsx", arg: /useSaveStatus\(pending, refusalHeld\)/ },
   announcements: { file: "AnnouncementsClient.tsx", arg: /useSaveStatus\(pending, refusal(\?\.error \?\? null)?\)/ },
@@ -88,7 +89,7 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
   // The names read in each wrapper's `refusalHeld`, and the setter that must clear each in the press wrapper.
   const WRAPPED: Record<string, { reads: string[]; wrapper: RegExp }> = {
     "PrizesClient.tsx": {
-      reads: ["structureRefused", "ruleRefused", "addRefused", "rowRefused", "amountRefused"],
+      reads: ["structureRefused", "ruleRefused", "addRefused", "rowRefused"],
       wrapper: /const press = [\s\S]*?startTransition\(work\);/,
     },
     "RegistrationClient.tsx": {
@@ -122,12 +123,26 @@ describe("the screens that were gaps now map a refusal to the badge", () => {
 
   // The guarantees, not the expressions (gate 1 of #1270: a press must never wipe a refusal raised on the client by
   // the blur it caused, and a "confirm first" answer is not a save).
-  it("a refusal raised on the client survives the next press; only a server one is cleared by it", () => {
+  it("a refusal raised on the client survives the next press; what another press was refused is cleared by it", () => {
     const src = sourceOf("PrizesClient.tsx");
-    expect(src, "the press must not clear the client's amount refusal unconditionally").not.toMatch(/setAmountRefused\(null\);\s*\n\s*startTransition\(work\)/);
-    expect(src).toMatch(/setAmountRefused\(\(a\) => \(a\?\.server \? null : a\)\)/);
-    expect(src, "the server's refusal must be marked so the press can tell it apart").toMatch(/server: true/);
-    expect(src.match(/const refusalHeld = ([^;]*);/)![1]).toMatch(/amountRefused\?\.server/);
+    const press = src.match(/const press = [\s\S]*?startTransition\(work\);\s*\};/)![0];
+    expect(press, "the press clears the amount refused on the client, which its own blur has just raised").not.toMatch(/setAmountRefused/);
+    const held = src.match(/const refusalHeld = ([^;]*);/)![1];
+    expect(held, "an amount refused on the client was put back, so it must not hide a true Saved").not.toMatch(/amountRefused/);
+  });
+  /**
+   * AN AMOUNT THE CLUB DOES NOT HOLD IS NOT CLEARED BY ANOTHER PRESS (19 Dec 2026): no other press stores it. So the badge asks the
+   * shared piece, which is told by that line's own answers, and no press has a way to clear it. What keeps a stale one from hiding a
+   * true "Saved" is that a yes, or the stored amount put back, takes the words away, and only words that are up count: the rule's own
+   * tests walk both (`domain/__tests__/typed-box.test.ts`, `a-prize-amount-put-back-is-sent.test.tsx`).
+   */
+  it("an amount that is not saved keeps the badge from saying Saved, whatever else is pressed", () => {
+    const src = sourceOf("PrizesClient.tsx");
+    expect(src.match(/const refusalHeld = ([^;]*);/)![1]).toMatch(/\bamounts\.anyNotSaved\b/);
+    expect(src.match(/const press = [\s\S]*?startTransition\(work\);\s*\};/)![0]).not.toMatch(/\bamounts\b/);
+    const shared = readSource("src", "components", "useTypedBoxes.ts");
+    expect(shared).toMatch(/const words = \(row: string\) => notSavedWords\(/);
+    expect(shared).toMatch(/anyNotSaved: \[\.\.\.stored\.keys\(\)\]\.some\(\(row\) => words\(row\) !== null\)/);
   });
   it("a confirm-first answer keeps the badge quiet on the rounds card", () => {
     expect(sourceOf("rounds/use-round-ctx.tsx").match(/const refusalHeld =([\s\S]*?);/)![1]).toMatch(/rescore \|\| removeCost/);

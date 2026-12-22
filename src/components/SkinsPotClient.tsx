@@ -11,8 +11,11 @@ import { SCOPE_LABEL, SKINS_OVER_ALL_EIGHTEEN, type SkinsScope } from "@/lib/dom
 import { useMoney } from "@/components/CurrencyProvider";
 import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
+import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
+import { useStoredFacts } from "./useStoredFacts";
 
 /**
  * The skins pot on one week of a league.
@@ -63,7 +66,10 @@ export interface SkinsView {
     unclaimedSkins: number;
     carryCents: number;
     provisional: boolean;
+    /** Empty while provisional: nobody has won an amount until none can change. */
     shares: readonly SkinsShare[];
+    /** The skins so far, which is all a provisional pot lists. */
+    skinsByPlayer: readonly { playerId: string; skins: number }[];
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;
@@ -130,6 +136,7 @@ export function SkinsPotClient({
   /* A refused name is said in the rename box, where Save name was pressed — not at the foot of
      the card, a screen below — and the box stays open with what was typed (2026-10-21). */
   const [renamePressed, setRenamePressed] = useState(false);
+  const facts = useStoredFacts({ name: groupKey });
   // Prefilled from who has returned a card, so it is a tick-through rather
   // than twenty names typed out — but nothing counts until staff save it.
   const [chosen, setChosen] = useState<string[]>(() =>
@@ -173,6 +180,11 @@ export function SkinsPotClient({
    * been broken on the one screen that matters.
    */
   const forSomethingElse = view.stakeNote.trim().length > 0;
+  // A pot still in play lists its skins so far and no amount (`PotResult.shares`).
+  type Row = Pick<SkinsShare, "playerId" | "skins"> & Partial<SkinsShare>;
+  const rows: readonly Row[] = (r?.provisional ? r.skinsByPlayer : r?.shares) ?? [];
+  const showAmounts = !forSomethingElse && !r?.provisional;
+  const net = (s: Row) => s.netCents ?? 0;
 
   return (
     <div className="card elev-sm" style={{ gap: 14, marginTop: 16 }}>
@@ -249,11 +261,12 @@ export function SkinsPotClient({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={pending || !newName.trim() || newName.trim() === groupKey}
+            disabled={pending || !newName.trim() || !facts.owes("name", newName.trim())}
             onClick={() => {
               setRenamePressed(true);
               run(
-                () => renameBet(activeStageId, groupKey, newName.trim()),
+                // A lost answer is said here, where Save name was pressed.
+                () => facts.send({ name: newName.trim() }, () => renameBet(activeStageId, groupKey, newName.trim())).catch((e: unknown) => ({ ok: false, error: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) })),
                 () => {
                   setRenaming(false);
                   setRenamePressed(false);
@@ -485,7 +498,7 @@ export function SkinsPotClient({
                     money; the working shown was missing the one line that makes
                     it add up, on a card whose whole purpose is to show the
                     working. */}
-                {r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (
+                {!r.provisional && r.unclaimedSkins > 0 && r.claimedSkins > 0 ? (
                   <>
                     {" "}
                     A hole nobody won outright carries into the next one, so the pot divides by the{" "}
@@ -501,6 +514,7 @@ export function SkinsPotClient({
             <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-accent-200)" }}>
               <Icon name="warning-circle" />{" "}
               {view.inDispute ? "Provisional: a card in this pot is in dispute." : "Provisional — some holes have no score yet."}
+              {!forSomethingElse && " What each player won shows once the pot is final."}
             </p>
           )}
 
@@ -512,42 +526,42 @@ export function SkinsPotClient({
                   <th style={{ textAlign: "center" }}>Skins</th>
                   {/* Three columns of zeroes is worse than no columns: it
                       reads as a settled game in which nobody won anything. */}
-                  {!forSomethingElse && <th style={{ textAlign: "right" }}>Won ({symbol})</th>}
+                  {showAmounts && <th style={{ textAlign: "right" }}>Won ({symbol})</th>}
                   {/* NO "IN" COLUMN. Every entrant puts in the same buy-in
                       (`skinsPot`), and the line above already says it —
                       "4 × $10.00". A fifth column repeating it on every row
                       pushed Net, the figure each player reads for, past the
                       edge of a 393px phone (2026-10-07). */}
-                  {!forSomethingElse && <th style={{ textAlign: "right" }}>Net ({symbol})</th>}
+                  {showAmounts && <th style={{ textAlign: "right" }}>Net ({symbol})</th>}
                 </tr>
               </thead>
               <tbody>
-                {[...r.shares]
+                {[...rows]
                   .sort((a, b) =>
                     // Ordered by what the table is actually about. With no
                     // money on it every `netCents` is 0, so sorting by it
                     // leaves the winner wherever the alphabet put them.
-                    forSomethingElse
+                    !showAmounts
                       ? b.skins - a.skins || name(a.playerId).localeCompare(name(b.playerId))
-                      : b.netCents - a.netCents || name(a.playerId).localeCompare(name(b.playerId)),
+                      : net(b) - net(a) || name(a.playerId).localeCompare(name(b.playerId)),
                   )
                   .map((s) => (
                     <tr key={s.playerId}>
                       <td>{name(s.playerId)}</td>
                       <td style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{s.skins}</td>
-                      {!forSomethingElse && (
+                      {showAmounts && (
                         <>
-                          <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(s.wonCents)}</td>
+                          <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{money(s.wonCents ?? 0)}</td>
                           <td
                             data-net
                             style={{
                               textAlign: "right",
                               fontVariantNumeric: "tabular-nums",
                               fontWeight: 500,
-                              color: s.netCents < 0 ? "var(--color-danger)" : "var(--color-accent-2-200)",
+                              color: net(s) < 0 ? "var(--color-danger)" : "var(--color-accent-2-200)",
                             }}
                           >
-                            {s.netCents > 0 ? "+" : ""}{money(s.netCents)}
+                            {net(s) > 0 ? "+" : ""}{money(net(s))}
                           </td>
                         </>
                       )}
@@ -570,7 +584,7 @@ export function SkinsPotClient({
               `potCents` then divides by equal weights, so every player gets
               their stake back, and saying so is the difference between a table
               of zeroes that looks broken and one that is obviously right. */}
-          {r.claimedSkins === 0 && r.potCents > 0 && (
+          {!r.provisional && r.claimedSkins === 0 && r.potCents > 0 && (
             <p className="text-muted" style={{ fontSize: 13, margin: "10px 0 0", lineHeight: 1.5 }}>
               No hole was won outright, so there is nothing to divide — everyone takes back exactly
               what they put in.

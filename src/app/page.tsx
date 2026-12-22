@@ -313,7 +313,7 @@ export default async function LandingPage() {
                   {words.pill.badge ? <><b>{words.pill.badge}</b> </> : null}
                   {words.pill.text} <span aria-hidden="true">→</span>
                 </a>
-                <p className="m-eyebrow m-rise">Golf tournament &amp; league software</p>
+                <p className="m-eyebrow m-rise">Golf tournament &amp; league platform</p>
                 <h1 id="hero-h">
                   <span className="m-line"><span>From Registration</span></span>
                   <span className="m-line"><span>to <span className="m-hl" id="hero-word">Recognition.</span></span></span>

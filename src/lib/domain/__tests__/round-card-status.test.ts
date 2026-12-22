@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roundCardStatus, type CardSource } from "../round-card-status";
+import { missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -12,7 +12,7 @@ const card = (over: Partial<CardSource> = {}): CardSource => ({ name: "zz-Links"
 const medal = { format: "Stroke Play", scoringBasis: "net" };
 const grossMatch = { format: "Match Play", scoringBasis: "gross" };
 const netMatch = { format: "Match Play", scoringBasis: "net" };
-const base = { roundVenue: null, eventCard: null, cardedVenues: 0, indexedVenues: 0, openCourse: false };
+const base = { roundVenue: null, eventCard: null, cardedVenues: 0, indexedVenues: 0, playedInMatches: false, openCourse: false };
 
 describe("a round that needs a card", () => {
   it("is ready when the tournament has one", () => {
@@ -31,6 +31,11 @@ describe("a round that needs a card", () => {
     expect(status).toBe("missing");
   });
 
+  it("is missing when it is returned on cards, the tournament has two carded courses and names neither, and the round names none", () => {
+    // Called ready until 19 Dec 2026. It has no match to say where it was played, so it had no card and took the first set of tees in the list.
+    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 2 })).toBe("missing");
+  });
+
   it("is unchecked — a warning, not a stop — on an imported card nobody confirmed", () => {
     expect(roundCardStatus({ ...base, round: medal, eventCard: card({ unchecked: true }) })).toBe("unchecked");
   });
@@ -45,8 +50,8 @@ describe("CONTROLS — a round that must never be refused", () => {
     expect(roundCardStatus({ ...base, round: medal, openCourse: true })).toBe("ready");
   });
 
-  it("a round with no venue of its own, in a tournament with carded venues, is scored per match", () => {
-    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 2 })).toBe("ready");
+  it("a round of matches with no venue of its own, in a tournament with carded venues, is scored per match", () => {
+    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 2 })).toBe("ready");
   });
 
   it("a round at its own carded venue is ready whatever the tournament holds", () => {
@@ -68,7 +73,55 @@ describe("a card with pars and no stroke index (an import without one)", () => {
   });
 
   it("a carded venue without an index does not excuse a net round, one with an index does", () => {
-    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 0 })).toBe("missing");
-    expect(roundCardStatus({ ...base, round: medal, cardedVenues: 2, indexedVenues: 1 })).toBe("ready");
+    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 0 })).toBe("missing");
+    expect(roundCardStatus({ ...base, playedInMatches: true, round: netMatch, cardedVenues: 2, indexedVenues: 1 })).toBe("ready");
+  });
+});
+
+describe("the words a published round's move is refused with", () => {
+  it("names the round, the course and what is missing, and says what to do", () => {
+    const said = movedCardRefusal({ label: "Round 2", course: "zz-Ardmore" });
+    expect(said).toContain("Round 2 stays where it is: zz-Ardmore has no course card");
+    expect(said).toContain("par and stroke index");
+    expect(said).toContain("Add the card in the course library");
+  });
+
+  it("a round put back to no course, where the tournament has several and none of its own, is asked to choose one", () => {
+    const said = movedCardRefusal({ label: "Round 2", course: "", unchosen: true });
+    expect(said).toContain("Round 2 stays where it is");
+    expect(said).toContain("choose this round's by name");
+    expect(said).not.toContain("course library");
+  });
+
+  it("never leaves a blank where the course has no name", () => {
+    expect(movedCardRefusal({ label: "Round 2", course: "" })).toContain("stays where it is: the tournament's own course has no course card");
+  });
+});
+
+describe("the words a launch is stopped with", () => {
+  const bare = { label: "Round 1", course: "zz-Ardmore" };
+  const two = { label: "Round 2", course: "", unchosen: true };
+
+  it("nothing missing says nothing", () => {
+    expect(missingCardsRefusal([])).toBeNull();
+  });
+
+  it("a round with no course chosen is told to choose one, not to type a card", () => {
+    expect(missingCardsRefusal([two])).toBe("Round 2 has no course, and the tournament has more than one. Choose its course on Rounds & formats before publishing.");
+    expect(missingCardsRefusal([two, { ...two, label: "Round 3" }])).toContain("Round 2 and Round 3 have no course");
+  });
+
+  it("a course with no card is still asked for its card, and both are said when both are true", () => {
+    const card = missingCardsRefusal([bare]);
+    expect(card).toContain("Round 1 at zz-Ardmore needs its course card");
+    expect(card).not.toContain("more than one");
+    expect(missingCardsRefusal([bare, two])).toBe(`${card} ${missingCardsRefusal([two])}`);
+  });
+
+  it("the notice on Rounds & formats offers the course library only where a card is what is missing", () => {
+    expect(missingCardsNotice([])).toBeNull();
+    expect(missingCardsNotice([bare])).toEqual({ title: "A course card is missing", words: missingCardsRefusal([bare]), library: true });
+    expect(missingCardsNotice([two])).toEqual({ title: "A round has no course chosen", words: missingCardsRefusal([two]), library: false });
+    expect(missingCardsNotice([two, bare])).toEqual({ title: "A course card is missing, and a round has no course chosen", words: missingCardsRefusal([two, bare]), library: true });
   });
 });

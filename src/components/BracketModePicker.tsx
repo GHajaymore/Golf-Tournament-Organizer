@@ -35,6 +35,7 @@ export function BracketModePicker({
 }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
 
@@ -43,8 +44,10 @@ export function BracketModePicker({
   const choose = (next: BracketMode) => {
     if (next === mode) return;
     setError("");
+    setSaid("");
     startTransition(async () => {
       const res = caughtUp(await setBracketMode(next));
+      setSaid(res.ok ? (res.said ?? "") : "");
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
     });
   };
@@ -95,6 +98,7 @@ export function BracketModePicker({
       )}
 
       {error && <p className="form-error">{error}</p>}
+      {said && <p role="status" style={{ fontSize: 13, margin: 0 }}>{said}</p>}
 
       {open && !readOnly && !locked && (
         <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", marginTop: 4 }}>

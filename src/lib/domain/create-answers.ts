@@ -216,11 +216,28 @@ export function teesLine(tees: CreateTees, policy: string, course: string): { an
 
 /**
  * WHEN ENTRIES CLOSE: the day before the first day, so the draw is made from a settled field; the first day itself when
- * that day has gone by. Both are the CLUB's days (`clubToday`), so a club a day ahead of the server closes on its own.
+ * that day is before `earliest`: the club's own today, or the later day its entries open. All are the CLUB's days
+ * (`clubToday`), so a club a day ahead of the server closes on its own.
  */
-export function closingDayFor(firstDay: string, clubToday: string): string {
+export function closingDayFor(firstDay: string, earliest: string): string {
   const before = addDays(firstDay, -1);
-  return before < clubToday ? firstDay : before;
+  return before < earliest ? firstDay : before;
+}
+
+/**
+ * WHEN ENTRIES CLOSE FOR AN EVENT MADE WITHOUT A DAY (Q5): the old create asks no day, so the closing day is kept by the Save
+ * that gives the event its FIRST one, by the same rule as the new create. "" leaves it alone: the event had a day already, the
+ * organizer set a closing day or opened entries themselves, it is launched, its day has gone by at the club, or its entries
+ * open after it. Entries NEVER close before they open (`regOpens`, "" for none): `saveEntryTerms` refuses exactly that.
+ */
+export function closingDayWithFirstDay(
+  event: { startOn: string; regOpens: string; regDeadline: string; registrationOpen: boolean; launched: boolean },
+  firstDay: string,
+  clubToday: string,
+): string {
+  if (event.startOn || event.regDeadline || event.registrationOpen || event.launched) return "";
+  const earliest = event.regOpens > clubToday ? event.regOpens : clubToday;
+  return !firstDay || firstDay < earliest ? "" : closingDayFor(firstDay, earliest);
 }
 
 /** Everything a create stores that the three questions decide, ready for the one writer (`createTournament`). */
