@@ -47,7 +47,7 @@ const stage = (over: object = {}) =>
 /** What each player plays off, by match. */
 const plays: Record<string, Record<string, number>> = {};
 const state = { event: { id: "e", course: "Home", courseId: "home", defaultTeeId: null }, matchHandicapFor: (p: string, m: string) => plays[m][p] } as unknown as State;
-const match = (id: string, over: object) => ({ id, teamAId: "", teamBId: "", playerAId: "", playerBId: "", courseId: null, teeId: null, nine: "full", ...over });
+const match = (id: string, over: object) => ({ id, teamAId: "", teamBId: "", playerAId: "", playerBId: "", courseId: null, teeId: null, courseKept: false, nine: "full", ...over });
 const paperOf = (s: Stage) => matchesOnPaper(state, s, HOME as unknown as Parameters<typeof matchesOnPaper>[2]);
 
 const none = (n = 18) => new Array(n).fill(0);

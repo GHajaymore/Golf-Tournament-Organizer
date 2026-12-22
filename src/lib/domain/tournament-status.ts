@@ -42,6 +42,7 @@ import { finalDecided, type BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
+import type { RoundWithoutCard } from "./round-card-status";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -163,7 +164,7 @@ export interface TournamentFacts {
    * `stageId` says WHICH round, so a round's own need (`RoundNeed`, J16) is the
    * launch gate's fact and never a second reading of the card.
    */
-  missingCards: { stageId: string; label: string; course: string }[];
+  missingCards: ({ stageId: string } & RoundWithoutCard)[];
   /** Tees with no rating under a round that scores off a handicap (`unratedTeesFact`); a launch warning only. */
   unratedTees?: UnratedTees | null;
   /** The rounds whose tees nobody chose (`teesOwedFact`, RD-39): publishing is refused while there is one. */
@@ -751,7 +752,12 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
         !holdsNow && (family === "league" || f.rounds.length === 1 || f.rounds.every((r) => r.scheduled));
       const otherwiseReady = playing.length > 0 && f.rounds.every((r) => r.scorable);
       if (holdsNow && f.missingCards.length > 0 && otherwiseReady) {
-        missing = `${andList(f.missingCards.map((c) => c.label))} ${f.missingCards.length === 1 ? "has" : "have"} no course card to score against.`;
+        const owing = (which: RoundWithoutCard[], what: string) =>
+          which.length === 0 ? [] : [`${andList(which.map((c) => c.label))} ${which.length === 1 ? "has" : "have"} ${what}.`];
+        missing = [
+          ...owing(f.missingCards.filter((c) => !c.unchosen), "no course card to score against"),
+          ...owing(f.missingCards.filter((c) => c.unchosen), "no course chosen, and the tournament has more than one"),
+        ].join(" ");
       } else if (holdsNow && drawOnRounds && otherwiseReady && !extra("/stages")) {
         missing = `${andList(undrawnRounds.map((r) => r.label || "A round"))} ${undrawnRounds.length === 1 ? "has" : "have"} no pairings — generate them on ${undrawnRounds.length === 1 ? "its" : "their"} round.`;
       } else if (holdsNow && teesRefused?.on === "round") {

@@ -144,6 +144,8 @@ export const CLONED_EVENT_FIELDS = [
    * column was added to end.
    */
   "defaultTeeId",
+  // And whether anybody chose it. Left behind, a set the app only kept would be a choice on the copy, and publishing would not ask.
+  "defaultTeeKept",
   // A society that plays a different course every week does so next season
   // too. The venue itself is not copied — see the exclusion below — but the
   // decision not to have one is part of what the tournament is.
