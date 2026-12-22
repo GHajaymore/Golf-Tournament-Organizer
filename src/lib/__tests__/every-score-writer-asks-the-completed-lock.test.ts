@@ -22,11 +22,15 @@ import { readSource } from "./source";
  * action that reaches a table through a helper is found; so does `reworkSide` (F-1515-2), which writes a side's frozen
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`. And the two writers that take a round's matches with it when its
  * venue or its holes change (`writeRoundVenue`, `roundHolesOn`), which a round's one save calls on its own transaction.
+ *
+ * A COURSE'S CARD is one too (H13-2, 18 Dec 2026): `writeScoringCard` works every match decided on the old card again, in every
+ * tournament of the club's on that course. It asks for each tournament, inside, because one save reaches several and the
+ * completed ones are left out and named rather than refusing the card. Its own order is held below.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
-const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(/;
+const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(|\bwriteScoringCard\(/;
 
 /** Every exported action in a source text that writes a result table, with its body. */
 export function scoreWriters(files: Record<string, string>): Array<{ file: string; name: string; body: string }> {
@@ -112,6 +116,9 @@ describe("every result writer asks the one completed-tournament check", () => {
       // Where a match was played decides who won each hole of it (F5, 13 Dec 2026).
       "courses.ts setMatchCourse",
       "courses.ts nameMatchVenue",
+      // A course's own card corrected: the matches played on the old one are worked again (H13-2, 18 Dec 2026).
+      "courses.ts saveClubCourse",
+      "courses.ts applySourceCard",
       // A side's frozen figure, re-worked by the committee through its one sink (F-1515-2).
       "teams.ts reworkSideAllowance",
       // Who won a play-off for first decides the title (ruling 1, 14 Dec 2026).
@@ -155,6 +162,13 @@ describe("every result writer asks the one completed-tournament check", () => {
     expect(readSource("src/app/actions/courses.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
+  });
+
+  it("a corrected course card asks for EACH tournament before it works a match of it, and lists none that is completed", () => {
+    const inside = (file: string, name: string) => readSource(file).split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
+    const card = inside("src/app/actions/courses.ts", "writeScoringCard");
+    expect(card).toMatch(/for \(const round of rounds\) \{[\s\S]*if \(await refuseScoreWriteIfCompleted\(eventId, [^)]*\)\) \{[^}]*continue;\s*\}[\s\S]*workAgainOnTheNewCard\(/);
+    expect(inside("src/lib/services/match-from-cards.ts", "scoredFromCardsOn")).toMatch(/refuseScoreWriteIfCompleted\(eventId\)[\s\S]*continue;[\s\S]*found\.push\(/);
   });
 
   it("the money LEDGER is not a result writer and never asks (Ajay, 19 Nov: settling up happens after the result is final)", () => {

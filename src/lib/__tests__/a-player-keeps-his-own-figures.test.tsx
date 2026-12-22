@@ -78,6 +78,7 @@ describe("a skins card before the standings are published", () => {
       carryCents: 0,
       provisional: false,
       shares: [share("ann", 500), share("ben", 500), share("cal", -500), share("dee", -500)],
+      skinsByPlayer: ["ann", "ben", "cal", "dee"].map((playerId) => ({ playerId, skins: 1 })),
     },
     transfers: [{ from: "cal", to: "ann", cents: 500 }],
     holes: [{ playerId: "ann" }, { playerId: "ben" }, { playerId: null }],
@@ -87,6 +88,7 @@ describe("a skins card before the standings are published", () => {
     const anns = ownSkinsOnly(view, new Set(["ann"]));
     expect(anns.result?.potCents).toBe(2000);
     expect(anns.result?.shares.map((s) => s.playerId)).toEqual(["ann"]);
+    expect(anns.result?.skinsByPlayer.map((s) => s.playerId)).toEqual(["ann"]);
     expect(anns.transfers).toEqual([]);
     expect(anns.holes.map((h) => h.playerId)).toEqual(["ann", null, null]);
   });

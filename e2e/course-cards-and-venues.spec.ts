@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { createHmac } from "node:crypto";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
-import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, saidBeside, centre, gotoStages, openRound, NAMES, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, saidBeside, centre, gotoStages, openRound, openCustomize, NAMES, type Club } from "./rounds-fixture";
 import { live } from "./live";
 import { openCourses, backLink } from "./console/courses";
 import { COURSE_KEEPER_WORDS } from "../src/lib/domain/course-words";
@@ -36,7 +36,11 @@ import { COURSE_KEEPER_WORDS } from "../src/lib/domain/course-words";
  *                         and the card reads that course's pars after a reload
  *   setStageCourse        the secretary moves a published net round to a course
  *                         with no card → refused beside the picker, nothing
- *                         stored; to a course with one → the round is there
+ *                         stored; to a course with one → the round is there.
+ *                         And Round 1 of two moved to a second course, where the
+ *                         tournament names none → Round 2 still says the first
+ *                         course, and its player still has the strokes of its
+ *                         rated tees (19 Dec)
  *
  * `importClubCourseCard` makes no outbound request (it parses the pasted rows
  * and writes a row; the directory and its allowance are other actions), so it
@@ -236,6 +240,82 @@ test("a published round is not moved to a course with no card: refused beside th
       await choose(away.name);
       await expect.poll(playedAt, { message: "the round's course was not stored", timeout: 20_000 }).toBe(away.id);
       await expect(refused, "the refusal outlived the move that was made").toHaveCount(0);
+    });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("Round 1 is moved to a second course: Round 2 stays at the first, and its players keep their strokes", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("stays", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    // Par 71, off White 70.1 / 125. An index of 20.6 is 20.6 x 125 / 113 - 0.9 = 21.888: 22 strokes. The set listed first has no
+    // rating, and off that it is the bare index: 21.
+    expect(HOME_PARS.reduce((a, b) => a + b, 0)).toBe(71);
+    const home = await course(club, `${mark} Rowan Hill`, HOME_PARS);
+    const away = await course(club, `${mark} Craigmore Links`, AWAY_PARS);
+    for (const [name, position, courseRating, slopeRating] of [["Gold", 0, 0, 0], ["White", 1, 70.1, 125]] as const) {
+      await prisma.tee.create({ data: { courseId: home.id, name, gender: "any", position, courseRating, slopeRating, par: 71 } });
+    }
+    const { event, stages, players } = await makeEvent(club, "Weekend Medal", {
+      status: "live",
+      stages: [{ scoringBasis: "net" }, { scoringBasis: "net" }],
+      players: 2,
+      event: { course: "", customPars: "", customStrokeIndex: "" },
+    });
+    await prisma.eventCourse.create({ data: { eventId: event.id, courseId: home.id } });
+    await prisma.stage.updateMany({ where: { eventId: event.id }, data: { handicapAllowance: 100 } });
+    await prisma.player.update({ where: { id: players[0].id }, data: { handicap: 20.6 } });
+    await signIn(context, baseURL!, club, event.id);
+
+    /** What Round 2's own list of players says this player plays off, read from a fresh load. */
+    const strokesInRoundTwo = async () => {
+      await gotoStages(page);
+      const card = await openRound(page, stages[1].id);
+      await openCustomize(card);
+      const opener = card.getByRole("button", { name: "Change a player's handicap" });
+      await centre(opener);
+      await live(opener, "Change a player's handicap");
+      await opener.click();
+      const row = card.locator("div").filter({ has: page.locator("span", { hasText: players[0].name }) }).filter({ hasText: "plays off" }).last();
+      await expect(row).toBeVisible({ timeout: 20_000 });
+      return { card, row };
+    };
+
+    await test.step("one course: Round 2 gives 22 strokes", async () => {
+      const { row } = await strokesInRoundTwo();
+      await expect(row).toContainText(/plays off 22(?!\d)/);
+    });
+
+    await test.step("on Score entry, Round 1 is played at the second course", async () => {
+      await page.goto(`/entry?round=${stages[0].id}`);
+      const picker = page.locator('input[role="combobox"][aria-label="Played at"]');
+      await expect(picker, "Score entry does not ask where the round is played").toHaveCount(1, { timeout: 20_000 });
+      await centre(picker);
+      await expect(picker).toBeEnabled();
+      await live(picker, "the round's Played at");
+      await picker.click();
+      await picker.fill("Craigmore Links");
+      const option = page.getByRole("option", { name: /Craigmore Links/ }).first();
+      await expect(option, "the club's other course is not offered").toBeVisible();
+      await option.click();
+      await expect
+        .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stages[0].id }, select: { courseId: true } })).courseId, {
+          message: "Round 1's course was not stored",
+          timeout: 20_000,
+        })
+        .toBe(away.id);
+    });
+
+    await test.step("Round 2 still says the first course, and still gives 22", async () => {
+      const { card, row } = await strokesInRoundTwo();
+      await expect(card.locator('input[role="combobox"][aria-label="Course"]'), "Round 2 does not say which course it is on").toHaveAttribute("placeholder", home.name);
+      await expect(row, "Round 2 lost its rated tees when Round 1 moved").toContainText(/plays off 22(?!\d)/);
     });
   } finally {
     await dropClub(mark);

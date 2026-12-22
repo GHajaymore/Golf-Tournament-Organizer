@@ -323,7 +323,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
     await prisma.match.findMany({
       where: { eventId, stageId: { in: stages.map((s) => s.id) } },
       orderBy: [{ round: "asc" }, { id: "asc" }],
-      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true },
+      select: { id: true, stageId: true, holes: true, forfeitedBy: true, scoreStatus: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, teeId: true, courseId: true, nine: true, courseKept: true },
     })
   ).map(onBoard);
   // Each with the hole its group went off: a session goes out in a split or a shotgun as any round does.
@@ -569,7 +569,7 @@ async function cardLinesFor(
     handicapAllowance: number;
     allowanceWeights: number[];
   }>,
-  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string }>,
+  matches: Array<{ id: string; stageId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string; teeId: string | null; courseId: string | null; nine: string; courseKept: boolean }>,
   sideById: Map<string, { id: string; members: Array<{ playerId: string; player: { name: string } }> }>,
   playerById: Map<string, { id: string; name: string }>,
 ): Promise<Map<string, { A: CardLine[]; B: CardLine[]; holes: number }>> {

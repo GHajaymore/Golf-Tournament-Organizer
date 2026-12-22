@@ -26,6 +26,7 @@
  */
 import { launchRefusal, type LaunchFacts, type TeesOwed } from "./phase-gate";
 import type { SetupFacts, SetupStep } from "./setup-flow";
+import type { RoundWithoutCard } from "./round-card-status";
 import { isRated, isRatedSet, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
 import { standingChoices } from "./standard-tees";
 import { defaultTeeFor, type TeeLike } from "./venue";
@@ -39,7 +40,7 @@ import { GIVE_STROKES, SINK_LIVE, needsFigureSaid, type NeedsStrokes } from "./c
  */
 export type LaunchSource = SetupFacts & {
   playingRounds: number;
-  missingCards: readonly { label: string; course: string }[];
+  missingCards: readonly RoundWithoutCard[];
   /** Tees with no rating under a round that needs a handicap — `unratedTeesFact`; null when nothing is wrong. */
   unratedTees: UnratedTees | null;
   /** The rounds whose tees nobody chose — `teesOwedFact`; null when every player has a set. */
