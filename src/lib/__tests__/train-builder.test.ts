@@ -21,6 +21,7 @@ import {
   stepsFile,
   TRAIN_REF,
   trainBranch,
+  trainRoundArgs,
   trainSummary,
 } from "../../../scripts/qa/train-rules.mjs";
 import { buildTrain } from "../../../scripts/qa/train-git.mjs";
@@ -410,6 +411,31 @@ describe("the train, built with git", () => {
     expect(built.refusal).toBe("#3 conflicts with #1 in a.txt; train them separately, or merge one and bring the other up to main");
     expect(built.steps.map((s) => s.pr)).toEqual([1, 2]);
     expect(g("worktree", "list").split("\n")).toHaveLength(1);
+  });
+});
+
+describe("a shared round visits all six countries", () => {
+  const asked = trainRoundArgs("zz/repo", trainBranch(42));
+  const inputs = Object.fromEntries(asked.flatMap((a, i) => (asked[i - 1] === "-f" ? [a.split("=")] : [])));
+
+  it("CONTROL: left to the plan, a train with no core change in it would visit three", () => {
+    expect(ONE_ROUND.countries).toBe("trio");
+  });
+  it("so the builder asks for all six by name, on the train's own branch", () => {
+    expect(asked.slice(0, 7)).toEqual(["workflow", "run", "round.yml", "-R", "zz/repo", "--ref", "round/train-42-1"]);
+    expect(inputs).toEqual({ round: "1", schedule: "pr", countries: "all", crawl: "auto", target: "auto" });
+  });
+  it("round.yml takes every one of those, and plans the countries itself only when asked `auto`", () => {
+    const flow = readVerbatim(".github/workflows/round.yml").replace(/\r\n/g, "\n");
+    const dispatch = flow.slice(flow.indexOf("workflow_dispatch:"), flow.indexOf("workflow_call:"));
+    for (const name of Object.keys(inputs)) expect(dispatch, name).toContain(`\n      ${name}:\n`);
+    expect(flow).toMatch(/if \[ "\$COUNTRIES" = "auto" \]; then COUNTRIES=/);
+    expect(flow).toContain('ARGS="--schedule=$SCHEDULE --countries=$COUNTRIES"');
+  });
+  it("train.mjs starts the round through it, and writes no countries of its own", () => {
+    const src = readVerbatim("scripts/qa/train.mjs");
+    expect(src).toContain("gh(trainRoundArgs(REPO, branch))");
+    expect(src).not.toContain("countries=");
   });
 });
 
