@@ -63,6 +63,7 @@ import { membershipFor, smsAudienceFor } from "@/lib/services/messaging";
 import { planFanOut } from "@/lib/domain/sms";
 import { scopeKey } from "@/lib/domain/messaging";
 import { enterOnTheLink } from "./enter-on-the-link";
+import { prisma as appPrisma } from "@/lib/db";
 
 const prisma = new PrismaClient();
 const MARK = "zz-contact-choice";
@@ -153,6 +154,14 @@ async function agreed(who: string, phone: string, email: string = at(who)) {
       smsOptIn: true,
       smsOptInAt: AGREED_AT,
     },
+    select: { id: true, name: true, email: true },
+  });
+}
+
+/** A member who never ticked "Also text me": the row as the schema starts it, the choice left unset. */
+async function neverChose(who: string, phone: string) {
+  return prisma.member.create({
+    data: { organizationId: orgId, name: nameOf(who), email: at(who), phone, handicap: 12, handicapType: "18", handicapSource: "manual" },
     select: { id: true, name: true, email: true },
   });
 }
@@ -284,6 +293,61 @@ describe("Members: the CSV import", () => {
     await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(121)},12\n`);
     await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(120)},12\n`);
     await expectAskedAgain(m.id, "import, changed back by a second file", { phone: num(120) });
+  });
+
+  it("CONTROL: a member who never chose texts, changed and changed back in one file, stays off", async () => {
+    const m = await neverChose("uma", num(122));
+    const before = await contact(m.id);
+    expect(before.smsOptIn, "the member starts with texts off").toBe(false);
+    expect(before.smsOptInAt, "and has never chosen them").toBeNull();
+    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(123)},12\n${m.name},${m.email},${num(122)},12\n`);
+    const row = await contact(m.id);
+    expect(row.phone, "the file ended on the member's own number").toBe(num(122));
+    expect(row.smsOptIn, `the import turned "text me" on for a member who never chose it`).toBe(false);
+    expect(row.smsOptInAt, "no choice is dated").toBeNull();
+    expect(row.smsOptOutAt, "no stop is recorded").toBeNull();
+  });
+});
+
+describe("Members: the CSV import while somebody saves the same member in Edit", () => {
+  /**
+   * The file changes the member's number and changes it back, and `edit` lands once, after the file's last
+   * line and before the import gives the choice back (its one `member.updateMany`).
+   */
+  async function importWhile(csv: string, edit: () => Promise<void>) {
+    let landed = false;
+    const realUpdateMany = appPrisma.member.updateMany.bind(appPrisma.member);
+    vi.spyOn(appPrisma.member, "updateMany").mockImplementation((async (args: never) => {
+      if (!landed) {
+        landed = true;
+        await edit();
+      }
+      return realUpdateMany(args);
+    }) as never);
+    try {
+      await importMembers(csv);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(landed, "the Edit landed between the file's lines and the choice given back").toBe(true);
+  }
+
+  it("a new number saved in Edit meanwhile: stays asked again", async () => {
+    const m = await agreed("una", num(124));
+    await importWhile(`name,email,phone,handicap\n${m.name},${m.email},${num(125)},12\n${m.name},${m.email},${num(124)},12\n`, async () => {
+      const res = await updateMember(m.id, editForm(m, num(126)));
+      expect(res.ok, res.error).toBe(true);
+    });
+    await expectAskedAgain(m.id, "a new number in Edit during an import", { phone: num(126) });
+  });
+
+  it("a new email saved in Edit meanwhile: stays asked again", async () => {
+    const m = await agreed("uli", num(127));
+    await importWhile(`name,email,phone,handicap\n${m.name},${m.email},${num(128)},12\n${m.name},${m.email},${num(127)},12\n`, async () => {
+      const res = await updateMember(m.id, editForm(m, num(127), { email: at("uli-new") }));
+      expect(res.ok, res.error).toBe(true);
+    });
+    await expectAskedAgain(m.id, "a new email in Edit during an import", { phone: num(127), email: at("uli-new") });
   });
 });
 
