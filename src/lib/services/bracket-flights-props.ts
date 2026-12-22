@@ -48,6 +48,8 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
     criterion: state.flights?.plan.criterion ?? null,
     flights,
     unplaced: (state.flights?.unplaced ?? []).map((p) => ({ id: p.id, name: p.name })),
+    // After a cut, somebody in no flight made it as it now stands: the cut was made again since the field was divided (G4).
+    madeTheCut: !!state.cutMadeBeforeTheKnockout,
     departed: (state.flights?.departedIds ?? []).map((id) => state.players.find((p) => p.id === id)?.name ?? "A player"),
     lockBy: who.drawLock?.by === "results" || who.drawLock?.by === "completed" ? who.drawLock.by : null,
     readOnly: !who.isAdmin,

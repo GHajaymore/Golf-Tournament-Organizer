@@ -317,7 +317,7 @@
 {"k":"guide:special:steps:type a name into find a player and","t":"type a name into find a player and choose them: the draw opens on their section and their path through it is o","w":59},
 {"k":"guide:special:h:a big field: several flights","t":"a big field: several flights","w":5},
 {"k":"guide:special:steps:on bracket, under arrangement, choose several flights (before","t":"on bracket, under arrangement, choose several flights (before you launch: the arrangement locks with setup). e","w":32},
-{"k":"guide:special:steps:choose how the field is divided — by","t":"choose how the field is divided — by handicap (lowest in the championship flight), by the flights you already ","w":34},
+{"k":"guide:special:steps:choose how the field is divided — by","t":"choose how the field is divided — by handicap (lowest in the championship flight), by the flights you already ","w":58},
 {"k":"guide:special:steps:choose into what shape. each shape says how","t":"choose into what shape. each shape says how many byes it costs and one is marked suggested; your own sizes tak","w":36},
 {"k":"guide:special:steps:until the first result is recorded you can","t":"until the first result is recorded you can move a player to another flight, put a late entrant in one, reseed ","w":68},
 {"k":"guide:special:steps:once any flight has a result the flights","t":"once any flight has a result the flights are fixed, and a banner at the top of the bracket says so — the draw ","w":94},
@@ -1414,5 +1414,7 @@
 {"k":"guide:faq:faq:create, save event or publish says it did not go through:answer:the line beside the button says why, and ~4ae9d741a9","t":"the line beside the button says why, and what you typed is still on the screen. no signal when you pressed: no","w":128},
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~90125fd5b9","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":79},
 {"k":"guide:special:steps:changing how many qualify draws the knockout again","t":"changing how many qualify draws the knockout again until a tie has a result. after that, clear the results on ","w":23},
-{"k":"guide:special:steps:if the qualifying round was scored by hand,","t":"if the qualifying round was scored by hand, the app takes the players by handicap, lowest first, and level han","w":65}
+{"k":"guide:special:steps:if the qualifying round was scored by hand,","t":"if the qualifying round was scored by hand, the app takes the players by handicap, lowest first, and level han","w":65},
+{"k":"guide:special:steps:a cut before the knockout. only a player","t":"a cut before the knockout. only a player who made every cut made before the knockout can be drawn, whatever wa","w":127},
+{"k":"guide:special:steps:if a cut is made again after the","t":"if a cut is made again after the field was divided, anybody it now leaves out comes out of their flight at onc","w":64}
 ]

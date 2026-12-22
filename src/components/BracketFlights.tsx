@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
 import { flightsNote, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import { inNoFlightWords } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 
@@ -58,6 +59,7 @@ export function BracketFlights({
   criterion,
   flights,
   unplaced,
+  madeTheCut,
   departed,
   lockBy,
   readOnly,
@@ -69,8 +71,10 @@ export function BracketFlights({
   /** How the stored division was made, or null when the field is not divided. */
   criterion: FlightCriterion | null;
   flights: FlightSummary[] | null;
-  /** In the field, in no flight: entered after the division was made. */
+  /** In the field, in no flight: entered after the division was made, or let in by a cut made again since. */
   unplaced: { id: string; name: string }[];
+  /** A cut was made before the knockout, so whoever is in no flight made it as it now stands (`inNoFlightWords`). */
+  madeTheCut: boolean;
   /** In a flight, no longer in the field. They stay in the draw. */
   departed: string[];
   /** What the draw lock says (`locks.draw`, as the Bracket's banner draws it): null while the division can change. */
@@ -272,8 +276,7 @@ export function BracketFlights({
 
       {unplaced.length > 0 && (
         <p className="form-error" role="status" style={{ margin: 0 }}>
-          {unplaced.length === 1 ? `${unplaced[0].name} has` : `${unplaced.length} players have`} entered since the field was divided and{" "}
-          {unplaced.length === 1 ? "is" : "are"} in no flight{canChange ? " — put them in one below." : "."}
+          {inNoFlightWords(unplaced.map((p) => p.name), { madeTheCut, canChange })}
         </p>
       )}
       {departed.length > 0 && (

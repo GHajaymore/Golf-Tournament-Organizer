@@ -252,6 +252,8 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     third,
     provisional,
     levelAtLine,
+    /** Staff only: why the draw holds fewer than the number, where players were cut (`drawIsShortWords`). */
+    drawIsShort: who.isStaff ? (state.drawIsShort ?? []) : [],
     locale,
     playByDates,
     playBy,

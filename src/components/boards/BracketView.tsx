@@ -64,6 +64,13 @@ export async function BracketView({
           {words}
         </p>
       ))}
+      {/* Why the draw holds fewer than the number: players who were cut are never drawn to make it up (ruling, 20 Dec 2026). Staff's. */}
+      {isStaff &&
+        view.drawIsShort.map((words) => (
+          <p key={words} data-bracket-short="" role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+            {words}
+          </p>
+        ))}
       <BracketClient
         winners={view.winners}
         consolation={view.consolation}

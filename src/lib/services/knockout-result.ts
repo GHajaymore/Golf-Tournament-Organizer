@@ -20,6 +20,7 @@ import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
+import { inNoFlightRefusal } from "@/lib/domain/who-may-be-drawn";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
@@ -163,6 +164,25 @@ async function askTheDraw(eventId: string, opts: AskedHow, db: Prisma.Transactio
   if (levelForTheLastPlace(state).some((g) => g.length > 1)) return (await writeTheDraw(db, eventId, event, "")) ? "level" : null;
   const drawing = serializeBracketDraw(state.qualifiers.map((p) => p.id), byHand ? inUse : null);
   return (await writeTheDraw(db, eventId, event, drawing)) ? (drawn ? "drawn" : "published") : null;
+}
+
+/**
+ * THE DRAW IS NOT PUBLISHED WHILE SOMEBODY WHO MADE THE CUT IS IN NO FLIGHT (the Golf Professional's ruling G4, 22 Dec 2026).
+ * A cut made again after the field was divided lets in a player nobody has seeded: putting him in, or dividing the field again,
+ * is the organizer's, so the close that would publish the draw is refused, in words, until he has a place. A draw already out
+ * is not held: the close that publishes it again is the Committee correcting it. Asked by the close before it writes, on its
+ * own transaction; "" where it may go on.
+ */
+export async function closingLeavesSomebodyInNoFlight(tx: Prisma.TransactionClient, eventId: string, closingId: string): Promise<string> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return "";
+  const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+  const asClosed = stages.map((s) => (s.id === closingId && !s.closedAt ? { ...s, closedAt: new Date() } : s));
+  if (drawIsPublished(event, stages) || !drawIsPublished(event, asClosed)) return "";
+  const state = await loadEventStateUncached(eventId, undefined, tx);
+  const unplaced = state?.cutMadeBeforeTheKnockout ? (state.flights?.unplaced ?? []) : [];
+  const refused = unplaced.length > 0 ? inNoFlightRefusal(unplaced.map((p) => p.name)) : "";
+  return refused;
 }
 
 /**
