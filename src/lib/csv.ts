@@ -110,6 +110,11 @@ export interface CsvTable {
   columns: (string | null)[];
   /** Data rows, already split. Header excluded. */
   rows: string[][];
+  /**
+   * The row her spreadsheet shows for each data row, the heading being row 1 (design 3.5): counted before blank lines are
+   * dropped, and one row for a record whose quoted cell holds a line break, as the spreadsheet counts it.
+   */
+  rowNumbers: number[];
 }
 
 /**
@@ -158,11 +163,14 @@ export function splitCsvRecords(csv: string): string[] {
 
 /** Header row plus data rows, with blank lines dropped. */
 export function parseCsv(csv: string): CsvTable | null {
-  const lines = splitCsvRecords(csv).filter((l) => l.trim() !== "");
-  if (lines.length === 0) return null;
+  const kept = splitCsvRecords(csv)
+    .map((l, i) => ({ l, row: i + 1 }))
+    .filter(({ l }) => l.trim() !== "");
+  if (kept.length === 0) return null;
   return {
-    columns: splitCsvLine(lines[0]).map(matchColumn),
-    rows: lines.slice(1).map(splitCsvLine),
+    columns: splitCsvLine(kept[0].l).map(matchColumn),
+    rows: kept.slice(1).map(({ l }) => splitCsvLine(l)),
+    rowNumbers: kept.slice(1).map(({ row }) => row),
   };
 }
 
