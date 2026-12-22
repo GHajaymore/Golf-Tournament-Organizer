@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { test, expect, type Page } from "./coverage";
+import { test, expect, type BrowserContext, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { prisma } from "./rounds-fixture";
@@ -17,6 +17,7 @@ import { prisma } from "./rounds-fixture";
  *
  * RED TODAY: the knockout's words, the question count, "In pairs" offered, and the round card's sentence.
  * CONTROL (green today): the singles knockout is made exactly as before, and the stored pairs round is not rewritten.
+ * Four tests, not one walk, so each control runs on a head where the red rows fail.
  * Every door's refusal on real rows: `a-pairs-knockout-is-refused-at-every-door.audit.test.ts`.
  */
 
@@ -74,24 +75,56 @@ async function toReview(page: Page) {
   await expect(page.getByRole("heading", { name: "Here is your tournament — change anything" })).toBeVisible();
 }
 
-test("a secretary sets up a knockout on a phone: single players only, and a pairs knockout already made is told on its card", async ({ page, context, baseURL }, testInfo) => {
-  test.skip(testInfo.project.name !== "phone", "walked at phone size, one question at a time");
+/** The set-up questions, opened from the chooser as a new secretary opens them, with "A knockout" pressed. */
+async function knockoutQuestions(page: Page) {
+  await page.goto(`/choose?stay=1&bust=${Date.now()}`);
+  await page.getByRole("link", { name: "Set up with a few questions" }).click();
+  const questions = page.getByRole("region", { name: "Set up with a few questions" });
+  await expect(page.getByRole("heading", { name: "Set up with a few questions" })).toBeVisible();
+  const knockout = questions.getByRole("button", { name: /^A knockout/ });
+  await knockout.click();
+  await expect(knockout).toHaveAttribute("aria-pressed", "true");
+  return { questions, knockout };
+}
+
+/**
+ * One secretary per test, signed in, cleared away after it. The walk is cut into four tests (22 Dec 2026, QA) so that
+ * each CONTROL runs, and can be seen green, on a head where the RED rows fail: one test stopped at its first red and
+ * never reached the singles knockout or the stored round's check.
+ */
+async function asSecretary(
+  { page, context, baseURL }: { page: Page; context: BrowserContext; baseURL: string | undefined },
+  mark: string,
+  walk: (o: Awaited<ReturnType<typeof makeSecretary>>) => Promise<void>,
+) {
   const errors: string[] = [];
   watchPageErrors(page, errors, "secretary");
-  const mark = `zz-pairs-ko-${testInfo.project.name}`;
   const o = await makeSecretary(mark);
   try {
     await context.addCookies([{ name: "ng_session", value: o.session, url: baseURL! }]);
+    await walk(o);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await drop(mark);
+  }
+}
 
+/** The stored pairs knockout's Rounds & formats, with the page drawn (its own heading) before anything is read. */
+async function openStoredPairs(page: Page, context: BrowserContext, baseURL: string | undefined, eventId: string) {
+  await context.addCookies([{ name: "ng_active_event", value: sign(eventId), url: baseURL! }]);
+  expect((await page.goto(`/stages?bust=${Date.now()}`))?.status(), "the secretary is signed in").toBe(200);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: "Rounds & formats" }).first()).toBeVisible({ timeout: 30_000 });
+  return main;
+}
+
+const PHONE_ONLY = "walked at phone size, one question at a time";
+
+test("RED TODAY · set-up: A knockout is for single players, and In pairs is never offered", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", PHONE_ONLY);
+  await asSecretary({ page, context, baseURL }, `zz-pairs-ko-${testInfo.project.name}-ask`, async () => {
     await test.step("set-up: A knockout is for single players, and In pairs is never offered", async () => {
-      await page.goto(`/choose?stay=1&bust=${Date.now()}`);
-      await page.getByRole("link", { name: "Set up with a few questions" }).click();
-      const questions = page.getByRole("region", { name: "Set up with a few questions" });
-      await expect(page.getByRole("heading", { name: "Set up with a few questions" })).toBeVisible();
-
-      const knockout = questions.getByRole("button", { name: /^A knockout/ });
-      await knockout.click();
-      await expect(knockout).toHaveAttribute("aria-pressed", "true");
+      const { questions, knockout } = await knockoutQuestions(page);
       await expect(knockout, "the knockout choice does not say it is for single players").toContainText(KNOCKOUT_WHY);
       // Four questions on a phone: what, off handicap or scratch, when, who keeps the scores. "How do players play?"
       // is not one of them (counted by hand from the ruling, not from the screen's own list).
@@ -107,8 +140,15 @@ test("a secretary sets up a knockout on a phone: single players only, and a pair
         await expect(questions.getByRole("button", { name: /^In pairs/ })).toHaveCount(0);
       }
     });
+  });
+});
 
+test("CONTROL · a singles knockout is reviewed and made exactly as before: one Bracket in Match Play", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", PHONE_ONLY);
+  const mark = `zz-pairs-ko-${testInfo.project.name}-make`;
+  await asSecretary({ page, context, baseURL }, mark, async (o) => {
     await test.step("review and create: singles match play, one Bracket in Match Play", async () => {
+      await knockoutQuestions(page);
       await toReview(page);
       const review = page.getByRole("region", { name: "Your tournament" });
       await expect(review.getByText("Singles match play, one bracket")).toBeVisible();
@@ -128,20 +168,33 @@ test("a secretary sets up a knockout on a phone: single players only, and a pair
       expect(made?.shape).toBe("knockout");
       expect(made?.stages.map((s) => [s.type, s.format])).toEqual([["Bracket Stage", "Match Play"]]);
     });
+  });
+});
 
-    await test.step("a pairs knockout made before: its round card says so in the ruled words, and it is not changed", async () => {
+test("CONTROL · a pairs knockout made before is not rewritten by opening its Rounds & formats", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", PHONE_ONLY);
+  const mark = `zz-pairs-ko-${testInfo.project.name}-kept`;
+  await asSecretary({ page, context, baseURL }, mark, async (o) => {
+    await test.step("the stored round is still a Bracket in Four-Ball once its page is drawn", async () => {
       const eventId = await storedPairsKnockout(mark, o.orgId, o.email);
-      await context.addCookies([{ name: "ng_active_event", value: sign(eventId), url: baseURL! }]);
-      expect((await page.goto(`/stages?bust=${Date.now()}`))?.status(), "the secretary is signed in").toBe(200);
-      const main = page.getByRole("main");
+      await openStoredPairs(page, context, baseURL, eventId);
+      const round = await prisma.stage.findFirstOrThrow({ where: { eventId }, select: { type: true, format: true } });
+      expect([round.type, round.format], "the stored round was rewritten without a word").toEqual(["Bracket Stage", "Four-Ball"]);
+    });
+  });
+});
+
+test("RED TODAY · a pairs knockout made before is told on its round card, in the ruled words", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", PHONE_ONLY);
+  const mark = `zz-pairs-ko-${testInfo.project.name}-told`;
+  await asSecretary({ page, context, baseURL }, mark, async (o) => {
+    await test.step("its round card says so, with the way out, and the round is not changed", async () => {
+      const eventId = await storedPairsKnockout(mark, o.orgId, o.email);
+      const main = await openStoredPairs(page, context, baseURL, eventId);
       await expect(main, "the round card does not tell the secretary about the pairs knockout").toContainText(PAIRS_KNOCKOUT, { timeout: 30_000 });
       await expect(main).toContainText(ON_THE_CARD);
       const round = await prisma.stage.findFirstOrThrow({ where: { eventId }, select: { type: true, format: true } });
       expect([round.type, round.format], "the stored round was rewritten without a word").toEqual(["Bracket Stage", "Four-Ball"]);
     });
-
-    expect(errors, errors.join("\n")).toEqual([]);
-  } finally {
-    await drop(mark);
-  }
+  });
 });
