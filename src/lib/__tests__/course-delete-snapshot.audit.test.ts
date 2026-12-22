@@ -90,6 +90,14 @@ beforeAll(async () => {
   // card of its own.
   const picked = await prisma.event.create({ data: newEvent("picked", { courseId }) });
   pickedId = picked.id;
+  // And was played there, in a round that names no course: an unplayed tournament has no history to keep (19 Dec 2026).
+  const round = await prisma.stage.create({
+    data: { eventId: pickedId, position: 0, type: "Stroke Play Round", format: "Individual Stroke Play", holes: 18 },
+  });
+  const golfer = await prisma.player.create({
+    data: { eventId: pickedId, name: `${TAG} Bea`, email: `${TAG}-bea@example.invalid`.toLowerCase(), seed: 1, status: "confirmed", handicap: 10 },
+  });
+  await prisma.scorecard.create({ data: { eventId: pickedId, stageId: round.id, playerId: golfer.id, strokes: JSON.stringify(new Array(18).fill(4)) } });
 
   // And one that points at the same course but carries its own card, which
   // must not be overwritten.

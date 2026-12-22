@@ -164,11 +164,14 @@ describe("which tees a round is played from", () => {
     expect(teeForPlay([], { eventDefaultTeeId: "whatever" }, "course-a")).toBeNull();
   });
 
-  it("falls back across the event when the course being played has no sets", () => {
-    // A venue added without ratings. Better a rated set from the tournament's
-    // other course than no handicap conversion at all — and the card says
-    // which set it was, so the reader can see it is not theirs.
-    expect(teeForPlay(TEES, {}, "course-with-no-tees")).toBe("a-black");
+  it("gives no set where the course being played has none, and never another course's", () => {
+    // Rule 6.1: a Course Handicap is worked from the rating of the tees PLAYED. A venue added without ratings used to
+    // borrow the home course's first set, and priced a round there at home's slope (H13-1, 18 Dec 2026). Now the index
+    // stands as it is and the card says "unrated", exactly as on a borrowed card above.
+    expect(teeForPlay(TEES, {}, "course-with-no-tees")).toBeNull();
+    expect(teeForPlay(TEES, { stageTeeId: "a-white", eventDefaultTeeId: "a-black" }, "course-with-no-tees")).toBeNull();
+    // With no course named there is nothing to be elsewhere from: the event's first set, as before.
+    expect(teeForPlay(TEES, {}, null)).toBe("a-black");
   });
 });
 

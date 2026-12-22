@@ -13,6 +13,7 @@ import { roundShapeMismatch } from "../domain/round-shape";
 import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
+import { chosenEventTee } from "../domain/venue";
 import { storedMatchIsOver } from "../domain/match";
 import { matchIsDone } from "../domain/absent-pair";
 import { playsOffForThird } from "../domain/third-place";
@@ -334,6 +335,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       organizationId: true,
       teePolicy: true,
       defaultTeeId: true,
+      defaultTeeKept: true,
       courseId: true,
       courseMode: true,
       // A league by its KIND (PR 3): what it is called, its league table, its weekly sign-up.
@@ -532,8 +534,9 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     const teesOwed = teeRows
       ? teesOwedFact({
           teePolicy: event.teePolicy,
-          eventTeeId: event.defaultTeeId,
-          eventCourseId: teeRows.courseId,
+          eventTeeId: chosenEventTee(event),
+          // With two courses and none named the event is at neither; a set kept for it still says where it is played from.
+          eventCourseId: teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,

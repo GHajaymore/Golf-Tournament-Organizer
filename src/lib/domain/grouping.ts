@@ -160,7 +160,8 @@ export function flightSizes(n: number, count: number): number[] {
   return Array.from({ length: count }, (_, i) => base + (i < rem ? 1 : 0));
 }
 
-const flightName = (i: number): string => {
+/** What the app calls the flight in place `i` when it makes the flights: "A", "B", … whatever it was called before. */
+export const flightName = (i: number): string => {
   let n = i;
   let s = "";
   do {

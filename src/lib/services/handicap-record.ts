@@ -2,7 +2,7 @@ import "server-only";
 import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
 import { COURSE_REF, courseForRound, applyNine, cleanNine, soleVenueCourse } from "./course-resolution";
-import { teeRatingFor, teeForPlay, TEE_CARD } from "./handicaps";
+import { teeRatingFor, teeForPlay, teesForRound, TEE_CARD } from "./handicaps";
 import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
@@ -222,10 +222,12 @@ export async function memberHandicapRecord(
      */
     const namedTee = teeById.get(stage.teeId ?? "") ?? teeById.get(event.defaultTeeId ?? "");
     const playedAt = stage.courseId ?? event.courseId ?? soleVenueCourse(event)?.id ?? namedTee?.courseId ?? null;
-    const teesThere = playedAt ? tees.filter((t) => t.courseId === playedAt) : [];
+    // Carrying the card the round was scored on, as the board's did (`teesForRound`).
+    const teesThere = playedAt ? teesForRound(tees.filter((t) => t.courseId === playedAt), { stage, event }) : [];
+    const thereById = new Map(teesThere.map((t) => [t.id, t]));
     const roundTee = teeForPlay(teesThere, { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId }, playedAt);
     const tee =
-      teeById.get(
+      thereById.get(
         teeIdFor(
           event.teePolicy ?? "own",
           entry.teeId,
