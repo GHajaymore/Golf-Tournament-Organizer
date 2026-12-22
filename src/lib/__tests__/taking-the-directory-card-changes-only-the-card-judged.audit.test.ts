@@ -3,9 +3,18 @@ import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
 /**
- * D19-IMPORT-ONLY: AN IMPORT CHANGES ONLY THE CARD IT WAS JUDGED ON (hard cases, written before the build, 22 Dec 2026).
- * Every case after the hand control is RED on main ba8eab5c9, for the fault's reason; the build is done when they pass. The
- * cases a fix could break, green today, are in `taking-the-directory-card-keeps-its-guards.audit.test.ts`.
+ * D22-TAKE-AS-CHECKED: TAKING THE DIRECTORY'S CARD CHANGES ONLY THE CARD THAT WAS CHECKED (hard cases, written before the
+ * build, 22 Dec 2026; the Golf Product Lead's ruling of 22 Dec, section 3, moved these rows here from D19-IMPORT-ONLY, which is
+ * the score-card import). Every case after the hand control is RED on main ba8eab5c9, for the fault's reason; the build is done
+ * when they pass. The cases a fix could break, green today, are in `taking-the-directory-card-keeps-its-guards.audit.test.ts`.
+ *
+ * THE RULING: the take is allowed only while BOTH sides are what was compared, the club's scoring card (compared FIRST, before
+ * the directory is asked) and the directory's. Yardage alone moving does not refuse. Any refusal writes nothing at all: no card,
+ * no "checked" mark, no keep-history, no re-score. Its words, shown where Take was pressed:
+ *   the club's card changed   "This course's card was changed after you checked it, so nothing was taken. Check against the
+ *                              directory again to see the differences now."
+ *   the directory's changed   "The directory's card has changed since you checked it, so nothing was taken. Check again to see
+ *                              the new differences."
  *
  * "Check source" shows the secretary how the directory's card differs from the club's, hole by hole (`checkCourseAgainstSource`).
  * "Take the directory's card" (`applySourceCard`) is the deliberate act of importing it, and lands the card as CHECKED by that
@@ -88,6 +97,10 @@ const MARK = "zz-card-copies-t";
 const RUN = randomBytes(4).toString("hex");
 const EMAIL = `${MARK}-secretary-${RUN}@example.invalid`;
 const SOURCE_URL = `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}`;
+
+const CLUB_CARD_CHANGED =
+  "This course's card was changed after you checked it, so nothing was taken. Check against the directory again to see the differences now.";
+const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check again to see the new differences.";
 
 const f = { org: "", user: "", desk: "" };
 let made = 0;
@@ -213,6 +226,7 @@ describe("changed between the check and the take", () => {
     expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take wrote over a card nobody compared").toEqual(B);
     expect(r.ok, "a take of a card nobody compared was answered as done").toBe(false);
     expect(after.checked, "a card nobody compared is marked checked").toBe(false);
+    expect(r.error, "the refusal does not say the club's card changed, in the ruling's words").toBe(CLUB_CARD_CHANGED);
   });
 
   it("I2 RED: the directory's card changes after the check: the take imports nothing nobody saw", async () => {
@@ -224,6 +238,8 @@ describe("changed between the check and the take", () => {
     const after = await stored(c.id);
     expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take imported a card the secretary was never shown, and marked it checked").toEqual(A);
     expect(r.ok, "a take of a card nobody was shown was answered as done").toBe(false);
+    expect(after.checked, "a card the secretary was never shown is marked checked").toBe(false);
+    expect(r.error, "the refusal does not say the directory's card changed, in the ruling's words").toBe(DIRECTORY_CARD_CHANGED);
   });
 
   it("I3 RED: rounds played on the course; the other tab re-scores them on B; 'Keep those results' on the take is refused, and the medal is not cut from its course", async () => {
@@ -256,5 +272,22 @@ describe("changed between the check and the take", () => {
     expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take changed a card the comparison was never about").toEqual(B);
     expect(r.ok).toBe(false);
     expect(await stored(judgedOne.id), "CONTROL: the course compared changed").toEqual({ ...A, checked: false });
+  });
+
+  it("I10 RED: I1 with 'Keep those results' chosen on the take: nothing kept on the medal, nothing re-scored, no checked mark", async () => {
+    directorySays(D);
+    const c = await fromDirectory(`Kittiwake Stack ${RUN}`);
+    const seen = await check(c.id);
+    // Nothing is scored on the course yet, so the other tab's save asks nothing.
+    await otherTabSaves(c, B);
+    // Then the afternoon's cards come in, on B.
+    const medal = await playedAt(c.id, c.name);
+    const r = await take(c.id, seen.judged, "keep-history");
+    const after = await stored(c.id);
+    const event = await prisma.event.findUniqueOrThrow({ where: { id: medal }, select: { courseId: true, customPars: true, customStrokeIndex: true } });
+    expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take wrote over a card nobody compared").toEqual(B);
+    expect(event, "a take that should not have happened kept a card on the medal and cut it from its course").toEqual({ courseId: c.id, customPars: "", customStrokeIndex: "" });
+    expect(after.checked, "a card nobody compared is marked checked").toBe(false);
+    expect(r).toEqual({ ok: false, error: CLUB_CARD_CHANGED });
   });
 });

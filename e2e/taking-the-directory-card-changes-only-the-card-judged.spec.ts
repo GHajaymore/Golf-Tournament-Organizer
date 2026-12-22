@@ -4,7 +4,8 @@ import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
 
 /**
- * D19-IMPORT-ONLY, AS THE SECRETARY MEETS IT (hard case, written before the build, 22 Dec 2026).
+ * D22-TAKE-AS-CHECKED, AS THE SECRETARY MEETS IT (hard case E2, written before the build, 22 Dec 2026; moved here from
+ * D19-IMPORT-ONLY by the Golf Product Lead's ruling of 22 Dec, section 3, which also set the refusal's words, asserted below).
  *
  * In one tab the secretary presses Check source on a course the club took from the directory, and reads the two holes
  * where the directory's stroke index differs from the club's. In a second tab, before they decide, the card is put right
@@ -30,6 +31,9 @@ const WALKED = ["desktop", "phone"];
 const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 4, 4];
 const INDEX = [9, 5, 17, 1, 11, 7, 15, 13, 3, 10, 18, 6, 12, 2, 16, 8, 14, 4];
 const SECOND_TAB = PARS.map((p, i) => (i === 6 ? 4 : p));
+/** The ruling's words when the club's card changed after the check. */
+const CLUB_CARD_CHANGED =
+  "This course's card was changed after you checked it, so nothing was taken. Check against the directory again to see the differences now.";
 /** What the directory says, as Check source answers it: the two holes, ours then theirs. */
 const CHECKED = {
   ok: true,
@@ -141,11 +145,13 @@ test("Check source in one tab, the card saved in another, then Take the director
       await answered(page, () => take.click());
       const said = refusal(courses).first();
       await expect(said, "the take was answered with no refusal").toBeVisible({ timeout: 20_000 });
-      await expect(said, "the take did not say the card it compared has changed since (it never compared what was judged)").toContainText(/chang/i);
+      await expect(said, "the take did not say, in the ruling's words, that the card it compared has changed since").toContainText(CLUB_CARD_CHANGED);
       await expect(said, "the refusal is not where the secretary pressed").toBeInViewport();
       expect(await stored(), "the take wrote over the second tab's card").toEqual(SECOND_TAB);
       const checked = (await prisma.course.findUniqueOrThrow({ where: { id: course.id } })).verifiedAt;
       expect(checked, "a card nobody compared is marked checked").toBeNull();
+      // The screen then shows the course as it is now, with the check offered again.
+      await expect(listed.getByRole("button", { name: /^(Check source|Check against the directory)$/ }), "the check is not offered again").toBeVisible();
     });
   } finally {
     await dropClub(mark);

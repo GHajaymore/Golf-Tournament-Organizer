@@ -6,8 +6,9 @@ import { randomBytes } from "node:crypto";
  * P-COPY-CARD, THE GUARDS THE BUILD MUST KEEP (hard cases, written before the build, 22 Dec 2026). GREEN on main ba8eab5c9:
  * these are the cases a fix for the fault below could break, kept apart from the red ones in
  * `a-copied-event-plays-todays-card.audit.test.ts` so the planted faults have a green file to turn red. A re-scored card, a card
- * typed for the tournament itself (beside a club course of the same name), a copy made before the correction, and a correction
- * that lands while the copy is made.
+ * typed for the tournament itself (beside a club course of the same name), a copy made before the correction, a correction
+ * that lands while the copy is made, and (C7c, the Golf Product Lead's ruling of 22 Dec) a medal nobody played whose course is
+ * removed: the delete keeps no card for it, so its copy has no course and no card and launch is held until one is chosen.
  *
  * The fault (the Negative Tester's hunt, 19 Dec, row 11): a course's card is corrected and the secretary answers "Keep those
  * results as they were". The played tournament is given the OLD card as its own and its link to the course is cut
@@ -58,9 +59,10 @@ vi.mock("@/lib/services/best-ball-at-change", async (original) => {
   };
 });
 
-const { saveClubCourse } = await import("@/app/actions/courses");
+const { deleteClubCourse, saveClubCourse } = await import("@/app/actions/courses");
 const { cloneEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
+const { tournamentStatusNow } = await import("../services/tournament-status");
 
 const prisma = new PrismaClient();
 const MARK = "zz-card-copies-k";
@@ -111,7 +113,11 @@ async function course(name: string, pars: number[], index: number[]): Promise<{ 
 }
 
 /** Last season's medal, played: one round of eighteen, two cards returned, at the course given (or on a card typed for itself). */
-async function medal(at: { courseId?: string; course: string; typed?: { pars: number[]; index: number[] } }, status = "live"): Promise<{ event: string; stage: string }> {
+async function medal(
+  at: { courseId?: string; course: string; typed?: { pars: number[]; index: number[] } },
+  status = "live",
+  cardsIn = 2,
+): Promise<{ event: string; stage: string }> {
   made += 1;
   const event = await prisma.event.create({
     data: {
@@ -130,7 +136,7 @@ async function medal(at: { courseId?: string; course: string; typed?: { pars: nu
     const p = await prisma.player.create({
       data: { eventId: event.id, name: `${MARK} golfer ${n}`, email: `${MARK}-g${n}-${made}-${RUN}@example.invalid`, seed: n, status: "confirmed", handicap: 12.4 + n },
     });
-    await prisma.scorecard.create({ data: { eventId: event.id, stageId: stage.id, playerId: p.id, strokes: JSON.stringify(new Array(18).fill(5)), status: "entered" } });
+    if (n <= cardsIn) await prisma.scorecard.create({ data: { eventId: event.id, stageId: stage.id, playerId: p.id, strokes: JSON.stringify(new Array(18).fill(5)), status: "entered" } });
   }
   await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${MARK} secretary`, role: "admin" } });
   session.current = { email: EMAIL, name: `${MARK} secretary`, eventId: event.id, role: "admin", viewRole: "admin", userId: f.user, accountId: "" };
@@ -225,5 +231,29 @@ describe("corrected while the copy is being made", () => {
     expect(during.landed, "CONTROL: the correction did not land during the copy, so this case proves nothing").toBe(1);
     expect(await card(source), "CONTROL: the medal played moved off its card").toEqual(whole(PARS_A, SI_A, ON_A));
     expect(await card(copy), "a correction made while the copy was made left the copy on the old card").toEqual(whole(PARS_B, SI_B, ON_B));
+  });
+});
+
+describe("the course taken out of the library, then the copy", () => {
+  it("C7c GREEN (guard): a medal nobody has played, its course removed, then the copy: no course, no card, the name as text, launch held for a course", async () => {
+    const links = await course(`Redshank Leys ${RUN}`, PARS_A, SI_A);
+    const source = await medal({ courseId: links.id, course: links.name }, "draft", 0);
+    const r = await deleteClubCourse(links.id);
+    expect({ ok: r.ok, error: r.error ?? "" }, "CONTROL: removing the course was refused").toEqual({ ok: true, error: "" });
+    const kept = await prisma.event.findUniqueOrThrow({ where: { id: source.event }, select: { courseId: true, customPars: true, customStrokeIndex: true } });
+    expect(kept, "a medal nobody has played was given the removed course's card (only a played one keeps it)").toEqual({ courseId: null, customPars: "", customStrokeIndex: "" });
+    const copy = await copyOf(source.event);
+    const e = await prisma.event.findUniqueOrThrow({
+      where: { id: copy.event },
+      select: { courseId: true, course: true, customPars: true, customStrokeIndex: true, courses: { select: { courseId: true } } },
+    });
+    const told = (await tournamentStatusNow(copy.event))!;
+    expect(
+      {
+        courseId: e.courseId, course: e.course, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex, linkedCourses: e.courses.length,
+        launchHeldForACourse: told.status.setup.steps.some((s) => s.holds && /course/i.test(s.missing)),
+      },
+      "the copy of a medal whose course was removed came with a course or a card",
+    ).toEqual({ courseId: null, course: links.name, customPars: "", customStrokeIndex: "", linkedCourses: 0, launchHeldForACourse: true });
   });
 });

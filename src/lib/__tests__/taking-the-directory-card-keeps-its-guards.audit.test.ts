@@ -3,12 +3,14 @@ import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 
 /**
- * D19-IMPORT-ONLY, THE GUARDS THE BUILD MUST KEEP (hard cases, written before the build, 22 Dec 2026). GREEN on main ba8eab5c9,
- * kept apart from the red cases in `taking-the-directory-card-changes-only-the-card-judged.audit.test.ts` so the planted faults
- * have a green file to turn red: a take with nothing changed, a save landing INSIDE the take, a twin of one name and one
- * listing, and a card pasted under a name the club already has. Rows marked `zz-card-copies-g` (not `-t`, as said below).
+ * D22-TAKE-AS-CHECKED, THE GUARDS THE BUILD MUST KEEP (hard cases, written before the build, 22 Dec 2026; moved here from
+ * D19-IMPORT-ONLY by the Golf Product Lead's ruling of 22 Dec). GREEN on main ba8eab5c9, kept apart from the red cases in
+ * `taking-the-directory-card-changes-only-the-card-judged.audit.test.ts` so the planted faults have a green file to turn red: a
+ * take with nothing changed, a save landing INSIDE the take, a twin of one name and one listing, a card pasted under a name the
+ * club already has, and (I9) a directory whose YARDS alone moved since the check, which the ruling says is still taken: nothing
+ * scores off yardage. Rows marked `zz-card-copies-g` (not `-t`, as said below).
  *
- * D19-IMPORT-ONLY: AN IMPORT CHANGES ONLY THE CARD IT WAS JUDGED ON.
+ * D22-TAKE-AS-CHECKED: TAKING THE DIRECTORY'S CARD CHANGES ONLY THE CARD THAT WAS CHECKED.
  *
  * "Check source" shows the secretary how the directory's card differs from the club's, hole by hole (`checkCourseAgainstSource`).
  * "Take the directory's card" (`applySourceCard`) is the deliberate act of importing it, and lands the card as CHECKED by that
@@ -58,7 +60,9 @@ const B: Card = { pars: PARS_B, strokeIndex: SI_A };
 
 const session: { current: Session | null } = { current: null };
 /** What the directory answers, and a press that lands while the take is asking it (after the take has read the club's card). */
-const directory: { card: Card; during: (() => Promise<void>) | null; landed: number; asked: number } = { card: D, during: null, landed: 0, asked: 0 };
+const directory: { card: Card; yards: number[]; during: (() => Promise<void>) | null; landed: number; asked: number } = {
+  card: D, yards: YARDS, during: null, landed: 0, asked: 0,
+};
 const DIRECTORY_ID = `zz-card-copies-g-${randomBytes(4).toString("hex")}`;
 
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
@@ -79,7 +83,7 @@ vi.mock("@/lib/services/course-directory", async (original) => ({
     const { pars, strokeIndex } = directory.card;
     return {
       id, name: "zz invented directory course", city: "", state: "", country: "", website: "", address: "", tees: [],
-      card: { usable: true as const, pars, strokeIndex, yards: YARDS },
+      card: { usable: true as const, pars, strokeIndex, yards: directory.yards },
     };
   },
 }));
@@ -93,7 +97,6 @@ const EMAIL = `${MARK}-secretary-${RUN}@example.invalid`;
 const SOURCE_URL = `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}`;
 
 const f = { org: "", user: "", desk: "" };
-let made = 0;
 
 async function cleanup() {
   const orgs = await prisma.organization.findMany({ where: { name: { startsWith: MARK } }, select: { id: true } });
@@ -108,7 +111,6 @@ const total = (pars: readonly number[]) => pars.reduce((a, b) => a + b, 0);
 
 /** A course the club took from the directory. Written as a row, so a twin of one name can exist as older libraries hold them. */
 async function fromDirectory(name: string, card: Card = A): Promise<{ id: string; name: string }> {
-  made += 1;
   const c = await prisma.course.create({
     data: {
       organizationId: f.org, name: `${MARK} ${name}`, city: "Invented Strand", pars: JSON.stringify(card.pars), yards: JSON.stringify(YARDS),
@@ -174,6 +176,7 @@ afterAll(async () => {
 /** Before each case: the directory says D and nothing is waiting to land. */
 function directorySays(card: Card) {
   directory.card = card;
+  directory.yards = YARDS;
   directory.during = null;
   directory.landed = 0;
 }
@@ -192,6 +195,20 @@ describe("a take with nothing changed since the check", () => {
     expect(seen.holes, "Check source did not show the two holes, worked by hand").toEqual(["4 strokeIndex 1>3", "9 strokeIndex 3>1"]);
     expect(await take(c.id, seen.judged)).toEqual({ ok: true, error: "" });
     expect(await stored(c.id), "the course is not on the directory's card, checked").toEqual({ ...D, checked: true });
+  });
+
+  it("I9 GREEN (guard): the directory's YARDS alone change after the check: still taken, on D's pars and index, the new yards, checked", async () => {
+    directorySays(D);
+    const c = await fromDirectory(`Shearwater Neck ${RUN}`);
+    const seen = await check(c.id);
+    expect(seen.holes, "CONTROL: Check source did not show the two holes").toEqual(["4 strokeIndex 1>3", "9 strokeIndex 3>1"]);
+    // Every hole twenty-five yards longer: 18 x 380 = 6,840 yards, where the check saw 18 x 355 = 6,390. Nothing scores off it.
+    const longer = new Array<number>(18).fill(380);
+    directory.yards = longer;
+    expect(await take(c.id, seen.judged), "a take was refused because the yardage alone moved").toEqual({ ok: true, error: "" });
+    expect(await stored(c.id), "the course is not on the directory's card, checked").toEqual({ ...D, checked: true });
+    const yards = JSON.parse((await prisma.course.findUniqueOrThrow({ where: { id: c.id } })).yards) as number[];
+    expect(yards.reduce((a, b) => a + b, 0), "the directory's new yardage was not taken").toBe(6840);
   });
 });
 

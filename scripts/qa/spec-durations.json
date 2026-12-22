@@ -2,7 +2,7 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
-   "e2e/a-copied-event-plays-todays-card.spec.ts": 45,
+   "e2e/a-copied-event-plays-todays-card.spec.ts": 90,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 60,
@@ -336,7 +336,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
-   "e2e/a-copied-event-plays-todays-card.spec.ts": 40,
+   "e2e/a-copied-event-plays-todays-card.spec.ts": 85,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,

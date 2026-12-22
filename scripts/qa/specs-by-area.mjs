@@ -446,9 +446,10 @@ export const FULL_ONLY = [
   "e2e/publish-needs-tees.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
-  // P-COPY-CARD hard case: a card corrected with "Keep those results", then Copy last event: the copy is drawn on the corrected card.
+  // P-COPY-CARD hard cases: a card corrected with "Keep those results", then Copy last event: the copy is drawn on the corrected card;
+  // and the course then removed: the copy has no course, and its Event details asks for one.
   "e2e/a-copied-event-plays-todays-card.spec.ts",
-  // D19-IMPORT-ONLY hard case: Check source, the card saved in a second tab, then Take the directory's card: refused, the other tab's card kept.
+  // D22-TAKE-AS-CHECKED hard case: Check source, the card saved in a second tab, then Take the directory's card: refused, the other tab's card kept.
   "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
