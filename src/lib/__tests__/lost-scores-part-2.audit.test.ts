@@ -195,8 +195,11 @@ for (const door of STROKE_DOORS) {
       // Its answer never reached the phone. The committee, later, corrects hole 1.
       await committeeWrites(FRONT);
       // The same press, sent again because no answer came (the phone still reads FRONT).
-      await door.send(FIVE_ON_1, FRONT);
+      const again: { ok: boolean; notIn?: readonly number[] } = await door.send(FIVE_ON_1, FRONT);
       expect((await clubCard())[0], "a copy of an older press went over the committee's newer correction").toBe(4);
+      // The Golf ruling's Q1 (22 Dec): the answer names the hole whose press here is not what the club holds, so the phone can
+      // say "Your 5 is not on the card". Named as the hole NUMBER, as the ruling's sentences and the server's log name it.
+      expect(again.notIn ?? [], `the answer does not name hole 1, so ${door.who}'s phone cannot say the 5 is not on the card`).toContain(1);
     });
 
     it("CONTROL, signal fine: the 5 answered, the committee put it back to 4, the next hole leaves hole 1 at 4", async () => {
