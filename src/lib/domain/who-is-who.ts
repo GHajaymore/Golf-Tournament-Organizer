@@ -576,23 +576,6 @@ function matchName(c: NameCtx, local: Local, unsure: boolean): Map<number, Who> 
   const otherHoldsId = (id: string, k: number) => !!id && members.some((o) => o !== k && hD[o] === id);
   const holdersOf = (id: string) => (id ? members.filter((k) => hD[k] === id) : []);
 
-  const slots = held.length + 1;
-  const pairOf = (i: number, k: number): Pair => {
-    const cached = pairs.get(i * slots + k);
-    if (cached) return cached;
-    const made = workPair(i, k, false);
-    pairs.set(i * slots + k, made);
-    return made;
-  };
-  /** The row by itself, never with what a merged row adds: a merged row must hold on each of its rows too. */
-  const ownPairs = new Map<number, Pair>();
-  const rowPair = (i: number, k: number): Pair => {
-    const cached = ownPairs.get(i * slots + k);
-    if (cached) return cached;
-    const made = workPair(i, k, true);
-    ownPairs.set(i * slots + k, made);
-    return made;
-  };
   const workPair = (i: number, k: number, own: boolean): Pair => {
     const s = sign(i, own);
     const se = signOf(s.e, hE[k]);
@@ -615,6 +598,23 @@ function matchName(c: NameCtx, local: Local, unsure: boolean): Map<number, Who> 
       verdict: verdictOf(row, held[k].active, far),
       far,
     };
+  };
+  const slots = held.length + 1;
+  const pairOf = (i: number, k: number): Pair => {
+    const cached = pairs.get(i * slots + k);
+    if (cached) return cached;
+    const made = workPair(i, k, false);
+    pairs.set(i * slots + k, made);
+    return made;
+  };
+  /** The row by itself, never with what a merged row adds: a merged row must hold on each of its rows too. */
+  const ownPairs = new Map<number, Pair>();
+  const rowPair = (i: number, k: number): Pair => {
+    const cached = ownPairs.get(i * slots + k);
+    if (cached) return cached;
+    const made = workPair(i, k, true);
+    ownPairs.set(i * slots + k, made);
+    return made;
   };
 
   /** Says only what the club holds of member k: it would change nothing. */
