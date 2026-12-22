@@ -190,6 +190,19 @@ const everybodyMeets = async (t: Tournament, round: number, walkovers = "") => {
       });
     }
 };
+/**
+ * A round robin played inside each flight, as a club plays one by flight: the earlier name always wins, A's ties by more.
+ * Ann beats Ben 6&5 and Cal 10&8, Ben beats Cal 10&8; Dee beats Eve and Fay 6&5, Eve beats Fay 6&5. So the table reads
+ * Ann (2 won, +16), Dee (2, +12), Ben (1, +4), Eve (1, 0), Fay (0, -12), Cal (0, -20).
+ */
+const meetsInEachFlight = async (t: Tournament, round: number) => {
+  const won = (margin: 6 | 10) => JSON.stringify(PARS.map((_, hole) => (hole < margin ? "A" : margin === 6 && hole < 13 ? "H" : null)));
+  const ties: [string, string, 6 | 10][] = [["Ann", "Ben", 6], ["Ann", "Cal", 10], ["Ben", "Cal", 10], ["Dee", "Eve", 6], ["Dee", "Fay", 6], ["Eve", "Fay", 6]];
+  for (const [at, [a, b, margin]] of ties.entries())
+    await prisma.match.create({
+      data: { eventId: t.eventId, stageId: t.stages[round], groupId: t.flightOf[a], round: (at % 3) + 1, playerAId: t.id[a], playerBId: t.id[b], holes: won(margin), scoreStatus: "approved" },
+    });
+};
 /** The matches the app drew, each won by the earlier name; every match of `concedes` given away by him, no hole played. */
 const playTheDrawnMatches = async (t: Tournament, round: number, concedes = "") => {
   const drawn = await prisma.match.findMany({ where: { stageId: t.stages[round] }, select: { id: true, playerAId: true, playerBId: true } });
@@ -288,10 +301,11 @@ const afterTheCut = async (o: { into: (more: Partial<Round>) => Round; cut: Part
   return t;
 };
 /** A round robin, everybody meeting everybody, closed, and its cut made by giving out (or drawing) the round after it. */
-const afterTheRoundRobin = async (o: { into: (more: Partial<Round>) => Round; cut?: Partial<Round>; on?: string[]; walkovers?: string } & Omit<SetUp, "rounds">) => {
-  const { into, cut = cutTo(4), on = FOUR, walkovers = "", ...setUp } = o;
+const afterTheRoundRobin = async (o: { into: (more: Partial<Round>) => Round; cut?: Partial<Round>; on?: string[]; walkovers?: string; inEachFlight?: boolean } & Omit<SetUp, "rounds">) => {
+  const { into, cut = cutTo(4), on = FOUR, walkovers = "", inEachFlight = false, ...setUp } = o;
   const t = await tournament({ top: 6, ...setUp, rounds: [roundRobin(), into(cut), knockout()], format: "match" });
-  await everybodyMeets(t, 0, walkovers);
+  if (inEachFlight) await meetsInEachFlight(t, 0);
+  else await everybodyMeets(t, 0, walkovers);
   await close(t, 0);
   await takesTheNextRoundsField(t, 1);
   await sentOn(t, 1, on);
@@ -381,10 +395,10 @@ const ROWS: Row[] = [
   },
   // 2. A ROUND ROBIN cut by flight, and cut overall.
   {
-    called: "2a: a round robin cut to 2 a flight, a round by hand, Top 4 overall",
+    called: "2a: a round robin in each flight, cut to 2 a flight, a round by hand, Top 6 overall",
     cut: ["Cal", "Fay"], draw: THE_TWO_OF_EACH,
     play: async () => {
-      const t = await afterTheRoundRobin({ into: byHand, cut: cutTo(2, { cutScope: "perFlight" }), flights: TWO_FLIGHTS, top: 4, on: TWO_OF_EACH });
+      const t = await afterTheRoundRobin({ into: byHand, cut: cutTo(2, { cutScope: "perFlight" }), flights: TWO_FLIGHTS, inEachFlight: true, on: TWO_OF_EACH });
       await close(t, 1);
       return t;
     },
