@@ -399,7 +399,7 @@ describe("the card screen on a casual round", () => {
     const page = readSource("src/app/(app)/entry/page.tsx");
     const settled = page.slice(page.indexOf("venueSettled: (() =>"), page.indexOf("// The card this round is scored against"));
     expect(settled).toContain("!hasUsableIndex(v.strokeIndex)");
-    expect(settled).toContain("sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === state.event.defaultTeeId)");
+    expect(settled).toContain("sets.length === 1 || sets.some((t) => t.id === stage.teeId || t.id === chosenEventTee(state.event))");
     expect(settled, "an inherited tee name is not a choice").not.toContain("inheritedTeeName");
     // Chosen ONCE: a listener that followed every rotation would remount the tools and lose a pasted import.
     expect(src).not.toMatch(/addEventListener\(\s*"change"/);

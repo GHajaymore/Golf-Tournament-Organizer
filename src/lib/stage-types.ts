@@ -457,6 +457,18 @@ export function roundIsStroke(type: string, format?: string): boolean {
   return isStrokeScored(format);
 }
 
+/**
+ * WHETHER WHAT IS PLAYED IN THIS ROUND IS KEPT ON ITS MATCHES, and not on cards of the round (19 Dec 2026).
+ *
+ * Not the question above, which is about the board. Two kinds of round made before today's Add-a-round differ from their type:
+ * a Round Robin set to Stroke Play files ordinary cards, and a Stroke Play Round with Nassau is played and stored as matches.
+ * A team format between sides is a match whatever engine counts its balls.
+ */
+export function filedOnMatches(type: string, format: string): boolean {
+  if (boardKind(format) === "nassau") return true;
+  return isHeadToHead(type) && (!isStrokeScored(format) || needsTeams(format));
+}
+
 /** Rounds the field actually plays, in play order. */
 export function isPlayingRound(type: string): boolean {
   return lookupStageType(type)?.isPlayingRound ?? false;

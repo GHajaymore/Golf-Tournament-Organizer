@@ -25,7 +25,7 @@ const CARD = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
 const CARD_73 = CARD.map((p, i) => (i === 0 ? p + 1 : p));
 const tee = (id: string, gender: string, courseRating: number, slopeRating: number, position: number, pars: number[] | null = null): TeeWithCard => ({
   id, courseId: "zz-course", name: `zz-${id}`, gender, courseRating, slopeRating, par: 72, position,
-  pars: pars ? JSON.stringify(pars) : "", course: { pars: JSON.stringify(CARD) },
+  pars: pars ? JSON.stringify(pars) : "", course: { pars: JSON.stringify(CARD), strokeIndex: "" },
 });
 const halfUp = (num: number, den: number) => Math.floor((2 * num + den) / (2 * den));
 /** Index x Slope / 113 + CR - Par for Red, 70.4 / 119 / 72, at 95%, rounded once. */

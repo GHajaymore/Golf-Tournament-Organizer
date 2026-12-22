@@ -113,6 +113,11 @@ function storedCard(parsJson: string, strokeIndexJson: string): { pars: number[]
   return pars && strokeIndex ? { pars, strokeIndex } : null;
 }
 
+/** Is this a card the scoring reads? Par alone is not one. For a caller that needs the answer and not the figures. */
+export function isWholeCard(parsJson: string, strokeIndexJson: string): boolean {
+  return storedCard(parsJson, strokeIndexJson) !== null;
+}
+
 /**
  * True once real course data backs this event — either a known preset name,
  * or a custom course the organizer has saved (pars/yards/stroke index all

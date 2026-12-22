@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { playedOnBy } from "./courses";
-import { TEE_CARD, confirmedField, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
+import { EVENT_CARD, TEE_CARD, confirmedField, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
 import { firstPlayingRound } from "../domain/division-figure";
 import type { CourseHandicaps } from "../domain/handicap";
 
@@ -24,7 +24,7 @@ export async function divisionHandicaps(eventId: string): Promise<CourseHandicap
   const [event, rounds, tees, field, flightTeeOf] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true },
+      select: { defaultTeeId: true, teePolicy: true, ...EVENT_CARD },
     }),
     prisma.stage.findMany({
       where: { eventId },

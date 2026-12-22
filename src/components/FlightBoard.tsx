@@ -104,6 +104,8 @@ export function FlightBoard({
     setError(text);
     setErrorAt(at);
   };
+  /** What a rename did to a prize already won in that flight, as the server says it, and which flight it is said on. */
+  const [said, setSaid] = useState<{ at: string; text: string } | null>(null);
   const [confirming, setConfirming] = useState<{ playerId: string; groupId: string; scored: number } | null>(null);
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
@@ -116,6 +118,7 @@ export function FlightBoard({
 
   const move = (playerId: string, groupId: string, force = false) => {
     setError("");
+    setSaid(null);
     setConfirming(null);
     startTransition(async () => {
       const res = await movePlayerToGroup(playerId, groupId, force);
@@ -282,9 +285,11 @@ export function FlightBoard({
                   const name = draftName;
                   setRenaming(null);
                   setError("");
+                  setSaid(null);
                   startTransition(async () => {
                     const res = caughtUp(await renameGroup(g.id, name));
                     if (!res.ok) refuse(res.error ?? "Couldn't rename that flight.", g.id);
+                    else if (res.said) setSaid({ at: g.id, text: res.said });
                   });
                 }}
                 style={{ minHeight: "var(--tap-min, 26px)", fontSize: 13, fontWeight: 600 }}
@@ -318,6 +323,12 @@ export function FlightBoard({
               // own refusal just below the fold.
               <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
                 <Icon name="warning-circle" /> {error}
+              </p>
+            )}
+
+            {said?.at === g.id && (
+              <p role="status" data-prizes-said ref={bringIntoView} style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+                {said.text}
               </p>
             )}
 

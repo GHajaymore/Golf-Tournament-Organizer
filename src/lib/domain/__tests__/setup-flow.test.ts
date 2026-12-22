@@ -180,6 +180,14 @@ describe("what counts as done", () => {
     expect(flowOf({ named: true, dated: true, missingCards: [{ label: "Round 1", course: "zz-Links" }] }).steps[0].done).toBe(true);
   });
 
+  it("does not ask for a course where the tournament has several and a round names none: that is chosen on the round", () => {
+    const unchosen = { label: "Round 2", course: "", unchosen: true };
+    expect(flowOf({ named: true, dated: true, missingCards: [unchosen] }).steps[0].done).toBe(true);
+    // Both kinds at once: the round with nothing at all still holds this step.
+    const both = flowOf({ named: true, dated: true, missingCards: [unchosen, { label: "Round 1", course: "" }] }).steps[0];
+    expect([both.done, both.missing]).toEqual([false, "Add the course it is played on."]);
+  });
+
   it("needs flights AND a schedule, not just flights", () => {
     // The one that would pass on shape alone. Generating produces both, but
     // flights built and then left is a tournament with groups, no fixtures,
