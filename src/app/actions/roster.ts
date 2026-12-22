@@ -27,7 +27,7 @@ import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/r
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
-import { textChoiceAfter, textChoiceStands, type MemberContact } from "@/lib/domain/sms";
+import { textChoiceAfter, textChoiceGivenBackOn, textChoiceStands, type MemberContact } from "@/lib/domain/sms";
 
 /**
  * Club roster management.
@@ -375,15 +375,15 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   /**
    * ONE FILE IS ONE SAVE. A line that moved a member's number asked "Also text me" again at once, so a file
    * stopped half-way leaves it asked, never a new number under an old choice. A member the file then left on
-   * the number it found them on had nothing changed, and keeps the choice: given back only while nobody has
-   * ticked or unticked it since the file began (both dates as they were).
+   * the number it found them on had nothing changed, and keeps the choice: given back only to the row as the
+   * file left it (`textChoiceGivenBackOn`), so never after a tick, an untick or another number saved meanwhile.
    */
   for (const id of askedAgain) {
     const start = startById.get(id);
     const end = contactById.get(id);
     if (!start || !end || !textChoiceStands(start, end, "staff")) continue;
     await prisma.member.updateMany({
-      where: { id, organizationId, smsOptIn: false, smsOptInAt: start.smsOptInAt, smsOptOutAt: start.smsOptOutAt },
+      where: { id, organizationId, ...textChoiceGivenBackOn(start, end) },
       data: { smsOptIn: true },
     });
   }
