@@ -6,15 +6,19 @@ import { randomBytes } from "node:crypto";
 /**
  * A MEMBER'S "TEXT ME" CHOICE BELONGS TO THE NUMBER THEY GAVE IT FOR (22 Dec 2026).
  *
- * A member ticks "Also text me" for the mobile on their row. When that row is given
- * a DIFFERENT number (or a first number, or another email) by somebody other than the
- * member, the choice is asked again: it goes back to off, the date of the earlier
- * choice is kept, and no stop is recorded (the member did not stop). The player's Help
- * says it in one line: "If your mobile number changes, tick 'Also text me' again."
+ * A member ticks "Also text me" for the mobile on their row. When a save leaves that row
+ * with a DIFFERENT number, no number, or a first number put there by staff, or replaces
+ * the email with another, the choice is asked again: it goes back to off, the date of the
+ * earlier choice is kept, and no stop is recorded (the member did not stop). The player's
+ * Help says it in one line: "If your mobile number changes, tick 'Also text me' again."
+ * Staff doors ask again even on the secretary's own row.
  *
- * The same number written another way ("+44 7700 900123" for "07700 900123") is the
- * same number, and the choice stays. A first number the member gives themselves, on the
- * entry link at their own proved address, keeps it too.
+ * Judged once per save, on the number the save ends with: one file that changes a number
+ * and changes it back keeps the choice; two files that do it ask again. The same number
+ * written another way ("+44 7700 900123" for "07700 900123") is the same number. A first
+ * email, or an email cleared, keeps it. A first number the member gives themselves, on the
+ * entry link at their own proved address, keeps a choice made while no number was held,
+ * and never one made for an earlier number.
  *
  * Every door that writes a member's phone or email, through the real action, against
  * real rows:
@@ -136,12 +140,12 @@ afterAll(async () => {
 });
 
 /** A member who ticked "Also text me", with the number given (or none) and an index that no door below changes. */
-async function agreed(who: string, phone: string) {
+async function agreed(who: string, phone: string, email: string = at(who)) {
   return prisma.member.create({
     data: {
       organizationId: orgId,
       name: nameOf(who),
-      email: at(who),
+      email,
       phone,
       handicap: 12,
       handicapType: "18",
@@ -261,6 +265,26 @@ describe("Members: the CSV import", () => {
     expect((await contact(m.id)).phone).toBe(num(113));
     await expectKept(m.id, "import, namesake with another email");
   });
+
+  it("CONTROL: one file that changes the number and changes it back keeps the choice", async () => {
+    const m = await agreed("ilse", num(115));
+    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(116)},12\n${m.name},${m.email},${num(115)},12\n`);
+    expect((await contact(m.id)).phone, "the file ended on the number the member gave").toBe(num(115));
+    await expectKept(m.id, "import, changed and changed back in one file");
+  });
+
+  it("one file that changes the number twice asks again", async () => {
+    const m = await agreed("ira", num(117));
+    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(118)},12\n${m.name},${m.email},${num(119)},12\n`);
+    await expectAskedAgain(m.id, "import, two new numbers in one file", { phone: num(119) });
+  });
+
+  it("a number changed by one file and changed back by the next stays asked again", async () => {
+    const m = await agreed("ines-b", num(120));
+    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(121)},12\n`);
+    await importMembers(`name,email,phone,handicap\n${m.name},${m.email},${num(120)},12\n`);
+    await expectAskedAgain(m.id, "import, changed back by a second file", { phone: num(120) });
+  });
 });
 
 describe("Members: Edit", () => {
@@ -306,6 +330,36 @@ describe("Members: Edit", () => {
     const res = await updateMember(m.id, editForm(m, num(207), { notes: "Plays Tuesdays" }));
     expect(res.ok, res.error).toBe(true);
     await expectKept(m.id, "Edit, a note");
+  });
+
+  it("the number cleared asks again", async () => {
+    const m = await agreed("elin", num(208));
+    const res = await updateMember(m.id, editForm(m, ""));
+    expect(res.ok, res.error).toBe(true);
+    await expectAskedAgain(m.id, "Edit, number cleared", { phone: "" });
+  });
+
+  it("the secretary's own row, a new number: asks again (Members is a staff door)", async () => {
+    const m = await agreed("sec-own", num(209), organizerEmail);
+    const res = await updateMember(m.id, editForm(m, num(210)));
+    expect(res.ok, res.error).toBe(true);
+    await expectAskedAgain(m.id, "Edit, own row", { phone: num(210) });
+  });
+
+  it("CONTROL: a first email for a member who had none keeps the choice", async () => {
+    const m = await agreed("esme", num(211), "");
+    const res = await updateMember(m.id, editForm(m, num(211), { email: at("esme") }));
+    expect(res.ok, res.error).toBe(true);
+    expect((await contact(m.id)).email, "the first email was saved").toBe(at("esme"));
+    await expectKept(m.id, "Edit, first email");
+  });
+
+  it("CONTROL: the email cleared, same number, keeps the choice", async () => {
+    const m = await agreed("enzo", num(212));
+    const res = await updateMember(m.id, editForm(m, num(212), { email: "" }));
+    expect(res.ok, res.error).toBe(true);
+    expect((await contact(m.id)).email, "the email was cleared").toBe("");
+    await expectKept(m.id, "Edit, email cleared");
   });
 });
 
@@ -395,6 +449,19 @@ describe("the text plan reads the choice the member now holds", () => {
 
 // Last: confirming the code on the entry link may leave this browser signed in as the entrant.
 describe("the entry link: the member's own first number", () => {
+  // First of the two: its Edit is pressed by the secretary, before any code is confirmed here.
+  it("a number cleared by staff, then the member's own first number on the link: stays asked again", async () => {
+    const m = await agreed("pam", num(502));
+    const cleared = await updateMember(m.id, editForm(m, ""));
+    expect(cleared.ok, cleared.error).toBe(true);
+    expect((await contact(m.id)).phone, "staff cleared the number").toBe("");
+    const res = await enterOnTheLink(token, { name: m.name, email: m.email, handicap: "12", handicapType: "18", phone: num(503), preferredTee: "" });
+    expect(res.error).toBeUndefined();
+    expect(res.ok).toBe(true);
+    // The choice was made for the earlier number, so the member's own new one does not carry it.
+    await expectAskedAgain(m.id, "staff cleared, then the link", { phone: num(503) });
+  });
+
   it("CONTROL: a member who gives their first number on the link, at their own proved address, keeps the choice", async () => {
     const m = await agreed("pia", "");
     const res = await enterOnTheLink(token, { name: m.name, email: m.email, handicap: "12", handicapType: "18", phone: num(501), preferredTee: "" });
