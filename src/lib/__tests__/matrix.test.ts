@@ -123,6 +123,8 @@ import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/han
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
+// Above its first use (the round robin cell): a lint rule refuses an imported name read above the line that imports it.
+import { currentRoundIndex } from "@/lib/services/tournament";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
 import { REWORK_GIVES_STROKES, reworkAsk, sideRework } from "@/lib/domain/best-ball-side-rework";
@@ -7912,7 +7914,7 @@ describe("matrix: a play-off for first, for every tie and every winner", () => {
 });
 
 import { finishingPositions } from "@/lib/services/finish-order";
-import { currentRoundIndex, flightPlacesOf, resultView, tableAfterIsCards } from "@/lib/services/tournament";
+import { flightPlacesOf, resultView, tableAfterIsCards } from "@/lib/services/tournament";
 /**
  * WHO IS FIRST WHERE A TOURNAMENT HOLDS CARDS AND MATCHES (14 Dec 2026): every order of six kinds of round, one to three
  * rounds long, stored either way, as a tournament and as a season. On cards p1 is first and the last player last; on match

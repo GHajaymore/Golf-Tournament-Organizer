@@ -71,6 +71,24 @@ describe("currentRoundIndex", () => {
     expect(roundOf(rr, matches)).toBe(1);
   });
 
+  it("holds Round 1 for a match level or dormie with holes to play, and lets it go when the last match is halved", () => {
+    // Worked from Rule 3.2a, not from the code: a match is won when one side leads by MORE holes than are left (3.2a(3)), and
+    // halved when the sides are level after the last hole (a round robin gives each a half; no play-off, 3.2a(4)).
+    const rr = stages("r1", "r2");
+    const next = [m("r2", empty), m("r2", empty)];
+    const card = (...h: Array<"A" | "B" | "H">) => JSON.stringify([...h, ...new Array(18 - h.length).fill(null)]);
+    const level9 = card("A", "B", ...new Array<"H">(7).fill("H"));
+    const level17 = card("A", "B", ...new Array<"H">(15).fill("H"));
+    const dormie = card("A", "A", ...new Array<"H">(14).fill("H"));
+    const halved = card("A", "A", "A", "B", "B", "B", ...new Array<"H">(12).fill("H"));
+    expect(roundOf(rr, [m("r1", over), m("r1", level9), ...next]), "level after 9, nine to play").toBe(0);
+    expect(roundOf(rr, [m("r1", over), m("r1", level17), ...next]), "level after 17, one to play").toBe(0);
+    expect(roundOf(rr, [m("r1", over), m("r1", dormie), ...next]), "2 up with 2 to play").toBe(0);
+    expect(roundOf(rr, [m("r1", over), m("r1", halved), ...next]), "halved after the 18th").toBe(1);
+    // CONTROL: the dormie match won on the 17th (3 up with 1 to play) is over, so the same field moves on.
+    expect(roundOf(rr, [m("r1", over), m("r1", card("A", "A", ...new Array<"H">(14).fill("H"), "A")), ...next]), "won 3&1").toBe(1);
+  });
+
   it("counts a conceded match, and one neither pair came to, as over", () => {
     const rr = stages("r1", "r2");
     const next = m("r2", empty);
