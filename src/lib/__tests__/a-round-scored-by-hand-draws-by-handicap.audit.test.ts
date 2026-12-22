@@ -38,6 +38,7 @@ vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof 
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { divideIntoFlights, openCorrection, saveTiebreakers, setQualifyMode, setRoundClosed, setRoundHandicapOverride } from "@/app/actions/tournament";
 import { BracketView } from "@/components/boards/BracketView";
+import { drawMadeWith } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { TIEBREAKER_KEYS } from "@/lib/domain/types";
 import { bracketViewFor } from "../services/bracket-view";
@@ -495,6 +496,36 @@ it.each(FORMATS)("m: a medal closed with no card in it, and then a round scored 
   const t = await made({ format, rounds: MEDAL_THEN_HAND(), field: BOTH_AGREE });
   await close(t, 1);
   expect(await club.draw(t)).toEqual({ ties: ["Bea v Eve", "Fay v Hal"], byes: [], stored: ["Fay", "Bea", "Eve", "Hal"] });
+});
+
+/**
+ * THE DRAW BY HANDICAP IS WRITTEN DOWN WITH ITS SETTING, AND THEN THE MEDAL'S CARDS COME IN (QA's survivor 19 on #1874, 22 Dec 2026).
+ * The row above it, "a draw by handicap is out, and the medal beside it now decides", writes its draw with nothing in it to say what it
+ * was made with, so it never asks what a draw that DOES say so does once a medal decides. This one is made by the app: the medal was
+ * closed with no card in it, so the round scored by hand decided and the close wrote the draw down with the Top 4 in use. Then the
+ * organizer opens the medal, its cards come in, and he closes it again, Top 4 still in use and nothing played in the knockout.
+ *
+ * The medal now decides (the rulings of 20 Dec 2026: a medal and a round scored by hand, in either order, and the MEDAL decides). "Nothing
+ * but a press made to move it" holds a draw the HANDICAPS decide; this one they no longer decide, so it is made again on the medal.
+ *
+ * WORKED BY HAND. By handicap the four lowest are Fay 1.0, Bea 5.0, Eve 9.0 and Hal 12.0: Fay v Hal, Bea v Eve. On the medal, gross strokes
+ * over par, the four best are Gus 0, Dan 2, Ann 4 and Cal 6: first plays fourth, second plays third, so Gus v Cal and Dan v Ann. Net of the
+ * whole index the order is the same (Gus -28, Dan -22, Ann -16.1, Cal -10, then Hal -4), so the basis cannot be what parts them. Not one
+ * tie is the same, and not one player.
+ */
+it.each(FORMATS)("m: a draw by handicap written down with its setting, then the medal's cards come in and it is closed again on the same Top 4: drawn again on the medal, and it is said (a %s tournament)", async (format) => {
+  const t = await made({ format, rounds: MEDAL_THEN_HAND(), field: BOTH_AGREE });
+  await close(t, 1);
+  const { bracketDraw } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } });
+  expect({ ...(await club.draw(t)), madeWith: drawMadeWith(bracketDraw) }, "the draw by handicap is out, written down with the setting it was made with").toEqual({
+    ties: ["Bea v Eve", "Fay v Hal"], byes: [], stored: ["Fay", "Bea", "Eve", "Hal"], madeWith: { by: "overall", top: 4 },
+  });
+  await reopen(t, 0);
+  await club.cards(t, 0, LAST_FIRST);
+  const said = await close(t, 0);
+  expect({ said, ...(await club.draw(t)) }).toEqual({
+    said: "The draw has changed. Look at the Bracket and tell the players.", ties: ["Dan v Ann", "Gus v Cal"], byes: [], stored: ["Gus", "Dan", "Ann", "Cal"],
+  });
 });
 
 /** The other way round: the medal is played last. */
