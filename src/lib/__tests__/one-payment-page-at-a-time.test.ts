@@ -94,6 +94,12 @@ vi.mock("@/lib/db", () => ({
         row.providerCustomerId = data.providerCustomerId;
         return { count: 1 };
       },
+      // The write this fix replaced (the later customer over the earlier). Stood in so that, with the
+      // fix taken out, these cases fail on what the club is left with, not on a missing call.
+      upsert: async ({ where, update }: { where: { organizationId: string }; update: { providerCustomerId: string } }) => {
+        rows.set(where.organizationId, { providerCustomerId: update.providerCustomerId });
+        return { ...update };
+      },
     },
   },
 }));

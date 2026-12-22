@@ -102,15 +102,20 @@ describe("the entry list imported from a file with a Tee column", () => {
     const held = { organizationId: ids.org, handicap: 10, handicapType: "18", handicapSource: "manual" };
     await prisma.member.create({ data: { ...held, name: `${TAG} Cat ${RUN}`, email: at("cat"), phone: "07700 900143", preferredTee: "Red" } });
     await prisma.member.create({ data: { ...held, name: `${TAG} Dan ${RUN}`, email: at("dan"), phone: "07700 900144" } });
+    await prisma.member.create({ data: { ...held, name: `${TAG} Gus ${RUN}`, email: at("gus"), phone: "07700 900146", preferredTee: "Blue" } });
     await bringIn([
       "Name,Email,Phone,Handicap,Preferred tee",
       `${TAG} Cat ${RUN},${at("cat")},07700 900143,10,Yellow`,
       `${TAG} Dan ${RUN},${at("dan")},07700 900144,10,Yellow`,
+      // A blank cell under the heading asks for nothing, so it takes nothing off the record.
+      `${TAG} Gus ${RUN},${at("gus")},07700 900146,10,`,
     ]);
     // The entry says what this file said; the club's own record stands.
     expect((await entry("cat")).preferredTee).toBe("Yellow");
     expect(await onMembers("cat")).toBe("Red");
     expect(await onMembers("dan")).toBe("Yellow");
+    expect(await onMembers("gus")).toBe("Blue");
+    expect((await entry("gus")).teeId).toBeNull();
   });
 
   it("CONTROL: a file with no Tee column still comes in, with nothing said about tees", async () => {
