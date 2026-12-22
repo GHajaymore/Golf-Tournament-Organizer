@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { addSignup, updateSignup, importCsvSignups } from "@/app/actions/tournament";
+import { addSignup, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
 import {
   MARK,
@@ -40,7 +40,9 @@ import {
   entriesOf,
   twoToms,
   filedUnder,
+  bothOrdersReached,
   csv,
+  type Toms,
 } from "./entries-doors-fixtures";
 
 /**
@@ -87,8 +89,10 @@ afterAll(async () => {
 describe("Add player: two members of one name", () => {
   it("a name alone, with a father and a son of that name held, writes on neither, adds no third, and the entry stands", async () => {
     const wrong: string[] = [];
+    const played: Toms[] = [];
     for (const order of ORDERS) {
       const t = await twoToms(prisma, organizerId, order, "add name alone");
+      played.push(t);
       await asTheSecretary(jar, organizerId, t.eventId);
       const r = await addSignup({ name: TOM, handicap: 16.0 });
       expect(r.ok, `${order}: ${r.error}`).toBe(true);
@@ -100,14 +104,17 @@ describe("Add player: two members of one name", () => {
       if (under === "the father" || under === "the son") wrong.push(`${order}: the entry was filed under ${under} on the name alone`);
       if (toms !== 2) wrong.push(`${order}: ${toms} members called Tom Hale, not 2 (nothing tells this entry apart, so no member is written)`);
     }
+    wrong.push(...bothOrdersReached(played));
     expect(wrong, "a name alone chose one of two members of that name").toEqual([]);
   });
 
   it("the son's handicap ID, as held and with the zeros a spreadsheet adds, is the son: the father is not written", async () => {
     const wrong: string[] = [];
     for (const typed of ["7002", "007002"]) {
+      const played: Toms[] = [];
       for (const order of ORDERS) {
         const t = await twoToms(prisma, organizerId, order, `add id ${typed}`);
+        played.push(t);
         await asTheSecretary(jar, organizerId, t.eventId);
         const r = await addSignup({ name: TOM, ghin: typed, handicap: 19.0 });
         expect(r.ok, `${order}, ID ${typed}: ${r.error}`).toBe(true);
@@ -118,6 +125,7 @@ describe("Add player: two members of one name", () => {
         const under = filedUnder(t, entries[0]?.memberId);
         if (under !== "the son") wrong.push(`${order}, ID ${typed}: the entry was filed under ${under}, not the son`);
       }
+      wrong.push(...bothOrdersReached(played).map((w) => `ID ${typed}: ${w}`));
     }
     expect(wrong, "the handicap ID told the two apart and was not asked").toEqual([]);
   });
@@ -176,13 +184,94 @@ describe("Add player: two members of one name", () => {
   });
 });
 
+/* ------------------------------------------------------------------ Add player, a namesake already in the field */
+
+/** The father, already entered and filed under his own record, as an earlier Add would have left him. */
+const enterTheFather = (t: Toms, status = "confirmed", ghin = "7001") =>
+  prisma.player.create({
+    data: { eventId: t.eventId, memberId: ghin ? t.father : null, name: TOM, ghin, handicap: 12.4, seed: 1, status },
+    select: { id: true },
+  });
+
+describe("Add player: the father is already in the field", () => {
+  it("the son, with his own handicap ID, enters and is filed under the son (today: refused as already in the field)", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "add son beside father");
+      played.push(t);
+      await enterTheFather(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const r = await addSignup({ name: TOM, ghin: "7002", handicap: 20.5 });
+      if (!r.ok) wrong.push(`${order}: the son, with his own handicap ID, was refused: "${r.error}"`);
+      const entries = await entriesOf(prisma, t);
+      if (entries.length !== 2) wrong.push(`${order}: ${entries.length} Tom Hales in the field, not 2`);
+      else if (filedUnder(t, entries[1].memberId) !== "the son") wrong.push(`${order}: the son's entry is filed under ${filedUnder(t, entries[1].memberId)}`);
+      if ((await member(prisma, t.father)).handicap !== 12.4) wrong.push(`${order}: the father was given the son's index`);
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "a second person of one name could not be added beside the first").toEqual([]);
+  });
+
+  it("a name with nothing else is refused, with the way out in words, and nothing is written", async () => {
+    const wrong: string[] = [];
+    const cases: Array<{ entered: string; ghin: string; wayOut: string }> = [
+      { entered: "the father, with his handicap ID", ghin: "7001", wayOut: "If this is a different Tom Hale, add his handicap ID or member number and press Add again." },
+      {
+        entered: "a Tom Hale with no ID or number",
+        ghin: "",
+        wayOut: "first give the one entered his handicap ID or member number (Edit, on Entries), then add this one with his.",
+      },
+    ];
+    for (const c of cases) {
+      const t = await twoToms(prisma, organizerId, "father made first", `add name only ${c.ghin || "none"}`);
+      await enterTheFather(t, "confirmed", c.ghin);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const r = await addSignup({ name: TOM, handicap: 16.0 });
+      if (r.ok) wrong.push(`${c.entered} entered: a second Tom Hale with nothing to tell him apart was added`);
+      // The names in the words carry the fixture's mark; the sentence around them is the ruled one.
+      else if (!(r.error ?? "").split(`${MARK} `).join("").includes(c.wayOut)) {
+        wrong.push(`${c.entered} entered: refused as "${r.error}", without the way out ("${c.wayOut}")`);
+      }
+      const [father, son, entries] = await Promise.all([member(prisma, t.father), member(prisma, t.son), entriesOf(prisma, t)]);
+      if (father.handicap !== 12.4 || son.handicap !== 20.1) wrong.push(`${c.entered} entered: a refused Add wrote a handicap`);
+      if (entries.length !== 1) wrong.push(`${c.entered} entered: ${entries.length} entries after a refusal`);
+    }
+    expect(wrong, "the refusal does not tell the secretary how to add a different person of the name").toEqual([]);
+  });
+
+  it("the father entered and withdrawn: the son, with his own ID, enters, is not told to Put back, and the father's entry stays withdrawn", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "add son beside withdrawn father");
+      played.push(t);
+      const fatherEntry = await enterTheFather(t, "withdrawn");
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const r = await addSignup({ name: TOM, ghin: "7002", handicap: 20.5 });
+      if (!r.ok) wrong.push(`${order}: the son was refused: "${r.error}"`);
+      const [entries, father] = await Promise.all([
+        entriesOf(prisma, t),
+        prisma.player.findUniqueOrThrow({ where: { id: fatherEntry.id }, select: { status: true, memberId: true } }),
+      ]);
+      const sons = entries.filter((e) => e.memberId === t.son);
+      if (sons.length !== 1) wrong.push(`${order}: ${sons.length} entries filed under the son, not 1`);
+      if (father.status !== "withdrawn" || father.memberId !== t.father) wrong.push(`${order}: the father's withdrawn entry changed (${father.status})`);
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "the son was sent to Put back his father").toEqual([]);
+  });
+});
+
 /* ------------------------------------------------------------------ Edit, by the secretary */
 
 describe("Edit an entry: two members of one name", () => {
-  it("the son's entry, given a mobile, stays the son's: the father is not written and the entry does not move to him", async () => {
+  it("the son's entry, given a mobile, stays the son's: the mobile is on the son, nothing on the father, and the entry does not move", async () => {
     const wrong: string[] = [];
+    const played: Toms[] = [];
     for (const order of ORDERS) {
       const t = await twoToms(prisma, organizerId, order, "edit");
+      played.push(t);
       const entry = await prisma.player.create({
         data: { eventId: t.eventId, memberId: t.son, name: TOM, ghin: "7002", handicap: 20.1, seed: 1, status: "confirmed" },
         select: { id: true },
@@ -190,18 +279,48 @@ describe("Edit an entry: two members of one name", () => {
       await asTheSecretary(jar, organizerId, t.eventId);
       const r = await updateSignup(entry.id, { phone: "+1 555 0102" });
       expect(r.ok, `${order}: ${r.error}`).toBe(true);
-      const [father, after] = await Promise.all([
+      const [father, son, after] = await Promise.all([
         member(prisma, t.father),
+        member(prisma, t.son),
         prisma.player.findUniqueOrThrow({ where: { id: entry.id }, select: { memberId: true } }),
       ]);
       if (father.phone !== "") wrong.push(`${order}: the son's mobile was written on the father's record`);
-      if (father.ghin !== "7001") wrong.push(`${order}: the father's handicap ID became ${father.ghin}`);
+      if (father.ghin !== "7001" || father.handicap !== 12.4) wrong.push(`${order}: the father's record changed`);
+      if (son.phone !== "+1 555 0102") wrong.push(`${order}: the mobile typed for the son is not on the son's record`);
       const under = filedUnder(t, after.memberId);
       if (under !== "the son") wrong.push(`${order}: the son's entry moved to ${under} after an edit of its mobile`);
     }
+    wrong.push(...bothOrdersReached(played));
     expect(wrong, "an edit found the member again by the name alone").toEqual([]);
   });
+
+  it("the father's entry given the son's handicap ID: not saved anywhere, the entry stays the father's, and the secretary is told", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "edit namesake id");
+      played.push(t);
+      const entry = await enterTheFather(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      // The Edit form sends no handicap ID today (`SignupPatch` has none), so today it is dropped without a word.
+      const r = await updateSignup(entry.id, { ghin: "7002" } as unknown as SignupPatch);
+      const [father, after] = await Promise.all([
+        member(prisma, t.father),
+        prisma.player.findUniqueOrThrow({ where: { id: entry.id }, select: { memberId: true, ghin: true } }),
+      ]);
+      if (father.ghin !== "7001") wrong.push(`${order}: the son's ID 7002 was written on the father's record`);
+      if (after.ghin !== "7001") wrong.push(`${order}: the son's ID 7002 was written on the father's entry`);
+      if (filedUnder(t, after.memberId) !== "the father") wrong.push(`${order}: the entry moved to ${filedUnder(t, after.memberId)}`);
+      const said = r.ok ? "" : (r.error ?? "");
+      if (!said.includes("7002") || !said.includes("so it was not saved")) {
+        wrong.push(`${order}: the secretary was not told that 7002 is the other Tom Hale's and was not saved (answered ${JSON.stringify(r)})`);
+      }
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "a namesake's handicap ID at Edit").toEqual([]);
+  });
 });
+
 
 /* ------------------------------------------------------------------ The entry list (a file) */
 
@@ -209,8 +328,10 @@ describe("the entry list: two people of one name", () => {
   it("a father and a son on two lines, with their numbers and IDs (as held, and with zeros in front): both enter, each on his own record", async () => {
     const wrong: string[] = [];
     for (const zeros of ["", "00"]) {
+      const played: Toms[] = [];
       for (const order of ORDERS) {
         const t = await twoToms(prisma, organizerId, order, `list both${zeros ? " zeros" : ""}`);
+        played.push(t);
         await asTheSecretary(jar, organizerId, t.eventId);
         const res = await importCsvSignups(
           csv("name,member number,handicap id,handicap", `${TOM},101,${zeros}7001,12.0`, `${TOM},102,${zeros}7002,20.5`),
@@ -227,14 +348,17 @@ describe("the entry list: two people of one name", () => {
         const unders = entries.map((e) => filedUnder(t, e.memberId)).sort();
         if (unders.join(",") !== "the father,the son") wrong.push(`${tag}: the entries are filed under ${unders.join(" and ")}`);
       }
+      wrong.push(...bothOrdersReached(played).map((w) => `${zeros ? "zeros in front" : "as held"}: ${w}`));
     }
     expect(wrong, "the entry list kept one person of a name").toEqual([]);
   });
 
   it('the father already entered, a file with the son: the son enters (today: "Imported 0, skipped 1 duplicate")', async () => {
     const wrong: string[] = [];
+    const played: Toms[] = [];
     for (const order of ORDERS) {
       const t = await twoToms(prisma, organizerId, order, "list son after father");
+      played.push(t);
       await prisma.player.create({
         data: { eventId: t.eventId, memberId: t.father, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" },
       });
@@ -249,13 +373,16 @@ describe("the entry list: two people of one name", () => {
       if (father.handicap !== 12.4) wrong.push(`${order}: the father was given ${father.handicap}`);
       if (son.handicap !== 20.5) wrong.push(`${order}: the son has ${son.handicap}, not his line's 20.5`);
     }
+    wrong.push(...bothOrdersReached(played));
     expect(wrong, "a second person of one name was not let in").toEqual([]);
   });
 
   it("two lines of the name with nothing to tell them apart, two members of it held: both enter, and neither member is written", async () => {
     const wrong: string[] = [];
+    const played: Toms[] = [];
     for (const order of ORDERS) {
       const t = await twoToms(prisma, organizerId, order, "list two lines no signs");
+      played.push(t);
       await asTheSecretary(jar, organizerId, t.eventId);
       const res = await importCsvSignups(csv("name,handicap", `${TOM},15.0`, `${TOM},22.0`));
       expect(res.error, order).toBeUndefined();
@@ -266,7 +393,76 @@ describe("the entry list: two people of one name", () => {
       const filed = entries.map((e) => filedUnder(t, e.memberId)).filter((u) => u === "the father" || u === "the son");
       if (filed.length > 0) wrong.push(`${order}: an entry was filed under ${filed.join(" and ")} on the name alone`);
     }
+    wrong.push(...bothOrdersReached(played));
     expect(wrong, "the list chose, by name alone, which of two members a line was").toEqual([]);
+  });
+
+  it("a father and a son on two lines with member numbers only, 101 and 102: both enter, each on his own record with his own index", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "list numbers only");
+      played.push(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const res = await importCsvSignups(csv("name,member number,handicap", `${TOM},101,12.0`, `${TOM},102,20.5`));
+      expect(res.error, order).toBeUndefined();
+      const [father, son, entries] = await Promise.all([member(prisma, t.father), member(prisma, t.son), entriesOf(prisma, t)]);
+      if (res.imported !== 2) wrong.push(`${order}: imported ${res.imported}, skipped ${res.skippedDuplicates} as duplicates: the member number was not read`);
+      if (father.handicap !== 12.0) wrong.push(`${order}: the father (101) has ${father.handicap}, not his line's 12.0`);
+      if (son.handicap !== 20.5) wrong.push(`${order}: the son (102) has ${son.handicap}, not his line's 20.5`);
+      const unders = entries.map((e) => filedUnder(t, e.memberId)).sort();
+      if (unders.join(",") !== "the father,the son") wrong.push(`${order}: the entries are filed under ${unders.join(" and ")}`);
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "the entry list does not read the member number").toEqual([]);
+  });
+
+  it("one line with the father's number but a handicap nearer the son's (20.0): it enters, nobody is written, and it is not filed under the father", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "list number nearer the other");
+      played.push(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const res = await importCsvSignups(csv("name,member number,handicap", `${TOM},101,20.0`));
+      expect(res.error, order).toBeUndefined();
+      const [father, son, entries] = await Promise.all([member(prisma, t.father), member(prisma, t.son), entriesOf(prisma, t)]);
+      if (res.imported !== 1 || entries.length !== 1) wrong.push(`${order}: imported ${res.imported}, ${entries.length} entries; the line must enter`);
+      if (father.handicap !== 12.4) wrong.push(`${order}: the father (101) was given 20.0 on his number alone, with two Tom Hales held`);
+      if (son.handicap !== 20.1) wrong.push(`${order}: the son was given ${son.handicap}`);
+      if (filedUnder(t, entries[0]?.memberId) === "the father") wrong.push(`${order}: the entry was filed under the father on his number alone`);
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "a number alone settled a line whose handicap is nearer the other member of the name").toEqual([]);
+  });
+
+  it("zeros in front never make another member number (00101 is the father); punctuation does (101-2 is not 101)", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "list number zeros");
+      played.push(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const res = await importCsvSignups(csv("name,member number,handicap", `${TOM},00101,12.0`));
+      expect(res.error, order).toBeUndefined();
+      const [father, son, entries] = await Promise.all([member(prisma, t.father), member(prisma, t.son), entriesOf(prisma, t)]);
+      if (father.handicap !== 12.0) wrong.push(`${order}: 00101 was not the father (101): he has ${father.handicap}, not 12.0`);
+      if (son.handicap !== 20.1) wrong.push(`${order}: the son was given ${son.handicap} from a line with the father's number`);
+      if (filedUnder(t, entries[0]?.memberId) !== "the father") wrong.push(`${order}: the 00101 line was filed under ${filedUnder(t, entries[0]?.memberId)}`);
+    }
+    wrong.push(...bothOrdersReached(played));
+
+    const c = await club(prisma, organizerId, "list number punctuation");
+    const tom = await hold(prisma, c, { name: TOM, memberNumber: "101", handicap: 12.4 });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const res = await importCsvSignups(csv("name,member number,handicap", `${TOM},101-2,15.0`));
+    expect(res.error).toBeUndefined();
+    const [held, entries] = await Promise.all([member(prisma, tom), entriesOf(prisma, c)]);
+    if (entries.length !== 1) wrong.push(`101-2: ${entries.length} entries; the line must enter`);
+    if (held.handicap !== 12.4) wrong.push(`101-2: the Tom Hale held as 101 was given ${held.handicap}, though the line's number is another`);
+    if (held.memberNumber !== "101") wrong.push(`101-2: the held number became ${held.memberNumber}`);
+    if (entries[0]?.memberId === tom) wrong.push("101-2: the line was filed under the Tom Hale held as 101");
+    expect(wrong, "leading zeros or punctuation decided who a member number belongs to").toEqual([]);
   });
 
   it("a line on a family address another first name holds, the address in capitals: Pat is not written and Tom is not filed as Pat", async () => {

@@ -38,7 +38,9 @@ import {
   entriesOf,
   twoToms,
   filedUnder,
+  bothOrdersReached,
   csv,
+  type Toms,
 } from "./entries-doors-fixtures";
 
 /**
@@ -94,6 +96,27 @@ describe("Add player: what stays", () => {
     expect(toms, "one Tom Hale held, and the entry made a second").toBe(1);
     expect(entries[0]?.memberId, "the entry was not filed under the one Tom Hale").toBe(tom);
     expect(held.handicap, "the one Tom Hale was not given the index entered for him").toBe(13.0);
+  });
+
+  it("the father entered, and an Add of his own ID written with zeros in front (007001): refused as already in the field", async () => {
+    const wrong: string[] = [];
+    const played: Toms[] = [];
+    for (const order of ORDERS) {
+      const t = await twoToms(prisma, organizerId, order, "add father again zeros");
+      played.push(t);
+      await prisma.player.create({
+        data: { eventId: t.eventId, memberId: t.father, name: TOM, ghin: "7001", handicap: 12.4, seed: 1, status: "confirmed" },
+      });
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const r = await addSignup({ name: TOM, ghin: "007001", handicap: 13.0 });
+      if (r.ok) wrong.push(`${order}: the father was entered a second time because his ID was written with zeros in front`);
+      else if (!(r.error ?? "").includes("is already in the field")) wrong.push(`${order}: refused as "${r.error}", not as already in the field`);
+      const [father, entries] = await Promise.all([member(prisma, t.father), entriesOf(prisma, t)]);
+      if (entries.length !== 1) wrong.push(`${order}: ${entries.length} entries`);
+      if (father.handicap !== 12.4) wrong.push(`${order}: a refused Add wrote ${father.handicap} on the father`);
+    }
+    wrong.push(...bothOrdersReached(played));
+    expect(wrong, "zeros in front made the same man another").toEqual([]);
   });
 
   it("a guest of the name is filed under neither member and writes on neither", async () => {

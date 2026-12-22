@@ -195,8 +195,14 @@ describe("the entry list, with an Add at the other desk at the same moment", () 
 
 /* ------------------------------------------------------------------ Delete selected on a full field */
 
+/**
+ * The waiting list moves ONCE, after every selected removal, and each person moved in is told exactly once, after the
+ * removals (Golf, 22 Dec 2026): three removed at once do what three removals one by one would have done, and no more.
+ */
+const promotedNames = () => told.notices.filter((n) => n.change === "promoted").flatMap((n) => n.names);
+
 describe("Delete selected, on a full field with people waiting", () => {
-  it('the confirmed table\'s Delete selected tells nobody waiting "you\'re in" while the people it is removing are still entered', async () => {
+  it("the confirmed table's Delete selected of 3: the 3 waiting move in once, after the removals, each told exactly once", async () => {
     const f = await field("delete confirmed", 3, [
       ["R1", "confirmed"],
       ["R2", "confirmed"],
@@ -211,14 +217,22 @@ describe("Delete selected, on a full field with people waiting", () => {
     told.selected = [];
     expect(res.error).toBeUndefined();
     expect(res.deleted + res.withdrawn).toBe(3);
-    const early = told.notices.filter((n) => n.change === "promoted" && n.selectedStillIn > 0);
-    expect(
-      early.map((n) => `${n.names.join(", ")} told "you're in" while ${n.selectedStillIn} of the 3 selected were still entered`),
-      "Delete selected moved people into the field one removal at a time, before it had removed the rest",
-    ).toEqual([]);
+    const wrong: string[] = [];
+    for (const n of told.notices.filter((x) => x.change === "promoted" && x.selectedStillIn > 0)) {
+      wrong.push(`${n.names.join(", ")} told "you're in" while ${n.selectedStillIn} of the 3 selected were still entered`);
+    }
+    for (const who of ["R4", "R5", "R6"]) {
+      const status = await statusOf(plain, f.ids[who]);
+      if (status !== "confirmed") wrong.push(`${who} is ${status} after 3 places were freed, not confirmed`);
+      const times = promotedNames().filter((n) => n === `${MARK} ${who}`).length;
+      if (times !== 1) wrong.push(`${who} was told "you're in" ${times} times, not exactly once`);
+    }
+    const confirmed = await confirmedIn(plain, f);
+    if (confirmed !== 3) wrong.push(`${confirmed} confirmed in a field of 3`);
+    expect(wrong, "Delete selected moved people into the field one removal at a time, before it had removed the rest").toEqual([]);
   });
 
-  it("nobody in the selection is ever moved into the field or told they are in, whatever order the selection comes in", async () => {
+  it("a mixed selection (Ben, W1, W2): W3 moves in and is told exactly once; nobody selected is moved, told or recorded", async () => {
     const f = await field("delete mixed", 2, [
       ["Amy", "confirmed"],
       ["Ben", "confirmed"],
@@ -232,17 +246,18 @@ describe("Delete selected, on a full field with people waiting", () => {
     told.selected = [];
     expect(res.error).toBeUndefined();
     const selectedNames = [`${MARK} Ben`, `${MARK} W1`, `${MARK} W2`];
-    const promoted = told.notices.filter((n) => n.change === "promoted").flatMap((n) => n.names);
     const recorded = await plain.auditLog.findMany({ where: { eventId: f.eventId, action: "promoted" }, select: { detail: true } });
-    expect(
-      promoted.filter((n) => selectedNames.includes(n)),
-      "people being removed by this very press were emailed that they are in the field",
-    ).toEqual([]);
-    expect(
-      recorded.map((r) => r.detail).filter((d) => selectedNames.some((n) => d.includes(n))),
-      "people being removed by this very press were recorded as coming off the waiting list",
-    ).toEqual([]);
-    expect(await confirmedIn(plain, f), "the field is over its limit after Delete selected").toBeLessThanOrEqual(2);
-    expect(promoted.filter((n) => n === `${MARK} W3`).length, "the one person left waiting was told more than once").toBeLessThanOrEqual(1);
+    const wrong: string[] = [];
+    for (const n of promotedNames().filter((x) => selectedNames.includes(x))) wrong.push(`${n}, being removed by this very press, was emailed that they are in the field`);
+    for (const d of recorded.map((r) => r.detail).filter((x) => selectedNames.some((n) => x.includes(n)))) {
+      wrong.push(`recorded for somebody this press removed: "${d}"`);
+    }
+    const w3Told = promotedNames().filter((n) => n === `${MARK} W3`).length;
+    if (w3Told !== 1) wrong.push(`W3, moved into Ben's place, was told ${w3Told} times, not exactly once`);
+    const w3 = await statusOf(plain, f.ids.W3);
+    if (w3 !== "confirmed") wrong.push(`W3 is ${w3}: Ben's freed place was not filled`);
+    const confirmed = await confirmedIn(plain, f);
+    if (confirmed !== 2) wrong.push(`${confirmed} confirmed in a field of 2`);
+    expect(wrong, "the waiting list did not move once, after the removals, for the places actually freed").toEqual([]);
   });
 });

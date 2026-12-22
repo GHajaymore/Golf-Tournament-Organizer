@@ -136,18 +136,39 @@ export interface Toms extends Club {
   father: string;
   son: string;
   order: Order;
+  /** Which Tom today's lookup by the name (the same `where`, no order) gives first in this club. */
+  firstFound: "the father" | "the son" | "neither";
+}
+
+/** Today's unordered lookup of a member by the name, asked exactly as the doors ask it. */
+async function firstOfTheName(db: PrismaClient, c: Club, f: string, s: string): Promise<Toms["firstFound"]> {
+  const first = await db.member.findFirst({ where: { organizationId: c.orgId, name: { equals: TOM, mode: "insensitive" } }, select: { id: true } });
+  return first?.id === f ? "the father" : first?.id === s ? "the son" : "neither";
 }
 
 export async function twoToms(db: PrismaClient, organizerId: string, order: Order, label: string, father: Held = FATHER, son: Held = SON): Promise<Toms> {
   const c = await club(db, organizerId, `${label} ${order}`);
+  let f = "";
+  let s = "";
   if (order === "father made first") {
-    const f = await hold(db, c, father);
-    const s = await hold(db, c, son);
-    return { ...c, father: f, son: s, order };
+    f = await hold(db, c, father);
+    s = await hold(db, c, son);
+  } else {
+    s = await hold(db, c, son);
+    f = await hold(db, c, father);
   }
-  const s = await hold(db, c, son);
-  const f = await hold(db, c, father);
-  return { ...c, father: f, son: s, order };
+  return { ...c, father: f, son: s, order, firstFound: await firstOfTheName(db, c, f, s) };
+}
+
+/**
+ * THE TWO ORDERS WERE BOTH REACHED (Golf, 22 Dec): a row played in two clubs proves the rule only if the name lookup gave the
+ * father first in one and the son first in the other. Otherwise the row is not green, whatever it found: it says so.
+ */
+export function bothOrdersReached(played: Toms[]): string[] {
+  const firsts = new Set(played.map((t) => t.firstFound));
+  return firsts.has("the father") && firsts.has("the son")
+    ? []
+    : [`both orders not reached: the name lookup gave ${played.map((t) => `${t.firstFound} first (${t.order})`).join(" and ")}`];
 }
 
 /** Which of the two an entry is filed under, in words. */
