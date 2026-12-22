@@ -19,6 +19,9 @@ import { PrismaClient } from "@prisma/client";
  *   set-up from a description        a Bracket in Foursomes never stored; a Bracket in Match Play stored   CONTROL
  *   Publish                          a stored pairs knockout with its sides is not published; singles is   CONTROL
  *   Copy last event                  the copy is kept as it was (never silently rewritten) and its Publish is refused
+ *   the draw's backstop (ruling §3)  a tie's result on an unpublished pairs knockout refused, by the draw    CONTROL
+ *                                    and by To play, and no draw frozen; singles recorded; one published
+ *                                    before the ruling is not touched
  *
  * Written before the cure, from the ruling's words. RED TODAY: every refusal row (each door accepts a pairs knockout).
  * The controls are green today and must stay green.
@@ -39,7 +42,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { addStage, cloneEvent, createEventFromAnswers, publishToPlayers, setStageFormat } = await import("@/app/actions/tournament");
+const { addStage, cloneEvent, createEventFromAnswers, publishToPlayers, recordTieResult, setBracketWinner, setStageFormat } = await import(
+  "@/app/actions/tournament"
+);
+const { loadEventState } = await import("@/lib/services/tournament");
 const { saveRound } = await import("@/app/actions/rounds");
 const { applySetupProposal } = await import("@/app/actions/setup-suggest");
 
@@ -304,5 +310,58 @@ describe("Copy last event", () => {
     await field(copy!.id, "copy-singles");
     on(copy!.id);
     expect(await publishToPlayers(copy!.id)).toMatchObject({ ok: true });
+  });
+});
+
+/**
+ * THE DRAW'S BACKSTOP (ruling §3: "the Bracket draw action also refuses with the same sentence as a backstop").
+ *
+ * There is no separate draw press: the draw is frozen by the first result (`recordBracketWinner` writes `bracketDraw`).
+ * So an unpublished pairs knockout (a copy, or one made before the cure) whose secretary records a tie on the draw, or
+ * on its To play list, would freeze a draw of single players in which partners can meet. Publish refuses it first; this
+ * is the door behind. A knockout published before the ruling is not touched (ruling §3), so it still takes its results.
+ */
+describe("the draw's backstop: no tie result freezes an unpublished pairs knockout", () => {
+  /** A stored knockout of four entered players, one bracket, and its first tie as the draw shows it. */
+  async function knockout(name: string, rounds: { type: string; format: string }[]) {
+    const id = await row(name, { rounds, entered: true });
+    await prisma.event.update({ where: { id }, data: { bracketMode: "single" } });
+    on(id);
+    const tie = (await loadEventState(id))!.brackets.winners.rounds[0].matches[0];
+    // The fixture's own fact, read rather than assumed: the draw seats two of the four in its first tie.
+    expect(tie.a.playerId && tie.b.playerId, "the fixture's draw has no first tie of two players").toBeTruthy();
+    return { id, tie };
+  }
+  const drawOf = (id: string) => prisma.event.findUniqueOrThrow({ where: { id }, select: { bracketDraw: true } });
+  const resultsOf = (id: string) => prisma.bracketWinner.count({ where: { eventId: id } });
+
+  it("RED TODAY · a winner pressed on the draw is refused with the ruled sentence, and the draw is not frozen", async () => {
+    const { id, tie } = await knockout("Draw Pairs", PAIRS_BRACKET);
+    expect(await setBracketWinner(tie.key, tie.a.playerId!), "a tie result was recorded on a pairs knockout").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
+    expect(await resultsOf(id), "a BracketWinner row was written").toBe(0);
+    expect((await drawOf(id)).bracketDraw, "the draw of single players was frozen").toBe("");
+    expect(await roundsOf(id), "never silently changed").toEqual([["Bracket Stage", "Four-Ball"]]);
+  });
+
+  it("RED TODAY · the same tie recorded from To play is refused the same way, and nothing is written", async () => {
+    const { id, tie } = await knockout("To Play Pairs", PAIRS_BRACKET);
+    const res = await recordTieResult({ key: tie.key, players: [tie.a.playerId!, tie.b.playerId!], winnerId: tie.b.playerId!, how: "played", margin: "2&1" });
+    expect(res, "a tie result was recorded on a pairs knockout from To play").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
+    expect(await resultsOf(id)).toBe(0);
+    expect((await drawOf(id)).bracketDraw).toBe("");
+  });
+
+  it("CONTROL · a singles knockout's tie is recorded on the draw, and its draw is frozen by it", async () => {
+    const { id, tie } = await knockout("Draw Singles", SINGLES_BRACKET);
+    expect(await setBracketWinner(tie.key, tie.a.playerId!)).toEqual({ ok: true });
+    expect(await resultsOf(id)).toBe(1);
+    expect((await drawOf(id)).bracketDraw).not.toBe("");
+  });
+
+  it("CONTROL · a pairs knockout published before the ruling is not touched: its tie is still recorded", async () => {
+    const { id, tie } = await knockout("Published Pairs", PAIRS_BRACKET);
+    await prisma.event.update({ where: { id }, data: { status: "live", launchedAt: new Date() } });
+    expect(await setBracketWinner(tie.key, tie.b.playerId!)).toEqual({ ok: true });
+    expect(await resultsOf(id)).toBe(1);
   });
 });
