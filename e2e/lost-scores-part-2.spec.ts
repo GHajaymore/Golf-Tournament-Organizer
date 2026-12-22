@@ -222,8 +222,10 @@ async function arrivesLate(page: Page, save: Save) {
 
 const strip = (page: Page, hole: number) => page.getByRole("button", { name: new RegExp(`^Hole ${hole},`) });
 async function tap(page: Page, hole: number, winner: "Zz Ailsa" | "Zz Edda") {
-  await strip(page, hole).click();
-  await page.getByRole("group", { name: `Who won hole ${hole}`, exact: true }).getByRole("button", { name: new RegExp(`^Hole ${hole} to .*${winner}`) }).click();
+  const group = page.getByRole("group", { name: `Who won hole ${hole}`, exact: true });
+  // The hole's buttons may still be open from the tap before (the same hole, pressed again): open them only if they are not.
+  if (!(await group.isVisible())) await strip(page, hole).click();
+  await group.getByRole("button", { name: new RegExp(`^Hole ${hole} to .*${winner}`) }).click();
   await expect(strip(page, hole), `CONTROL: the tap on hole ${hole} was not taken`).toHaveAccessibleName(new RegExp(`won by .*${winner}`));
 }
 const saysSent = (page: Page, hole: number) => expect(strip(page, hole), `hole ${hole} is never called Sent`).toHaveAccessibleName(/, sent$/, { timeout: 45_000 });
@@ -326,6 +328,7 @@ const holesWon = (page: Page) => page.getByText(/Holes won — .* 0 · .* 0/);
  */
 async function clearThenTap(page: Page, context: BrowserContext, baseURL: string, line: ClearLine): Promise<string> {
   await putHoles(ids.singlesMatch, "ABH");
+  await context.clearCookies();
   await signInWith(context, baseURL, club!.session, ids.singles);
   let clearSettled = false;
   await page.route("**/entry**", async (route) => {
