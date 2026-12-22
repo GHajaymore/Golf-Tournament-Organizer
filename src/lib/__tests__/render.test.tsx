@@ -6107,6 +6107,7 @@ describe("side bets", () => {
               { playerId: "p1", skins: 3, wonCents: 0, stakeCents: 0, netCents: 0 },
               { playerId: "p2", skins: 0, wonCents: 0, stakeCents: 0, netCents: 0 },
             ],
+            skinsByPlayer: [{ playerId: "p1", skins: 3 }, { playerId: "p2", skins: 0 }],
           },
           inDispute: false,
           transfers: [],
@@ -6132,7 +6133,7 @@ describe("side bets", () => {
 
       it("says a pot is played over all 18 once its round was made 18, and no more once it has settled (ruling 10)", async () => {
         const line = /Skins is now played over all 18 holes\./;
-        const open = { potCents: 0, claimedSkins: 0, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        const open = { potCents: 0, claimedSkins: 0, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [], skinsByPlayer: [{ playerId: "p1", skins: 0 }, { playerId: "p2", skins: 0 }] };
         expect(await skins({ result: null }, true)).toMatch(line);
         expect(await skins({ result: open }, true)).toMatch(line);
         expect(await skins({ result: open }), "a pot it did not happen to").not.toMatch(line);
@@ -6140,7 +6141,7 @@ describe("side bets", () => {
       });
 
       it("says what a held pot is waiting for: a score, or a card in dispute", async () => {
-        const held = { potCents: 0, claimedSkins: 3, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [] };
+        const held = { potCents: 0, claimedSkins: 3, unclaimedSkins: 0, carryCents: 0, provisional: true, shares: [], skinsByPlayer: [{ playerId: "p1", skins: 3 }, { playerId: "p2", skins: 0 }] };
         const dispute = /Provisional: a card in this pot is in dispute\./;
         const missing = /some holes have no score yet/;
         const disputed = await skins({ result: held, inDispute: true });
@@ -6184,6 +6185,7 @@ describe("side bets", () => {
               { playerId: "p1", skins: 3, wonCents: 1000, stakeCents: 500, netCents: 500 },
               { playerId: "p2", skins: 0, wonCents: 0, stakeCents: 500, netCents: -500 },
             ],
+            skinsByPlayer: [{ playerId: "p1", skins: 3 }, { playerId: "p2", skins: 0 }],
           },
         });
         // The columns, each naming its currency.
@@ -6221,6 +6223,7 @@ describe("side bets", () => {
               { playerId: "p1", skins: 7, wonCents: 3062, stakeCents: 1000, netCents: 2062 },
               { playerId: "p2", skins: 9, wonCents: 3938, stakeCents: 1000, netCents: 2938 },
             ],
+            skinsByPlayer: [{ playerId: "p1", skins: 7 }, { playerId: "p2", skins: 9 }],
           },
         });
         // The sum the reader would otherwise be left to make.
@@ -6242,6 +6245,7 @@ describe("side bets", () => {
               { playerId: "p1", skins: 3, wonCents: 1000, stakeCents: 500, netCents: 500 },
               { playerId: "p2", skins: 0, wonCents: 0, stakeCents: 500, netCents: -500 },
             ],
+            skinsByPlayer: [{ playerId: "p1", skins: 3 }, { playerId: "p2", skins: 0 }],
           },
         });
         expect(html).not.toContain("actually won");
@@ -6268,6 +6272,7 @@ describe("side bets", () => {
               { playerId: "p1", skins: 0, wonCents: 500, stakeCents: 500, netCents: 0 },
               { playerId: "p2", skins: 0, wonCents: 500, stakeCents: 500, netCents: 0 },
             ],
+            skinsByPlayer: [{ playerId: "p1", skins: 0 }, { playerId: "p2", skins: 0 }],
           },
         });
         expect(html).toContain("No hole was won outright");
@@ -9176,6 +9181,25 @@ describe("naming the venue while entering scores", () => {
     expect(html).toContain("Course 0");
     expect(html, "should not print all twenty").not.toContain("Course 19");
     expect(html).toContain("14 more");
+  });
+
+  it("a course's name wraps inside its button and its line, so a long one does not widen the phone", async () => {
+    const html = await prompt([{ id: "c1", name: "Ballywhistlebrook Heritage Golf and Country Club", city: "Invented Bay" }]);
+    const button = /<button[^>]*>(?:(?!<\/button>).)*Ballywhistlebrook/.exec(html)?.[0] ?? "";
+    expect(button, "the course is not offered as a button").not.toBe("");
+    expect(button).toContain("white-space:normal");
+    // The two lines that name the course are drawn only once it is chosen, which this markup cannot do: read in the source.
+    const tags = readSource("src/components/VenuePrompt.tsx").match(/<div className="tag [^>]*>/g) ?? [];
+    expect(tags.length, "the lines naming the course were not found").toBe(2);
+    for (const t of tags) expect(t).toContain("style={NAME_LINE}");
+  });
+
+  it("the boxes for another set are not drawn under a set already chosen", () => {
+    // `hidden` beside an inline `display: grid` hid nothing: the inline style wins.
+    const src = readSource("src/components/VenuePrompt.tsx");
+    // The attribute itself: `aria-hidden=` is another one, and an icon may carry it.
+    expect(src).not.toMatch(/(?<![\w-])hidden=/);
+    expect(src).toContain('{!(knownTees.length > 0 && teeId !== "") && (');
   });
 });
 

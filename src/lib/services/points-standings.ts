@@ -18,7 +18,7 @@ import { boardRulesFor } from "../domain/board-rules";
 import { strokeHandicapResolver, type EventState, type StrokeStanding } from "./tournament";
 import { roundHandicapRows } from "./round-handicap";
 import { sideNamesOf } from "./side-names";
-import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, EVENT_CARD, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { cardsOnBoard, onBoard } from "../domain/board-hold";
 
 /**
@@ -90,7 +90,7 @@ async function playingHandicapFor(
 
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { defaultTeeId: true, courseId: true, teePolicy: true },
+    select: { defaultTeeId: true, teePolicy: true, ...EVENT_CARD },
   });
   // Under the `flight` policy this is what a player actually plays off, and
   // these boards were reading the round's default set for the whole field.

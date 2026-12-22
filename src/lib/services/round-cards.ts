@@ -142,6 +142,20 @@ export function hasAResult(json: string): boolean {
   }
 }
 
+/**
+ * WHICH OF THESE MATCHES HAVE BEEN PLAYED: a hole decided, a card with a stroke on it, or a side's card, which is filed under
+ * its match and may be saved before any hole is. A concession with nothing else is not one: no card decides it.
+ */
+export async function playedOf<M extends { id: string; holes: string; matchScorecards: { strokes: string }[] }>(
+  db: LockDb,
+  matches: readonly M[],
+): Promise<M[]> {
+  const sideCards = matches.length ? await db.teamScorecard.findMany({ where: { matchId: { in: matches.map((m) => m.id) } }, select: { matchId: true, strokes: true } }) : [];
+  return matches.filter(
+    (m) => hasAResult(m.holes) || m.matchScorecards.some((c) => hasAStroke(c.strokes)) || sideCards.some((c) => c.matchId === m.id && hasAStroke(c.strokes)),
+  );
+}
+
 /** One player's strokes for one round, whichever table they were stored in. */
 export type PlayerStrokes = {
   readonly playerId: string;
