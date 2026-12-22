@@ -439,8 +439,9 @@ saw it.
 
 - `scoredCardPar(card, stored)` (`domain/tee-par.ts`) is the rule: the card's sum (a nine-hole card
   doubled for an eighteen), the typed par only where the course has no usable card. `cardParOf(tee)`
-  (`services/handicaps.ts`) applies it at all four builders of a rating: `teeRatingsOf`,
-  `teeRatingFor`, `regroup.ts` and `loadEventState`.
+  (`services/handicaps.ts`) applies it at the three builders of a rating: `teeRatingsOf`,
+  `teeRatingFor` and `loadEventState`. `regroup.ts` was a fourth until 22 Dec 2026; the flights now
+  take the division figure (`divisionHandicaps`), which is built through `teeRatingsOf`.
 - The tees every builder takes are `TeeWithCard`, and the card is REQUIRED: a loader selects it with
   `include: TEE_CARD`, so the compiler found every one and a new one cannot leave it out.
 - **The course and the card are the round's (H13-1, H13-3, H13-4, 18 Dec 2026).** `teesForRound(tees, at)` is what every
@@ -662,3 +663,7 @@ Player row in the app and allows exactly one to set tees.
 ## Level players go by the Handicap Index, never by what they play off (ruling 9, 14 Dec 2026)
 
 "Lower handicap index" in the order of ties is the index to one decimal, over eighteen holes, from `lowerIndexAfter` (`domain/lower-index.ts`). The index measures the player (Rules of Handicapping, Rule 5.2); a Course Handicap belongs to the tees and is rounded, so it parts two players of one ability by their tees and makes ties that are not there. The figure is the one the round kept at its first card (`RoundHandicap.frozenIndex`), then the entry; a player with no index goes by the strokes typed for him (`override`, doubled over nine holes) and is last with none. `Player.handicap` on a table of match points IS this figure, and nothing is priced off it. An index is kept beside strokes the committee gave, and a tournament completed before `LOWER_INDEX_FROM` keeps the order it published. Dividing a field into flights stays on `divisionFigure`.
+
+## The flights are made off the first round's tees (ruling 3; fault H, 22 Dec 2026)
+
+**Generate flights** orders the field on the DIVISION FIGURE: each player's EXACT Course Handicap off the tees they play in the FIRST PLAYING ROUND (`firstPlayingRound`), at that round's course, from `divisionHandicaps` (`services/division-handicap.ts`; its pure half `divisionFiguresOf`), read with `divisionFigure`. The tees are found by the same chain the round's own cards are priced by (`roundCourseHandicaps`: the round's set, the tournament's, then the default set on the round's course; a player's own and his flight's through `teeIdFor`; the ladies' set; the card's par; a nine as a nine). Before it, `regroup.ts` built its own figure event-wide with `roundTeeId` and no course: with two courses ticked and none named that was the first set in the list, rated or not, so a 20.6 off A White (70.1 / 125, par 71: 21.888, 22) was placed on 21, his bare index, beside A Red's players at their Course Handicaps, and three of six landed in another flight. `regroup.ts` is no longer an exemption in `a-card-is-priced-by-its-own-round.test.ts`; `week-view.ts` still is. Held by `flights-with-a-second-course-ticked.audit.test.ts` (on real rows) and the `matrix.test.ts` cell "the flights are made off the first playing round's tees" (eight ways of saying where the first round is, by Rule 6.1 in 1130ths). Not yet on it: the round-robin cut's new flights (`inTheTableCut`, the stored index) and the board's tie-break (5b, 5c).

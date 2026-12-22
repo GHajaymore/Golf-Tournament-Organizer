@@ -574,12 +574,18 @@ describe("flight naming and sign-off", () => {
     const regroup = stripComments(
       readFileSync(join(process.cwd(), "src", "lib", "services", "regroup.ts"), "utf8"),
     );
-    expect(regroup).toMatch(/courseHandicapMap\(/);
-    expect(regroup).toMatch(/handicap: courseHcp\.get\(p\.id\) \?\? p\.handicap/);
-    // `holesPlayed` rather than the ternary this used to pin: the rule moved
-    // into one helper on 2026-09-12 and `holes-normalised-once.test.ts` now
-    // stops it being written out again anywhere.
-    expect(regroup).toMatch(/holesPlayed\(.*\?\.holes\)/);
+    // Since 22 Dec 2026 (fault H) that handicap is the DIVISION FIGURE (ruling 3): the exact Course
+    // Handicap off the FIRST PLAYING ROUND's tees, from the one loader. Its own figure, built
+    // event-wide with no course, took the first set in the list once two courses were ticked.
+    expect(regroup).toMatch(/divisionHandicaps\(eventId\)/);
+    expect(regroup).toMatch(/handicap: divisionFigure\(figures, p\)/);
+    expect(regroup, "the flights resolve no tee of their own").not.toMatch(/courseHandicapMap\(|roundTeeId\(/);
+    // The loader hands the first playing round, hole count included, to the chain every round is priced by,
+    // where `holesPlayed` (one helper since 2026-09-12, `holes-normalised-once.test.ts`) makes it a nine or an eighteen.
+    const loader = readSource("src", "lib", "services", "division-handicap.ts");
+    expect(loader).toMatch(/stage: firstPlayingRound\(rounds\)/);
+    expect(loader).toMatch(/select: \{ type: true, position: true, holes: true, teeId: true, courseId: true \}/);
+    expect(loader).toMatch(/roundCourseHandicaps\(\{/);
   });
 });
 
