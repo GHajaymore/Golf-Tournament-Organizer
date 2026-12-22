@@ -31,6 +31,7 @@ import { parseHoleArray } from "@/lib/courses";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
+import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 
 /**
@@ -54,8 +55,12 @@ export interface PlayedAt {
   courseId: string | null;
   teeId: string | null;
   nine: string;
+  /** The app wrote the course there once it was played (`Match.courseKept`): its strokes are the round's frozen ones. */
+  courseKept: boolean;
 }
-const PLAYED_AT = { courseId: true, teeId: true, nine: true } as const;
+const PLAYED_AT = { courseId: true, teeId: true, nine: true, courseKept: true } as const;
+/** A match's own venue, read off its row: the one copy, so no reader of it leaves a field behind. */
+const playedAt = ({ courseId, teeId, nine, courseKept }: PlayedAt): PlayedAt => ({ courseId, teeId, nine, courseKept });
 
 /** The words a net match is refused with on a card that has pars and no stroke index. */
 const NO_INDEX_NET_WORDS =
@@ -175,7 +180,7 @@ export async function untilTheCardsStandStill(cards: () => Promise<string>, deri
 
 /** Who won each hole of a singles match, from its two saved cards, were it played at `at`. Reads only; throws in words where it cannot be worked. */
 async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt): Promise<HoleResult[]> {
-  const match = { ...row, courseId: at.courseId, teeId: at.teeId, nine: at.nine };
+  const match = { ...row, ...playedAt(at) };
   const matchId = match.id;
   const [cardA, cardB, playerA, playerB, event, stage] = await Promise.all([
     prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId, slot: "A" } } }),
@@ -573,6 +578,7 @@ function isBlank(h: readonly HoleResult[]): boolean {
   return h.every((x) => x === null);
 }
 const same = (a: readonly HoleResult[], b: readonly HoleResult[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+const comesOutDifferent = (next: readonly HoleResult[], stored: readonly HoleResult[]) => !same(next, stored) && !(isBlank(next) && isBlank(stored));
 
 /**
  * CORRECT WHERE A MATCH WAS PLAYED, AND WORK IT AGAIN (F5, 13 Dec 2026) — the one writer of a match's own venue.
@@ -589,45 +595,38 @@ const same = (a: readonly HoleResult[], b: readonly HoleResult[]) => a.length ==
  * day, unless the card worked there is won (`scoreOverConcession`).
  *
  * Writes over the row it read and no other: a hole saved, or a result signed, in between is read again, not lost.
+ *
+ * A COURSE THE APP ONLY KEPT BECOMES ONE SOMEBODY NAMED when this gives the match another course or other tees: it is then worked
+ * from the index the round froze, at those. Saying again what the row already says is no such decision, and keeps its strokes.
  */
 export async function moveMatchTo(
   eventId: string,
   matchId: string,
-  to: PlayedAt,
+  asked: Omit<PlayedAt, "courseKept">,
   enteredBy: { name: string; playerId: string },
 ): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string }> {
   for (let i = 0; i < 5; i += 1) {
     const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
     if (!match) return { ok: false, error: "Match not found." };
-    const { teamAId, teamBId } = match;
-    const sides = teamAId && teamBId ? { id: match.id, stageId: match.stageId, teamAId, teamBId } : null;
+    const to: PlayedAt = { ...asked, courseKept: match.courseKept && asked.courseId === match.courseId && asked.teeId === match.teeId };
+    const { sides, stage, work } = await workedWith(eventId, match);
     const read = () => (sides ? sideCardsAndVenue(matchId) : singlesCardsAndVenue(matchId));
     const cards = await read();
-    const stage = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, holes: true, scoringBasis: true } });
-    const work = (at: PlayedAt) =>
-      sides ? sidesHolesAt(eventId, sides, at, stage?.format ?? "", holesPlayed(stage?.holes)) : singlesHolesAt(eventId, match, at);
 
     const stored = holesOf(match.holes);
     let next: HoleResult[] | null = null;
-    if ((await hasCards(matchId, sides !== null)) && !readResultOnly(match)) {
-      const before = await ifItCanBeWorked(() => work({ courseId: match.courseId, teeId: match.teeId, nine: match.nine }));
-      if (isBlank(stored) ? !match.forfeitedBy : before && same(before, stored)) {
-        // A course with no card of its own reads as the next one up the chain, and the strokes would fall on the old holes.
-        const ownCard = !isNetBasis(stage?.scoringBasis ?? "") || (await canPlaceAStroke(to.courseId));
-        next = ownCard ? await ifItCanBeWorked(() => work(to)) : null;
-        // Nothing to lose where nothing was worked: the venue moves, and the next card saved says what is missing.
-        if (!next && !isBlank(stored)) return { ok: false, error: CARDS_NEED_A_FULL_CARD };
-      }
+    if (await cameFromItsCards(match, sides !== null, work)) {
+      // A course with no card of its own reads as the next one up the chain, and the strokes would fall on the old holes.
+      const ownCard = !isNetBasis(stage?.scoringBasis ?? "") || (await canPlaceAStroke(to.courseId));
+      next = ownCard ? await work(to) : null;
+      // Nothing to lose where nothing was worked: the venue moves, and the next card saved says what is missing.
+      if (!next && !isBlank(stored)) return { ok: false, error: CARDS_NEED_A_FULL_CARD };
     }
-    const changed = next !== null && !same(next, stored) && !(isBlank(next) && isBlank(stored));
-    const startHole = next && changed ? (await matchStartsFor(eventId))({ ...match, holes: "" }, next).startHole : 1;
-    const worked =
-      next && changed
-        ? { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also: await clearsConcession(matchId) }) }
-        : {};
+    const changed = next !== null && comesOutDifferent(next, stored);
+    const worked = next && changed ? await asStored(eventId, match, next, enteredBy) : {};
     const { count } = await prisma.match.updateMany({
       where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-      data: { courseId: to.courseId, teeId: to.teeId, nine: to.nine, ...worked },
+      data: { ...to, ...worked },
     });
     if (count === 0) continue;
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
@@ -641,6 +640,93 @@ export async function moveMatchTo(
     return next && changed ? { ok: true, holes: next } : { ok: true };
   }
   return { ok: false, error: MOVED_MEANWHILE };
+}
+
+/** How this match is worked from its cards: its two sides (or null, one player against one), its round, and who won each hole at `at`. */
+async function workedWith(eventId: string, match: MatchRow) {
+  const { teamAId, teamBId } = match;
+  const sides = teamAId && teamBId ? { id: match.id, stageId: match.stageId, teamAId, teamBId } : null;
+  const stage = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, holes: true, scoringBasis: true } });
+  const work = (at: PlayedAt): Promise<HoleResult[] | null> =>
+    ifItCanBeWorked(() => (sides ? sidesHolesAt(eventId, sides, at, stage?.format ?? "", holesPlayed(stage?.holes)) : singlesHolesAt(eventId, match, at)));
+  return { sides, stage, work };
+}
+
+/** Whether the stored result came from the cards, the one answer for every door that works one again: see `moveMatchTo`. */
+async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: PlayedAt) => Promise<HoleResult[] | null>): Promise<boolean> {
+  if (readResultOnly(match) || !(await hasCards(match.id, sides))) return false;
+  const stored = holesOf(match.holes);
+  if (isBlank(stored)) return !match.forfeitedBy;
+  const before = await work(playedAt(match));
+  return before !== null && same(before, stored);
+}
+
+/** The columns of a result worked again: what a card's own save stores, and a concession kept unless the card is won. */
+async function asStored(eventId: string, match: MatchRow, next: HoleResult[], enteredBy: { name: string; playerId: string }) {
+  const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, next);
+  const also = await clearsConcession(match.id);
+  return { ...workedFromCards(next, enteredBy), ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };
+}
+
+/** A match whose result came from its cards, and the holes it held when that was asked. */
+export interface ScoredFromCards {
+  eventId: string;
+  stageId: string;
+  matchId: string;
+  holes: string;
+}
+
+/**
+ * THE MATCHES A COURSE'S CARD MAY DECIDE, whose result came from their cards (H13-2, 18 Dec 2026). Asked BEFORE the card is
+ * changed: afterwards the old result cannot be told from one somebody tapped. Every match of a tournament that uses the
+ * course anywhere is asked. One played on another card comes out the same when it is worked again, and is left alone.
+ *
+ * NOT A COMPLETED TOURNAMENT: its results are final until it is reopened, as for every other writer of a score. Those that
+ * hold matches with cards are answered by id, so whoever changed the card is told their results did not move.
+ */
+export async function scoredFromCardsOn(courseId: string, organizationId: string): Promise<{ matches: ScoredFromCards[]; completed: string[] }> {
+  const usesIt = [{ courseId }, { courses: { some: { courseId } } }, { stages: { some: { courseId } } }, { matches: { some: { courseId } } }];
+  const matches = await prisma.match.findMany({
+    where: { event: { organizationId, OR: usesIt }, OR: [{ matchScorecards: { some: {} } }, { teamAId: { not: "" } }] },
+    orderBy: { id: "asc" },
+  });
+  const isOver = new Map<string, boolean>();
+  for (const { eventId } of matches) if (!isOver.has(eventId)) isOver.set(eventId, (await refuseScoreWriteIfCompleted(eventId)) !== null);
+  const found: ScoredFromCards[] = [];
+  const completed = new Set<string>();
+  for (const match of matches) {
+    if (isOver.get(match.eventId)) {
+      const sided = match.teamAId !== "" && match.teamBId !== "";
+      if (!completed.has(match.eventId) && !readResultOnly(match) && (await hasCards(match.id, sided))) completed.add(match.eventId);
+      continue;
+    }
+    const { sides, work } = await workedWith(match.eventId, match);
+    if (await cameFromItsCards(match, sides !== null, work)) found.push({ eventId: match.eventId, stageId: match.stageId, matchId: match.id, holes: match.holes });
+  }
+  return { matches: found, completed: [...completed] };
+}
+
+/**
+ * WORK ONE OF THEM AGAIN, its course's card having been corrected. Answers whether the result changed. The same holes
+ * again keep their signatures; a result somebody has changed since is theirs; one the new card cannot score stays.
+ */
+export async function workAgainOnTheNewCard(was: ScoredFromCards): Promise<boolean> {
+  const { eventId, matchId: id, holes } = was;
+  for (let i = 0; i < 5; i += 1) {
+    const match = await prisma.match.findFirst({ where: { id, eventId, holes } });
+    if (!match) return false;
+    const { work } = await workedWith(eventId, match);
+    const next = await work(playedAt(match));
+    if (!next || !comesOutDifferent(next, holesOf(holes))) return false;
+    // The cards are the ones already in, so whoever entered them still did.
+    const worked = await asStored(eventId, match, next, { name: match.enteredBy, playerId: match.enteredById });
+    const { count } = await prisma.match.updateMany({
+      where: { id, eventId, holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
+      data: { ...worked },
+    });
+    if (count > 0) return true;
+  }
+  throw new Error("A match played on this course is being changed by somebody else. The card is saved; open that match and save its card again.");
 }
 
 /** Whether a named course's own card can place a stroke. None named follows the round, whose card is asked when the match is worked. */

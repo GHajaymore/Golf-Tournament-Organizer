@@ -1257,7 +1257,8 @@ describe("naming a venue can only reach this club's own courses", () => {
     expect(check).toBeGreaterThan(-1);
     // `putMatchAt(` is the write of the match since 13 Dec 2026: every door that names a venue goes through it, so the
     // result is worked again there. The match is still written after the check, and this action writes it no other way.
-    for (const write of ["tee.create", "eventCourse.upsert", "putMatchAt("]) {
+    // `addMatchVenue(` is the write of the tournament's venue since 19 Dec 2026 (`addVenue`, services/round-venue.ts).
+    for (const write of ["tee.create", "addMatchVenue(", "putMatchAt("]) {
       expect(fn.indexOf(write), write).toBeGreaterThan(check);
     }
     expect(fn).not.toMatch(/\bmatch\.(update|upsert|create)/);
@@ -3215,7 +3216,10 @@ describe("the audit log has one writer, and locking has one guard", () => {
      */
     const shared = readSource(join("src", "lib", "services", "action-shared.ts"));
     expect(shared).toMatch(/actor = opts\.actor \|\| \(await getSession\(\)\)\?\.name \|\| "system"/);
-    expect(shared).toMatch(/data: \{ eventId, matchId: opts\.matchId \?\? null, actor, action, detail \}/);
+    // A caller may name the line's own id (`card-correction.ts` finds its line again by it); nothing else may be optional.
+    expect(shared).toMatch(
+      /data: \{ (?:\.\.\.\(opts\.id \? \{ id: opts\.id \} : \{\}\), )?eventId, matchId: opts\.matchId \?\? null, actor, action, detail \}/,
+    );
   });
 });
 

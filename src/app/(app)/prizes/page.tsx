@@ -342,6 +342,7 @@ export default async function PrizesPage({
         disqualified={state.players.filter((p) => p.status === "disqualified").map((p) => ({ id: p.id, name: p.name }))}
         flights={prizeField.flights}
         byScore={prizeField.byScore}
+        rounds={prizeField.rounds}
         awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         locked={moneyLocked}
