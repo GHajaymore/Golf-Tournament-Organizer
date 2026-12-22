@@ -71,6 +71,7 @@ async function launchedIn(zone: string, who: string): Promise<string> {
   expect(made.ok, `PRECONDITION: the tournament was not made (${JSON.stringify(made)})`).toBe(true);
   const ev = await prisma.event.findFirstOrThrow({ where: { name: `${TAG} ${who} medal` }, select: { id: true } });
   await prisma.event.update({ where: { id: ev.id }, data: { status: "live", launchedAt: new Date() } });
+  await prisma.player.create({ data: { eventId: ev.id, name: `${TAG} Orla Penwick`, handicap: 12, seed: 1, status: "confirmed" } });
   session.eventId = ev.id;
   return ev.id;
 }
