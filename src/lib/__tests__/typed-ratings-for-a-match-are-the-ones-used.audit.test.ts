@@ -13,6 +13,8 @@ import { randomBytes } from "node:crypto";
  *
  * The cure (PE build note, pe-review-1830-1831 PR 3): a set of that name is reused only when its figures agree with what
  * was typed. Otherwise the door REFUSES, shows both figures and asks for another name. Nothing is written.
+ * The Golf Product Lead, 22 Dec (golf-ruling-tees-round-e, 1): the name agrees trimmed and in any case, on both sides,
+ * with the Course Rating AND the Slope; the stored set's gender is kept as it is and not asked.
  *
  * By hand, Rules of Handicapping 6.1a, the card's par 71, 100%, Dan 12.4:
  *   off what was typed, 75.6 / 134:  1661.6 / 113 = 14.704; + 4.6 = 19.304  ->  19
@@ -63,8 +65,11 @@ interface Made {
   dan: string;
 }
 
-/** A league night: one round of matches, Dan 12.4 v Eli 20.6, a course in the library with its White 70.1 / 125. */
-async function night(): Promise<Made> {
+/**
+ * A league night: one round of matches, Dan 12.4 v Eli 20.6, a course in the library with its White 70.1 / 125.
+ * `whiteGender`: who the club's White is rated for (the door types none, so it is never asked).
+ */
+async function night(whiteGender = "any"): Promise<Made> {
   made += 1;
   const course = await prisma.course.create({
     data: {
@@ -72,7 +77,7 @@ async function night(): Promise<Made> {
       pars: JSON.stringify(PARS), strokeIndex: JSON.stringify(SI), yards: JSON.stringify(new Array(18).fill(380)),
     },
   });
-  const white = await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 70.1, slopeRating: 125, par: CARD_PAR, position: 0 } });
+  const white = await prisma.tee.create({ data: { courseId: course.id, name: "White", gender: whiteGender, courseRating: 70.1, slopeRating: 125, par: CARD_PAR, position: 0 } });
   const event = await prisma.event.create({
     data: {
       organizationId: f.org, name: `${TAG} league ${made} ${RUN}`, status: "live", shape: "single", format: "stroke",
@@ -156,6 +161,25 @@ describe("H13-9: a set of the same name with other figures is not taken in place
     expect(await matchRow(t)).toEqual({ courseId: t.course, teeId: t.white });
     expect(await setsAt(t)).toEqual([{ name: "White", courseRating: 70.1, slopeRating: 125 }]);
     expect(await danPlaysOff(t)).toBe(OFF_THE_STORED_WHITE);
+  });
+
+  it("CONTROL: '  white ' typed as the club holds it, 70.1 / 125: the name is matched trimmed and in any case, the set reused, Dan 13", async () => {
+    const t = await night();
+    const res = await typed(t, "  white ", 70.1, 125);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await matchRow(t)).toEqual({ courseId: t.course, teeId: t.white });
+    expect(await setsAt(t)).toEqual([{ name: "White", courseRating: 70.1, slopeRating: 125 }]);
+    expect(await danPlaysOff(t)).toBe(OFF_THE_STORED_WHITE);
+  });
+
+  it("CONTROL: the club's White is rated for women, White typed 70.1 / 125: reused, still the women's set, one White (gender is not asked)", async () => {
+    const t = await night("women");
+    const res = await typed(t, "White", 70.1, 125);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await matchRow(t)).toEqual({ courseId: t.course, teeId: t.white });
+    expect(await prisma.tee.findMany({ where: { courseId: t.course }, select: { id: true, name: true, gender: true } })).toEqual([
+      { id: t.white, name: "White", gender: "women" },
+    ]);
   });
 
   it("CONTROL: another name, Blue 75.6 / 134: a new set with those figures, the match on it, Dan 19", async () => {

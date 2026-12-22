@@ -25,7 +25,8 @@ import { randomBytes } from "node:crypto";
  * (Against the second course's own par 72 they would be 28 and 25: wrong all the same.)
  *
  * And the member's record: a round at a course with no rating is counted out (Rule 5.1 needs the rating of the tees
- * played). After the press it was rated off the Blue at a course nobody played: a 90 is 113 / 137 x (90 - 74.9) = 12.45, 12.5.
+ * played), as `unrated-tee`, the reason the panel names. After the press it was rated off the Blue at a course nobody
+ * played: a 90 is 113 / 137 x (90 - 74.9) = 12.45, 12.5.
  *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
@@ -168,7 +169,7 @@ describe("D19-29-FOR-21: 'Keep those results' on a course with no tees, a second
   it("the Blue chosen at the second course: Round 2, still to play, keeps 21 (it was given 29)", async () => {
     const t = await weekend();
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
-    expect(await setEventDefaultTee(t.blue)).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
     await roundOneIn(t);
     expect([await strokes(t, t.one), await strokes(t, t.two)], "the fixture: both rounds on the bare index before the press").toEqual([BARE_INDEX, BARE_INDEX]);
     const saved = await keepThose(t);
@@ -179,25 +180,30 @@ describe("D19-29-FOR-21: 'Keep those results' on a course with no tees, a second
   it("CONTROL: Round 1, played, keeps the 21 it froze at", async () => {
     const t = await weekend();
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
-    expect(await setEventDefaultTee(t.blue)).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
     await roundOneIn(t);
     expect(await keepThose(t)).toMatchObject({ ok: true });
     expect(await strokes(t, t.one)).toBe(BARE_INDEX);
   });
 
-  it("the member's record counts Round 1 out before the press and after: no rating was played, never the Blue's 12.5", async () => {
+  it("the member's record counts Round 1 out as 'unrated-tee' before the press and after: no rating was played, never the Blue's 12.5", async () => {
     const t = await weekend();
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
-    expect(await setEventDefaultTee(t.blue)).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
     const member = await prisma.member.create({
       data: { organizationId: f.org, name: `${TAG} golfer ${made}`, email: `${TAG}-member-${made}-${RUN}@example.invalid`, handicap: 20.6 },
     });
     await prisma.player.update({ where: { id: t.player }, data: { memberId: member.id } });
     await roundOneIn(t, true);
-    const record = async () => (await memberHandicapRecord(f.org, member.id))?.differentials ?? [];
-    expect(await record(), "the fixture: counted out before the press").toEqual([]);
+    // Counted out BY ITS REASON (the Golf Product Lead, 22 Dec, 5): an empty list alone passes on any reason (no card,
+    // the wrong format), so the one round is asserted to be skipped as `unrated-tee`, before and after.
+    const record = async () => {
+      const r = await memberHandicapRecord(f.org, member.id);
+      return { differentials: r?.differentials ?? null, unratedTee: r?.skipped["unrated-tee"] ?? null };
+    };
+    expect(await record(), "the fixture: counted out before the press, for want of a rating").toEqual({ differentials: [], unratedTee: 1 });
     expect(await keepThose(t)).toMatchObject({ ok: true });
-    expect(await record()).toEqual([]);
+    expect(await record()).toEqual({ differentials: [], unratedTee: 1 });
   });
 
   it("nobody chose any tees: Round 2 keeps 21 (it was given the second course's first set, 26)", async () => {

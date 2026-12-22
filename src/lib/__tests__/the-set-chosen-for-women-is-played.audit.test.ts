@@ -13,7 +13,8 @@ import { randomBytes } from "node:crypto";
  *
  * H13-13 "Women's tees can become the men's standard". Where nobody chose, the default set is the first rated by
  * position (`defaultTeeFor`), whoever it is rated for. A directory card that lists the women's sets first prices the
- * men off a women's rating. The cure: the default skips a women's set while the course has another.
+ * men off a women's rating. The cure: the default skips a women's set while the course has another. A player with no
+ * gender recorded is priced like a man (the Golf Product Lead, 22 Dec, 3): 12.4 off the men's White, 13.
  *
  * EVERY FIGURE IS WORKED BY HAND, Rules of Handicapping 6.1a: Course Handicap = Index x Slope / 113 + (Course Rating -
  * Par), with the PAR OF THE CARD the round is scored on (GP-1a), here 71, at 100%, rounded once. The machine works it
@@ -208,6 +209,17 @@ describe("H13-13: where nobody chose, a women's set is not the men's default", (
     const c = await course("imported links", [DIRECTORY_RED, MENS_WHITE]);
     const t = await tournament(c.id);
     expect(await given(t, t.cal)).toEqual([ON_MENS_WHITE, ON_MENS_WHITE]);
+  });
+
+  it("a player with NO gender recorded on that card, nothing chosen: priced like a man, off the White, 13, not the Red's 19", async () => {
+    // The Golf Product Lead, 22 Dec (golf-ruling-tees-round-e, 3): the ladies' set only on a recorded "F"; otherwise
+    // the course's first rated set that is not a women's set. Nothing extra is said.
+    const c = await course("imported links", [DIRECTORY_RED, MENS_WHITE]);
+    const t = await tournament(c.id);
+    const kit = await prisma.player.create({
+      data: { eventId: t.event, name: `${TAG} Kit`, email: `${TAG}-kit-${made}-${RUN}@example.invalid`, seed: 3, status: "confirmed", handicap: 12.4, gender: "" },
+    });
+    expect(await given(t, kit.id)).toEqual([ON_MENS_WHITE, ON_MENS_WHITE]);
   });
 
   it("and a round at a second course listed the same way, nothing chosen for it: Cal plays that course's White, 13", async () => {

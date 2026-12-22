@@ -14,6 +14,12 @@ import { randomBytes } from "node:crypto";
  * The cure (PE build note, pe-review-1830-1831 PR 2): REFUSE while a tournament that is published and not completed
  * names the set, at any of its levels (`Event.defaultTeeId`, and `teeId` on `Stage`, `Match`, `Group`, `Player`), or
  * plays from it through the fallback once scores are in; say the tournament's name and what to do. An unused set still goes.
+ * The Golf Product Lead, 22 Dec (golf-ruling-tees-round-e, 2), widened it: refused for a tournament in ANY state, draft,
+ * live or completed, that names the set on any of the five links, or that is published or completed and priced off it
+ * by the fallback. A draft reaching it only by the fallback does not hold it, nor does `Course.standingTeeId` alone.
+ * The words are ruled: "<tournament> is set to play off these tees, so they cannot be removed. Choose other tees for
+ * <tournament> first." (not yet played) and "Round 1 of <tournament> was played off these tees, so they cannot be
+ * removed. You can rename them." (played).
  *
  * By hand, Rules of Handicapping 6.1a, the card's par 71, 100%, Dan 12.4:
  *   off White 70.1 / 125: 1550.0 / 113 = 13.717; - 0.9 = 12.817  ->  13
@@ -59,6 +65,7 @@ async function cleanup() {
 
 interface Made {
   name: string;
+  course: string;
   event: string;
   one: string;
   two: string;
@@ -70,9 +77,10 @@ interface Made {
 
 /**
  * A live two-day medal at one course: White first, Blue second, Gold third and played by nobody. Dan 12.4 is the field.
- * `tees` says which set the tournament names (none: the fallback, White). `roundTwo` makes the second day a round of matches.
+ * `tees` says which set the tournament names (none: the fallback, White). `roundTwo` makes the second day a round of
+ * matches, or leaves it out ("none": a one-day medal, `two` is then ""). `draft`: the tournament is not yet published.
  */
-async function medal(over: { tees?: "white" | "blue" | "none"; roundTwo?: "matches" } = {}): Promise<Made> {
+async function medal(over: { tees?: "white" | "blue" | "none"; roundTwo?: "matches" | "none"; draft?: boolean } = {}): Promise<Made> {
   made += 1;
   const course = await prisma.course.create({
     data: {
@@ -89,7 +97,7 @@ async function medal(over: { tees?: "white" | "blue" | "none"; roundTwo?: "match
   const name = `${TAG} spring medal ${made} ${RUN}`;
   const event = await prisma.event.create({
     data: {
-      organizationId: f.org, name, status: "live", shape: "single", format: "stroke",
+      organizationId: f.org, name, status: over.draft ? "draft" : "live", shape: "single", format: "stroke",
       formationRule: "balanced", dates: "", course: "", city: "", address: "", regDeadline: "", capacity: 40,
       shareToken: randomBytes(10).toString("hex"), courseId: course.id, teePolicy: "own",
       defaultTeeId: tees === "white" ? white.id : tees === "blue" ? blue.id : null,
@@ -104,13 +112,13 @@ async function medal(over: { tees?: "white" | "blue" | "none"; roundTwo?: "match
       },
     });
   const one = await round(0, false);
-  const two = await round(1, over.roundTwo === "matches");
+  const two = over.roundTwo === "none" ? null : await round(1, over.roundTwo === "matches");
   const dan = await prisma.player.create({
     data: { eventId: event.id, name: `${TAG} Dan`, email: `${TAG}-dan-${made}-${RUN}@example.invalid`, seed: 1, status: "confirmed", handicap: 12.4, gender: "M" },
   });
   await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
   session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: event.id, role: "admin", viewRole: "admin" };
-  return { name, event: event.id, one: one.id, two: two.id, dan: dan.id, white: white.id, blue: blue.id, gold: gold.id };
+  return { name, course: course.id, event: event.id, one: one.id, two: two?.id ?? "", dan: dan.id, white: white.id, blue: blue.id, gold: gold.id };
 }
 
 /** Day one is in: Dan's card, and the round frozen at it, as the save door does. */
@@ -122,12 +130,16 @@ async function dayOneIn(t: Made) {
 const dayTwo = async (t: Made) => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.two);
 const stillThere = async (id: string) => (await prisma.tee.count({ where: { id } })) === 1;
 
-/** The refusal the cure owes: not done, the set still there, the tournament named in it, and day two still off White. */
-async function refusedAndUnmoved(t: Made, read: () => Promise<number> = () => dayTwo(t)) {
+/**
+ * The refusal the cure owes: not done, the set still there, the tournament named in it, and day two still off White.
+ * `words`: the ruled sentence, where the row pins it (the Golf Product Lead, 22 Dec, 2).
+ */
+async function refusedAndUnmoved(t: Made, read: () => Promise<number> = () => dayTwo(t), words?: string) {
   expect(await read(), "the fixture: day two is off White before the press").toBe(OFF_WHITE);
   const res = await deleteTee(t.white);
-  expect(res.ok, "White was removed from under a live tournament").toBe(false);
+  expect(res.ok, "White was removed from under a tournament that plays from it").toBe(false);
   expect(res.error ?? "", "the refusal names the tournament").toContain(t.name);
+  if (words !== undefined) expect(res.error).toBe(words);
   expect(await stillThere(t.white)).toBe(true);
   expect(await read(), `day two moved off White (${OFF_WHITE}) to Blue (${OFF_BLUE})`).toBe(OFF_WHITE);
 }
@@ -204,5 +216,48 @@ describe("H13-12: a set a live tournament plays from is not removed", () => {
     expect(res, res.error).toMatchObject({ ok: true });
     expect(await stillThere(t.gold)).toBe(false);
     expect(await dayTwo(t)).toBe(OFF_WHITE);
+  });
+});
+
+describe("H13-12, every state (the Golf Product Lead, 22 Dec): a draft or a completed tournament holds the set it names", () => {
+  it("a DRAFT names White, no scores: refused, 'is set to play off these tees', naming the draft, White stays", async () => {
+    const t = await medal({ draft: true });
+    await refusedAndUnmoved(
+      t,
+      () => dayTwo(t),
+      `${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${t.name} first.`,
+    );
+  });
+
+  it("a COMPLETED tournament played off White: refused, 'Round 1 of ... was played off these tees', naming it", async () => {
+    const t = await medal({ roundTwo: "none" });
+    await dayOneIn(t);
+    await prisma.event.update({ where: { id: t.event }, data: { status: "completed" } });
+    await refusedAndUnmoved(
+      t,
+      async () => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.one),
+      `Round 1 of ${t.name} was played off these tees, so they cannot be removed. You can rename them.`,
+    );
+  });
+
+  it("CONTROL: a draft reaching White only by the fallback (nobody chose, nothing priced): removed", async () => {
+    const t = await medal({ tees: "none", draft: true });
+    expect(await dayTwo(t), "the fixture: the fallback is White").toBe(OFF_WHITE);
+    const res = await deleteTee(t.white);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await stillThere(t.white)).toBe(false);
+  });
+
+  it("CONTROL: White is only the course's standard tees (the tournament plays Blue): removed, the standard emptied, nobody's strokes move", async () => {
+    const t = await medal({ tees: "blue" });
+    await prisma.course.update({ where: { id: t.course }, data: { standingTeeId: t.white } });
+    await dayOneIn(t);
+    const dayOne = async () => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.one);
+    expect([await dayOne(), await dayTwo(t)], "the fixture: both days off Blue").toEqual([OFF_BLUE, OFF_BLUE]);
+    const res = await deleteTee(t.white);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await stillThere(t.white)).toBe(false);
+    expect((await prisma.course.findUniqueOrThrow({ where: { id: t.course }, select: { standingTeeId: true } })).standingTeeId).toBeNull();
+    expect([await dayOne(), await dayTwo(t)]).toEqual([OFF_BLUE, OFF_BLUE]);
   });
 });

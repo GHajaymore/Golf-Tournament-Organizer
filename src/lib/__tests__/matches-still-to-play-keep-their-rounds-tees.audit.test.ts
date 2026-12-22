@@ -12,6 +12,9 @@ import { randomBytes } from "node:crypto";
  * changed (`setEventDefaultTee`: a round of matches does not refuse it). Choosing the second course's Yellow for Round 2
  * moves Round 1 off the White it is being played from to the first course's first set: the result stands, the strokes
  * shown for it change, and the matches still to play are given other strokes from those already played.
+ * The Golf Product Lead, 22 Dec (golf-ruling-tees-round-e, 6): the press is TAKEN, for rounds not yet started; a round
+ * that has started keeps its tees for every match in it, and the answer says so: "Saved: Yellow from Round 2. Round 1
+ * keeps White, because it has started."
  *
  * n7 (the line-3 gap, PE 20 Dec): "a player whose flight has no usable tees gets 8 strokes, not 5, and nothing names
  * him". The tees a player had when the round was scored are not kept, so a reader that works his strokes again reads
@@ -111,6 +114,29 @@ const matchRound = (eventId: string, position: number, courseId: string | null =
     data: { eventId, position, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, courseId },
   });
 const playsOff = async (eventId: string, playerId: string, matchId: string) => (await loadEventState(eventId))!.matchHandicapFor(playerId, matchId);
+type Answer = Awaited<ReturnType<typeof setEventDefaultTee>>;
+/** Every word of a press's answer but its error, whatever field the cure puts them in (a line, or one per round). */
+function said(res: Answer): string {
+  const out: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") out.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  for (const [key, value] of Object.entries(res)) if (key !== "error") walk(value);
+  return out.join("\n");
+}
+/** The tees press TAKEN (the Golf Product Lead, 22 Dec, 6): saved, and the tournament's set is now the one pressed. */
+async function taken(eventId: string, res: Answer, teeId: string) {
+  expect(res, res.error).toMatchObject({ ok: true });
+  expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { defaultTeeId: true } })).defaultTeeId).toBe(teeId);
+}
+/** The ruled answer: "Saved: Yellow from Round 2. Round 1 keeps White, because it has started." */
+function saysRoundOneKeepsWhite(res: Answer, newSet: string) {
+  const words = said(res);
+  expect(words, "the answer says the new set and the round it starts from").toContain(`Saved: ${newSet} from Round 2.`);
+  expect(words, "the answer names Round 1 and the White it keeps").toContain("Round 1 keeps White, because it has started.");
+}
 
 beforeAll(async () => {
   await cleanup();
@@ -171,25 +197,65 @@ describe("n6: new tournament tees do not reach a round of matches already under 
     expect(await roundOne(r)).toEqual(OFF_WHITE);
   });
 
-  it("the second course's Yellow chosen for the tournament: the match still to play stays off White, Cal 16 and Dan 8 (it was 21 and 12, off Blue)", async () => {
+  it("the second course's Yellow chosen for the tournament: taken, and the match still to play stays off White, Cal 16 and Dan 8 (it was 21 and 12, off Blue)", async () => {
     const r = await underWay();
-    await setEventDefaultTee(r.second.set.Yellow);
+    const res = await setEventDefaultTee(r.second.set.Yellow);
+    await taken(r.e, res, r.second.set.Yellow);
     const [cal, dan] = await roundOne(r);
     expect([cal, dan]).toEqual([off(152, WHITE), off(81, WHITE)]);
+    saysRoundOneKeepsWhite(res, "Yellow");
   });
 
   it("and the match already played still shows the strokes it was played off, Abe 22 and Ben 10, with its result as it was", async () => {
     const r = await underWay();
-    await setEventDefaultTee(r.second.set.Yellow);
+    const res = await setEventDefaultTee(r.second.set.Yellow);
+    await taken(r.e, res, r.second.set.Yellow);
     const [, , abe, ben] = await roundOne(r);
     expect([abe, ben]).toEqual([off(206, WHITE), off(102, WHITE)]);
     expect((await prisma.match.findUniqueOrThrow({ where: { id: r.played.id }, select: { holes: true } })).holes).toBe(r.played.holes);
+    saysRoundOneKeepsWhite(res, "Yellow");
   });
 
-  it("CONTROL: Round 2, at the second course, is off its Yellow whether the press was taken or refused: Cal 13", async () => {
+  it("Round 2, at the second course, is off its Yellow once the press is taken: Cal 13, and the answer says Round 1 keeps White", async () => {
     const r = await underWay();
-    await setEventDefaultTee(r.second.set.Yellow);
+    const res = await setEventDefaultTee(r.second.set.Yellow);
+    await taken(r.e, res, r.second.set.Yellow);
     expect((await loadEventState(r.e))!.strokeHandicapFor(r.cal, r.two)).toBe(off(152, YELLOW));
+    saysRoundOneKeepsWhite(res, "Yellow");
+  });
+
+  /**
+   * N6e, the harder case (the Golf Product Lead, 22 Dec, 6): ONE course, so the new set IS at the round's course. Round 1
+   * of matches, on the tournament's White, is under way (Abe beat Ben, hole by hole, no card); Cal and Dan still to play.
+   * The tournament's tees changed to Blue: every match of Round 1 keeps White; Round 2, not started, takes Blue.
+   */
+  it("one course, the tournament's tees changed to Blue with Round 1 under way: Round 1 keeps White (16, 8, 22, 10); Round 2 takes Blue (Cal 21, Dan 12)", async () => {
+    const ardmore = await course("one links", [["White", WHITE], ["Blue", BLUE]]);
+    const e = await event({ courseId: ardmore.id, defaultTeeId: ardmore.set.White }, [ardmore.id]);
+    const one = await matchRound(e, 0);
+    const two = await prisma.stage.create({
+      data: { eventId: e, position: 1, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100 },
+    });
+    const flight = await prisma.group.create({ data: { eventId: e, name: `${TAG} flight`, position: 0 } });
+    const [abe, ben, cal, dan] = [await golfer(e, "Abe", 20.6, 1), await golfer(e, "Ben", 10.2, 2), await golfer(e, "Cal", 15.2, 3), await golfer(e, "Dan", 8.1, 4)];
+    const played = await prisma.match.create({
+      data: { eventId: e, stageId: one.id, groupId: flight.id, round: 1, playerAId: abe.id, playerBId: ben.id, holes: JSON.stringify(["A", ...new Array(17).fill("H")]) },
+    });
+    const toPlay = await prisma.match.create({ data: { eventId: e, stageId: one.id, groupId: flight.id, round: 1, playerAId: cal.id, playerBId: dan.id, holes: "[]" } });
+    const roundOneNow = async () => [
+      await playsOff(e, cal.id, toPlay.id),
+      await playsOff(e, dan.id, toPlay.id),
+      await playsOff(e, abe.id, played.id),
+      await playsOff(e, ben.id, played.id),
+    ];
+    const KEPT = [off(152, WHITE), off(81, WHITE), off(206, WHITE), off(102, WHITE)];
+    expect(await roundOneNow(), "the fixture: Round 1 off White before the press").toEqual(KEPT);
+    const res = await setEventDefaultTee(ardmore.set.Blue);
+    await taken(e, res, ardmore.set.Blue);
+    expect(await roundOneNow(), "Round 1 moved to Blue (21, 12, 28, 15) while under way").toEqual(KEPT);
+    const state = (await loadEventState(e))!;
+    expect([state.strokeHandicapFor(cal.id, two.id), state.strokeHandicapFor(dan.id, two.id)]).toEqual([off(152, BLUE), off(81, BLUE)]);
+    saysRoundOneKeepsWhite(res, "Blue");
   });
 });
 
@@ -223,8 +289,11 @@ describe("n7: a match worked again from the frozen index is priced off the tees 
 
   it("his flight's tees taken off after the round froze: still 5 off Red (it was 8, off the tournament's White)", async () => {
     const r = await frozenOnRed();
-    // Taken or refused, the match he is still to play is priced off the Red he had.
-    await setFlightTee(r.flightA, null);
+    // TAKEN (the Golf Product Lead, 22 Dec, 4): a flight's tees for later rounds is a normal change. The match he is
+    // still to play is priced off the Red he had when the round froze.
+    const res = await setFlightTee(r.flightA, null);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect((await prisma.group.findUniqueOrThrow({ where: { id: r.flightA }, select: { teeId: true } })).teeId).toBeNull();
     expect(await playsOff(r.e, r.dan, r.match)).toBe(RIGHT);
   });
 
