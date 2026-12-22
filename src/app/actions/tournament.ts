@@ -1603,7 +1603,7 @@ async function readEntryList(
     prisma.member.findMany({ where: { organizationId: event.organizationId }, select: { name: true } }),
   ]);
   // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
-  const existing = entered.map((p) => ({ email: p.email, name: p.name, ...enteredKeys(p) }));
+  const existing = entered.map((p) => ({ email: p.email, ...enteredKeys(p) }));
   const plan = planCsvSignups(
     table,
     { existing, rosterNames: roster.map((m) => m.name), needsPhone },
