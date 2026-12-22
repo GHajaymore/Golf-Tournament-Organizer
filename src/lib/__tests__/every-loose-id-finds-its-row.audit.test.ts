@@ -46,6 +46,7 @@ const TARGETS = {
   Event: { eventId: false },
   Organization: { eventId: false },
   Thread: { eventId: true },
+  Course: { eventId: false },
 } as const;
 type Target = keyof typeof TARGETS;
 
@@ -142,6 +143,11 @@ const NO_FK: Record<string, Rule> = {
   "ExpensePayment.playerId": { kind: "outlives", to: ["Player"], why: LEDGER },
   "Settlement.fromPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
   "Settlement.toPlayerId": { kind: "outlives", to: ["Player"], why: LEDGER },
+  "Event.fromCourseId": {
+    kind: "outlives",
+    to: ["Course"],
+    why: "copied-course.ts: the club course a kept card came from, by id; it outlives the course so a copy can say the course is no longer in the club's courses",
+  },
   "Player.playWith": {
     kind: "outlives",
     to: ["Player"],

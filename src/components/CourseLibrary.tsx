@@ -23,6 +23,7 @@ import { leftAsTheyWereWords, notFinishedWords } from "@/lib/domain/card-correct
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { isDirectorySource, type CardDifference } from "@/lib/domain/course-directory";
+import { judgedOfCheck, type Judged } from "@/lib/domain/take-as-checked";
 import type { ClubCourse } from "@/lib/services/courses";
 import { useClubDistanceUnit } from "./DistanceUnitProvider";
 import { distanceWords, type DistanceUnit } from "@/lib/domain/distance-unit";
@@ -50,6 +51,8 @@ interface SourceCheck {
   differences: CardDifference[];
   /** Why there was nothing to compare, when the source's card is unusable. */
   sourceProblem: string;
+  /** What was compared: the club's card on screen when Check was pressed, and the directory's as shown. Take sends it (D22). */
+  judged: Judged;
 }
 
 const BLANK = new Array(18).fill("");
@@ -342,10 +345,11 @@ export function CourseLibrary({
    * Take the directory's card, answering for the rounds already scored on
    * ours. Nothing on the first press, so the server can say what it costs.
    */
-  const takeSourceCard = (courseId: string, courseName: string, played?: "keep-history" | "rescore") =>
+  const takeSourceCard = (taking: SourceCheck, played?: "keep-history" | "rescore") =>
     startTransition(async () => {
+      const { courseId, name: courseName } = taking;
       setError("");
-      const res = await applySourceCard(courseId, played ?? "ask");
+      const res = await applySourceCard(courseId, played ?? "ask", taking.judged);
       if (res.needsConfirm) {
         setSourceScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;
@@ -353,6 +357,8 @@ export function CourseLibrary({
       setSourceScored(null);
       if (!res.ok) {
         setError(res.error ?? "Couldn't take the directory's card.");
+        // A side moved since the check: nothing was taken, the comparison is put away and Check source is offered again (D22).
+        if (res.checkAgain) setCheck(null);
         return;
       }
       const left = leftAsTheyWereWords(res);
@@ -586,6 +592,7 @@ export function CourseLibrary({
                                   confirmed: !!res.confirmed,
                                   differences: res.differences ?? [],
                                   sourceProblem: res.sourceProblem ?? "",
+                                  judged: judgedOfCheck({ pars: c.pars, strokeIndex: c.strokeIndex }, res.differences ?? []),
                                 });
                               })
                             }
@@ -727,8 +734,8 @@ export function CourseLibrary({
           <PlayedCardsQuestion
             scored={sourceScored}
             pending={pending}
-            onKeep={() => takeSourceCard(check.courseId, check.name, "keep-history")}
-            onRescore={() => takeSourceCard(check.courseId, check.name, "rescore")}
+            onKeep={() => takeSourceCard(check, "keep-history")}
+            onRescore={() => takeSourceCard(check, "rescore")}
             onCancel={() => setSourceScored(null)}
           />
 
@@ -739,7 +746,7 @@ export function CourseLibrary({
                 className="btn btn-secondary"
                 style={{ fontSize: 13 }}
                 disabled={pending}
-                onClick={() => takeSourceCard(check.courseId, check.name)}
+                onClick={() => takeSourceCard(check)}
               >
                 <Icon name="download-simple" /> Take the directory&rsquo;s card
               </button>

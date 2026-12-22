@@ -64,6 +64,7 @@ import {
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
+import { judgedFrom, takeRefusal, TAKE_WORDS, type Judged } from "@/lib/domain/take-as-checked";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -91,6 +92,8 @@ export interface CourseResult extends CardCorrected {
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
+  /** Taking the directory's card: a side moved since the check, nothing was taken, and the check is to be made again (`takeRefusal`). */
+  checkAgain?: boolean;
 }
 
 const NINES = ["full", "front", "back"] as const;
@@ -405,6 +408,8 @@ async function settlePlayedCards(
                 customYards: course.yards,
                 customStrokeIndex: course.strokeIndex,
                 courseId: null,
+                // Remembered, so a copy plays this course as it is today and not the card kept here (P-COPY-CARD).
+                fromCourseId: course.id,
               },
             });
             return null;
@@ -786,7 +791,8 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
               scored -= await enteredCardCount(e.id, s.id, tx);
             }
             if (scored === 0) continue;
-            await tx.event.update({ where: { id: e.id }, data: card });
+            // The kept card remembers the course it came from, so a copy has no course and asks for one (P-COPY-CARD).
+            await tx.event.update({ where: { id: e.id }, data: { ...card, fromCourseId: courseId } });
           }
           await tx.course.delete({ where: { id: courseId } });
           return null;
@@ -1721,10 +1727,14 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
  * directory can overwrite a club's card, and it exists only behind a human who
  * has seen exactly what it will change. Taking it counts as confirming the
  * card — they have just read it hole by hole — so it lands verified, by them.
+ *
+ * TAKEN AS CHECKED (D22, 22 Dec 2026): `judged` is what the check compared, REQUIRED. The club's card is compared with it FIRST,
+ * before the directory is asked, then the directory's (`takeRefusal`); either moved and nothing at all is written.
  */
 export async function applySourceCard(
   courseId: string,
-  played: PlayedCardChoice = "ask",
+  played: PlayedCardChoice,
+  judged: Judged,
 ): Promise<CourseResult> {
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -1735,9 +1745,18 @@ export async function applySourceCard(
   const directoryId = directoryIdFrom(course.sourceUrl);
   if (!directoryId) return { ok: false, error: "This course wasn't imported from the directory." };
 
+  // A public endpoint: the comparison is checked where it comes in.
+  const asChecked = judgedFrom(judged);
+  if (!asChecked) return { ok: false, error: TAKE_WORDS.checkFirst, checkAgain: true };
+  const clubNow = { pars: parseHoleArray(course.pars) ?? [], strokeIndex: parseHoleArray(course.strokeIndex) ?? [] };
+  const clubMoved = takeRefusal(asChecked, clubNow, null);
+  if (clubMoved) { await refresh(); return { ok: false, error: clubMoved, checkAgain: true }; }
+
   const fresh = await fetchLiveDirectoryCourse(directoryId);
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
   if (!fresh.card.usable) return { ok: false, error: fresh.card.reason };
+  const directoryMoved = takeRefusal(asChecked, clubNow, { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex });
+  if (directoryMoved) { await refresh(); return { ok: false, error: directoryMoved, checkAgain: true }; }
 
   /**
    * The directory's card is still a card, and taking it re-scores every

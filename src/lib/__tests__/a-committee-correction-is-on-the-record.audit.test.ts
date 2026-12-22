@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { cardAsShown } from "./card-as-shown";
 
 /**
  * A COMMITTEE CORRECTION IS ON THE RECORD (2026-10-08).
@@ -113,7 +114,7 @@ describe("the committee reopens, corrects and approves a card", () => {
     await prisma.auditLog.deleteMany({ where: { eventId } });
     await reopenScorecard(closedRound, beaId);
     expect((await saveScorecard(closedRound, beaId, CORRECTED)).ok).toBe(true);
-    await approveScorecard(closedRound, beaId);
+    await approveScorecard(closedRound, beaId, await cardAsShown(prisma, closedRound, beaId));
 
     const said = await lines();
     expect(said, "reopening went unrecorded").toContain(`Scores & results | ${TAG} Bea's Round 1 card reopened for correction`);

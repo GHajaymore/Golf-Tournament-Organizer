@@ -13,6 +13,7 @@ import {
   CLONED_SKINS_POT_FIELDS,
 } from "@/lib/services/clone";
 import { copiedCalendar } from "@/lib/domain/copy-dates";
+import { copiedCourse, copiedCourseFields } from "@/lib/domain/copied-course";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { clubToday } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
@@ -107,6 +108,17 @@ import { carriedForm, formatFitsRound, naturalFormatFor, newRoundBasis } from "@
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
+import {
+  needsAttention,
+  shownCard,
+  isShownCard,
+  strokesAsShown,
+  changedSinceShownWords,
+  cardChangedDuringImportWords,
+  CARD_CHANGED_WHILE_APPROVING,
+  CARD_CHANGED_WHILE_REOPENING,
+  type ShownCard,
+} from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -1773,8 +1785,9 @@ export async function saveEvent(data: {
    */
   const movedVenue =
     !!event && (event.course !== course || (event.courseId ?? null) !== courseId);
+  // The course a kept card came from goes with the card (P-COPY-CARD, `copied-course.ts`): a course chosen is the answer.
   const clearedCard = movedVenue
-    ? { customPars: "", customYards: "", customStrokeIndex: "" }
+    ? { customPars: "", customYards: "", customStrokeIndex: "", fromCourseId: "" }
     : {};
   const write = (db: Prisma.TransactionClient) =>
       db.event.update({
@@ -5768,6 +5781,18 @@ export async function cloneEvent(
     CLONED_EVENT_FIELDS.map((f) => [f, source[f]]),
   ) as Pick<typeof source, (typeof CLONED_EVENT_FIELDS)[number]>;
 
+  /**
+   * WHICH CARD THE COPY PLAYS (P-COPY-CARD, 22 Dec 2026): a card KEPT on the source never travels. The copy follows the course it
+   * was kept from, by id, as the club has it today, or has no course at all when that course is gone (`copiedCourse`).
+   */
+  const keptFrom = source.fromCourseId
+    ? await prisma.course.findFirst({
+        where: { id: source.fromCourseId, organizationId: source.organizationId },
+        select: { id: true, name: true, pars: true, strokeIndex: true },
+      })
+    : null;
+  const copied = copiedCourse(source, keptFrom);
+
   // The plan's field cap, where one is enforced — a copy of a 40-player
   // event made in a Free club is a 10-player event (`fieldCapFor`).
   const fieldCap = await fieldCapFor(source.organizationId);
@@ -5785,6 +5810,8 @@ export async function cloneEvent(
       // Before `carried`, so the source's own bracket mode still wins.
       ...newEventDefaults(),
       ...carried,
+      // Over the carried course and card: a kept card stays on the source (`copiedCourse`).
+      ...copiedCourseFields(copied),
       // The organizer's number, carried as it was; the cap is applied on read
       // (see `createTournament`), so a copy made on Par still holds ten.
       capacity: carried.capacity,
@@ -8388,7 +8415,7 @@ export async function importScores(
               : null;
       // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
       const was = async (db: ScoreDb) => cardOfRow(await db.scorecard.findUnique({ where: { stageId_playerId: { stageId, playerId: cardOf } }, select: { strokes: true } }));
-      await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
+      const landed = await scoreWrite(eventId, stage, { teamId: null, playerIds: [cardOf], card: strokes, before: was }, async (db) => {
         /**
          * A NUMBER IN A FILE IS A HOLED SCORE (Golf Pro, 11 Dec 2026), said of each hole whose figure this file
          * changes. A hole it leaves as it was keeps its own mark, so a file imported again does not turn a pick-up
@@ -8404,15 +8431,27 @@ export async function importScores(
             said: { kind: "holed" },
           }),
         );
-        return {
-          landed: true,
-          result: await db.scorecard.upsert({
-            where: { stageId_playerId: { stageId, playerId: cardOf } },
-            update: { strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
-            create: { eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...(status ? { status, ...returnedBy } : {}) },
-          }),
-        };
+        /**
+         * WRITTEN ONLY OVER THE CARD IT READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). This was an upsert keyed
+         * on the player alone, so a card that moved after `before` was read (an approval, a dispute, a phone's save, a first
+         * card a phone made) was written over from the stale read. The update names the status and strokes read; a first
+         * card is an insert the unique key skips a second of (skipped, not caught, so Best Ball's transaction never aborts).
+         */
+        const returning = status ? { status, ...returnedBy } : {};
+        if (before) {
+          const won = await db.scorecard.updateMany({
+            where: { eventId, stageId, playerId: cardOf, status: before.status, strokes: before.strokes },
+            data: { strokes: json, pickUpMarks, ...returning },
+          });
+          return { landed: won.count > 0, result: won.count > 0 };
+        }
+        const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId: cardOf, strokes: json, pickUpMarks, ...returning }], skipDuplicates: true });
+        return { landed: made.count > 0, result: made.count > 0 };
       });
+      if (!landed) {
+        problems.push(cardChangedDuringImportWords(nameOf.get(cardOf) ?? "A player"));
+        continue;
+      }
       if (isReturnedCard(strokes)) returned = true;
       written += 1;
       continue;
@@ -8649,19 +8688,32 @@ export async function importTeamScores(
       continue;
     }
     // A blank leaves the saved hole as it is, as in `importScores`.
-    const held = cardOfRow(await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } })) ?? [];
+    const heldRow = await prisma.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } });
+    const held = cardOfRow(heldRow) ?? [];
     const strokes = blanksKeepSaved(fromFile, held, Math.max(fromFile.length, held.length));
     // What the row holds now, read inside the write's transaction (Best Ball only): a file imported twice starts no side.
     const was = async (db: ScoreDb) =>
       cardOfRow(await db.teamScorecard.findUnique({ where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } }, select: { strokes: true } }));
-    await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => ({
-      landed: true,
-      result: await db.teamScorecard.upsert({
-        where: { stageId_matchId_teamId_playerId: { stageId, matchId, teamId, playerId: cardPlayer } },
-        update: { strokes: JSON.stringify(strokes) },
-        create: { eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes) },
-      }),
-    }));
+    // Written only over the card it read, as in `importScores` (D19-IMPORT-ONLY): a side's card saved meanwhile is left and named.
+    const landed = await scoreWrite(eventId, stage, { teamId, playerIds: cardPlayer ? [cardPlayer] : [], card: strokes, before: was }, async (db) => {
+      if (heldRow) {
+        const won = await db.teamScorecard.updateMany({
+          where: { stageId, matchId, teamId, playerId: cardPlayer, strokes: heldRow.strokes },
+          data: { strokes: JSON.stringify(strokes) },
+        });
+        return { landed: won.count > 0, result: won.count > 0 };
+      }
+      const made = await db.teamScorecard.createMany({
+        data: [{ eventId, stageId, matchId, teamId, playerId: cardPlayer, strokes: JSON.stringify(strokes) }],
+        skipDuplicates: true,
+      });
+      return { landed: made.count > 0, result: made.count > 0 };
+    });
+    if (!landed) {
+      const whose = (cardPlayer ? side?.members.find((m) => m.playerId === cardPlayer)?.player.name : side?.name) || "A side";
+      problems.push(cardChangedDuringImportWords(whose));
+      continue;
+    }
     done.add(key);
     if (match) touched.set(match.id, match);
     if (isReturnedCard(strokes)) returned = true;
@@ -9112,8 +9164,17 @@ export async function disputeScorecard(stageId: string, playerId: string): Promi
 /**
  * The committee's step, on one card. Staff only — this is the act that turns
  * strokes into a result.
+ *
+ * APPROVED ONLY AS SHOWN, AND ONLY AS READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). `shown` is the card as
+ * the committee's screen showed it (`ShownCard`), REQUIRED: a card that changed between the page drawing and the press is
+ * not approved, and the refusal says the card as it is now (`now`), which the screen then holds as the card it has shown.
+ * The write names the status and strokes read, so a card moving between the read and the write is not approved either.
  */
-export async function approveScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveScorecard(
+  stageId: string,
+  playerId: string,
+  shown: ShownCard,
+): Promise<{ ok: boolean; error?: string; now?: ShownCard }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -9121,17 +9182,32 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
+  // A `"use server"` argument is anybody's payload: a `shown` that is not a card is refused, never read as "none".
+  if (!isShownCard(shown)) return { ok: false, error: "That card could not be read. Look at it again." };
 
   const card = await prisma.scorecard.findFirst({
     where: { eventId, stageId, playerId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, strokes: true },
   });
   if (!card) throw new Error("There's no card to approve yet.");
 
-  await prisma.scorecard.update({
-    where: { id: card.id },
+  const strokes = strokesAsShown(card.strokes);
+  const now = shownCard(strokes, card.status);
+  if (now.revision !== shown.revision || now.status !== shown.status) {
+    await refresh();
+    return { ok: false, error: changedSinceShownWords(strokes, card.status), now };
+  }
+
+  // The card as read, compared and never written: an approval writes the status alone (it is not a score, so no `scoreWrite`).
+  const asRead = { id: card.id, status: card.status, strokes: card.strokes };
+  const approved = await prisma.scorecard.updateMany({
+    where: asRead,
     data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
   });
+  if (approved.count !== 1) {
+    await refresh();
+    return { ok: false, error: CARD_CHANGED_WHILE_APPROVING };
+  }
   // The act that turns strokes into a result goes on the record — see
   // `holesChanged` for the walk that found it never did.
   await logAudit(eventId, "card.approve", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card approved`);
@@ -9154,7 +9230,7 @@ export async function approveScorecard(stageId: string, playerId: string): Promi
 export async function approveRound(stageId: string) {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a round");
-  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"] };
+  if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[], attention: 0 };
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   await assertEventStage(eventId, stageId);
@@ -9178,33 +9254,62 @@ export async function approveRound(stageId: string) {
     ).map((p) => [p.id, p.name]),
   );
 
-  const review = reviewCards(
-    rows.map((r) => {
-      let strokes: (number | null)[] = [];
-      try {
-        strokes = JSON.parse(r.strokes) as (number | null)[];
-      } catch {
-        // Unparseable strokes cannot be complete, so this card lands in the
-        // exception list rather than being approved on a technicality.
-        strokes = [];
-      }
-      return {
-        id: r.id,
-        playerId: r.playerId,
-        playerName: names.get(r.playerId) ?? "Unknown player",
-        status: r.status,
-        strokes,
-        holes,
-      };
-    }),
-  );
+  const judge = (cards: typeof rows) =>
+    reviewCards(
+      cards.map((r) => {
+        let strokes: (number | null)[] = [];
+        try {
+          strokes = JSON.parse(r.strokes) as (number | null)[];
+        } catch {
+          // Unparseable strokes cannot be complete, so this card lands in the
+          // exception list rather than being approved on a technicality.
+          strokes = [];
+        }
+        return {
+          id: r.id,
+          playerId: r.playerId,
+          playerName: names.get(r.playerId) ?? "Unknown player",
+          status: r.status,
+          strokes,
+          holes,
+        };
+      }),
+    );
+  const review = judge(rows);
 
-  if (review.ready.length) {
-    await prisma.scorecard.updateMany({
-      where: { id: { in: review.ready.map((c) => c.id) } },
-      data: { status: "approved", approvedBy: session.email, approvedAt: new Date() },
+  /**
+   * APPROVED ONLY AS JUDGED (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). One update by ids approved whatever each
+   * card had become since it was judged clean: new strokes, a dispute. Each card is now written only while it still holds
+   * the status and strokes it was judged on. One that moved is judged again as it is now: an exception is said where it is,
+   * and a card still clean is NAMED (`changed`), never left out of every number on the screen in silence.
+   */
+  const ready = new Set(review.ready.map((c) => c.id));
+  const approvedAt = new Date();
+  const approved: string[] = [];
+  for (const r of rows.filter((row) => ready.has(row.id))) {
+    // The card as judged, compared and never written: an approval writes the status alone.
+    const asJudged = { id: r.id, status: r.status, strokes: r.strokes };
+    const won = await prisma.scorecard.updateMany({
+      where: asJudged,
+      data: { status: "approved", approvedBy: session.email, approvedAt },
     });
-    const n = review.ready.length;
+    if (won.count === 1) approved.push(r.id);
+  }
+  let exceptions = review.exceptions;
+  let changed: { playerId: string; playerName: string }[] = [];
+  if (approved.length < review.ready.length) {
+    const done = new Set(approved);
+    const moved = await prisma.scorecard.findMany({
+      where: { eventId, stageId, id: { in: review.ready.filter((c) => !done.has(c.id)).map((c) => c.id) } },
+      select: { id: true, playerId: true, strokes: true, status: true },
+    });
+    const again = judge(moved);
+    exceptions = [...exceptions, ...again.exceptions];
+    changed = again.ready.map((c) => ({ playerId: c.playerId, playerName: c.playerName }));
+  }
+
+  if (approved.length) {
+    const n = approved.length;
     await logAudit(
       eventId,
       "card.approve",
@@ -9216,8 +9321,11 @@ export async function approveRound(stageId: string) {
   return {
     ok: true as const,
     error: undefined,
-    approved: review.ready.length,
-    exceptions: review.exceptions,
+    approved: approved.length,
+    exceptions,
+    changed,
+    /** The cards still waiting on a decision (`needsAttention`): an approved card is an exception to the blanket action but is done. */
+    attention: needsAttention({ ready: [], exceptions }).length,
   };
 }
 
@@ -9241,10 +9349,19 @@ export async function reopenScorecard(stageId: string, playerId: string): Promis
   });
   if (!card) throw new Error("There's no card to reopen.");
 
+  /**
+   * REOPENED ONLY AS READ (D19-IMPORT-ONLY, 22 Dec 2026; #1593 rebuilt on main). Keyed on the id alone, whatever the card
+   * had become since the read was sent back to "entered": a dispute raised in between was erased. The write names the
+   * status read; a card that moved is left as it is, the awards stay, and the organizer is told to look again.
+   */
   const back = await takeBackAwardsWith(eventId, CARD_REOPENED, async (tx) => {
-    await tx.scorecard.update({ where: { id: card.id }, data: { status: "entered" } });
+    const reopened = await tx.scorecard.updateMany({ where: { id: card.id, status: card.status }, data: { status: "entered" } });
+    if (reopened.count !== 1) return { ok: false, error: CARD_CHANGED_WHILE_REOPENING };
   });
-  if (!back.ok) return back;
+  if (!back.ok) {
+    await refresh();
+    return back;
+  }
   await logAudit(eventId, "card.reopen", `${playerId}'s ${await roundWordsFor(eventId, stageId)} card reopened for correction`);
   // A card that was in dispute counts again.
   if (card.status === "disputed") await drawAgainIfClosed(eventId, stageId);

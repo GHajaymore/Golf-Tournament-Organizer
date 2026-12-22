@@ -165,7 +165,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
   it("corrected from the directory: the same", async () => {
     directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
-    expect(await applySourceCard("home", "rescore")).toMatchObject({ ok: true });
+    expect(await applySourceCard("home", "rescore", { club: { pars: PAR71, strokeIndex: SI }, source: { pars: PAR71, strokeIndex: NEW } })).toMatchObject({ ok: true });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q"]);
   });
@@ -252,7 +252,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     ["by hand", (played) => correct(PAR71, NEW, played)],
     ["from the directory", (played) => {
       directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
-      return applySourceCard("home", played);
+      return applySourceCard("home", played, { club: { pars: PAR71, strokeIndex: SI }, source: { pars: PAR71, strokeIndex: NEW } });
     }],
   ];
 

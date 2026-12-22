@@ -173,6 +173,25 @@ by a shorter one) or a hole holds the stored 0.
 - Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
   index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).
 
+## A copy plays today's card; a take writes only what was checked (P-COPY-CARD, D22, 22 Dec 2026)
+
+The Golf Product Lead's ruling of 22 Dec 2026.
+
+- **A copy plays the course as the club has it today** (`domain/copied-course.ts`, the one rule; `cloneEvent` writes it).
+  A card KEPT on a tournament ("Keep those results as they were", or the course removed under it) remembers which course
+  it was kept from by id (`Event.fromCourseId`, a plain column that outlives the course). Its copy points at that course
+  and holds no card of its own, so a correction made later reaches it. A card typed only for that tournament (nothing
+  remembered) comes across as typed. Never by name: two courses with one name are two courses.
+- **The course no longer in the club's courses**: the copy has NO course and NO card, keeps the name as text, and its
+  Event details, its home's Now and its one job ask for the course (`courseGoneFrom`); launch stops on the missing card as
+  before. It never re-attaches to a course added again under the same name. The Copy last event card says which before
+  the press (`copyCourseNote`): an older card, or a course no longer there.
+- Copies made before this carry the old card and are left alone (follow-up: count them read-only).
+- **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told what the check compared (`judged`, REQUIRED):
+  the club's scoring card is compared FIRST, before the directory is asked, then the directory's. Either moved: nothing is
+  written (no card, no checked mark, no keep-history, no re-score), the refusal is said where Take was pressed, and Check
+  against the directory is offered again. Yardage alone never refuses: nothing scores off it.
+
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)
 
 "Re-score them on the new card" was true of a medal, which is added up as it is read, and not of a match: `Match.holes`

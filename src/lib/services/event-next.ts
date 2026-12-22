@@ -7,6 +7,7 @@ import { playingRoundDays, shortDate } from "../domain/round-dates";
 import { leagueOf } from "../domain/league-of";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { tournamentStatus } from "../domain/tournament-status";
+import { courseGoneForMany } from "./course-gone";
 import { asksTeeSheet, isPlayingRound } from "../stage-types";
 import { formattingForEvent } from "./organization";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
@@ -72,6 +73,8 @@ export async function eventNextForMany(
     }),
   ]);
   const everTaken = new Set(taken.map((t) => t.eventId));
+  // P-COPY-CARD: the course last played at, no longer the club's, while nothing has taken its place (no query when none remembers one).
+  const courseGone = await courseGoneForMany(events);
 
   const prizesOf = new Map<string, { offered: boolean; placing: number; placingAwarded: number }>();
   for (const r of prizeRows) {
@@ -143,6 +146,7 @@ export async function eventNextForMany(
       groups: tf.groups,
       unplacedInFlights: tf.unplacedInFlights,
       share: share.get(e.id) ?? null,
+      courseGone: courseGone.get(e.id) ?? null,
       winnerAgain: everTaken.has(e.id) && (status.step === "live" || status.step === "play-over") ? await winnerToConfirmAgain(e.id, status.step === "play-over") : null,
     };
 

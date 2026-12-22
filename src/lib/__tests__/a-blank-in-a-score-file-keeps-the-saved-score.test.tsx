@@ -28,6 +28,13 @@ const fake = vi.hoisted(() => {
     "teamScorecard.upsert": (a: { update: object; create: object }) => (state.side = state.side ? { ...state.side, ...a.update } : { ...a.create }),
     "matchScorecard.upsert": (a: { update: object; create: object }) => (state.matchCard = state.matchCard ? { ...state.matchCard, ...a.update } : { ...a.create }),
     "match.updateMany": (a: { data: object }) => ((state.match = { ...state.match!, ...a.data }), { count: 1 }),
+    // A file writes only over the card it read (D19): the swap lands while the row still holds what was read, and a first card is an insert.
+    "scorecard.updateMany": (a: { where: { status?: unknown; strokes?: unknown }; data: object }) =>
+      state.card && state.card.status === a.where.status && state.card.strokes === a.where.strokes ? ((state.card = { ...state.card, ...a.data }), { count: 1 }) : { count: 0 },
+    "scorecard.createMany": (a: { data: object[] }) => (state.card ? { count: 0 } : ((state.card = { ...a.data[0] }), { count: 1 })),
+    "teamScorecard.updateMany": (a: { where: { strokes?: unknown }; data: object }) =>
+      state.side && state.side.strokes === a.where.strokes ? ((state.side = { ...state.side, ...a.data }), { count: 1 }) : { count: 0 },
+    "teamScorecard.createMany": (a: { data: object[] }) => (state.side ? { count: 0 } : ((state.side = { ...a.data[0] }), { count: 1 })),
   } as never;
   const model = (name: string) =>
     new Proxy({}, { get: (_t, op: string) => async (a: never) => (answers[`${name}.${op}`] ? answers[`${name}.${op}`](a) : op === "findMany" ? [] : op.endsWith("Many") ? { count: 0 } : op === "count" ? 0 : null) });

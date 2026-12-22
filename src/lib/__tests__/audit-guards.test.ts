@@ -1701,7 +1701,13 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
+  /**
+   * A card is stored by an upsert, or (D19-IMPORT-ONLY, 22 Dec 2026) by a compare-and-swap whose first card is an insert the
+   * unique key skips a second of: `createMany({ … skipDuplicates: true })`. A blank card made for a field (a cut) is a plain
+   * `createMany` with no skip, and is not a store of a score.
+   */
+  const STORE = /(scorecard|matchScorecard|teamScorecard)\.upsert\(|(scorecard|teamScorecard)\.createMany\(\{[^;]*?skipDuplicates: true/i;
+  const stores = bodies.filter((a) => STORE.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1727,7 +1733,8 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(STORE)).toBeGreaterThanOrEqual(0);
+      expect(a.body.search(STORE)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {

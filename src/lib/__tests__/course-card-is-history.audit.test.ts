@@ -275,14 +275,15 @@ describe("taking the directory's card", () => {
       data: { sourceUrl: `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}` },
     });
 
-    const first = await applySourceCard(courseId);
+    const judged = await asChecked(courseId);
+    const first = await applySourceCard(courseId, "ask", judged);
     expect(first).toMatchObject({ ok: false, needsConfirm: true, cards: 1 });
     expect(
       (await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars,
       "refused and took the card anyway",
     ).toBe(PAR_4S);
 
-    expect(await applySourceCard(courseId, "keep-history")).toMatchObject({ ok: true });
+    expect(await applySourceCard(courseId, "keep-history", judged)).toMatchObject({ ok: true });
     expect((await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars).toBe(PAR_WITH_A_FIVE);
     expect((await cardOf(eventId)).pars[3], "the finished round kept its card").toBe(4);
   });
@@ -293,7 +294,16 @@ describe("taking the directory's card", () => {
       where: { id: courseId },
       data: { sourceUrl: `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}` },
     });
-    expect(await applySourceCard(courseId)).toMatchObject({ ok: true });
+    expect(await applySourceCard(courseId, "ask", await asChecked(courseId))).toMatchObject({ ok: true });
     expect((await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars).toBe(PAR_WITH_A_FIVE);
   });
 });
+
+/** What the check compared, as the Courses screen sends it with Take (D22): the club's card as stored, and the directory's. */
+async function asChecked(courseId: string) {
+  const c = await prisma.course.findUniqueOrThrow({ where: { id: courseId } });
+  return {
+    club: { pars: JSON.parse(c.pars) as number[], strokeIndex: JSON.parse(c.strokeIndex) as number[] },
+    source: { pars: [4, 4, 4, 5, ...new Array<number>(14).fill(4)], strokeIndex: Array.from({ length: 18 }, (_, i) => i + 1) },
+  };
+}

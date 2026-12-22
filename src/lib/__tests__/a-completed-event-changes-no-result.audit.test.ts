@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { cardAsShown } from "./card-as-shown";
 import { loadEventState } from "../services/tournament";
 
 /**
@@ -265,7 +266,7 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
   });
 
   it("approveScorecard, approveRound and reopenScorecard", async () => {
-    await refusedWhileCompleted(eventId, () => approveScorecard(strokeStage, bea), () => cardStatus(bea), closed("approve a card"));
+    await refusedWhileCompleted(eventId, async () => approveScorecard(strokeStage, bea, await cardAsShown(prisma, strokeStage, bea)), () => cardStatus(bea), closed("approve a card"));
     await refusedWhileCompleted(
       eventId,
       () => approveRound(strokeStage),
@@ -274,7 +275,7 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
     );
     await refusedWhileCompleted(eventId, () => reopenScorecard(strokeStage, ann), () => cardStatus(ann), closed("reopen a card"));
     // CONTROL: live, each goes through.
-    expect(await said(() => approveScorecard(strokeStage, bea))).toBe("");
+    expect(await said(async () => approveScorecard(strokeStage, bea, await cardAsShown(prisma, strokeStage, bea)))).toBe("");
     expect(await cardStatus(bea)).toBe("approved");
     expect(await said(() => approveRound(strokeStage))).toBe("");
     expect(await cardStatus(cy)).toBe("approved");

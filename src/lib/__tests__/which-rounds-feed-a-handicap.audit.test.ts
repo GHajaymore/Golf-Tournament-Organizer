@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { cardAsShown } from "./card-as-shown";
 
 /**
  * GPL ROW 16 — WHICH FORMATS' APPROVED CARDS FEED A MEMBER'S CLUB HANDICAP RECORD.
@@ -194,7 +195,7 @@ async function throughTheDoors(
   if (!row) approved = "no card to approve";
   else {
     try {
-      const r = await approveScorecard(stageId, playerId);
+      const r = await approveScorecard(stageId, playerId, await cardAsShown(prisma, stageId, playerId));
       if (!r.ok) approved = `refused: ${r.error}`;
     } catch (e) {
       approved = `refused: ${(e as Error).message}`;
@@ -466,7 +467,7 @@ describe("a pick-up the card RECORDS is priced off the course handicap, not the 
     await prisma.player.update({ where: { id: playerId }, data: { handicap: index } });
     await onEvent(eventId);
     expect((await saveScorecard(stageId, playerId, strokes)).ok, "saved").toBe(true);
-    expect((await approveScorecard(stageId, playerId)).ok, "approved").toBe(true);
+    expect((await approveScorecard(stageId, playerId, await cardAsShown(prisma, stageId, playerId))).ok, "approved").toBe(true);
     const frozen = await prisma.roundHandicap.findFirst({ where: { stageId, playerId }, select: { frozen: true } });
     return { stageId, playerId, frozen: frozen?.frozen ?? null };
   }

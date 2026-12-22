@@ -36,6 +36,8 @@ import { chosenEventTee } from "@/lib/domain/venue";
 import { eventNextFor } from "@/lib/services/event-next";
 import { organizationAccess } from "@/lib/services/org-access";
 import { standardTeesAsked, standingCourses } from "@/lib/services/standing-tees";
+import { COPY_WORDS } from "@/lib/domain/copied-course";
+import { courseGoneForMany } from "@/lib/services/course-gone";
 
 
 export const metadata = screenMetadata("/event");
@@ -115,6 +117,11 @@ export default async function EventPage({
   ]);
   if (!state) redirect("/");
   const e = state.event;
+  /**
+   * THE COURSE IT WAS LAST PLAYED AT, NO LONGER IN THE CLUB'S COURSES (P-COPY-CARD): a copy made after the course was removed has no
+   * course and no card, and keeps the name as text only. The Course line is empty and asks for one (`courseGoneFrom`).
+   */
+  const courseGone = (await courseGoneForMany([e])).get(e.id) ?? null;
   // The machine's lock on the details (PR 5b) — the one `saveEvent` asks (`refuseIfLocked(…, "details")`).
   const details = await screenLocksFor(session.eventId, ["details"]);
   const locked = details.locks.length > 0;
@@ -263,7 +270,7 @@ export default async function EventPage({
     ]);
     const event: StoredEvent = {
       name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
-      format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
+      format: e.format, course: courseGone !== null ? "" : e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
       address: e.address, courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
       playerCountMode: e.playerCountMode,
     };
@@ -277,6 +284,7 @@ export default async function EventPage({
     const published = status !== null && status.step !== "setting-up";
     const rows = eventRows({
       event,
+      courseGone,
       register,
       locale: fmt.locale,
       today: state.today,
@@ -400,6 +408,11 @@ export default async function EventPage({
       <SettingsNav sections={sections} />
 
       <SettingsSectionAnchor id="details">
+        {courseGone !== null && (
+          <p className="text-muted" style={{ fontSize: 13, margin: "0 0 12px" }}>
+            {COPY_WORDS.lastPlayedAt(courseGone)}
+          </p>
+        )}
         <EventSetupClient
           key={e.id}
           today={state.today}
@@ -410,7 +423,7 @@ export default async function EventPage({
           fieldCap={await fieldCapFor(e.organizationId)}
           initial={{
             name: e.name, playKind: e.playKind, startOn: e.startOn, endOn: e.endOn, dates: e.dates, datesTentative: e.datesTentative,
-            format: e.format, course: e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
+            format: e.format, course: courseGone !== null ? "" : e.course || inheritedVenue?.name || "", city: e.city || inheritedVenue?.city || "",
             address: e.address, regDeadline: e.regDeadline, regOpens: e.regOpens, capacity: e.capacity,
             playerCountMode: e.playerCountMode, manualPlayerCount: e.manualPlayerCount,
             courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
