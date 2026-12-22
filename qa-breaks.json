@@ -1,0 +1,68 @@
+[
+  {
+    "what": "H1 one course ticked: the flights go by the unrated first set",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "if (!courseId && tees.every(",
+    "to": "if (!courseId && tees.length < 0 && tees.every(",
+    "audit": [
+      "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H2 a second course ticked takes the first round off the course it had",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "if (venues.length !== 1) return;",
+    "to": "if (venues.length > 0) return;",
+    "audit": [
+      "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H3 (re-pointed 22 Dec) the set named for the tournament is read as the first set listed, unrated here",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "const chosen = live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? live(chain.eventDefaultTeeId);",
+    "to": "const chosen = live(chain.matchTeeId) ?? live(chain.stageTeeId) ?? (chain.eventDefaultTeeId ? (tees[0]?.id ?? null) : null);",
+    "audit": [
+      "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1 the flights go back to whole strokes (8.650 and 9.400 both 9, the seed decides a band edge)",
+    "file": "src/lib/services/regroup.ts",
+    "from": "handicap: divisionFigure(figures, p),",
+    "to": "handicap: figures.get(p.id) ?? divisionFigure(figures, p),",
+    "unit": [
+      "src/lib/__tests__/audit-guards.test.ts"
+    ]
+  },
+  {
+    "what": "F2 the division figure is worked off no round: the first set listed across both courses",
+    "file": "src/lib/services/division-handicap.ts",
+    "from": "    stage: firstPlayingRound(rounds),",
+    "to": "    stage: firstPlayingRound(rounds) && null,",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/flights-with-a-second-course-ticked.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3 the first playing round is the first listed, not the first by position",
+    "file": "src/lib/domain/division-figure.ts",
+    "from": "if (first === null || r.position < first.position) first = r;",
+    "to": "if (first === null) first = r;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "F4 the division figure is the whole Course Handicap, not the exact one",
+    "file": "src/lib/domain/division-figure.ts",
+    "from": "return figures.exact(player.id) ?? player.handicap;",
+    "to": "return figures.get(player.id) ?? player.handicap;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  }
+]
