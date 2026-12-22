@@ -19,7 +19,15 @@ import { PrismaClient } from "@prisma/client";
  * CAT 1 up (Rule 3.2a(1): a hole is won by a side), a hole Cat never won against a player he never played. Right
  * (the brief, 22 Dec, and the precedent of `lock-scopes.md`, "A redraw and a tap at the same moment": a tap that meets a
  * redraw is "told, never silently lost"): the save is REFUSED in words the person understands, nothing is written, and
- * the new draw stands. The exact words are the Golf Product Lead's (question 1 in the hard-cases table).
+ * the new draw stands.
+ *
+ * THE GOLF PRODUCT LEAD'S RULING (22 Dec 2026, "a redraw and a score in the same moment"):
+ *   Q1. One sentence per audience (`drawnAgainWords`, beside `tapConflictWords`): the match as it is now, what was not
+ *       saved, and that the club has been told. Never "enter it again": hole 1 was won against Bea, not Cat. (`SAID`.)
+ *   Q3. The new draw stands and the press is refused, AND the club records it: the secretary reads, by name, on the
+ *       final's place and in Recent changes, what Ann's phone sent for Ann v Bea after the final was drawn again (1b).
+ *   The phone side (the refused tap leaves the send queue; the hole reads Not saved) is
+ *   `a-tap-on-a-final-drawn-again-is-not-sent-again.test.tsx`.
  *
  * WHAT A CURE MAY CHOOSE, AND WHAT THESE ROWS ASK OF ANY CHOICE. A new row on every redraw (the old id dies), or the same
  * row with the pair (or a version) that a phone sends with each save. So:
@@ -107,7 +115,11 @@ async function answered(press: () => Promise<Answer>): Promise<Answer> {
   }
 }
 
-/** Refused, and in words that tell the person why: never a lookup's, a crash's, or another phone's sentence. */
+/**
+ * Refused, and in words that tell the person why: never a lookup's, a crash's, or another phone's sentence. And never
+ * what the Golf Product Lead ruled out (22 Dec, Q1): "enter it again" (hole 1 was played against Bea, not Cat), the word
+ * "error", "invalid", or "somebody else".
+ */
 const NOT_A_REASON = [
   /^Match not found\.$/,
   /^Couldn't save\.$/,
@@ -116,12 +128,48 @@ const NOT_A_REASON = [
   /^That match isn't in your round\.$/,
   /being changed on another phone/i,
   /prisma|P20\d\d|transaction/i,
+  /(enter|tap|record) it again|open the match again/i,
+  /\berror\b/i,
+  /invalid/i,
+  /somebody else/i,
 ];
+
+/** A player's name as the app holds it, made safe to stand inside a pattern. */
+const called = (who: keyof typeof CARDS) => `${TAG} ${who}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** "<lead>: it is now Cat v Ann. <what>", the shape of every sentence in ruling Q1. Straight or curly quotes. */
+const drawnAgain = (lead: string, what: string) => new RegExp(`${lead}: it is now ${called("cat")} v ${called("ann")}\\. ${what}`, "i");
+const quoted = (tap: string) => `Your ["“]${tap}["”] was not saved, and the club has been told\\.`;
+/** What each phone is told (ruling Q1): the match as it is now, what was not saved, and that the club has it. */
+const SAID = {
+  annHole: drawnAgain("This final was drawn again", quoted(`hole 1 won by ${called("ann")}`)),
+  annHalved: drawnAgain("This final was drawn again", quoted("hole 1 halved")),
+  annHoles: drawnAgain("This final was drawn again", "Holes 1 to 3 were not saved, and the club has been told\\."),
+  annResult: drawnAgain("This final was drawn again", `Your result, ${called("ann")} won 3&2, was not saved, and the club has been told\\.`),
+  bea: drawnAgain("This final was drawn again and you are no longer in it", quoted(`hole 1 won by ${called("ann")}`)),
+  desk: drawnAgain("This final was drawn again since this page was opened", "Hole 1 was not saved\\."),
+};
+/** Ruling Q3: what the secretary reads on the final's place and in Recent changes, by name, when a press is refused. */
+const NOTICE = new RegExp(
+  `${called("ann")}['’]s phone sent ["“]hole 1 won by ${called("ann")}["”] for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
+  "i",
+);
+const DECIDE = new RegExp(`If ${called("ann")} v ${called("bea")} had already begun, decide which match is the final\\.`, "i");
+/** Every sentence a reader hands its screen, wherever in the answer it sits: the field is the builder's to name. */
+function textsIn(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (Array.isArray(v)) return v.flatMap(textsIn);
+  return v && typeof v === "object" ? Object.values(v).flatMap(textsIn) : [];
+}
 function refusedInWords(a: Answer, who: string): void {
   expect(a.ok, `${who}: the save was TAKEN for a pair that is no longer drawn`).toBe(false);
   const words = a.error ?? "";
   expect(words.trim().length, `${who}: refused with no words at all`).toBeGreaterThan(0);
   for (const bad of NOT_A_REASON) expect(words, `${who}: refused in words that do not say the match was drawn again`).not.toMatch(bad);
+}
+/** Refused in the ruled words for this door (Q1). */
+function toldDrawnAgain(a: Answer, who: string, said: RegExp): void {
+  refusedInWords(a, who);
+  expect(a.error, `${who}: not the ruled sentence (the match as it is now, what was not saved, the club has been told)`).toMatch(said);
 }
 
 /** Until the other press has finished or is waiting on a lock (at most 8 s, then said, never thrown into the app). */
@@ -239,7 +287,7 @@ async function oneTruth(w: Final, tap: Answer, press: Answer) {
   if (m.playerAId === w.ids.cat) {
     expect(m.playerBId).toBe(w.ids.ann);
     expect(m.tapped.every((h) => h === null), `Ann's hole 1, tapped as hers against Bea, is on Cat v Ann as CAT's hole (side A): ${m.holes}`).toBe(true);
-    refusedInWords(tap, "Ann's tap, sent for Ann v Bea");
+    toldDrawnAgain(tap, "Ann's tap, sent for Ann v Bea", SAID.annHole);
   } else {
     expect([m.playerAId, m.playerBId], "neither the old pair nor the new").toEqual([w.ids.ann, w.ids.bea]);
     expect(m.tapped[0], "the tap was refused and the redraw too: nothing happened and both were told").toBe("A");
@@ -309,7 +357,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     const w = await redrawn();
     asPlayer("ann");
     const tap = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
-    refusedInWords(tap, "Ann's phone");
+    toldDrawnAgain(tap, "Ann's phone", SAID.annHole);
     await newDrawStandsBlank(w, "Ann's hole 1");
   });
 
@@ -317,22 +365,30 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     const w = await redrawn();
     asPlayer("ann");
     const replay = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
-    refusedInWords(replay, "the queued tap");
+    toldDrawnAgain(replay, "the queued tap", SAID.annHole);
     await newDrawStandsBlank(w, "the queued hole 1");
   });
 
-  it("3. the round code, the same tap: refused, nothing written", async () => {
+  it("2m. THREE holes queued offline before the redraw (won, halved, lost), sent after it: refused, 'Holes 1 to 3 were not saved', nothing written", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const replay = await answered(() => keepMyMatchHoles(w.oldId, won("A", "H", "B"), NONE));
+    toldDrawnAgain(replay, "the queued holes", SAID.annHoles);
+    await newDrawStandsBlank(w, "the queued holes 1 to 3");
+  });
+
+  it("3. the round code, hole 1 halved: refused, told that hole 1 halved was not saved, nothing written", async () => {
     const w = await redrawn();
     play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
-    const tap = await answered(() => savePlayMatchHoles(w.oldId, won("A"), { readHoles: NONE }));
-    refusedInWords(tap, "the round code");
+    const tap = await answered(() => savePlayMatchHoles(w.oldId, won("H"), { readHoles: NONE }));
+    toldDrawnAgain(tap, "the round code", SAID.annHalved);
     await newDrawStandsBlank(w, "the round code's hole 1");
   });
 
   it("4. Score entry, the secretary's page drawn before the redraw: refused, nothing written", async () => {
     const w = await redrawn();
     const saved = await answered(() => deskSeen(w.oldId, won("A"), [NONE], undefined, [w.ids.ann, w.ids.bea]));
-    refusedInWords(saved, "Score entry");
+    toldDrawnAgain(saved, "Score entry", SAID.desk);
     await newDrawStandsBlank(w, "Score entry's hole 1");
   });
 
@@ -340,7 +396,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     const w = await redrawn();
     asPlayer("ann");
     const res = await answered(() => resultSeen(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea]));
-    refusedInWords(res, "Ann's result");
+    toldDrawnAgain(res, "Ann's result", SAID.annResult);
     await newDrawStandsBlank(w, "Ann's 3&2");
     expect((await w.now()).scoreStatus).not.toBe("confirmed");
   });
@@ -348,9 +404,33 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
   it("6. Bea's phone, no longer in the final: refused (as on main) and TOLD the final was drawn again (red on main for the words only)", async () => {
     const w = await redrawn();
     asPlayer("bea");
-    const tap = await answered(() => tapsSeen(w.oldId, won("B"), NONE, [w.ids.ann, w.ids.bea]));
-    refusedInWords(tap, "Bea's phone");
+    // Bea's phone records "Ann won hole 1" (side A), the hole of the ruling's own sentence for her.
+    const tap = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(tap, "Bea's phone", SAID.bea);
     await newDrawStandsBlank(w, "Bea's hole 1");
+  });
+
+  /**
+   * 1b. THE CLUB IS TOLD (ruling Q3). Every press refused for the old pair is evidence the old pair is out on the course,
+   * so the secretary reads it by name, on the final's place on the draw (until dismissed) and in one Recent changes line
+   * (which carries the time it reached the club). The final's place is what `singleMatchFor` hands the Rounds screen; a
+   * cure that hands the notice to that place through another reader changes `finalsPlaceSays` only.
+   */
+  const finalsPlaceSays = async (w: Final) => textsIn(await singleMatchFor(w.eventId, w.finalId));
+  const SENT_FOR_THE_OLD_PAIR: { row: string; send: (w: Final) => Promise<Answer> }[] = [
+    { row: "1b, after row 1 (Ann's phone, signal fine)", send: (w) => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]) },
+    { row: "1b, after row 2 (the queued tap)", send: (w) => keepMyMatchHoles(w.oldId, won("A"), NONE) },
+  ];
+  it.each(SENT_FOR_THE_OLD_PAIR)("$row: the secretary is told by name, on the final's place and in Recent changes", async ({ send }) => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => send(w));
+    asStaff();
+    const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
+    expect(lines.filter((l) => NOTICE.test(l)), `Recent changes has no line naming Ann's refused hole 1 for Ann v Bea: ${JSON.stringify(lines)}`).toHaveLength(1);
+    const place = await finalsPlaceSays(w);
+    expect(place.some((t) => NOTICE.test(t)), `the final's place on the draw does not tell the secretary what Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
+    expect(place.some((t) => DECIDE.test(t)), "the notice does not ask the secretary to decide which match is the final").toBe(true);
   });
 });
 

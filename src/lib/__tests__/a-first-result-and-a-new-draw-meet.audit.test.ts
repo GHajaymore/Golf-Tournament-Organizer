@@ -25,8 +25,18 @@ import { PrismaClient } from "@prisma/client";
  *   - the new draw is never undone by a result that read the old one.
  * The app already has the sentence for a stale tie, at two doors: "The draw has changed: that place now holds a
  * different tie. Reload and record it again." (`recordTieResult`) and "The draw has changed since that was reported, so
- * it was set aside." (`approveBracketReport`). The stale rows ask for that sentence family (/draw has changed/i); the
- * Golf Product Lead may word it (question 2 in the hard-cases table).
+ * it was set aside." (`approveBracketReport`). The stale rows ask for that sentence family (/draw has changed/i).
+ *
+ * THE GOLF PRODUCT LEAD'S RULING (22 Dec 2026, "a redraw and a score in the same moment"):
+ *   Q2. Staff surfaces keep "The draw has changed", name the tie as it is now, and drop "record it again" (it invites
+ *       recording a match nobody played). A CONTROL asks only the family (/draw has changed/), never today's sentence.
+ *   Q3. A WAITING REPORT COUNTS AS PLAYED: Ann's report of Ann v Dee keeps the draw through the close and a corrected card,
+ *       as a result does, and the close says "The draw was kept: a result has been reported for Ann v Dee. Approve or set
+ *       aside the report first if the draw should change." So row 2 now asks that the draw is KEPT and Approve records it.
+ *   Q4. A report whose tie changed is SET ASIDE: off the waiting list, and on record in Recent changes ("Report set
+ *       aside: Ann reported beating Dee 3&2 at 14:05; the draw changed and that place now holds Ann v Cal.").
+ *   A report filed from a page drawn before the change (2b) is refused at filing; filed at the moment of the close (S4),
+ *   one truth: the close counts it, or the filing is refused in words. Never a report waiting on a tie without Dee.
  *
  * WHAT A CURE MAY CHOOSE. The draw's press must learn which tie the page showed. The ONE adapter below passes the two
  * players the page drew (`seen`, as `recordTieResult` already takes them) as a third argument main ignores; a cure that
@@ -90,6 +100,26 @@ const NEW = ["Ann v Cal", "Eve v Bob"];
 
 /** THE ONE ADAPTER: the draw's press, as a page that drew `seen` sends it. Main takes (key, winner) and ignores the rest. */
 const pressOnTheDraw = setBracketWinner as unknown as (key: string, winnerId: string, seen: string[]) => Promise<Answer>;
+/** The same for a player's report, filed from a page that drew `seen` (main takes key, winner, margin). */
+const reportSeen = reportBracketResult as unknown as (key: string, winnerId: string, margin: string, seen: string[]) => Promise<Answer>;
+
+/** A player's name as the app holds it, made safe to stand inside a pattern. */
+const called = (w: Who) => `${TAG} ${w}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Q3: what the close says beside the tick when a waiting report kept the draw. */
+const KEPT_FOR_A_REPORT = new RegExp(
+  `The draw was kept: a result has been reported for ${called("Ann")} v ${called("Dee")}\\. Approve or set aside the report first if the draw should change\\.`,
+);
+/** Q4: the Recent changes line of a report set aside: who reported what, when, and the tie that place holds now. */
+const setAsideLine = (reporter: Who, beat: Who) =>
+  new RegExp(
+    `Report set aside: ${called(reporter)} reported beating ${called(beat)} 3&2 at \\d{1,2}[:.]\\d{2}(\\s*[ap]\\.?m\\.?)?; the draw changed and that place now holds ${called("Ann")} v ${called("Cal")}\\.`,
+    "i",
+  );
+/** Q2: what Approve says of a report whose tie has changed (the belt). */
+const approveSetAside = (reporter: Who, beat: Who) =>
+  new RegExp(
+    `The draw has changed since ${called(reporter)} reported beating ${called(beat)} 3&2: that place now holds ${called("Ann")} v ${called("Cal")}, so the report was set aside and nothing was recorded\\.`,
+  );
 
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
   try {
@@ -184,6 +214,8 @@ async function ties(eventId: string): Promise<string[]> {
   return state.brackets.winners.rounds[0].matches.map((m) => [m.a.name, m.b.name].map((x) => x.replace(`${TAG} `, "")).join(" v "));
 }
 const results = (eventId: string) => watch.bracketWinner.findMany({ where: { eventId }, select: { key: true, winnerId: true, result: true } });
+/** The reports waiting on the Approve list. */
+const waiting = (eventId: string) => watch.bracketReport.findMany({ where: { eventId }, select: { key: true, winnerId: true, result: true } });
 /** Eve's 71, and Round 1 reopened for it first when `open`: the draw stays as published while the round is open. */
 async function eveCorrected(w: World, open: boolean) {
   if (open) expect((await setRoundClosed(w.medal, false)).ok).toBe(true);
@@ -205,6 +237,28 @@ async function oneTruth(w: World, result: Answer, said: string[]) {
   const toldChanged = [...said, ...lines.map((l) => l.detail)].some((s) => /draw has changed/i.test(s));
   if (toldChanged) expect(drawn, "the close said (and Recent changes records) 'The draw has changed', but the Bracket holds the OLD draw: the first result wrote it back").toEqual(NEW);
   if (drawn.join() === NEW.join()) expect(rows, "the new draw stands, so no result read off the old one is in it").toEqual([]);
+}
+
+/**
+ * The one truth after Ann's report meets the close (Q3, S4): a report waits only on Ann v Dee, and then the close kept the
+ * draw for it and said so; or none waits, and her filing was refused in words. No result is recorded by either press.
+ */
+async function oneReportTruth(w: World, report: Answer, said: string[]) {
+  expect(timedOut, timedOut.join(" ")).toEqual([]);
+  const drawn = await ties(w.eventId);
+  const left = await waiting(w.eventId);
+  for (const r of left) {
+    expect(r.key, "a report on a tie nobody reported").toBe(FIRST);
+    expect(drawn[0], `Ann's report that she beat Dee waits on ${drawn[0]}: Approve would record a match nobody played`).toBe("Ann v Dee");
+    expect(drawn, "a waiting report counts as played (Q3): the close kept the draw").toEqual(OLD);
+    expect(said.join(" "), "the close kept the draw for Ann's report, and says so beside the tick (Q3)").toMatch(KEPT_FOR_A_REPORT);
+  }
+  if (left.length === 0) {
+    refusedInWords(report, "Ann's report");
+    expect(report.error).toMatch(/draw has changed/i);
+    expect(drawn, "Ann's report was refused, so the close was free to draw again").toEqual(NEW);
+  }
+  expect(await results(w.eventId), "nobody approved anything: no result").toEqual([]);
 }
 
 beforeAll(async () => {
@@ -250,6 +304,7 @@ describe("CONTROLS (green on main, and stay green)", () => {
     await eveCorrected(w, false);
     const res = await answered(() => recordTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee], winnerId: w.id.Ann, how: "played", margin: "3&2" }));
     refusedInWords(res, "the To play list");
+    // The FAMILY only (ruling Q2): the cure changes this sentence's tail, and a CONTROL must stay green through it.
     expect(res.error).toMatch(/draw has changed/i);
     expect(await ties(w.eventId)).toEqual(NEW);
     expect(await results(w.eventId)).toEqual([]);
@@ -274,7 +329,7 @@ describe("CONTROLS (green on main, and stay green)", () => {
   });
 });
 
-describe("n14: a result from before the new draw, saved after it (RED on main)", () => {
+describe("n14: a result or a report from before the new draw, saved after it (RED on main)", () => {
   it("1. the draw's own press, on a page drawn before Eve's correction: refused, 'The draw has changed'; never Ann beat Cal", async () => {
     const w = await closedMedal();
     await eveCorrected(w, false);
@@ -284,24 +339,87 @@ describe("n14: a result from before the new draw, saved after it (RED on main)",
     expect(res.error).toMatch(/draw has changed/i);
     expect(await ties(w.eventId), "the new draw was undone").toEqual(NEW);
     expect(await results(w.eventId), "Ann is recorded as beating Cal, whom she never played").toEqual([]);
+    expect(res.error, "the press names the tie as it is now, and says nothing was recorded (ruling Q2)").toMatch(
+      new RegExp(`that place now holds ${called("Ann")} v ${called("Cal")}, so nothing was recorded`),
+    );
+    expect(res.error, "'record it again' sends the secretary to record Ann beat Cal, a match nobody played (Q2)").not.toMatch(/record (it|the tie)/i);
   });
 
-  it("2. QUEUED: Ann's report 'I beat Dee 3&2', filed before the correction and approved after it: refused; never Ann beat Cal", async () => {
+  it("2. Ann's report 'I beat Dee 3&2', filed before Eve's correction: the report counts as played, the draw is KEPT, and Approve records Ann beat Dee 3&2", async () => {
     const w = await closedMedal();
     asPlayer(w.eventId, "Ann");
     expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
     staff(w.eventId);
     await eveCorrected(w, false);
-    expect(await ties(w.eventId), "CONTROL: a waiting report is not a result, so the correction drew again").toEqual(NEW);
+    expect(await ties(w.eventId), "a waiting report counts as played (ruling Q3), and the corrected card drew again over Ann's report of Ann v Dee").toEqual(OLD);
+    expect(await waiting(w.eventId), "Ann's report still waits on the Approve list").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(await answered(() => approveBracketReport(FIRST))).toMatchObject({ ok: true });
+    expect(await ties(w.eventId)).toEqual(OLD);
+    expect(await results(w.eventId), "Approve records the match Ann and Dee played").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+  });
+
+  it("2c. the same by the close: reported, Round 1 reopened for Eve's 71 and closed again: the draw is KEPT, the close says why, and Approve records Ann beat Dee 3&2", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+    staff(w.eventId);
+    await eveCorrected(w, true);
+    const closed = await answered(() => setRoundClosed(w.medal, true, true));
+    expect(closed.ok, `the close: ${JSON.stringify(closed)}`).toBe(true);
+    expect(await ties(w.eventId), "a waiting report counts as played (ruling Q3), and the close drew again over Ann's report of Ann v Dee").toEqual(OLD);
+    expect(closed.said ?? "", "the close kept the draw for a report: it says so beside the tick (Q3)").toMatch(KEPT_FOR_A_REPORT);
+    expect(await answered(() => approveBracketReport(FIRST))).toMatchObject({ ok: true });
+    expect(await results(w.eventId), "Approve records the match Ann and Dee played").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+  });
+
+  it("2b. Ann's report from a page drawn BEFORE Eve's correction, reaching the club after it: refused at filing, 'The draw has changed'; nothing waits", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "CONTROL: with nothing reported, the correction drew again").toEqual(NEW);
+    asPlayer(w.eventId, "Ann");
+    const res = await answered(() => reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee]));
+    refusedInWords(res, "Ann's report");
+    expect(res.error).toMatch(/draw has changed/i);
+    staff(w.eventId);
+    expect(await waiting(w.eventId), "a report that Ann beat Dee waits on Ann v Cal: Approve would record a match nobody played").toEqual([]);
+    expect(await ties(w.eventId)).toEqual(NEW);
+    expect(await results(w.eventId)).toEqual([]);
+  });
+
+  /**
+   * A REPORT LEFT WAITING ON A TIE THAT HAS CHANGED: the row main's S4 race leaves behind, or one already waiting when
+   * the cure ships. Written with the plain client, because under the cure no door can leave one. Approve is the belt
+   * (ruling Q2, Q4): refused, set aside, nothing recorded, and Recent changes keeps who reported what, when, and the tie.
+   *   belt: Ann's own report, Ann still in tie 0-0 (now v Cal). Red on main: Approve records Ann beat Cal 3&2.
+   *   SA:   Dee's report that he beat Ann, Dee now out. Main sets it aside, so the red is the record: no line is written.
+   */
+  const LEFT_WAITING: { row: string; reporter: Who; beat: Who }[] = [
+    { row: "belt", reporter: "Ann", beat: "Dee" },
+    { row: "SA", reporter: "Dee", beat: "Ann" },
+  ];
+  it.each(LEFT_WAITING)("$row. $reporter's report of beating $beat, left waiting after the draw changed: Approve sets it aside, on record", async ({ reporter, beat }) => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "CONTROL: with nothing reported, the correction drew again").toEqual(NEW);
+    await watch.bracketReport.create({
+      data: { eventId: w.eventId, key: FIRST, winnerId: w.id[reporter], result: "3&2", reportedById: w.id[reporter], reportedBy: `${TAG} ${reporter}`, createdAt: new Date("2026-12-22T19:05:00Z") },
+    });
     const res = await answered(() => approveBracketReport(FIRST));
     refusedInWords(res, "Approve");
     expect(res.error).toMatch(/draw has changed/i);
-    expect(await ties(w.eventId)).toEqual(NEW);
-    expect(await results(w.eventId), "Ann is recorded as beating Cal 3&2, a match nobody played").toEqual([]);
+    expect(await waiting(w.eventId), "set aside means off the waiting list (Q4)").toEqual([]);
+    expect(await results(w.eventId), `${reporter} is recorded as the winner of Ann v Cal, a match nobody played`).toEqual([]);
+    const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
+    expect(
+      lines.filter((l) => setAsideLine(reporter, beat).test(l)),
+      `the report was set aside with no record of who reported what, when, and the tie that place holds now (Q4): ${JSON.stringify(lines)}`,
+    ).toHaveLength(1);
+    expect(res.error, "Approve names the report and the tie as it is now (Q2)").toMatch(approveSetAside(reporter, beat));
+    expect(res.error, "'Record the tie on the draw' invites recording a match nobody played (Q2)").not.toMatch(/record (it|the tie)/i);
   });
 });
 
-describe("n14: the first result and a new draw at the same moment (S1, S2, S3 RED on main)", () => {
+describe("n14: the first result, or a report, and a new draw at the same moment (S1, S2, S3, S4 RED on main)", () => {
   it("S1. the close (Eve's 71 in) lands between the result's read of the draw and its first write: one truth", async () => {
     const w = await closedMedal();
     await eveCorrected(w, true);
@@ -366,5 +484,29 @@ describe("n14: the first result and a new draw at the same moment (S1, S2, S3 RE
     const result = await other.result!.done;
     expect(closed.ok || /try again/i.test(closed.error ?? ""), `the close: ${JSON.stringify(closed)}`).toBe(true);
     await oneTruth(w, result, [closed.said ?? ""]);
+  });
+
+  it("S4. Ann's report (from a page that drew Ann v Dee) and the close (Eve's 71 in) at the same moment: one truth, never a report waiting on a tie without Dee", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, true);
+    expect(await ties(w.eventId), "CONTROL: open, the draw is as published").toEqual(OLD);
+    const other: { close?: Racer<Answer> } = {};
+    raced.arms.push({
+      // The report's own row, by any write a cure may use: the close starts just before it lands.
+      when: (model, op) => model === "BracketReport" && WRITE.has(op),
+      run: async () => {
+        staff(w.eventId);
+        const close = start(() => answered(() => setRoundClosed(w.medal, true, true)));
+        other.close = close;
+        await letItRun(close, "the close");
+      },
+    });
+    asPlayer(w.eventId, "Ann");
+    const report = await answered(() => reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee]));
+    expect(raced.ran, "Ann's report never reached its write: this step did not run").toBe(1);
+    expect(other.close, "the close was never pressed").toBeDefined();
+    const closed = await other.close!.done;
+    expect(closed.ok || /try again/i.test(closed.error ?? ""), `the close: ${JSON.stringify(closed)}`).toBe(true);
+    await oneReportTruth(w, report, [closed.said ?? ""]);
   });
 });
