@@ -462,6 +462,8 @@ export const FULL_ONLY = [
   "e2e/right-event-right-dates.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
   "e2e/a-failed-press-keeps-the-screen.spec.ts",
+  // The words of a refusal are inside the phone's window with nothing over them, beside what was pressed: Manage on a deleted event, a handicap that is no number, a Start that is shut.
+  "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
   // R3 gate 1 F3, RD-07: the courses refused as busy are said over their Save and store nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
@@ -572,7 +574,11 @@ export const FULL_ONLY = [
   // A board kept from players is kept on every screen, a member not in the event sees none of its money, and leaving a club ends every event seat.
   "e2e/a-private-board-is-private.spec.ts",
   "e2e/pace-of-play-clubs-clock.spec.ts",
+  // A save whose answer is lost is never called Saved or Not saved: a prize amount, a casual handicap, a knockout result, the Entry terms (QA gate of #1850).
+  "e2e/a-lost-answer-is-never-called-saved.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
+  "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",
   // How many times a casual round's screen, the step to it and the organizer's dashboard read the database; two people at once (every screen: shared ground).
   "e2e/reads-per-draw.spec.ts",

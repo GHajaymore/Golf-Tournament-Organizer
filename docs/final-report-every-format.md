@@ -191,7 +191,10 @@ seed zz-report`, and `teardown zz-report` to remove them).
    round seeded the draw (knockout); the table with a dot a week, Played, Points
    and the last week's ▲▼ (league: three rounds or more on a points or match
    board); the cup session by session as a tug of war with the points needed
-   marked, and the match that clinched it (cup); the settle-up (casual round). At
+   marked, and the session that clinched it (cup: a player is named only where his
+   match alone scored for his team in that session; the order matches finished in
+   is not kept, because `Match.scoredAt` is when a result was last saved; every
+   record is kept by player id, never by name); the settle-up (casual round). At
    most the hole strip besides. No pie, no axes, no gridlines, never hue alone
    (under par solid, par blank, over par outlined and hatched; a birdie ringed and
    a bogey boxed, as a card marks them); figures 16px or more. Each is a

@@ -86,8 +86,8 @@ export interface FinalReport {
   records: { A: PlayerRecord[]; B: PlayerRecord[]; most: number };
   /**
    * The cup after each session, added up in play order — the rich report's
-   * picture for a cup (2026-10-23) — and the sentence naming the match that
-   * clinched it, "" until one has.
+   * picture for a cup (2026-10-23) — and the sentence saying which session
+   * clinched it, with the player where only one scored in it; "" until one has.
    */
   progress: { sessions: Array<{ title: string; a: number; b: number }>; clinch: string };
   /** "Results by TourneyHQ", and where it links — which follows the launch switch. */
@@ -95,6 +95,9 @@ export interface FinalReport {
   /** The club, first on the masthead. */
   club: { name: string; logoUrl: string };
 }
+
+/** A phrase as a sentence opens with it: "the singles" → "The singles". */
+const opening = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The organizer's story as paragraphs: a blank line between each. */
 export function recapParagraphs(recap: string): string[] {
@@ -121,6 +124,8 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
     matches: s.matches.map((m) => ({
       a: m.a,
       b: m.b,
+      aIds: m.aIds,
+      bIds: m.bIds,
       points: m.state.points,
       final: m.state.status === "final",
       label: m.state.label,
@@ -211,13 +216,17 @@ export async function finalReport(eventId: string): Promise<FinalReport | null> 
       const p = cupProgress(sessions, board.target);
       const c = p.clinch;
       const titles = shown.map((s, i) => (s.name === `Session ${board.sessions.indexOf(s) + 1}` ? s.kind : s.name) || `Session ${i + 1}`);
+      const team = c ? teams[c.by === "A" ? 0 : 1] : "";
       return {
         sessions: p.after.map((s, i) => ({ title: titles[i] ?? s.name, a: s.a, b: s.b })),
-        clinch: c
-          ? `${listWords(c.by === "A" ? c.match.a : c.match.b)} clinched it for ${teams[c.by === "A" ? 0 : 1]} in ${sessionInSentence(c.session)}${
-              c.match.label && c.match.label !== "A/S" ? `, ${marginWords(c.match.label)}` : ""
-            }.`
-          : "",
+        // More than one of the session's matches scored for the team, and the order they finished in is not kept: no player by guess (H10-2).
+        clinch: !c
+          ? ""
+          : !c.match
+            ? `${opening(sessionInSentence(c.session))} clinched it for ${team}.`
+            : `${listWords(c.by === "A" ? c.match.a : c.match.b)} clinched it for ${team} in ${sessionInSentence(c.session)}${
+                c.match.label && c.match.label !== "A/S" ? `, ${marginWords(c.match.label)}` : ""
+              }.`,
       };
     })(),
     foot: await reportFoot(),

@@ -212,10 +212,15 @@ export function roundParStrokesOf(row: RoundHandicapFacts | null | undefined, li
   return Number.isFinite(live) ? live : 0;
 }
 
-/** Where one match says it was played. Both empty, or no match at all, is the round's own course. */
+/**
+ * Where one match says it was played. Both empty, or no match at all, is the round's own course. `courseKept` is REQUIRED: true
+ * where the app wrote the course on a match already played (`Match.courseKept`), so a reader that forgot to select it would
+ * price that match twice.
+ */
 export interface MatchPlace {
   courseId?: string | null;
   teeId?: string | null;
+  courseKept: boolean;
 }
 
 /**
@@ -228,9 +233,14 @@ export interface MatchPlace {
  *
  * Not where the committee has given a figure: it is theirs, for the round, wherever the match is played. And not where the
  * round kept no index (frozen before A065): there is nothing to work from, and such a match keeps the round's figure.
+ *
+ * NOR WHERE THE COURSE WAS ONLY KEPT (`courseKept`, 19 Dec 2026): that match was played where the round froze, so the frozen
+ * figure is the one it was played with. Worked again it followed the tees of today: 22 strokes off White became 29 when the
+ * tournament's tees were changed to Blue afterwards, which a round with cards allows because the freeze protects it.
  */
 function workedAgainForMatch(row: RoundHandicapFacts | null | undefined, match: MatchPlace | null): row is RoundHandicapFacts & { frozenIndex: number } {
   if (!match || (!match.courseId && !match.teeId)) return false;
+  if (match.courseKept && !match.teeId) return false;
   if (!row || typeof row.frozen !== "number" || typeof row.override === "number") return false;
   return typeof row.frozenIndex === "number" && Number.isFinite(row.frozenIndex);
 }

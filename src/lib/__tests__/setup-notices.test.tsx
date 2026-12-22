@@ -48,4 +48,22 @@ describe("the notices above the rounds", () => {
     expect(page).not.toMatch(/<SeasonDates undated=\{seasonUndated\} suggestedStart=\{state\.today\} \/>/);
     expect(page).not.toMatch(/handicapWarning=\{/);
   });
+
+  /**
+   * A round with no course CHOSEN is put right on this screen (19 Dec 2026). Both notices sent the organizer to the course library
+   * for it, where nothing is missing. `missingCardsNotice` says which it is; both must ask it before they offer the link.
+   */
+  it("offers the course library for a missing card only, in the notice of either screen", () => {
+    const page = readSource("src", "app", "(app)", "stages", "page.tsx");
+    const notices = page.split('key: "cards"').slice(1).map((after) => after.slice(0, 420));
+    expect(notices).toHaveLength(2);
+    for (const notice of notices) {
+      expect(notice).toContain("missingCardsNote.words");
+      const link = notice.search(/Go to Courses|Open the course library/);
+      const asked = notice.indexOf("missingCardsNote.library");
+      expect(asked, notice).toBeGreaterThan(-1);
+      expect(link, notice).toBeGreaterThan(asked);
+    }
+    expect(notices[1]).toContain("title: missingCardsNote.title");
+  });
 });

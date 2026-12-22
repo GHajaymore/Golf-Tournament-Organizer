@@ -1,6 +1,6 @@
 import "server-only";
 import { playedOnBy } from "./courses";
-import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, TEE_CARD } from "./handicaps";
+import { roundCourseHandicaps as roundHandicaps, flightTeeByPlayer, FIELD_PLAYER, type FieldPlayer, EVENT_CARD, TEE_CARD } from "./handicaps";
 import { prisma } from "../db";
 import { type CourseHandicaps } from "../domain/handicap";
 import { findFormat } from "../formats";
@@ -562,7 +562,7 @@ async function roundCourseHandicaps(
   const [event, tees, flightTee] = await Promise.all([
     db.event.findUnique({
       where: { id: eventId },
-      select: { teePolicy: true, defaultTeeId: true, courseId: true },
+      select: { teePolicy: true, defaultTeeId: true, ...EVENT_CARD },
     }),
     db.tee.findMany({
       // This club's tees only: an unscoped read lets a player's `teeId` resolve
@@ -766,6 +766,8 @@ export async function handicapsFollowAgain(eventId: string, stageId: string): Pr
     where: { eventId, stageId },
     data: { frozen: null, frozenExact: null, frozenParStrokes: null, frozenPar: null, frozenIndex: null, frozenAllowance: null, frozenAt: null },
   });
+  // A match that kept its course read the figures just released (`courseKept`): from here it is priced at that course as any other.
+  await prisma.match.updateMany({ where: { eventId, stageId, courseKept: true }, data: { courseKept: false } });
   await noFreezeToBeThereAt(prisma, eventId, stageId);
   if (!(await roundHasReturnedCard(eventId, stageId))) return true;
   await freezeRoundHandicaps(eventId, stageId);

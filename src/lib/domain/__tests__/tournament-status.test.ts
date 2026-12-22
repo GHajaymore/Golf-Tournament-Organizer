@@ -106,6 +106,20 @@ describe("stroke play and Stableford", () => {
     expect(st.refusals.launch).not.toBeNull();
   });
 
+  it("a round that names none of several courses is asked for a choice on Rounds & formats, not for a card; both are said when both are true", () => {
+    const card = { stageId: "r1", label: "Round 1", course: "Invented Links" };
+    const unchosen = { stageId: "r2", label: "Round 2", course: "", unchosen: true };
+    const said = (missingCards: TournamentFacts["missingCards"]) => {
+      const { setup } = s({ ...FAMILY_FIXTURES.stroke(), missingCards });
+      expect(setup.current?.key).toBe("stages");
+      return setup.current?.missing;
+    };
+    expect(said([card])).toBe("Round 1 has no course card to score against.");
+    expect(said([unchosen])).toBe("Round 2 has no course chosen, and the tournament has more than one.");
+    expect(said([unchosen, { ...unchosen, stageId: "r3", label: "Round 3" }])).toBe("Round 2 and Round 3 have no course chosen, and the tournament has more than one.");
+    expect(said([unchosen, card])).toBe("Round 1 has no course card to score against. Round 2 has no course chosen, and the tournament has more than one.");
+  });
+
   it("an undated later round is a warning, not a hold, outside a league (Golf Pro table, 8.2)", () => {
     const two = facts({
       rounds: [round({ id: "r1", position: 0, type: "Round Robin", drawsPairings: true, matches: 6, teeSheetSaved: null }), round({ id: "r2", position: 1, type: "Single Match Stage", scheduled: false, teeSheetSaved: null })],
