@@ -13,8 +13,9 @@
  * removed would take its field, its cards, its money and its history with it,
  * with nobody watching and no way back. The rules are therefore:
  *
- *   1. An expiry is STORED, never inferred. `expiresAt` is set by exactly one
- *      caller and every other row in the database has null. The condition is
+ *   1. An expiry is STORED, never inferred. `expiresAt` is set when the round
+ *      is set up (`expiryFrom`) and moved on, never back, by a score reaching
+ *      it (`scoreReachedTheRound`); every other row in the database has null. The condition is
  *      `expiresAt < now` and nothing else, so a tournament is unreachable even
  *      if every other part of the query is wrong. The rejected alternative —
  *      "delete anything with shape = 'match' older than a day" — reads a
@@ -29,11 +30,12 @@
 /**
  * How long a casual round lives.
  *
- * A day, measured from when it was SET UP rather than when it was finished.
- * Finishing is the more flattering clock and the wrong one: a round nobody
- * ever entered a score on never finishes, so it would never expire, and those
- * are precisely the rows this exists to clear — the abandoned "let's play
- * Sunday" that never happened.
+ * A day, measured from the LATER of when it was set up and when its last score
+ * reached the club (Golf Product Lead, 22 Dec 2026): a round still being scored
+ * is never taken from under its players, and a round nobody ever entered a
+ * score on still goes a day after it was set up — the abandoned "let's play
+ * Sunday" that never happened. Finishing is not the clock: a round nobody
+ * finishes would never expire.
  *
  * A day is comfortably longer than the gap between setting a round up and
  * playing it, which is the case that must never lose data. Somebody arranging
@@ -115,7 +117,7 @@ export function expiryNotice(hours: number | null, canKeep = true, keepRefusal: 
     const ask = "Ask whoever set it up if you want the scores kept.";
     return hours <= 0
       ? `This round has passed its day and will be deleted shortly. ${ask}`
-      : `This round is temporary — it's deleted about a day after it was set up. ${ask}`;
+      : `This round is temporary — it's deleted once nobody has scored on it for about a day. ${ask}`;
   }
   /**
    * AND NOBODY IS TOLD TO KEEP A ROUND THAT CANNOT BE KEPT (2026-09-29). On the
@@ -126,7 +128,7 @@ export function expiryNotice(hours: number | null, canKeep = true, keepRefusal: 
   if (keepRefusal) {
     return hours <= 0
       ? `This round has passed its day and will be deleted shortly. ${keepRefusal}`
-      : `This round is temporary — it's deleted about a day after it was set up. ${keepRefusal}`;
+      : `This round is temporary — it's deleted once nobody has scored on it for about a day. ${keepRefusal}`;
   }
   /**
    * The way out, worded for whoever is reading it.
@@ -147,7 +149,7 @@ export function expiryNotice(hours: number | null, canKeep = true, keepRefusal: 
   if (hours <= 0) {
     return `This round has passed its day and will be deleted shortly. ${remedy}`;
   }
-  return `This round is temporary — it's deleted about a day after it was set up. ${remedy}`;
+  return `This round is temporary — it's deleted once nobody has scored on it for about a day. ${remedy}`;
 }
 
 /**

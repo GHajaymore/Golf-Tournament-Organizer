@@ -9,7 +9,7 @@ import Link from "@/components/RoomLink";
 /**
  * Telling somebody their round is temporary, while it still is.
  *
- * A casual round deletes itself about a day after it was set up, and the whole
+ * A casual round deletes itself once nobody has scored on it for about a day, and the whole
  * justification for that being acceptable is that the person it belongs to is
  * told BEFORE it happens and can stop it in one press. Without this banner the
  * feature is a scheduled data loss that nobody consented to; with it, it is a

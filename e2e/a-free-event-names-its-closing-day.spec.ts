@@ -2,7 +2,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, CARD_PARS } from "./rounds-fixture";
 import { pressComplete } from "./end-early";
-import { golfBeganAt, closesAtFrom } from "../src/lib/domain/close-terms";
+import { golfBeganOn, closesAtFrom } from "../src/lib/domain/close-terms";
 import { formatDay } from "../src/lib/domain/locale";
 
 /**
@@ -19,7 +19,7 @@ import { formatDay } from "../src/lib/domain/locale";
  *
  * NO BUTTON REMOVES IT: the daily sweep does, unattended, and a browser cannot run it (the e2e server holds no
  * cron secret). So the clock is stamped here as the sweep stamps it, with the app's own two functions
- * (`stampParClocks` calls `golfBeganAt` and `closesAtFrom`); when the cure hands the stamp the club's zone,
+ * (`stampParClocks` calls `golfBeganOn` and `closesAtFrom`); the cure hands the stamp the club's zone,
  * this line hands it the zone too. What the browser proves is what the club is TOLD.
  *
  * WHAT IT CANNOT SEE: the deletion, and a club east of London (the audit controls hold both).
@@ -38,9 +38,9 @@ test("a free club in Pago Pago is told its tournament closes fourteen of its own
     await prisma.organization.update({ where: { id: club.orgId }, data: { locale: LOCALE } });
     const first = addDays(dayIn(ZONE), -3);
     const { event } = await makeEvent(club, "Spring Stableford", { status: "live", stages: [{ playedOn: first }], players: 4 });
-    const began = golfBeganAt([first], null, new Date());
+    const began = golfBeganOn([first], null, ZONE, new Date());
     expect(began, "PRECONDITION: the first round's day has not come, so no clock would be stamped").not.toBeNull();
-    await prisma.event.update({ where: { id: event.id }, data: { closesAt: closesAtFrom(began!) } });
+    await prisma.event.update({ where: { id: event.id }, data: { closesAt: closesAtFrom(began!, ZONE) } });
 
     await signIn(context, baseURL!, club, event.id);
     await page.goto(`/dashboard?bust=${Date.now()}`);
