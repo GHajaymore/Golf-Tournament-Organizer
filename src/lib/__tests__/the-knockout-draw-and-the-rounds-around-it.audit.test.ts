@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 /**
  * THE ROUNDS ROUND A KNOCKOUT, AND ITS DRAW (QA's rows of 20 Dec 2026), on real rows, pressed through the app's own doors.
  * Beside `the-knockout-draw-stays.audit.test.ts` and `a-corrected-card-and-the-knockout-draw.audit.test.ts`, and written by
- * somebody who did not build the fix. Nine things those two do not ask:
+ * somebody who did not build the fix. Ten things those two do not ask:
  *
  *   a  a round played AFTER the knockout does not make the draw provisional again: it sends nobody into it. CONTROLS: the
  *      medal before it opened again does, and so does a second medal before it that is still open;
@@ -16,6 +16,7 @@ import { PrismaClient } from "@prisma/client";
  *      cleared, nobody holds a place and the draw is kept;
  *   h  after a round scored by hand the players go by handicap, lowest first, level handicaps in their order of entry, and
  *      somebody with no handicap last (the same Lead's second ruling, 20 Dec 2026): eight whose handicaps do NOT rise as entered;
+ *   h5 a round robin that WAS played, players level on points parted on the lower handicap index against their order of entry;
  *   n1 a medal scored net, or gross and net, sends in its four lowest NET scores, whichever round the board stands on;
  *   n2 two corrections saved together: the draw is made on both, and one does not write over the other's with old scores;
  *   n3 after a round scored by hand, so many from EACH FLIGHT go through, drawn by handicap across the flights;
@@ -496,6 +497,44 @@ describe.each(FORMATS)("the order of a draw after a round scored by hand (a %s t
     expect({ closed, ...(await firstRound(t)) }).toEqual({
       closed: { ok: true, said: `The draw has changed: ${TAG} Gus is in for ${TAG} Hal. Look at the Bracket and tell the players.` },
       ties: ["Bea v Eve", "Fay v Gus"], byes: [], stored: ["Fay", "Bea", "Eve", "Gus"],
+    });
+  });
+});
+
+/**
+ * h5. LEVEL ON POINTS IN A ROUND ROBIN THAT WAS PLAYED, AND PARTED ON THE LOWER HANDICAP INDEX (QA's survivor 104 on #1874, 22 Dec 2026;
+ * ruling 9, 14 Dec 2026: the Handicap Index to one decimal, the lower first). The rows h have nobody's result, and there the table is put
+ * in handicap order before any tie-breaker is asked, so the club's "Lower handicap index" step is never what orders them. Row n4,
+ * below, does reach that step, but its handicaps rise in the order of entry, so the step and the order of entry give one answer. Here the
+ * matches are played and the handicaps run AGAINST the order of entry, and the close writes the draw down.
+ *
+ * Three flights of three, entered Ann, Bea, Cal, Dan, Eve, Fay, Gus, Hal, Ivy; Top 4 overall; the tie-breakers as a new tournament has
+ * them (head-to-head, holes won less lost, fewest holes lost, lower handicap index). In each flight the first named beats both others and
+ * the second beats the third, every match won on every hole. A win is two points: Ann, Dan and Gus 4; Bea, Eve and Hal 2; the rest 0.
+ *
+ * WORKED BY HAND. Ann, Dan and Gus never met, and each won both his matches on every hole: level on every step but the index, and Gus
+ * 4.1, Dan 9.4, Ann 15.2 puts them Gus, Dan, Ann. Bea, Eve and Hal never met, and each won one and lost one on every hole: level the same
+ * way for the one place left, which Hal on 7.7 takes from Bea on 12.6 and Eve on 18.3. First plays fourth, second plays third: Gus v Hal,
+ * Dan v Ann. Taken by the order of entry instead it would be Ann, Dan, Gus and Bea: Ann v Bea, Dan v Gus, and Hal left out.
+ */
+describe.each(FORMATS)("level on points in a round robin that was played, parted on the lower handicap index (a %s tournament)", (format) => {
+  const FLIGHTS = [["Ann", "Bea", "Cal"], ["Dan", "Eve", "Fay"], ["Gus", "Hal", "Ivy"]] as const;
+  const FIGURES: Record<string, number> = { Ann: 15.2, Bea: 12.6, Cal: 22.0, Dan: 9.4, Eve: 18.3, Fay: 26.5, Gus: 4.1, Hal: 7.7, Ivy: 30.1 };
+
+  it("h5: the round robin is closed: Gus, Dan, Ann and Hal go through in that order, and the draw is Gus v Hal and Dan v Ann", async () => {
+    const t = await tournament(format, [roundRobin({ playedOn: clubDayFrom(-1) }), knockout(3)], { flights: FLIGHTS, figures: FIGURES });
+    await rows.event.update({ where: { id: t.eventId }, data: { qualifyMode: "overall", qualifyOverall: 4 } });
+    for (const [flight, [first, second, third]] of FLIGHTS.entries()) {
+      await beat(t, 0, flight, first, second, 1);
+      await beat(t, 0, flight, first, third, 2);
+      await beat(t, 0, flight, second, third, 3);
+    }
+    await close(t, 0);
+    const state = (await loadEventStateUncached(t.eventId))!;
+    const through: readonly { name: string; points: number | null }[] = (await bracketViewFor(state, { isStaff: true })).qualification?.qualifiers ?? [];
+    expect({ through: through.map((r) => `${short(r.name)} ${r.points}`), ...(await firstRound(t)) }).toEqual({
+      through: ["Gus 4", "Dan 4", "Ann 4", "Hal 2"],
+      ties: ["Dan v Ann", "Gus v Hal"], byes: [], stored: ["Gus", "Dan", "Ann", "Hal"],
     });
   });
 });
