@@ -28,8 +28,8 @@ import { PrismaClient } from "@prisma/client";
  *   D7  the two Admins each move THEMSELVES to Member at the same moment
  *
  * The right answer, the same for each: the press is refused in words, and the club still has somebody who
- * runs it. The WORDS are not pinned here (question 5 to the Golf Product Lead); a refusal is "not ok, with a
- * sentence". Two Admins each lowering the OTHER at the same moment is a control (G7): main holds it whichever
+ * runs it. The WORDS are the Golf Product Lead's (ruling of 22 Dec 2026, question 5), exact for D1-D4: refuse,
+ * never promote, and name the way out (make somebody else a Commissioner first). Two Admins each lowering the OTHER at the same moment is a control (G7): main holds it whichever
  * way the presses fall. D7 is red on main whenever the two presses do not overlap (the rule counts no Admins),
  * and may pass a run in which every race overlaps, because Postgres's Serializable check then refuses one.
  * Leaving and deleting an account read no seat but their own, so D5 and D6 are not held at all.
@@ -112,9 +112,19 @@ const deleting = (who: string) =>
     },
   );
 
-function refusedInWords(r: { ok: boolean; error?: string }, door: string) {
+/**
+ * The words for each door (the Golf Product Lead's ruling, 22 Dec 2026, question 5: refuse, never promote; the way
+ * out is to make somebody else a Commissioner first). A curly apostrophe reads as a straight one.
+ */
+const OWN_ROW =
+  "You are this club's only Admin and it has no Commissioner, so nobody would be left to run it. Make somebody else a Commissioner first.";
+const LEAVE = "You are this club's only Admin and it has no Commissioner. Make somebody else a Commissioner first.";
+const deleteWords = (club: string) =>
+  `You're the only Admin of ${club}, and it has no Commissioner. Make somebody a Commissioner of it in Staff & access first — otherwise nobody could run it.`;
+
+function refusedInWords(r: { ok: boolean; error?: string }, door: string, words: string) {
   expect(r.ok, `${door}: the last Admin of a club with no Commissioner got out, and nobody can run the club now`).toBe(false);
-  expect((r.error ?? "").trim().length, `${door}: refused with no sentence`).toBeGreaterThan(0);
+  expect((r.error ?? "").replace(/\u2019/g, "'"), `${door}: not refused in the ruling's words`).toBe(words);
 }
 
 beforeAll(async () => {
@@ -144,7 +154,7 @@ describe("D19-LAST-ADMIN: the last Admin of a club with no Commissioner is kept 
   it("D1 the only Admin moves themselves to Member: refused, still an Admin", async () => {
     await seats({ a: "admin", m: "member" });
     const r = await as("a", async () => setOrganizationMemberRole(await seatId("a"), "member"));
-    refusedInWords(r, "Staff & access, own role to Member");
+    refusedInWords(r, "Staff & access, own role to Member", OWN_ROW);
     expect((await seatOf("a"))?.role).toBe("admin");
     expect(await runners()).toBe(1);
   });
@@ -152,21 +162,21 @@ describe("D19-LAST-ADMIN: the last Admin of a club with no Commissioner is kept 
   it("D2 the only Admin removes themselves: refused, still on the staff", async () => {
     await seats({ a: "admin", m: "member" });
     const r = await as("a", async () => removeOrganizationMember(await seatId("a")));
-    refusedInWords(r, "Staff & access, remove self");
+    refusedInWords(r, "Staff & access, remove self", OWN_ROW);
     expect((await seatOf("a"))?.role).toBe("admin");
   });
 
   it("D3 the only Admin leaves the club: refused, still on the staff", async () => {
     await seats({ a: "admin", m: "member" });
     const r = await as("a", () => leaveOrganization(clubId));
-    refusedInWords(r, "Your account, leave the club");
+    refusedInWords(r, "Your account, leave the club", LEAVE);
     expect((await seatOf("a"))?.role).toBe("admin");
   });
 
   it("D4 the only Admin deletes their account: refused, the account and the seat are still there", async () => {
     await seats({ a: "admin", m: "member" });
     const r = await deleting("a");
-    refusedInWords(r, "Your account, delete account");
+    refusedInWords(r, "Your account, delete account", deleteWords(`${TAG} club`));
     expect(await prisma.user.count({ where: { email: at("a") } }), "the only Admin's account was deleted").toBe(1);
     expect(await runners()).toBe(1);
   });

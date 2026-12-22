@@ -11,12 +11,14 @@ import { prisma, makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture"
  * state the owner backfill has not reached in every club). On Club settings, Staff & access, the secretary
  * picks Member on their own row and confirms. A club with nobody to run it cannot be run — no screen lets a
  * Member add an Admin, and the hatch for a club with nobody in it does not open for a club with Members — so
- * the press must be refused, or the choice not offered, and the secretary must still be an Admin afterwards,
+ * the press must be refused, and the secretary must still be an Admin afterwards,
  * still able to add staff after a reload. Today the press goes through.
  *
- * The refusal's WORDS are not pinned (question 5 to the Golf Product Lead). The other doors (remove, leave,
- * delete the account, two Admins at once) are held against real rows in
- * `a-club-keeps-somebody-to-run-it.audit.test.ts`.
+ * The Golf Product Lead's ruling (22 Dec 2026, question 5): the same pattern as the last Commissioner on Staff &
+ * access. The choice stays PRESSABLE and the refusal is said at the press, in these words: "You are this club's
+ * only Admin and it has no Commissioner, so nobody would be left to run it. Make somebody else a Commissioner
+ * first." A disabled radio does NOT count (it gives no reason). The other doors (remove, leave, delete the
+ * account, two Admins at once) are held against real rows in `a-club-keeps-somebody-to-run-it.audit.test.ts`.
  */
 
 test("the only Admin of a club with no Commissioner picks Member on their own row, and is still an Admin", async ({ browser, baseURL }, testInfo) => {
@@ -46,18 +48,22 @@ test("the only Admin of a club with no Commissioner picks Member on their own ro
     const toMember = row.locator("label.seg-opt", { hasText: /^\s*Member\s*$/ });
     await expect(toMember, "the secretary's own row has no Member choice").toBeVisible({ timeout: 30_000 });
 
-    // The page's own condition first: a choice not offered is the refusal made at the press.
-    if (!(await toMember.locator("input").isDisabled())) {
-      await toMember.click();
-      const yes = row.getByRole("button", { name: /^Yes — make / });
-      await expect(yes, "picking Member did not ask first").toBeVisible();
-      const answered = page.waitForResponse(
-        (r) => r.request().method() === "POST" && "next-action" in r.request().headers() && (r.request().postData() ?? "").includes(mine.id),
-        { timeout: 30_000 },
-      );
-      await yes.click();
-      await answered;
-    }
+    // The choice stays pressable: a disabled radio is a refusal with no reason, and does not count.
+    await expect(toMember.locator("input"), "the Member choice is greyed out instead of refused, in words, at the press").toBeEnabled();
+    await toMember.click();
+    const yes = row.getByRole("button", { name: /^Yes — make / });
+    await expect(yes, "picking Member did not ask first").toBeVisible();
+    const answered = page.waitForResponse(
+      (r) => r.request().method() === "POST" && "next-action" in r.request().headers() && (r.request().postData() ?? "").includes(mine.id),
+      { timeout: 30_000 },
+    );
+    await yes.click();
+    await answered;
+    const refusal = page.getByText(
+      /You are this club['’]s only Admin and it has no Commissioner, so nobody would be left to run it\. Make somebody else a Commissioner first\./,
+    );
+    await expect(refusal.first(), "the press is not refused in the ruling's words").toBeVisible({ timeout: 20_000 });
+    await expect(refusal.first(), "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
     expect(await seat(), "the only Admin of a club with no Commissioner moved themselves down: nobody can run the club now").toBe("admin");
 
     await page.goto(`/organization?bust=${Date.now()}`);

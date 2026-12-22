@@ -158,3 +158,72 @@ describe("P2: a casual round's day runs from its last score (expected red on mai
     expect(await exists(r.id), "a casual match was deleted 23 hours after its last hole: its day still ran from set-up").toBe(true);
   });
 });
+
+/**
+ * THE GOLF PRODUCT LEAD'S RULING, 22 Dec 2026 (questions 2 and 3).
+ *
+ *   R5 (REQUIRED) however long the round took, the day runs from the LAST score that reached the club. The clock is
+ *      set for each save (only the Date is faked; the database's own clock is not), so the first and the last save
+ *      are seven hours apart: first save at t0, last at t0+7h; the sweep at t0+7h+23h finds it KEPT, and the sweep at
+ *      t0+7h+24h+5min finds it GONE. Set up a minute before t0. Today its day ends at set-up + 24 h = t0+23h59m: deleted.
+ *      If the cure stamps the database's clock rather than the server's, this row must hand it that clock instead.
+ *   R4 a score that reaches a round the sweep already took is answered `ok: false` with the score pad's words, never
+ *      a thrown error: "Nobody had scored on it for a day, so it was removed before this score arrived. Nothing was
+ *      saved. Your scores stay on this phone until you press Done." (If the cure answers with a code the pad words
+ *      that way, this row reads the pad's words for that code instead.) Today the save throws.
+ */
+const ROUND_DELETED_LINE =
+  "Nobody had scored on it for a day, so it was removed before this score arrived. Nothing was saved. Your scores stay on this phone until you press Done.";
+
+describe("P2: the day runs from the last score, and a score after the sweep is told so (expected red on main)", () => {
+  it("R5 a round scored over seven hours is kept 23 hours after its LAST score and gone a day and five minutes after it", async () => {
+    const t0 = Date.now();
+    const r = await casualRound("a long round", new Date(t0 + 24 * HOUR - MINUTE));
+    const clockAt = async <T>(at: number, f: () => Promise<T>): Promise<T> => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(at));
+      return f().finally(() => vi.useRealTimers());
+    };
+    const first = await clockAt(t0, () => saveScorecards(r.stageId, [{ playerId: r.host, strokes: FIRST_HOLE }]));
+    expect(first[0]?.ok, `PRECONDITION: the first hole was refused (${JSON.stringify(first[0])})`).toBe(true);
+    const lastCard = [4, 5, ...Array.from({ length: 16 }, () => null)];
+    const last = await clockAt(t0 + 7 * HOUR, () => saveScorecards(r.stageId, [{ playerId: r.host, strokes: lastCard }]));
+    expect(last[0]?.ok, `PRECONDITION: the second hole, seven hours on, was refused (${JSON.stringify(last[0])})`).toBe(true);
+
+    await sweepExpiredRounds(new Date(t0 + 7 * HOUR + 23 * HOUR));
+    expect(
+      await exists(r.id),
+      "a casual round was deleted 23 hours after its LAST score, 30 hours after its first: its day ran from the first save or from set-up",
+    ).toBe(true);
+    await sweepExpiredRounds(new Date(t0 + 7 * HOUR + 24 * HOUR + 5 * MINUTE));
+    expect(await exists(r.id), "a casual round outlived a full day after its last score").toBe(false);
+  });
+
+  it("R4 a score that reaches a round the sweep already took: saveScorecards and saveMatchHoles answer ok:false in the pad's words, never a throw", async () => {
+    const card = await casualRound("swept before the card", new Date(Date.now() - MINUTE));
+    const match = await casualRound("swept before the tap", new Date(Date.now() - MINUTE), "Match Play");
+    await sweepExpiredRounds(new Date());
+    expect(await exists(card.id), "PRECONDITION: the sweep did not take the round").toBe(false);
+    expect(await exists(match.id), "PRECONDITION: the sweep did not take the match").toBe(false);
+
+    const answered = <T>(p: Promise<T>) => p.then((res) => ({ res, threw: "" }), (e: unknown) => ({ res: null, threw: String(e) }));
+    const words = (x: unknown) => String((x as { error?: unknown } | null)?.error ?? "").replace(/\u2019/g, "'");
+
+    session = { ...session!, eventId: card.id };
+    const a = await answered(saveScorecards(card.stageId, [{ playerId: card.host, strokes: FIRST_HOLE }]));
+    expect(a.threw, "saveScorecards threw on a deleted round: the pad shows a general error, not the truth").toBe("");
+    const first = Array.isArray(a.res) ? a.res[0] : a.res;
+    expect((first as { ok?: unknown } | null)?.ok, "a score for a deleted round was said to be saved").toBe(false);
+    expect(words(first), "saveScorecards on a deleted round did not answer in the score pad's words").toBe(ROUND_DELETED_LINE);
+
+    session = { ...session!, eventId: match.id };
+    const taps: ("A" | "B" | "H" | null)[] = ["A", ...Array.from({ length: 17 }, () => null)];
+    const b = await answered(saveMatchHoles(match.matchId, taps));
+    expect(b.threw, "saveMatchHoles threw on a deleted round: the pad shows a general error, not the truth").toBe("");
+    expect((b.res as { ok?: unknown } | null)?.ok, "a hole for a deleted match was said to be saved").toBe(false);
+    expect(words(b.res), "saveMatchHoles on a deleted round did not answer in the score pad's words").toBe(ROUND_DELETED_LINE);
+
+    expect(await prisma.scorecard.count({ where: { stageId: card.stageId } }), "a card was written for a round that is gone").toBe(0);
+    expect(await exists(card.id), "the late score brought a deleted round back").toBe(false);
+  });
+});

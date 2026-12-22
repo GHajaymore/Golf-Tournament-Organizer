@@ -1,6 +1,7 @@
 import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
-import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, signIn, addDays, dayIn, CARD_PARS } from "./rounds-fixture";
+import { pressComplete } from "./end-early";
 import { golfBeganAt, closesAtFrom } from "../src/lib/domain/close-terms";
 import { formatDay } from "../src/lib/domain/locale";
 
@@ -53,6 +54,61 @@ test("a free club in Pago Pago is told its tournament closes fourteen of its own
       warning,
       `a club in Pago Pago whose first round was ${formatDay(first, LOCALE)} is told it closes on ${dayEarly}, the club's thirteenth day after it, not ${due}`,
     ).toContainText(`it closes on ${due} and is deleted then`);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * P1-S2 (the Golf Product Lead's ruling, 22 Dec 2026, question 1). Expected RED on main.
+ *
+ * The same club in Pago Pago completes a one-round medal from Event home, as its secretary does at prize-giving:
+ * Complete, then "Complete it" on the free plan's notice. Completed on the club's day C, it is kept read-only
+ * through the whole of C+15 and deleted on C+16, and Event home names that day: "Completed and read-only.
+ * Deleted on <C+16>." C is read from the stored moment of completion on the club's calendar, so a run that
+ * crosses the club's midnight still asks the right day. Today the card says "Completed. Kept read-only until
+ * <the club's day of the press + 15 x 24 hours>, then deleted." — the wrong words and, in the evening west of
+ * London, the wrong day.
+ */
+test("a free club in Pago Pago completes its medal and is told the day it is deleted: sixteen of its own days on", async ({ page, context, baseURL }, testInfo) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-removal-admin-completed-${testInfo.project.name}`;
+  try {
+    const club = await makeClub(mark, { plan: "free", planTermsApply: true, timeZone: ZONE });
+    await prisma.organization.update({ where: { id: club.orgId }, data: { locale: LOCALE } });
+    const { event, stages, players } = await makeEvent(club, "Autumn Medal", { status: "live", stages: [{}], players: 1 });
+    await prisma.account.create({ data: { eventId: event.id, email: `${mark}-secretary@example.invalid`, name: "Rowan Secretary", role: "admin" } });
+    // The round's one card is in, certified and approved: play is over and Complete is the job.
+    await prisma.scorecard.create({
+      data: {
+        eventId: event.id, stageId: stages[0].id, playerId: players[0].id, strokes: JSON.stringify(CARD_PARS), status: "approved",
+        certifiedBy: "zz", certifiedAt: new Date(), approvedBy: "zz", approvedAt: new Date(),
+      },
+    });
+
+    await signIn(context, baseURL!, club, event.id);
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    await pressComplete(page);
+    const notice = page.getByRole("alertdialog");
+    const completeIt = notice.getByRole("button", { name: "Complete it" });
+    await expect(completeIt, "the free plan's notice did not come before completing").toBeVisible({ timeout: 15_000 });
+    await completeIt.click();
+    const stored = () => prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true, completedAt: true } });
+    await expect.poll(async () => (await stored()).status, { timeout: 20_000, message: "Complete it did not complete the medal" }).toBe("completed");
+
+    // Worked by hand: the club's day of completion, sixteen of its days on.
+    const completedOn = dayIn(ZONE, (await stored()).completedAt!);
+    const deletedOn = formatDay(addDays(completedOn, 16), LOCALE);
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    const note = page.getByRole("note").filter({ hasText: "read-only" }).first();
+    await expect(note, "Event home does not say what happens to a completed free tournament").toBeVisible({ timeout: 30_000 });
+    await expect(
+      note,
+      `a medal completed on ${formatDay(completedOn, LOCALE)} in Pago Pago is not told it is deleted on ${deletedOn}, the club's sixteenth day after`,
+    ).toContainText(`Completed and read-only. Deleted on ${deletedOn}.`);
   } finally {
     await dropClub(mark);
   }

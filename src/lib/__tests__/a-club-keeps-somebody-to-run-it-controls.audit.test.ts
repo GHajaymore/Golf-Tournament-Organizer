@@ -15,6 +15,8 @@ import { PrismaClient } from "@prisma/client";
  *   G5  a Commissioner and one Admin: the Admin moves themselves to Member — allowed, the Commissioner runs it
  *   G6  two Commissioners each make the OTHER an Admin at the same moment — the club keeps a Commissioner
  *   G7  two Admins, no Commissioner, each make the OTHER a Member at the same moment — the club keeps an Admin
+ *   G8  a Commissioner and one Admin: the Admin leaves; set up again, the Admin deletes their account — both allowed
+ *       (the Golf Product Lead, 22 Dec 2026: nobody left to run it means no Commissioner AND no Admin)
  *
  * G6 and G7 are held on main whichever way the two presses fall: when they overlap, each change has read the
  * club's seats inside a Serializable transaction (`serially`) and Postgres refuses one; when they do not, the
@@ -157,6 +159,24 @@ describe("D19-LAST-ADMIN controls: what is allowed stays allowed, and the races 
       expect(await commissioners(), `race ${i}: the club was left with no Commissioner`).toBeGreaterThanOrEqual(1);
       expect(results.filter((r) => r.ok).length, `race ${i}: exactly one change goes through`).toBe(1);
     }
+  });
+
+  it("G8 a Commissioner and one Admin: the Admin leaves, and may; and in a club set up the same again, its Admin deletes their account, and may", async () => {
+    // The Golf Product Lead, 22 Dec 2026 (question 4): "nobody left to run the club" is no Commissioner AND no Admin.
+    await seats({ b: "owner", a: "admin", m: "member" });
+    const left = await as("a", () => leaveOrganization(clubId));
+    expect(left, "the only Admin of a club WITH a Commissioner was kept from leaving").toEqual({ ok: true });
+    expect(await seatOf("a")).toBeNull();
+    expect(await commissioners()).toBe(1);
+
+    await seats({ b: "owner", a: "admin", m: "member" });
+    const outcome = await as("a", () => deleteMyAccount(at("a"))).then(
+      (r) => `refused: ${r.error}`,
+      (e: unknown) => (/REDIRECT/.test(String(e)) ? "deleted" : `threw: ${String(e)}`),
+    );
+    expect(outcome, "the only Admin of a club WITH a Commissioner was kept from deleting their account").toBe("deleted");
+    expect(await prisma.user.count({ where: { email: at("a") } }), "the account is still there").toBe(0);
+    expect(await commissioners()).toBe(1);
   });
 
   it("G7 two Admins, no Commissioner, each make the other a Member at the same moment: the club keeps an Admin (10 races)", async () => {

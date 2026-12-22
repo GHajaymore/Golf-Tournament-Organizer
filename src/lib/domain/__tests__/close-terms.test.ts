@@ -20,13 +20,19 @@ describe("a Par tournament completed is kept, read-only, for 15 days (Ajay, 2026
   });
   it("a completed Par tournament cannot be reopened — so completing cannot be repeated to buy time", () => {
     const par = { planTermsApply: true, plan: "free", shape: "stroke", archivedAt: null };
-    expect(reopenRefusal(par, "Mon 19 Oct")).toMatch(/kept read-only until Mon 19 Oct, then deleted/);
+    expect(reopenRefusal(par, "Mon 19 Oct")).not.toBeNull();
     // a paid club, a grandfathered club, and a casual round may reopen as before
     expect(reopenRefusal({ ...par, plan: "society" }, "Mon 19 Oct")).toBeNull();
     expect(reopenRefusal({ ...par, planTermsApply: false }, "Mon 19 Oct")).toBeNull();
     expect(reopenRefusal({ ...par, shape: "match" }, "Mon 19 Oct")).toBeNull();
     // a lapsed club's archived tournament follows the archive, never Par's fifteen days
     expect(reopenRefusal({ ...par, archivedAt: new Date("2026-10-01T00:00:00Z") }, "Mon 19 Oct")).toBeNull();
+  });
+  it("P1 (hard case, red until the cure): the refusal names the day it is DELETED, never \"until\" (Golf Product Lead, 22 Dec 2026)", () => {
+    const par = { planTermsApply: true, plan: "free", shape: "stroke", archivedAt: null };
+    expect(reopenRefusal(par, "Mon 19 Oct")).toBe(
+      "This tournament is completed and read-only, and is deleted on Mon 19 Oct. Move to a paid plan to reopen it or keep it.",
+    );
   });
 });
 

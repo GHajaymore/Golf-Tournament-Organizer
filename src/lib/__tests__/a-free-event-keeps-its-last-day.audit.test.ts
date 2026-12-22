@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -31,16 +31,82 @@ import { PrismaClient } from "@prisma/client";
  * Through the app's own doors: `stampParClocks` and `sweepClosedPar`, which the daily cron calls in that order
  * (`api/cron/expire-rounds`). The sweep is handed the instant, as the cron's clock would read it.
  *
+ * COMPLETING (the Golf Product Lead's ruling, 22 Dec 2026, question 1): a free tournament completed on the club's
+ * day C is kept, read-only, through the WHOLE of C+15 and deleted on C+16, and the screen names C+16. Today
+ * completing stamps `closesAt` fifteen times 24 hours after the press, so a club that completes in the evening
+ * west of London loses it during C+15. Worked by hand, the completion at 20:00 on a Saturday, club time:
+ *
+ *   New York: completed Sat 13 Mar 2027 20:00 EST (UTC-5) = 2027-03-14T01:00Z; US clocks go forward that night,
+ *     so C+16, Mon 29 Mar, begins at 2027-03-29T04:00Z (EDT). The sweep's hour, 2027-03-29T03:00Z, is 23:00 on
+ *     Sun 28 Mar, day C+15: KEPT. Today closesAt = 2027-03-29T01:00Z: deleted.
+ *   Pago Pago (UTC-11): completed Sat 6 Feb 2027 20:00 = 2027-02-07T07:00Z; C+16, Mon 22 Feb, begins at
+ *     2027-02-22T11:00Z. At 2027-02-22T10:30Z (23:30 on Sun 21 Feb, C+15): KEPT. Today closesAt 2027-02-22T07:00Z.
+ *   Kiritimati (UTC+14): completed Sat 6 Feb 2027 20:00 = 2027-02-06T06:00Z; C+16, Mon 22 Feb, begins at
+ *     2027-02-21T10:00Z. At 2027-02-21T09:30Z (23:30 on Sun 21 Feb, C+15): KEPT. Today closesAt 2027-02-21T06:00Z.
+ *   The day named (R8): 2027-03-29, 2027-02-22, 2027-02-22.
+ *
+ * Completed through the door the dashboard presses (`setEventStatus`, confirmed), with the clock set to the
+ * moment of the press: the door reads the clock itself, and only the Date is faked (the database is not).
+ *
  *   npx vitest run --config vitest.audit.config.ts
  */
 
 const prisma = new PrismaClient();
 const TAG = "zz-removal-admin-p1";
+const session = { email: "", name: `${TAG} secretary`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
+
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
 
 const { stampParClocks, sweepClosedPar } = await import("@/lib/services/par-sweep");
+const { createEvent, setEventStatus } = await import("@/app/actions/tournament");
+
+const emailFor = (who: string) => `${TAG}-${who}@example.invalid`;
 
 async function scrub() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.user.deleteMany({ where: { email: { startsWith: TAG } } });
+}
+
+/**
+ * A free club in `zone` whose secretary is signed in, with one tournament of theirs launched — made through
+ * `createEvent` as `free-tournament-deleted-on-close.audit.test.ts` makes one, so Complete is the press it meets.
+ */
+async function launchedIn(zone: string, who: string): Promise<string> {
+  session.email = emailFor(who);
+  session.eventId = "";
+  const user = await prisma.user.create({ data: { email: session.email, name: `${TAG} ${who}` } });
+  await prisma.organization.create({
+    data: {
+      name: `${TAG} ${who}`,
+      kind: "club",
+      timeZone: zone,
+      subscription: { create: { plan: "free", planTermsApply: true } },
+      members: { create: { userId: user.id, role: "owner" } },
+    },
+  });
+  const made = await createEvent(`${TAG} ${who} medal`, "custom", "single");
+  expect(made.ok,`PRECONDITION: the tournament was not made (${JSON.stringify(made)})`).toBe(true);
+  const ev = await prisma.event.findFirstOrThrow({ where: { name: `${TAG} ${who} medal` }, select: { id: true } });
+  await prisma.event.update({ where: { id: ev.id }, data: { status: "live", launchedAt: new Date() } });
+  session.eventId = ev.id;
+  return ev.id;
+}
+
+/** The secretary presses Complete and confirms, with the clock at `instant`. */
+async function completeAt(id: string, instant: Date) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(instant);
+  const answer = await setEventStatus(id, "completed", true, true).finally(() => vi.useRealTimers());
+  expect(answer.ok, `PRECONDITION: completing was refused (${answer.error ?? ""})`).toBe(true);
+  const ev = await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true, closesAt: true } });
+  expect(ev.status, "PRECONDITION: the tournament is not completed").toBe("completed");
+  expect(ev.closesAt, "PRECONDITION: completing stamped no closing moment, so this row proves nothing").not.toBeNull();
 }
 
 const clubs: Record<string, string> = {};
@@ -143,5 +209,50 @@ describe("P1: the fourteen days are the club's days (expected red on main)", () 
     const id = await tournament(PAGO_PAGO, "pago day named", "2027-02-06");
     await stampParClocks(new Date("2027-02-06T23:00:00Z"));
     expect(await dayNamed(id, PAGO_PAGO), "the club is told the day BEFORE its tournament's fourteen days are up").toBe("2027-02-20");
+  });
+});
+
+const KIRITIMATI = "Pacific/Kiritimati";
+
+describe("P1: a completed free tournament is kept through the whole of its fifteenth club day (expected red on main)", () => {
+  it("R5 (New York): completed at 20:00 on Sat 13 Mar 2027, it is still there at 23:00 on Sun 28 Mar, club time", async () => {
+    const id = await launchedIn(NEW_YORK, "r5-ny");
+    await completeAt(id, new Date("2027-03-14T01:00:00Z"));
+    await sweepClosedPar(new Date("2027-03-29T03:00:00Z"));
+    expect(
+      await exists(id),
+      "a free tournament completed on Sat 13 Mar in New York was deleted at 23:00 on Sun 28 Mar, its fifteenth day after, club time: fifteen times 24 hours from the press",
+    ).toBe(true);
+  });
+
+  it("R6 (Pago Pago, UTC-11): completed at 20:00 on Sat 6 Feb 2027, it is still there at 23:30 on Sun 21 Feb, club time", async () => {
+    const id = await launchedIn(PAGO_PAGO, "r6-pago");
+    await completeAt(id, new Date("2027-02-07T07:00:00Z"));
+    await sweepClosedPar(new Date("2027-02-22T10:30:00Z"));
+    expect(await exists(id), "a free tournament completed on Sat 6 Feb in Pago Pago was deleted during Sun 21 Feb, its fifteenth day after, club time").toBe(true);
+  });
+
+  it("R7 (Kiritimati, UTC+14): completed at 20:00 on Sat 6 Feb 2027, it is still there at 23:30 on Sun 21 Feb, club time", async () => {
+    const id = await launchedIn(KIRITIMATI, "r7-kiri");
+    await completeAt(id, new Date("2027-02-06T06:00:00Z"));
+    await sweepClosedPar(new Date("2027-02-21T09:30:00Z"));
+    expect(await exists(id), "a free tournament completed on Sat 6 Feb in Kiritimati was deleted during Sun 21 Feb, its fifteenth day after, club time").toBe(true);
+  });
+
+  it("R8: the day it is deleted, as the club's calendar names it, is C+16 in each zone (29 Mar, 22 Feb, 22 Feb 2027)", async () => {
+    const cases: Array<{ zone: string; who: string; at: string; day: string }> = [
+      { zone: NEW_YORK, who: "r8-ny", at: "2027-03-14T01:00:00Z", day: "2027-03-29" },
+      { zone: PAGO_PAGO, who: "r8-pago", at: "2027-02-07T07:00:00Z", day: "2027-02-22" },
+      { zone: KIRITIMATI, who: "r8-kiri", at: "2027-02-06T06:00:00Z", day: "2027-02-22" },
+    ];
+    const named: Record<string, string | null> = {};
+    for (const c of cases) {
+      const id = await launchedIn(c.zone, c.who);
+      await completeAt(id, new Date(c.at));
+      named[c.zone] = await dayNamed(id, c.zone);
+    }
+    expect(named, "the day a completed free tournament is deleted is not the club's sixteenth day after completing").toEqual(
+      Object.fromEntries(cases.map((c) => [c.zone, c.day])),
+    );
   });
 });
