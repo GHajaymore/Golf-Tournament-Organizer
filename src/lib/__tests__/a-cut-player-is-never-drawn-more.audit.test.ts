@@ -244,6 +244,8 @@ interface Drawn {
   byes: string[];
   writtenDown: string[];
   level: string[][];
+  /** A knockout in flights: who may be drawn and is in no flight yet. */
+  unplaced: string[];
 }
 const short = (name: string) => name.replace(`${TAG} `, "");
 const drawOf = async (t: Tournament): Promise<Drawn> => {
@@ -263,6 +265,7 @@ const drawOf = async (t: Tournament): Promise<Drawn> => {
     byes: firstRound.filter((m) => m.who.length === 1).map((m) => `${m.at}${m.who[0]}`).sort(),
     writtenDown,
     level: levelForTheLastPlace(state).filter((g) => g.length > 1).map((g) => g.map(short).sort()),
+    unplaced: (state.flights?.unplaced ?? []).map((p) => short(p.name)).sort(),
   };
 };
 
@@ -294,6 +297,24 @@ const afterTheRoundRobin = async (o: { into: (more: Partial<Round>) => Round; cu
   await sentOn(t, 1, on);
   return t;
 };
+/**
+ * G4: flights of BY_FLIGHT, cut to 5 (Fay out), the knockout divided by the flights; then the medal opened, Eve's card put
+ * right to 10, and the cut made again (Fay in, Eve out). `published`: the round by hand was closed before the correction, so
+ * the draw was out. `divideAgain`: the organizer then divides the field again, and the round is closed if it was not.
+ */
+const dividedThenCutAgain = async (published: boolean, divideAgain: boolean) => {
+  const t = await afterTheCut({ into: byHand, cut: cutTo(5), scores: BY_FLIGHT, flights: TWO_FLIGHTS, handicaps: FLIGHT_HANDICAPS, each: 3, mode: "flights", on: FIVE });
+  await dividedByFlights();
+  if (published) await close(t, 1);
+  await reopen(t, 0);
+  await cards(t, 0, { Eve: 10 });
+  await close(t, 0);
+  await sentOn(t, 1, ["Ann", "Ben", "Cal", "Dee", "Fay"]);
+  if (!divideAgain) return t;
+  await dividedByFlights();
+  if (!published) await close(t, 1);
+  return t;
+};
 
 interface Row {
   called: string;
@@ -303,6 +324,8 @@ interface Row {
   /** The draw, worked by hand; or, where two who made the cut are level for the last place, who they are and nothing written down. */
   draw?: { ties: string[]; byes: string[] };
   level?: string[][];
+  /** A knockout in flights: who made the cut and is in no flight yet. With no `draw` and no `level`, this is all the second question asks. */
+  unplaced?: string[];
   /** Nothing is written down while a round before the knockout is open. */
   open?: boolean;
 }
@@ -331,6 +354,17 @@ const ROWS: Row[] = [
     cut: ["Fay"], draw: { ties: ["1: Ben v Cal", "2: Dee v Eve"], byes: ["1: Ann"] },
     play: async () => {
       const t = await afterTheCut({ into: byHand, cut: cutTo(5), scores: BY_FLIGHT, flights: TWO_FLIGHTS, handicaps: FLIGHT_HANDICAPS, each: 3, mode: "flights", on: FIVE });
+      await close(t, 1);
+      await dividedByFlights();
+      return t;
+    },
+  },
+  {
+    called: "1e: as 1c, flight A's handicaps against the medal (Ann 16, Ben 4, Cal 2): each flight is seeded by the medal",
+    cut: ["Fay"], draw: { ties: ["1: Ben v Cal", "2: Dee v Eve"], byes: ["1: Ann"] },
+    play: async () => {
+      const handicaps = { ...FLIGHT_HANDICAPS, Ann: 16, Ben: 4, Cal: 2 };
+      const t = await afterTheCut({ into: byHand, cut: cutTo(5), scores: BY_FLIGHT, flights: TWO_FLIGHTS, handicaps, each: 3, mode: "flights", on: FIVE });
       await close(t, 1);
       await dividedByFlights();
       return t;
@@ -422,6 +456,19 @@ const ROWS: Row[] = [
     cut: ["Fay"], level: [["Dee", "Eve"]],
     play: async () => {
       const t = await tournament({ rounds: [medal(), byHand(cutTo(5, { cutTies: "playoff" })), knockout()], top: 4 });
+      await cards(t, 0, LEVEL_THREE);
+      await settled(t, 0, ["Dee", "Eve", "Fay"], ["Dee", "Eve"]);
+      await close(t, 0);
+      await sentOn(t, 1, FIVE);
+      await close(t, 1);
+      return t;
+    },
+  },
+  {
+    called: "4d: as 4c with Top 5: Dee and Eve are both in, nobody is level for a last place, and the draw does not wait",
+    cut: ["Fay"], draw: FIVE_IN,
+    play: async () => {
+      const t = await tournament({ rounds: [medal(), byHand(cutTo(5, { cutTies: "playoff" })), knockout()], top: 5 });
       await cards(t, 0, LEVEL_THREE);
       await settled(t, 0, ["Dee", "Eve", "Fay"], ["Dee", "Eve"]);
       await close(t, 0);
@@ -541,6 +588,26 @@ const ROWS: Row[] = [
       return t;
     },
   },
+  {
+    called: "7d-i: divided into flights, then the cut made again before the draw is out: Eve drops out of her flight at once, Fay is in none",
+    cut: ["Eve"], unplaced: ["Fay"],
+    play: () => dividedThenCutAgain(false, false),
+  },
+  {
+    called: "7d: the same, then the field divided again and the round closed: flight B follows the corrected cut",
+    cut: ["Eve"], draw: { ties: ["1: Ben v Cal", "2: Dee v Fay"], byes: ["1: Ann"] },
+    play: () => dividedThenCutAgain(false, true),
+  },
+  {
+    called: "7e-i: divided, the draw out, no tie played, then the cut made again: Eve is not left in her flight",
+    cut: ["Eve"], unplaced: ["Fay"],
+    play: () => dividedThenCutAgain(true, false),
+  },
+  {
+    called: "7e: the same, then the field divided again: the corrected draw",
+    cut: ["Eve"], draw: { ties: ["1: Ben v Cal", "2: Dee v Fay"], byes: ["1: Ann"] },
+    play: () => dividedThenCutAgain(true, true),
+  },
   // 8. THE SECOND MEDAL STILL OPEN: the draw so far.
   {
     called: "8a: cut to 4, a second medal nobody has started, Top 6",
@@ -584,6 +651,37 @@ const ROWS: Row[] = [
       return t;
     },
   },
+  // 10. MADE THE CUT, NO CARD IN THE NEXT MEDAL (G2, 22 Dec): no total, so no place; the next who made the cut takes it.
+  {
+    called: "10a: cut to 4 into a second medal, closed with Ben's card not returned, Top 4",
+    cut: ["Eve", "Fay"], draw: { ties: ["Cal v Dee"], byes: ["Ann"] },
+    play: async () => {
+      const t = await afterTheCut({ into: medal, cut: cutTo(4), top: 4, on: FOUR });
+      await cards(t, 1, { Ann: 2, Cal: 0, Dee: 3 });
+      await close(t, 1);
+      return t;
+    },
+  },
+  {
+    called: "10b CONTROL: the same with Ben's card in",
+    cut: ["Eve", "Fay"], draw: THE_FOUR,
+    play: async () => {
+      const t = await afterTheCut({ into: medal, cut: cutTo(4), top: 4, on: FOUR });
+      await cards(t, 1, { Ann: 2, Ben: 2, Cal: 0, Dee: 3 });
+      await close(t, 1);
+      return t;
+    },
+  },
+  {
+    called: "10c: cut to 5, Ben's card not returned, Top 4: Eve, who made the cut, takes the place",
+    cut: ["Fay"], draw: { ties: ["Ann v Eve", "Cal v Dee"], byes: [] },
+    play: async () => {
+      const t = await afterTheCut({ into: medal, cut: cutTo(5), top: 4, on: FIVE });
+      await cards(t, 1, { Ann: 2, Cal: 0, Dee: 3, Eve: 2 });
+      await close(t, 1);
+      return t;
+    },
+  },
 ];
 
 const scrub = async () => {
@@ -606,7 +704,7 @@ afterAll(async () => {
 const playersOf = (draw: { ties: string[]; byes: string[] }) =>
   [...draw.ties.flatMap((m) => m.replace(/^\d+: /, "").split(" v ")), ...draw.byes.map((b) => b.replace(/^\d+: /, ""))].sort();
 
-describe.each(ROWS)("$called", ({ play, cut, draw, level, open }) => {
+describe.each(ROWS)("$called", ({ play, cut, draw, level, unplaced, open }) => {
   let drawn: Drawn | null = null;
   beforeAll(async () => {
     drawn = await drawOf(await play());
@@ -620,9 +718,17 @@ describe.each(ROWS)("$called", ({ play, cut, draw, level, open }) => {
   });
 
   it("the whole draw is right", () => {
-    const { ties, byes, writtenDown, level: levelNow } = drawn!;
+    const { ties, byes, writtenDown, level: levelNow, unplaced: unplacedNow } = drawn!;
     // Two who made the cut, level for the last place: the draw waits for the committee, and nothing is written down.
     if (level) expect({ writtenDown, level: levelNow }).toEqual({ writtenDown: [], level });
-    else expect({ ties, byes, writtenDown, level: levelNow }).toEqual({ ...draw!, writtenDown: open ? [] : playersOf(draw!), level: [] });
+    // A division the cut has changed under: who the organizer still has to place (G4). Nobody cut is in it is the first question.
+    else if (!draw) expect({ unplaced: unplacedNow }).toEqual({ unplaced: unplaced ?? [] });
+    else
+      expect({ ties, byes, writtenDown, level: levelNow, unplaced: unplacedNow }).toEqual({
+        ...draw,
+        writtenDown: open ? [] : playersOf(draw),
+        level: [],
+        unplaced: unplaced ?? [],
+      });
   });
 });
