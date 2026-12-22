@@ -14,6 +14,10 @@
  * session and every agent read that file and never ask
  * GitHub themselves (no `gh run watch`, no polling loop — their briefs say so).
  *
+ * A reading asks for the recent runs AND for each asked head's own runs (a busy repository pushes
+ * a head's round out of the recent forty); a head's question GitHub refuses, or a sha that cannot
+ * be expanded, is a REFUSED reading that keeps the watch waiting.
+ *
  * Three rules, each with a test (`src/lib/__tests__/status-reader.test.ts`):
  *   - FINISHED MEANS THE VERDICT JOB FINISHED, with every planned part done. A run
  *     whose jobs could not be read is "unknown — re-ask", never "finished".
@@ -141,27 +145,52 @@ async function fromPage(run) {
   }
 }
 
-async function reading(shas) {
+/** The full 40-character sha for one asked head (`head_sha=` needs all of it), or null when it cannot be expanded. */
+function fullSha(sha) {
+  if (/^[0-9a-f]{40}$/.test(sha)) return sha;
+  const r = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`], { encoding: "utf8" });
+  const out = r.status === 0 ? r.stdout.trim() : "";
+  return /^[0-9a-f]{40}$/.test(out) ? out : null;
+}
+
+/**
+ * ONE READING. `ask`, `expand` and `page` are what it asks with, so a test can stand in for GitHub.
+ *
+ * The recent list (`per_page=40`) is not enough on its own: about forty newer runs push an asked head's
+ * round out of it (18 Dec 2026, run 50402047582), and then nothing asked about is "in flight". So each
+ * asked head is also asked for ITS OWN runs, once, and the two lists are merged by run id. A head that
+ * cannot be expanded to its full sha, or whose own question GitHub refuses, makes the whole reading
+ * REFUSED: that keeps the watch waiting, it never ends it.
+ */
+export async function reading(shas, ask = gh, expand = fullSha, page = fromPage) {
   const at = new Date().toISOString();
-  const recent = gh("api", `repos/${REPO}/actions/runs?per_page=40`);
+  const recent = ask("api", `repos/${REPO}/actions/runs?per_page=40`);
   if (recent.error) return { at, refused: recent.error, runs: [], heads: [] };
-  const all = recent.value.workflow_runs ?? [];
+  const own = [];
+  for (const sha of shas) {
+    const full = expand(sha);
+    if (!full) return { at, refused: `the sha ${sha} cannot be expanded to 40 characters here (fetch it, or give the whole sha)`, runs: [], heads: [] };
+    const mine = ask("api", `repos/${REPO}/actions/runs?head_sha=${full}&per_page=20`);
+    if (mine.error) return { at, refused: `the runs on ${sha.slice(0, 8)}: ${mine.error}`, runs: [], heads: [] };
+    own.push(...(mine.value.workflow_runs ?? []));
+  }
+  const all = [...new Map([...(recent.value.workflow_runs ?? []), ...own].map((r) => [r.id, r])).values()];
   const asked = all.filter((r) => shas.some((s) => r.head_sha.startsWith(s)));
   const wanted = [...new Map([...all.filter((r) => r.status !== "completed"), ...asked].map((r) => [r.id, r])).values()];
   const runs = [];
   for (const run of wanted) {
-    const jobs = gh("api", `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`);
+    const jobs = ask("api", `repos/${REPO}/actions/runs/${run.id}/jobs?per_page=100`);
     let posted = null;
     if (run.path?.endsWith("round.yml") && run.status === "completed") {
-      const st = gh("api", `repos/${REPO}/commits/${run.head_sha}/statuses?per_page=50`);
+      const st = ask("api", `repos/${REPO}/commits/${run.head_sha}/statuses?per_page=50`);
       posted = st.value?.find((s) => s.context === STATUS_CONTEXT) ?? null;
     }
     const r = runState(run, jobs.value?.jobs ?? null, posted);
-    if (jobs.error) r.page = (await fromPage(run)) ?? "the page did not say";
+    if (jobs.error) r.page = (await page(run)) ?? "the page did not say";
     runs.push(r);
   }
   const heads = shas.map((sha) => {
-    const checks = gh("api", `repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`);
+    const checks = ask("api", `repos/${REPO}/commits/${sha}/check-runs?check_name=verify&per_page=20`);
     const verify = checks.value?.check_runs?.[0];
     return { sha, verify: checks.error ? "unknown — re-ask" : verify ? verify.conclusion ?? verify.status : "not started" };
   });
