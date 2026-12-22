@@ -1,0 +1,134 @@
+import { test, expect, type Locator, type Page } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
+import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, addDays, dayIn, gotoStages, openRound } from "./rounds-fixture";
+
+/**
+ * P-COPY-CARD, AS THE SECRETARY MEETS IT (hard case, written before the build, 22 Dec 2026).
+ *
+ * The spring medal was played at the club's course. The secretary finds hole 7 is a par 4, not a 3, and the index of
+ * holes 4 and 9 the wrong way round, corrects the card on the Courses list and answers "Keep those results as they
+ * were", as they should: the medal was played to the old card. Then, from the home, Copy last event makes next
+ * spring's medal. Nobody has played that one, so it is to be played on the card the club has now (Committee
+ * Procedures 5A: a competition's terms are its own). Today the copy carries last year's card, because keeping the
+ * results gave the medal the old card as its own and cut it from the course, and the copy copies both.
+ *
+ * BY HAND, from the holes:
+ *   the old card    4 4 3 5 4 4 3 4 5 | 4 3 4 4 5 3 4 4 4   36 + 35 = 71
+ *   corrected       hole 7 a par 4                           36 + 1 + 35 = 72
+ * What the copy's Rounds screen must draw for Round 1: "18 holes · par 72", hole 7 a 4.
+ *
+ * Read on the copy's own Rounds & formats, in the round's "Date & course" strip (`CourseCard`). The database is read
+ * only as a CONTROL: that the correction and the copy were made, and that the medal played keeps its card.
+ *
+ * Its own club (`zz-card-copies-e-…`, invented names, `@example.invalid`), dropped in a `finally`.
+ */
+
+const WALKED = ["desktop", "phone"];
+const OLD_PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 4, 4];
+const OLD_INDEX = [9, 5, 17, 1, 11, 7, 15, 13, 3, 10, 18, 6, 12, 2, 16, 8, 14, 4];
+const NEW_PARS = OLD_PARS.map((p, i) => (i === 6 ? 4 : p));
+const NEW_INDEX = OLD_INDEX.map((s, i) => (i === 3 ? 3 : i === 8 ? 1 : s));
+const YARDS = new Array<number>(18).fill(360);
+
+test.describe.configure({ timeout: 240_000 });
+test.use({ actionTimeout: 20_000 });
+
+/** A server action's whole answer, before the next press. */
+async function answered(page: Page, press: () => Promise<void>) {
+  const done = page.waitForResponse((r) => r.request().method() === "POST" && "next-action" in r.request().headers(), { timeout: 60_000 });
+  await press();
+  await (await done).finished();
+}
+
+/** The Courses list on Tournament details. */
+async function courseList(page: Page): Promise<Locator> {
+  await page.goto(`/event?bust=${Date.now()}`);
+  const card = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Courses$/ }) }).first();
+  await expect(card, "Tournament details has no list of courses").toBeVisible();
+  return card;
+}
+/** The eighteen boxes of one row of the card editor: "Par" or "S.I.". */
+const row = (card: Locator, name: RegExp) => card.locator("tr", { has: card.page().locator("td:first-child", { hasText: name }) }).locator("input");
+
+test("a card corrected with 'Keep those results', then Copy last event: next year's medal is drawn on the corrected card", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-card-copies-e-${testInfo.project.name}`;
+  const club = await makeClub(mark, { timeZone: "Europe/London" });
+  try {
+    const name = `${mark} Fallowmere Links`;
+    const links = await prisma.course.create({
+      data: { organizationId: club.orgId, name, city: "Invented Vale", pars: JSON.stringify(OLD_PARS), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(OLD_INDEX) },
+    });
+    // Last spring's medal, played at the course: its card is the course's, not one of its own.
+    const medal = await makeEvent(club, "Spring Medal", {
+      status: "live",
+      stages: [{ format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: "2026-04-18" }],
+      players: 2,
+      event: { courseId: links.id, course: name, customPars: "", customStrokeIndex: "", startOn: "2026-04-18", endOn: "2026-04-18" },
+    });
+    await prisma.eventCourse.create({ data: { eventId: medal.event.id, courseId: links.id } });
+    for (const p of medal.players) await returnCard(medal.event.id, medal.stages[0].id, p.id);
+    // The tournament the secretary has open while they put the card right: this year's, not started.
+    const desk = await makeEvent(club, "Club Foursomes", { status: "draft", stages: [{}], players: 0 });
+    await signIn(context, baseURL!, club, desk.event.id);
+
+    await test.step("the card corrected on the Courses list, and the medal's results kept", async () => {
+      const courses = await courseList(page);
+      const listed = courses.locator("tbody tr").filter({ hasText: name }).first();
+      await expect(listed, "the club's course is not on the list").toBeVisible();
+      await live(listed.getByRole("button", { name: "Edit" }));
+      await listed.getByRole("button", { name: "Edit" }).click();
+      const pars = row(courses, /^Par$/);
+      const index = row(courses, /^S\.I\.$/);
+      await expect(pars.nth(6), "the editor did not open on the course's card").toHaveValue("3");
+      await pars.nth(6).fill("4");
+      await index.nth(3).fill("3");
+      await index.nth(8).fill("1");
+      const save = courses.getByRole("button", { name: "Save course" });
+      await centre(save);
+      await answered(page, () => save.click());
+      await expect(courses.getByText("2 cards have already been scored on this course."), "a card with scores on it was not asked about").toBeVisible({ timeout: 20_000 });
+      const keep = courses.getByRole("button", { name: "Keep those results as they were" });
+      await centre(keep);
+      await answered(page, () => keep.click());
+      await expect.poll(async () => JSON.parse((await prisma.course.findUniqueOrThrow({ where: { id: links.id } })).pars), { timeout: 20_000, message: "CONTROL: the corrected card was not stored" }).toEqual(NEW_PARS);
+    });
+
+    const copyName = `${mark} Spring Medal 2027`;
+    await test.step("Copy last event, from the home", async () => {
+      await page.goto(`/dashboard?bust=${Date.now()}`);
+      const card = page.getByRole("region", { name: "Copy last event" });
+      await expect(card, "the home offers no Copy last event").toBeVisible();
+      await live(card.getByLabel("Copy from"));
+      await card.getByLabel("Copy from").selectOption({ label: medal.event.name });
+      await card.getByLabel("Name of the copy").fill(copyName);
+      await card.getByLabel("First day").fill(addDays(dayIn("Europe/London"), 30));
+      const create = card.getByRole("button", { name: "Create the copy" });
+      await centre(create);
+      await answered(page, () => create.click());
+      await expect(page.getByText(copyName).first(), "the secretary was not taken into the copy").toBeVisible({ timeout: 30_000 });
+    });
+
+    await test.step("the copy's Round 1 is drawn on the corrected card: par 72, hole 7 a par 4", async () => {
+      const copy = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, name: copyName }, include: { stages: { orderBy: { position: "asc" } } } });
+      await gotoStages(page);
+      const round = await openRound(page, copy.stages[0].id);
+      const strip = round.getByRole("list", { name: /^Par for each hole:/ });
+      await expect(strip, "the copy's round draws no card at all").toBeVisible({ timeout: 20_000 });
+      await expect(strip, "next year's medal is drawn on last year's card, which the club has put right").toHaveAttribute("aria-label", `Par for each hole: ${NEW_PARS.join(", ")}`);
+      await expect(round.getByText("18 holes · par 72"), "the copy's round does not say par 72").toBeVisible();
+    });
+
+    await test.step("CONTROL: the medal played is still on the card it was played on", async () => {
+      const played = await prisma.event.findUniqueOrThrow({ where: { id: medal.event.id }, select: { customPars: true, customStrokeIndex: true } });
+      expect([JSON.parse(played.customPars || "[]"), JSON.parse(played.customStrokeIndex || "[]")]).toEqual([OLD_PARS, OLD_INDEX]);
+      expect(NEW_INDEX.indexOf(1) + 1, "CONTROL: the corrected card's index 1 is not at hole 9, worked by hand").toBe(9);
+    });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});

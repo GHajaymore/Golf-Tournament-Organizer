@@ -2,6 +2,7 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
+   "e2e/a-copied-event-plays-todays-card.spec.ts": 45,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 60,
@@ -298,6 +299,7 @@
    "e2e/status-team-match-result-line.spec.ts": 1.6,
    "e2e/status-timeline.spec.ts": 9.6,
    "e2e/switched-off-services-answer-in-words.spec.ts": 9.9,
+   "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts": 35,
    "e2e/team-allowance.spec.ts": 28.1,
    "e2e/team-board-unknown-figures.spec.ts": 0,
    "e2e/team-cup.spec.ts": 132.7,
@@ -334,6 +336,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
+   "e2e/a-copied-event-plays-todays-card.spec.ts": 40,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,
@@ -630,6 +633,7 @@
    "e2e/status-team-match-result-line.spec.ts": 1.9,
    "e2e/status-timeline.spec.ts": 6.9,
    "e2e/switched-off-services-answer-in-words.spec.ts": 10.6,
+   "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts": 30,
    "e2e/team-allowance.spec.ts": 30,
    "e2e/team-board-unknown-figures.spec.ts": 4.6,
    "e2e/team-cup.spec.ts": 133.2,
@@ -666,6 +670,7 @@
    "e2e/where-a-match-is-played.spec.ts": 80.4
   },
   "small-phone": {
+   "e2e/a-copied-event-plays-todays-card.spec.ts": 0,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.9,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 0,
@@ -962,6 +967,7 @@
    "e2e/status-team-match-result-line.spec.ts": 1.6,
    "e2e/status-timeline.spec.ts": 9.5,
    "e2e/switched-off-services-answer-in-words.spec.ts": 0,
+   "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts": 0,
    "e2e/team-allowance.spec.ts": 0,
    "e2e/team-board-unknown-figures.spec.ts": 0,
    "e2e/team-cup.spec.ts": 144,
