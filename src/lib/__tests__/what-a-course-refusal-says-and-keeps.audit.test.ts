@@ -905,6 +905,16 @@ describe("a round's course (setStageCourse)", () => {
     });
   }
 
+  // The same at the round's own course menu (`setStageCourse`), which sends the course it is at with its tees or its nine.
+  for (const [what, says] of [["tees", justScoredItsTees()], ["nine", justScoredItsNine()]] as const) {
+    inAClub(`the first cards land while only its ${what} ${what === "tees" ? "are" : "is"} being changed on its own menu: the refusal says what was not changed`, async () => {
+      const t = await tournament({ venues: [f.first, f.second], rounds: [{ courseId: f.first }] });
+      const white = await whiteOf(f.first);
+      const changes = () => (what === "tees" ? setStageCourse(t.rounds[0], f.first, undefined, false, white) : setStageCourse(t.rounds[0], f.first, "back"));
+      expect(await whilePressed(changes, () => play(t, 1))).toEqual({ answer: { ok: false, error: says }, after: [] });
+    });
+  }
+
   inAClub("the first cards land while the round is being given its first course and another day: neither was saved, and she is told to make the other change again", async () => {
     const t = await tournament();
     const sent = { course: { courseId: f.first }, playedOn: "2031-05-04" };
