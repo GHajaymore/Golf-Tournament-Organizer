@@ -556,4 +556,3 @@ export function wrongWith(got: Answer, want: RowWant, c: Typed, i: number): stri
   if (c.usedRow !== undefined && c.lines[i].row === c.usedRow && got.is === "again") out.push("the later row is the one left out");
   return out;
 }
-
