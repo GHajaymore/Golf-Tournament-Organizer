@@ -4,7 +4,18 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { clubToday } from "@/lib/domain/club-clock";
 import { addDays, shortDate } from "@/lib/domain/round-dates";
 import { pressOf } from "@/lib/domain/next-press";
-import { ROUND_ROBIN_MOVES_ON_FROM } from "@/lib/domain/rule-dates";
+import * as ruleDates from "@/lib/domain/rule-dates";
+
+/**
+ * THE DAY A LEAGUE MOVES ON BY THE NEW RULE (`ROUND_ROBIN_MOVES_ON_FROM`, the rule's own line, never a second copy of its date),
+ * asked when a case runs and never when this file loads: so the file loads, and every case runs and is judged on its own
+ * expectation, on a build without the rule as well (the red proof). There no completion is read by any day, and the moment
+ * the case runs stands in for it.
+ */
+const movesOnFrom = (): Date => {
+  const day = (ruleDates as Record<string, unknown>).ROUND_ROBIN_MOVES_ON_FROM;
+  return day instanceof Date ? day : new Date();
+};
 
 /**
  * A LEAGUE IS ON ONE ROUND, AND EVERY SCREEN NAMES IT (the Golf Product Lead's ruling of 18 Dec 2026, its cases 1 to 23, and the
@@ -561,7 +572,7 @@ describe("a round with every match over waits for the next round's own day, and 
         { playedOn: addDays(today(), -1), cards: six(6), over: closed },
         { playedOn: addDays(today(), 6), cards: nothing(), over: closed },
       ],
-      { event: { status: "completed", completedAt: ROUND_ROBIN_MOVES_ON_FROM } },
+      { event: { status: "completed", completedAt: movesOnFrom() } },
     );
     await d.shows(1, "stopped after Round 1");
   }, 60_000);
@@ -578,36 +589,36 @@ describe("a round with every match over waits for the next round's own day, and 
 });
 
 describe("(d) a finished tournament keeps the round it was read out on", () => {
-  const BEFORE = new Date(ROUND_ROBIN_MOVES_ON_FROM.getTime() - 24 * 60 * 60 * 1000);
-  const AFTER = new Date(ROUND_ROBIN_MOVES_ON_FROM.getTime() + 60 * 60 * 1000);
+  const before = () => new Date(movesOnFrom().getTime() - 24 * 60 * 60 * 1000);
+  const after = () => new Date(movesOnFrom().getTime() + 60 * 60 * 1000);
   const finishedOn = (completedAt: Date) => ({ status: "completed", completedAt });
   const closed = { closedAt: new Date("2026-12-01T12:00:00Z") };
   const oneNeverTouched = (): Hole[][] => [...six(5).slice(0, 5), UNTOUCHED];
 
   it("completed before the day, one Round 1 match never touched: board Round 2, table and entry Round 1, as published (case 16)", async () => {
-    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(BEFORE) });
+    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(before()) });
     const s = await d.state();
     expect([s.boardStage?.id, s.activeStage?.id]).toEqual([d.rounds[1], d.rounds[0]]);
     expect(s.domainMatches.every((m) => d.matches[0].includes(m.id)), "Round 1's table").toBe(true);
   }, 60_000);
 
   it("completed before the day, that match at one hole: Round 2 everywhere, as published (case 16)", async () => {
-    const d = await league([{ cards: six(5), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(BEFORE) });
+    const d = await league([{ cards: six(5), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(before()) });
     await d.shows(2, "as it was read out");
   }, 60_000);
 
   it("the same rows completed on the day: Round 2 everywhere (case 17)", async () => {
-    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(ROUND_ROBIN_MOVES_ON_FROM) });
+    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(movesOnFrom()) });
     await d.shows(2, "completed at the first moment of the day");
   }, 60_000);
 
   it("three rounds drawn, stopped after Round 2: it finished on Round 2 (case 18)", async () => {
-    const d = await league([{ cards: six(6), over: closed }, { cards: six(6), over: closed }, { cards: nothing(), over: closed }], { event: finishedOn(AFTER) });
+    const d = await league([{ cards: six(6), over: closed }, { cards: six(6), over: closed }, { cards: nothing(), over: closed }], { event: finishedOn(after()) });
     await d.shows(2, "Round 3 was never played");
   }, 60_000);
 
   it("reopened, it is judged by the new rule at once, its rounds still closed (case 19)", async () => {
-    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(BEFORE) });
+    const d = await league([{ cards: oneNeverTouched(), over: closed }, { cards: six(6), over: closed }], { event: finishedOn(before()) });
     await prisma.event.update({ where: { id: d.eventId }, data: { status: "live", completedAt: null } });
     await d.shows(2, "reopened");
   }, 60_000);
