@@ -39,7 +39,8 @@ import {
   nameKey,
   numberKey,
   numberToKeep,
-  whoIsWhoInFull,
+  readsAsRenumbered,
+  whoIsWho,
   type FileLine,
   type HeldPerson,
   type Who,
@@ -387,7 +388,7 @@ export async function importCsvMembers(csv: string, sent?: unknown): Promise<Mem
     saved = await withClubRosterLock(organizationId, async (tx) => {
       // Read after the lock: a second press waits here, then finds everybody the first one stored.
       const club = await rosterAsItStands(tx, organizationId);
-      const { added, changed, setAside, renumbered, ...told } = whatToSave(lines, club, answers);
+      const { added, changed, setAside, renumbered, answeredRows, ...told } = whatToSave(lines, club, answers);
       if (added.length) {
         await tx.member.createMany({ data: added.map((p) => ({ ...p.cells, ...heldIndex(p.index), organizationId })) });
       }
@@ -399,7 +400,11 @@ export async function importCsvMembers(csv: string, sent?: unknown): Promise<Mem
       // The questions as they stand after this save, so each digest is the one the next press works out.
       const now = added.length || changed.length ? await rosterAsItStands(tx, organizationId) : club;
       const asked = questionsOf(lines, now, renumbered, setAside);
-      return { ...told, imported: added.length, updated: changed.length, questions: asked.questions, renumbered: asked.renumbered };
+      // The remaining questions (design 3.3 step 8): a name her answers just settled is not asked back in the same breath.
+      // Nothing remembers her answer, so the same file pressed again may ask it again (the Test Engineer's s15).
+      const answered = new Set(answeredRows);
+      const questions = asked.questions.filter((q) => !answered.has(q.row));
+      return { ...told, imported: added.length, updated: changed.length, questions, renumbered: asked.renumbered };
     });
   } catch (e) {
     if (e instanceof ReadChanged) return { ...empty, skippedInvalid, unknownColumns, error: CHANGED_WHILE_SAVING };
@@ -464,7 +469,7 @@ function digestsOf(lines: readonly ImportLine[], club: Roster, who: readonly Who
   lines.forEach((l, i) => rowsOf.set(nameKey(l.data.name), [...(rowsOf.get(nameKey(l.data.name)) ?? []), i]));
   const membersOf = new Map<string, Roster["held"][number][]>();
   for (const m of club.held) membersOf.set(nameKey(m.name), [...(membersOf.get(nameKey(m.name)) ?? []), m]);
-  const byEmail = new Map(club.held.filter((m) => m.email).map((m) => [m.email.trim().toLowerCase(), m]));
+  const holderOfEmail = new Map(club.held.filter((m) => m.email).map((m) => [m.email.trim().toLowerCase(), m]));
   const ofName = new Map<string, unknown>();
   const nameParts = (key: string) => {
     if (!ofName.has(key)) {
@@ -479,7 +484,7 @@ function digestsOf(lines: readonly ImportLine[], club: Roster, who: readonly Who
         }),
         members: (membersOf.get(key) ?? []).map((m) => [m.id, m.name, m.email, m.memberNumber, m.ghin, m.handicap, m.handicapType, m.handicapSource, m.status, club.guestOnly.has(m.id)]),
         holders: emails.map((e) => {
-          const m = byEmail.get(e);
+          const m = holderOfEmail.get(e);
           return m ? [e, m.id, m.name] : [e];
         }),
       });
@@ -501,7 +506,8 @@ function askedOf(parts: unknown): string {
 
 /** What the screen is given of each question: the row, the choices, and what she needs to see to answer. */
 function questionsOf(lines: readonly ImportLine[], club: Roster, renumbered: boolean, setAside: readonly number[]): { questions: ImportQuestion[]; renumbered: boolean } {
-  const worked = whoIsWhoInFull(fileLinesOf(lines), heldPeopleOf(club), { renumbered, apart: setAside });
+  const who = whoIsWho(fileLinesOf(lines), heldPeopleOf(club), { renumbered, apart: setAside });
+  const worked = { who, renumbered: renumbered || readsAsRenumbered(who) };
   const digests = digestsOf(lines, club, worked.who, worked.renumbered, new Set(setAside));
   const byId = new Map(club.held.map((m) => [m.id, m]));
   const shown = (m: { email: string; memberNumber: string; ghin: string }, index: StoredIndex | null) => ({
@@ -539,7 +545,10 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
   const heldById = new Map(held.map((m) => [m.id, m]));
   const fileLines = fileLinesOf(lines);
   const people = heldPeopleOf(club);
-  const work = (apart: readonly number[], renumbered: boolean) => whoIsWhoInFull(fileLines, people, { renumbered, apart });
+  const work = (apart: readonly number[], renumbered: boolean) => {
+    const who = whoIsWho(fileLines, people, { renumbered, apart });
+    return { who, renumbered: renumbered || readsAsRenumbered(who) };
+  };
   const base = work([], answers?.renumbered ?? false);
   const renumbered = base.renumbered;
   const key = lines.map((l) => nameKey(l.data.name));
@@ -556,6 +565,8 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
   const setAside: number[] = [];
   let who = base.who;
   const answeredNames = new Set(answers ? answers.rows.map((a) => key[atRow.get(a.row)!]) : []);
+  /** Names her answers settled in this press: what she just answered is not handed back to her in its answer. */
+  const settledNames = new Set<string>();
 
   if (!answers) {
     who.forEach((w, i) => {
@@ -596,6 +607,7 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
         continue;
       }
       for (const [at, s] of settled.rows) decided.set(at, s);
+      settledNames.add(name);
       if (theirs !== base.who) who = who.map((w, i) => (rows.includes(i) ? theirs[i] : w));
     }
   }
@@ -614,11 +626,13 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
   });
   for (const rs of linesOf.values()) rs.sort((a, b) => a.row - b.row);
 
-  /** Emails a row of this save has been given, so a second row cannot be given one too. */
-  const emailsGiven = new Set<string>();
+  /** Emails a row of this save has been given, and to whom, so a second row cannot be given one too. */
+  const emailsGiven = new Map<string, string>();
   const heldEmail = new Map(held.filter((m) => m.email).map((m) => [m.email.trim().toLowerCase(), m.id]));
   const emailHolder = (email: string, exceptId: string | null) =>
     !!email && (emailsGiven.has(email) || (heldEmail.has(email) && heldEmail.get(email) !== exceptId));
+  /** Who has the email a row was not given: "Mary Hale (Tom Hale has it)" (H15), so she can see why. */
+  const holderOf = (email: string): string | undefined => emailsGiven.get(email) ?? heldById.get(heldEmail.get(email) ?? "")?.name;
 
   /** Said once everybody is worked out: who else has the number then is not known before. */
   const renumberedNotes: { why: "number-changed" | "id-changed"; cell: NumberCell; id: string; name: string; from: string; to: string }[] = [];
@@ -627,6 +641,11 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
   const namesakes = (name: string, exceptId: string | null) => (heldOfName.get(nameKey(name)) ?? []).filter((m) => m.id !== exceptId);
   const asNumbered = (m: { name: string; memberNumber: string; ghin: string }) =>
     m.memberNumber ? `${m.name}, ${m.memberNumber}` : m.ghin ? `${m.name}, ${m.ghin}` : m.name;
+  /** How many rows of each name this save adds: two added together of one name are said, as one added beside a held one is (S01). */
+  const addedOfName = new Map<string, number>();
+  decided.forEach((s, i) => {
+    if (s === "new") addedOfName.set(key[i], (addedOfName.get(key[i]) ?? 0) + 1);
+  });
 
   lines.forEach((line, i) => {
     const { name } = line.data;
@@ -652,7 +671,7 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
     const own = line.data.email;
     const emailIsSomebodyElses = !!own && own !== was?.email.toLowerCase() && emailHolder(own, was?.id ?? null);
     const now = carriedOut(theirs, was, emailIsSomebodyElses, w.is === "member" && w.said.includes("renamed"));
-    if (now.cells.email) emailsGiven.add(now.cells.email.toLowerCase());
+    if (now.cells.email) emailsGiven.set(now.cells.email.toLowerCase(), name);
     if (theirs.length > 1) say("later-line", hasIndex(now.index) ? `${name} (${indexLabel(now.index)})` : name);
     const knownByNameAlone = w.is === "member" && w.said.includes("one-of-two");
 
@@ -663,8 +682,11 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
         const list = others.filter((m) => !club.guestOnly.has(m.id));
         if (list.length) say("same-name", `${asNumbered(now.cells)} (you also have ${listed(list.map(asNumbered))})`);
         else say("beside-guest", name);
+      } else if ((addedOfName.get(key[i]) ?? 0) > 1) say("same-name", asNumbered(now.cells));
+      if (emailIsSomebodyElses) {
+        const holder = holderOf(own);
+        say("no-email", holder && holder !== name ? `${name} (${holder} has it)` : name);
       }
-      if (emailIsSomebodyElses) say("no-email", name);
       return;
     }
 
@@ -730,7 +752,8 @@ function whatToSave(lines: readonly ImportLine[], club: Roster, answers: ImportA
     for (const [id, n] of idsOnManyNames(fileLines, people)) say("shared-id", `The handicap ID ${id} is on ${n} people, so it was not used`);
   }
 
-  return { added, changed, setAside, renumbered, skippedDuplicates: same, nineReplaced, notes: importNotes(found) };
+  const answeredRows = lines.filter((_, i) => settledNames.has(key[i])).map((l) => l.row);
+  return { added, changed, setAside, renumbered, answeredRows, skippedDuplicates: same, nineReplaced, notes: importNotes(found) };
 }
 
 /** "Tom Hale, 101, and Tom Hale, 102": everybody, the last after "and". */

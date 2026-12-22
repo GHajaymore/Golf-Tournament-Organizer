@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import type { MemberImportResult } from "@/app/actions/roster";
-import type { ImportAnswers, ImportQuestion } from "@/lib/domain/import-answers";
+import type { ImportAnswers, ImportQuestion, Shown } from "@/lib/domain/import-answers";
 import { NAMES_IN_SIGHT } from "@/lib/domain/import-notes";
 import { ImportSummary } from "./RosterClient";
 import { importMembers } from "./import-press";
@@ -184,7 +184,17 @@ function ListQuestion({ list, pending, onAnswer }: { list: readonly ImportQuesti
 function NotYetAsked({ rest }: { rest: readonly ImportQuestion[] }) {
   const twoOnOneId = rest.filter((q) => q.why === "one-id-two-rows");
   const others = rest.filter((q) => q.why !== "one-id-two-rows");
-  const named = (qs: readonly ImportQuestion[]) => qs.map((q) => `${q.name} (row ${q.row})`).join("; ");
+  // The row's own number or ID, and the other ones the club holds for that name, so she sees what differs:
+  // "Tom Hale, 205 (row 2; you have 101)". Never an email: the number is what she is told to correct.
+  const numberOf = (s: Shown) => s.memberNumber || s.ghin;
+  const named = (qs: readonly ImportQuestion[]) =>
+    qs
+      .map((q) => {
+        const own = numberOf(q.says);
+        const theirs = [...new Set(q.members.map(numberOf).filter((n) => n && n !== own))];
+        return `${q.name}${own ? `, ${own}` : ""} (row ${q.row}${theirs.length ? `; you have ${theirs.join(", ")}` : ""})`;
+      })
+      .join("; ");
   return (
     <div style={{ display: "grid", gap: 6, minWidth: 0, overflowWrap: "anywhere" }}>
       {others.length > 0 && (

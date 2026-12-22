@@ -48,7 +48,7 @@ export interface Shown {
   handicap: string;
 }
 
-/** The most rows a member file may have (Security, 22 Dec). More is refused in words. */
+/** The most rows a member file may have (22 Dec). More is refused in words. */
 export const MOST_IMPORT_ROWS = 5000;
 
 /** The most a file and her answers may weigh together: the framework refuses a body over 1 MB before it arrives. */

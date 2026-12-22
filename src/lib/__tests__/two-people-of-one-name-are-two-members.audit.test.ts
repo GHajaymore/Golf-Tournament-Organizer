@@ -37,7 +37,12 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { importCsvMembers, updateMember } = await import("@/app/actions/roster");
 const { ImportSummary } = await import("@/components/RosterClient");
+const { ImportQuestions } = await import("@/components/ImportQuestions");
 type Answer = Awaited<ReturnType<typeof importCsvMembers>>;
+type Question = NonNullable<Answer["questions"]>[number];
+type Choice = Question["couldBe"][number];
+/** Her answer naming the one member the question offers. */
+const theMember = (q: Question): Choice => q.couldBe.find((c) => typeof c === "object" && "member" in c) ?? "new";
 
 /** On every club this file makes. One mark for every run, so a run that dies is cleared up by the next one. */
 const MARK = "zz-import-names-";
@@ -105,6 +110,13 @@ class Club {
     return importCsvMembers(csv);
   }
 
+  /** Her answers to the questions a press asked, sent with the same file, as the screens send them (design of 22 Dec). */
+  answer(csv: string, r: Answer, pick: (q: Question) => Choice): Promise<Answer> {
+    this.signIn();
+    const rows = (r.questions ?? []).map((q) => ({ row: q.row, asked: q.asked, choice: pick(q) }));
+    return importCsvMembers(csv, { renumbered: r.renumbered ?? false, rows });
+  }
+
   /** She opens one member in Members, puts an email or a member number on them, and saves. */
   async putOn(m: { id: string; name: string; handicap: number }, what: { email?: string; memberNumber?: string }) {
     this.signIn();
@@ -157,8 +169,16 @@ async function withClub(body: (club: Club) => Promise<void>): Promise<void> {
 const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** What the secretary reads after the press, before pressing anything else: a closed list is its heading only. */
+// Since the import asks (design of 22 Dec), a row it cannot place is a QUESTION drawn inside the answer, as the three
+// screens draw it (`MemberImportAnswer`): that is where she reads the name now, so it is read there too.
 const read = (r: Answer) =>
-  renderToStaticMarkup(createElement(ImportSummary, { result: r, onDismiss: () => {} }))
+  renderToStaticMarkup(
+    createElement(
+      ImportSummary,
+      { result: r, onDismiss: () => {}, onLeave: () => {} },
+      r.questions?.length ? createElement(ImportQuestions, { questions: r.questions, pending: false, onAnswer: () => {} }) : null,
+    ),
+  )
     .replace(/<details\b(?![^>]*\sopen\b)[^>]*>([\s\S]*?)<\/details>/g, (_, inner: string) => inner.match(/<summary\b[\s\S]*?<\/summary>/)?.[0] ?? "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
@@ -178,6 +198,17 @@ function named(r: Answer, ...names: string[]) {
 function notNamed(r: Answer, ...names: string[]) {
   const seen = names.filter((n) => says(r, n));
   expect.soft(seen.slice(0, 5), `SAID: ${seen.length} named with nothing to look at. It says: "${read(r).slice(0, 400)}"`).toEqual([]);
+}
+
+/**
+ * SINCE THE IMPORT ASKS (design of 22 Dec 2026, and QA's and the product's rulings on it): a row it cannot place comes
+ * back as a QUESTION, by its spreadsheet row (the heading is row 1), and nothing about that name is changed until she
+ * answers. Rows here that once saved a guess, or saved and named, are asked first and then answered the way the row
+ * used to end, so the end is still held to.
+ */
+function asked(r: Answer, rows: number[], why: string) {
+  const got = (r.questions ?? []).map((q) => q.row).sort((a, b) => a - b);
+  expect.soft(got, `ASKED: ${why}`).toEqual([...rows].sort((a, b) => a - b));
 }
 
 /** A long list compared by its size and the first few that differ, so a red row can be read. */
@@ -236,15 +267,22 @@ describe("1. two people of one name in ONE file, nobody held yet", () => {
 
   it("[S05 chosen] one name and one email on both lines: one member, the later line is kept, and the name is said", () =>
     withClub(async (club) => {
-      const r = await club.bringIn(
-        file(["name", "email", "handicap"], [
-          { name: TOM, email: at("tom"), handicap: "8.2" },
-          { name: TOM, email: at("tom"), handicap: "21.4" },
-        ]),
-      );
+      const csv = file(["name", "email", "handicap"], [
+        { name: TOM, email: at("tom"), handicap: "8.2" },
+        { name: TOM, email: at("tom"), handicap: "21.4" },
+      ]);
+      // QA's S05 (22 Dec): one email on two lines more than 5.0 apart may be a son over his father, so both rows are asked
+      // and nobody is added until she answers. "The same person as row 3" ends it as it always did.
+      const first = await club.bringIn(csv);
+      stored(await club.people("email"), [], "before her answer, one of two far-apart lines on one email was saved");
+      asked(first, [2, 3], "one email on two lines 13.2 apart is not asked");
+      named(first, TOM);
+      // The figure she keeps is shown in the question, before she chooses it ("Row 3 is used: handicap 21.4").
+      expect
+        .soft((first.questions ?? []).find((q) => q.row === 3)?.says.handicap, "ASKED: the question does not carry row 3's figure")
+        .toBe("21.4");
+      await club.answer(csv, first, (q) => (q.row === 2 ? { sameAsRow: 3 } : "new"));
       stored(await club.people("email"), [`21.4, ${at("tom")}`], "one name on one email is not one member with the later line's index");
-      named(r, TOM);
-      expect.soft(read(r), "SAID: the answer does not give the later line's figure, the one that was kept").toContain("21.4");
       await club.controlIsWhole();
     }));
 
@@ -435,14 +473,23 @@ describe("2. the file is brought in AGAIN", () => {
       await club.hold({ name: TOM, handicap: 21.4 });
       await club.hold({ name: ROB, handicap: 25.4 });
       await club.hold({ name: ROB, email: at("rob"), handicap: 5.2 });
-      await club.bringIn(
-        file(["name", "email", "handicap"], [
-          { name: TOM, email: at("tom"), handicap: "8.0" },
-          { name: TOM, handicap: "20.9" },
-          { name: ROB, email: at("rob"), handicap: "5.0" },
-          { name: ROB, handicap: "24.9" },
-        ]),
+      const csv = file(["name", "email", "handicap"], [
+        { name: TOM, email: at("tom"), handicap: "8.0" },
+        { name: TOM, handicap: "20.9" },
+        { name: ROB, email: at("rob"), handicap: "5.0" },
+        { name: ROB, handicap: "24.9" },
+      ]);
+      // Since the import asks (22 Dec): a line with nothing but the name fits both of its name as well, so it is asked and
+      // its name's other line waits (promise 4: nobody changes from a row that fits another member as well). The product
+      // ruling's 4d says "the one member left" here: the clash is QA's to settle. Her answer ends it as it always did.
+      const first = await club.bringIn(csv);
+      stored(
+        await club.people("name", "email"),
+        [`8.2, ${TOM}, ${at("tom")}`, `21.4, ${TOM}, no email`, `5.2, ${ROB}, ${at("rob")}`, `25.4, ${ROB}, no email`],
+        "before her answer, a name with a question open was changed",
       );
+      asked(first, [3, 5], "a line with only the name, beside a namesake's own line, is not asked");
+      await club.answer(csv, first, theMember);
       stored(
         await club.people("name", "email"),
         [`8, ${TOM}, ${at("tom")}`, `20.9, ${TOM}, no email`, `5, ${ROB}, ${at("rob")}`, `24.9, ${ROB}, no email`],
@@ -630,7 +677,12 @@ describe("3. the club already holds the name", () => {
   it("[H08 limit, number] a blank email cell, but another member number: the held one is as it was, and the other is added", () =>
     withClub(async (club) => {
       await club.hold({ name: TOM, email: at("tom"), memberNumber: "101", handicap: 8.2 });
-      await club.bringIn(file(["name", "email", "number", "handicap"], [{ name: TOM, number: "205", handicap: "21.4" }]));
+      const csv = file(["name", "email", "number", "handicap"], [{ name: TOM, number: "205", handicap: "21.4" }]);
+      // QA's changed rows (22 Dec): asked by itself, nothing changed or added first; "somebody new" ends it as it did.
+      const first = await club.bringIn(csv);
+      stored(await club.people("email", "memberNumber"), [`8.2, ${at("tom")}, 101`], "before her answer, the held one was changed or another added");
+      asked(first, [2], "another member number and a far move is not asked");
+      await club.answer(csv, first, () => "new");
       stored(
         await club.people("email", "memberNumber"),
         [`8.2, ${at("tom")}, 101`, "21.4, no email, 205"],
@@ -663,7 +715,12 @@ describe("3. the club already holds the name", () => {
   it("[H09 limit] a line with an email, but another member number: the held one is as it was, and the other is added", () =>
     withClub(async (club) => {
       await club.hold({ name: TOM, memberNumber: "101", handicap: 21.4 });
-      await club.bringIn(file(["name", "email", "number", "handicap"], [{ name: TOM, email: at("tom"), number: "205", handicap: "8.2" }]));
+      const csv = file(["name", "email", "number", "handicap"], [{ name: TOM, email: at("tom"), number: "205", handicap: "8.2" }]);
+      // QA's changed rows (22 Dec): asked by itself, nothing changed or added first; "somebody new" ends it as it did.
+      const first = await club.bringIn(csv);
+      stored(await club.people("email", "memberNumber"), ["21.4, no email, 101"], "before her answer, the held one was changed or another added");
+      asked(first, [2], "another member number and a far move is not asked");
+      await club.answer(csv, first, () => "new");
       stored(
         await club.people("email", "memberNumber"),
         ["21.4, no email, 101", `8.2, ${at("tom")}, 205`],
@@ -709,7 +766,12 @@ describe("3. the club already holds the name", () => {
   it("[H13] under another member number: the held one is as it was, and the other is added", () =>
     withClub(async (club) => {
       await club.hold({ name: TOM, handicap: 8.2, memberNumber: "101" });
-      await club.bringIn(file(["name", "number", "handicap"], [{ name: TOM, number: "205", handicap: "21.4" }]));
+      const csv = file(["name", "number", "handicap"], [{ name: TOM, number: "205", handicap: "21.4" }]);
+      // QA's changed rows (22 Dec): asked by itself, nothing changed or added first; "somebody new" ends it as it did.
+      const first = await club.bringIn(csv);
+      stored(await club.people("memberNumber"), ["8.2, 101"], "before her answer, the held one was changed or another added");
+      asked(first, [2], "another member number and a far move is not asked");
+      await club.answer(csv, first, () => "new");
       stored(await club.people("memberNumber"), ["8.2, 101", "21.4, 205"], "a member was written over by the line of another member number");
       await club.controlIsWhole();
     }));
@@ -747,7 +809,14 @@ describe("3. the club already holds the name", () => {
   it("[H17] once, with a DIFFERENT email: both are kept, each with their own, and the name is said", () =>
     withClub(async (club) => {
       await club.hold({ name: TOM, email: at("tom"), handicap: 8.2 });
-      const r = await club.bringIn(file(["name", "email", "handicap"], [{ name: TOM, email: at("tom-junior"), handicap: "21.4" }]));
+      const csv = file(["name", "email", "handicap"], [{ name: TOM, email: at("tom-junior"), handicap: "21.4" }]);
+      // QA's changed rows (22 Dec): a different email on a name held once is asked, him among the choices; "somebody new"
+      // ends it as it did, each with their own email.
+      const first = await club.bringIn(csv);
+      stored(await club.people("email"), [`8.2, ${at("tom")}`], "before her answer, the held one was changed or another added");
+      asked(first, [2], "a different email on a name held once is not asked");
+      named(first, TOM);
+      const r = await club.answer(csv, first, () => "new");
       stored(await club.people("email"), [`8.2, ${at("tom")}`, `21.4, ${at("tom-junior")}`], "a member's email was replaced on the strength of a name alone");
       named(r, TOM);
       await club.controlIsWhole();
@@ -756,9 +825,14 @@ describe("3. the club already holds the name", () => {
   it("[H18] the same name and the same member number, with a new email: one person, the new email is stored, and it is said", () =>
     withClub(async (club) => {
       await club.hold({ name: TOM, email: at("tom"), memberNumber: "101", handicap: 8.2 });
-      const r = await club.bringIn(
-        file(["name", "email", "number", "handicap"], [{ name: TOM, email: at("tom-new"), number: "101", handicap: "8.0" }]),
-      );
+      const csv = file(["name", "email", "number", "handicap"], [{ name: TOM, email: at("tom-new"), number: "101", handicap: "8.0" }]);
+      // The product table's row 20 (22 Dec): the same number with another email and no ID is asked. "The same person"
+      // stores the new email, as the row always ended.
+      const first = await club.bringIn(csv);
+      stored(await club.people("email", "memberNumber"), [`8.2, ${at("tom")}, 101`], "before her answer, the email was replaced");
+      asked(first, [2], "the same number with another email is not asked");
+      named(first, TOM);
+      const r = await club.answer(csv, first, theMember);
       stored(await club.people("email", "memberNumber"), [`8, ${at("tom-new")}, 101`], "a member with a new email was doubled, or kept the old one");
       named(r, TOM);
       await club.controlIsWhole();
@@ -816,9 +890,12 @@ describe("3. the club already holds the name", () => {
       );
       stored(await club.people("name"), [`8.2, ${TOM}`, `5.2, ${ROB}`, `25.4, ${ROB}`], "somebody was given an index by guesswork");
       named(first, TOM, ROB);
+      // Since the import asks (22 Dec), the rows are questions, and until the one-row question (piece 6) the way out is the
+      // design's words 11: in Members, then the same file again.
+      asked(first, [2, 3, 4], "two lines of a name held once, or one line of a name held twice, are not asked");
       expect
-        .soft(read(first), "SAID: the answer does not give the way out that works: on the member in Members, and in the file")
-        .toMatch(/email or member number on [^.]*\bin Members\b[^.]*\byour file\b/i);
+        .soft(read(first), "SAID: the answer does not give the way out that works: in Members, then the same file again")
+        .toMatch(/\bChange the number, handicap ID or email in Members, or add the new person there\. Then import the same file again\./);
 
       await club.putOn(tom, { email: at("tom") });
       await club.putOn(rob, { memberNumber: "101" });
@@ -1126,11 +1203,12 @@ describe("5. the yearly file, its size, and an index that moves a long way", () 
         { name: ANN, was: 6.2, now: "11.3", by: 5.1, look: true },
         // A plus handicap: two better than scratch, to 3.1.
         { name: MOSS, was: -2, now: "3.1", by: 5.1, look: true },
-        // Known by his email, not by name alone.
-        { name: ROB, was: 12.4, now: "18.0", by: 5.6, held: at("rob"), line: at("rob"), look: false },
+        // Known by his email, not by name alone: named too since QA's S3 (22 Dec), every saved move of more than 5.0 is.
+        // (18.1, not 18.0: the app writes an index as `indexLabel` does, and 18.0 is "18".)
+        { name: ROB, was: 12.4, now: "18.1", by: 5.7, held: at("rob"), line: at("rob"), look: true },
       ];
       for (const p of people) {
-        expect(p.look, `CONTROL: the row's own figures for ${p.name}`).toBe(p.by > LARGE_MOVE && !p.held);
+        expect(p.look, `CONTROL: the row's own figures for ${p.name}`).toBe(p.by > LARGE_MOVE);
         await club.hold({ name: p.name, handicap: p.was, email: p.held ?? "" });
       }
       const r = await club.bringIn(file(["name", "email", "handicap"], people.map((p) => ({ name: p.name, email: p.line, handicap: p.now }))));
@@ -1179,6 +1257,11 @@ describe("6. one name and one email, and the number or the handicap ID is not th
     /** Nobody is worth a look. Without it, `names` must be in sight. */
     quiet?: true;
     names?: string[];
+    /** Since the import asks: these rows are questions, `want` is what is stored before her answer, and `answer` is hers. */
+    asks?: number[];
+    answer?: (q: Question) => Choice;
+    /** After her answer: everybody stored, the counts, and the words in sight. */
+    then?: { want: string[]; added?: number; updated?: number; says?: (string | RegExp)[]; quietAgain?: true };
   }
   const COLUMNS = ["name", "email", "number", "ghin", "handicap"] as const;
   const x = at("tom");
@@ -1234,7 +1317,10 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "Z3 c", what: "a handicap ID with a letter is compared letter for letter: A0042 is not A42",
       held: [{ name: TOM, ghin: "A0042", handicap: 12.4 }],
       lines: [{ name: TOM, ghin: "A42", handicap: "21.4" }],
-      want: ["12.4, A0042", "21.4, A42"], shown: ["ghin"], added: 1, names: [TOM],
+      // Another ID and a move of 9.0: asked by itself, as H13's ID form (QA's changed rows, 22 Dec). A0042 is still not A42.
+      want: ["12.4, A0042"], shown: ["ghin"], asks: [2], names: [TOM],
+      answer: () => "new",
+      then: { want: ["12.4, A0042", "21.4, A42"], added: 1 },
     },
     {
       id: "Z3 d", what: "000 is 0",
@@ -1258,7 +1344,11 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "Z4 one email", what: "nobody held, two lines 0042 and 42 on one email: one person, the later line (S05)",
       held: [],
       lines: [{ name: TOM, email: x, number: "0042", handicap: "8.2" }, { name: TOM, email: x, number: "42", handicap: "21.4" }],
-      want: [`21.4, ${x}, 0042`], added: 1, names: [TOM], says: ["21.4"],
+      // QA's S05 (22 Dec): one email on two lines more than 5.0 apart is asked, both rows; "the same person" ends as before.
+      want: [], asks: [2, 3], names: [TOM],
+      answer: (q) => (q.row === 2 ? { sameAsRow: 3 } : "new"),
+      // Her answer says row 3 is used, so its number is as row 3 writes it.
+      then: { want: [`21.4, ${x}, 42`], added: 1 },
     },
     // Renumbered, one line and one holder.
     {
@@ -1295,13 +1385,18 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "N4", what: "the number AND the handicap ID both changed: nobody can tell, so nothing is changed or added",
       held: [{ name: TOM, email: x, memberNumber: "101", ghin: "7001", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "205", ghin: "7002", handicap: "14.0" }],
-      want: [`12.4, ${x}, 101, 7001`], shown: ["email", "memberNumber", "ghin"], names: [TOM], says: [/\bon the member in Members, then import again\b/i],
+      // Asked now (22 Dec), and until the one-row question (piece 6) the way out is the design's words 11.
+      want: [`12.4, ${x}, 101, 7001`], shown: ["email", "memberNumber", "ghin"], names: [TOM], asks: [2],
+      says: [/\bChange the number, handicap ID or email in Members, or add the new person there\. Then import the same file again\./],
     },
     {
       id: "N5, F3", what: "a new number and an index that moved by more than 5.0, so it may be his son: saved, and both are said",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "21.4" }],
-      want: [`21.4, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`), `${TOM}: 12.4 to 21.4`],
+      // QA's changed rows (22 Dec): a new number and a move of more than 5.0 is asked by itself; "the same person" ends as before.
+      want: [`12.4, ${x}, 101`], asks: [2],
+      answer: theMember,
+      then: { want: [`21.4, ${x}, 205`], updated: 1, says: [numberChanged(`${TOM}, 101 to 205`), `${TOM}, 12.4 to 21.4`] },
     },
     {
       id: "N6", what: "inactive, with a new number: corrected, still inactive, and both are said",
@@ -1333,31 +1428,39 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "T2", what: "two held, one line with a number neither has: nobody can tell",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, memberNumber: "102", handicap: 21.4 }],
       lines: [{ name: TOM, email: x, number: "300", handicap: "14.0" }],
-      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM],
+      // Nobody can tell, so it is asked (22 Dec), and nothing is changed until she answers.
+      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM], asks: [2],
     },
     {
       id: "T3", what: "two held, two lines, both with new numbers: nobody can tell",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, memberNumber: "102", handicap: 21.4 }],
       lines: [{ name: TOM, email: x, number: "301", handicap: "14.0" }, { name: TOM, email: x, number: "302", handicap: "20.9" }],
-      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM],
+      want: [`12.4, ${x}, 101`, "21.4, no email, 102"], names: [TOM], asks: [2, 3],
     },
     {
       id: "T4, F2", what: "father held, and the file has his line and his son's: his is updated, the son is added without the email",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "101", handicap: "12.0" }, { name: TOM, email: x, number: "205", handicap: "21.4" }],
-      want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1, names: [TOM],
+      // The design's Q3 (QA's text wins): the son's row is asked, the father's waits for it; "somebody new" ends as before.
+      want: [`12.4, ${x}, 101`], asks: [3], names: [TOM],
+      answer: () => "new",
+      then: { want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1 },
     },
     {
       id: "T4 turned round", what: "the same, the son's line first",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "21.4" }, { name: TOM, email: x, number: "101", handicap: "12.0" }],
-      want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1, names: [TOM],
+      want: [`12.4, ${x}, 101`], asks: [2], names: [TOM],
+      answer: () => "new",
+      then: { want: [`12, ${x}, 101`, "21.4, no email, 205"], added: 1, updated: 1 },
     },
     {
       id: "T5", what: "one held, two lines, both with new numbers: nobody can tell",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }, { name: TOM, email: x, number: "206", handicap: "20.9" }],
-      want: [`12.4, ${x}, 101`], names: [TOM],
+      // The far row (20.9 against 12.4) is asked; the near one waits for that answer, so nothing is changed first. The
+      // product ruling lists T5 as "ask for all of them": the near row waiting rather than asked is QA's to settle.
+      want: [`12.4, ${x}, 101`], names: [TOM], asks: [3],
     },
     {
       id: "T6", what: "one held, a line with no number and a line with a new one: one person, renumbered, and named",
@@ -1390,13 +1493,13 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "M2", what: "two held of the name, the email says one and the number says the other: nobody can tell",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, email: z, memberNumber: "205", handicap: 21.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }],
-      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM],
+      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM], asks: [2],
     },
     {
       id: "M2 exchanged", what: "the two of the name have exchanged numbers in the file: nobody can tell either of them",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 12.4 }, { name: TOM, email: z, memberNumber: "205", handicap: 21.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "14.0" }, { name: TOM, email: z, number: "101", handicap: "20.9" }],
-      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM],
+      want: [`12.4, ${x}, 101`, `21.4, ${z}, 205`], names: [TOM], asks: [2, 3],
     },
     // A family on one email.
     {
@@ -1423,31 +1526,44 @@ describe("6. one name and one email, and the number or the handicap ID is not th
       id: "H13 said", what: "held under another number and not in the file: two people, and both numbers are said",
       held: [{ name: TOM, memberNumber: "101", handicap: 8.2 }],
       lines: [{ name: TOM, number: "205", handicap: "21.4" }],
-      want: ["8.2, no email, 101", "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      // QA's changed rows (22 Dec): H13 and its limits are asked by themselves, both numbers in sight; "somebody new" ends as before.
+      want: ["8.2, no email, 101"], asks: [2], says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      answer: () => "new",
+      then: { want: ["8.2, no email, 101", "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/] },
     },
     {
       id: "H13 said, ID", what: "the same with a handicap ID",
       held: [{ name: TOM, ghin: "7001", handicap: 8.2 }],
       lines: [{ name: TOM, ghin: "7002", handicap: "21.4" }],
-      want: ["8.2, 7001", "21.4, 7002"], shown: ["ghin"], added: 1, says: [/zz-Tom Hale\b[^.]*\b7002\b[^.]*\b7001\b/],
+      want: ["8.2, 7001"], shown: ["ghin"], asks: [2], says: [/zz-Tom Hale\b[^.]*\b7002\b[^.]*\b7001\b/],
+      answer: () => "new",
+      then: { want: ["8.2, 7001", "21.4, 7002"], added: 1, says: [/zz-Tom Hale\b[^.]*\b7002\b[^.]*\b7001\b/] },
     },
     {
       id: "H08 limit said", what: "the one held has an email, the file's cell is blank",
       held: [{ name: TOM, email: x, memberNumber: "101", handicap: 8.2 }],
       lines: [{ name: TOM, number: "205", handicap: "21.4" }],
-      want: [`8.2, ${x}, 101`, "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      want: [`8.2, ${x}, 101`], asks: [2], says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      answer: () => "new",
+      then: { want: [`8.2, ${x}, 101`, "21.4, no email, 205"], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/] },
     },
     {
       id: "H09 limit said", what: "the one held has no email, the file's line has one",
       held: [{ name: TOM, memberNumber: "101", handicap: 21.4 }],
       lines: [{ name: TOM, email: x, number: "205", handicap: "8.2" }],
-      want: ["21.4, no email, 101", `8.2, ${x}, 205`], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      want: ["21.4, no email, 101"], asks: [2], says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/],
+      answer: () => "new",
+      then: { want: ["21.4, no email, 101", `8.2, ${x}, 205`], added: 1, says: [/zz-Tom Hale\b[^.]*\b205\b[^.]*\b101\b/] },
     },
     {
-      id: "H13 quiet", what: "both are in the file, each under his own number: nothing to look at",
+      id: "H13 quiet", what: "both are in the file, each under his own number: asked once, then nothing to look at",
       held: [{ name: TOM, memberNumber: "101", handicap: 8.2 }],
       lines: [{ name: TOM, number: "205", handicap: "21.4" }, { name: TOM, number: "101", handicap: "8.0" }],
-      want: ["8, no email, 101", "21.4, no email, 205"], added: 1, updated: 1, quiet: true,
+      // The design's Q3 (22 Dec): his handicap moved and a namesake joins on a new number, so one question once, and the
+      // same file after her answer is quiet. "Somebody new" ends as it did.
+      want: ["8.2, no email, 101"], asks: [2],
+      answer: () => "new",
+      then: { want: ["8, no email, 101", "21.4, no email, 205"], added: 1, updated: 1, quietAgain: true },
     },
     // The marks that make another letter are not accents.
     {
@@ -1470,20 +1586,40 @@ describe("6. one name and one email, and the number or the handicap ID is not th
     },
   ];
 
-  for (const { id, what, held, lines, want, shown = ["email", "memberNumber"] as Shown[], added = 0, updated = 0, says: words = [], quiet, names = [TOM] } of rows) {
+  const inSight = (r: Answer, words: readonly (string | RegExp)[], when: string) => {
+    for (const w of words) {
+      if (typeof w === "string") expect.soft(read(r), `SAID: not in the answer${when}`).toContain(w);
+      else expect.soft(read(r), `SAID: not in the answer${when}`).toMatch(w);
+    }
+  };
+  for (const { id, what, held, lines, want, shown = ["email", "memberNumber"] as Shown[], added = 0, updated = 0, says: words = [], quiet, names = [TOM], asks = [], answer, then } of rows) {
     it(`[${id}] ${what}`, () =>
       withClub(async (club) => {
         for (const m of held) await club.hold(m);
-        const r = await club.bringIn(file(COLUMNS, lines));
-        stored(await club.people(...shown), want, what);
+        const csv = file(COLUMNS, lines);
+        const r = await club.bringIn(csv);
+        stored(await club.people(...shown), want, asks.length ? `before her answer, ${what}` : what);
         expect
           .soft({ imported: r.imported, updated: r.updated }, "SAID: the answer does not count them truly (the control is one added)")
           .toEqual({ imported: added + 1, updated });
+        asked(r, asks, what);
         if (quiet) notNamed(r, ...names);
         else named(r, ...names);
-        for (const w of words) {
-          if (typeof w === "string") expect.soft(read(r), "SAID: not in the answer").toContain(w);
-          else expect.soft(read(r), "SAID: not in the answer").toMatch(w);
+        inSight(r, words, "");
+        if (answer && then) {
+          const after = await club.answer(csv, r, answer);
+          stored(await club.people(...shown), then.want, `after her answer, ${what}`);
+          expect
+            .soft({ imported: after.imported, updated: after.updated }, "SAID: her answer is not counted truly")
+            .toEqual({ imported: then.added ?? 0, updated: then.updated ?? 0 });
+          asked(after, [], `answered, and asked again: ${what}`);
+          inSight(after, then.says ?? [], " after her answer");
+          if (then.quietAgain) {
+            const again = await club.bringIn(csv);
+            asked(again, [], `the same file after her answer asks again: ${what}`);
+            notNamed(again, ...names);
+            expect.soft({ imported: again.imported, updated: again.updated }, "SAID: the same file again changed something").toEqual({ imported: 0, updated: 0 });
+          }
         }
         await club.controlIsWhole();
       }));
@@ -1499,7 +1635,14 @@ describe("6. one name and one email, and the number or the handicap ID is not th
     it(`[T7] nobody held, one name and one email on three lines (${order.map((i) => three[i].number ?? "no number").join(", ")}): 101 and 102 are both there, and the name is said`, () =>
       withClub(async (club) => {
         const csv = file(COLUMNS, order.map((i) => three[i]));
-        const r = await club.bringIn(csv);
+        // Since the import asks (22 Dec): the line with no number may be either of them, so the name is asked (step 8: while
+        // it has a question, nothing of it is saved), and her answer ends it as the row always did.
+        const rowOf = (i: number) => 2 + order.indexOf(i);
+        const first = await club.bringIn(csv);
+        stored(await club.people("memberNumber"), [], "before her answer, a row of a name with a question open was saved");
+        asked(first, [2, 3, 4], "one email on three lines, one with no number, is not asked");
+        named(first, TOM);
+        const r = await club.answer(csv, first, (q) => (q.row === rowOf(0) ? { sameAsRow: rowOf(1) } : "new"));
         const people = await club.people("memberNumber");
         expect.soft(people, "STORED: 101 is lost, or has another's index").toContain("8.2, 101");
         expect.soft(people, "STORED: 102 is lost, or has another's index").toContain("21.4, 102");

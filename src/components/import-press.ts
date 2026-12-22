@@ -13,7 +13,8 @@ import { inWords, mayHaveGoneThrough } from "@/lib/press-in-words";
  */
 export async function importMembers(text: string, answers?: ImportAnswers): Promise<{ result: MemberImportResult } | { error: string }> {
   // Her answers go with the file they are about: nothing was kept between the presses (`ImportQuestions.tsx`).
-  const said = await inWords(async () => ({ ok: true as const, result: await importCsvMembers(text, answers) }), {
+  const send = () => (answers ? importCsvMembers(text, answers) : importCsvMembers(text));
+  const said = await inWords(async () => ({ ok: true as const, result: await send() }), {
     not: "Nothing was added",
     nothingTyped: true,
   });

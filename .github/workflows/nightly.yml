@@ -81,6 +81,29 @@ jobs:
       crawl: "on"
     secrets: inherit
 
+  # The member import's promises in full (22 Dec 2026): part c of import-asks-promises.test.ts samples 100,000
+  # files in every CI run and 1,000,000 here (IMPORT_ASKS_C=all). Gates nothing: `deploy` needs only the round, so a
+  # finding here is read from this job, like the weekly's.
+  import-asks:
+    name: Member import, every promise in full
+    needs: dedupe
+    if: ${{ !cancelled() && needs.dedupe.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    # Part c's own bound is 20 minutes (its `timeout`); the install is the rest.
+    timeout-minutes: 30
+    steps:
+      # Pure functions only: no database, so not the shared set-up (which migrates one).
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Every promise, 1,000,000 sampled files
+        run: npx vitest run src/lib/domain/__tests__/import-asks-promises.test.ts
+        env:
+          IMPORT_ASKS_C: all
+
   deploy:
     # Only after a CLEAN verdict: the round's result is failure for anything else.
     name: Deploy what the round cleared

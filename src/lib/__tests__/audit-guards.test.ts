@@ -457,8 +457,9 @@ describe("roster CSV import", () => {
 
   it("asks whoIsWho who each line is, and keeps no list of names or emails of its own", () => {
     // It kept two maps current as it read down the file, so one file could not duplicate a person; and the map of
-    // names made a father and son of one name one member. One function decides for the whole file now.
-    expect(body).toMatch(/whoIsWho\(/);
+    // names made a father and son of one name one member. One function decides for the whole file now (since 22 Dec
+    // through `whoIsWhoInFull`, which also says whether the club reads as renumbered).
+    expect(body).toMatch(/whoIsWho(InFull)?\(/);
     expect(body).not.toMatch(/byName|byEmail/);
   });
 

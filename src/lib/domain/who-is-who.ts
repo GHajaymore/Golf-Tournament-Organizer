@@ -5,7 +5,7 @@ import { norm } from "./name-norm";
 
 /**
  * WHO IS WHO, FOR A LIST OF PEOPLE FROM OUTSIDE: THIS MEMBER, SOMEBODY NEW, OR ASK (design of 20 Dec 2026, with the
- * product ruling of that day, QA's GO of 22 Dec and the Security ruling on rows 20 and 22).
+ * product ruling of that day, QA's GO of 22 Dec, and the security review).
  *
  * A father and son of one name were one member, a club that gave out new numbers was doubled, and a line nobody could
  * place was listed with advice. This is the ONE place that says, for every line of a file, who it is: a member (and what
@@ -20,17 +20,22 @@ import { norm } from "./name-norm";
  *   3. ONE EMAIL ON TWO ROWS with nothing against is one person, the later row used, while the handicaps are within 5.0
  *      and no other member of the name could be one of them. More than 5.0 apart: asked (S05), or only the bare row asked
  *      where the other carries his number (C, with one Tom held).
- *   4. EXACT FIRST: rows that say exactly what the club holds of one member, each the other's only such, are that member,
- *      where they account for every row or every member of the name (QA 3.1).
+ *   4. EXACT FIRST: rows that say exactly what the club holds of one member, each the other's only such, are that member
+ *      (QA 3.1). Peeled in rounds, each round all at once, so no order of rows or members decides.
  *   5. WEIGH each row against each member, sign by sign (email, member number, handicap ID: same, different or silent; an
  *      ID another member of the name holds is different). The ruling's table says SAME, ASK or NEW for one row and one
  *      member; a row is settled on a member only where the table says SAME and that member fits it strictly better than
  *      every other member of the name. A row carrying a namesake's ID is settled on him or asked, never on anybody else
  *      (QA S2). For a name held twice or more, a number alone does not settle a row whose handicap is nearer another of
  *      the name, nor any row at all in a club that has been renumbered (design 1.4).
- *   6. WHAT IS LEFT: told apart from every member it could be, somebody new; otherwise asked.
- *   7. WHILE A NAME HAS A QUESTION OPEN nothing of that name is written and nobody of it is added: the sure rows wait. So
- *      the same file asks the same question however often it is sent, and the question's digest does not move (step 8).
+ *   6. WHAT IS LEFT: told apart from every member it could be, somebody new; otherwise asked. A row with nothing but the
+ *      name, whose every member a better row took, is somebody new; a row with a sign of its own is told apart only from a
+ *      row that is its member exactly (QA's Q3: a son joining on a new number is asked once).
+ *   7. WHILE A NAME HAS A QUESTION OPEN nothing of that name is written and nobody of it is added: the sure rows wait.
+ *   8. WOULD THE SAME FILE ASK THE SAME? The name's sure rows are saved in memory, in every order of its rows (the file's
+ *      order and its reverse past MOST_ROWS_IN_EVERY_ORDER), and steps 1 to 7 run again. If anything would then ask,
+ *      wait, add or write again, nothing of the name is sure: every row that would write is asked. So the same file asks
+ *      the same question however often it is sent, and the question's digest does not move.
  * Never counted: handicap (it only makes us more careful past 5.0), phone, home club, gender, tee, notes.
  */
 
@@ -42,7 +47,7 @@ export function movedFar(from: number, to: number): boolean {
   return Math.abs(Math.round(from * 10) - Math.round(to * 10)) > Math.round(LARGE_MOVE * 10);
 }
 
-/** More rows than this of one name are every one of them asked, none paired (Security, 22 Dec). */
+/** More rows than this of one name are every one of them asked, none paired (22 Dec). */
 export const MOST_ROWS_OF_ONE_NAME = 20;
 
 /** Somebody the club holds. */
@@ -161,18 +166,13 @@ export function nameKey(name: string): string {
   return parts.length === 2 && parts[0] && parts[1] && !SUFFIX.test(parts[1]) ? `${parts[1]} ${parts[0]}` : folded;
 }
 
-/** One full name, whatever its capitals, accents, spaces or order ("Hale, Tom"). */
-export function sameName(a: string, b: string): boolean {
-  return nameKey(a) === nameKey(b);
-}
-
 /** What a spreadsheet writes in a number cell that holds none (ruling 4c). */
 const SAYS_NOTHING = new Set(["", "na", "n/a", "none", "nil", "-", "--", "tbc", "tba"]);
 /** "1.23E+11": a number Excel has turned into a figure nobody can read back. */
 const SPREADSHEET_FIGURE = /^\d+(\.\d+)?e\+\d+$/i;
 
 /** A number cell a spreadsheet has turned into a figure: blank, and said. */
-export function unreadableNumber(raw: string): boolean {
+function unreadableNumber(raw: string): boolean {
   return SPREADSHEET_FIGURE.test((raw ?? "").trim());
 }
 
@@ -203,19 +203,8 @@ export type Sign = "same" | "different" | "silent";
 const signOf = (a: string, b: string): Sign => (!a || !b ? "silent" : a === b ? "same" : "different");
 const emailKey = (e: string) => (e ?? "").trim().toLowerCase();
 
-/** Two people's email, member number and handicap ID, sign by sign. Nothing else is looked at. */
-export function signs(
-  a: { email: string; memberNumber: string; ghin: string },
-  b: { email: string; memberNumber: string; ghin: string },
-): { email: Sign; number: Sign; id: Sign } {
-  return {
-    email: signOf(emailKey(a.email), emailKey(b.email)),
-    number: signOf(numberKey(a.memberNumber), numberKey(b.memberNumber)),
-    id: signOf(idKey(a.ghin), idKey(b.ghin)),
-  };
-}
 
-// ─── The table (product ruling 4b; Security 22 Dec: row 20 always asked, row 22 asked past 5.0) ───────────────────────
+// ─── The table (product ruling 4b, as typed in part a: row 20 always asked, row 22 asked past 5.0) ─────────────────────
 
 /** Row n of the table is at n - 1. S same, _ silent, D different, in the order email, member number, handicap ID. */
 const TABLE = [
@@ -260,22 +249,24 @@ interface Pair {
 /** `a` fits strictly better than `b`: no fewer signs the same, no more against, and better in one. */
 const beats = (a: Pair, b: Pair) => a.same >= b.same && a.against <= b.against && (a.same > b.same || a.against < b.against);
 
-/** Who every line is, in the file's order. */
+/**
+ * Who every line is, in the file's order. A file that reads as a renumbered club (`readsAsRenumbered`) is worked as
+ * one, so a number alone settles nobody of a name held twice (design 1.4).
+ */
 export function whoIsWho(lines: readonly FileLine[], held: readonly HeldPerson[], more?: WhoMore): Who[] {
-  return whoIsWhoInFull(lines, held, more).who;
+  const told = more?.renumbered === true;
+  const first = matchAll(lines, held, told, more?.apart ?? []);
+  if (told || !readsAsRenumbered(first)) return first;
+  return matchAll(lines, held, true, more?.apart ?? []);
 }
 
 /**
- * Who every line is, and whether the club reads as renumbered: two or more rows in the list question (a club that gave
- * out new numbers). The first press finds that, and the answer it gives carries it, so the press with her answers works
- * the same questions out even after the other names are saved (design 1.4).
+ * A club that gave out new numbers: two or more rows in the list question. The first press finds it, and its answer
+ * carries it back with her answers, so the press with them works the same questions out after the other names are
+ * saved. Working the file as renumbered keeps every row of the list question in it (a name held once is never vetoed).
  */
-export function whoIsWhoInFull(lines: readonly FileLine[], held: readonly HeldPerson[], more?: WhoMore): { who: Who[]; renumbered: boolean } {
-  const told = more?.renumbered === true;
-  const first = matchAll(lines, held, told, more?.apart ?? []);
-  const listed = first.filter((w) => w.is === "ask" && w.inList).length;
-  if (told || listed < 2) return { who: first, renumbered: told };
-  return { who: matchAll(lines, held, true, more?.apart ?? []), renumbered: true };
+export function readsAsRenumbered(who: readonly Who[]): boolean {
+  return who.filter((w) => w.is === "ask" && w.inList).length >= 2;
 }
 
 /**
@@ -448,6 +439,7 @@ function settleName(c: NameCtx, local: Local): Map<number, Who> {
   if (c.rows.length < 2 || [...first.values()].some((w) => w.is === "ask" || w.is === "waits")) return first;
   /** Would the answer for row i write: a new member, or something on a member of the name (another name's: as it was). */
   const writesOn = (club: Local, i: number, w: Who) => {
+    if (c.lines[i].refused) return false;
     if (w.is === "new") return true;
     if (w.is !== "member" || w.by === "exact") return false;
     const k = club.held.findIndex((h) => h.id === w.id);
@@ -511,6 +503,8 @@ function savedInMemory(c: NameCtx, local: Local, answers: ReadonlyMap<number, Wh
   for (const i of order) {
     const w = answers.get(i)!;
     const l = c.lines[i];
+    // A row whose email cannot be read is never stored, whatever it is (it still counts as one of the name).
+    if (l.refused) continue;
     if (w.is === "member") {
       const k = held.findIndex((h) => h.id === w.id);
       if (k < 0) continue;
@@ -876,10 +870,15 @@ function matchName(c: NameCtx, local: Local, unsure: boolean): Map<number, Who> 
     const taken = cands.filter((k) => settled.has(k));
     // Every row of the person she may say it is, so the choices do not hang on which of them came later.
     const takenChoices = taken.flatMap((k) => (mergedInto.get(settled.get(k)!) ?? [settled.get(k)!]).map((r): Choice => ({ sameAsRow: rowNo(r) })));
+    // The ruling's 4d: a row carrying nothing but the name, whose every member a better row took, is somebody new, and
+    // said (H08 limit, H02), whether or not that row was his exactly. A row with a number, ID or email of its own is told
+    // apart only from a row that is his exactly; otherwise it is asked (QA's Q3). "The one member left" is not taken from
+    // a name alone: it fits every member of the name as well, so it is asked (promise 4).
+    const nameOnly = !s.e && !s.n && !s.d;
     if (untaken.length === 0) {
       // Every member it could be is another row's. Told apart from each, and from each one's row: somebody new.
       const apartFrom = taken.every((k) => {
-        if (!settledExactly.has(k)) return false;
+        if (!settledExactly.has(k) && !nameOnly) return false;
         const r = settled.get(k)!;
         const theirs = [
           [hE[k], sign(r).e],
@@ -961,7 +960,7 @@ function saidFor(c: NameCtx, local: Local, i: number, k: number, rows: readonly 
     said.some((s) => s !== "email-not-saved" && s !== "unreadable-number") ||
     (l.figure !== null && (h.handicap === null || Math.round(h.handicap * 10) !== Math.round(l.figure * 10)));
   if (!h.active && writes) said.push("still-inactive");
-  // Known by the name alone where the club holds two or more of it, and something is filled in (Security, row 14).
+  // Known by the name alone where the club holds two or more of it, and something is filled in (row 14).
   if (p.same === 0 && (local.held.length > 1 || p.far) && (said.includes("email-added") || said.includes("number-added") || said.includes("id-added"))) {
     said.push("one-of-two");
   }
