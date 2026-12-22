@@ -1,0 +1,66 @@
+[
+ {
+  "what": "RERUN #1 (new row: a round at one course, its only match played at another) P1: scoredOffItsCard is a count again: a match played at a course of its own counts as scored off its round's card",
+  "file": "src/lib/services/tournament-read.ts",
+  "from": "        matches.some((m) => m.scored && !ownCard(m.courseId));",
+  "to": "        matches.some((m) => (m.scored && !ownCard(m.courseId)) || m.scored);",
+  "audit": [
+   "src/lib/__tests__/what-was-played-keeps-its-course-where-players-choose.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #57 (rewritten: given is gone; the changed round is said before what was scored there) P2: owed A2: what its going would change is said before what was scored there",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "  if (scored.length > 0) {\n    const { t, round } = scored[0];",
+  "to": "  if (changed) return changed.games !== null ? removingSideGamesRefusal(changed.round.listed, changed.t, changed.games) : changed.t.completed ? removingCompleted(changed.t.name) : removingClosedRound(changed.round.listed, changed.t.name);\n  if (scored.length > 0) {\n    const { t, round } = scored[0];",
+  "audit": [
+   "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #74 (rewritten: course.id is narrowed to a string in the block, so the typed card holds only its own tournament) nameMatchVenue: a typed card reaches no other tournament's scores (moved: qa-breaks-course-piece-3-second-build.json)",
+  "file": "src/lib/services/match-played-at.ts",
+  "from": "if (to.typedItsCard && course.id !== null) {",
+  "to": "if (to.typedItsCard && course.id !== null && eventId === \"\") {",
+  "audit": [
+   "src/lib/__tests__/the-other-doors-that-give-a-scored-round-a-course.audit.test.ts",
+   "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #99 (new row: a live tournament on record, archived before its match is worked) H13-2 R3-1 an archived tournament's matches are worked again on the corrected card (moved, and rewritten in part 1: qa-breaks-h13-a5.json)",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "      if (await archiveRefusalFor(eventId)) {\n        leaves(round, \"archived\");",
+  "to": "      if (eventId === \"\" && archiveRefusalFor.length < 0) {\n        leaves(round, \"archived\");",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #100 (same new row) H13-2 R3-1 an archived tournament's matches are dropped from the record, so no save after the renewal finishes them (moved, and rewritten in part 1: qa-breaks-h13-a5.json)",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "        leaves(round, \"archived\");\n        continue;",
+  "to": "        leaves(round, \"archived\");\n        await takeOffRecord(round);\n        continue;",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #101 (retargeted: the two tests it named are not on this branch) The draw of a closed qualifying round is not asked again after the card moves who goes through (moved: qa-breaks-medal-rescore.json)",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "        await drawAgainIfClosed(eventId, stageId);",
+  "to": "        if (eventId === \"\") await drawAgainIfClosed(eventId, stageId);",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+  ]
+ },
+ {
+  "what": "RERUN #116 (new rows: another desk card and another tournament first match land under Keep) #1831: H13-2 R3-3 the old card is kept on the played tournaments though the course has moved on (moved, and rewritten in part 1: qa-breaks-scoring-group-all.json)",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "if (still === 0) return { refused",
+  "to": "if (still < 0) return { refused",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ }
+]
