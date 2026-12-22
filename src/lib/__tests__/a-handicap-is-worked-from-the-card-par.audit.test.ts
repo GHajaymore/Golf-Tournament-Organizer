@@ -124,7 +124,7 @@ describe("a Course Handicap is worked from the card's par, by every reader of th
   it("the board, the round's list and the card's list price the medal off the card's 72", async () => {
     const state = (await loadEventState(ids.event))!;
     const list = await roundHandicapsFor(ids.event, ids.medal);
-    const card = await handicapsForRound(ids.event, 18, ids.white, 100);
+    const card = await handicapsForRound(ids.event, 18, ids.white, { stage: null }, 100);
     for (const who of Object.keys(FIELD) as Who[]) {
       const want = byTheRules(who, 100);
       expect(state.strokeHandicapFor(player[who], ids.medal), `board, ${who}`).toBe(want);
