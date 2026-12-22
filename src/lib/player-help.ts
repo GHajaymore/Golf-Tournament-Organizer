@@ -549,6 +549,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Playing as a guest? Your link opens messages too. No email needed.",
       "Told your posts are off? You can still message your {organizer}.",
       "Out of the event? You can read messages, not post.",
+      "If your mobile number changes, tick “Also text me” again.",
     ],
   },
   {

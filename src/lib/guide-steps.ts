@@ -90,6 +90,7 @@ export const GUIDE_STEPS: GuideSection[] = [
         ],
       },
       { kind: "tip", text: "A member with no handicap shows **No index yet**, never 0 — a blank handicap is not scratch." },
+      { kind: "tip", text: "If a member's mobile number changes, they tick **Also text me** again in their Messages." },
       { kind: "h", text: "Staff" },
       { kind: "where", text: "Set up → Staff & helpers ({organizers} only)" },
       {

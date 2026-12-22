@@ -27,6 +27,7 @@ import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/r
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
+import { textChoiceAfter, textChoiceStands, type MemberContact } from "@/lib/domain/sms";
 
 /**
  * Club roster management.
@@ -254,9 +255,25 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true, handicap: true, handicapType: true, handicapSource: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      smsOptIn: true,
+      smsOptInAt: true,
+      smsOptOutAt: true,
+      handicap: true,
+      handicapType: true,
+      handicapSource: true,
+    },
   });
   const heldById = new Map(existing.map((m) => [m.id, heldIndex(m)]));
+  // "Also text me" is judged once for the whole file: the row as the file found it, against the row the
+  // file leaves (`textChoiceStands`). Never against what an earlier line of this same file wrote.
+  const startById = new Map(existing.map((m) => [m.id, m]));
+  const contactById = new Map<string, MemberContact>(existing.map((m) => [m.id, { phone: m.phone, email: m.email }]));
+  const askedAgain = new Set<string>();
   const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
   const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
 
@@ -322,7 +339,19 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
         skippedDuplicates += 1;
         continue;
       }
-      const now = await prisma.member.update({ where: { id: existingId }, data: patch });
+      // A line that leaves the row on another number asks "Also text me" again in the same write, so the number
+      // is never saved without it. A later line of the file that puts it back gives it back (below). A row this
+      // same file made holds no choice.
+      const start = startById.get(existingId) ?? { phone: "", email: "", smsOptIn: false };
+      const sofar = contactById.get(existingId) ?? { phone: "", email: "" };
+      // As the patch writes them: a blank cell leaves what the row holds.
+      const contactAfter = { phone: data.phone || sofar.phone, email: data.email || sofar.email };
+      const now = await prisma.member.update({
+        where: { id: existingId },
+        data: { ...patch, smsOptIn: textChoiceAfter(start, contactAfter, "staff") },
+      });
+      if (start.smsOptIn && !now.smsOptIn) askedAgain.add(existingId);
+      contactById.set(existingId, { phone: now.phone, email: now.email });
       // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
       if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
       heldById.set(existingId, heldIndex(now));
@@ -341,6 +370,22 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     if (data.email) byEmail.set(data.email, created.id);
     byName.set(data.name.trim().toLowerCase(), created.id);
     imported += 1;
+  }
+
+  /**
+   * ONE FILE IS ONE SAVE. A line that moved a member's number asked "Also text me" again at once, so a file
+   * stopped half-way leaves it asked, never a new number under an old choice. A member the file then left on
+   * the number it found them on had nothing changed, and keeps the choice: given back only while nobody has
+   * ticked or unticked it since the file began (both dates as they were).
+   */
+  for (const id of askedAgain) {
+    const start = startById.get(id);
+    const end = contactById.get(id);
+    if (!start || !end || !textChoiceStands(start, end, "staff")) continue;
+    await prisma.member.updateMany({
+      where: { id, organizationId, smsOptIn: false, smsOptInAt: start.smsOptInAt, smsOptOutAt: start.smsOptOutAt },
+      data: { smsOptIn: true },
+    });
   }
 
   await refresh();
@@ -420,7 +465,10 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
     if (clash) return { ok: false, error: `${clash.name} is already on the roster with that email.` };
   }
 
-  await prisma.member.update({ where: { id: memberId }, data });
+  // A new number or a replaced email asks "Also text me" again, in the same write: Members is a staff door,
+  // even on the secretary's own row.
+  const contactAfter = { phone: data.phone ?? member.phone, email: data.email ?? member.email };
+  await prisma.member.update({ where: { id: memberId }, data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, "staff") } });
   await refresh();
   return { ok: true };
 }
