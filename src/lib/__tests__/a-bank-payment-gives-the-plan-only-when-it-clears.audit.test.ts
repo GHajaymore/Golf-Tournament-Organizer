@@ -1,11 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 /**
  * HARD CASES, WRITTEN BEFORE THE CURE: F-DELAYED-PAY, "delayed card payments are checked before any
  * club pays" (QA gate of 18 Dec on #1827, conditions (b) and (c); done means: "In test mode, a
  * payment that clears days later gives the club its plan only when it clears. Until then a second
- * payment page is refused and says the first is still waiting.").
+ * payment page is refused and says the first is still waiting."), brought into line with the Golf
+ * Product Lead's ruling of 22 Dec (the words, cards only, no lapse for a first payment that never
+ * cleared, and a bounced first payment paid in Manage billing).
  *
  * This is the club paying TourneyHQ for its PLAN, through Stripe's own pages. It is not player money
  * and nothing here moves any (Hard rule 7 is about a field's money). No real account, key or
@@ -20,15 +24,19 @@ import { PrismaClient } from "@prisma/client";
  * nothing says "your first payment is still on its way": a second Pay is either handed a second
  * payment page (before the webhook) or told "use Manage billing" (after it).
  * `checkoutUrl` names no `payment_method_types`, so which methods Checkout offers is the Stripe
- * dashboard's setting, which nobody here has seen (condition (c)).
+ * dashboard's setting; the ruling is that the app itself asks for cards only.
  *
  * Each case walks it as it happens: the secretary presses Pay through the real action, pays on the
  * (stand-in) page, Stripe sends its events to the real webhook route, the real service writes the
- * real row, and the club's plan is read by the app's own reader (`limitStatus`). Cases marked RED ON
- * MAIN are the fault and go green with the cure; cases marked CONTROL are green on main and must
- * stay green, so a cure that refuses too much is caught as surely as one that refuses too little.
- * The table, with the reason each red is the fault: hard-cases-delayed-pay-2026-12-22.md in the
- * team's notes.
+ * real row, the club's plan is read by the app's own reader (`limitStatus`), and the plan panel is the
+ * one the real club settings page draws from those rows. Cases marked RED ON MAIN are the fault and go
+ * green with the cure; cases marked CONTROL are green on main and must stay green, so a cure that
+ * refuses too much is caught as surely as one that refuses too little. The table, with the reason
+ * each red is the fault: hard-cases-delayed-pay-2026-12-22.md in the team's notes.
+ *
+ * THE WORDS are the ruling's, written out here in full and compared whole: a cure that says
+ * something near them is not the ruling. The only latitude taken is typographic: a curly apostrophe
+ * reads as a straight one, and runs of white space as one space.
  *
  * Fixture rows carry the zz-audit-delayed-pay mark, invented names and example.invalid addresses,
  * and are deleted in a finally.
@@ -37,6 +45,8 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const jar = vi.hoisted(() => new Map<string, string>());
+/** What the browser's address bar holds when the club settings page is drawn (`?billing=success` on return). */
+const viewing = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => {
@@ -49,12 +59,20 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers({ host: "localhost:3000", "x-forwarded-proto": "http" }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
+  },
+  useSearchParams: () => new URLSearchParams(viewing.search),
+}));
 vi.mock("stripe", async () => ({ default: (await import("./stand-in-stripe")).StandInStripe }));
 
 import { createSession } from "@/lib/auth";
 import { startCheckout, type BillingResult } from "@/app/actions/billing";
 import { POST } from "@/app/api/stripe/webhook/route";
 import { limitStatus } from "@/lib/services/limits";
+import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
   WEBHOOK_SIGNATURE,
   change,
@@ -62,20 +80,42 @@ import {
   debitClears,
   debitFails,
   misses,
+  pagesAsked,
   payOnPage,
   renewalDebitStarted,
   resetWorld,
   rows,
   snapshot,
   stripeCancels,
+  stripeLeavesUnpaid,
   type StripeRow,
 } from "./stand-in-stripe";
 
 const prisma = new PrismaClient();
 const MARK = "zz-audit-delayed-pay";
 const email = (who: string) => `${MARK}-${who}@example.invalid`;
-/** Done means: "says the first is still waiting". The exact words are the Golf Product Lead's (table, Q1). */
-const STILL_WAITING = /wait/i;
+
+/*
+ * THE RULED WORDS (Golf Product Lead, 22 Dec), with {Plan} the plan's own name: every case pays for
+ * Society, whose name is Birdie (plans.ts; checked in beforeAll, so a rename reads as the fixture).
+ */
+/** (1) A second Pay refused while the first payment clears, to the owner and the treasurer alike. */
+const STILL_CLEARING =
+  "Your first payment is waiting to clear at the bank, so there is nothing more to pay. Bank payments can take several working days. Your Birdie plan starts here the day it clears.";
+/** (2) The panel on return from Stripe, for every payment: nothing has been "received" yet. */
+const BACK_FROM_STRIPE =
+  "Thanks. Stripe has your payment. Your plan starts here as soon as it clears: usually within a minute for a card, or a few working days for a bank payment.";
+/** (2) The panel on every later visit while the first payment clears: a status line, not an alert. */
+const ON_ITS_WAY =
+  "Payment on its way: your first payment for Birdie is clearing at the bank. Until it clears, the club stays on Par and Par's limits apply. There is nothing more to pay.";
+/** (5) The panel after a FIRST payment bounced, in place of the renewal's "update the card". */
+const FIRST_FAILED =
+  "Your first payment for Birdie didn't go through, so the club is still on Par. Pay the open bill in Manage billing (a card is quickest) and Birdie starts when it clears.";
+/** (5) A new Pay refused after a first payment bounced. */
+const FIRST_FAILED_REFUSAL =
+  "Your first payment for Birdie didn't go through. Pay that bill in Manage billing rather than starting a new one, so you are never charged twice.";
+/** Today's words for a RENEWAL that bounced, which the ruling keeps (decision A4). */
+const RENEWAL_FAILED = "The last payment didn't go through. Update the card in Manage billing — Stripe will try again.";
 
 const saved = { key: process.env.STRIPE_SECRET_KEY, secret: process.env.STRIPE_WEBHOOK_SECRET };
 
@@ -129,20 +169,23 @@ async function club(who: string): Promise<Club> {
   return { who, orgId: org.id, ownerId: owner.id, treasurerId: treasurer.id, eventId: event.id };
 }
 
-/** Somebody at the club presses Pay for Society, monthly, on Club settings → Your plan. */
-async function pressPay(userId: string): Promise<BillingResult> {
+/** Somebody at the club presses Pay for Society (Birdie) on Club settings → Your plan. */
+async function pressPay(userId: string, interval: "month" | "year" = "month"): Promise<BillingResult> {
   jar.clear();
   expect(await createSession(userId), "the fixture's sign-in was refused").toBe(true);
-  const result = await startCheckout("society", "month", "");
+  const result = await startCheckout("society", interval, "");
   // `checkoutUrl` answers any Stripe error with "Couldn't reach the payment page": a question the
   // stand-in cannot answer must not pass for a refusal.
   expect(misses, `the app asked the stand-in Stripe something it cannot answer (add it there): ${misses.join(", ")}`).toEqual([]);
   return result;
 }
 
+/** What a refused press said, a curly apostrophe read as a straight one. */
+const refusalOf = (result: BillingResult) => (result.ok ? "" : result.error.replace(/[\u2018\u2019]/g, "'"));
+
 /** The page the last press was handed, read from Stripe. */
 function pageHandedOut(result: BillingResult): StripeRow {
-  expect(result, "the first press was not handed a payment page").toMatchObject({ ok: true });
+  expect(result, "the press was not handed a payment page").toMatchObject({ ok: true });
   const url = result.ok ? result.url : "";
   const page = rows("checkout.session", (s) => s.url === url)[0];
   expect(page, `no page at Stripe has the url ${url}`).toBeDefined();
@@ -150,6 +193,14 @@ function pageHandedOut(result: BillingResult): StripeRow {
 }
 
 const openPages = (customer: unknown) => rows("checkout.session", (s) => s.customer === customer && s.status === "open");
+
+/** Ruling (6): the page is asked for cards only (Apple Pay and Google Pay come under "card"), and no dashboard configuration in their place. */
+function askedForCardsOnly(page: StripeRow, who: string) {
+  const asked = pagesAsked.get(page.id);
+  expect(asked, `the stand-in has no record of what was asked for ${page.id}`).toBeDefined();
+  expect(asked?.payment_method_types, `${who}: the payment page was not asked for cards only, so the Stripe dashboard decides how a club may pay (a bank debit leaves it on Par for days)`).toEqual(["card"]);
+  expect(asked?.payment_method_configuration, `${who}: a dashboard payment-method configuration was asked for beside cards only`).toBeUndefined();
+}
 
 let eventSeq = 0;
 /** Stripe sends one event to the real webhook route. An object passed in is a copy kept from earlier: a late or replayed event. */
@@ -173,6 +224,82 @@ const planOf = async (c: Club) => (await limitStatus(c.orgId)).plan;
 const subscriptionRow = (c: Club) => prisma.subscription.findUnique({ where: { organizationId: c.orgId } });
 const archivedAt = async (c: Club) => (await prisma.event.findUnique({ where: { id: c.eventId }, select: { archivedAt: true } }))?.archivedAt ?? null;
 
+type Part = { type: unknown; props: Record<string, unknown> };
+/** Every element a page answers with, and what each was handed. Its parts are not drawn. */
+function partsOf(node: unknown, out: Part[] = []): Part[] {
+  if (Array.isArray(node)) for (const n of node) partsOf(n, out);
+  else if (isValidElement(node)) {
+    const part = node as unknown as Part;
+    out.push(part);
+    for (const value of Object.values(part.props)) partsOf(value, out);
+  }
+  return out;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'" };
+/** The words of some markup as a person reads them: tags gone, entities read, one space between words. */
+function textOf(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&([a-z]+);/gi, (whole: string, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The words inside each element drawn with this role, one entry per element. */
+function linesWithRole(html: string, role: "status" | "alert"): string[] {
+  const out: string[] = [];
+  const opening = new RegExp(`<([a-z][a-z0-9]*)\\b[^>]*\\brole="${role}"[^>]*>`, "gi");
+  for (const m of html.matchAll(opening)) {
+    const start = (m.index ?? 0) + m[0].length;
+    const sameTag = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, "gi");
+    sameTag.lastIndex = start;
+    let depth = 1;
+    let end = html.length;
+    for (let t = sameTag.exec(html); t; t = sameTag.exec(html)) {
+      depth += t[1] ? -1 : 1;
+      if (depth === 0) {
+        end = t.index;
+        break;
+      }
+    }
+    out.push(textOf(html.slice(start, end)));
+  }
+  return out;
+}
+
+interface PanelSeen {
+  text: string;
+  statuses: string[];
+  alerts: string[];
+}
+
+/**
+ * The plan panel as somebody signed in sees it on Club settings: the real page is asked for itself over
+ * the rows the webhook wrote (whatever it hands the panel), and the panel it chose is drawn. `search` is
+ * the address bar (`billing=success` on return from Stripe).
+ */
+async function planPanelSeenBy(userId: string, search = ""): Promise<PanelSeen> {
+  jar.clear();
+  expect(await createSession(userId), "the fixture's sign-in was refused").toBe(true);
+  viewing.search = search;
+  try {
+    const { default: ClubSettingsPage } = await import("@/app/(app)/organization/page");
+    const { PlanPanel } = await import("@/components/PlanPanel");
+    const panel = partsOf(await ClubSettingsPage()).find((p) => p.type === PlanPanel);
+    expect(panel, "the club settings page drew no plan panel").toBeDefined();
+    const html = renderToStaticMarkup(panel as unknown as ReactElement);
+    expect(misses, `the club settings page asked the stand-in Stripe something it cannot answer (add it there): ${misses.join(", ")}`).toEqual([]);
+    return { text: textOf(html), statuses: linesWithRole(html, "status"), alerts: linesWithRole(html, "alert") };
+  } finally {
+    viewing.search = "";
+  }
+}
+
 /**
  * The secretary pays by bank debit; Stripe completes the page with the payment still on its way.
  * `told`: Stripe's events at checkout have reached the webhook (they normally do within seconds).
@@ -188,7 +315,38 @@ async function bankDebitOnItsWay(c: Club, subscriptionWhileWaiting: "active" | "
   return { page, customer: page.customer, ...paid, atCheckout };
 }
 
+/** HC4's journey: the first debit bounces days later, and Stripe's news arrives in any order, checkout day's last. */
+async function firstDebitBounces(c: Club) {
+  const debit = await bankDebitOnItsWay(c, "active", true);
+  debitFails(debit.subscription);
+  await stripeSends("invoice.payment_failed", debit.invoice);
+  await stripeSends("customer.subscription.updated", debit.subscription);
+  await stripeSends("checkout.session.async_payment_failed", debit.page.id);
+  // Late and replayed news from checkout day, carrying that day's "active".
+  await stripeSends("customer.subscription.created", debit.atCheckout.subscription);
+  await stripeSends("checkout.session.completed", debit.atCheckout.page);
+  return debit;
+}
+
+/** HC5's journey: the first debit bounces, Stripe's retries end, and Stripe cancels it or leaves it `unpaid`. */
+async function firstDebitGivenUp(c: Club, endsAs: "canceled" | "unpaid") {
+  const debit = await bankDebitOnItsWay(c, "active", true);
+  debitFails(debit.subscription);
+  await stripeSends("invoice.payment_failed", debit.invoice);
+  await stripeSends("customer.subscription.updated", debit.subscription);
+  if (endsAs === "canceled") {
+    stripeCancels(debit.subscription);
+    await stripeSends("customer.subscription.deleted", debit.subscription);
+  } else {
+    stripeLeavesUnpaid(debit.subscription);
+    await stripeSends("customer.subscription.updated", debit.subscription);
+  }
+  return debit;
+}
+
 beforeAll(async () => {
+  // The fixture's premise: the ruled words name Society by its own name.
+  expect(PLANS.society.name, "the plan these cases pay for is no longer called Birdie: write its name into the ruled words").toBe("Birdie");
   process.env.STRIPE_SECRET_KEY = "sk_test_zz_stand_in_not_a_key";
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_zz_stand_in";
   resetWorld();
@@ -209,7 +367,7 @@ afterAll(async () => {
 });
 
 describe("a club paying for its plan by bank debit", () => {
-  it("HC1 (RED ON MAIN): while the first payment is still clearing, the club is not on the plan it has not paid for", async () => {
+  it("HC1 (RED ON MAIN): while the first payment is still clearing, the club is not on the plan it has not paid for, and the panel says the payment is on its way", async () => {
     const c = await club("hc1");
     const debit = await bankDebitOnItsWay(c, "active", true);
     // Stripe retries an event it is not sure arrived: the same news twice changes nothing.
@@ -219,6 +377,13 @@ describe("a club paying for its plan by bank debit", () => {
       await planOf(c),
       "the club was given Society at checkout, while its first bank payment is still processing: nothing has been paid yet",
     ).toBe("free");
+    // A later visit to Club settings → Plan (no ?billing= in the address).
+    const later = await planPanelSeenBy(c.ownerId);
+    expect(
+      later.statuses.join(" | "),
+      "on a later visit the panel does not say, as a status line, that the first payment is clearing and Par's limits apply until it does",
+    ).toContain(ON_ITS_WAY);
+    expect(later.alerts.join(" | "), "a payment on its way is said as an alert, not a status").not.toContain("Payment on its way");
   });
 
   it("HC1b (CONTROL): a subscription Stripe holds as incomplete while the debit clears gives no plan either", async () => {
@@ -241,7 +406,7 @@ describe("a club paying for its plan by bank debit", () => {
 
   it("HC2b (CONTROL): the plan arrives when the debit clears, told by checkout.session.async_payment_succeeded alone", async () => {
     // Stripe's own guide for a delayed method on Checkout: fulfil on this event. Which events the
-    // live endpoint is sent is the dashboard's setting, not seen here (table, Q4).
+    // live endpoint is sent is the dashboard's setting, not seen here (ruling, owner item A).
     const c = await club("hc2b");
     const debit = await bankDebitOnItsWay(c, "active", false);
     await stripeSends("checkout.session.completed", debit.page.id);
@@ -250,24 +415,24 @@ describe("a club paying for its plan by bank debit", () => {
     expect(await planOf(c), "the debit cleared and Checkout said so, but the club is not on Society").toBe("society");
   });
 
-  it("HC3 (RED ON MAIN): a second Pay while the first debit clears is refused, saying the first is still waiting, to the owner and to the treasurer", async () => {
+  it("HC3 (RED ON MAIN): a second Pay while the first debit clears is refused in the ruled words, to the owner and to the treasurer", async () => {
     const c = await club("hc3");
     const debit = await bankDebitOnItsWay(c, "active", true);
     for (const [who, userId] of [["owner", c.ownerId], ["treasurer", c.treasurerId]] as const) {
       const again = await pressPay(userId);
       expect(again.ok, `the ${who} was handed a second payment page while the first payment is clearing: the club can pay twice`).toBe(false);
       expect(openPages(debit.customer), `a payment page is left open at Stripe after the ${who}'s refused press`).toEqual([]);
-      expect(again.ok ? "" : again.error, `the ${who} is not told the first payment is still on its way`).toMatch(STILL_WAITING);
+      expect(refusalOf(again), `the ${who} is not told, in the ruled words, that the first payment is waiting to clear and there is nothing more to pay`).toBe(STILL_CLEARING);
     }
   });
 
-  it("HC3b (RED ON MAIN): before Stripe's news reaches us, a second Pay is still refused, saying the first is still waiting", async () => {
+  it("HC3b (RED ON MAIN): before Stripe's news reaches us, a second Pay is still refused in the ruled words", async () => {
     const c = await club("hc3b");
     const debit = await bankDebitOnItsWay(c, "active", false);
     const again = await pressPay(c.ownerId);
     expect(again.ok, "a second payment page was handed out while the first bank payment is clearing: the club can pay twice").toBe(false);
     expect(openPages(debit.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
-    expect(again.ok ? "" : again.error, "the secretary is not told the first payment is still on its way").toMatch(STILL_WAITING);
+    expect(refusalOf(again), "the secretary is not told, in the ruled words, that the first payment is waiting to clear").toBe(STILL_CLEARING);
   });
 
   it("HC3c (RED ON MAIN): the same when Stripe holds the subscription as incomplete while the debit clears", async () => {
@@ -278,7 +443,7 @@ describe("a club paying for its plan by bank debit", () => {
     const again = await pressPay(c.ownerId);
     expect(again.ok, "a second payment page was handed out while the first bank payment is clearing: the club can pay twice").toBe(false);
     expect(openPages(debit.customer)).toEqual([]);
-    expect(again.ok ? "" : again.error).toMatch(STILL_WAITING);
+    expect(refusalOf(again), "the secretary is not told, in the ruled words, that the first payment is waiting to clear").toBe(STILL_CLEARING);
   });
 
   it("HC3d (CONTROL): a page somebody left unpaid, closed by Stripe, does not stop the club paying", async () => {
@@ -289,37 +454,61 @@ describe("a club paying for its plan by bank debit", () => {
     expect(again, "a club that never paid is refused a payment page").toMatchObject({ ok: true });
   });
 
-  it("HC4 (RED ON MAIN): a debit that bounces days later leaves the club on Par, whatever order Stripe's news comes in", async () => {
+  it("HC4 (RED ON MAIN): a debit that bounces days later leaves the club on Par, whatever order Stripe's news comes in, and the panel says the first payment failed", async () => {
     const c = await club("hc4");
-    const debit = await bankDebitOnItsWay(c, "active", true);
-    debitFails(debit.subscription);
-    await stripeSends("invoice.payment_failed", debit.invoice);
-    await stripeSends("customer.subscription.updated", debit.subscription);
-    await stripeSends("checkout.session.async_payment_failed", debit.page.id);
-    // Late and replayed news from checkout day, carrying that day's "active".
-    await stripeSends("customer.subscription.created", debit.atCheckout.subscription);
-    await stripeSends("checkout.session.completed", debit.atCheckout.page);
+    await firstDebitBounces(c);
     expect(await planOf(c), "the first bank payment failed, but the club is still on Society: it never paid").toBe("free");
     expect(await archivedAt(c), "the club's tournament was archived over a payment that never cleared").toBeNull();
+    const panel = await planPanelSeenBy(c.ownerId);
+    expect(panel.text, "the panel does not say, in the ruled words, that the first payment failed and the club is on Par until the open bill is paid").toContain(FIRST_FAILED);
+    expect(panel.text, "a first payment that bounced is shown the renewal's 'update the card' alert: it never had a plan to renew").not.toContain(RENEWAL_FAILED);
   });
 
-  it("HC5 (RED ON MAIN): when Stripe gives up on that first payment, the club's tournaments are not archived: it never had a paid plan to lapse from", async () => {
-    const c = await club("hc5");
-    const debit = await bankDebitOnItsWay(c, "active", true);
-    debitFails(debit.subscription);
-    await stripeSends("invoice.payment_failed", debit.invoice);
-    await stripeSends("customer.subscription.updated", debit.subscription);
-    stripeCancels(debit.subscription);
-    await stripeSends("customer.subscription.deleted", debit.subscription);
-    expect(await archivedAt(c), "a club whose first payment never cleared had its live tournament locked read-only as a lapsed paid club").toBeNull();
-    const sub = await subscriptionRow(c);
-    expect(sub?.lapsedAt ?? null, "the club is recorded as a paid plan that lapsed").toBeNull();
-    expect(await planOf(c)).toBe("free");
+  it("HC4b (RED ON MAIN): after the first debit bounced, a new Pay is refused in the ruled words and no page is left open: the open bill is paid in Manage billing", async () => {
+    const c = await club("hc4b");
+    const debit = await firstDebitBounces(c);
+    const again = await pressPay(c.ownerId);
+    expect(again.ok, "a new payment page was handed out beside a past-due first payment: Stripe's retry could charge the club twice").toBe(false);
+    expect(openPages(debit.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
+    expect(refusalOf(again), "the secretary is not told, in the ruled words, to pay the first bill in Manage billing rather than start a new one").toBe(FIRST_FAILED_REFUSAL);
+  });
+
+  for (const termsBefore of [true, false]) {
+    for (const [row, endsAs] of [["HC5", "canceled"], ["HC5b", "unpaid"]] as const) {
+      it(`${row} (RED ON MAIN): when Stripe gives up on that first payment (${endsAs}), nothing is archived, nothing lapses, and the club's terms stay as they were (${termsBefore})`, async () => {
+        const c = await club(`${row.toLowerCase()}-${endsAs}-${termsBefore}`);
+        // The club's row before checkout: held to Par's published terms (joined after them), or grandfathered.
+        await prisma.subscription.create({ data: { organizationId: c.orgId, plan: "free", planTermsApply: termsBefore } });
+        await firstDebitGivenUp(c, endsAs);
+        expect(await archivedAt(c), "a club whose first payment never cleared had its live tournament locked read-only as a lapsed paid club").toBeNull();
+        const sub = await subscriptionRow(c);
+        expect(sub?.lapsedAt ?? null, "the club is recorded as a paid plan that lapsed").toBeNull();
+        expect(await planOf(c)).toBe("free");
+        expect(
+          sub?.planTermsApply,
+          termsBefore
+            ? "the club's published terms were changed by a payment that never cleared"
+            : "a grandfathered club was put on Par's published terms for having tried to pay: a bounced payment cost it its standing",
+        ).toBe(termsBefore);
+        const panel = await planPanelSeenBy(c.ownerId);
+        expect(panel.text, "the fixture: the club settings page drew its plan panel").toContain("Compare plans");
+        expect(panel.text, "the panel tells a club that never paid that its subscription ended and its tournaments are read-only").not.toMatch(/subscription ended|kept read-only/i);
+        expect(panel.text, "the panel shows the lapsed archive's terms to a club that never had a paid plan").not.toContain(LAPSED_ARCHIVE_TERMS);
+      });
+    }
+  }
+
+  it("HC5c (CONTROL): once Stripe has cancelled the first payment that never cleared, Pay hands out a fresh page", async () => {
+    const c = await club("hc5c");
+    const first = await firstDebitGivenUp(c, "canceled");
+    const fresh = pageHandedOut(await pressPay(c.ownerId));
+    expect(fresh.id, "the old, completed page was handed out again").not.toBe(first.page.id);
+    expect(openPages(first.customer).map((p) => p.id), "exactly the fresh page is open at Stripe").toEqual([fresh.id]);
   });
 });
 
-describe("the controls: paying by card, and a club that already pays", () => {
-  it("HC6 (CONTROL): a card settles on the page, the plan is there at once, and a second Pay is refused", async () => {
+describe("paying by card, what the page is asked for and what the panel says, and a club that already pays", () => {
+  it("HC6 (RED ON MAIN, its last check): a card settles on the page, the plan is there at once, a second Pay is refused, and the page offered cards only", async () => {
     const c = await club("hc6");
     const page = pageHandedOut(await pressPay(c.ownerId));
     const paid = payOnPage(page.id, "card");
@@ -333,6 +522,28 @@ describe("the controls: paying by card, and a club that already pays", () => {
     const again = await pressPay(c.treasurerId);
     expect(again.ok, "a club already paying by card was handed a second payment page").toBe(false);
     expect(openPages(page.customer)).toEqual([]);
+    // Last, so a red here says the controls above held: only the ask for cards only is missing.
+    askedForCardsOnly(page, "HC6");
+  });
+
+  it("HC9 (RED ON MAIN): every payment page is asked of Stripe for cards only, monthly and yearly alike", async () => {
+    for (const interval of ["month", "year"] as const) {
+      const c = await club(`hc9-${interval}`);
+      askedForCardsOnly(pageHandedOut(await pressPay(c.ownerId, interval)), `paying ${interval}ly`);
+    }
+  });
+
+  it("HC10 (RED ON MAIN): back from Stripe, the panel says Stripe has the payment and the plan starts when it clears, and never 'received'", async () => {
+    // A card, back before Stripe's news reaches us (no plan given yet); and a bank debit, its checkout news arrived.
+    const byCard = await club("hc10-card");
+    payOnPage(pageHandedOut(await pressPay(byCard.ownerId)).id, "card");
+    const byDebit = await club("hc10-debit");
+    await bankDebitOnItsWay(byDebit, "active", true);
+    for (const [how, c] of [["card", byCard], ["bank debit", byDebit]] as const) {
+      const back = await planPanelSeenBy(c.ownerId, "billing=success");
+      expect(back.text, `back from paying by ${how}, the panel does not say the ruled return words`).toContain(BACK_FROM_STRIPE);
+      expect(back.text, `back from paying by ${how}, the panel says the payment was received before the money has cleared`).not.toMatch(/received/i);
+    }
   });
 
   /** A club on Society for months, paid by bank debit, its row written as the webhook wrote it. */
@@ -362,7 +573,7 @@ describe("the controls: paying by card, and a club that already pays", () => {
     expect((await subscriptionRow(c))?.status).toBe("active");
   });
 
-  it("HC8 (CONTROL): a paying club whose renewal debit bounces keeps its plan as past due, and nothing is archived (A4)", async () => {
+  it("HC8 (CONTROL): a paying club whose renewal debit bounces keeps its plan as past due, nothing is archived, and the panel keeps today's renewal words (A4)", async () => {
     const { c, subscription } = await payingByDebit("hc8");
     renewalDebitStarted(subscription);
     debitFails(subscription);
@@ -371,5 +582,8 @@ describe("the controls: paying by card, and a club that already pays", () => {
     expect(await planOf(c), "past due is a reminder, not a lockout: the club that paid lost its plan").toBe("society");
     expect((await subscriptionRow(c))?.status).toBe("past_due");
     expect(await archivedAt(c)).toBeNull();
+    const panel = await planPanelSeenBy(c.ownerId);
+    expect(panel.alerts.join(" | "), "a renewal that bounced no longer gets today's 'update the card' alert").toContain(RENEWAL_FAILED);
+    expect(panel.text, "a renewal that bounced is told the FIRST payment's words: this club has paid before").not.toContain("Your first payment for Birdie");
   });
 });

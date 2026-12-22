@@ -145,7 +145,13 @@ interface PageAsked {
   line_items?: { quantity?: number; price_data?: { currency?: string; unit_amount?: number; recurring?: { interval?: string } } }[];
   success_url?: string;
   cancel_url?: string;
+  /** Which ways to pay the page offers. Left out, Stripe's dashboard decides (not seen here). */
+  payment_method_types?: string[];
+  payment_method_configuration?: string;
 }
+
+/** What the app asked for each payment page, by the page's id: the ask itself, not Stripe's answer. */
+export const pagesAsked = new Map<string, PageAsked>();
 
 export const WEBHOOK_SIGNATURE = "t=1,v1=zz-stand-in-signed";
 
@@ -161,6 +167,7 @@ export class StandInStripe {
       create: async (asked: PageAsked) => {
         const line = asked.line_items?.[0];
         const id = idFor("cs");
+        pagesAsked.set(id, structuredClone(asked));
         return put({
           id,
           object: "checkout.session",
@@ -419,6 +426,15 @@ export function stripeCancels(subscriptionId: string): number {
   return at;
 }
 
+/**
+ * Stripe's retries are over and the failed-payment setting leaves the subscription `unpaid`: it still
+ * exists at Stripe, its invoice still open, and nothing ends it.
+ */
+export function stripeLeavesUnpaid(subscriptionId: string): void {
+  tick();
+  change(subscriptionId, { status: "unpaid" });
+}
+
 /** A club that paid its first invoice (by bank debit, long settled) and is on its plan today. */
 export function clubAlreadyPaying(organizationId: string, plan: string): { customer: string; subscription: string; periodEnd: number } {
   const customer = put({ id: idFor("cus"), object: "customer", livemode: false, created: tick(), metadata: { organizationId } }).id;
@@ -462,5 +478,6 @@ export function renewalDebitStarted(subscriptionId: string): void {
 /** Forget the world between test files. */
 export function resetWorld(): void {
   objects.clear();
+  pagesAsked.clear();
   misses.length = 0;
 }
