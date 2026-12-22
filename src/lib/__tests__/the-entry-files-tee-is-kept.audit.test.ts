@@ -2,67 +2,72 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { BLUE, RED, SAID, WHITE, YELLOW, makeCourse, makeTournament, wordsIn, type StaffSession, type Tournament, type Venue } from "./entry-file-tees-fixture";
 
 /**
- * THE ENTRY FILE'S TEE COLUMN IS KEPT (E2, 2026-12-12).
+ * THE ENTRY FILE'S TEE COLUMN PUTS EACH PLAYER ON THE TEES IT NAMES (E2; Golf Product Lead ruling, 22 Dec 2026).
  *
- * `csv.ts` knows a column headed "Tee" or "Preferred tee", and the roster import keeps it. The
- * entry import recognised the same header and dropped the cell without a word, so a secretary who
- * brought one file in on Entries lost what the same file kept on Members. It is the fault
- * `a-home-club-reaches-the-entry.audit.test.ts` found for the home club, one column along.
+ * `csv.ts` knows a column headed "Tee" or "Preferred tee", and the roster import keeps it. The entry import recognised
+ * the same header and dropped the cell without a word (12 Dec), and then kept it only as what was asked for
+ * (`preferredTee`), which nothing on Entries shows: the secretary typed Yellow and the cards were priced off the
+ * tournament's set. The ruling: a Tee column in a file the SECRETARY imports, shown row by row on Check the list before
+ * Import is pressed, is the organizer moving those players one by one (level three of the three, `handicaps-and-tees.md`),
+ * through the ONE writer of a player's tees, with its refusals in its words.
  *
- * Kept as what was ASKED FOR, never as the set anybody plays: `teeId` is the organizer's alone
- * (`the-organizer-decides-the-tees.test.ts`), so every case here reads it too.
+ * These are the rows where the file MOVES somebody, and the words Check the list says, read in the preview's own answer
+ * before anything is saved. Where the file must move nobody (a set the course doesn't have, two courses, policy "one"
+ * or "flight", no course, a hand-set tee, a blank) is `an-entry-files-tee-moves-nobody-it-should-not.audit.test.ts`.
+ *
+ * What a player PLAYS is asked of the resolver (`handicapsForRound`, which calls `teeIdFor`), not only of the column,
+ * and its Course Handicap is worked by hand: Rules of Handicapping 6.1a, Course Handicap = Index x (Slope / 113) +
+ * (Course Rating - Par), rounded once; the card's par is 72.
  *
  *   npx vitest run --config vitest.audit.config.ts
  */
 
-type Session = { email: string; name: string; userId: string; accountId: string; eventId: string; role: string; viewRole: string };
-const session: { current: Session | null } = { current: null };
+const session: { current: StaffSession | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { importCsvSignups } = await import("@/app/actions/tournament");
+const { importCsvSignups, previewCsvSignups } = await import("@/app/actions/tournament");
+const { setPlayerTee } = await import("@/app/actions/courses");
+const { handicapsForRound } = await import("@/lib/services/handicaps");
 
 const prisma = new PrismaClient();
 const TAG = "zz-entry-file-tee";
 const RUN = randomBytes(4).toString("hex");
 const at = (who: string) => `${TAG}-${who}-${RUN}@example.invalid`;
-const ids = { org: "", event: "" };
+const name = (who: string) => `${TAG} ${who} ${RUN}`;
+const ids = { org: "" };
 
+/** Every row the mark made: tournaments first (they name the sets), then the roster, then the clubs and their courses. */
 async function cleanup() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
   await prisma.member.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.course.deleteMany({ where: { name: { startsWith: TAG } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
+let links: Venue;
+/** Players choose nothing; the organizer may put a player on their own set ("own"), the tournament's set White. */
+let own: Tournament;
+let twoCourses: Tournament;
+let one: Tournament;
+let byFlight: Tournament;
+let noCourse: Tournament;
 
 beforeAll(async () => {
   await cleanup();
   const org = await prisma.organization.create({ data: { name: `${TAG} club`, kind: "club" } });
   ids.org = org.id;
-  const event = await prisma.event.create({
-    data: {
-      organizationId: org.id,
-      name: `${TAG} open`,
-      status: "draft",
-      shape: "single",
-      format: "stroke",
-      formationRule: "balanced",
-      dates: "",
-      course: "",
-      city: "",
-      address: "",
-      regDeadline: "",
-      capacity: 40,
-      registrationOpen: true,
-      registrationApproval: "auto",
-      registrationToken: randomBytes(6).toString("hex"),
-      shareToken: randomBytes(10).toString("hex"),
-    },
-  });
-  ids.event = event.id;
-  await prisma.account.create({ data: { eventId: event.id, email: at("sec"), name: `${TAG} secretary`, role: "admin" } });
-  session.current = { email: at("sec"), name: `${TAG} secretary`, eventId: event.id, role: "admin", viewRole: "admin", userId: "", accountId: "" };
+  links = await makeCourse(prisma, org.id, `${TAG} links`, [WHITE, YELLOW, RED, BLUE]);
+  own = await makeTournament(prisma, org.id, `${TAG} open`, TAG, { courses: [links], teePolicy: "own", defaultTeeId: links.tee.White });
+  const north = await makeCourse(prisma, org.id, `${TAG} north`, [WHITE, YELLOW]);
+  const south = await makeCourse(prisma, org.id, `${TAG} south`, [WHITE, RED]);
+  twoCourses = await makeTournament(prisma, org.id, `${TAG} two-course open`, TAG, { courses: [north, south], teePolicy: "own", defaultTeeId: north.tee.White });
+  one = await makeTournament(prisma, org.id, `${TAG} medal`, TAG, { courses: [links], teePolicy: "one", defaultTeeId: links.tee.White });
+  byFlight = await makeTournament(prisma, org.id, `${TAG} championship`, TAG, { courses: [links], teePolicy: "flight", defaultTeeId: links.tee.White });
+  noCourse = await makeTournament(prisma, org.id, `${TAG} spring outing`, TAG, { courses: [], teePolicy: "own", defaultTeeId: null });
+  session.current = own.secretary;
 }, 120_000);
 
 afterAll(async () => {
@@ -73,8 +78,11 @@ afterAll(async () => {
   }
 });
 
-const entry = (who: string) =>
-  prisma.player.findFirstOrThrow({ where: { eventId: ids.event, email: at(who) }, select: { preferredTee: true, teeId: true } });
+const as = (t: Tournament) => {
+  session.current = t.secretary;
+};
+const entry = (who: string, t: Tournament = own) =>
+  prisma.player.findFirstOrThrow({ where: { eventId: t.id, email: at(who) }, select: { id: true, preferredTee: true, teeId: true } });
 const onMembers = async (who: string) =>
   (await prisma.member.findFirstOrThrow({ where: { organizationId: ids.org, email: at(who) }, select: { preferredTee: true } })).preferredTee;
 
@@ -82,44 +90,146 @@ async function bringIn(lines: string[]) {
   const res = await importCsvSignups(lines.join("\n"));
   expect(res.error ?? "", "the import was refused").toBe("");
   expect(res.imported).toBe(lines.length - 1);
+  return res;
 }
+async function checkTheList(lines: string[]) {
+  const res = await previewCsvSignups(lines.join("\n"));
+  if (!res.ok) throw new Error(`Check the list was refused: ${res.error}`);
+  return res;
+}
+const rowOf = (res: Awaited<ReturnType<typeof checkTheList>>, who: string) => {
+  const r = res.rows.find((x) => x.name === name(who));
+  if (!r) throw new Error(`Check the list has no row for ${who}`);
+  return r;
+};
 
 describe("the entry list imported from a file with a Tee column", () => {
-  it("keeps the tee on the entry and on the new member, and puts nobody on a set of tees", async () => {
+  it("puts each player on the tees the file names", async () => {
+    as(own);
     await bringIn([
       "Name,Email,Phone,Handicap,Tee",
-      `${TAG} Ada ${RUN},${at("ada")},07700 900141,12.4, White `,
+      `${name("Ada")},${at("ada")},07700 900141,12.4, White `,
       // CONTROL: an empty cell is nothing asked for, not a neighbour's answer.
-      `${TAG} Ben ${RUN},${at("ben")},07700 900142,8,`,
+      `${name("Ben")},${at("ben")},07700 900142,8,`,
     ]);
-    expect(await entry("ada")).toEqual({ preferredTee: "White", teeId: null });
+    expect(await entry("ada")).toMatchObject({ preferredTee: "White", teeId: links.tee.White });
     expect(await onMembers("ada")).toBe("White");
-    expect(await entry("ben")).toEqual({ preferredTee: "", teeId: null });
+    expect(await entry("ben")).toMatchObject({ preferredTee: "", teeId: null });
     expect(await onMembers("ben")).toBe("");
   });
 
-  it("fills a member's blank, and never writes over what the club already holds", async () => {
+  it("fills a member's blank, never writes over what the club already holds, and the entry plays the file's tees", async () => {
+    as(own);
     const held = { organizationId: ids.org, handicap: 10, handicapType: "18", handicapSource: "manual" };
-    await prisma.member.create({ data: { ...held, name: `${TAG} Cat ${RUN}`, email: at("cat"), phone: "07700 900143", preferredTee: "Red" } });
-    await prisma.member.create({ data: { ...held, name: `${TAG} Dan ${RUN}`, email: at("dan"), phone: "07700 900144" } });
-    await prisma.member.create({ data: { ...held, name: `${TAG} Gus ${RUN}`, email: at("gus"), phone: "07700 900146", preferredTee: "Blue" } });
+    await prisma.member.create({ data: { ...held, name: name("Cat"), email: at("cat"), phone: "07700 900143", preferredTee: "Red" } });
+    await prisma.member.create({ data: { ...held, name: name("Dan"), email: at("dan"), phone: "07700 900144" } });
+    await prisma.member.create({ data: { ...held, name: name("Gus"), email: at("gus"), phone: "07700 900146", preferredTee: "Blue" } });
     await bringIn([
       "Name,Email,Phone,Handicap,Preferred tee",
-      `${TAG} Cat ${RUN},${at("cat")},07700 900143,10,Yellow`,
-      `${TAG} Dan ${RUN},${at("dan")},07700 900144,10,Yellow`,
-      // A blank cell under the heading asks for nothing, so it takes nothing off the record.
-      `${TAG} Gus ${RUN},${at("gus")},07700 900146,10,`,
+      `${name("Cat")},${at("cat")},07700 900143,10,Yellow`,
+      `${name("Dan")},${at("dan")},07700 900144,10,Yellow`,
+      // A blank cell under the heading asks for nothing, so it takes nothing off the record and reaches for nothing on it.
+      `${name("Gus")},${at("gus")},07700 900146,10,`,
     ]);
-    // The entry says what this file said; the club's own record stands.
-    expect((await entry("cat")).preferredTee).toBe("Yellow");
+    // The entry says what this file said, and plays it; the club's own record stands (Cat: Red on Members, Yellow here).
+    expect(await entry("cat")).toMatchObject({ preferredTee: "Yellow", teeId: links.tee.Yellow });
+    expect(await entry("dan")).toMatchObject({ preferredTee: "Yellow", teeId: links.tee.Yellow });
     expect(await onMembers("cat")).toBe("Red");
     expect(await onMembers("dan")).toBe("Yellow");
     expect(await onMembers("gus")).toBe("Blue");
-    expect((await entry("gus")).teeId).toBeNull();
+    // The control against the deleted `teeMatcherFor`: the roster's own Blue never puts anybody on tees.
+    expect(await entry("gus")).toMatchObject({ preferredTee: "", teeId: null });
+  });
+
+  it("matches a set by its name whatever the case and the spaces round it, and by nothing looser", async () => {
+    as(own);
+    await bringIn(["Name,Email,Phone,Handicap,Tee", `${name("Hal")},${at("hal")},07700 900147,14, yellow `]);
+    expect((await entry("hal")).teeId).toBe(links.tee.Yellow);
+  });
+
+  it("a woman who names Yellow plays Yellow, on the resolver as well as the column", async () => {
+    as(own);
+    await bringIn(["Name,Email,Phone,Handicap,Gender,Tee", `${name("Wyn")},${at("wyn")},07700 900148,12.0,F,Yellow`]);
+    const wyn = await entry("wyn");
+    expect(wyn.teeId).toBe(links.tee.Yellow);
+    // Without the file's choice she would play the course's ladies' set (Red); the organizer's choice beats that default.
+    const card = await handicapsForRound(own.id, 18, links.tee.White, { stage: null }, 100);
+    const row = card.find((r) => r.playerId === wyn.id);
+    expect(row?.teeName).toBe("Yellow");
+    // By hand: 12.0 x 118 / 113 = 12.531; + (68.0 - 72) = 8.531; rounded once, 9. (Red would be 14, White 13.)
+    expect(row?.courseHandicap).toBe(9);
   });
 
   it("CONTROL: a file with no Tee column still comes in, with nothing said about tees", async () => {
-    await bringIn(["Name,Email,Phone,Handicap", `${TAG} Eve ${RUN},${at("eve")},07700 900145,9`]);
-    expect(await entry("eve")).toEqual({ preferredTee: "", teeId: null });
+    as(own);
+    await bringIn(["Name,Email,Phone,Handicap", `${name("Eve")},${at("eve")},07700 900145,9`]);
+    expect(await entry("eve")).toMatchObject({ preferredTee: "", teeId: null });
+  });
+});
+
+describe("Check the list says what the Tee column will do, before anything is saved", () => {
+  it("shows each row's tees by the set's stored name, and the line above the rows", async () => {
+    as(own);
+    const res = await checkTheList([
+      "Name,Email,Phone,Handicap,Tee",
+      `${name("Kit")},${at("kit")},07700 900151,11,white`,
+      `${name("Lou")},${at("lou")},07700 900152,11,`,
+    ]);
+    expect(await prisma.player.count({ where: { eventId: own.id, email: { in: [at("kit"), at("lou")] } } }), "looking entered somebody").toBe(0);
+    expect(wordsIn(res)).toContain(SAID.ownLine);
+    // "white" in the file, "White" on the row: the set it will be, not the cell as typed.
+    expect(wordsIn(rowOf(res, "Kit"))).toContain("White");
+    expect(wordsIn(rowOf(res, "Lou"))).not.toMatch(/No tees called|tees called/);
+  });
+
+  it("names a set the course doesn't have, beside its row", async () => {
+    as(own);
+    const res = await checkTheList([
+      "Name,Email,Phone,Handicap,Tee",
+      `${name("Pip")},${at("pip")},07700 900153,11,Purple`,
+      // A starting tee from a tee-sheet export is not a set either.
+      `${name("Ray")},${at("ray")},07700 900154,11,10`,
+    ]);
+    expect(wordsIn(rowOf(res, "Pip"))).toContain(SAID.unknown("Purple"));
+    expect(wordsIn(rowOf(res, "Ray"))).toContain(SAID.unknown("10"));
+  });
+
+  it("names a set two of the tournament's courses have, beside its row", async () => {
+    as(twoCourses);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Rex")},${at("rex")},07700 900155,11,White`]);
+    expect(wordsIn(rowOf(res, "Rex"))).toContain(SAID.twoCourses("White"));
+  });
+
+  it("says one set for everyone moves nobody", async () => {
+    as(one);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Sid")},${at("sid")},07700 900156,11,Yellow`]);
+    expect(wordsIn(res)).toContain(SAID.policyOne);
+    expect(wordsIn(res)).not.toContain(SAID.ownLine);
+  });
+
+  it("says each flight off its own tees moves nobody", async () => {
+    as(byFlight);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Tom")},${at("tom")},07700 900157,11,Yellow`]);
+    expect(wordsIn(res)).toContain(SAID.policyFlight);
+    expect(wordsIn(res)).not.toContain(SAID.ownLine);
+  });
+
+  it("says no course with tees is chosen yet, in the order the set-up journey imports", async () => {
+    as(noCourse);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Uma")},${at("uma")},07700 900158,11,Yellow`]);
+    expect(wordsIn(res)).toContain(SAID.noCourse);
+    expect(wordsIn(res)).not.toContain(SAID.ownLine);
+  });
+
+  it("says a hand-set tee stays, on the row the file would skip", async () => {
+    as(own);
+    await bringIn(["Name,Email,Phone,Handicap,Tee", `${name("Ivy")},${at("ivy")},07700 900159,11,`]);
+    const ivy = await entry("ivy");
+    // Moved by the organizer on Entries, through the Tees box's own action.
+    expect(await setPlayerTee(ivy.id, links.tee.Blue)).toEqual({ ok: true });
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", `${name("Ivy")},${at("ivy")},07700 900159,11,Yellow`]);
+    expect(rowOf(res, "Ivy").skip).toBe("duplicate");
+    expect(wordsIn(rowOf(res, "Ivy"))).toContain(SAID.duplicateKeeps);
+    expect((await entry("ivy")).teeId).toBe(links.tee.Blue);
   });
 });
