@@ -231,6 +231,7 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       const teams = await teamsForStage(event.id, match.stageId, stage.format, stage.handicapAllowance, holeCount, stage.allowanceWeights, {
         teeId: match.teeId,
         courseId: match.courseId,
+        courseKept: match.courseKept,
       });
       const figure = (teamId: string) => teams.find((t) => t.id === teamId)?.playingHandicap ?? 0;
       sideShots = sideMatchShots({

@@ -11,7 +11,7 @@
  *         change is in rounds or another PR's clean round is waiting to merge, builds main + each head
  *         in the order given (train-git.mjs), and refuses on a conflict naming the pair. With --push
  *         it pushes round/train-<n>-1 and starts round.yml on it (a push made with a workflow's own
- *         token starts no workflow, so the round is asked for by name). Without --push it is a dry
+ *         token starts no workflow, so the round is asked for by name, in all six countries). Without --push it is a dry
  *         run anybody can make: nothing leaves the machine.
  * tell    reads a train back from its branch and writes the comment for its members: the step
  *         commits and their trees, and the round's verdict once `round-verdict` is on the tip.
@@ -41,6 +41,7 @@ import {
   stepsFile,
   TRAIN_REF,
   trainBranch,
+  trainRoundArgs,
   trainSummary,
 } from "./train-rules.mjs";
 
@@ -226,8 +227,8 @@ if (command === "build") {
   const auth = token ? ["-c", `http.https://github.com/.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`] : [];
   const pushed = git(...auth, "push", "origin", `${tip}:${ref}`);
   if (!pushed.ok) refuse([`${branch} could not be pushed: ${pushed.err}`]);
-  gh(["workflow", "run", "round.yml", "-R", REPO, "--ref", branch, "-f", "round=1", "-f", "schedule=pr", "-f", "countries=auto", "-f", "crawl=auto", "-f", "target=auto"]);
-  console.log(`\nPushed ${branch} at ${tip} and started its round.`);
+  gh(trainRoundArgs(REPO, branch));
+  console.log(`\nPushed ${branch} at ${tip} and started its round, in all six countries.`);
   summary(text);
   output("branch", branch);
   output("tip", tip);

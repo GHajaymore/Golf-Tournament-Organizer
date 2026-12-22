@@ -481,9 +481,12 @@ describe("every reader is given the match", () => {
     expect(page).toMatch(/const t = sidesOf\(matchId\)\.get\(teamId\)/);
     expect(page).toMatch(/const a = sidesOf\(matchId\)\.get\(m\.teamAId\)/);
   });
-  it("the tap card hands `teamsForStage` the match's own tee and course", () => {
+  it("the tap card hands `teamsForStage` the match's own tee and course, and whether it reads the strokes its round froze", () => {
     const card = readSource("src", "lib", "services", "match-card.ts");
-    expect(card).toMatch(/teamsForStage\([^;]*\{\s*teeId: match\.teeId,\s*courseId: match\.courseId,?\s*\}\)/);
+    // The one call, and the place it is given: every fact must be the match's own, in whatever order they are written.
+    const places = [...card.matchAll(/teamsForStage\([^;{}]*\{([^{}]*)\}\)/g)].map((m) => m[1].split(",").map((fact) => fact.trim()));
+    expect(places).toHaveLength(1);
+    for (const fact of ["teeId: match.teeId", "courseId: match.courseId", "courseKept: match.courseKept"]) expect(places[0]).toContain(fact);
   });
   it("a cup's card lines price each side per match (`teamsByMatch`), keyed by the match", () => {
     const cup = readSource("src", "lib", "services", "cup.ts");

@@ -63,14 +63,17 @@ describe("a card in dispute, with every hole in", () => {
   // Two in at $5. One hole, a 3 against a 4: one skin, so $10 to the 3.
   const outcome = playSkins([{ playerId: "ann", strokes: [3], courseHandicap: 0 }, { playerId: "bea", strokes: [4], courseHandicap: 0 }], 1);
 
-  it("holds the pot, and leaves the working where it was", () => {
+  it("holds the pot and every amount, and keeps the skins so far", () => {
     const held = skinsPot(outcome, 500, ["ann", "bea"], 0, true);
     expect(held.provisional).toBe(true);
-    expect(held.shares.map((s) => s.netCents)).toEqual([500, -500]);
+    expect(held.shares, "an amount a ruling can still change").toEqual([]);
+    expect(held.skinsByPlayer).toEqual([{ playerId: "ann", skins: 1 }, { playerId: "bea", skins: 0 }]);
   });
 
   it("CONTROL: the same pot with nobody's card in dispute is final", () => {
-    expect(skinsPot(outcome, 500, ["ann", "bea"], 0, false).provisional).toBe(false);
+    const final = skinsPot(outcome, 500, ["ann", "bea"], 0, false);
+    expect(final.provisional).toBe(false);
+    expect(final.shares.map((s) => s.netCents)).toEqual([500, -500]);
     expect(skinsPot(outcome, 500, ["ann", "bea"], 1, false).provisional).toBe(true);
   });
 });
