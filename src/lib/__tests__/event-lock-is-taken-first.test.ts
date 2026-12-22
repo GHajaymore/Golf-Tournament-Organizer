@@ -147,6 +147,14 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     expect([...planted.matchAll(/\b(\w+)\.(match|team)\.(deleteMany)\b/g)].filter((m) => m[1] !== "prisma")).toHaveLength(1);
   });
 
+  it("\"Keep those results\" keeps the tees only with the Event locked (19 Dec 2026)", () => {
+    // Not on the list above: `roundsKeepTheOnlyCourse` asks it in its own file, on the transaction it is handed. Here, the press that
+    // begins its own: tees chosen between the keeping and the cut were written over.
+    const courses = readSource("src/app/actions/courses.ts");
+    expect(courses).toContain("keepTheSetInUse(");
+    expect(callsWithoutTheLock(courses, "keepTheSetInUse")).toBe(0);
+  });
+
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {
     const callers = [...files("src/app/actions")];
     const calls: string[] = [];

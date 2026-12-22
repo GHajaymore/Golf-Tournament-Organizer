@@ -1,5 +1,5 @@
 import "server-only";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, TEE_CARD } from "./handicaps";
+import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, EVENT_CARD, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
@@ -117,8 +117,8 @@ export interface PricedTeamView extends TeamView {
   allowance: number;
 }
 
-/** Where ONE match was played, as the `Match` row carries it: its own set and its own course, either null. */
-export type MatchVenue = { teeId: string | null; courseId: string | null };
+/** Where ONE match was played, as the `Match` row carries it: its own set and its own course, either null, and `courseKept`. */
+export type MatchVenue = { teeId: string | null; courseId: string | null; courseKept: boolean };
 
 /**
  * Teams available to a round.
@@ -192,7 +192,7 @@ async function pricedSides(
     }),
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { defaultTeeId: true, courseId: true, teePolicy: true, status: true, completedAt: true },
+      select: { defaultTeeId: true, teePolicy: true, ...EVENT_CARD, status: true, completedAt: true },
     }),
   ]);
   // A tournament completed before a shared ball was given these keeps the figures it published.
@@ -335,9 +335,10 @@ export async function teamsByMatch(
   weightsOverride: number[] | null | undefined,
   matches: readonly ({ id: string } & MatchVenue)[],
 ): Promise<(matchId: string) => Map<string, PricedTeamView>> {
-  const keyOf = (v: MatchVenue) => (v.teeId || v.courseId ? `${v.teeId ?? ""}|${v.courseId ?? ""}` : "");
+  // A match that only KEPT a course and one given it by name read two different rows there, so they are two venues.
+  const keyOf = (v: MatchVenue) => (v.teeId || v.courseId ? `${v.teeId ?? ""}|${v.courseId ?? ""}|${v.courseKept ? "kept" : ""}` : "");
   const venues = new Map<string, MatchVenue | null>([["", null]]);
-  for (const m of matches) if (keyOf(m) && !venues.has(keyOf(m))) venues.set(keyOf(m), { teeId: m.teeId, courseId: m.courseId });
+  for (const m of matches) if (keyOf(m) && !venues.has(keyOf(m))) venues.set(keyOf(m), { teeId: m.teeId, courseId: m.courseId, courseKept: m.courseKept });
   const priced = new Map(
     await Promise.all(
       [...venues].map(async ([key, venue]) => {

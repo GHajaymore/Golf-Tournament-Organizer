@@ -206,7 +206,7 @@ export function leagueFixtureVenue(match: MatchVenue & { nine: string }, event: 
   // "full" is the absence of a nine, not a choice of one (`nineForMatch`).
   if (!match.teeId && !match.courseId && cleanNine(match.nine) === "full") return null;
   if (completedBefore(event, LEAGUE_OWN_TEES_FROM)) return null;
-  return { teeId: match.teeId, courseId: match.courseId, nine: match.nine };
+  return { teeId: match.teeId, courseId: match.courseId, nine: match.nine, courseKept: match.courseKept };
 }
 
 /** One venue's prices: its course handicaps, and the round's rows as a match there reads them (`playersInMatch`). */

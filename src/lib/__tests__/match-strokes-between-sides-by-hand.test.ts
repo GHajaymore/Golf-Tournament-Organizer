@@ -70,7 +70,7 @@ function rowsFor(stage: Row, match: Row, idx: Record<string, number>) {
     event: [{ id: "e", status: "live", completedAt: null, createdAt: new Date("2026-12-12T12:00:00Z"), organizationId: "o", course: "zz Home", city: "", courseId: "home", courseRef: home, courses: [], customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: "hw", teePolicy: "own", settings: "{}" }],
     tee: [tee("hw", home, 70.3, 124, 71, 0), tee("aw", away, 73.6, 138, 72, 1)],
     stage: [{ id: "s", eventId: "e", holes: 18, nine: "full", courseId: null, teeId: null, type: "Round Robin", scoringBasis: "net", format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], countBest: 0, scoreInput: "", teeSheet: "", ...stage }],
-    match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, nine: "", resultOnly: "", scoreStatus: "", scoredAt: null, ...match }],
+    match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, courseKept: false, nine: "", resultOnly: "", scoreStatus: "", scoredAt: null, ...match }],
     player: players,
     group: [], roundHandicap: [],
     team: [{ id: "TA", name: "zz A", eventId: "e", stageId: "s", seed: 1 }, { id: "TB", name: "zz B", eventId: "e", stageId: "s", seed: 2 }],
@@ -95,7 +95,7 @@ const holesWon = (h: (string | null)[]) => ({ A: HOLES.filter((n) => h[n - 1] ==
 const IDX = { a1: 3.7, a2: 15.2, b1: 9.6, b2: -1.8 };
 const fives = (over: Record<number, number>) => HOLES.map((n) => over[n] ?? 5);
 const CARD_A = fives({ 2: 6, 4: 6, 6: 6, 11: 6, 13: 6, 15: 6, 17: 6, 1: 7, 3: 7, 5: 7, 8: 4, 12: 4, 14: 4, 7: 4 });
-const AWAY = { courseId: "away", teeId: "aw" };
+const AWAY = { courseId: "away", teeId: "aw", courseKept: false };
 
 describe("a tie of sides at its own course", () => {
   beforeEach(() => rowsFor({}, AWAY, IDX));

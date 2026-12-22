@@ -645,7 +645,7 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     // every hole is in invites a handover that the last group then overturns
     // (the bug the provisional flag was added for). The "Settling up" block gates
     // on transfers.length, so an empty list hides it while the provisional
-    // warning and the running winners table stay. A pot nobody has won is handed back at the close and not before.
+    // warning and the skins so far stay, with no amount beside them. A pot nobody has won is handed back at the close and not before.
     transfers: result && !result.provisional && (stage.closedAt || result.shares.some((s) => s.netCents !== 0)) ? settle(combinedBalances([...result.shares], stakesInHand({ groupKey, entryMode: "opt-in", casual: isMatch(event.shape), corrected: !completedBefore(event, SIDE_GAME_RULES_FROM), stakeCents: pot?.buyInCents ?? 0, ticked: entrantIds }))) : [],
     nameById,
     holes: outcome.holes.map((h) => ({

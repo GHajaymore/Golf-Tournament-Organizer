@@ -12,6 +12,7 @@ import { drawReadiness } from "@/lib/domain/draw-readiness";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
 import { plural } from "@/lib/format";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { flightLabel } from "@/lib/domain/flight-label";
 
 const RULES: Array<{ key: FormationRule; label: string; icon: string; desc: string }> = [
@@ -100,6 +101,8 @@ export function GroupingControls({
    *  to rewrite an unrecognised rule to "balanced" and return ok, which is how
    *  a draw could come back under a rule nobody picked. */
   const [error, setError] = useState("");
+  /** What the press did to the prize lines named after a flight. Said by the server, "" when it did nothing to them. */
+  const [said, setSaid] = useState("");
 
   const config = { mode, value: value || undefined };
   const flightCount = flightCountFor(players.length, config, rule);
@@ -118,10 +121,12 @@ export function GroupingControls({
   const generate = (force: boolean, told: number) =>
     startTransition(async () => {
       setError("");
+      setSaid("");
       const res = caughtUp(await regenGroups(rule, mode, value, force, told));
       // Asked again where more was drawn while the question stood open.
       setAsked(res.needsConfirm ? { matches: res.drawnMatches ?? 0, says: res.says ?? "" } : null);
       if (!res.ok && !res.needsConfirm) setError(res.error ?? "Couldn't generate flights.");
+      setSaid(res.ok ? (res.said ?? "") : "");
     });
 
   return (
@@ -224,6 +229,12 @@ export function GroupingControls({
       {error && (
         <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
+        </p>
+      )}
+
+      {said && (
+        <p role="status" data-prizes-said style={{ fontSize: 13, margin: 0 }} ref={bringIntoView}>
+          {said}
         </p>
       )}
 

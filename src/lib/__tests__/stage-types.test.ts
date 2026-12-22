@@ -9,6 +9,7 @@ import {
   lookupStageType,
   generatesPairings,
   isPlayingRound,
+  filedOnMatches,
   nextPlayingStage,
   isStructuralStage,
   STRUCTURAL_STAGE_TYPES,
@@ -23,6 +24,23 @@ import {
  * for a round in which nobody plays anybody — matches that were never played
  * and could still be scored.
  */
+
+/** A course is kept where the play is: on the match, or on the round. Two kinds of round differ from their type. */
+describe("what is played is kept on the matches, or on the round's cards", () => {
+  it.each([
+    ["Round Robin", "Match Play", true],
+    ["Round Robin", "Nassau", true],
+    ["Round Robin", "Four-Ball", true],
+    ["Single Match Stage", "Foursomes", true],
+    ["Round Robin", "Stroke Play", false],
+    ["Stroke Play Round", "Nassau", true],
+    ["Stroke Play Round", "Stroke Play", false],
+    ["Stroke Play Round", "Stableford", false],
+    ["Stroke Play Round", "Scramble", false],
+  ])("%s, %s: on its matches is %s", (type, format, onMatches) => {
+    expect(filedOnMatches(type, format)).toBe(onMatches);
+  });
+});
 
 describe("the next round the field plays", () => {
   // A Round Robin followed by a stroke-play final has a next round, of a
