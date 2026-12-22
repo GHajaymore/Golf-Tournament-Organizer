@@ -72,6 +72,19 @@ export function checkoutLineItem(
   };
 }
 
+/**
+ * Said to a club whose own row holds its subscription: its plan is changed, never bought twice.
+ * Manage billing is on the plan panel from the moment that row is written, and not before.
+ */
+export const ALREADY_SUBSCRIBED = "This club already has a subscription — use Manage billing to change it.";
+
+/**
+ * Said when it is Stripe that knows the club has paid, in the minute before the webhook writes our
+ * row. The plan panel has no Manage billing yet, so this names what does work: reload.
+ */
+export const PAYMENT_BEING_CONFIRMED =
+  "Stripe already has a payment for this club's plan and is confirming it. Don't pay again — reload this page in a minute.";
+
 /** What a Stripe subscription status means here. */
 export type ClubBillingStatus = "active" | "trialing" | "past_due" | "unpaid" | "canceled";
 

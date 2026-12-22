@@ -33,10 +33,14 @@ vi.mock("stripe", () => ({
       sessions: {
         create: async (s: Record<string, unknown>) => {
           stripeCalls.sessions.push(s);
-          return { url: "https://checkout.example.invalid/zz" };
+          return { id: `cs_zz${stripeCalls.sessions.length}`, created: stripeCalls.sessions.length, url: "https://checkout.example.invalid/zz" };
         },
+        // No other page is open and nothing is paid: `one-payment-page-at-a-time.test.ts` is where that is asked.
+        list: async () => ({ data: [] }),
+        expire: async () => ({}),
       },
     };
+    subscriptions = { list: async () => ({ data: [] }) };
   },
 }));
 vi.mock("@/lib/db", () => ({
