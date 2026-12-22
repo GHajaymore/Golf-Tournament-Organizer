@@ -278,6 +278,20 @@ export function whoIsWhoInFull(lines: readonly FileLine[], held: readonly HeldPe
   return { who: matchAll(lines, held, true, more?.apart ?? []), renumbered: true };
 }
 
+/**
+ * Handicap IDs on three or more different names, file and club together, with how many names have each: nobody's ID
+ * for this import (QA S5), and said so.
+ */
+export function idsOnManyNames(lines: readonly { name: string; ghin: string }[], held: readonly { name: string; ghin: string }[]): Map<string, number> {
+  const namesOfId = new Map<string, Set<string>>();
+  for (const p of [...lines, ...held]) {
+    const id = idKey(p.ghin);
+    if (!id) continue;
+    namesOfId.set(id, (namesOfId.get(id) ?? new Set<string>()).add(nameKey(p.name)));
+  }
+  return new Map([...namesOfId].filter(([, names]) => names.size >= 3).map(([id, names]) => [id, names.size]));
+}
+
 function matchAll(lines: readonly FileLine[], held: readonly HeldPerson[], renumbered: boolean, apart: readonly number[]): Who[] {
   const who: (Who | undefined)[] = lines.map(() => undefined);
   const L = lines.length;
@@ -293,20 +307,12 @@ function matchAll(lines: readonly FileLine[], held: readonly HeldPerson[], renum
   const hFig = held.map((h) => (h.handicap === null ? null : eighteenHoleFigure({ handicap: h.handicap, handicapType: h.handicapType })));
 
   // 1. An ID on three or more names, file and club together, is nobody's ID here (QA S5: 0000, "the club's").
-  const namesOfId = new Map<string, Set<string>>();
-  const noteId = (id: string, name: string) => {
-    if (!id) return;
-    const s = namesOfId.get(id) ?? new Set<string>();
-    s.add(name);
-    namesOfId.set(id, s);
-  };
-  for (let i = 0; i < L; i += 1) noteId(d[i], key[i]);
-  held.forEach((h, k) => noteId(hD[k], hKey[k]));
-  for (const [id, names] of namesOfId) {
-    if (names.size < 3) continue;
-    for (let i = 0; i < L; i += 1) if (d[i] === id) d[i] = "";
-    for (let k = 0; k < held.length; k += 1) if (hD[k] === id) hD[k] = "";
-  }
+  const many = idsOnManyNames(
+    lines.filter((l) => !setAside.has(l.row)),
+    held,
+  );
+  for (let i = 0; i < L; i += 1) if (many.has(d[i])) d[i] = "";
+  for (let k = 0; k < held.length; k += 1) if (many.has(hD[k])) hD[k] = "";
 
   const holderOf = new Map<string, number>();
   held.forEach((_, k) => {
