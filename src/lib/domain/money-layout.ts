@@ -171,6 +171,26 @@ export function potsWaitForResults(pots: number): string {
 /** Said where the payments would be: worked out over the games, a payment would name who is up in them. */
 export const PAYEES_WAIT = "Who you settle with is worked out when the organizer publishes the results.";
 
+/**
+ * A CARD ONLY WRITTEN DOWN HOLDS THE ROUND'S MONEY (Golf Pro, walk A, 6 Dec 2026, WA-2b; Golf Product Lead, 22 Dec 2026,
+ * Q2 and Q3). ONE finality rule for all round money, a skins pot's and every other pot's: before the round is closed,
+ * "every hole is in" counts a card only once it is RETURNED (`certified` by the marker and the player, Rule 3.3b(2), or
+ * `approved` by the committee). An `entered` card can still be changed by its player, so a figure paid from it can still
+ * change: final only, never live. A card typed at the desk is no different (Q3): until it is returned it holds the money.
+ *
+ * The close, or completing the tournament, releases it whatever the card's status: the caller asks that first, as it
+ * always has. A CASUAL round is exempt (Ajay, 4 and 7 Oct 2026: "no certification for casual card"): nobody signs one
+ * (`signsCards`), so there every hole in is final, as before. Both REQUIRED, so no reader of a card can leave either out.
+ */
+export function cardHoldsTheMoney(input: {
+  /** The card is returned (`PlayerStrokes.returned`). */
+  returned: boolean;
+  /** The round's cards are signed at all (`signsCards(event.shape)`): false on a casual round. */
+  cardsSigned: boolean;
+}): boolean {
+  return input.cardsSigned && !input.returned;
+}
+
 export function roundMoneyIsFinal(input: {
   /** Holes with a returned score, across the pot's entrants. */
   holesReturned: number;

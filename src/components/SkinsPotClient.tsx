@@ -73,6 +73,8 @@ export interface SkinsView {
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;
+  /** Provisional only because a card is not returned yet (`SkinsPotView.cardsNotReturned`). Optional so a view built without it still asks. */
+  cardsNotReturned?: boolean;
   transfers: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
   nameById: Readonly<Record<string, string>>;
   holes: readonly SkinsHole[];
@@ -513,7 +515,11 @@ export function SkinsPotClient({
           {r.provisional && (
             <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-accent-200)" }}>
               <Icon name="warning-circle" />{" "}
-              {view.inDispute ? "Provisional: a card in this pot is in dispute." : "Provisional — some holes have no score yet."}
+              {view.inDispute
+                ? "Provisional: a card in this pot is in dispute."
+                : view.cardsNotReturned
+                  ? "Provisional: every hole is in, but not every card is returned yet. The pot is final once they are, or when the round is closed."
+                  : "Provisional — some holes have no score yet."}
               {!forSomethingElse && " What each player won shows once the pot is final."}
             </p>
           )}

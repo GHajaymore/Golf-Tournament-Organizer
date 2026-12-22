@@ -22,6 +22,8 @@ const cents = (nets: { playerId: string; netCents: number }[], id: string) => ne
 
 const finality = (holes: HoleResult[], startHole: number, nassau = false) =>
   roundMoneyFinality({
+    // Cards are signed in a tournament, so an entered card holds the money (`cardHoldsTheMoney`); none here is merely entered.
+    cardsSigned: true,
     stageId: "s",
     holeCount: 18,
     cards: [],

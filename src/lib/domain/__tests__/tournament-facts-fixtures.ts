@@ -59,6 +59,7 @@ export function facts(over: Partial<TournamentFacts> = {}): TournamentFacts {
     cupDecided: null,
     cupSettles: null,
     unwonContests: [],
+    halvedNines: [],
     review: { pendingConfirmations: 0, disputed: 0 },
     ...over,
   };
