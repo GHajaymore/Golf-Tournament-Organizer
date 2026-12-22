@@ -27,7 +27,7 @@ describe("on Score entry", () => {
 
   it("before the first score, staff are told what to do and are one press from that round", () => {
     const html = draw(unscored, true);
-    expect(text(html)).toBe("Round 2 has no course yet, so scores can't go in. Choose its course on Rounds & formats first. Choose Round 2's course".replace("&", "&amp;"));
+    expect(text(html)).toBe("Round 2 has no course yet, so scores can't go in. Choose its course on Rounds & formats first. Choose Round 2's course".replace(/&/g, "&amp;"));
     expect(html).toContain('href="/stages?round=s2"');
   });
 
