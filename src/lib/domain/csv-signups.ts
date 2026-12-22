@@ -1,6 +1,7 @@
 import { cell, nameFrom, standingCell, type CsvTable } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
+import { personKey, sameEntrant, type EntrantKeys } from "./entry-member";
 import {
   defaultStanding,
   handicapIdKey,
@@ -32,6 +33,8 @@ export interface SignupRowPlan {
   email: string;
   /** The handicap ID cell, as typed. */
   handicapId: string;
+  /** The member number cell, as typed (Golf, 22 Dec, Q4: the entry list reads it, by the members import's rule). */
+  memberNumber: string;
   standing: EntryStanding;
   /** Why the default is worth a look; null when the organizer chose or the file said. */
   check: StandingCheck | null;
@@ -45,8 +48,8 @@ export interface SignupRowPlan {
 }
 
 export interface SignupFacts {
-  /** Every entry already in this tournament. */
-  existing: Array<{ email: string; name: string }>;
+  /** Every entry already in this tournament, with what tells it apart from a namesake: its handicap ID and member number. */
+  existing: Array<{ email: string; name: string; ghin?: string; memberNumber?: string }>;
   /** The names on the club's roster, for the "same name as a member" check. */
   rosterNames: string[];
   /** Whether this tournament collects a mobile from every member (`phoneRequiredFor`). Never a guest. */
@@ -79,12 +82,27 @@ export function planCsvSignups(
     facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase()).filter(Boolean),
   );
   const roster = new Map(facts.rosterNames.map((n) => [n.trim().toLowerCase(), n.trim()] as const));
+  /**
+   * TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3 and Q4). The name key above finds who MIGHT be the same person; it is
+   * the same person only when nothing tells the two apart (`sameEntrant`): a handicap ID or member number that differs is
+   * another person, who enters. And where the club holds two members of the name, two lines of it with nothing to tell
+   * them apart are both let in (no member is written for either: `whoIsEntering`), unless they are one line written twice.
+   */
+  const enteredByName = facts.existing
+    .filter((p) => !p.email.trim())
+    .map((p) => ({ name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "" }));
+  const held = new Map<string, number>();
+  for (const n of facts.rosterNames) held.set(personKey(n), (held.get(personKey(n)) ?? 0) + 1);
+  const earlierLines: Array<{ keys: EntrantKeys; written: string }> = [];
 
   return table.rows.map((cols, row) => {
     const name = nameFrom(table, cols);
     const email = cell(table, cols, "email").toLowerCase();
     const handicapId = cell(table, cols, "ghin").trim();
+    const memberNumber = cell(table, cols, "memberNumber").trim();
     const nameKey = name.trim().toLowerCase();
+    const keys: EntrantKeys = { name, ghin: handicapId, memberNumber };
+    const written = cols.map((c) => c.trim().toLowerCase()).join("\u0000");
     const rosterName = roster.get(nameKey) ?? "";
     const chosen = choices[row] ?? null;
     const fallback = defaultStanding({
@@ -101,6 +119,7 @@ export function planCsvSignups(
       name,
       email,
       handicapId,
+      memberNumber,
       standing,
       check,
       rosterName: check === "roster-name" ? rosterName : "",
@@ -116,7 +135,14 @@ export function planCsvSignups(
      */
     if (entryEmail && !EMAIL_RE.test(entryEmail)) return { ...plan, skip: "invalid" };
     // De-duplicated on email where the entry has one and on name where it has not.
-    if (entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey)) return { ...plan, skip: "duplicate" };
+    const keyHit = entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey);
+    // On the name, only somebody nothing tells apart: in the field, or an earlier line (two of the name held: word for word).
+    const twoHeld = (held.get(personKey(name)) ?? 0) > 1;
+    const sameAsOne =
+      !!entryEmail ||
+      enteredByName.some((e) => sameEntrant(keys, e)) ||
+      earlierLines.some((l) => sameEntrant(keys, l.keys) && (!twoHeld || l.written === written));
+    if (keyHit && sameAsOne) return { ...plan, skip: "duplicate" };
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(cell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };
@@ -124,6 +150,7 @@ export function planCsvSignups(
     // Both keys updated as we go, or a file that repeats a row imports it twice.
     if (entryEmail) seenEmails.add(entryEmail);
     else seenNames.add(nameKey);
+    if (!entryEmail) earlierLines.push({ keys, written });
     return plan;
   });
 }

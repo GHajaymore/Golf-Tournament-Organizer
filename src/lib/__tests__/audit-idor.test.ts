@@ -228,8 +228,6 @@ const EXEMPT: Record<string, string> = {
   "play.ts:claimPlayerSlot": "same code-based auth, same shared rate limit",
   "teams.ts:removeTeamMember:playerId":
     "the delete is bounded by teamId, which is scoped; a foreign playerId can only fail to match a row inside this event's team",
-  "tournament.ts:removeSignups:playerIds":
-    "a loop over removeSignup, which refuses any player whose eventId isn't the caller's — the scope check is one frame down",
   "tournament.ts:generateNextRound:stageId":
     "a thin call to generateCutRound(eventId, stageId), which bails unless the stage's own eventId matches the caller's — the scope check is one frame down",
   "tournament.ts:clearRoundScores:playerIds":
