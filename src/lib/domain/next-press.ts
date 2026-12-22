@@ -26,27 +26,37 @@ export type NextPress =
   | { kind: "link"; label: string; href: string; text: string }
   | { kind: "none"; text: string };
 
+/** The jobs of a draft whose entries are open: wait for the closing day, or close them. */
+const ENTRIES_JOBS: ReadonlySet<NextJob["key"]> = new Set<NextJob["key"]>(["waiting", "close-entries"]);
+
 /**
  * `endEarly`: whether the card already offers the machine's Complete behind "More" (`endEarlyOf`), so it is not drawn twice.
  *
  * The machine's own moves are never lost to the job's wording (the one-press journeys depend on them):
  *   - setting up, no interrupt pending: `Publish to players`, refused in place with its way out, whatever room the job opens;
  *     with an interrupt pending the interrupt's door is the press and Launch is offered beside it (`launchOffered`);
+ *     where another card holds Launch (`launchHere` false: Home's track draws it), an entries job is the press here and Launch
+ *     stays the track's secondary, so the screen has one primary button and it is the job's (18 Dec 2026);
  *   - an owed draw or week's day: its link, ahead of the round being played (an interrupt still goes first, and so does a
  *     league's round that holds the next one, `holdsTheNext`: its scores or its close);
+ *   - a move carries the job's line as its text. The card says it when the button itself is drawn elsewhere, so it is never silent;
  *   - no round to deal with and Complete not offered elsewhere (nothing left to play): `Make results final`.
  */
-export function pressOf(job: NextJob, machine: NextAction | null, endEarly = false): NextPress {
+export function pressOf(job: NextJob, machine: NextAction | null, endEarly = false, launchHere = true): NextPress {
   const door = job.door;
   if (door.kind === "press") {
     // The machine must be offering the same move; if it is not (a state the rule and the machine disagree on), say the line only.
     if (!machine || machine.kind !== MOVE_OF[door.act]) return { kind: "none", text: job.text };
-    return { kind: "move", act: door.act, action: machine, text: "" };
+    // Refused, the reason is drawn with the button that refuses, once.
+    return { kind: "move", act: door.act, action: machine, text: job.enabled ? job.text : "" };
   }
   // An interrupt (entries to approve, strokes to give) is the job's own door, drawn below: Launch is then the SECONDARY offer
   // (`eventNext.launchOffered`, drawn by the stepper's `LaunchOffer`), never the primary (Golf Product Lead, 6 Dec 2026).
   if (machine && !job.interrupt) {
-    if (machine.kind === "launch") return { kind: "move", act: "publish", action: machine, text: "" };
+    if (machine.kind === "launch") {
+      if (!launchHere && door.kind === "go" && job.action && ENTRIES_JOBS.has(job.key)) return { kind: "link", label: job.action, href: door.href, text: job.text };
+      return { kind: "move", act: "publish", action: machine, text: job.enabled ? job.text : "" };
+    }
     if ((machine.kind === "draw" || machine.kind === "schedule") && machine.enabled && !job.holdsTheNext) {
       const href = machine.roundId ? `${machine.href}?round=${machine.roundId}` : machine.href;
       return { kind: "link", label: machine.label, href, text: job.text };

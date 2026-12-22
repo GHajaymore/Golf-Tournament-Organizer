@@ -370,6 +370,11 @@ says "finished" only when the Verdict job finished with every planned part done,
 re-ask" when GitHub would not answer (and then reads the run's public page), and the Verdict job
 posts the verdict on the commit it tested as the `round-verdict` status, so one read of a commit
 answers "what did the round say". The ruleset does not require that status.
+Each reading asks for the recent runs AND, once per asked head, that head's own runs
+(`actions/runs?head_sha=<full sha>`, a short sha expanded with `git rev-parse`), merged by run id: on
+18 Dec 2026 about forty newer runs pushed a round off the recent list and the watch ended with
+two jobs still running. A head GitHub will not answer for, or a sha that cannot be expanded, makes the
+reading REFUSED, and a refused reading keeps the watch waiting.
 **A round is clean by that verdict, never by its workflow run's conclusion** (a run can conclude
 success with a NOT CLEAN or missing verdict): `scripts/qa/round-verdict.mjs` is the one reader, it
 counts a verdict only on the exact commit it was posted on, and
@@ -439,7 +444,7 @@ days out. The round reports each in a section of its own; an entry past its date
 and fails the nightly's check. It starts empty, and adding to it is a decision written in the pull
 request, with the failing log beside it.
 
-**A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: `e2e/one-answer-every-state.spec.ts` and `e2e/one-answer-families.spec.ts` (a knockout, a league and a team cup; both wait for the navigation slices, and the close words "Close Round 1" in a league or a cup wait for #1692 slice B, the screen-words files). What's next lists the OTHER events, never the open one (#954), so the open event's answer is the track's Now, the home's head, the status card and the primary button, and a What's next line for it is a finding.
+**A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: none. In the two one-answer specs (`e2e/one-answer-every-state.spec.ts`, a medal, and `e2e/one-answer-families.spec.ts`, a knockout, a league and a team cup) What's next lists the OTHER events, never the open one (#954), so the open event's answer is the track's Now, the home's head, the status card and the primary button, and a What's next line for it is a finding.
 
 ### What a finding costs
 

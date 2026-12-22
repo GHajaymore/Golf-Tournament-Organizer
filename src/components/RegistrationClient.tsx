@@ -927,7 +927,7 @@ export function RegistrationClient({
                         // number box refuses to hold — saved nothing, or with the plus dropped,
                         // 2.4 the wrong way. Text, shown and read like every other handicap.
                         type="text"
-                        inputMode="decimal"
+                        inputMode="text"
                         aria-label={`Handicap for ${p.name}`}
                         // Keyed on what is stored: the box is the browser's own between saves,
                         // so without this it goes on showing a figure the server has replaced.
@@ -1277,7 +1277,6 @@ export function RegistrationClient({
       {/* ARE ENTRIES OPEN, UNTIL WHEN, HOW MANY, WITH APPROVAL OR NOT — one card,
           one state line, one button (the entries cleanup, 2026-11-05). */}
       <EntryTermsCard
-        key={`${event.regOpens}|${event.regDeadline}|${event.storedCapacity ?? event.capacity}`}
         entries={entries}
         regOpens={event.regOpens}
         regDeadline={event.regDeadline}
@@ -1651,7 +1650,7 @@ export function RegistrationClient({
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            <div className="field"><label htmlFor={`${fid}-hcp`}>{hSource === "ghin" ? "Handicap index" : "Handicap"}</label><input id={`${fid}-hcp`} className="input" type="text" inputMode="decimal" value={handicap} onChange={(e) => setHandicap(e.target.value)} placeholder="12.4" disabled={hSource === "none"} aria-describedby={hSource === "none" ? `${fid}-hsrc-why` : undefined} /></div>
+            <div className="field"><label htmlFor={`${fid}-hcp`}>{hSource === "ghin" ? "Handicap index" : "Handicap"}</label><input id={`${fid}-hcp`} className="input" type="text" inputMode="text" value={handicap} onChange={(e) => setHandicap(e.target.value)} placeholder="12.4" disabled={hSource === "none"} aria-describedby={hSource === "none" ? `${fid}-hsrc-why` : undefined} /></div>
             <div className="field"><label htmlFor={`${fid}-ghin`}>{bodyWords.number.charAt(0).toUpperCase() + bodyWords.number.slice(1)}</label><input id={`${fid}-ghin`} className="input" value={ghin} onChange={(e) => setGhin(e.target.value)} placeholder="0000000" disabled={hSource !== "ghin"} aria-describedby={hSource !== "ghin" ? `${fid}-hsrc-why` : undefined} /></div>
           </div>
           {/* WHY A BOX HERE IS GREYED (console sweep, J51): the source chosen above

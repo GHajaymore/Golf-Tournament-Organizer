@@ -235,3 +235,7 @@ move a control, or touch a screen that reads a list which can be empty.
 
 
 **Rebuilding the organizer guide's PDF** (`public/guide/tourneyhq-organizer-guide.pdf`): the desktop cannot (no build, server or Playwright), so run the `guide-pdf.yml` workflow ("Run workflow" on the branch holding the guide), download its `guide-pdf` artifact and commit the file through a normal PR. The workflow holds no secret and commits nothing; it runs `scripts/build-guide-pdf.mjs` against its own CI database.
+
+## Moved here from CLAUDE.md (18 Dec 2026), verbatim
+
+`npm run smoke` and `npm run smoke:all` are the CI smoke set; capture counts by grepping `Test Files|Tests `, never `| tail`; Playwright is the sixth part of the gate, and a branch is never called verified having skipped it. A red CI job your change cannot explain is one of five known faults. Detail: `docs/claude/smoke-and-gate-scripts.md`, `docs/claude/playwright-runs.md`, `docs/claude/ci-failure-signatures.md`.

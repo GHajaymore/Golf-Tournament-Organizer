@@ -1,12 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "./coverage";
+import { jobOf, type JobKey } from "./one-answer-table";
 
 /**
  * ONE ANSWER: THE TABLE, THE READ AND THE JUDGE, SHARED (Ajay, 6 Dec 2026).
  *
  * `one-answer-every-state.spec.ts` (one medal) and `one-answer-families.spec.ts` (a knockout, a club league, a team cup)
  * both read the redesigned dashboard (`/dashboard?stepper=1&build=1`) and put each surface's text through the ONE table
- * `JOBS`, so there is one table and no second copy. A surface whose text names no job in the table is a finding (the
+ * `JOBS` (`one-answer-table.ts`), so there is one table and no second copy. A surface whose text names no job in the table is a finding (the
  * table is the oracle; extend it, never loosen a check).
  *
  * `judge` is PURE (a `Read` in, findings out), so the families spec can hold a control: one surface's text swapped must
@@ -15,32 +16,7 @@ import { expect } from "./coverage";
 
 export const ZONE = process.env.E2E_TZ || "America/New_York";
 
-export type JobKey = "entries" | "strokes" | "settle" | "guests" | "lineup" | "draw" | "publish" | "wait" | "score" | "close" | "final" | "award" | "none";
-
-/** Words to a job, most specific first. The ONE table every surface goes through. COUPLING: it must equal `ACT_WORDS` of `event-next.ts` once S1 merges (a unit test then checks each act word maps to its key). */
-export const JOBS: Array<{ key: JobKey; re: RegExp }> = [
-  { key: "final", re: /Make results final/i },
-  { key: "award", re: /Award prizes|Winners (&|and) money/i },
-  // A league held on a round with every match over (`heldRoundWords`): its one press closes it. Before "score", whose words it shares.
-  { key: "close", re: /(all \d+ matches|the match is) finished\. .+ opens on /i },
-  // A league held on a round by a match still out (`heldRoundWords`, `ACT_WORDS.openRoundScores`). Before "close": its sentence ends "or when you close Round 1".
-  { key: "score", re: /Open (Round|Week|Session) \d+ scores|matches finished\. .+ opens (when|on) /i },
-  { key: "close", re: /Close (Round|Week|Session) \d+|Close the round/i }, // `ACT_WORDS.closeRound(label)`: the machine's own label, so a league reads Week, a cup Session
-  { key: "score", re: /score entry|Enter scores|\d+ of \d+ cards in/i },
-  { key: "publish", re: /Publish to players|Launch/i },
-  { key: "draw", re: /tee sheet|tee times|\bdraw\b/i },
-  { key: "strokes", re: /Give strokes|needs? strokes/i },
-  { key: "settle", re: /Settle it|disputed/i },
-  { key: "guests", re: /Check in guests/i },
-  { key: "lineup", re: /lineup/i },
-  { key: "entries", re: /entries|registration/i },
-  { key: "wait", re: /tees off|Upcoming|nothing to do until|nothing is waiting|is being played/i },
-];
-
-export function jobOf(text: string): JobKey | null {
-  for (const j of JOBS) if (j.re.test(text)) return j.key;
-  return null;
-}
+export { JOBS, jobOf, type JobKey } from "./one-answer-table";
 
 export const squash = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
@@ -99,8 +75,17 @@ export async function read(page: Page, eventName: string): Promise<Read> {
   const at = (await page.locator(".sh-rail").isVisible()) ? IN_RAIL : IN_STEPPER;
   const nowStop = page.locator(at.now);
   const hasNow = (await nowStop.count()) > 0;
-  const focus = squash(await txt(page.locator(".ls .ls-focus")));
-  const trackNowText = hasNow ? focus || squash(await txt(nowStop)) : "";
+  const nowLine = page.locator(".ls .ls-now-text");
+  let trackNowText = "";
+  if (hasNow) {
+    // A Now stop with no Now line is the selector or the app broken, never a reason to read another element's words: the old class was
+    // removed from the track and the fallback read "Round 1 Now" for three weeks (#1832). It fails the test outright, not as a finding.
+    await expect(nowLine, "a stop is marked Now but the track draws no Now line: the selector or the app has changed").toHaveCount(1);
+    trackNowText = squash(await nowLine.innerText());
+    expect(trackNowText, "the track's Now line is empty").not.toBe("");
+  } else {
+    await expect(nowLine, "the track draws a Now line with no stop marked Now").toHaveCount(0);
+  }
 
   // What's next: every line that names THIS event.
   const next = page.getByRole("region", { name: "What's next" });
@@ -138,7 +123,7 @@ export async function read(page: Page, eventName: string): Promise<Read> {
       : "";
 
   // Every visible primary control that names a job.
-  const controls = page.locator(".btn-primary, .ls-press a, .ls-press button");
+  const controls = page.locator(".btn-primary");
   const primaries: Read["primaries"] = [];
   for (let i = 0; i < (await controls.count()); i += 1) {
     const c = controls.nth(i);

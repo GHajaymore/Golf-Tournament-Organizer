@@ -5,7 +5,7 @@ import { prisma } from "../db";
 
 /** The client a lock is read on: the shared one, or a transaction's own (B124). */
 export type LockDb = Prisma.TransactionClient;
-import { roundKicker, roundLabel } from "../domain/round-label";
+import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { cardsNotFinal, cutFeederOf, cutHasBeenMade, cutsToMakeAgain } from "../domain/cut-ready";
 import { allowsAutoConfirm } from "../tournament-settings";
 import { roundIsScheduled, type SetupFacts } from "../domain/setup-flow";
@@ -13,6 +13,7 @@ import { roundShapeMismatch } from "../domain/round-shape";
 import { isMoneyMode } from "../domain/money-mode";
 import { isUnnamed } from "../domain/tournament-name";
 import { isStablefordRound } from "../domain/week-basis";
+import { chosenEventTee } from "../domain/venue";
 import { storedMatchIsOver } from "../domain/match";
 import { matchIsDone } from "../domain/absent-pair";
 import { playsOffForThird } from "../domain/third-place";
@@ -334,6 +335,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       organizationId: true,
       teePolicy: true,
       defaultTeeId: true,
+      defaultTeeKept: true,
       courseId: true,
       courseMode: true,
       // A league by its KIND (PR 3): what it is called, its league table, its weekly sign-up.
@@ -416,9 +418,9 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
    * handicap and which tees cannot give one. Tees are read only for a
    * tournament with such a round — a gross medal needs no rating.
    */
-  const roundsOf = (id: string) => {
-    const all = stagesOf.get(id) ?? [];
-    return all.filter((s) => isPlayingRound(s.type)).map((s) => ({ label: roundLabel(all, s.id), scoringBasis: s.scoringBasis }));
+  const roundsOf = (event: (typeof events)[number]) => {
+    const all = stagesOf.get(event.id) ?? [];
+    return all.filter((s) => isPlayingRound(s.type)).map((s) => ({ label: roundOrWeekLabel(all, s.id, leagueOf(event)), scoringBasis: s.scoringBasis }));
   };
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
@@ -451,7 +453,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       return [
         e.id,
         unratedTeesFact({
-          rounds: roundsOf(e.id),
+          rounds: roundsOf(e),
           tees: p?.tees ?? [],
           fixedCourse: !!p?.hasCourse && !p?.open,
           typedCard: !p?.hasCourse && !p?.open && typed,
@@ -498,7 +500,8 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       const own = matches.filter((m) => m.stageId === s.id && m.round !== 0);
       return {
         id: s.id,
-        label: roundLabel(stages, s.id),
+        // The event's own word (a league's Week, a cup's Session), so every surface that reads these facts says one name for it.
+        label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
         type: s.type,
         format: s.format,
         position: s.position,
@@ -511,7 +514,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         playBy: roundDueDay(s),
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
-        cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "") : null,
+        cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundOrWeekLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "", leagueOf(event)) : null,
         matches: own.length,
         matchesOver: own.filter((m) => matchIsDone(m, m.startHole)).length,
         // The launch dialog's own question: asked only of a round the field turns up for together.
@@ -531,8 +534,9 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
     const teesOwed = teeRows
       ? teesOwedFact({
           teePolicy: event.teePolicy,
-          eventTeeId: event.defaultTeeId,
-          eventCourseId: teeRows.courseId,
+          eventTeeId: chosenEventTee(event),
+          // With two courses and none named the event is at neither; a set kept for it still says where it is played from.
+          eventCourseId: teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
@@ -540,7 +544,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
             .filter((s) => isPlayingRound(s.type))
             .map((s) => ({
               id: s.id,
-              label: roundLabel(stages, s.id),
+              label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
               format: s.format,
               scoringBasis: s.scoringBasis,
               netGame: netGameOn.has(s.id),
@@ -651,7 +655,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
   // Which hole each four-ball of a Nassau week went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
   return {
-    label: roundKicker(stage.description, roundLabel(stages, stage.id) || "This round"),
+    label: roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
     unsigned: reviewsScores(event.shape) ? split.pending.map((c) => names.get(c.playerId) ?? "A player") : [],
     staffApproves,

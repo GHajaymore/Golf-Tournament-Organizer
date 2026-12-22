@@ -120,7 +120,7 @@ export function GuestEntryForm({ token, clubName }: { token: string; clubName: s
             <input
               id={`${id}-hcp`}
               className="input"
-              inputMode="decimal"
+              inputMode="text"
               autoComplete="off"
               maxLength={12}
               value={handicap}

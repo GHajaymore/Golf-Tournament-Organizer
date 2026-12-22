@@ -10,7 +10,9 @@ import { BoardVisibility } from "../event/BoardVisibility";
 import { RoundCodes, type RoundCode } from "../event/RoundCodes";
 import { ShareLinks } from "../event/ShareLinks";
 import { blockSave } from "../event/event-save-plan";
+import { useStoredFacts } from "../useStoredFacts";
 import { pressFailure } from "@/lib/domain/shown-event";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 
 /**
  * THE SHARE CARD, ON HOME (R10a): who can see the board, the board and clubhouse links, and one Round Code row per round.
@@ -34,13 +36,14 @@ export function ShareCard({
   eventName: string;
   canEdit: boolean;
 }) {
-  const [form, setForm] = useState<TournamentSettings>(settings);
-  /** What the server holds for this block, moved when a Save succeeds: the card is "unsaved" against it. */
-  const [stored, setStored] = useState(settings.leaderboardVisibility);
+  const facts = useStoredFacts({ board: settings.leaderboardVisibility });
+  /** What is chosen and not saved yet, or null: the card follows what the club holds. */
+  const [chosen, setChosen] = useState<TournamentSettings["leaderboardVisibility"] | null>(null);
+  const form: TournamentSettings = { ...settings, leaderboardVisibility: chosen ?? facts.now.board };
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
-  const dirty = form.leaderboardVisibility !== stored;
+  const dirty = facts.owes("board", form.leaderboardVisibility);
   const codesOn = usesAccessCodes(form);
 
   const save = () => {
@@ -48,22 +51,22 @@ export function ShareCard({
     startTransition(async () => {
       let result: { ok: boolean; error?: string };
       try {
-        result = await saveTournamentSettings(blockSave(form, "share"));
+        result = await facts.send({ board: form.leaderboardVisibility }, () => saveTournamentSettings(blockSave(form, "share")));
       } catch (e) {
-        setError(pressFailure(e, "That didn't reach us. Press Save to try again."));
+        setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
         return;
       }
       if (!result.ok) {
         setError(result.error ?? "Couldn't save.");
         return;
       }
-      setStored(form.leaderboardVisibility);
+      setChosen(null);
       setSaved(true);
     });
   };
 
   return (
-    <SectionFold id="home-share" title="Share" state={LEADERBOARD_VISIBILITY_LABEL[stored]} needsYou={false} openOnPhone={false}>
+    <SectionFold id="home-share" title="Share" state={LEADERBOARD_VISIBILITY_LABEL[facts.now.board]} needsYou={false} openOnPhone={false}>
       <div className="card elev-sm" data-share-card style={{ gap: 14, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0, flexWrap: "wrap" }}>
           <span className="card-title" style={{ fontSize: 15 }}>Share the results</span>
@@ -79,7 +82,7 @@ export function ShareCard({
           value={form.leaderboardVisibility}
           disabled={!canEdit || pending}
           onChange={(v) => {
-            setForm((f) => ({ ...f, leaderboardVisibility: v }));
+            setChosen(v);
             setSaved(false);
           }}
         />

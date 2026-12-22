@@ -66,7 +66,8 @@ const strips = ALL_CELLS.flatMap((c) => {
   const n = eventNext({ status: c.status, facts: c.next, today: TODAY, day })!;
   const t = trackFrom(n, c.status);
   const j = t.job;
-  const own = !j.enabled ? (j.wayOut ? [j.wayOut.says] : []) : j.action ? [j.action] : [];
+  // A wait is never drawn in the strip: `nowOn` gives it no press ("See entries" is the status card's link, not a job to carry about).
+  const own = j.key === "waiting" ? [] : !j.enabled ? (j.wayOut ? [j.wayOut.says] : []) : j.action ? [j.action] : [];
   const offer = j.door.kind === "press" && j.door.act === "publish" ? [] : [LAUNCH_WORDS.act];
   // Each strip as it can be drawn: the job's own press alone, and with the Launch offer beside it while setting up.
   return [

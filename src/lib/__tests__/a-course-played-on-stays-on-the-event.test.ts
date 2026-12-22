@@ -122,6 +122,44 @@ describe("a course a round was played on", () => {
   });
 });
 
+/** The own course is what every round that names none is scored on, so it is never off the list (19 Dec 2026). */
+describe("the tournament's own course", () => {
+  const without = async (said: RegExp) => {
+    const before = JSON.stringify(db.t);
+    const r = await setEventCourses(["away"]);
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(said);
+    expect(db.writes).toEqual([]);
+    expect(JSON.stringify(db.t)).toBe(before);
+  };
+  it("stays with nothing played, and says where it is changed", async () => {
+    await without(/^zz Home is the tournament’s own course, .* Keep zz Home ticked, or choose another course on Event details first\.$/);
+  });
+  it("stays on a tournament that has no round yet", async () => {
+    db.t.stage = [];
+    await without(/^zz Home is the tournament’s own course/);
+  });
+  it("stays where every round names another course: the next round added would be scored on it", async () => {
+    for (const r of db.t.stage) r.courseId = "away";
+    await without(/^zz Home is the tournament’s own course/);
+  });
+  it("with a card in on a round that follows it, says that round was played there", async () => {
+    db.t.scorecard = [{ eventId: "e", stageId: "r1", strokes: CARD }];
+    await without(/^Round 1 was played at zz Home, .* or clear that round’s scores/);
+  });
+  it("of a completed tournament: its rounds are final", async () => {
+    db.t.event[0].status = "completed";
+    await without(/^The tournament is completed, so its rounds are final/);
+  });
+});
+
+it("the only course stays where the tournament has pars typed on it and no stroke index: that is no card, and the course is read", async () => {
+  Object.assign(db.t.event[0], { courseId: null, customPars: JSON.stringify(new Array(18).fill(4)), customStrokeIndex: "", courses: [{ courseId: "away" }] });
+  db.t.eventCourse = [{ eventId: "e", courseId: "away" }];
+  db.t.scorecard = [{ eventId: "e", stageId: "r1", strokes: CARD }];
+  await stays(/^Round 1 was played at zz Away/);
+});
+
 it("a completed tournament's rounds are final, played there or not", async () => {
   db.t.event[0].status = "completed";
   db.t.match = [match()];

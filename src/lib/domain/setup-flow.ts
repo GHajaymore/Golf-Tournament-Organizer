@@ -33,6 +33,7 @@
 
 import { launchCheck, type LaunchCheck, type UnratedTees } from "./launch-check";
 import type { TeesOwed } from "./phase-gate";
+import type { RoundWithoutCard } from "./round-card-status";
 
 /**
  * ONE ROUND, as the guide has to judge it.
@@ -178,7 +179,7 @@ export interface SetupFacts {
    * a SetupFacts is built in many places; `services/setup-flow.ts`, which
    * builds the real one, passes it, and a test pins that.
    */
-  missingCards?: readonly { label: string; course: string }[];
+  missingCards?: readonly RoundWithoutCard[];
   /**
    * Tees with no Course Rating and Slope under a round that scores off a
    * handicap (`unratedTeesFact`) — a launch WARNING, never a refusal. Optional
@@ -348,11 +349,12 @@ export interface SetupFlow {
 /**
  * A round that owes a course (a missing card with no course name) — the same
  * fact the launch gate holds and the WHERE section calls "Required before
- * launch", so the Details step is not "Done" while it is true.
+ * launch", so the Details step is not "Done" while it is true. Not a round that names none of SEVERAL courses (`unchosen`): they
+ * are all on the tournament already, and which one it is played on is chosen on the round, so the Rounds step holds it.
  */
 /* WA-9 and GP-2 hold the step open only BEFORE the event is launched: a live event is never reopened by them. */
 function roundOwesCourse(f: SetupFacts): boolean {
-  return (f.missingCards ?? []).some((c) => !c.course);
+  return (f.missingCards ?? []).some((c) => !c.course && !c.unchosen);
 }
 
 /** The tees are owed HERE, on Event details (`TeesOwed.on`); a round's own are asked for on Rounds & formats. */

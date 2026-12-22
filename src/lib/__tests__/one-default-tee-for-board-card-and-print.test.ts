@@ -99,14 +99,14 @@ describe("the default tee, with no tournament tee chosen (WA-3)", () => {
     const players = INDEXES.map((h, i) => ({ id: `p${i}`, handicap: h / 10, teeId: null, gender: null }));
     const priced = (tees: TeeLike[]) => {
       // The card each set is worked from (GP-1a): none is entered here, so the typed par stands in every shape.
-      const withCard: TeeWithCard[] = tees.map((t) => ({ ...t, pars: [] as readonly number[], course: { pars: "[]" } }));
+      const withCard: TeeWithCard[] = tees.map((t) => ({ ...t, pars: [] as readonly number[], course: { pars: "[]", strokeIndex: "[]" } }));
       const m = roundCourseHandicaps({
         tees: withCard,
         players,
         field: players,
         flightTeeOf: new Map(),
         stage: { courseId: COURSE },
-        event: { defaultTeeId: null, courseId: COURSE, teePolicy: "own" },
+        event: { defaultTeeId: null, courseId: COURSE, customPars: "", customStrokeIndex: "", teePolicy: "own" },
       });
       // Everyone is on the one set, so no strokes for a higher par (none among the field).
       return players.map((p) => roundPlayingHandicap(m.exact(p.id)!, 95, NO_PAR_STROKES));

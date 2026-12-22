@@ -505,6 +505,7 @@ describe("a round with every match over waits for the next round's own day, and 
     const { home } = await d.names(3, d.close(3), "the last round");
     expect(home.held).toBeNull();
     expect(home.job.text).not.toContain("opens");
+    expect(home.job.text).toBe("Round 3 · every match is finished");
   }, 60_000);
 
   it.each([

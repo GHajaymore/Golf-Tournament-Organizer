@@ -76,7 +76,8 @@ export function RoundReadyCard({
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {door.moved ? (
-          <Link href={door.href} className="btn btn-primary" style={{ minHeight: 44 }}>
+          // Secondary: the status card above holds the one primary "Close …", to the same section (18 Dec 2026).
+          <Link href={door.href} className="btn btn-secondary" style={{ minHeight: 44 }}>
             Close {roundName} on Score entry <Icon name="arrow-right" />
           </Link>
         ) : (

@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { playersOnScratchByDefault, scratchNote } from "@/components/NewMatchForm";
 import { inheritedLabel } from "@/components/RoundVenue";
 import { progressLine } from "@/components/StrokePlayEntry";
+import { parseHandicap } from "@/lib/domain/quick-match";
+import { PLAYER_HELP_TOPICS } from "@/lib/player-help";
 import { readSource } from "./source";
 
 /**
@@ -47,6 +49,35 @@ describe("who plays off scratch because the box was empty", () => {
     const src = readSource("src", "components", "NewMatchForm.tsx");
     expect(src).toMatch(/\{useHandicaps && scratchByDefault && \(/);
     expect(src).toMatch(/aria-label=\{`Handicap for \$\{p\.name\.trim\(\) \|\| `player \$\{i \+ 1\}`\}`\}/);
+  });
+});
+
+/**
+ * THE HELP SAYS WHAT EACH BOX DOES (H19-1). There are two, and they treat an empty one differently:
+ * setting the round up, empty is 0 and the screen says so under it; once the round is on, the panel
+ * refuses an empty box and leaves the handicap as it was. The help said only "An empty box is not
+ * scratch: type 0.", which was true of the panel and not of the set-up box, so a reader who left one
+ * empty there gave a guest's whole handicap away believing the app would ask.
+ */
+describe("the player's Help on an empty handicap box", () => {
+  const line = PLAYER_HELP_TOPICS.find((t) => t.id === "casual")!.steps.find((s) => s.startsWith("Type a handicap"))!;
+
+  it("an empty box is 0, which is what starts the round", () => {
+    expect(parseHandicap("")).toBe(0);
+    expect(parseHandicap("   ")).toBe(0);
+    // CONTROL: a figure typed is the figure played off, so 0 is the empty box and not every box.
+    expect(parseHandicap("12.4")).toBe(12.4);
+  });
+
+  it("and the help says so in the screen's own words", () => {
+    expect(scratchNote(["Guest Golfer"])).toContain("plays off scratch (0)");
+    expect(line).toContain("Leave a box empty and that player plays off scratch (0).");
+    expect(line).not.toMatch(/not scratch/i);
+  });
+
+  it("and it says what the other box does, once the round is on", () => {
+    expect(line).toContain("An empty box changes nothing: type 0.");
+    expect(readSource("src", "components", "CasualRoundPanel.tsx")).toContain("an empty box is not scratch. Type 0 for a scratch golfer.");
   });
 });
 
