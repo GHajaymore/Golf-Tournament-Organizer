@@ -15,8 +15,10 @@ export function chooseGreeting(input: {
   tournaments: number;
   lastOpenRemoved: boolean;
   clubName: string | null;
+  /** Their own club: whoever runs one is not offered "See your events" here. */
+  runsAClub: boolean;
 }): { title: string; line: string } {
-  const { tournaments, lastOpenRemoved, clubName } = input;
+  const { tournaments, lastOpenRemoved, clubName, runsAClub } = input;
   if (tournaments > 0) {
     return {
       title: "Which tournament?",
@@ -37,6 +39,8 @@ export function chooseGreeting(input: {
   }
   return {
     title: "Welcome to TourneyHQ",
-    line: "Your account is ready. If an organizer has invited you to a tournament, it appears here as soon as they add your email — otherwise create your own below.",
+    line: runsAClub
+      ? "Your account is ready. If an organizer has invited you to a tournament, it appears here as soon as they add your email — otherwise create your own below."
+      : "Your account is ready. If an organizer has invited you to a tournament, it appears here as soon as they add your email. Here to play? Press See your events. Running one yourself? Create it below.",
   };
 }
