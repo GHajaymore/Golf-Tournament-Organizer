@@ -47,6 +47,10 @@ import { keepsASeason, leagueOf, standingsOverRefusal } from "@/lib/domain/leagu
 import { checkRateLimit } from "@/lib/rate-limit";
 import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type AnnouncementField } from "@/lib/domain/announcement-post";
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, playingStages } from "@/lib/services/tournament";
+// The entry file's Tee column (E2, 22 Dec): matched here alone, and written by the Tees box's own action.
+import { fileTeesFor } from "@/lib/services/entry-file-tees";
+import { FILE_TEE_KEPT, FILE_TEE_LINE, fileTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
+import { setPlayerTee } from "@/app/actions/courses";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
 import type { GuestIdentity } from "@/lib/domain/player-link";
@@ -1410,6 +1414,15 @@ export interface CsvImportResult {
   guests?: number;
   /** Guest rows whose file carried an email, imported without it. */
   emailsDropped?: number;
+  /** Players the file's Tee column put on the set it names, through the Tees box's own action (E2). */
+  onFileTees?: number;
+  /**
+   * Rows entered but NOT put on the tees their cell names, each with why: nobody is left half done without being told.
+   * A set the course doesn't have, a name two courses share, or the Tees box's own refusal, in its words.
+   */
+  teesNotSet?: { name: string; why: string }[];
+  /** The Tee column moved nobody on this tournament (policy, or no course yet): Check the list's own line, said again. */
+  teesLine?: string;
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1425,9 +1438,14 @@ export interface CsvPreviewRow {
   rosterName: string;
   skip: "invalid" | "duplicate" | null;
   emailDropped: boolean;
+  /** The set the file's Tee cell will put this player on, by its stored name ("White" for "white"); "" for none (E2). */
+  tee: string;
+  /** Why the cell will not move them, beside the row: a set the course doesn't have, a name two courses share, or a skip. */
+  teeCheck: string | null;
 }
 
-export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[] } | { ok: false; error: string };
+/** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
+export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
 
 /**
  * THE ENTRY LIST, READ ONCE FOR THE PREVIEW AND THE IMPORT (no-email player
@@ -1507,9 +1525,20 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
   if (refused) return { ok: false, error: refused };
   const read = await readEntryList(eventId, event, csv, {});
   if ("error" in read) return { ok: false, error: read.error };
+  /**
+   * THE TEE COLUMN, SAID BEFORE ANYTHING IS SAVED (E2; Golf Product Lead ruling, 22 Dec 2026). Only for a file that has
+   * one: a file without it sees no new words. Each row shows the set it will be put on by its stored name, or why it
+   * will not be moved; the line above the rows says what the column does on this tournament.
+   */
+  const tees = read.table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
   return {
     ok: true,
+    ...(tees ? { teeLine: FILE_TEE_LINE[tees.state] } : {}),
     rows: read.plan.map((p) => {
+      const said = tees ? cell(read.table, read.table.rows[p.row], "preferredTee").trim() : "";
+      const match = tees && !p.skip ? matchFileTee(said, tees) : null;
+      // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
+      const teeCheck = p.skip === "duplicate" && said ? FILE_TEE_KEPT : match ? fileTeeCheck(match) : null;
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
@@ -1524,6 +1553,8 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
         rosterName: p.rosterName,
         skip: p.skip,
         emailDropped: p.emailDropped,
+        tee: match?.kind === "set" ? match.name : "",
+        teeCheck,
       };
     }),
   };
@@ -1546,6 +1577,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const read = await readEntryList(eventId, event, csv, choices);
   if ("error" in read) return { imported: 0, skippedDuplicates: 0, skippedInvalid: 0, error: read.error };
   const { table, plan } = read;
+  // The Tee column, matched AGAIN here: the import never trusts what Check the list said (E2, 22 Dec).
+  const tees = table.columns.includes("preferredTee") ? await fileTeesFor(eventId, settingsOf(event).teePolicy) : null;
 
   /**
    * AN ENTRY WITHOUT AN EMAIL TURNS ROUND CODES ON, rather than being refused
@@ -1570,6 +1603,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   let members = 0;
   let guests = 0;
   let emailsDropped = 0;
+  let onFileTees = 0;
+  const teesNotSet: { name: string; why: string }[] = [];
+  let teesHeld = false;
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
 
@@ -1624,7 +1660,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       { name, email: emailKey, phone, ghin, homeClub, preferredTee, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
     );
-    await prisma.player.create({
+    const entered = await prisma.player.create({
       data: {
         eventId,
         memberId,
@@ -1650,6 +1686,20 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     if (guest) guests += 1;
     else members += 1;
     if (p.emailDropped) emailsDropped += 1;
+    /**
+     * THE FILE'S TEES, LEVEL THREE (E2; Golf Product Lead ruling, 22 Dec 2026): the organizer moving this player, so
+     * through the Tees box's own action, with its refusals in its words and no copy of them here. The entry is created
+     * without a set (nothing creates a player on tees), then moved. A blank moves nobody and reaches for nothing on
+     * the member's record (`teeMatcherFor`, deleted, did); a row whose cell names no single set is entered and named.
+     */
+    const match = tees ? matchFileTee(preferredTee, tees) : null;
+    if (match?.kind === "set") {
+      const moved = await setPlayerTee(entered.id, match.teeId);
+      if (moved.ok) onFileTees += 1;
+      else teesNotSet.push({ name, why: moved.error ?? "Those tees weren't saved." });
+    } else if (match?.kind === "unknown" || match?.kind === "two") {
+      teesNotSet.push({ name, why: fileTeeCheck(match) ?? "" });
+    } else if (match?.kind === "held") teesHeld = true;
   }
 
   await refresh();
@@ -1661,6 +1711,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     guests,
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
+    ...(onFileTees ? { onFileTees } : {}),
+    ...(teesNotSet.length ? { teesNotSet } : {}),
+    ...(teesHeld && tees ? { teesLine: FILE_TEE_LINE[tees.state] } : {}),
   };
 }
 
