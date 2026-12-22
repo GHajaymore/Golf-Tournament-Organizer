@@ -84,8 +84,9 @@ test("a cut made again after the field was divided: the close that would publish
           v: 2,
           criterion: "flights",
           flights: [
-            { name: "A", playerIds: [a1.id, a2.id, a3.id] },
-            { name: "B", playerIds: [b1.id], cutShort: true, cutOut: [cut.id] },
+            // Named as divide-by-flights names them (`flightLabel`: the group "A" is "Flight A").
+            { name: "Flight A", playerIds: [a1.id, a2.id, a3.id] },
+            { name: "Flight B", playerIds: [b1.id], cutShort: true, cutOut: [cut.id] },
           ],
         }),
       },
@@ -95,9 +96,11 @@ test("a cut made again after the field was divided: the close that would publish
     const page = await f.ctx.newPage();
     watchPageErrors(page, errors, "secretary");
     const readyCard = page.getByRole("region", { name: "The round is ready to close" });
-    const pressClose = async () => {
+    const openDashboard = async () => {
       expect((await page.goto(`/dashboard?bust=${Date.now()}`))?.status(), "the secretary is signed in").toBe(200);
-      await expect(readyCard, "the dashboard does not offer to close Round 2").toBeVisible({ timeout: 30_000 });
+    };
+    // Pressed only once the dashboard has been seen to draw the card (the wait sits at each call, after `openDashboard`).
+    const pressClose = async () => {
       const close = readyCard.getByRole("button", { name: "Close Round 2" });
       await expect(close).toBeEnabled();
       await live(close);
@@ -107,6 +110,8 @@ test("a cut made again after the field was divided: the close that would publish
     };
 
     await test.step("the close that would publish the draw is refused, naming the player in no flight", async () => {
+      await openDashboard();
+      await expect(readyCard, "the dashboard does not offer to close Round 2").toBeVisible({ timeout: 30_000 });
       await pressClose();
       await expect(
         readyCard.locator(".form-error").filter({
@@ -133,13 +138,15 @@ test("a cut made again after the field was divided: the close that would publish
         (flights.flights ?? []).map((x: { name: string; playerIds: string[] }) => [x.name, [...x.playerIds].sort()]),
         "the division follows the cut as it now stands",
       ).toEqual([
-        ["A", [a1.id, a2.id, a3.id].sort()],
-        ["B", [b1.id, letIn.id].sort()],
+        ["Flight A", [a1.id, a2.id, a3.id].sort()],
+        ["Flight B", [b1.id, letIn.id].sort()],
       ]);
       expect(await closedAt(), "dividing again closed the round").toBeNull();
     });
 
     await test.step("with everybody who made the cut in a flight, the same press closes the round", async () => {
+      await openDashboard();
+      await expect(readyCard, "the dashboard does not offer to close Round 2 once everybody is in a flight").toBeVisible({ timeout: 30_000 });
       await pressClose();
       await expect.poll(closedAt, { message: "the round did not close", timeout: 20_000 }).not.toBeNull();
       await expect(readyCard.locator(".form-error"), "the close said a refusal after it was taken").toHaveCount(0);

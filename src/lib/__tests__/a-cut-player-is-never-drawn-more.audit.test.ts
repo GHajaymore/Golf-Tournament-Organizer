@@ -770,8 +770,9 @@ describe("G4 and G1, as the organizer meets them", () => {
     const t = await dividedThenCutAgain(false, false);
     const stored = (await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw;
     expect(parseFlightPlan(stored)?.brackets.map((b) => [b.name, b.playerIds.map((id) => nameOf(t, id)), (b.cutOut ?? []).map((id) => nameOf(t, id))]), "the division as the cut left it").toEqual([
-      ["A", ["Ann", "Ben", "Cal"], []],
-      ["B", ["Dee"], ["Eve"]],
+      // The stored bracket carries the flight's label (`flightLabel`: a group named "A" is "Flight A"), as divide-by-flights writes it.
+      ["Flight A", ["Ann", "Ben", "Cal"], []],
+      ["Flight B", ["Dee"], ["Eve"]],
     ]);
     expect(await panelSays(t), "the flights panel, before the draw is out").toEqual([EVE_OUT]);
     // G3: after a medal, "By the flights you already have" says the flights are seeded by it.
