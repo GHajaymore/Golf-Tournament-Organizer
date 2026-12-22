@@ -1,0 +1,151 @@
+[
+  {
+    "what": "OVER-CLEAR, Edit: every Members edit turns texts off (controls: same number another way, email in capitals, a note, a first email, the email cleared)",
+    "file": "src/app/actions/roster.ts",
+    "from": "  await prisma.member.update({ where: { id: memberId }, data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") } });",
+    "to": "  await prisma.member.update({ where: { id: memberId }, data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") } });\n  await prisma.member.update({ where: { id: memberId }, data: { smsOptIn: false } });",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "OVER-CLEAR, CSV import: every matched line turns texts off (controls: same number another way, blank cell, handicap only; the file put back on its own number is given back by the put-back, so that control stays green here)",
+    "file": "src/app/actions/roster.ts",
+    "from": "      heldById.set(existingId, heldIndex(now));",
+    "to": "      heldById.set(existingId, heldIndex(now));\n      await prisma.member.update({ where: { id: existingId }, data: { smsOptIn: false } });",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "OVER-CLEAR, roster fill: any fill turns texts off, the member's own first number on the entry link included (control: entry link, own first number)",
+    "file": "src/lib/services/roster.ts",
+    "from": "        data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? \"the person\" : \"staff\") },",
+    "to": "        data: { ...fill, smsOptIn: false as boolean | undefined },",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "READER, audience says nobody agreed (control: a member who agreed and kept the number is texted)",
+    "file": "src/lib/services/messaging.ts",
+    "from": "      smsOptIn: row?.smsOptIn ?? false,",
+    "to": "      smsOptIn: row ? false : false,",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "READER, audience says everybody with a row agreed: the member whose number was replaced is texted again (row: text plan after Edit)",
+    "file": "src/lib/services/messaging.ts",
+    "from": "      smsOptIn: row?.smsOptIn ?? false,",
+    "to": "      smsOptIn: row ? true : false,",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "READER, the plan stops asking the flag of anybody with a number (row: text plan after Edit)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "    if (!r.smsOptIn) {",
+    "to": "    if (!r.smsOptIn && !r.phone.trim()) {",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "UNDO, Edit: the rule's answer is dropped from the write (rows: Edit new number, new email, first number, number cleared, own row; text plan after Edit; staff cleared then the link). The sweep refuses the write too",
+    "file": "src/app/actions/roster.ts",
+    "from": "  await prisma.member.update({ where: { id: memberId }, data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, \"staff\") } });",
+    "to": "  await prisma.member.update({ where: { id: memberId }, data: { ...data, smsOptIn: contactAfter && undefined } });",
+    "unit": ["src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "UNDO, CSV import: the rule's answer is dropped from the matched-row write (rows: import by email, capitals, name, first and last name, first number, B then C, B then A in two files). The sweep refuses the write too",
+    "file": "src/app/actions/roster.ts",
+    "from": "        data: { ...patch, smsOptIn: textChoiceAfter(start, contactAfter, \"staff\") },",
+    "to": "        data: { ...patch, smsOptIn: start && contactAfter && undefined },",
+    "unit": ["src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "UNDO, roster fill: the rule's answer is dropped from the fill (rows: Entries Add by email, by name, correction, entry list import, field to Members). The sweep refuses the write too",
+    "file": "src/lib/services/roster.ts",
+    "from": "        data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? \"the person\" : \"staff\") },",
+    "to": "        data: { ...fill, smsOptIn: contactAfter && byThePerson && undefined },",
+    "unit": ["src/lib/__tests__/member-contact-writes-ask-the-text-choice.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "PER LINE, NOT PER SAVE: the import never gives back a choice a file put back on its own number (control: changed and changed back in one file)",
+    "file": "src/app/actions/roster.ts",
+    "from": "    if (!start || !end || !textChoiceStands(start, end, \"staff\")) continue;",
+    "to": "    if (!start || !end || !textChoiceStands(start, end, \"staff\") || id) continue;",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "PUT BACK ALWAYS: the import gives the choice back to every member a file touched, whatever number the file left (row: B then C in one file)",
+    "file": "src/app/actions/roster.ts",
+    "from": "    if (!start || !end || !textChoiceStands(start, end, \"staff\")) continue;",
+    "to": "    if (!start || !end) continue;",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "RULE, the same number written another way is a new number (controls: import and Edit, same number another way)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "  const sameNumber = heldPhone === nextPhone || samePhone(heldPhone, nextPhone);",
+    "to": "  const sameNumber = heldPhone === nextPhone;",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "RULE, a replaced email is let through (row: Edit, new email)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "  return !emailReplaced;",
+    "to": "  return !emailReplaced || true;",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "RULE, a first email or an email cleared counts as replaced (controls: Edit, first email; Edit, email cleared)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "  const emailReplaced = heldEmail !== \"\" && nextEmail !== \"\" && heldEmail !== nextEmail;",
+    "to": "  const emailReplaced = heldEmail !== nextEmail;",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "RULE, the first-number exception for anybody, staff included (rows: import first number, Edit first number, Entries Add by email and by name, correction, entry list import, field to Members)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "  const firstNumberOfTheirOwn = heldPhone === \"\" && nextPhone !== \"\" && writer === \"the person\";",
+    "to": "  const firstNumberOfTheirOwn = heldPhone === \"\" && nextPhone !== \"\" && writer !== undefined;",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "DOOR, the entry link no longer counts as the member's own door (control: entry link, own first number)",
+    "file": "src/lib/services/roster.ts",
+    "from": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+    "to": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email && !email;",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "DOOR, every writer of the roster fill counts as the member themselves (row: Entries Add by the member's email)",
+    "file": "src/lib/services/roster.ts",
+    "from": "      const byThePerson = writer === \"public\" && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+    "to": "      const byThePerson = !!writer && !!email && (existing.email || \"\").trim().toLowerCase() === email;",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "PUT BACK, the put-back's list takes members who had not agreed (row: CONTROL, a member who never chose texts, changed and changed back in one file, stays off)",
+    "file": "src/app/actions/roster.ts",
+    "from": "      if (start.smsOptIn && !now.smsOptIn) askedAgain.add(existingId);",
+    "to": "      if (!now.smsOptIn) askedAgain.add(existingId);",
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "PUT BACK, the put-back's where loses the number (row: a new number saved in Edit meanwhile, stays asked again; unit: the row a choice is given back on)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "    phone: end.phone,",
+    "to": "    phone: undefined as unknown as string,",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  },
+  {
+    "what": "PUT BACK, the put-back's where loses the email (row: a new email saved in Edit meanwhile, stays asked again; unit: the row a choice is given back on)",
+    "file": "src/lib/domain/sms.ts",
+    "from": "    email: end.email,",
+    "to": "    email: undefined as unknown as string,",
+    "unit": ["src/lib/domain/__tests__/a-text-choice-stands-for-its-own-number.test.ts"],
+    "audit": ["src/lib/__tests__/a-members-text-choice-follows-their-number.audit.test.ts"]
+  }
+]
