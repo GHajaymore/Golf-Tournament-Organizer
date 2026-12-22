@@ -463,12 +463,30 @@ afterAll(async () => {
 describe("the courses ticked for the tournament (setEventCourses)", () => {
   const ticks = (...ids: string[]): Act => () => setEventCourses(ids);
 
-  for (const [what, build] of CLOSED_WITH_NONE) {
+  // Where its results stand whatever the card, what would change is its side-game money, and that is what is said (`whatTheCardWouldChange`).
+  const TICKED_WITH_NONE: [string, () => Promise<Made>, string][] = [
+    ["a closed Stableford round", () => closedPoints(), TICKED_OVER_CLOSED],
+    ["closed gross singles with a birdie pot", () => closedSingles(), gamesOver("the tournament")],
+  ];
+  for (const [what, build, says] of TICKED_WITH_NONE) {
     inAClub(`the first course is ticked, and ${what} was scored with none: refused, and its results stay`, async () => {
       const t = await build();
-      await refusedWhole(t, ticks(f.first), TICKED_OVER_CLOSED);
+      await refusedWhole(t, ticks(f.first), says);
     });
   }
+
+  inAClub("the first course is ticked, and closed gross singles with net skins were scored with none: refused, and the game is named", async () => {
+    const t = await closedSingles({}, "net skins");
+    await refusedWhole(t, ticks(f.first), gamesOver("the tournament", "Skins (Net)"));
+  });
+
+  inAClub("the first course is ticked, and closed gross singles with no side game were scored with none: no card changes who won a hole, so it is saved", async () => {
+    const t = await closedSingles({}, null);
+    const was = await resultOf(t.theirs);
+    expect(await press(ticks(f.first))).toEqual(DONE);
+    const ticked = await prisma.eventCourse.findMany({ where: { eventId: t.event }, select: { courseId: true } });
+    expect({ ticked: ticked.map((c) => c.courseId), theirs: await resultOf(t.theirs) }).toEqual({ ticked: [f.first], theirs: was });
+  });
 
   inAClub("two courses are ticked and one is unticked again, which leaves the closed round one to read: refused, and its results stay", async () => {
     const t = await closedPoints();
@@ -926,8 +944,8 @@ describe("where one match was played (setMatchCourse, nameMatchVenue)", () => {
     const card = { id: bare, name: BARE, city: "", pars: PAR_71, yards: LENGTHS, strokeIndex: INDEX };
     const golf = await figures(t);
     const held = await everyRowOf(prisma, f.club);
-    expect(await saveClubCourse(card)).toMatchObject({ ok: false, needsConfirm: true, cards: 2, events: [name], cannotKeep: true });
-    expect(await press(() => saveClubCourse({ ...card, played: "keep-history" })), "the old card cannot be kept").toMatchObject({ ok: false, error: expect.stringContaining("they cannot keep the old card") });
+    expect(await saveClubCourse(card)).toMatchObject({ ok: false, needsConfirm: true, cards: 2, events: [name], cannotKeep: { away: [name], noCard: [] } });
+    expect(await press(() => saveClubCourse({ ...card, played: "keep-history" })), "the old card cannot be kept").toMatchObject({ ok: false, error: `${name} was played on this course away from its own course, so it cannot keep the old card. Re-score it, or add the corrected card as a new course.` });
     expect({ written: tablesWritten(held, await everyRowOf(prisma, f.club)), moved: moved(golf, await figures(t)) }).toEqual({ written: [], moved: [] });
   });
 

@@ -178,8 +178,8 @@ export const typedCardOnAnother = (round: string, course: string, who: CardCorre
   `${round} was scored on another card at ${course}, ${addItsCard(who)}`;
 
 /** The same, where a finished round of another tournament was scored there with no card at all and would be given this one. */
-export const typedCardOnFinished = (round: string, course: string, who: CardCorrector | boolean): string =>
-  `${round} is finished and was scored at ${course} with no card, ${addItsCard(typeof who === "string" ? who : who ? "may-edit" : "assistant")}`;
+export const typedCardOnFinished = (round: string, course: string, who: CardCorrector): string =>
+  `${round} is finished and was scored at ${course} with no card, ${addItsCard(who)}`;
 
 // ---- A course removed from the club's list (`deleteClubCourse`).
 

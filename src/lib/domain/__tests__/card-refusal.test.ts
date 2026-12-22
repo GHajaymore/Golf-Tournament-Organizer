@@ -207,6 +207,28 @@ describe("every path that stores a card uses it", () => {
     }
     expect(suspects, "these write a card without checking one").toEqual([]);
   });
+
+  /**
+   * A SERVICE THAT WRITES A CARD, named here with why it runs no check of its own: the sweep above reads only the actions. The reason
+   * is pinned, not only written: every stroke index it sets is copied from a card already stored, never made from what was pressed.
+   */
+  const SERVICE_WRITERS: Record<string, { why: string; copies: RegExp[] }> = {
+    "card-kept.ts": {
+      why: "keeps the card a tournament's results were scored on, as the course held it before the correction: a copy of the stored card, which was checked when it was first written",
+      copies: [/^customStrokeIndex: keeping\.card\.strokeIndex$/, /^strokeIndex: course\.strokeIndex$/],
+    },
+  };
+
+  for (const [file, { copies }] of Object.entries(SERVICE_WRITERS)) {
+    it(`services/${file} writes a card only by copying a stored one`, () => {
+      const src = stripComments(readFileSync(join(process.cwd(), "src", "lib", "services", file), "utf8"));
+      expect(writesACard(src), `${file} no longer writes a card: take it off this list`).toBe(true);
+      // A type (`strokeIndex: string`) and a column asked for (`strokeIndex: true`) are not a value written.
+      const written = [...src.matchAll(/(?:customStrokeIndex|strokeIndex):\s*(?!true\b|string\b)[^,;}\s]+/g)].map((m) => m[0]);
+      expect(written.length, `${file}: nothing read`).toBeGreaterThan(0);
+      for (const w of written) expect(copies.some((c) => c.test(w)), `${file} writes "${w}", which is not a copy of a stored card`).toBe(true);
+    });
+  }
 });
 describe("an absent stroke index is not a scrambled one", () => {
   const PARS18 = [4, 4, 3, 5, 4, 3, 5, 3, 4, 5, 3, 3, 4, 5, 4, 5, 4, 4];

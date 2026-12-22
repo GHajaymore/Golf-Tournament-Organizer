@@ -364,11 +364,11 @@ describe("where one match was played", () => {
     const t = await tournament({ venues: [f.first], rounds: [SINGLES] });
     const [m] = await singles(t);
     const names: Act = () => nameMatchVenue(m, { newCourse: typed });
-    await refusedWhole(names, typedCardOnFinished(`Round 1 of ${autumn.name}`, BARE, true));
+    await refusedWhole(names, typedCardOnFinished(`Round 1 of ${autumn.name}`, BARE, "may-edit"));
     const assistant = { email: `${TAG}-asst-${made}-${RUN}@example.invalid`, name: `${TAG} assistant`, role: "assistant" };
     await prisma.account.create({ data: { eventId: t.event, ...assistant } });
     session.current = { ...assistant, eventId: t.event, viewRole: "assistant" };
-    await refusedWhole(names, typedCardOnFinished(`Round 1 of ${autumn.name}`, BARE, false));
+    await refusedWhole(names, typedCardOnFinished(`Round 1 of ${autumn.name}`, BARE, "assistant"));
   });
 });
 

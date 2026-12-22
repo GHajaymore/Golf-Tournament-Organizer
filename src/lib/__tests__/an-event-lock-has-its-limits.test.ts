@@ -20,8 +20,6 @@ const HANDED = "write";
  * that has been given its limits fails below until it is taken off.
  */
 const NOT_YET: Record<string, number> = {
-  // Part 1 of the course correction gives this one its limits; it comes off where the two parts are joined.
-  "src/app/actions/courses.ts setFlightTee": 1,
   "src/app/actions/expenses.ts recordSettlement": 1,
   "src/app/actions/league.ts drawLeagueWeek": 1,
   "src/app/actions/tournament.ts keepDivision": 1,
@@ -123,6 +121,7 @@ describe("a transaction that takes the Event lock", () => {
     expect([...locks]).toEqual(expect.arrayContaining(["lockEventFirst", "lockEventForPrizes", "holdEveryTournamentAt", "redrawRefusalUnderLock"]));
     const limited = Object.entries(files).flatMap(([f, text]) => eventLocks(f, text, limits, locks)).filter((t) => t.limited).map((t) => t.at);
     for (const door of [
+      "src/app/actions/courses.ts setFlightTee",
       "src/app/actions/rounds.ts saveRound",
       "src/app/actions/tournament.ts saveEvent",
       "src/lib/services/corrected-card.ts writeScoringCard",

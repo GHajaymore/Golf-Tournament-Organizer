@@ -74,11 +74,6 @@ export function closedRoundsGivenACard(t: TournamentRead, venues: readonly strin
   return t.rounds.filter((r) => r.scored && r.closed && gainsACard(readingOf(t, r, t.said), readingOf(then, r, { ...t.said, venues })));
 }
 
-/** The first of them by name, whatever the card would change in it. */
-export function closedRoundGivenACard(t: TournamentRead, venues: readonly string[], chosen: readonly StoredCard[]): string | null {
-  return closedRoundsGivenACard(t, venues, chosen)[0]?.name ?? null;
-}
-
 /**
  * THE FIRST OF THESE CLOSED ROUNDS THE CARD WOULD REALLY CHANGE, or null and the press is saved (`whatACardWouldChange` is the choice).
  * `games` is null where its results change. Where they stand, it is the side games whose money would.
@@ -335,30 +330,24 @@ export async function mayBeDeleted(db: LockDb, tournaments: readonly TournamentR
  * what would be given a card by its going, and then what is still to be played there.
  *
  * `organizationId` is the club's. A casual round is kept in the player's own name, and is counted and never named: it is private.
- * `changed` is the round its going would change, where the side games were asked about (`mayBeDeleted`). Left out, any round it would
- * give a card to is in the way.
+ * `changed` is the round its going would change, where the side games were asked about (`mayBeDeleted`, its one caller), or null.
  */
-export function deletionRefusal(
+function deletionRefusal(
   tournaments: readonly TournamentRead[],
   courseId: string,
   organizationId: string,
   now: Date,
-  changed?: GivenACardByItsGoing | null,
+  changed: GivenACardByItsGoing | null,
 ): string | null {
   const scored: { t: TournamentRead; round: RoundRead }[] = [];
   const toPlay: { t: TournamentRead; round: RoundRead }[] = [];
   const matchesScored: TournamentRead[] = [];
   const matchesToPlay: TournamentRead[] = [];
   let casualToPlay = 0;
-  let given = changed ?? null;
 
   for (const t of tournaments) {
     const isPrivate = t.casual || t.organizationId !== organizationId;
     const stillOn = !t.completed && !t.archived;
-    if (changed === undefined && given === null) {
-      const [first] = givenACardByItsGoing(t, courseId, organizationId);
-      if (first) given = { t, round: first, games: null };
-    }
     let casualHere = false;
     for (const round of t.rounds) {
       const { before, isAt, usesIt } = readFrom(t, round, courseId);
@@ -392,8 +381,8 @@ export function deletionRefusal(
     if (matchesScored.length === 1 && (t.casual || t.organizationId !== organizationId)) return roundsPlayedHere(1, null);
     return matchesPlayedHere(matchesScored.length, t.name);
   }
-  if (given) {
-    const { t, round, games } = given;
+  if (changed) {
+    const { t, round, games } = changed;
     if (games !== null) return removingSideGamesRefusal(round.listed, t, games);
     return t.completed ? removingCompleted(t.name) : removingClosedRound(round.listed, t.name);
   }

@@ -8,15 +8,16 @@ import { keepsItsCourse } from "@/lib/services/course-played";
 import { CARD_CHANGED, settlePlayedCards, writeScoringCard } from "@/lib/services/corrected-card";
 import {
   cardsBefore,
-  closedRoundGivenACard,
+  closedRoundsGivenACard,
   CourseNotSaved,
-  deletionRefusal,
   flightTeeRefusal,
   leftWithNoCard,
+  mayBeDeleted,
+  whatTheCardWouldChange,
 } from "@/lib/services/course-after-scores";
 import type { CourseForAMatch } from "@/lib/services/match-course-saved";
 import { matchLeavesItsCourse, matchPlayedAt, matchVenueRefusal, type PlayedWhere } from "@/lib/services/match-played-at";
-import { courseGoneSince, recordMovedRound, roundMayMove } from "@/lib/services/round-course-saved";
+import { courseGoneSince, onlyItsTeesOrNine, recordMovedRound, roundMayMove } from "@/lib/services/round-course-saved";
 import { scoredOffTheSet } from "@/lib/services/set-of-tees-in-use";
 import { tournamentRead, tournamentsRead } from "@/lib/services/tournament-read";
 import { holdEveryTournamentAt } from "@/lib/services/tournaments-at-a-course";
@@ -56,7 +57,7 @@ import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/doma
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
-import { alreadyRemoved, courseRemovedLine, detailsClosedRound } from "@/lib/domain/course-after-scores-words";
+import { alreadyRemoved, courseRemovedLine, detailsClosedRound, detailsSideGames } from "@/lib/domain/course-after-scores-words";
 import { markCourseCardChecked } from "@/lib/services/course-card-checked";
 import { organizationAccess, organizationAccessFor } from "@/lib/services/org-access";
 import {
@@ -393,7 +394,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
  * Remove a course from the library.
  *
  * A COURSE WITH SCORES ON IT IS NOT REMOVED, AND NEITHER IS ONE A PUBLISHED TOURNAMENT IS STILL TO PLAY (golf ruling, 2026-12-20).
- * What it is refused over, in which order and in which words, is `deletionRefusal`.
+ * What it is refused over, in which order and in which words, is `mayBeDeleted` (`deletionRefusal`, with the side games asked).
  *
  * Until then its card was copied onto each tournament that would lose it, so that the strokes lived on and the course did not. The
  * copy saved the par and the stroke index and lost the tees: a live tournament's next card was worked off no rating at all, and a
@@ -423,7 +424,7 @@ export async function deleteClubCourse(courseId: string): Promise<CourseResult> 
           if (now === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
 
           const tournaments = await tournamentsRead(tx, { id: { in: now } });
-          const why = deletionRefusal(tournaments, courseId, organizationId, new Date());
+          const why = await mayBeDeleted(tx, tournaments, courseId, organizationId, new Date());
           if (why) return { ok: false, error: why };
 
           for (const t of tournaments) {
@@ -481,7 +482,8 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
  * are scored on that card whatever is ticked here.
  *
  * And the ONLY course ticked is read by every round that names none (golf ruling, 20 Dec 2026): a closed one scored with no course is
- * not given a card by it (`closedRoundGivenACard`), and a published round still to play is not left at a course with no card
+ * not given a card by it where the card would change its results or its side games (`closedRoundsGivenACard`, asked of
+ * `whatTheCardWouldChange`), and a published round still to play is not left at a course with no card
  * (`leftWithNoCard`). Refused whole: thrown, so nothing this press wrote is kept.
  */
 export async function setEventCourses(courseIds: string[]): Promise<CourseResult> {
@@ -506,8 +508,10 @@ export async function setEventCourses(courseIds: string[]): Promise<CourseResult
         const gone = await courseGoneSince(tx, c, "the tournament");
         if (gone) return { ok: false, error: gone };
       }
-      const closed = closedRoundGivenACard(now, [...keep], valid);
-      if (closed) return { ok: false, error: detailsClosedRound(closed, false) };
+      const changed = await whatTheCardWouldChange(tx, eventId, closedRoundsGivenACard(now, [...keep], valid));
+      if (changed) {
+        return { ok: false, error: changed.games === null ? detailsClosedRound(changed.round.name, false) : detailsSideGames(changed.round.name, changed.games, false) };
+      }
       const cards = await cardsBefore(tx, now);
       await noteRoundsScoredWithNoCourse(tx, eventId, null);
       // Asked of the venues as they ARE, before any comes off. Where the only course is itself being taken off, the rounds it
@@ -624,7 +628,7 @@ export async function setStageCourse(
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
     // ASKED AGAIN NOW THAT NOBODY ELSE CAN WRITE: what another desk did while this one was pressing (golf ruling, 2026-12-20).
-    const may = changed ? await roundMayMove(tx, eventId, stageId, going, { assistant: session?.role === "assistant", otherChanges: false }) : null;
+    const may = changed ? await roundMayMove(tx, eventId, stageId, going, { assistant: session?.role === "assistant", otherChanges: false, only: onlyItsTeesOrNine(venue) }) : null;
     if (may === "ask-again" || may?.ok === false) return may;
     const off = await writeRoundVenue(tx, eventId, stageId, venue);
     if (!off && may) await recordMovedRound(tx, eventId, stageId, may.from, session?.name || "system");

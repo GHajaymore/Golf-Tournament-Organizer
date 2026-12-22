@@ -237,7 +237,8 @@ its own to copy to, so it was read off the other course. Nothing is copied now. 
 - **A casual round set up in the last day.** It is kept in the player's own organization, so the tournaments are looked for in EVERY
   organization, not only the club's. It is counted and never named: it is private.
 
-The order, the reasons and the round named are `deletionRefusal` (`services/course-after-scores.ts`); the sentences are in
+The order, the reasons and the round named are `mayBeDeleted` (`services/course-after-scores.ts`), which asks the side games of a
+finished round whose results stand whatever the card: with none worked off it, its going changes nothing. The sentences are in
 `domain/course-after-scores-words.ts`. It is asked after every tournament using the course is locked, by id, and then the course, so a
 score that lands during the press is seen. Each tournament of the club's that had the course gets a line in Recent changes.
 
@@ -248,8 +249,8 @@ Score entry (`typedCardAnswer`), a round's own course (`setStageCourse`) and the
 
 **And at the doors that were left (20 Dec 2026, the second group).** All of them ask under the Event lock and write nothing when they refuse:
 
-- **The ticked courses** (`setEventCourses`): not where a closed round scored with no course would be given a card
-  (`closedRoundGivenACard`), nor where a published round still to play would be left at a course with no card (`leftWithNoCard`, which
+- **The ticked courses** (`setEventCourses`): not where a closed round scored with no course would be given a card that changes its
+  results or its side-game money (`closedRoundsGivenACard`, asked of `whatTheCardWouldChange`), nor where a published round still to play would be left at a course with no card (`leftWithNoCard`, which
   `saveEvent` asks too). That is asked of the rows as written, so the refusal is thrown (`CourseNotSaved`) and everything rolls back.
 - **One save for a whole round** (`saveRound`): `roundMayMove`, the same question as `setStageCourse`, before any part of it is written.
 - **Where a match was played** (`setMatchCourse`, `nameMatchVenue`): `matchMayBeAt`. A course new to the club, a card typed for one that

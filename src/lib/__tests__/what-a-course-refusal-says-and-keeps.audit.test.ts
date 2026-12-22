@@ -82,8 +82,6 @@ vi.mock("@/lib/db", async () => {
 const { chooseCoursePlayed, deleteClubCourse, setStageCourse } = await import("@/app/actions/courses");
 const { applyMatchResult, clearRoundScores, divideIntoFlights, openCorrection, saveCustomCourse, saveScorecard, setBracketWinner } = await import("@/app/actions/tournament");
 const { saveRound } = await import("@/app/actions/rounds");
-const { mayBeDeleted } = await import("../services/course-after-scores");
-const { tournamentRead } = await import("../services/tournament-read");
 const { loadEventState } = await import("../services/tournament");
 const { roundToPutRight, roundsToPutRight } = await import("../services/course-not-chosen");
 const { recentChanges } = await import("../services/recent-changes");
@@ -1130,26 +1128,28 @@ describe("the words a deletion is refused with, and what it keeps (deleteClubCou
     await isRefused(() => deleteClubCourse(f.second), scoredHere("Round 1"));
   });
 
-  // Asked of the question itself (`mayBeDeleted`), as the door does: gross singles scored with neither of two courses, and one of the two goes.
+  // At the door (`deleteClubCourse`, which asks `mayBeDeleted`): gross singles scored with neither of two courses, and one of the two goes.
   for (const stands of ["closed", "completed"] as const) {
-    const goes = async (game: Game | null) => {
+    const played = async (game: Game | null) => {
       const t = await grossSinglesClosed(game, {}, 1);
       await offer(t, f.first, f.second);
       if (stands === "completed") await complete(t);
-      return prisma.$transaction(async (tx) => mayBeDeleted(tx, [(await tournamentRead(tx, t.event))!], f.second, f.org, new Date()));
     };
-    inAClub(`gross singles with no side game were scored with no course (${stands}): one of two courses may go, since nothing would change`, async () => {
-      expect(await goes(null)).toBeNull();
+    inAClub(`gross singles with no side game were scored with no course (${stands}): one of two courses goes, since nothing would change`, async () => {
+      await played(null);
+      expect(await press(() => deleteClubCourse(f.second))).toEqual(DONE);
+      expect(await prisma.course.findUnique({ where: { id: f.second }, select: { id: true } }), "the course is gone").toBeNull();
     });
 
     for (const game of GAMES) {
       inAClub(`gross singles with ${game === "birdies" ? "a birdie pot" : game} were scored with no course (${stands}): the course stays, and the game is named`, async () => {
+        await played(game);
         const name = GAME_NAME[game];
         const says = {
           closed: `Round 1 of ${itsName()} is closed. Removing this course would change its side-game money: ${name}. Nothing was removed. Untick “This round is finished” on Round 1 first, then remove the course.`,
           completed: `${itsName()} is completed. Removing this course would change its side-game money: ${name}. Nothing was removed. An Organizer can reopen it on the dashboard first.`,
         };
-        expect(await goes(game)).toBe(says[stands]);
+        await isRefused(() => deleteClubCourse(f.second), says[stands]);
       });
     }
   }

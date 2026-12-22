@@ -14,7 +14,7 @@ import {
 import { courseHandicapMap, type TeeRating } from "@/lib/domain/handicap";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-const { closedRoundGivenACard, flightTeeRefusal, matchCourseRefusal, whatTheCardWouldChange } = await import("@/lib/services/course-after-scores");
+const { closedRoundsGivenACard, flightTeeRefusal, matchCourseRefusal, whatTheCardWouldChange } = await import("@/lib/services/course-after-scores");
 const { roundsToPlayOn } = await import("@/lib/services/tournament-read");
 type TournamentRead = import("@/lib/services/tournament-read").TournamentRead;
 type StoredCard = import("@/lib/services/tournament-read").StoredCard;
@@ -132,12 +132,13 @@ describe("the words of the second ruling", () => {
   });
 });
 
-describe("a closed round scored with no course is given no card (closedRoundGivenACard)", () => {
+describe("the closed rounds scored with no course that a card would reach (closedRoundsGivenACard)", () => {
   const closed = round(2, { closed: true, scored: true });
-  const given = (venues: string[], rounds: Round[], more: Partial<TournamentRead> = {}) => closedRoundGivenACard(tournament({ rounds, ...more }), venues, [whole("first"), whole("second"), bare]);
+  const given = (venues: string[], rounds: Round[], more: Partial<TournamentRead> = {}) =>
+    closedRoundsGivenACard(tournament({ rounds, ...more }), venues, [whole("first"), whole("second"), bare]).map((r) => r.name);
 
-  it("the only course answers for it: refused, and the first such round is named", () => {
-    expect(given(["first"], [round(1), closed, round(3, { closed: true, scored: true })])).toBe("Round 2");
+  it("the only course answers for them: every such round, in playing order", () => {
+    expect(given(["first"], [round(1), closed, round(3, { closed: true, scored: true })])).toEqual(["Round 2", "Round 3"]);
   });
 
   it.each<[string, string[], Round[], Partial<TournamentRead>]>([
@@ -148,7 +149,7 @@ describe("a closed round scored with no course is given no card (closedRoundGive
     ["a closed round nobody scored in", ["first"], [round(2, { closed: true })], {}],
     ["a round read off the tournament's typed card", ["first"], [closed], { said: TYPED_ON_IT }],
   ])("not asked about: %s", (_, venues, rounds, more) => {
-    expect(given(venues, rounds, more)).toBeNull();
+    expect(given(venues, rounds, more)).toEqual([]);
   });
 });
 
