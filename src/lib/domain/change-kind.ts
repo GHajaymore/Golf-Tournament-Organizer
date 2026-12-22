@@ -14,6 +14,12 @@
 export type ChangeKind = "Field" | "Scores & results" | "Rounds" | "Money" | "Settings" | "Other";
 
 /**
+ * The app's own note of what a corrected course card still has to work again (`services/card-correction.ts`). Nobody's change,
+ * so no list shows it and it has no heading.
+ */
+export const CARD_CORRECTION_OWED = "card-correction-owed";
+
+/**
  * Changes to WHO IS IN the tournament — what Registration shows.
  *
  * `approved` and `promoted` joined on 2026-09-28: approving an entry and a
@@ -63,7 +69,7 @@ const SCORE_ACTIONS = [
 ];
 const ROUND_ACTIONS = [
   // "cut-waits": a round finished, and why its cut was not made.
-  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "play-suspended", "play-resumed",
+  "round-closed", "cut-applied", "cut-waits", "regenerate-flights", "flight.rename", "play-suspended", "play-resumed",
   // Who won the play-off or the draw for the last place at a cut.
   "cut-tie-settled",
   // Round-day set-up: where the holes are cut, and the time allowed.

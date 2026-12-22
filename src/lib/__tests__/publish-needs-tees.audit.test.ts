@@ -221,7 +221,7 @@ describe("an event with a choice of tees and none chosen is not published", () =
 
     // Rule 6.1 by hand. White: 2.0 x 128/113 - 1 = 1.27, so 1; 18.0 x 128/113 - 1 = 19.39, so 19.
     // Blue, first on the card, would have given 2.0 x 135/113 + 1.5 = 3.89, so 4, and 23.
-    const rows = await handicapsForRound(m.eventId, 18, m.tees.White);
+    const rows = await handicapsForRound(m.eventId, 18, m.tees.White, { stage: null });
     const of = (index: number) => rows.find((r) => r.index === index)!;
     expect([of(2.0).teeName, of(2.0).courseHandicap, of(18.0).courseHandicap]).toEqual(["White", 1, 19]);
   });
