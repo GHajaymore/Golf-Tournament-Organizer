@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { roundShapeMismatch } from "../round-shape";
-import { GOLF_FORMATS } from "@/lib/formats";
+import { PAIRS_KNOCKOUT_REFUSAL, roundShapeMismatch } from "../round-shape";
+import { GOLF_FORMATS, lookupFormat } from "@/lib/formats";
 import { STAGE_TYPE_INFO } from "@/lib/stage-types";
 
 /**
@@ -84,6 +84,13 @@ describe("the whole grid, swept", () => {
       const r = roundShapeMismatch(type, format);
       if (r === null) continue;
       expect(r.message.length, `${type} + ${format}`).toBeGreaterThan(20);
+      // The pairs-knockout refusal is the ruled sentence, word for word (product ruling, 22 Dec 2026): it names the
+      // kind of round ("pairs knockouts") rather than the two halves, so it is held to exactly the rounds it is about.
+      if (r.message === PAIRS_KNOCKOUT_REFUSAL) {
+        expect(type, `${type} + ${format}`).toBe("Bracket Stage");
+        expect(lookupFormat(format)?.sideSize, `${type} + ${format}`).toBeGreaterThan(1);
+        continue;
+      }
       // The refusal names both halves, or it is not about this round.
       expect(r.message, `${type} + ${format}`).toContain(format);
       expect(r.message, `${type} + ${format}`).toContain(type);

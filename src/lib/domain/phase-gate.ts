@@ -70,6 +70,12 @@ export interface LaunchFacts {
    */
   unscorable: readonly string[];
   /**
+   * Which of `unscorable` are knockouts played by sides (`isPairsKnockout`), by name: Publish says why in the ruled
+   * words rather than the general sentence (product ruling, 22 Dec 2026). Optional only because it is a subset of
+   * `unscorable`, which is required: a builder that leaves it out still refuses, in the general words.
+   */
+  pairsKnockouts?: readonly string[];
+  /**
    * A round is played in sides (a scramble, a four-ball) and no side has been
    * made (2026-10-31, gap G3). A team round with no sides has nothing to put a
    * score against — the golf professional's refusal. Built only by
@@ -139,6 +145,12 @@ export function launchRefusal(facts: LaunchFacts): string | null {
     return "This tournament has no dates, so nobody can plan around it. Add them on Event details — mark them tentative if the committee hasn't fixed them yet — then publish.";
   }
   if (facts.unscorable.length > 0) {
+    const pairs = facts.pairsKnockouts ?? [];
+    if (pairs.length > 0) {
+      // A pairs knockout: the draw seats single players, so partners could meet (product ruling, 22 Dec 2026).
+      const one = pairs.length === 1;
+      return `${andList(pairs)} (Bracket) — Pairs knockouts are not ready yet. Change ${one ? "it" : "them"} to Match Play on Rounds & formats, then publish.`;
+    }
     const names = facts.unscorable.join(" and ");
     return `${names} cannot be scored in the format ${facts.unscorable.length === 1 ? "it is" : "they are"} set to. Choose another format on ${facts.unscorable.length === 1 ? "its card" : "their cards"} on Rounds & formats, then publish.`;
   }

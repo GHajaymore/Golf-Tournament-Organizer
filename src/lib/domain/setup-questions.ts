@@ -65,7 +65,7 @@ export const RUNNING_CHOICES: Choice<Running>[] = [
   { value: "day", label: "One day", why: "A competition, a fundraiser or a day away — the commonest event in golf." },
   { value: "days", label: "Two or three days", why: "A championship or a trip over a weekend. The days add up to one result." },
   { value: "league", label: "A weekly league", why: "A round a week over a season, with standings that carry from week to week." },
-  { value: "knockout", label: "A knockout", why: "Match play: win and play on, lose and you are out." },
+  { value: "knockout", label: "A knockout", why: "Single players, match play: win and play on, lose and you are out. Pairs knockouts are not ready yet." },
   { value: "cup", label: "A team cup", why: "Two sides, three sessions — four-balls, foursomes and singles, a point a match." },
   { value: "casual", label: "A casual round with friends", why: "Two to eight players, one round, set up on one screen." },
 ];
@@ -86,10 +86,16 @@ const SCORING: Record<Scoring, Choice<Scoring>> = {
   match: { value: "match", label: "Match play", why: "Hole by hole against an opponent." },
 };
 
-/** Which "how do they play" answers fit what is being run. Empty = not asked. */
+/**
+ * Which "how do they play" answers fit what is being run. Empty = not asked; one = not asked either, but an answer
+ * picked earlier that it leaves out is reset by `reconcile`.
+ *
+ * A knockout is single players only (product ruling, 22 Dec 2026): the draw seats players, not sides, so a pairs
+ * knockout could put two partners against each other. One choice, not none, so a stale "In pairs" is put back.
+ */
 export function sidesChoices(running: Running): Choice<Sides>[] {
   if (running === "cup" || running === "casual") return [];
-  if (running === "knockout") return [SIDES.own, SIDES.pairs];
+  if (running === "knockout") return [SIDES.own];
   return [SIDES.own, SIDES.pairs, SIDES.teams];
 }
 
@@ -190,6 +196,10 @@ export function parseSetupAnswers(
   if (!RUNNING_CHOICES.some((c) => c.value === running)) return { ok: false, error: "Say what you are running first." };
   if (running === "casual") {
     return { ok: false, error: "A casual round is set up on its own screen — choose “A casual round with friends” to go there." };
+  }
+  // Said in its own words, not "Say how players play.": the screen no longer offers it (product ruling, 22 Dec 2026).
+  if (running === "knockout" && str("sides") === "pairs") {
+    return { ok: false, error: "A knockout is for single players for now. Pairs knockouts are not ready yet." };
   }
   const sidesList = sidesChoices(running);
   const sides = (sidesList.length ? str("sides") : "own") as Sides;
@@ -317,8 +327,9 @@ export function draftFromAnswers(a: SetupAnswers): SetupDraft {
   }
 
   const scoring: Scoring = a.running === "knockout" ? "match" : a.scoring;
-  const format =
-    a.running === "knockout" ? (a.sides === "pairs" ? "Four-Ball" : "Match Play") : FORMAT_OF[scoring];
+  // A knockout is singles match play whatever `sides` says: answers that skipped the boundary never draft a pairs
+  // knockout (product ruling, 22 Dec 2026).
+  const format = a.running === "knockout" ? "Match Play" : FORMAT_OF[scoring];
   const basis = scoring === "stableford" ? "net" : a.basis;
   const templateKey = a.running === "knockout" ? "league-round" : TEMPLATE_OF[scoring];
   let settings = keeperSettings(templateFor(templateKey).settings, a.keeper);
@@ -374,7 +385,7 @@ export function draftFromAnswers(a: SetupAnswers): SetupDraft {
  */
 export function suggestedName(a: Pick<SetupAnswers, "running" | "scoring" | "sides" | "count" | "firstDay">, register: GolfRegister): string {
   if (a.running === "cup") return "Team Cup";
-  if (a.running === "knockout") return a.sides === "pairs" ? "Four-Ball Knockout" : "Match Play Knockout";
+  if (a.running === "knockout") return "Match Play Knockout";
   const medal = golfTermsFor(register).strokeCompetition.replace(/\b[a-z]/g, (c) => c.toUpperCase());
   const fmt = a.scoring === "stroke" ? medal : SCORING[a.scoring]?.label ?? "Tournament";
   if (a.running === "league") return `${fmt} League`;

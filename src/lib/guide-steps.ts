@@ -176,7 +176,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           ["Stroke Play", "A club medal or championship: staff enter cards, and players see the leaderboard as cards come in. Women play the course's women's tees where it has a set. It is net, at the Rules allowance. A club championship is usually gross: change Scoring to Gross, and add a Best net prize."],
           ["Stableford", "A charity or club day: individual net points, public board, players score themselves."],
           ["Match Play — round robin", "Everyone plays everyone in their flight, net: strokes are given at the Rules allowance. Players self-score; live board."],
-          ["Match Play — knockout", "Singles, net, one bracket: win and play on. Drawn by handicap, lowest first, unless you choose another way on Bracket before you publish."],
+          ["Match Play — knockout", "Singles, net, one bracket: win and play on. Drawn by handicap, lowest first, unless you choose another way on Bracket before you publish. A knockout is for single players. Pairs knockouts are not ready yet, so the app will not set one up; the draw could put partners against each other."],
           ["Four-Ball Match Play", "Pairs, net, public board (a member-guest)."],
           ["Four-Ball Match Play — round robin", "Five nine-hole matches for pairs. Set the flights to six pairs on Flights: the template does not make them."],
           ["Four-Ball", "Pairs, better-ball net."],

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { prisma } from "@/lib/db";
 import { carriedForm } from "@/lib/domain/round-choices";
+import { PAIRS_KNOCKOUT_REFUSAL, isPairsKnockout } from "@/lib/domain/round-shape";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
@@ -179,6 +180,9 @@ export async function applySetupProposal(rounds: unknown): Promise<SetupSuggestR
   if (checked.rounds.length === 0) {
     return { ok: false, error: "Nothing there the app can run." };
   }
+  // A pairs knockout is refused here as at every other door, in the same words (product ruling, 22 Dec 2026): the
+  // whole proposal, so nothing is written and nothing is dropped without a word.
+  if (checked.rounds.some((r) => isPairsKnockout(r.type, r.format))) return { ok: false, error: PAIRS_KNOCKOUT_REFUSAL };
 
   // Appended after whatever exists, never replacing it. An organizer who has
   // already built something and then tries a description should not lose it.
