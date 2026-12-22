@@ -322,6 +322,8 @@ describe("a match that kept its course keeps the strokes its round froze", () =>
     expect(await saveEvent({ name, format: "stroke", course: awayName, courseId: away, city: "", address: "", playerCountMode: "registration", courseMode: "fixed" })).toMatchObject({ ok: true });
     await endCorrectionOn(prisma, t.event);
     expect([await bothOf(t, annBen), await bothOf(t, eveFay)], "fixture: before the card is corrected").toEqual([[22, 10], [29, 16]]);
+    // The medal is then returned there, off its card: the one result Keep has to keep. Ann v Ben is read off the first links' card.
+    await medalCard(t);
 
     const corrected = [5, 3, ...PAR_72.slice(2)];
     const saved = await saveClubCourse({ id: away, name: awayName, city: "", pars: corrected, yards: new Array<number>(18).fill(380), strokeIndex: TURNED, played: "keep-history" });

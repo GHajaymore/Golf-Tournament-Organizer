@@ -89,6 +89,7 @@ const { saveMatchScorecard, saveScorecard } = await import("@/app/actions/tourna
 const { loadEventState } = await import("../services/tournament");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
 const { moneyFor } = await import("../services/expenses");
+const { THE_POT } = await import("../domain/pot-in-hand");
 const { CARD_CHANGED } = await import("../services/corrected-card");
 const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, staysWords } = await import("../domain/card-corrected-words");
 
@@ -650,8 +651,10 @@ describe("a completed or archived tournament, where the results there are scored
     inAClub("completed and settled up: every payment marked is as it was, and nobody owes again", async () => {
       const links = await course("links", PLAYED, "no tees");
       const t = await medal("spring", links);
-      await paid(t, [3], 1, [1300]);
-      await paid(t, [3], 2, [700]);
+      // Every stake is ticked as paid in, so the organizer holds the 60 and pays the winners from the pot: 33 to Ann, 27 to Ben (12 Dec 2026).
+      for (const [to, cents] of [[1, 3300], [2, 2700]]) {
+        await prisma.settlement.create({ data: { eventId: t.event, fromPlayerId: THE_POT, toPlayerId: t.players[to - 1], cents } });
+      }
       await completed(t);
       const marks = () => prisma.settlement.findMany({ where: { eventId: t.event }, orderBy: { id: "asc" } });
       const before = await marks();
