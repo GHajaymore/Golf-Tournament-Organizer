@@ -129,6 +129,14 @@ describe("the words a published round's move is refused with", () => {
     expect(said).toContain("Add the card in the course library");
   });
 
+  it("a player or an assistant moving his match is sent to an Organizer, and never to a course library he has not got", () => {
+    const said = movedCardRefusal({ label: "Your match", course: "zz-Ardmore" }, true);
+    expect(said).toBe(
+      "Your match stays where it is: zz-Ardmore has no pars and stroke index yet. Ask an Organizer to add its card in Event details → Courses, then choose the course again.",
+    );
+    expect(said).not.toContain("library");
+  });
+
   it("a round put back to no course, where the tournament has several and none of its own, is asked to choose one", () => {
     const said = movedCardRefusal({ label: "Round 2", course: "", unchosen: true });
     expect(said).toContain("Round 2 stays where it is");

@@ -1,6 +1,7 @@
 import "server-only";
-import { courseJustRemovedFor, justScored, roundMovedLine, roundsCourseClosedRound } from "../domain/course-after-scores-words";
-import { coursePlayedAt } from "./course-after-scores";
+import { courseJustRemovedFor, justScored, roundMovedLine, roundsCourseClosedRound, type OnlyChanged } from "../domain/course-after-scores-words";
+import { otherRoundsSideGamesRefusal } from "../domain/course-put-right";
+import { coursePlayedAt, whatTheCardWouldChange } from "./course-after-scores";
 import { otherRoundsGivenACard } from "./course-not-chosen";
 import { enteredCardCount } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
@@ -25,6 +26,15 @@ interface Pressed {
   assistant: boolean;
   /** The same press held something besides the course, which a refusal does not save either. */
   otherChanges: boolean;
+  /** The round stays at its course and the press changed only this about where it is played. Left out: its course was. */
+  only?: OnlyChanged;
+}
+
+/** What a press that leaves the round at its course changed about where it is played: its tees or its nine alone, or null. */
+export function onlyItsTeesOrNine({ from, to }: Record<"from" | "to", { courseId: string | null; teeId: string | null; nine: string }>): OnlyChanged {
+  const [tees, nine] = [from.teeId !== to.teeId, from.nine !== to.nine];
+  if (from.courseId !== to.courseId || tees === nine) return null;
+  return tees ? "tees" : "nine";
 }
 
 /** What the move was allowed on. Null where the round has gone: the write (`writeRoundVenue`) says so. */
@@ -42,20 +52,24 @@ export async function roundMayMove(
   const round = t?.rounds.find((r) => r.id === stageId);
   if (!t || !round) return { ok: true, from: null };
 
-  const justPlayed = (await enteredCardCount(eventId, stageId, tx)) > 0;
+  // A tie decided on the Bracket is a score with no card to count (`round.scored` has it).
+  const justPlayed = round.scored || (await enteredCardCount(eventId, stageId, tx)) > 0;
   if (t.completed || (round.closed && justPlayed)) return "ask-again";
   const course = coursePlayedAt(t, stageId);
   if (justPlayed) {
     const at = { round: round.name, course, knockout: round.knockout, published: t.published };
-    return { ok: false, error: justScored(at, by.assistant, by.otherChanges) };
+    return { ok: false, error: justScored(at, by.assistant, by.otherChanges, by.only) };
   }
   if (going) {
     const gone = await courseGoneSince(tx, going, round.name);
     if (gone) return { ok: false, error: gone };
     // The tournament's first course is read by every round that names none: a closed one scored without would be given a card.
-    const closed = new Set(t.rounds.filter((r) => r.closed).map((r) => r.id));
-    const inTheWay = (await otherRoundsGivenACard(eventId, stageId, tx)).find((r) => closed.has(r.stageId));
-    if (inTheWay) return { ok: false, error: roundsCourseClosedRound(round.name, inTheWay.round) };
+    const given = new Set((await otherRoundsGivenACard(eventId, stageId, tx)).map((r) => r.stageId));
+    const changed = await whatTheCardWouldChange(tx, eventId, t.rounds.filter((r) => r.closed && given.has(r.id)));
+    if (changed) {
+      const { name } = changed.round;
+      return { ok: false, error: changed.games === null ? roundsCourseClosedRound(round.name, name) : otherRoundsSideGamesRefusal(name, round.name, changed.games) };
+    }
   }
   return { ok: true, from: { round: round.name, course, onTheRecord: t.published && !t.casual } };
 }

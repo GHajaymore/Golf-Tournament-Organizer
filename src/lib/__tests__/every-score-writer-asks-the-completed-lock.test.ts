@@ -176,6 +176,17 @@ describe("every result writer asks the one completed-tournament check", () => {
     expect(inside("src/lib/services/match-from-cards.ts", "scoredFromCardsOn")).toMatch(/refuseScoreWriteIfCompleted\(eventId\)[\s\S]*continue;[\s\S]*found\.push\(/);
   });
 
+  it("a match moved to another course, or worked again on a corrected card, asks under the lock before it writes (M5, 20 Dec 2026)", () => {
+    const src = readSource("src/lib/services/match-from-cards.ts").replace(/\r\n/g, "\n");
+    for (const name of ["moveMatchTo", "workAgainOnTheNewCard"]) {
+      const body = src.split(`async function ${name}(`)[1].split(/\n\}\n/)[0];
+      const held = body.slice(body.indexOf("prisma.$transaction("));
+      expect(held, name).toMatch(/await lockEventFirst\(tx, eventId\);\s*if \(await refuseScoreWriteIfCompleted\(eventId, "[^"]+", tx\)\) return [\s\S]*\btx\.match\.updateMany\(/);
+      expect(body.slice(0, body.indexOf("prisma.$transaction(")), `${name} writes a match before it has asked`).not.toMatch(WRITES);
+    }
+    expect(src, "CONTROL: a match is written from its cards elsewhere too, so the sweep above reads the right file").toMatch(/prisma\.match\.updateMany\(/);
+  });
+
   it("the course a scored round was played on asks for the question, and again under the lock before it writes", () => {
     const src = readSource("src/lib/services/round-course-put-right.ts");
     const inside = (name: string) => src.split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];

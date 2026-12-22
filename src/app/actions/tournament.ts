@@ -189,9 +189,9 @@ import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-his
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
 import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
-import { cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
+import { cardCorrectorIn, cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
 import { tournamentRead } from "@/lib/services/tournament-read";
-import { courseJustRemovedFor, type CardCorrector } from "@/lib/domain/course-after-scores-words";
+import { DETAILS_COMPLETED, courseJustRemovedFor } from "@/lib/domain/course-after-scores-words";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
@@ -1800,8 +1800,10 @@ export async function saveEvent(data: {
   const write = async (db: Prisma.TransactionClient): Promise<{ said: string; roundsKept: boolean }> => {
     await lockEventFirst(db, eventId);
     const now = await tournamentRead(db, eventId);
-    // Completed by somebody else during this press: its details were open when they were asked about above.
-    if (!now || now.completed !== isFinished(event?.status ?? "")) throw new CourseNotSaved(EVENT_BUSY_REFUSAL);
+    // Completed, or reopened, by somebody else during this press: its details were asked about above as they were then.
+    const wasCompleted = isFinished(event?.status ?? "");
+    if (now?.completed && !wasCompleted) throw new CourseNotSaved(DETAILS_COMPLETED);
+    if (!now || now.completed !== wasCompleted) throw new CourseNotSaved(EVENT_BUSY_REFUSAL);
     if (owned) {
       // Held until this is saved, so it cannot be removed from the club's list in between.
       await db.$queryRaw`SELECT id FROM "Course" WHERE id = ${owned.id} FOR KEY SHARE`;
@@ -4387,9 +4389,7 @@ export async function saveCustomCourse(
   // A ROUND WITH SCORES STAYS ON THE CARD IT WAS SCORED ON. Asked once the Event is locked, of the rows as they are then
   // (`typedCardAnswer`): a score entered while this card was being typed is seen.
   const session = await sessionOnScreen();
-  const { organizationId } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { organizationId: true } });
-  const inTheClub = session?.role === "admin" && (await organizationAccessFor(session.email, organizationId, session.role)).canEdit;
-  const who: CardCorrector = session?.role !== "admin" ? "assistant" : inTheClub ? "may-edit" : "outside-the-club";
+  const who = await cardCorrectorIn(eventId, session);
   const actor = session?.name || "system";
   const card = { name: courseName, pars: stored.pars, strokeIndex: stored.strokeIndex };
   const saved = await refusedIfBusy(
