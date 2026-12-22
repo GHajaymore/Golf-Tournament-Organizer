@@ -274,6 +274,32 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(screens.refreshed).toBe(1);
   });
 
+  // Two things land between her question and her press: another desk's correction of the card, and the first cards of zz autumn's
+  // match there. Asked the question again, she would answer it, and her next press would read the other desk's card as the old one and
+  // write hers over it without her ever being told it had changed. So the card having moved is said first, and nothing is asked.
+  it.each(doors)("the old card kept, corrected %s, while somebody else's card and another tournament's first match land: told the card changed, not asked again", async (_, save) => {
+    secondTournament();
+    const m2 = fake.db.Match.find((m) => m.id === "m2")!;
+    const itsCards = fake.db.MatchScorecard.filter((c) => c.matchId === "m2");
+    Object.assign(m2, { holes: "[]", scoreStatus: "pending" });
+    fake.db.MatchScorecard = fake.db.MatchScorecard.filter((c) => c.matchId !== "m2");
+    const theirs = JSON.stringify([...SI].reverse());
+    let landed = false;
+    meanwhile.asking = () => {
+      if (landed) return;
+      landed = true;
+      Object.assign(fake.db.Course[0], { strokeIndex: theirs });
+      Object.assign(m2, { holes: FOURTH, scoreStatus: "confirmed" });
+      fake.db.MatchScorecard.push(...itsCards);
+    };
+    expect(await save("keep-history")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(landed, "fixture: both landed after the question's list was made").toBe(true);
+    expect(fake.db.Course[0].strokeIndex).toBe(theirs);
+    for (const id of ["e", "e2"]) expect(fake.db.Event.find((e) => e.id === id)).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(screens.refreshed).toBe(1);
+  });
+
   it("the round was deleted before an unfinished save was finished: its record goes, and no prize is taken back", async () => {
     fake.hooks.failing = "course.updateMany";
     await expect(correct(PAR71, NEW, "rescore")).rejects.toThrow("course.updateMany failed");
@@ -335,6 +361,32 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
+  });
+
+  // The row above is archived BEFORE the press, so it is kept whole on the old card and none of its matches is ever on record. This one
+  // was live when Re-score was answered for it, and one match could not be worked just then: the club lapses before the next save.
+  // Read-only in the archive, so it stays as it is and is named; still owed, so the save after the club renews works it on the new card,
+  // the stroke on the 1st (all square), and its winner's prize is asked about again.
+  it("a live tournament's match could not be worked, and the club lapses before it is: it stands and is named, and the save after the renewal finishes it", async () => {
+    secondTournament();
+    broken.match = "m2";
+    expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", notFinished: [expect.stringContaining("zz P2 v zz Q2")] });
+    expect([match("m"), match("m2")], "fixture: the live one moved, the other did not").toEqual([{ holes: CORRECTED, scoreStatus: "pending" }, { holes: FOURTH, scoreStatus: "confirmed" }]);
+    expect(owed(), "fixture: what was not worked is on record").toHaveLength(1);
+    broken.match = "";
+
+    const autumn = fake.db.Event.find((e) => e.id === "e2")!;
+    Object.assign(autumn, { archivedAt: new Date("2026-12-01T10:00:00Z") });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: "no-card" }] });
+    expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(prizes()).toEqual([null, "Q", "Q2"]);
+    expect(owed(), "still owed: nobody has worked it").toHaveLength(1);
+
+    Object.assign(autumn, { archivedAt: null });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q", null]);
+    expect(owed()).toEqual([]);
   });
 
   it("the old card kept: no match is listed, worked or left on record, and the tournament holds the card it was signed on", async () => {
