@@ -1,6 +1,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GOLF_FORMATS } from "@/lib/formats";
+import { individualAllowanceFor } from "@/lib/round-allowance";
+import { STAGE_TYPES } from "@/lib/stage-types";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -18,6 +21,13 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *           here first (green before and after)
  *   RF-14d  control: every "Back to ..." the door says is built from `allowanceBackWords`, the function both Back buttons read
  *           (`RoundAllowance`, `RoundTeamScoring`): never a copy of its own (green before and after)
+ *
+ *   RF-10t  tripwire (the Golf Product Lead's "The kind each, the split step's words, RF-10", 23 Dec 2026, 3): every round the
+ *           one-figure Allowance editor can be handed (`individualAllowanceFor` answers it) recommends ONE figure. RF-10's option,
+ *           "Each round's own", is drawn only where the rounds changed recommend different figures, so it is unreachable while this
+ *           holds; the audit row stages it with a second standard the card is handed. Green today (Stroke Play, Stableford and
+ *           Modified Stableford all recommend 95%, `formats.ts`); red the day a format, or a type of round, reaches the editor at
+ *           another figure, which is the day RF-10 must be staged with real formats and given its browser row.
  *
  *   npx vitest run piece-d-rounds-formats-words-guard
  */
@@ -103,5 +113,31 @@ describe("RF-14 every 'You pressed X' quotes a button the screen draws, and 'Use
         expect(source, `${screen}'s Back words are not the answer of allowanceBackWords`).toMatch(new RegExp(`\\b${hole.slice(0, -1)}\\s*=\\s*allowanceBackWords\\(`));
       }
     }
+  });
+});
+
+describe("RF-10t tripwire: the one-figure Allowance editor is handed rounds of one standard only", () => {
+  /** What reaches the editor today (the Golf Product Lead, 23 Dec 2026, 3, reading `individualAllowanceFor`). */
+  const TODAY = ["Modified Stableford", "Stableford", "Stroke Play"];
+
+  it("RF-10t every round individualAllowanceFor answers recommends one figure, so Each round's own cannot be drawn", () => {
+    /** Each format, in each type of round, net and gross: the round, and the figure its line would be compared with. */
+    const reaching: { round: string; recommended: number }[] = [];
+    for (const format of GOLF_FORMATS)
+      for (const type of STAGE_TYPES)
+        for (const scoringBasis of ["net", "gross"]) {
+          const line = individualAllowanceFor({ format: format.name, type, scoringBasis, handicapAllowance: 0 });
+          if (line) reaching.push({ round: `${format.name} in a ${type} (${scoringBasis})`, recommended: line.recommended });
+        }
+    const formats = [...new Set(reaching.map((r) => r.round.split(" in a ")[0]))].sort();
+    // CONTROL: the sweep reaches the formats the ruling read, so a green here is not a sweep that found nothing.
+    for (const format of TODAY) expect(formats, `STAGING: the sweep never reached ${format}, so it proves nothing`).toContain(format);
+    const figures = [...new Set(reaching.map((r) => r.recommended))];
+    expect(
+      figures,
+      `RF-10 is now reachable: stage it with real formats and add the browser row. The editor can be handed ${reaching
+        .map((r) => `${r.round} at ${r.recommended}%`)
+        .join(", ")}`,
+    ).toHaveLength(1);
   });
 });

@@ -39,14 +39,32 @@ import type { Screen } from "./untouched-money-box-harness";
  *                                                                                                            RED on 3b388da95
  *   RF-10  editor over two rounds whose standards differ, radio Each round's own, B 90% on round 1: "zz Round 1: Changed to 90% on
  *          another screen. You chose Each round's own: choose it again to replace it."                     RED on 3b388da95
+ *          A guard: not reachable with today's formats (the tripwire RF-10t, in the guard file, says the day it is)
  *   RF-11  A saw 80%, B typed 95% (the standard), A presses Use the standard / the 95% radio: "Changed to 95% on another screen. That
- *          is the standard."; never "press it again". Whether the door refuses or saves is NOT ruled: `it.todo` RED on 3b388da95
+ *          is the standard."; never "press it again". The door SAVES (the build, 6ed22a50e): RF-11c asserts it    RED on 3b388da95
  *   RF-12  after RF-1, the page read again: the line reads 90%, `Use the standard for Allowance` still there, "The standard is 95%"
  *          beside it, the button's text exactly "Use the standard"                                          (control) green
  *   RF-13  Greensomes opened in the Rounds & formats editor, the Teams & pairs panel's Back to the split pressed over B's 40%: the
  *          earlier ruling's sentence, unchanged                                                              (control) green
  *   RF-14  (the screen half; the source half is `piece-d-rounds-formats-words-guard.test.ts`): every "You pressed X" in RF-1 to RF-6
  *          and RF-13 quotes a button the screen draws at that moment
+ *
+ * THE SPLIT STEP (the Golf Product Lead's "The kind each, the split step's words, RF-10", 23 Dec 2026, 2). Use the standard on a
+ * side's round whose committee split is held also puts the round back on its format's own split, as the step after the figure, and
+ * that step says what it saw. Greensomes, whose own split is Appendix C's 60 / 40; A's screen drawn with the committee's 70 / 30.
+ *   RF-15  no flat figure, B stored 55 / 45: "Changed to the 55 / 45 split on another screen. You pressed Use the standard: press it
+ *          again to replace it."; 55 / 45 kept; no "Back to", no "That is the standard"
+ *   RF-16  after RF-15 the SAME button pressed again, the page not read again in between: Saved, no split held. Whether the card
+ *          takes the split the refusal named (`changed.weights`) as seen: this row is the answer (see the notes of 23 Dec)
+ *   RF-16p the same, with the page read again first (the card asks for it, `router.refresh`): Use the standard still drawn (the
+ *          split is still the committee's); pressed: Saved; read again, the line is no longer changed
+ *   RF-17  flat 50% and 70 / 30, B stored 55 / 45: the flat figure off, 55 / 45 kept, the RF-15 sentence and nothing added
+ *   RF-18  70 / 30, B took it off: "Allowance saved." and nothing after it; no refusal; nothing held; no handicap split line in
+ *          Recent changes (the ruling's "not established" item, `teams.ts` afterTermChange)
+ *   RF-19  B stored 60 / 40, the format's own split typed as the committee's: the sentence with "the 60 / 40 split" and "press it
+ *          again"; never "That is the standard"
+ *   RF-20  two Greensomes rounds at 70 / 30, B stored 55 / 45 on the second: "zz Round 2: <the sentence> zz Round 1 was changed."
+ *   RF-11c (was `it.todo`) the door's half of RF-11: Saved, sentence 5 after it, 95% held
  *
  * RF-10's option is not reachable with today's formats: every individual stroke and Stableford format recommends 95%, so two singles
  * rounds never differ and the editor never draws "Each round's own" over two of them. The card is handed the second round's standard
@@ -57,24 +75,27 @@ import type { Screen } from "./untouched-money-box-harness";
  * standard been written over it, 95% gives 13.8464, off 14. RF-1 asserts the 13 from the figure kept.
  *
  * Planted faults: `N/qa-breaks-piece-d-rounds-formats-words-2026-12-23.json` (way A answered Back to 95%; a figure in the button's
- * text; "You typed 100%" left on the 100% radio; "press it again" left on sentence 5).
+ * text; "You typed 100%" left on the 100% radio; "press it again" left on sentence 5), and for the split step and RF-10
+ * `N/qa-breaks-piece-d-split-step-words-2026-12-23.json` (the split cleared blind; the split said as a flat figure; Back to the
+ * split answered to way A; "That is the standard." on RF-19; Each round's own answered as You chose 95%).
  *
  *   npx vitest run --config vitest.audit.config.ts piece-d-rounds-formats-words
  */
 
 /** Every press that reached the club, still being answered: a real door answers long after a moment has passed. */
-const doors = vi.hoisted(() => ({ pending: [] as Promise<unknown>[], calls: 0 }));
+const doors = vi.hoisted(() => ({ pending: [] as Promise<unknown>[], calls: 0, splitCalls: 0, readsAgain: 0 }));
 vi.mock("@/app/actions/teams", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/app/actions/teams")>();
   const watched =
-    <A extends unknown[], R>(door: (...args: A) => Promise<R>) =>
+    <A extends unknown[], R>(door: (...args: A) => Promise<R>, split = false) =>
     (...args: A): Promise<R> => {
       doors.calls += 1;
+      if (split) doors.splitCalls += 1;
       const answer = door(...args);
       doors.pending.push(answer);
       return answer;
     };
-  return { ...real, setStageAllowance: watched(real.setStageAllowance), setStageAllowanceWeights: watched(real.setStageAllowanceWeights) };
+  return { ...real, setStageAllowance: watched(real.setStageAllowance), setStageAllowanceWeights: watched(real.setStageAllowanceWeights, true) };
 });
 /** The card's other doors: none of them is pressed here, and none reads a row. */
 const otherDoors = vi.hoisted(
@@ -91,7 +112,8 @@ vi.mock("@/app/actions/cup", otherDoors);
 vi.mock("@/app/actions/rounds", otherDoors);
 vi.mock("@/app/actions/tournament", otherDoors);
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  // The page read again is counted, not done: a row that needs it draws the club's rows itself (RF-16p).
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => void (doors.readsAgain += 1) }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/stages",
   redirect: () => {},
@@ -139,6 +161,7 @@ interface Club {
   bestBall: string;
   bestBallUndrawn: string;
   greensomes: string;
+  greensomes2: string;
   session: Record<string, string>;
 }
 let club: Club;
@@ -172,6 +195,7 @@ async function makeClub(): Promise<Club> {
   const bestBall = (await stage(2, "Best Ball", SAW.bestBall, 1)).id;
   const bestBallUndrawn = (await stage(3, "Best Ball", SAW.bestBall, 1)).id;
   const greensomes = (await stage(4, "Greensomes", SAW.greensomes)).id;
+  const greensomes2 = (await stage(5, "Greensomes", SAW.greensomes)).id;
   const players: string[] = [];
   for (let seed = 1; seed <= 7; seed += 1) {
     players.push(
@@ -189,7 +213,7 @@ async function makeClub(): Promise<Club> {
     await plain.teamMember.createMany({ data: side.map((playerId, position) => ({ teamId: team.id, playerId, position })) });
   }
   return {
-    event, medal, medal2, bestBall, bestBallUndrawn, greensomes,
+    event, medal, medal2, bestBall, bestBallUndrawn, greensomes, greensomes2,
     session: { eventId: event, email, viewRole: "admin", name: `${MARK} secretary`, role: "admin", userId: user.id, accountId: "" },
   };
 }
@@ -199,7 +223,7 @@ async function drawn() {
   await plain.event.update({ where: { id: club.event }, data: { status: "draft" } });
   for (const id of [club.medal, club.medal2]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.medal } });
   for (const id of [club.bestBall, club.bestBallUndrawn]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.bestBall } });
-  await plain.stage.update({ where: { id: club.greensomes }, data: { handicapAllowance: SAW.greensomes, allowanceWeights: [] } });
+  for (const id of [club.greensomes, club.greensomes2]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.greensomes, allowanceWeights: [] } });
 }
 
 /** Another screen stores this figure, now, after A's screen was drawn and before A's press. */
@@ -208,16 +232,16 @@ const storedElsewhere = (stageId: string, handicapAllowance: number) => plain.st
 const heldOn = async (stageId: string) => (await plain.stage.findUniqueOrThrow({ where: { id: stageId }, select: { handicapAllowance: true } })).handicapAllowance;
 
 /** A round on A's card, by its real id, at the committee figure A saw. */
-const seedOf = (n: number, id: string, format: string, share: number): Seed =>
-  round(n, { id, label: `zz Round ${n}`, format, share, countBest: format === "Best Ball" ? 1 : 0 });
+const seedOf = (n: number, id: string, format: string, share: number, weights: number[] = []): Seed =>
+  round(n, { id, label: `zz Round ${n}`, format, share, weights, countBest: format === "Best Ball" ? 1 : 0 });
 
-/** The card as the page hands it: a Greensomes round's panel is given its split, as its loader gives it (`roundSplitShares`). */
+/** The card as the page hands it: a Greensomes round's panel is given its split, as its loader gives it (`roundSplitShares`): the committee's where one is held, else the format's own. */
 function propsOf(seeds: readonly Seed[], patch?: (p: RoundsCardProps) => void): RoundsCardProps {
   const p = roundsProps(seeds);
   seeds.forEach((s, i) => {
     if (s.format !== "Greensomes") return;
     const view = p.stages[i].teamScoring;
-    if (view) p.stages[i] = { ...p.stages[i], teamScoring: { ...view, shares: GREENSOMES_SPLIT } };
+    if (view) p.stages[i] = { ...p.stages[i], teamScoring: { ...view, shares: s.weights.length > 0 ? [...s.weights] : GREENSOMES_SPLIT } };
   });
   patch?.(p);
   return p;
@@ -278,6 +302,42 @@ function pressedIsDrawn(on: Screen, words: string) {
 function reachedTheClub(before: number) {
   expect(doors.calls, "STAGING: the press never reached the club's allowance door, so this row proves nothing").toBeGreaterThan(before);
 }
+/** What the line's Saved says, whole: the one place the card says a press was saved. */
+function theSaved(on: Screen): string {
+  const saved = on.box.all().filter((n) => n.nodeType === 1 && n.props.className === "r-saved").map((n) => plainWords(n.textContent));
+  expect(saved, "the screen does not say, in one place, that the press was saved").toHaveLength(1);
+  return saved[0];
+}
+
+/* The split step: a Greensomes round whose committee split is held. */
+/** What A's screen was drawn with: the committee's own split, best player first. */
+const COMMITTEE_SPLIT = [70, 30];
+/** What another screen stores between A's draw and A's press. */
+const SPLIT_ELSEWHERE = [55, 45];
+/** The ruling's sentence (2), with the split the round plays now said as its Handicap split line says it. */
+const splitSentence = (split: string) => `Changed to the ${split} split on another screen. You pressed Use the standard: press it again to replace it.`;
+/** The round as A's screen is drawn: the committee's split, with a flat figure or none (0). */
+const splitDrawn = (stageId: string, flat: number) => plain.stage.update({ where: { id: stageId }, data: { handicapAllowance: flat, allowanceWeights: COMMITTEE_SPLIT } });
+/** Another screen stores this split, now ([] takes the committee's off). */
+const splitStoredElsewhere = (stageId: string, allowanceWeights: number[]) => plain.stage.update({ where: { id: stageId }, data: { allowanceWeights } });
+/** The committee's split the club holds, read straight from the row ([] for none: the format's own in force). */
+const splitOn = async (stageId: string) => (await plain.stage.findUniqueOrThrow({ where: { id: stageId }, select: { allowanceWeights: true } })).allowanceWeights;
+/** A Greensomes round on A's card, at the flat figure and split given. */
+const splitSeed = (n: number, id: string, flat: number, weights: number[] = COMMITTEE_SPLIT): Seed => seedOf(n, id, "Greensomes", flat, weights);
+/** The same round as the club holds it now: what the page brings when it is read again. */
+async function asHeld(n: number, id: string): Promise<Seed> {
+  const row = await plain.stage.findUniqueOrThrow({ where: { id }, select: { handicapAllowance: true, allowanceWeights: true } });
+  return splitSeed(n, id, row.handicapAllowance, row.allowanceWeights);
+}
+/** The press went on to the split step: a Use the standard that never sent it proves nothing about it. */
+function splitStepReached(before: number) {
+  expect(doors.splitCalls, "STAGING: Use the standard never sent the split step to the club, so this row proves nothing").toBeGreaterThan(before);
+}
+/** The Allowance line's one-press way back, while the line is changed. */
+const wayBackOffered = (on: Screen) =>
+  on.box.all().filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-label") === "Use the standard for Allowance").length > 0;
+/** Recent changes' lines that name a handicap split, for the tournament. */
+const splitLines = () => plain.auditLog.count({ where: { eventId: club.event, detail: { contains: "handicap split" } } });
 
 beforeAll(async () => {
   club = await makeClub();
@@ -444,7 +504,7 @@ describe("ways B, C and D: the Allowance editor's own controls", () => {
     expect(words).toBe("Changed to 90% on another screen. You typed 95%: type it again to replace it.");
   });
 
-  it("RF-10 two rounds whose standards differ, radio Each round's own, Save, B 90% on round 1: You chose Each round's own", async () => {
+  it("RF-10 (guard: not reachable with today's formats) two rounds whose standards differ, radio Each round's own, Save, B 90% on round 1: You chose Each round's own", async () => {
     const differ = (p: RoundsCardProps) => {
       const a = p.cards[1].allowance;
       if (a) p.cards[1] = { ...p.cards[1], allowance: { ...a, recommended: ANOTHER_STANDARD } };
@@ -496,9 +556,17 @@ describe("RF-11 held is now the standard figure itself: no button to press again
     expect(sentenceOf(on)).toBe(SENTENCE_5);
   });
 
-  it.todo(
-    "RF-11 (OPEN, the ruling's rule 5): does the door REFUSE (ok false, `changed` 95, nothing written) or SAVE (ok true, nothing written) when B's figure is the standard itself? The Principal Engineer establishes it; then this row asserts the answer, that 95% stays held, and that `saysChangedElsewhere` knows the ending if the screen relies on it",
-  );
+  it("RF-11c the door's half: B typed 95% (the standard), A presses Use the standard: Saved, sentence 5 after it, 95% held", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await storedElsewhere(club.medal, 95);
+    const before = doors.calls;
+    await presses(on, "Use the standard for Allowance");
+    reachedTheClub(before);
+    expect(await heldOn(club.medal), "a press that asked for what is held wrote over B's 95%, or took it off").toBe(95);
+    // 14.5752 x 95% = 13.8464: the field plays off 14, the standard's own figure, whichever way it is held.
+    expect(playsOff(await heldOn(club.medal))).toBe(14);
+    expect(theSaved(on), "the Saved does not say, after its own words, that the standard came from another screen").toBe(`Allowance saved. ${SENTENCE_5}`);
+  });
 });
 
 describe("the screens either side of the refusal", () => {
@@ -538,6 +606,129 @@ describe("the screens either side of the refusal", () => {
     expect(await heldOn(club.greensomes), "Back to the split took B's 40% off, which A never saw").toBe(40);
     const words = theRefusal(on);
     expect(words).toBe("Changed to 40% on another screen. You pressed Back to the split: press it again to replace it.");
+    pressedIsDrawn(on, words);
+  });
+});
+
+describe("the split step of Use the standard: a side's round put back on its format's own split, over a split A never saw", () => {
+  /** RF-15's staging, shared by RF-16 and RF-16p: A's screen at 70 / 30 and no flat figure, B's 55 / 45, A's first press refused. */
+  async function refusedOverB(): Promise<Screen> {
+    await splitDrawn(club.greensomes, 0);
+    const on = await opens([splitSeed(1, club.greensomes, 0)]);
+    await splitStoredElsewhere(club.greensomes, SPLIT_ELSEWHERE);
+    const before = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(before);
+    expect(await splitOn(club.greensomes), "the format's own split was put back over B's 55 / 45, which A never saw").toEqual(SPLIT_ELSEWHERE);
+    return on;
+  }
+
+  it("RF-15 the committee's 70 / 30 and no flat figure: B stored 55 / 45, A presses Use the standard: refused naming the 55 / 45 split, 55 / 45 kept", async () => {
+    const on = await refusedOverB();
+    expect(await heldOn(club.greensomes), "a flat figure was stored where none was").toBe(0);
+    const words = theRefusal(on);
+    expect(words, "the refusal quotes a Back button the shut line does not draw (ruling 2: never Back to the split)").not.toMatch(/Back to/);
+    expect(words, "a committee split is still held, so the line is still changed and its button still there").not.toMatch(/That is the standard/);
+    expect(words, "the split was said as a flat figure: the round plays a split, as its Handicap split line says").not.toMatch(/\b\d+%/);
+    expect(words).toBe(splitSentence("55 / 45"));
+    pressedIsDrawn(on, words);
+  });
+
+  it("RF-16 after RF-15, the same button pressed again before the page is read again: Saved, no split held", async () => {
+    const on = await refusedOverB();
+    expect(theRefusal(on), "STAGING: RF-15's refusal was not said, so the press again proves nothing").toBe(splitSentence("55 / 45"));
+    const again = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(again);
+    expect(
+      saidOfAnother(on),
+      "pressed again over the 55 / 45 split the refusal named, and refused again: the card did not take the split the refusal named (changed.weights) as seen, so 'press it again to replace it' is not true until the page is read again",
+    ).toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await splitOn(club.greensomes), "pressed again, the round is still on B's split").toEqual([]);
+    on.show(createElement(RoundsCard, propsOf([await asHeld(1, club.greensomes)])));
+    await settled();
+    the(on, "the Allowance line", (n) => n.getAttribute("data-setup-row") === "allowance");
+    expect(wayBackOffered(on), "read again, the line still reads changed: the round is not on its format's own split").toBe(false);
+  });
+
+  it("RF-16p after RF-15 and the page read again (the card asks for it): Use the standard still drawn; pressed again: Saved; read again, the line is the standard", async () => {
+    const read = doors.readsAgain;
+    const on = await refusedOverB();
+    expect(doors.readsAgain, "STAGING: the card did not ask for the page again after the refusal, so the read-again here is not the card's").toBeGreaterThan(read);
+    on.show(createElement(RoundsCard, propsOf([await asHeld(1, club.greensomes)])));
+    await settled();
+    expect(wayBackOffered(on), "B's 55 / 45 is the committee's, so the line is changed and Use the standard must still be there to press again").toBe(true);
+    const again = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(again);
+    expect(saidOfAnother(on), "pressed again over the 55 / 45 split the page now shows, and refused again").toEqual([]);
+    expect(theSaved(on), "the Saved says more than that it was saved").toBe("Allowance saved.");
+    expect(await splitOn(club.greensomes)).toEqual([]);
+    expect(await heldOn(club.greensomes)).toBe(0);
+    on.show(createElement(RoundsCard, propsOf([await asHeld(1, club.greensomes)])));
+    await settled();
+    the(on, "the Allowance line", (n) => n.getAttribute("data-setup-row") === "allowance");
+    expect(wayBackOffered(on), "read again, the line still reads changed").toBe(false);
+  });
+
+  it("RF-17 a flat 50% and the committee's 70 / 30: B stored 55 / 45, A presses Use the standard: the flat figure off, 55 / 45 kept, the same sentence and nothing added", async () => {
+    await splitDrawn(club.greensomes, SAW.greensomes);
+    const on = await opens([splitSeed(1, club.greensomes, SAW.greensomes)]);
+    await splitStoredElsewhere(club.greensomes, SPLIT_ELSEWHERE);
+    const before = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(before);
+    expect(await heldOn(club.greensomes), "the flat 50% A saw was not taken off: the figure step did not run first, or did not save").toBe(0);
+    expect(await splitOn(club.greensomes), "the format's own split was put back over B's 55 / 45").toEqual(SPLIT_ELSEWHERE);
+    // The round plays 55 / 45 now, and the sentence says exactly that: no flat figure, nothing about the figure step's save.
+    expect(theRefusal(on)).toBe(splitSentence("55 / 45"));
+  });
+
+  it("RF-18 the committee's 70 / 30, B took it off: A presses Use the standard: Allowance saved. and nothing after it; no refusal; nothing held; no Recent changes line", async () => {
+    await splitDrawn(club.greensomes, 0);
+    const on = await opens([splitSeed(1, club.greensomes, 0)]);
+    await splitStoredElsewhere(club.greensomes, []);
+    const logged = await splitLines();
+    const before = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(before);
+    expect(saidOfAnother(on), "a press for the split already in force was refused (rule 4, as RF-5)").toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await splitOn(club.greensomes)).toEqual([]);
+    expect(await heldOn(club.greensomes)).toBe(0);
+    expect(await splitLines(), "a press that changed nothing put a handicap split line in Recent changes").toBe(logged);
+  });
+
+  it("RF-19 B stored 60 / 40, the format's own split typed as the committee's: the sentence with the 60 / 40 split, press it again, never That is the standard", async () => {
+    await splitDrawn(club.greensomes, 0);
+    const on = await opens([splitSeed(1, club.greensomes, 0)]);
+    // Appendix C's greensomes split, stored as the committee's own: the line still reads changed, its button is still there.
+    await splitStoredElsewhere(club.greensomes, GREENSOMES_SPLIT);
+    const before = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(before);
+    expect(await splitOn(club.greensomes), "B's 60 / 40 was taken off, which A never saw").toEqual(GREENSOMES_SPLIT);
+    const words = theRefusal(on);
+    expect(words, "the door said the format's own split stored as the committee's is the standard: it is held as the committee's").not.toMatch(/That is the standard/);
+    expect(words).toMatch(/press it again/);
+    expect(words).toBe(splitSentence("60 / 40"));
+    pressedIsDrawn(on, words);
+  });
+
+  it("RF-20 two Greensomes rounds at 70 / 30, B stored 55 / 45 on the second, one press: round 1 on its own split, round 2 kept, the several-rounds sentence", async () => {
+    await splitDrawn(club.greensomes, 0);
+    await splitDrawn(club.greensomes2, 0);
+    const on = await opens([splitSeed(1, club.greensomes, 0), splitSeed(2, club.greensomes2, 0)]);
+    await splitStoredElsewhere(club.greensomes2, SPLIT_ELSEWHERE);
+    const before = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(before);
+    expect(await splitOn(club.greensomes), "round 1, which nobody else changed, was not put back on its format's own split").toEqual([]);
+    expect(await splitOn(club.greensomes2), "the format's own split was put back over B's 55 / 45 on round 2").toEqual(SPLIT_ELSEWHERE);
+    const words = theRefusal(on);
+    expect(words).toBe(`zz Round 2: ${splitSentence("55 / 45")} zz Round 1 was changed.`);
+    expect(saysChangedElsewhere(words), "the screens' reader of a refusal does not know the split sentence inside the several-rounds sentence").toBe(true);
     pressedIsDrawn(on, words);
   });
 });
