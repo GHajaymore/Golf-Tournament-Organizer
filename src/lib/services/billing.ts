@@ -38,6 +38,11 @@ let client: Stripe | null = null;
  * Club settings and Pay ask Stripe while a first payment clears; with Stripe slow they would hang
  * that long. Given up, each caller says what it means: the panel keeps the row's word, Pay and
  * Delete club refuse, and a webhook answers 500 so Stripe sends it again.
+ *
+ * And the call is made ONCE (`maxNetworkRetries: 0`): the SDK's own default retries a call that timed
+ * out twice more, so "8 seconds" would be about 25 a call and over a minute for Pay or Delete club,
+ * which ask several. Nothing needs the SDK's retry: Stripe re-sends a webhook itself, and Pay and
+ * Delete club say "try again" (second review of #1891).
  */
 const STRIPE_TIMEOUT_MS = 8_000;
 
@@ -45,7 +50,7 @@ const STRIPE_TIMEOUT_MS = 8_000;
 export function stripeClient(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return null;
-  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS });
+  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS, maxNetworkRetries: 0 });
   return client;
 }
 

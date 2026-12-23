@@ -141,7 +141,8 @@ tournament money code entirely.
      (`paidPlanRunning`) and of Stripe (`deleteClub`). A renewal is unchanged (A4).
      Checkout asks for **cards only** (`payment_method_types: ["card"]`) until
      launch; bank debits come back after it as their own item. Every Stripe call
-     gives up after 8 seconds (`STRIPE_TIMEOUT_MS`).
+     gives up after 8 seconds (`STRIPE_TIMEOUT_MS`) and is not retried by the SDK
+     (`maxNetworkRetries: 0`; its default would retry a timed-out call twice more).
    - **The live webhook endpoint must be sent** `checkout.session.completed`,
      `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
      `customer.subscription.created`/`updated`/`deleted`, `invoice.paid` and

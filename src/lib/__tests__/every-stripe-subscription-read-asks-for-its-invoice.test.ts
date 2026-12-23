@@ -15,7 +15,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * not silent in production.
  *
  * And the two readers hand on whether any bill was ever paid (`withEverPaid`, S1), and the client gives
- * up on a slow Stripe rather than hanging Club settings for the SDK's 80 seconds.
+ * up on a slow Stripe rather than hanging Club settings for the SDK's 80 seconds, asking once (the
+ * SDK would otherwise retry a timed-out call twice more).
  */
 
 const ROOT = "src";
@@ -79,6 +80,8 @@ describe("every read of a Stripe subscription asks for its latest invoice", () =
     }
     expect(billing, "withEverPaid no longer asks Stripe for the subscription's paid bills").toMatch(/invoices\.list\(\{\s*subscription:[^}]*status:\s*"paid"/);
     expect(readSource("src/app/api/stripe/webhook/route.ts"), "the webhook re-reads the subscription some other way than subscriptionAsItIs").toMatch(/retrieveSubscription:\s*\(id\)\s*=>\s*subscriptionAsItIs\(stripe,\s*id\)/);
-    expect(billing, "the Stripe client has no timeout: a slow Stripe hangs Club settings and Pay for the SDK's 80 seconds").toMatch(/new Stripe\(key,\s*\{\s*timeout:/);
+    const options = billing.match(/new Stripe\(key,\s*\{([^}]*)\}\s*\)/)?.[1] ?? "";
+    expect(options, "the Stripe client has no timeout: a slow Stripe hangs Club settings and Pay for the SDK's 80 seconds").toMatch(/\btimeout:\s*STRIPE_TIMEOUT_MS\b/);
+    expect(options, "the Stripe client retries a timed-out call (the SDK's default is twice more), so one slow call waits about three times STRIPE_TIMEOUT_MS: set maxNetworkRetries: 0").toMatch(/\bmaxNetworkRetries:\s*0\s*(?:,|$)/);
   });
 });
