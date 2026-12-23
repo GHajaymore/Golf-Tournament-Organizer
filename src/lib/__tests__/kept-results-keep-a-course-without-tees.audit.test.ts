@@ -63,6 +63,9 @@ import { signedInNow } from "../../../scripts/session-cookie.mjs";
  * answer names only the rounds the set is written on (a round that NAMES the course; the write is by `Stage.courseId`). K17: a
  * started round on tees an earlier press wrote is said to keep them "because it has started" (section 6: started wins).
  *
+ * F-A1, F-A2: A DRAFT THAT KEEPS NO SET, ON A TYPED CARD, IS PUBLISHED (the Principal Engineer's F-A, SERIOUS, 23 Dec; written before
+ * the cure, which lands in #1892's join onto #1881). Their own block at the end of the file says what each proves.
+ *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts
@@ -88,8 +91,11 @@ vi.mock("next/headers", () => ({
 }));
 
 const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { addStage, clearRoundScores, regenGroups } = await import("@/app/actions/tournament");
+const { addStage, clearRoundScores, publishToPlayers, regenGroups, setTournamentDates } = await import("@/app/actions/tournament");
 const { setStageAllowance } = await import("@/app/actions/teams");
+const { setupRailFor, tournamentStatusNow } = await import("@/lib/services/tournament-status");
+const { markOf: fieldMarkOf } = await import("@/lib/domain/setup-field");
+const { clubToday } = await import("@/lib/domain/club-clock");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { memberHandicapRecord } = await import("@/lib/services/handicap-record");
@@ -705,5 +711,87 @@ describe("K15-K17: the second read of the cure (C1, C2, C3)", () => {
     expect([await roundTees(t.two), await strokes(t, t.two)], "Round 2 keeps the White it started on").toEqual([t.white, WHITE_THERE]);
     expect([await roundTees(t.one), await strokes(t, t.one)]).toEqual([t.blue, BLUE_THERE]);
     expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+  });
+});
+
+/** Event details' Save dates, a week ahead of the club's day: the date Publish asks for, by the press that writes it. */
+async function datedOnEventDetails(t: Made): Promise<void> {
+  const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: f.org }, select: { timeZone: true } });
+  const [y, m, d] = clubToday(timeZone).split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d + 7, 12)).toISOString().slice(0, 10);
+  const saved = await setTournamentDates(day, day, false);
+  expect(saved, saved.error ?? "Event details' Save dates was refused").toMatchObject({ ok: true });
+}
+
+/**
+ * What the secretary sees of a draft that keeps no set, once it is dated: nothing refuses Publish, no word of "Choose the tees"
+ * anywhere the status speaks (the button, its reason, the steps), Event details does not hold her (the step is not held and its
+ * Played from box is not marked as needed before publishing, so the button sends her nowhere), and Publish is taken. Both rounds
+ * are priced on the Handicap Index as it is, before and after.
+ */
+async function publishesOnTheIndex(t: Made): Promise<void> {
+  expect([await strokes(t, t.one), await strokes(t, t.two)], "the fixture: both rounds on the index as it is").toEqual([BARE_INDEX, BARE_INDEX]);
+  const { status, facts } = (await tournamentStatusNow(t.event))!;
+  expect(status.refusals.launch, "Publish is refused: the dead end is 'Choose the tees first. Handicaps are worked from the tees played.'").toBeNull();
+  expect(JSON.stringify(status), "the tees sentence, anywhere the status says it").not.toContain("Choose the tees");
+  expect(facts.teesOwed ?? null, "a round naming no course is played where nothing is rated: no tees are owed").toBeNull();
+  const details = status.setup.steps.find((s) => s.key === "event");
+  expect({ holds: details?.holds, holdsOn: details?.holdsOn ?? null }, "Event details holds her for tees its press refuses").toEqual({ holds: false, holdsOn: null });
+  expect(fieldMarkOf("tees", status, "", null), "Played from is marked as needed before publishing").not.toBe("required-before-launch");
+  expect(status.nextAction, "the button").toMatchObject({ kind: "launch", enabled: true, disabledBecause: null, wayOut: null });
+  expect((await setupRailFor(t.event))!.launch.refusal, "the launch box").toBeNull();
+  const res = await publishToPlayers(t.event);
+  expect(res, res.error).toMatchObject({ ok: true });
+  expect((await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { status: true } })).status).toBe("live");
+  expect([await strokes(t, t.one), await strokes(t, t.two)], "26 is zz Second Links' White against the typed card's par 71").toEqual([BARE_INDEX, BARE_INDEX]);
+}
+
+/**
+ * F-A, THE DEAD END BETWEEN #1881 AND #1892 (the Principal Engineer's design and review of "publish asks course", 23 Dec, F-A,
+ * SERIOUS). Written before the cure by somebody other than its builder; lifted from PC5 and PC7's tees half
+ * (`publish-asks-a-rounds-course.audit.test.ts`) onto this file's own fixture.
+ *
+ * A DRAFT that keeps no set, scored on a card typed onto it. With #1881's `typedCard` in, a round naming no course on such a
+ * tournament is owed tees whenever any set on its courses is rated, and owed them ON EVENT DETAILS: "Choose the tees first.
+ * Handicaps are worked from the tees played.", where the press that would answer it, Played from, is refused (K6: no round is
+ * played at that course). It could never be published. #1892 alone has the one-course half: the only course stands in as the
+ * tournament's, with the same sentence. The ruled state (the Golf Product Lead, "Keeps no set"; K12): a round naming no course is
+ * played where nothing is rated, on the Handicap Index as it is, so no tees are owed and the draft publishes.
+ *
+ * By design: F-A1 holds on #1892 alone (two courses, so no course stands in) and is red on #1892 joined with #1881 until the cure;
+ * F-A2 is red on #1892 alone and on the join until the cure. Once "publish asks course" lands, F-A2 is asked for its rounds'
+ * course instead (its PC7): that PR moves F-A2's expectation, with its ruling, at its rebase.
+ */
+describe("F-A1, F-A2: a draft that keeps no set, on a typed card, is published on the index", () => {
+  it("F-A's figure: 100% of 20.6 with no rated set where it is played is 21; zz Second Links' White on the typed card's par 71 would be 26", () => {
+    // Rules of Handicapping 6.1 needs a Course Rating and Slope; with none the Handicap Index stands. 6.2, the allowance taken of
+    // it and rounded once, in hundredths of a stroke, integers only: 2060 x 100 / 100 = 2060, and 2060 rounds to 21 (not a half).
+    expect(Math.floor((2 * ((2060 * 100) / 100) + 100) / 200)).toBe(BARE_INDEX);
+    expect(BARE_INDEX).toBe(21);
+    // The dead end's price had it been played off White: 20.6 x 131 / 113 + (72.9 - 71) = 25.781, 26 (the K15 row's absolute row).
+    expect(OFF_THEIR_WHITE).toBe(26);
+  });
+
+  it("F-A1 (PC5): the typed card's own course with no tees, zz Second Links rated beside it: no tees asked, Event details not held, published, 21", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second]), "the fixture: zz Second Links ticked").toEqual({ ok: true });
+    expect(await markOf(t), "the fixture: the only course had no tees, so the tournament keeps no set").toEqual(KEEPS_NO_SET);
+    expect(await prisma.eventCourse.count({ where: { eventId: t.event } }), "the fixture: two courses, neither the tournament's own").toBe(2);
+    await datedOnEventDetails(t);
+    await publishesOnTheIndex(t);
+  });
+
+  it("F-A2 (PC7's tees half): zz Second Links the ONLY course, the typed card's own unticked: no tees asked, Event details not held, published, 21", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second]), "the fixture: zz Second Links ticked").toEqual({ ok: true });
+    expect(await markOf(t), "the fixture: the tournament keeps no set").toEqual(KEEPS_NO_SET);
+    // Event details: the course with no tees unticked. Nothing names it, so it may come off; one course is left on the tournament.
+    expect(await setEventCourses([t.second]), "the fixture: nothing names the course with no tees").toEqual({ ok: true });
+    expect(await markOf(t), "the fixture: unticking it writes nothing on the tournament").toEqual(KEEPS_NO_SET);
+    expect(await prisma.eventCourse.count({ where: { eventId: t.event } }), "the fixture: one course, zz Second Links").toBe(1);
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { courseId: true } }), "the fixture: the tournament names no course, its card is typed").toEqual({ courseId: null });
+    expect(await prisma.stage.count({ where: { eventId: t.event, courseId: { not: null } } }), "the fixture: no round names a course").toBe(0);
+    await datedOnEventDetails(t);
+    await publishesOnTheIndex(t);
   });
 });
