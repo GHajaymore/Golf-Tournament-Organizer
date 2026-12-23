@@ -18,6 +18,7 @@ import { fieldRefusal } from "@/lib/services/field-change";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { clubDayForEvent } from "@/lib/services/club-clock";
 import { launchedForWithdrawal, withdrawEntry } from "@/lib/services/playing-history";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { drainWaitlist } from "@/lib/services/waitlist";
 import { logAudit } from "@/lib/services/action-shared";
@@ -443,7 +444,20 @@ export async function withdrawMyEntry(eventId: string): Promise<WithdrawResult> 
   const launched = launchedForWithdrawal(event);
   for (const row of mine) {
     // The one keep path, shared with the organizer's Withdraw press and a replacement on the tee sheet.
-    await prisma.$transaction((tx) => withdrawEntry(tx, eventId, row, { launched }), { timeout: 15_000 });
+    // The draw is asked on this transaction (`keepPublishedDraw`), the event locked first, so a knockout result
+    // landing at the same moment waits for it (n14).
+    const gone = await refusedIfBusy(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
+            await lockEventFirst(tx, eventId);
+            return withdrawEntry(tx, eventId, row, { launched });
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
+      EVENT_BUSY_REFUSAL,
+    );
+    if ("ok" in gone) return gone;
   }
   await revokePlayerAccount(eventId, session.email);
 

@@ -38,6 +38,7 @@ import { whatACardWouldChange } from "./games-off-the-card";
 import { FIELD_PLAYER, TEE_CARD, flightTeeByPlayer, roundCourseHandicaps } from "./handicaps";
 import { holesOf, matchAtTheChosenCourse, workAgainIfItsCardsMoved, type MatchAtTheChosenCourse } from "./match-from-cards";
 import { matchStartsFor } from "./match-start";
+import { knockoutHasBeenPlayed, playedAtAll } from "./knockout-result";
 import { EVENT_BUSY_REFUSAL } from "./round-cards";
 import { roundHandicapRows, type RoundHandicapRows } from "./round-handicap";
 import { venueAsked, writeRoundVenue } from "./round-venue";
@@ -103,6 +104,10 @@ interface Plan {
   follow: { bare: string[]; kept: string[] };
   /** Whether a figure or a result moves, in this round or another: only then can a prize have been given on something that has changed. */
   changes: boolean;
+  /** A knockout follows this round: only then is whether it has been played asked, here and again under the lock. */
+  knockoutLater: boolean;
+  /** The knockout has been played (`knockoutHasBeenPlayed`: a result, or a report waiting), as the plan read it. */
+  tiePlayed: boolean;
   question: CourseQuestion;
   seen: string;
 }
@@ -247,9 +252,11 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
 
   const venues = (await prisma.eventCourse.findMany({ where: { eventId }, select: { courseId: true } })).map((v) => v.courseId);
   const later = await prisma.stage.findMany({ where: { eventId, position: { gt: stage.position } }, select: { type: true } });
-  const tiePlayed = later.some((s) => isKnockoutRound(s.type)) && (await prisma.bracketWinner.count({ where: { eventId, winnerId: { not: "" } } })) > 0;
+  const knockoutLater = later.some((s) => isKnockoutRound(s.type));
+  // Played: a result, or a report waiting on the club (Q3, 22 Dec 2026), the one answer every door asks. Asked again under the lock.
+  const tiePlayed = knockoutLater && playedAtAll(await knockoutHasBeenPlayed(prisma, eventId));
   const ofMatches = filedOnMatches(stage.type, stage.format);
-  // THE NEXT TIE HAS A RESULT, and these matches sent the two there: they keep their results AND their strokes (ruling, 4b).
+  // THE NEXT TIE HAS BEEN PLAYED, and these matches sent the two there: they keep their results AND their strokes (ruling, 4b).
   const held = tiePlayed && ofMatches;
 
   const there = held
@@ -304,6 +311,8 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
       kept: rows.filter((m) => linked(m.courseId) && m.courseKept).map((m) => m.id),
     },
     changes: moved.length > 0 || there.figures.some((f) => f.moves) || movedToo.some((r) => r.fromCards),
+    knockoutLater,
+    tiePlayed,
     question,
     seen: digestOf([courseId, tees?.id ?? null, there.figures, moved.map((m) => [m.match.id, m.match.holes, m.match.scoreStatus, m.at.next?.holes]), question]),
   };
@@ -375,6 +384,8 @@ export async function chooseTheCourseItWasPlayedOn(
     if (!still || "refused" in still) return no(still ? still.refused : EVENT_BUSY_REFUSAL);
     const shut = await inTheWay(eventId, stageId, label, tx);
     if (shut) return no(shut);
+    // A result or a report on the knockout that landed since the plan was made: what the matches keep is not what was asked.
+    if (plan.knockoutLater && playedAtAll(await knockoutHasBeenPlayed(tx, eventId)) !== plan.tiePlayed) return no(EVENT_BUSY_REFUSAL);
     // A player's first card that landed since the plan was made froze a figure the plan does not hold.
     const frozen = { eventId, stageId, frozen: { not: null }, override: null };
     if (plan.frozen !== null && (await tx.roundHandicap.count({ where: frozen })) !== plan.frozen) return no(EVENT_BUSY_REFUSAL);
