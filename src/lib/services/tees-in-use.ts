@@ -4,6 +4,7 @@ import { ladiesTeeFor, ladiesTeeOn, teeIdFor } from "../domain/handicap";
 import { matchResultStored } from "../domain/committee-figure";
 import { roundLabel } from "../domain/round-label";
 import { courseModeOf } from "../domain/venue";
+import { acrossRounds } from "../domain/round-change";
 import { removalRefusal, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
 import { playedOnBy } from "./courses";
 import { chosenTeeFor, courseIdPlayed, EVENT_CARD, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
@@ -205,4 +206,42 @@ export async function roundsThatKeepTheirTees(
     }
   }
   return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null };
+}
+
+/**
+ * WHAT PLAYED FROM IS DRAWN SHUT WITH, BEFORE ANYBODY PRESSES (N6f, the Golf Product Lead, 22 Dec), or null when it is open.
+ *
+ * `setEventDefaultTee` TAKES a change of the tournament's tees while a medal is under way: the started round keeps its set
+ * (`roundsThatKeepTheirTees`). So the box is shut only by what that press would still be refused with, WHATEVER set is chosen:
+ * a round on tees of its own, and a started round with a set to keep, are left as they are by every choice, so neither is
+ * asked. What is asked is the rest: a completed tournament, and a started round with no one set to keep (players choose the
+ * course and it names none, or it has no set), which `setEventDefaultTee` still refuses in main's words.
+ *
+ * NOT the door of who may play other tees, a flight's tees or one player's: those are still refused after a round's first
+ * card (`acrossRoundsRefusal(…, "field-tees")`, nothing excused), because nothing keeps a flight's or a player's set for a
+ * round already under way. The ruling opens a flight's only together with a kept column for it (N6f's condition).
+ */
+export async function playedFromDoor(eventId: string): Promise<string | null> {
+  const [event, stages, tees, facts] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
+    prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true } }),
+    teesOf({ course: playedOnBy(eventId) }),
+    roundsFactsFor(eventId),
+  ]);
+  if (!event || !facts) return null;
+  /** Left as it is by every set the box offers, as `roundsThatKeepTheirTees` leaves it. */
+  const keptWhateverIsChosen = (s: (typeof stages)[number]): boolean => {
+    const round = facts.rounds.find((r) => r.id === s.id);
+    if (!round?.playing) return false;
+    if (s.teeId) return true;
+    if (!round.hasResult) return false;
+    const was: PlayedAt = { stage: s, event };
+    const course = courseIdPlayed(was);
+    if (!course && courseModeOf(event.courseMode) === "open") return false;
+    return teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;
+  };
+  const excused = stages.filter(keptWhateverIsChosen).map((s) => s.id);
+  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };
+  const v = acrossRounds(asked, { kind: "field-tees" }, facts.cutsMade);
+  return v.ok ? null : v.says;
 }

@@ -187,6 +187,9 @@ export const AREAS = {
       "e2e/round-changes-after-scores.spec.ts",
       // …and a scored round's tees drawn shut with the reason on Score entry and Tournament details (round G594-1).
       "e2e/tees-shut-once-frozen.spec.ts",
+      // N6f (the Golf Product Lead, 22 Dec): the tournament's tees changed while a medal is under way, at 320px and at a desk:
+      // taken, the started round keeping its tees, the answer in the ruled words and the strokes on Score entry.
+      "e2e/a-started-medal-keeps-its-tees.spec.ts",
       // QA gate 1 of #1373: "Who keeps the card" (set on this screen) on two phones — the card moves while the keeper's save is
       // answering; the old keeper is told it follows, never "not saved" for a stored hole, and takes the card back.
       "e2e/follower-told-the-truth.spec.ts",

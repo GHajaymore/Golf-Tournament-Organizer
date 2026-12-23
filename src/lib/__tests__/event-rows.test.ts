@@ -4,6 +4,7 @@ import {
   MORE_ROWS,
   NO_TEES_HERE,
   NO_TEES_TO_CHOOSE,
+  OTHER_TEES_FIXED,
   PUBLISHED_DATES,
   PUBLISHED_NOTE,
   SAVE_WORDS,
@@ -233,32 +234,39 @@ const lock = (over: Partial<ScopeLock> = {}): ScopeLock => ({
 
 describe("what is fixed, and why, each reason once", () => {
   it("published: the name, the course and what they decide are fixed; the date, the days, the tees and the settings are not", () => {
-    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: null, isAdmin: true });
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: null, playedFromDoor: null, isAdmin: true });
     expect(notes).toEqual([{ id: "details", says: PUBLISHED_NOTE, wayOut: "correction" }]);
     expect([...CORE_ROWS, ...MORE_ROWS].filter((r) => lockOf(r) !== null)).toEqual(["name", "course", "kind", "courses", "result"]);
   });
 
-  it("the first score: the tees and who may play others, with the rounds rule's own sentence", () => {
-    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", isAdmin: true });
+  it("both doors shut (a started round with no one set to keep): the tees and who may play others, with the rounds rule's own sentence", () => {
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", playedFromDoor: "Round 1 has cards.", isAdmin: true });
     expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "The tees are fixed. Change them only if they are wrong. Round 1 has cards."]);
     expect(TEES_FIXED).toBe("The tees are fixed. Change them only if they are wrong.");
     expect([lockOf("tees"), lockOf("other-tees"), lockOf("date")]).toEqual(["tees", "tees", null]);
   });
 
+  it("the first card of a medal (N6f): who may play other tees is shut with the sentence; the tournament's tees stay open, for the rounds not yet started", () => {
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", playedFromDoor: null, isAdmin: true });
+    expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "Who may play other tees is fixed. Round 1 has cards."]);
+    expect(OTHER_TEES_FIXED).toBe("Who may play other tees is fixed.");
+    expect([lockOf("tees"), lockOf("other-tees"), lockOf("date")]).toEqual([null, "tees", null]);
+  });
+
   it("completed: one reason for both, and its own way out, never a correction", () => {
     const reopen = { says: "Reopen it on the dashboard", href: "/dashboard" };
-    const { notes, lockOf } = eventLocks({ locks: [lock({ by: "completed", because: "Locked because the tournament is completed.", wayOut: reopen, correctable: false })], teesDoor: "The tournament is completed.", isAdmin: true });
+    const { notes, lockOf } = eventLocks({ locks: [lock({ by: "completed", because: "Locked because the tournament is completed.", wayOut: reopen, correctable: false })], teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed.", isAdmin: true });
     expect(notes).toEqual([{ id: "details", says: "Locked because the tournament is completed.", wayOut: reopen }]);
-    expect(lockOf("tees")).toBe("details");
+    expect([lockOf("tees"), lockOf("other-tees")]).toEqual(["details", "details"]);
   });
 
   it("anybody else on the staff is told who can, and is offered no press that would be refused", () => {
-    const { notes } = eventLocks({ locks: [lock()], teesDoor: null, isAdmin: false });
+    const { notes } = eventLocks({ locks: [lock()], teesDoor: null, playedFromDoor: null, isAdmin: false });
     expect(notes.every((n) => n.wayOut === null)).toBe(true);
     expect(notes[0].says).toContain("Only the Organizer can make a committee correction.");
     expect(notes.at(-1)?.says).toBe(STAFF_NOTE);
-    expect(eventLocks({ locks: [], teesDoor: null, isAdmin: false }).notes.map((n) => n.id)).toEqual(["staff"]);
-    expect(eventLocks({ locks: [], teesDoor: null, isAdmin: true }).notes).toEqual([]);
+    expect(eventLocks({ locks: [], teesDoor: null, playedFromDoor: null, isAdmin: false }).notes.map((n) => n.id)).toEqual(["staff"]);
+    expect(eventLocks({ locks: [], teesDoor: null, playedFromDoor: null, isAdmin: true }).notes).toEqual([]);
   });
 });
 

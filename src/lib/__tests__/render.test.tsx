@@ -7678,6 +7678,28 @@ describe("play settings name one thing per heading", () => {
     expect(open).not.toContain("frozen off its tees");
   });
 
+  it("a medal under way (N6f): Played from OPEN, who may play other tees SHUT with the rounds rule's sentence under it", async () => {
+    const { PlaySettings } = await import("@/components/PlaySettings");
+    const FROZEN = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
+    const tees = [tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")];
+    const html = render(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      <PlaySettings mode="tournament" settings={settings as any} canEdit howInHere shareHere teesHere tees={tees as any} teesDoor={FROZEN} playedFromDoor={null} />,
+    );
+    const at = html.indexOf('id="default-tee"');
+    const box = html.slice(html.lastIndexOf("<select", at), html.indexOf(">", at) + 1);
+    expect(box, "Played from is shut, though the started round keeps its tees").not.toMatch(/\sdisabled=""/);
+    expect(box, "Played from points at a reason it does not have").not.toContain("aria-describedby");
+    const caption = html.indexOf(">Who may play other tees<");
+    expect(caption, "who may play other tees is not drawn").toBeGreaterThan(-1);
+    expect(html).toContain(FROZEN);
+    expect(html.indexOf(FROZEN), "the reason is not said under the choice it shuts").toBeGreaterThan(caption);
+    // The policy's own radios: between its caption and the sentence under it.
+    const policy = html.slice(caption, html.indexOf(FROZEN)).match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(policy, "who may play other tees draws its three choices").toHaveLength(3);
+    for (const r of policy) expect(r, "who may play other tees is offered after a round's first card").toMatch(/\sdisabled=""/);
+  });
+
   it("says Required before publishing beside Played from while the machine's mark is on it, and nothing otherwise (RD-39)", async () => {
     const { PlaySettings } = await import("@/components/PlaySettings");
     const tees = [tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")];

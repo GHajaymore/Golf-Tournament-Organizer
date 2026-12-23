@@ -362,17 +362,28 @@ export interface EventNote {
 
 export const PUBLISHED_NOTE = "The name and the course were fixed when you published. A correction is kept on the record.";
 export const TEES_FIXED = "The tees are fixed. Change them only if they are wrong.";
+/** Said where only the policy is shut: the tournament's tees still change, for the rounds not yet started (N6f). */
+export const OTHER_TEES_FIXED = "Who may play other tees is fixed.";
 export const STAFF_NOTE = "Only the organizer can change these.";
 
 /** The rows the details lock holds, as `saveEvent` refuses them. The days are not among them: they outlive it. */
 const DETAILS_ROWS: readonly EventRowId[] = ["name", "course", "kind", "courses", "result"];
-const TEES_ROWS: readonly EventRowId[] = ["tees", "other-tees"];
 
 /**
  * EACH REASON ONCE, AND WHICH ROWS WEAR IT. The lock is the machine's; launch's is said in the room's own words (the spec's), any
  * other in the machine's. A completed event says one reason for both: its tees are shut by the same press.
+ *
+ * TWO DOORS, NOT ONE (N6f, the Golf Product Lead, 22 Dec). `playedFromDoor` shuts the Tees line: what `setEventDefaultTee` would
+ * still refuse whatever is chosen (`playedFromDoor` in `tees-in-use.ts`), which a started medal no longer is, since it keeps its
+ * set. `teesDoor` shuts Other tees: the rounds rule with nothing excused, which `saveTournamentSettings` still refuses a policy
+ * change with after a round's first card.
  */
-export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | null; isAdmin: boolean }): { notes: EventNote[]; lockOf: (row: EventRowId) => string | null } {
+export function eventLocks(x: {
+  locks: readonly ScopeLock[];
+  teesDoor: string | null;
+  playedFromDoor: string | null;
+  isAdmin: boolean;
+}): { notes: EventNote[]; lockOf: (row: EventRowId) => string | null } {
   const details = x.locks.find((l) => l.scope === "details") ?? null;
   const oneReason = details?.by === "completed";
   const notes: EventNote[] = [];
@@ -382,11 +393,16 @@ export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | 
     if (!x.isAdmin && wayOutIsOrganizers(details)) notes.push({ id: "details", says: `${reason} Only the Organizer can ${doesIt}.`, wayOut: null });
     else notes.push({ id: "details", says: reason, wayOut: details.correctable ? "correction" : details.wayOut });
   }
-  if (x.teesDoor && !oneReason) notes.push({ id: "tees", says: `${TEES_FIXED} ${x.teesDoor}`, wayOut: null });
+  if (!oneReason) {
+    if (x.playedFromDoor) notes.push({ id: "tees", says: `${TEES_FIXED} ${x.playedFromDoor}`, wayOut: null });
+    else if (x.teesDoor) notes.push({ id: "tees", says: `${OTHER_TEES_FIXED} ${x.teesDoor}`, wayOut: null });
+  }
   if (!x.isAdmin) notes.push({ id: "staff", says: STAFF_NOTE, wayOut: null });
+  const shutBy = (door: string | null) => (door ? (oneReason ? "details" : "tees") : null);
   return {
     notes,
-    lockOf: (row) => (details && DETAILS_ROWS.includes(row) ? "details" : x.teesDoor && TEES_ROWS.includes(row) ? (oneReason ? "details" : "tees") : null),
+    lockOf: (row) =>
+      details && DETAILS_ROWS.includes(row) ? "details" : row === "tees" ? shutBy(x.playedFromDoor) : row === "other-tees" ? shutBy(x.teesDoor) : null,
   };
 }
 
