@@ -373,13 +373,19 @@ describe("where one match was played", () => {
 });
 
 describe("a set of tees removed from a course", () => {
-  inAClub("a set nobody has scored off goes, though a player still to play is on it, and the round played keeps its strokes", async () => {
+  // The Golf Product Lead, 23 Dec (golf-ruling-remove-tees): a set a tournament of the club still to play names is HELD, scored off or
+  // not. Removing Blue would move golfer 3 to White, 26 -> 22, with nothing said. The cure is one press: his tees, then Remove.
+  inAClub("a set a player still to play is on is held; once he is on other tees it goes, and the round played keeps its strokes", async () => {
     const blue = await teeOf(f.first, "Blue");
     const t = await tournament({ event: { ...ownCourse(), teePolicy: "own" }, venues: [f.first], golfers: [{}, {}, { teeId: blue }] });
     await play(t);
     expect((await roundReads(t))[1], "fixture: two off White, and one off Blue").toEqual([22, 22, 26]);
-    expect(await press(() => deleteTee(blue))).toEqual(DONE);
-    expect((await prisma.player.findUniqueOrThrow({ where: { id: t.players[2] } })).teeId).toBeNull();
+    const golfer3 = `${TAG} golfer 3`;
+    await refusedWhole(() => deleteTee(blue), `${golfer3} in ${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${golfer3} first.`);
+    expect((await prisma.player.findUniqueOrThrow({ where: { id: t.players[2] } })).teeId, "he is still on Blue").toBe(blue);
+    expect((await roundReads(t))[1], "and still reads 26 off it").toEqual([22, 22, 26]);
+    await prisma.player.update({ where: { id: t.players[2] }, data: { teeId: null } });
+    expect(await press(() => deleteTee(blue)), "nobody is on Blue now").toEqual(DONE);
     expect(((await roundReads(t))[1] as number[]).slice(0, 2)).toEqual([22, 22]);
   });
 
@@ -400,13 +406,16 @@ describe("a set of tees removed from a course", () => {
     await refusedWhole(() => deleteTee(white), roundsPlayedOff(1, null, `${TAG} White`));
   });
 
-  inAClub("one match was played off it, on tees of its own: refused for the match, and the round's own set is free to go", async () => {
+  inAClub("one match was played off it, on tees of its own: refused for the match, and the round's own set is held until the tournament names other tees", async () => {
     const [white, blue] = [await teeOf(f.first, "White"), await teeOf(f.first, "Blue")];
     const t = await tournament({ venues: [f.first], rounds: [SINGLES] });
     const [m] = await singles(t, { courseId: f.first, teeId: blue });
     await playMatch(m);
     await refusedWhole(() => deleteTee(blue), matchesPlayedOff(1, t.name, `${TAG} Blue`));
-    expect(await press(() => deleteTee(white))).toEqual(DONE);
+    // The Golf Product Lead, 23 Dec: the tournament is live and its field is priced off White by the fallback, so White is held.
+    await refusedWhole(() => deleteTee(white), `${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${t.name} first.`);
+    await prisma.event.update({ where: { id: t.event }, data: { defaultTeeId: blue } });
+    expect(await press(() => deleteTee(white)), "the tournament names Blue now").toEqual(DONE);
   });
 
   inAClub("a side's one card counts for both partners, a partner's own card for him alone, and a card filed under a match for that match", async () => {
@@ -417,7 +426,11 @@ describe("a set of tees removed from a course", () => {
     const { id: card } = await prisma.teamScorecard.create({ data: { eventId: t.event, stageId: t.rounds[0], teamId, strokes: JSON.stringify(FIVES) } });
     await refusedWhole(() => deleteTee(blue), roundsPlayedOff(1, { round: "Round 1", tournament: t.name }, `${TAG} Blue`));
     await prisma.teamScorecard.update({ where: { id: card }, data: { playerId: t.players[0] } });
-    expect(await press(() => deleteTee(blue)), "nobody on Blue has a score now").toEqual(DONE);
+    // Nobody on Blue has a score now, but golfer 2 still names it (the Golf Product Lead, 23 Dec): held until he is on other tees.
+    const golfer2 = `${TAG} golfer 2`;
+    await refusedWhole(() => deleteTee(blue), `${golfer2} in ${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${golfer2} first.`);
+    await prisma.player.update({ where: { id: t.players[1] }, data: { teeId: null } });
+    expect(await press(() => deleteTee(blue)), "nobody on Blue has a score now, nor is set to play off it").toEqual(DONE);
     const [matchId] = await singles(t, { playerAId: "", playerBId: "", teamAId: teamId, courseId: f.first, teeId: white });
     await prisma.teamScorecard.update({ where: { id: card }, data: { matchId } });
     await refusedWhole(() => deleteTee(white), matchesPlayedOff(1, t.name, `${TAG} White`));
@@ -428,6 +441,34 @@ describe("a set of tees removed from a course", () => {
     const white = await teeOf(f.first, "White");
     const pressed = await whilePressed(() => deleteTee(white), () => play(t));
     expect(pressed).toEqual(refusedIn(roundsPlayedOff(1, { round: "Round 1", tournament: t.name }, `${TAG} White`)));
+  });
+
+  // R2 (the Golf Product Lead, 23 Dec): a game that is not the club's neither holds a set nor is named. The secretary cannot reach it, and may not
+  // be shown its name. The game is made FIRST, so a holder list that kept it would put it ahead of the club's draft, or count it ("and 1 more").
+  inAClub("R2: a member's own game names it on a player, nobody has scored: only the club's draft holds it, and once that names none it goes; the game is never named", async () => {
+    const blue = await teeOf(f.first, "Blue");
+    const { id: member } = await prisma.organization.create({ data: { name: `${f.club} member`, kind: "personal" } });
+    const game = await tournament({ venues: [f.first], event: { organizationId: member, shape: "match", teePolicy: "own" }, rounds: [{ courseId: f.first }], golfers: [{ teeId: blue }, {}] }, "quiet game");
+    // The secretary is at the club's own draft, which names Blue itself.
+    const t = await tournament({ event: { ...ownCourse(), status: "draft", defaultTeeId: blue }, venues: [f.first] }, "spring draft");
+    const answers = [await press(() => deleteTee(blue))];
+    expect(answers[0], "the club's draft holds Blue, and only it is named").toEqual({ ok: false, error: `${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${t.name} first.` });
+    await prisma.event.update({ where: { id: t.event }, data: { defaultTeeId: null } });
+    answers.push(await press(() => deleteTee(blue)));
+    expect(answers[1], "nothing of the club's is set to play off Blue now").toEqual(DONE);
+    expect(answers.filter((a) => a.error.includes(game.name)), "the member's game is never named").toEqual([]);
+    expect(await prisma.player.findUniqueOrThrow({ where: { id: game.players[0] }, select: { teeId: true } }), "the foreign key emptied his tees").toEqual({ teeId: null });
+  });
+
+  // R3 (the Golf Product Lead, 23 Dec, point 3): the holder read is under the lock. The other desk's write lands where `whilePressed` puts it,
+  // as the door opens its transaction: after anything it read outside, before anything it reads under the lock.
+  inAClub("R3: a player is put on it while it is being removed: refused, and the set is still there", async () => {
+    const t = await tournament({ event: { ...ownCourse(), teePolicy: "own" }, venues: [f.first] });
+    const blue = await teeOf(f.first, "Blue");
+    const golfer1 = `${TAG} golfer 1`;
+    const pressed = await whilePressed(() => deleteTee(blue), () => prisma.player.update({ where: { id: t.players[0] }, data: { teeId: blue } }));
+    expect(pressed).toEqual(refusedIn(`${golfer1} in ${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${golfer1} first.`));
+    expect(await prisma.tee.count({ where: { id: blue } }), "Blue stays").toBe(1);
   });
 });
 

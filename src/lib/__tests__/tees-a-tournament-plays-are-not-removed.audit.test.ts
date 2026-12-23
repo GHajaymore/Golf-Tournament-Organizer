@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { roundsPlayedOff } from "@/lib/domain/course-after-scores-words";
 
 /**
  * HARD CASES, WRITTEN BEFORE THE BUILD (round E, the tees group): H13-12 "Tees a tournament is playing can be removed",
@@ -21,6 +22,11 @@ import { randomBytes } from "node:crypto";
  * <tournament> first." (not yet played) and "Round 1 of <tournament> was played off these tees, so they cannot be
  * removed. You can rename them." (played). Where the link is lower than the tournament, the "set to play" sentence names
  * what holds the set: "Round 2 of <tournament> ...", "A match in Round 2 of <tournament> ..." (22 Dec, D12 and D12b).
+ *
+ * AMENDED by the Golf Product Lead, 23 Dec (golf-ruling-remove-tees): a set SCORED off is refused in #1881's sentence
+ * (`roundsPlayedOff` / `matchesPlayedOff`), said first where it is also named; the "played" sentence above is retired. A
+ * COMPLETED tournament holds only a set scored off it, so a set it merely names goes (R1). Scored and named, the scored
+ * sentence only (R4).
  *
  * By hand, Rules of Handicapping 6.1a, the card's par 71, 100%, Dan 12.4:
  *   off White 70.1 / 125: 1550.0 / 113 = 13.717; - 0.9 = 12.817  ->  13
@@ -220,7 +226,7 @@ describe("H13-12: a set a live tournament plays from is not removed", () => {
   });
 });
 
-describe("H13-12, every state (the Golf Product Lead, 22 Dec): a draft or a completed tournament holds the set it names", () => {
+describe("H13-12, every state (the Golf Product Lead, 22 Dec, amended 23 Dec): a draft holds the set it names, a completed tournament only the set scored off it", () => {
   it("a DRAFT names White, no scores: refused, 'is set to play off these tees', naming the draft, White stays", async () => {
     const t = await medal({ draft: true });
     await refusedAndUnmoved(
@@ -230,15 +236,36 @@ describe("H13-12, every state (the Golf Product Lead, 22 Dec): a draft or a comp
     );
   });
 
-  it("a COMPLETED tournament played off White: refused, 'Round 1 of ... was played off these tees', naming it", async () => {
+  it("a COMPLETED tournament played off White: refused in #1881's scored sentence, 'Round 1 of ... was played off White', naming it", async () => {
     const t = await medal({ roundTwo: "none" });
     await dayOneIn(t);
     await prisma.event.update({ where: { id: t.event }, data: { status: "completed" } });
     await refusedAndUnmoved(
       t,
       async () => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.one),
-      `Round 1 of ${t.name} was played off these tees, so they cannot be removed. You can rename them.`,
+      roundsPlayedOff(1, { round: "Round 1", tournament: t.name }, "White"),
     );
+  });
+
+  it("R1 (23 Dec): a COMPLETED tournament names White, nobody scored off it (day one in off Blue): White goes, and Dan's 18 off Blue does not move", async () => {
+    const t = await medal({ roundTwo: "none" });
+    await prisma.stage.update({ where: { id: t.one }, data: { teeId: t.blue } });
+    await dayOneIn(t);
+    await prisma.event.update({ where: { id: t.event }, data: { status: "completed" } });
+    const dayOne = async () => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.one);
+    const named = await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { defaultTeeId: true } });
+    expect({ named: named.defaultTeeId, dayOne: await dayOne() }, "the fixture: the tournament names White, day one is in off Blue").toEqual({ named: t.white, dayOne: OFF_BLUE });
+    const res = await deleteTee(t.white);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await stillThere(t.white)).toBe(false);
+    expect(await dayOne(), `Dan moved off Blue (${OFF_BLUE})`).toBe(OFF_BLUE);
+  });
+
+  it("R4 (23 Dec): scored AND named, live, day one in off White and day two names White: the scored sentence only, never 'is set to play'", async () => {
+    const t = await medal();
+    await dayOneIn(t);
+    await prisma.stage.update({ where: { id: t.two }, data: { teeId: t.white } });
+    await refusedAndUnmoved(t, () => dayTwo(t), roundsPlayedOff(1, { round: "Round 1", tournament: t.name }, "White"));
   });
 
   /**
