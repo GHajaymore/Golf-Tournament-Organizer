@@ -70,10 +70,13 @@ vi.mock("stripe", async () => ({ default: (await import("./stand-in-stripe")).St
 
 import { createSession } from "@/lib/auth";
 import { startCheckout, type BillingResult } from "@/app/actions/billing";
+import { deleteClub } from "@/app/actions/club-deletion";
 import { POST } from "@/app/api/stripe/webhook/route";
+import { applySubscriptionWrite, handleStripeEvent, type EventDeps } from "@/lib/services/billing";
 import { limitStatus } from "@/lib/services/limits";
 import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
+  StandInStripe,
   WEBHOOK_SIGNATURE,
   change,
   clubAlreadyPaying,
@@ -355,6 +358,58 @@ async function firstDebitGivenUp(c: Club, endsAs: "canceled" | "unpaid") {
   return debit;
 }
 
+/**
+ * HC4c / HC5f's journey (code review of #1891, S1): the first debit bounces and is never paid, and the
+ * subscription crosses a billing date. Stripe raises the next month's bill on the SAME subscription (it
+ * goes on invoicing one that is past due) and tries the debit again, which bounces too. Its latest invoice
+ * is now a renewal (`subscription_cycle`), though no invoice of it was ever paid. `endsAs`: Stripe's
+ * retries go on (`past_due`), or its failed-payment setting then leaves it `unpaid`.
+ */
+async function firstDebitBouncesThenRenewal(c: Club, endsAs: "past_due" | "unpaid") {
+  const debit = await bankDebitOnItsWay(c, "active", true);
+  debitFails(debit.subscription);
+  await stripeSends("invoice.payment_failed", debit.invoice);
+  await stripeSends("customer.subscription.updated", debit.subscription);
+  // A billing date passes: the next bill, its debit taken, the subscription still past due.
+  renewalDebitStarted(debit.subscription);
+  const renewal = String(snapshot(debit.subscription).latest_invoice);
+  await stripeSends("invoice.finalized", renewal);
+  await stripeSends("customer.subscription.updated", debit.subscription);
+  debitFails(debit.subscription);
+  await stripeSends("invoice.payment_failed", renewal);
+  await stripeSends("customer.subscription.updated", debit.subscription);
+  if (endsAs === "unpaid") {
+    stripeLeavesUnpaid(debit.subscription);
+    await stripeSends("customer.subscription.updated", debit.subscription);
+  }
+  expect(
+    [snapshot(debit.subscription).status, snapshot(renewal).billing_reason, rows("invoice", (i) => i.customer === debit.customer && i.status === "paid").length],
+    "the fixture: Stripe holds the subscription as it ended, its latest invoice a renewal, and not one of its invoices paid",
+  ).toEqual([endsAs, "subscription_cycle", 0]);
+  return { ...debit, renewal };
+}
+
+/**
+ * The owner deletes the club from Club settings → Delete club, typing its name exactly, so the only reason
+ * left to refuse is what Stripe holds. Deleted, the action sends them on (`redirect`, which throws here).
+ */
+async function ownerDeletes(c: Club): Promise<{ deleted: boolean; error: string }> {
+  jar.clear();
+  expect(await createSession(c.ownerId), "the fixture's sign-in was refused").toBe(true);
+  let outcome: { deleted: boolean; error: string };
+  try {
+    outcome = { deleted: false, error: (await deleteClub(`${MARK} ${c.who}`)).error };
+  } catch (err) {
+    if (!(err instanceof Error) || !err.message.startsWith("redirect ")) throw err;
+    outcome = { deleted: true, error: "" };
+  }
+  // A question the stand-in cannot answer must not pass for a refusal (or for Stripe holding nothing).
+  expect(misses, `deleting the club asked the stand-in Stripe something it cannot answer (add it there): ${misses.join(", ")}`).toEqual([]);
+  return outcome;
+}
+
+const clubStillThere = async (c: Club) => (await prisma.organization.count({ where: { id: c.orgId } })) === 1;
+
 beforeAll(async () => {
   // The fixture's premise: the ruled words name Society by its own name.
   expect(PLANS.society.name, "the plan these cases pay for is no longer called Birdie: write its name into the ruled words").toBe("Birdie");
@@ -529,6 +584,100 @@ describe("a club paying for its plan by bank debit", () => {
     expect(openPages(first.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
     expect(refusalOf(again), "the secretary is not told, in the ruled words, to pay the first bill in Manage billing rather than start a new one").toBe(FIRST_FAILED_REFUSAL);
   });
+
+  /*
+   * Code review of #1891 (23 Dec), S1: "never paid" must be asked of EVERY invoice of the subscription, not
+   * of the latest. A first payment that bounced and was never paid stays never paid when the next bill is
+   * raised. Ruling (3): "a club whose first payment never cleared gets no archive and no lapse. Its plan is
+   * Par. `planTermsApply` stays exactly as it was before checkout", "whether Stripe ends the subscription as
+   * `canceled` or as `unpaid`"; and "The archive and lapse notices ... never show for such a club".
+   */
+  for (const termsBefore of [true, false]) {
+    for (const [row, endsAs] of [["HC4c", "past_due"], ["HC5f", "unpaid"]] as const) {
+      it(`${row} (RED ON MAIN): a first debit that bounced and was never paid, a billing date later (${endsAs}, the latest bill a renewal): no plan, nothing archived, nothing lapses, terms as they were (${termsBefore})`, async () => {
+        const c = await club(`${row.toLowerCase()}-${termsBefore}`);
+        await prisma.subscription.create({ data: { organizationId: c.orgId, plan: "free", planTermsApply: termsBefore } });
+        await firstDebitBouncesThenRenewal(c, endsAs);
+        expect(await archivedAt(c), "a club that never paid had its live tournament locked read-only as a lapsed paid club, because the latest bill was a renewal").toBeNull();
+        const sub = await subscriptionRow(c);
+        expect(sub?.lapsedAt ?? null, "a club that never paid is recorded as a paid plan that lapsed, because the latest bill was a renewal").toBeNull();
+        expect(await planOf(c), "a club that never paid a single bill was given the paid plan once the next bill was raised").toBe("free");
+        expect(
+          sub?.planTermsApply,
+          termsBefore
+            ? "the club's published terms were changed by a subscription that was never paid"
+            : "a grandfathered club was put on Par's published terms by a subscription that was never paid",
+        ).toBe(termsBefore);
+        const panel = await planPanelSeenBy(c.ownerId);
+        expect(panel.text, "the fixture: the club settings page drew its plan panel").toContain("Compare plans");
+        expect(panel.text, "the panel tells a club that never paid that its subscription ended and its tournaments are read-only").not.toMatch(/subscription ended|kept read-only/i);
+        expect(panel.text, "the panel shows the lapsed archive's terms to a club that never had a paid plan").not.toContain(LAPSED_ARCHIVE_TERMS);
+      });
+    }
+  }
+
+  it("HC11 (RED ON MAIN): read without its latest invoice, the webhook's handler does not give the plan by the subscription's status alone", async () => {
+    // Code review of #1891, M1: a reading that cannot see the invoice must fail CLOSED. Today's routes ask
+    // Stripe with `expand`; a caller written later (a reconcile, a list) that forgets it, or main's own route
+    // (`stripe.subscriptions.retrieve(id)`, no expand), hands `subscriptionWrite` an invoice id, not an invoice.
+    // NB src/lib/domain/__tests__/billing.test.ts on #1891 ("with no invoice read, the status alone",
+    // `latest_invoice: "in_zz"` -> plan "club", active) pins the opposite. Left as it is: the builder judges it.
+    const c = await club("hc11");
+    const debit = await bankDebitOnItsWay(c, "active", false);
+    const stripe = new StandInStripe();
+    const asked = await stripe.subscriptions.retrieve(debit.subscription);
+    expect(typeof asked.latest_invoice, "the fixture: asked without expand, Stripe names the latest invoice by its id only").toBe("string");
+    const withoutInvoice: EventDeps = {
+      retrieveSubscription: async (id) => (await stripe.subscriptions.retrieve(id)) as unknown as Awaited<ReturnType<EventDeps["retrieveSubscription"]>>,
+      apply: (write) => applySubscriptionWrite(write),
+    };
+    await handleStripeEvent({ type: "checkout.session.completed", data: { object: snapshot(debit.page.id) } }, withoutInvoice);
+    await handleStripeEvent({ type: "customer.subscription.created", data: { object: snapshot(debit.subscription) } }, withoutInvoice);
+    expect(
+      await planOf(c),
+      "read without its invoice, an active subscription whose first debit is still processing gave the club Society: by its status alone, before any money cleared",
+    ).toBe("free");
+    // And the row is not left unable to take the plan when it is paid: the real webhook, as Stripe sends it.
+    debitClears(debit.subscription);
+    await stripeSends("invoice.paid", debit.invoice);
+    expect(await planOf(c), "the debit cleared and Stripe said so, but the club is not on Society").toBe("society");
+  });
+
+  /*
+   * Code review of #1891, M3: deleting the club is refused while Stripe holds a first payment for it, asked of
+   * Stripe and not only of our row. Stripe holds the subscription `incomplete` (which writes no row), or its
+   * news has not reached us yet; deleted then, Stripe goes on billing a club nobody can cancel for.
+   */
+  const deletionCases = [
+    ["HC12", "a debit on its way, Stripe holding the subscription incomplete, its news arrived", "bank-debit", "incomplete", true],
+    ["HC12b", "a debit on its way, Stripe holding the subscription active, its news not yet arrived", "bank-debit", "active", false],
+    ["HC12c", "a card paid at Stripe, its news not yet arrived", "card", "active", false],
+  ] as const;
+  for (const [row, what, by, held, told] of deletionCases) {
+    it(`${row} (RED ON MAIN): the owner cannot delete the club while Stripe holds its first payment: ${what}`, async () => {
+      const c = await club(row.toLowerCase());
+      if (by === "card") {
+        payOnPage(pageHandedOut(await pressPay(c.ownerId)).id, "card");
+      } else {
+        await bankDebitOnItsWay(c, held, told);
+      }
+      expect(await planOf(c), "the fixture: no plan has reached the club's row").toBe("free");
+      const attempt = await ownerDeletes(c);
+      expect(attempt.deleted, `the club was deleted while Stripe holds its first payment (${what}): Stripe goes on billing a club nobody can cancel for`).toBe(false);
+      expect(await clubStillThere(c)).toBe(true);
+      expect(attempt.error, "the deletion was refused for the typed name, not for the payment at Stripe").not.toMatch(/exactly as it appears/i);
+    });
+  }
+
+  it("HC12d (CONTROL): a club whose only payment page was left unpaid and closed by Stripe can still be deleted", async () => {
+    // Guards a cure that refuses every club with a Stripe customer: nothing is held at Stripe here.
+    const c = await club("hc12d");
+    const first = pageHandedOut(await pressPay(c.ownerId));
+    change(first.id, { status: "expired" });
+    const attempt = await ownerDeletes(c);
+    expect(attempt, "a club with nothing at Stripe but a closed, unpaid page was refused deletion").toEqual({ deleted: true, error: "" });
+    expect(await clubStillThere(c)).toBe(false);
+  });
 });
 
 describe("paying by card, what the page is asked for and what the panel says, and a club that already pays", () => {
@@ -643,6 +792,23 @@ describe("paying by card, what the page is asked for and what the panel says, an
     expect(panel.text, "a renewal that bounced is told the FIRST payment's words: this club has paid before").not.toContain("Your first payment for Birdie");
   });
 
+  it("HC8b (CONTROL): a paying club whose renewal debit bounced and that Stripe then leaves unpaid lapses as a paid club does", async () => {
+    // Guards HC4c / HC5f's cure from the other side: a subscription with a PAID first bill whose latest is an
+    // unpaid renewal has paid before, and `unpaid` lapses it (decision A8), archive and terms with it.
+    const { c, subscription } = await payingByDebit("hc8b");
+    renewalDebitStarted(subscription);
+    debitFails(subscription);
+    await stripeSends("invoice.payment_failed", String(snapshot(subscription).latest_invoice));
+    await stripeSends("customer.subscription.updated", subscription);
+    stripeLeavesUnpaid(subscription);
+    await stripeSends("customer.subscription.updated", subscription);
+    expect(await archivedAt(c), "a club that paid and then stopped paying was not archived when Stripe left it unpaid").not.toBeNull();
+    const sub = await subscriptionRow(c);
+    expect(sub?.lapsedAt, "a paid plan that Stripe left unpaid is not recorded as lapsed").not.toBeNull();
+    expect(sub?.planTermsApply, "a lapsed paid club is not put on Par's published terms").toBe(true);
+    expect(await planOf(c)).toBe("free");
+  });
+
   it("HC5d (RED ON MAIN): a club whose paid plan lapsed stays archived and lapsed while its new first payment clears, and after that payment fails", async () => {
     // Second read, 22 Dec: "no archive and no lapse" for a first payment that never cleared must not be built as
     // "clear the archive and the lapse". Nothing is opened before the money clears, and a failure hands nothing back.
@@ -677,5 +843,33 @@ describe("paying by card, what the page is asked for and what the panel says, an
     stripeCancels(debit.subscription);
     await stripeSends("customer.subscription.deleted", debit.subscription);
     expect(await now(), "after Stripe cancelled the payment that never cleared, the lapsed club is not exactly as it was before checkout").toEqual(lapsed);
+  });
+
+  it("HC5g (RED ON MAIN): Stripe's late retry of the OLD subscription's cancellation does not replace the row of the new first payment that is clearing", async () => {
+    // Code review of #1891, M2. Stripe retries an event it is not sure arrived, for days. HC5d's start: a club
+    // whose paid plan lapsed subscribes again by bank debit, the payment on its way and its news in.
+    const { c, subscription: old } = await payingByDebit("hc5g");
+    stripeCancels(old);
+    await stripeSends("customer.subscription.deleted", old);
+    const debit = await bankDebitOnItsWay(c, "active", true);
+    const fields = async () => {
+      const sub = await subscriptionRow(c);
+      return {
+        providerSubscriptionId: sub?.providerSubscriptionId ?? null,
+        status: sub?.status ?? null,
+        plan: sub?.plan ?? null,
+        lapsedAt: sub?.lapsedAt?.getTime() ?? null,
+        planTermsApply: sub?.planTermsApply ?? null,
+      };
+    };
+    const clearing = await fields();
+    expect(clearing.providerSubscriptionId, "the fixture: the club's row is the new subscription's").toBe(debit.subscription);
+    // Stripe sends the old subscription's cancellation again.
+    await stripeSends("customer.subscription.deleted", old);
+    expect(await fields(), "a late retry of the old subscription's cancellation replaced the row of the first payment now clearing").toEqual(clearing);
+    const attempt = await ownerDeletes(c);
+    expect(attempt.deleted, "after the old subscription's late cancellation, the club could be deleted while its new debit is being taken").toBe(false);
+    const later = await planPanelSeenBy(c.ownerId);
+    expect(later.statuses.join(" | "), "after the old subscription's late cancellation, the panel no longer says the first payment is on its way").toContain(ON_ITS_WAY);
   });
 });
