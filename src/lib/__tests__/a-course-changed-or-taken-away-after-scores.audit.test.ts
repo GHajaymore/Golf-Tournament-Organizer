@@ -1016,11 +1016,11 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   }
   const settingsLine = (action: "course.changed" | "course.renamed", what: string) => ({ action, kind: "Settings", what });
 
-  /** Four in a knockout, and the first tie has its winner, as the Bracket records him. */
+  /** Four in a knockout, and the first tie has its winner, as the Bracket records him: with the two players its page drew (n14). */
   async function knockout(want: Wanted): Promise<Made> {
     const t = await tournament({ ...want, event: { bracketMode: "single", ...want.event }, rounds: [{ type: "Bracket Stage", format: "Match Play" }], golfers: [{}, {}, {}, {}] });
     const [tie] = (await loadEventState(t.event))!.brackets.winners.rounds[0].matches;
-    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!)), "fixture: a tie has its winner").toEqual(DONE);
+    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])), "fixture: a tie has its winner").toEqual(DONE);
     expect(await prisma.bracketWinner.count({ where: { eventId: t.event } }), "fixture: one result").toBe(1);
     return t;
   }
