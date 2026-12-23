@@ -233,6 +233,14 @@ export function sideShapeSaid(size: number, countBest: number, headToHead: boole
   return `side of ${size} counting ${balls}`;
 }
 
+/** A Best Ball round's sheet with sides drawn: before then no size is known, so no side's figure is either. */
+function sidesDrawn(bestBall: BestBallSheetPriced | null): bestBall is BestBallSheetPriced {
+  return bestBall !== null && bestBall.sizes.length > 0;
+}
+
+/** What a Best Ball round with no committee figure plays, said whole: each side its own (S7). */
+const EACH_SIDES_OWN = "each side's own figure";
+
 /**
  * A TEAM ROUND'S ALLOWANCE IN A FEW WORDS, for paper and the results report (PE review M2, 9 Dec 2026):
  * "85%", or for a Best Ball round whose sides play different figures, each one by the size of side
@@ -250,7 +258,7 @@ export function teamAllowanceShort(
 ): string {
   if (s.handicapAllowance > 0) return `${s.handicapAllowance}%`;
   const headToHead = isHeadToHead(s.type);
-  if (findFormat(s.format).name === "Best Ball" && bestBall !== null && bestBall.sizes.length > 0) {
+  if (findFormat(s.format).name === "Best Ball" && sidesDrawn(bestBall)) {
     if (bestBall.pinned) return `${headToHead ? BEST_BALL_BEFORE_PER_SIDE.match : BEST_BALL_BEFORE_PER_SIDE.stroke}%`;
     const figures = sideFiguresOf(bestBall, headToHead).sort(
       (a, b) => b.size - a.size || Number(b.asShape) - Number(a.asShape) || a.pct - b.pct,
@@ -286,13 +294,54 @@ export function bestBallAllowanceSaid(
   bestBall: BestBallSheetPriced | null,
 ): BestBallAllowanceSaid | null {
   if (findFormat(s.format).name !== "Best Ball") return null;
-  const drawn = bestBall !== null && bestBall.sizes.length > 0;
+  const drawn = sidesDrawn(bestBall);
   const own = teamAllowanceShort({ ...s, handicapAllowance: 0 }, bestBall);
-  const ownFigures = drawn && bestBall.pinned ? own : "each side's own figure";
+  const ownFigures = drawn && bestBall.pinned ? own : EACH_SIDES_OWN;
   if (s.handicapAllowance > 0) return { figure: `${s.handicapAllowance}%`, rest: " on every side, set by your committee in place of each side's own figure.", ownFigures };
   if (!drawn) return { figure: "set for each side", rest: ", by its size and how many scores count.", ownFigures };
   if (bestBall.pinned) return { figure: own, rest: " on every side, the figure the round began at.", ownFigures };
   return { figure: "set for each side", rest: own.includes(" ") ? `: ${own}.` : `: every side plays ${own}.`, ownFigures };
+}
+
+/**
+ * THE SHARES A ROUND'S "HANDICAP SPLIT" LINE SHOWS, best player first: the committee's own where one is stored for the format's
+ * side, else the format's for its side (greensomes' 60 / 40); null for a round priced by one figure. Teams & pairs, Rounds &
+ * formats and the allowance door all read it, so the line, its Back button and a refusal cannot name different splits.
+ */
+export function roundSplitShares(s: { format: string; allowanceWeights: readonly number[] }): number[] | null {
+  const f = findFormat(s.format);
+  return s.allowanceWeights.length === f.sideSize ? [...s.allowanceWeights] : (f.weightsBySideSize?.[f.sideSize] ?? null);
+}
+
+/**
+ * THE WORDS AFTER "Back to" ON A ROUND'S ALLOWANCE BUTTON (the Golf Product Lead, "The allowance refusal on Best Ball and split
+ * rounds", 23 Dec 2026, question 3): a round scored by a split goes back to "the split"; a Best Ball round to its sides' own
+ * (`bestBallAllowanceSaid(...).ownFigures`: "each side's own figure", or the one figure a round kept at its first figure plays);
+ * any other round to its one recommended figure. Read by both buttons (`RoundAllowance`, `RoundTeamScoring`) and by the door's
+ * refusal ("You pressed Back to the split"), so the refusal always names a button the person can find.
+ */
+export function allowanceBackWords(r: { shares: readonly number[] | null; bestBall: { ownFigures: string } | null; recommended: number }): string {
+  if (r.shares) return "the split";
+  if (r.bestBall) return r.bestBall.ownFigures;
+  return `${r.recommended}%`;
+}
+
+/**
+ * THE ALLOWANCE A ROUND PLAYS NOW, AS ITS CARD SAYS IT (the same ruling, rule 1): the first half of "Changed to … on another
+ * screen" and both halves of Recent changes. Never a figure no side plays: with no committee figure a split round plays its split
+ * ("the 60 / 40 split", as `roundSplitShares` gives it), never the flat figure its format stores and never uses; a Best Ball round
+ * each side's own (`teamAllowanceShort` of its sheet), or, before any side is drawn, "each side's own figure", since no size is
+ * known yet. `shares` is `roundSplitShares`; `bestBall` is `bestBallSheetFacts` (null for any other round, or before the draw).
+ */
+export function allowanceInForceWords(
+  s: { format: string; type: string; handicapAllowance: number },
+  shares: readonly number[] | null,
+  bestBall: BestBallSheetPriced | null,
+): string {
+  if (s.handicapAllowance > 0) return `${s.handicapAllowance}%`;
+  if (shares) return `the ${shares.join(" / ")} split`;
+  if (findFormat(s.format).name === "Best Ball") return sidesDrawn(bestBall) ? teamAllowanceShort(s, bestBall) : EACH_SIDES_OWN;
+  return `${recommendedAllowance(s.format, s.type)}%`;
 }
 
 /**

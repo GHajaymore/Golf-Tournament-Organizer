@@ -11,7 +11,16 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
-import { FOUR_BALL_MATCH_PLAY, FOUR_BALL_STROKE_PLAY, roundTakesAllowance, teamAllowanceShort } from "@/lib/round-allowance";
+import {
+  allowanceBackWords,
+  allowanceInForceWords,
+  bestBallAllowanceSaid,
+  FOUR_BALL_MATCH_PLAY,
+  FOUR_BALL_STROKE_PLAY,
+  recommendedAllowance,
+  roundSplitShares,
+  roundTakesAllowance,
+} from "@/lib/round-allowance";
 import {
   bestBallCountChange,
   drawnSidesTakeTheirFigure,
@@ -49,7 +58,7 @@ import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { cupPairsRefusal } from "@/lib/services/cup-lineup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
-import { pressedOverUnseen, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressedOverUnseen, typedOverSplit, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
 import { movedInBetween, pressAsSeen } from "@/lib/services/seen-press";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
@@ -605,12 +614,20 @@ export async function autoDrawTeams(
 /** A Best Ball round: each side has its own figure (S7), so the committee's figure is compared and said as the card says it. */
 const perSideRound = (format: string): boolean => findFormat(format).name === "Best Ball";
 /**
+ * WHERE THE COMMITTEE'S FIGURE IS COMPARED AS STORED, never as the allowance in force: a Best Ball round, since each side has its
+ * own (7a), and a round scored by a split (`roundSplitShares`), whose "no figure" is the split and not the flat figure its format
+ * stores. A flat share of the combined handicaps and a split are never the same allowance, whatever the number (the Golf Product
+ * Lead, 23 Dec 2026, F4e): a press that saw a flat figure equal to the stored one is not a press that saw the split.
+ */
+const comparedAsStored = (round: { format: string; allowanceWeights: readonly number[] }): boolean =>
+  perSideRound(round.format) || roundSplitShares(round) !== null;
+/**
  * THE ROUND'S ALLOWANCE AS ONE FACT THAT DECIDES (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 7):
  * compared as the allowance IN FORCE, so a press for the recommendation over a round already back on it is Saved (rule 4); a Best
- * Ball round compares the stored figure itself, since each side has its own (7a).
+ * Ball round and a split round compare the stored figure itself (`comparedAsStored`).
  */
-const allowanceFacts = (round: { format: string; type: string }): readonly SeenFact[] => {
-  const perSide = perSideRound(round.format);
+const allowanceFacts = (round: { format: string; type: string; allowanceWeights: readonly number[] }): readonly SeenFact[] => {
+  const asStored = comparedAsStored(round);
   return [
     {
       name: "allowance",
@@ -618,28 +635,36 @@ const allowanceFacts = (round: { format: string; type: string }): readonly SeenF
       decides: true,
       clean: (_part, value) => {
         const figure = Math.round(Number(value) || 0);
-        return perSide ? figure : effectiveAllowance(round.format, figure, round.type);
+        return asStored ? figure : effectiveAllowance(round.format, figure, round.type);
       },
     },
   ];
 };
 /**
- * A figure typed, or Back to the recommendation pressed, over one this person never saw (7a, 7c): the figure in force named, never
- * "0%", and the figure the club stores handed back for the box. A Best Ball round says it as its card says it (7c,
- * `teamAllowanceShort`): with no committee figure each side plays its own, so "85% for sides of 4, 90% for sides of 3".
+ * A figure typed, or Back pressed, over one this person never saw (7a, 7c; the Golf Product Lead's "The allowance refusal on Best
+ * Ball and split rounds", 23 Dec 2026): the figure in force named as the card says it (`allowanceInForceWords`), never "0%" and
+ * never a flat figure no side plays, and the Back button quoted in its own words (`allowanceBackWords`, the function the buttons
+ * read). A figure typed over a split back in force is "not saved": no flat box is drawn there, so nobody is told to type again.
+ * The figure the club stores is handed back for the box.
  */
 async function allowanceRefusal(
   eventId: string,
   stageId: string,
-  round: { format: string; type: string; countBest: number },
+  round: { format: string; type: string; countBest: number; allowanceWeights: readonly number[] },
   held: number,
   sent: number,
 ): Promise<TeamResult> {
-  const sheet = perSideRound(round.format) ? await bestBallSheetFacts(eventId, { id: stageId, ...round }) : undefined;
-  const said = (handicapAllowance: number) =>
-    sheet === undefined ? `${effectiveAllowance(round.format, handicapAllowance, round.type)}%` : teamAllowanceShort({ ...round, handicapAllowance }, sheet);
+  const sheet = perSideRound(round.format) ? await bestBallSheetFacts(eventId, { id: stageId, ...round }) : null;
+  const shares = roundSplitShares(round);
+  const said = (handicapAllowance: number) => allowanceInForceWords({ ...round, handicapAllowance }, shares, sheet);
   const now = said(held);
-  const error = sent > 0 ? typedOverUnseen(now, `${sent}%`) : pressedOverUnseen(now, `Back to ${said(0)}`);
+  const back = allowanceBackWords({
+    shares,
+    bestBall: bestBallAllowanceSaid({ ...round, handicapAllowance: held }, sheet),
+    recommended: recommendedAllowance(round.format, round.type),
+  });
+  const typed = held === 0 && shares !== null ? typedOverSplit : typedOverUnseen;
+  const error = sent > 0 ? typed(now, `${sent}%`) : pressedOverUnseen(now, `Back to ${back}`);
   revalidatePath("/", "layout");
   return { ok: false, error, changed: { allowance: held } };
 }
@@ -682,7 +707,7 @@ export async function setStageAllowance(
   }
   const current = await prisma.stage.findUnique({
     where: { id: stageId },
-    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true, countBest: true },
+    select: { format: true, handicapAllowance: true, type: true, scoringBasis: true, countBest: true, allowanceWeights: true },
   });
   const next = Math.round(percent);
   if (next > 0 && current && !roundTakesAllowance(current)) {
@@ -697,10 +722,11 @@ export async function setStageAllowance(
    */
   const was = current ? effectiveAllowance(current.format, current.handicapAllowance, current.type) : 0;
   const now = current ? effectiveAllowance(current.format, next, current.type) : 0;
-  // A Best Ball round has a figure per side (S7), so one round figure cannot say whether every side's is unchanged:
-  // there any change to the committee's figure is asked about.
-  const perSide = !!current && perSideRound(current.format) && current.handicapAllowance !== next;
-  const changed = !!current && (was !== now || perSide);
+  // A Best Ball round has a figure per side (S7), so one round figure cannot say whether every side's is unchanged; a split
+  // round's "no figure" is its split, never the flat figure its format stores (F4e, `comparedAsStored`), so a flat 100% and the
+  // split are not one figure: there any change to the committee's figure as stored is a change, asked about and ruled on.
+  const asStored = !!current && comparedAsStored(current) && current.handicapAllowance !== next;
+  const changed = !!current && (was !== now || asStored);
   // The round's own refusal FIRST (completed, matches recorded, a cut made), in its own words alone: the lock is the true reason
   // nothing can be changed, so a stale press is never told to type again only to be refused by it (Golf, "Three sentences" 3 and
   // Gaps (c); `seen-press.ts`). The same map the gate reads below (`roundRefusal`), so the two cannot disagree.
@@ -710,17 +736,19 @@ export async function setStageAllowance(
    * THE ALLOWANCE DECIDES EVERY PLAYING HANDICAP IN THE ROUND (rule 2): a figure typed, or Back to the recommendation pressed,
    * over one this person never saw is refused naming the figure in force, BEFORE the cards are asked about (7b: `force` answers the
    * cards question only, so a forced press is judged too). Compared as the allowance in force, the door's own rule above; a Best
-   * Ball round compares the stored figure, since each side has its own.
+   * Ball round and a split round compare the stored figure (`comparedAsStored`).
    */
   const seen = current ? pressAsSeen(allowanceFacts(current), { allowance: current.handicapAllowance }, { allowance: next, saw: press?.saw }) : null;
   if (current && seen && !seen.ok) return allowanceRefusal(eventId, stageId, current, current.handicapAllowance, next);
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
-  // Recent changes says what the sides played and what they play now: in Best Ball each side's own, read as the card,
-  // the print and the report read it (`teamAllowanceShort`), so fours at 75% are never recorded as having been at 85%.
+  // Recent changes says what the sides played and what they play now, as the card says it (`allowanceInForceWords`): in Best
+  // Ball each side's own, read as the print and the report read it, so fours at 75% are never recorded as having been at 85%;
+  // a split round its split, never the flat figure its format stores.
   const sheet = current && gate.go ? await bestBallSheetFacts(eventId, { id: stageId, ...current }) : null;
-  const said = (handicapAllowance: number, figure: number) => (sheet && current ? teamAllowanceShort({ ...current, handicapAllowance }, sheet) : `${figure}%`);
+  const said = (handicapAllowance: number, figure: number) =>
+    current ? allowanceInForceWords({ ...current, handicapAllowance }, roundSplitShares(current), sheet) : `${figure}%`;
   // Written only over the figure read, ALWAYS (a press judged "already held", rule 4, included): one another screen saved between
   // that read and this write finds no row (P2025) and is refused from a fresh read, never written over unseen.
   try {

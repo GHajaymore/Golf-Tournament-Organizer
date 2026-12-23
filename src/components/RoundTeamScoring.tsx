@@ -8,7 +8,7 @@ import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
-import type { BestBallAllowanceSaid } from "@/lib/round-allowance";
+import { allowanceBackWords, type BestBallAllowanceSaid } from "@/lib/round-allowance";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
@@ -239,8 +239,11 @@ export function RoundTeamScoring({
   const [editingAllowance, setEditingAllowance] = useState(false);
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
-  /** What the round plays with no committee figure: one figure, or a Best Ball round's own words for its sides'. */
-  const ownFigure = info.bestBall?.ownFigures ?? `${info.recommendedAllowance}%`;
+  /**
+   * What the round plays with no committee figure, as its Back button says it (`allowanceBackWords`, which the door's refusal reads
+   * too): the split, a Best Ball round's own words for its sides', or one figure.
+   */
+  const backTo = allowanceBackWords({ shares: info.shares, bestBall: info.bestBall, recommended: info.recommendedAllowance });
   const [editingShares, setEditingShares] = useState(false);
   const [shares, setShares] = useState<string[]>([]);
   const [editingCount, setEditingCount] = useState(false);
@@ -411,14 +414,14 @@ export function RoundTeamScoring({
                 );
               }}
             >
-              {info.shares ? "Back to the split" : `Back to ${ownFigure}`}
+              {`Back to ${backTo}`}
             </button>
           )}
         </div>
       )}
       </>
       )}
-      {warning("allowance", perSide ? ownFigure : `${info.allowance}%`)}
+      {warning("allowance", perSide ? backTo : `${info.allowance}%`)}
       <SeenLine words={seenWords} />
 
       {/* Only formats scored by a per-player split get this. A flat percentage

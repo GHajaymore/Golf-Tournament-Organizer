@@ -11,7 +11,7 @@ import { RescoreWarning, RESCORE_CONSEQUENCE } from "./RescoreWarning";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
-import type { RoundAllowanceInfo } from "@/lib/round-allowance";
+import { allowanceBackWords, type RoundAllowanceInfo } from "@/lib/round-allowance";
 
 /**
  * THE ALLOWANCE AN INDIVIDUAL NET ROUND PLAYS AT, and the control to change it.
@@ -185,7 +185,7 @@ export function RoundAllowance({
                 save((force) => setStageAllowance(stageId, 0, force, press));
               }}
             >
-              Back to {info.recommended}%
+              {`Back to ${allowanceBackWords({ shares: null, bestBall: null, recommended: info.recommended })}`}
             </button>
           )}
         </div>
