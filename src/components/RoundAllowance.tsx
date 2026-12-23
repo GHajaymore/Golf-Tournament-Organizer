@@ -1,5 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
@@ -55,6 +58,27 @@ export function RoundAllowance({
   const [typed, setTyped] = useState("");
   /** The server asking before it re-scores: how many cards, the rounds rule's words, and how to go ahead. */
   const [asked, setAsked] = useState<{ cards: number; says?: string; call: (force: boolean) => Promise<TeamResult> } | null>(null);
+  /**
+   * WHAT THE PERSON SAW (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 7): the committee's figure as the
+   * club stores it (0 for the recommendation) when Change was opened. Only a figure typed is sent; Save with the box untouched sends
+   * nothing, so the figure it was opened with never goes over one another screen saved since.
+   */
+  const seen = useSeenFigures();
+  const opened = useRef(0);
+  const storedFigure = info.overridden ? info.allowance : 0;
+  /** A press refused over a figure another screen changed: information, beside the box (rule 6). */
+  const [seenWords, setSeenWords] = useState<string | null>(null);
+  const sawNow = () => ({ saw: { allowance: seen.saw("allowance", storedFigure) } });
+  /** Refused over a figure another screen changed: the box shows the figure now in force, and the line says so. */
+  const tookRefusal = (res: TeamResult): boolean => {
+    if (res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
+    const held = Number(res.changed?.allowance ?? storedFigure);
+    seen.forget("allowance");
+    opened.current = held;
+    setTyped(String(held > 0 ? held : info.recommended));
+    setSeenWords(res.error ?? null);
+    return true;
+  };
 
   // Its own body rather than `run`, as in `RoundTeamScoring`: `needsConfirm` is
   // the server asking a question, neither a success nor a refusal, and the box
@@ -63,15 +87,18 @@ export function RoundAllowance({
     startTransition(async () => {
       setError("");
       setAsked(null);
+      setSeenWords(null);
       const res = await call(false);
       if (res.needsConfirm) {
         setAsked({ cards: res.cards ?? 0, says: res.says, call });
         return;
       }
+      if (tookRefusal(res)) return;
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      seen.settle(["allowance"]);
       setEditing(false);
     });
 
@@ -98,7 +125,10 @@ export function RoundAllowance({
           style={{ padding: "2px 10px", fontSize: 13 }}
           onClick={() => {
             setTyped(String(info.allowance));
+            opened.current = storedFigure;
+            seen.forget("allowance");
             setError("");
+            setSeenWords(null);
             setAsked(null);
             setEditing((o) => !o);
           }}
@@ -119,7 +149,10 @@ export function RoundAllowance({
             inputMode="numeric"
             style={{ width: 90 }}
             value={typed}
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => {
+              seen.typed("allowance", opened.current);
+              setTyped(e.target.value);
+            }}
             aria-label="Handicap allowance percent"
           />
           <span className="text-muted" style={{ fontSize: 13 }}>% of course handicap</span>
@@ -128,19 +161,34 @@ export function RoundAllowance({
             className="btn btn-primary"
             disabled={pending}
             onClick={() => {
+              // Nothing typed: nothing to send, and the box closes on the figure the club holds.
+              if (!seen.isTyped("allowance")) {
+                setEditing(false);
+                return;
+              }
               const read = typedAllowance(typed);
-              save((force) => (read.ok ? setStageAllowance(stageId, read.percent, force) : Promise.resolve({ ok: false, error: read.error })));
+              const press = sawNow();
+              save((force) => (read.ok ? setStageAllowance(stageId, read.percent, force, press) : Promise.resolve({ ok: false, error: read.error })));
             }}
           >
             Save
           </button>
           {info.overridden && (
-            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => save((force) => setStageAllowance(stageId, 0, force))}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={pending}
+              onClick={() => {
+                const press = sawNow();
+                save((force) => setStageAllowance(stageId, 0, force, press));
+              }}
+            >
               Back to {info.recommended}%
             </button>
           )}
         </div>
       )}
+      <SeenLine words={seenWords} />
 
       {asked && (
         <RescoreWarning
@@ -149,15 +197,24 @@ export function RoundAllowance({
           consequence={asked.says ?? RESCORE_CONSEQUENCE.allowanceIndividual}
           keepLabel={`${info.allowance}%`}
           pending={saving}
-          onConfirm={() =>
+          onConfirm={() => {
+            // Asked about the cards, and another screen changed the figure meanwhile: refused naming it (7b), said beside the box,
+            // and the box stays open with it; `run` has nothing to say.
+            let refusedOverUnseen = false;
             run(
-              () => asked.call(true),
+              async () => {
+                const res = await asked.call(true);
+                refusedOverUnseen = tookRefusal(res);
+                return refusedOverUnseen ? { ok: true } : res;
+              },
               () => {
                 setAsked(null);
+                if (refusedOverUnseen) return;
+                seen.settle(["allowance"]);
                 setEditing(false);
               },
-            )
-          }
+            );
+          }}
           onCancel={() => {
             setAsked(null);
             setEditing(false);

@@ -94,6 +94,8 @@ export const typedOverUnseen = (now: string, typed: string): string => `${change
 export const clearedOverUnseen = (now: string): string => `${changedElsewhere(now)} You cleared it: clear it again to replace it.`;
 /** The same, of a choice ("Open"). */
 export const choseOverUnseen = (now: string, chose: string): string => `${changedElsewhere(now)} You chose ${chose}: choose it again to replace it.`;
+/** The same, of a button that puts a figure back ("Back to 95%"; the Golf Product Lead's ruling of 22 Dec 2026, 7a). */
+export const pressedOverUnseen = (now: string, pressed: string): string => `${changedElsewhere(now)} You pressed ${pressed}: press it again to replace it.`;
 /** A whole form refused for one fact (Q2): "The course was changed to Fellside on another screen. Look again before saving." */
 export const lookAgain = (subject: string, now: string, plural = false): string =>
   `${subject} ${plural ? "were" : "was"} changed to ${now} on another screen. Look again before saving.`;
@@ -131,6 +133,6 @@ export const indexChangedMeanwhile = (name: string, now: string): string => `${n
  * "… meanwhile. Look again before saving." among them.
  */
 export const saysChangedElsewhere = (words: string | undefined | null): boolean =>
-  !!words && / (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose) )/.test(words);
+  !!words && / (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose|pressed) )/.test(words);
 /** "Saved." with each kept sentence after it, or null when nothing was kept. */
 export const savedKeeping = (sentences: readonly string[]): string | null => (sentences.length ? `Saved. ${sentences.join(" ")}` : null);

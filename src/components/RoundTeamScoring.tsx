@@ -1,7 +1,10 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
@@ -131,20 +134,46 @@ export function RoundTeamScoring({
      re-scored at 85%."): its own body rather than `run`, which does not hand the result on. */
   const [done, setDone] = useState<{ kind: RescoreKind; says: string } | null>(null);
 
+  /**
+   * WHAT THE PERSON SAW OF THE ALLOWANCE (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 7 and 8): the
+   * committee's figure as the club stores it (0 for none) when Change was opened. Only a figure typed is sent; a refusal over a
+   * figure another screen saved puts that figure in the box and says so beside it, as information.
+   */
+  const seen = useSeenFigures();
+  const opened = useRef(0);
+  const storedAllowance = info.allowanceOverridden ? info.allowance : 0;
+  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
+  const perSide = info.bestBall !== null && !info.allowanceOverridden;
+  const [allowance, setAllowance] = useState("");
+  const [seenWords, setSeenWords] = useState<string | null>(null);
+  const allowanceSaw = () => ({ saw: { allowance: seen.saw("allowance", storedAllowance) } });
+  const tookRefusal = (kind: RescoreKind, res: TeamResult): boolean => {
+    if (kind !== "allowance" || res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
+    const held = Number(res.changed?.allowance ?? storedAllowance);
+    seen.forget("allowance");
+    opened.current = held;
+    setAllowance(held > 0 ? String(held) : perSide ? "" : String(info.recommendedAllowance));
+    setSeenWords(res.error ?? null);
+    return true;
+  };
+
   const save = (kind: RescoreKind, call: (force: boolean) => Promise<TeamResult>, close: () => void) =>
     startTransition(async () => {
       setError("");
       setErrorKind(kind);
       setRescore(null);
+      setSeenWords(null);
       const res = await call(false);
       if (res.needsConfirm) {
         setRescore({ kind, cards: res.cards ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel, call, close });
         return;
       }
+      if (tookRefusal(kind, res)) return;
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      if (kind === "allowance") seen.settle(["allowance"]);
       setDone(res.done ? { kind, says: res.done } : null);
       close();
     });
@@ -157,10 +186,15 @@ export function RoundTeamScoring({
       setError("");
       setDone(null);
       const res = await r.call(true);
+      if (tookRefusal(r.kind, res)) {
+        setRescore(null);
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
       }
+      if (r.kind === "allowance") seen.settle(["allowance"]);
       setRescore(null);
       setDone(res.done ? { kind: r.kind, says: res.done } : null);
       r.close();
@@ -204,11 +238,8 @@ export function RoundTeamScoring({
   const [editingAllowance, setEditingAllowance] = useState(false);
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
-  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
-  const perSide = info.bestBall !== null && !info.allowanceOverridden;
   /** What the round plays with no committee figure: one figure, or a Best Ball round's own words for its sides'. */
   const ownFigure = info.bestBall?.ownFigures ?? `${info.recommendedAllowance}%`;
-  const [allowance, setAllowance] = useState("");
   const [editingShares, setEditingShares] = useState(false);
   const [shares, setShares] = useState<string[]>([]);
   const [editingCount, setEditingCount] = useState(false);
@@ -307,6 +338,9 @@ export function RoundTeamScoring({
           onClick={() => {
             // Per side, nothing is pre-filled: saving a figure plays it for EVERY side, so it is typed, never inherited.
             setAllowance(perSide ? "" : String(info.allowance));
+            opened.current = storedAllowance;
+            seen.forget("allowance");
+            setSeenWords(null);
             setEditingAllowance((o) => !o);
           }}
         >
@@ -328,7 +362,10 @@ export function RoundTeamScoring({
             inputMode="numeric"
             style={{ width: 90 }}
             value={allowance}
-            onChange={(e) => setAllowance(e.target.value)}
+            onChange={(e) => {
+              seen.typed("allowance", opened.current);
+              setAllowance(e.target.value);
+            }}
             aria-label="Handicap allowance percent"
           />
           <span className="text-muted" style={{ fontSize: 13 }}>
@@ -341,12 +378,18 @@ export function RoundTeamScoring({
             className="btn btn-primary"
             disabled={pricing}
             onClick={() => {
+              // Nothing typed: nothing to send, and the box closes on the figure the club holds.
+              if (!seen.isTyped("allowance")) {
+                setEditingAllowance(false);
+                return;
+              }
               // A typed 0 used to be stored as "nothing said" and so changed
               // nothing; `parseInt` also read "9o" as 9. See `typedAllowance`.
               const typed = typedAllowance(allowance);
+              const press = allowanceSaw();
               save(
                 "allowance",
-                (force) => (typed.ok ? setStageAllowance(stageId, typed.percent, force) : Promise.resolve({ ok: false, error: typed.error })),
+                (force) => (typed.ok ? setStageAllowance(stageId, typed.percent, force, press) : Promise.resolve({ ok: false, error: typed.error })),
                 () => setEditingAllowance(false),
               );
             }}
@@ -359,9 +402,10 @@ export function RoundTeamScoring({
               className="btn btn-secondary"
               disabled={pricing}
               onClick={() => {
+                const press = allowanceSaw();
                 save(
                   "allowance",
-                  (force) => setStageAllowance(stageId, 0, force),
+                  (force) => setStageAllowance(stageId, 0, force, press),
                   () => setEditingAllowance(false),
                 );
               }}
@@ -374,6 +418,7 @@ export function RoundTeamScoring({
       </>
       )}
       {warning("allowance", perSide ? ownFigure : `${info.allowance}%`)}
+      <SeenLine words={seenWords} />
 
       {/* Only formats scored by a per-player split get this. A flat percentage
           cannot express greensomes' 60/40, and offering the control to a

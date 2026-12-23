@@ -49,6 +49,8 @@ import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { cupPairsRefusal } from "@/lib/services/cup-lineup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
+import { pressedOverUnseen, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen } from "@/lib/services/seen-press";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
 
@@ -95,6 +97,8 @@ export interface TeamResult {
    * 2026, owed item 1): the one line saying so, naming the side and both figures (`keptFigureNotice`). No press.
    */
   keptFigure?: string;
+  /** A figure typed over one this person never saw (D19-UNTOUCHED-BOX): what the club stores, for the screen's box. */
+  changed?: Record<string, unknown>;
 }
 
 /**
@@ -599,6 +603,38 @@ export async function autoDrawTeams(
 }
 
 /**
+ * THE ROUND'S ALLOWANCE AS ONE FACT THAT DECIDES (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 7):
+ * compared as the allowance IN FORCE, so a press for the recommendation over a round already back on it is Saved (rule 4); a Best
+ * Ball round compares the stored figure itself, since each side has its own (7a).
+ */
+const allowanceFacts = (round: { format: string; type: string }): readonly SeenFact[] => {
+  const perSide = findFormat(round.format).name === "Best Ball";
+  return [
+    {
+      name: "allowance",
+      parts: ["allowance"],
+      decides: true,
+      clean: (_part, value) => {
+        const figure = Math.round(Number(value) || 0);
+        return perSide ? figure : effectiveAllowance(round.format, figure, round.type);
+      },
+    },
+  ];
+};
+/**
+ * A figure typed, or Back to the recommendation pressed, over one this person never saw (7a, 7c): the figure in force named, never
+ * "0%", and the figure the club stores handed back for the box.
+ */
+function allowanceRefusal(round: { format: string; type: string }, held: number, sent: number): TeamResult {
+  const now = `${effectiveAllowance(round.format, held, round.type)}%`;
+  const error = sent > 0 ? typedOverUnseen(now, `${sent}%`) : pressedOverUnseen(now, `Back to ${effectiveAllowance(round.format, 0, round.type)}%`);
+  revalidatePath("/", "layout");
+  return { ok: false, error, changed: { allowance: held } };
+}
+/** Not the stored figure any more: the guarded write found no row to write (P2025). */
+const ALLOWANCE_MOVED = (e: unknown) => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
+
+/**
  * Set the committee's handicap allowance for a round: a team round's, from its
  * own panel, or an individual net round's, from the line on its card
  * (`RoundAllowance`, 2026-10-13).
@@ -620,6 +656,12 @@ export async function setStageAllowance(
   stageId: string,
   percent: number,
   force = false,
+  /**
+   * What the person saw of the allowance when they began changing it (`saw.allowance`, the committee's figure as stored, 0 for
+   * the recommendation): D19-UNTOUCHED-BOX piece D, the Golf Product Lead's ruling of 22 Dec 2026, 7. A press that says nothing of
+   * it is stored, as every press was before.
+   */
+  press?: { saw?: Record<string, unknown> },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   await stageInEvent(eventId, stageId);
@@ -636,6 +678,15 @@ export async function setStageAllowance(
   if (next > 0 && current && !roundTakesAllowance(current)) {
     return { ok: false, error: "This round takes no handicap allowance, so there is none to set." };
   }
+  /**
+   * THE ALLOWANCE DECIDES EVERY PLAYING HANDICAP IN THE ROUND (rule 2): a figure typed, or Back to the recommendation pressed,
+   * over one this person never saw is refused naming the figure in force, BEFORE the cards are asked about (7b: `force` answers the
+   * cards question only, so a forced press is judged too). Compared as the allowance in force, the door's own rule below; a Best
+   * Ball round compares the stored figure, since each side has its own.
+   */
+  const seen = current ? pressAsSeen(allowanceFacts(current), { allowance: current.handicapAllowance }, { allowance: next, saw: press?.saw }) : null;
+  if (current && seen && !seen.ok) return allowanceRefusal(current, current.handicapAllowance, next);
+  const guarded = !!seen?.ok && seen.write.includes("allowance");
   /**
    * THE ROUNDS RULE (J12, PR 7b; `domain/round-change.ts`): open until the
    * round has scores, then asked with the Golf Pro's sentence and — once
@@ -655,10 +706,18 @@ export async function setStageAllowance(
   // the print and the report read it (`teamAllowanceShort`), so fours at 75% are never recorded as having been at 85%.
   const sheet = current && gate.go ? await bestBallSheetFacts(eventId, { id: stageId, ...current }) : null;
   const said = (handicapAllowance: number, figure: number) => (sheet && current ? teamAllowanceShort({ ...current, handicapAllowance }, sheet) : `${figure}%`);
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { handicapAllowance: next },
-  });
+  // Written only over the figure judged: one another screen saved between that read and this write finds no row (P2025) and is
+  // refused from a fresh read, never written over unseen.
+  try {
+    await prisma.stage.update({
+      where: { id: stageId, ...(guarded && current ? { handicapAllowance: current.handicapAllowance } : {}) },
+      data: { handicapAllowance: next },
+    });
+  } catch (e) {
+    if (!(guarded && current && ALLOWANCE_MOVED(e))) throw e;
+    const heldNow = await prisma.stage.findUnique({ where: { id: stageId }, select: { handicapAllowance: true } });
+    return allowanceRefusal(current, heldNow?.handicapAllowance ?? 0, next);
+  }
   await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${said(current?.handicapAllowance ?? 0, was)} → ${said(next, now)}`);
   await refresh();
   return { ok: true };
