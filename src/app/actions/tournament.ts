@@ -7507,7 +7507,7 @@ export async function setBracketMode(mode: string): Promise<{ ok: boolean; error
         if (held) return { ok: false as const, error: held };
         await tx.event.update({ where: { id: eventId }, data: { bracketMode: mode } });
         return { ok: true as const };
-      }),
+      }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (!moved.ok) return moved;
@@ -7638,7 +7638,7 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
         if (refused) return { ok: false as const, error: refused };
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
         return { ok: true as const };
-      }),
+      }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (!kept.ok) return kept;
