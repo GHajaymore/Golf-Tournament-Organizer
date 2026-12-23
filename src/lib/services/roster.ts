@@ -5,6 +5,7 @@ import { handicapPolicyOf, refuseHandByHand } from "../domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
 import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
+import { idKey, numberKey, whoIsEntering } from "../domain/entry-member";
 import { phoneRequiredFor } from "../plans";
 
 /**
@@ -168,6 +169,8 @@ export interface MemberIdentity {
   email?: string;
   phone?: string;
   ghin?: string;
+  /** The club's membership number, where the door was given one (the entry list's "member number" column). */
+  memberNumber?: string;
   /** The body `ghin` is with — "" for the club's own; a visitor's is their country's. Staff only. */
   handicapBodyId?: string;
   homeClub?: string;
@@ -219,10 +222,17 @@ export type MemberWriter =
  * a player is also how they join the roster — an organizer never has to
  * maintain the club list as a separate chore.
  *
- * Matching is by email where there is one (stable across name changes and
- * spelling variants), falling back to an exact case-insensitive name match —
- * except for a GUEST, who is matched onto nobody and always gets a row of their
- * own (`MemberIdentity.guest`).
+ * WHO THEY ARE is `whoIsEntering` (`domain/entry-member.ts`, 22 Dec 2026), the
+ * one answer every Entries door asks: the name first (capitals and accents
+ * aside), then the handicap ID, the email and the member number. It used to be
+ * the email without the name, or the name alone with whichever member of it the
+ * database gave first, so a father and a son of one name were written over each
+ * other and a family address filed one person on another's record. Where
+ * nothing settles who it is, NOTHING is written and null is returned: the entry
+ * stands, filed under nobody. A PUBLIC door links only the member holding the
+ * address it proved. A GUEST is matched onto nobody and always gets a row of
+ * their own (`MemberIdentity.guest`). An entry already filed under a member
+ * keeps them (`pinned.known`: Edit, Golf 22 Dec Q2), and nobody is found again.
  * Details on an existing member are filled in but not overwritten: a blank
  * phone in a CSV should not wipe the number the club already had.
  *
@@ -252,26 +262,47 @@ export async function upsertMember(
   writer: MemberWriter,
   /** The client to write on: the shared one, or a transaction's, so a press that may be refused leaves nothing behind. */
   db: Prisma.TransactionClient = prisma,
+  /**
+   * `known`: the member the entry is already filed under, which an edit keeps. `taken`: members this press has
+   * already filed an entry under (the entry list), never chosen twice.
+   */
+  pinned: { known?: string | null; taken?: ReadonlySet<string> } = {},
 ): Promise<string | null> {
   const name = input.name.trim();
   if (!organizationId || !name) return null;
   // A guest's row holds no email, as a guest's entry holds none.
   const email = input.guest ? "" : (input.email ?? "").trim().toLowerCase();
 
-  const [existing, org] = await Promise.all([
-    // A guest is matched onto nobody: always a row of their own (`guest` above).
-    input.guest
-      ? null
-      : email
-        ? db.member.findFirst({ where: { organizationId, email } })
-        : db.member.findFirst({
-            where: { organizationId, name: { equals: name, mode: "insensitive" } },
-          }),
-    db.organization.findUnique({
-      where: { id: organizationId },
-      select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
-    }),
-  ]);
+  const org = await db.organization.findUnique({
+    where: { id: organizationId },
+    select: { handicapPolicy: true, handicapAuthorityId: true, country: true },
+  });
+  // A guest is matched onto nobody: always a row of their own (`guest` above).
+  let existing = input.guest || !pinned.known ? null : await db.member.findFirst({ where: { id: pinned.known, organizationId } });
+  // The address a NEW member may carry: none where another member of the club holds it (`whoIsEntering`).
+  let newEmail = email;
+  if (!input.guest && !existing) {
+    const held = await db.member.findMany({
+      where: { organizationId },
+      select: { id: true, name: true, email: true, ghin: true, memberNumber: true, handicap: true, handicapSource: true },
+    });
+    const who = whoIsEntering(
+      {
+        name,
+        email,
+        ghin: input.ghin ?? "",
+        memberNumber: input.memberNumber ?? "",
+        handicap: (input.handicapSource ?? "manual") !== "none" && Number.isFinite(input.handicap) ? (input.handicap as number) : null,
+      },
+      held.map((m) => ({ ...m, handicap: m.handicapSource === "none" ? null : m.handicap })),
+      writer === "public" ? "public" : "staff",
+      pinned.taken,
+    );
+    // Nothing settles who it is: nobody is written, linked or made (design 6.2).
+    if (who.is === "unsure") return null;
+    if (who.is === "member") existing = await db.member.findFirst({ where: { id: who.id, organizationId } });
+    else newEmail = who.email;
+  }
   const policy = handicapPolicyOf(org?.handicapPolicy);
   const body = clubHandicapBody(org ?? {});
   // A visitor's own body is the club's word, never a public form's: saying
@@ -288,9 +319,16 @@ export async function upsertMember(
     const fill: Record<string, string | number> & Partial<StoredIndex> = {};
     // Only fill gaps — except the handicap, which is the one field the latest
     // entry is authoritative for (it's what the organizer just typed).
-    if (!existing.email && email) fill.email = email;
+    // Never an address or a handicap ID another member of the club holds (4c): ours stays blank.
+    if (!existing.email && email && !(await db.member.findFirst({ where: { organizationId, email, id: { not: existing.id } }, select: { id: true } }))) {
+      fill.email = email;
+    }
     if (!existing.phone && input.phone?.trim()) fill.phone = input.phone.trim();
-    if (!existing.ghin && input.ghin?.trim()) fill.ghin = input.ghin.trim();
+    if (!existing.ghin && idKey(input.ghin ?? "")) {
+      const others = await db.member.findMany({ where: { organizationId, id: { not: existing.id }, ghin: { not: "" } }, select: { ghin: true } });
+      if (!others.some((o) => idKey(o.ghin) === idKey(input.ghin ?? ""))) fill.ghin = (input.ghin ?? "").trim();
+    }
+    if (!existing.memberNumber && numberKey(input.memberNumber ?? "")) fill.memberNumber = (input.memberNumber ?? "").trim();
     if (!existing.handicapBodyId && theirBody) fill.handicapBodyId = theirBody;
     if (!existing.homeClub && input.homeClub?.trim()) fill.homeClub = input.homeClub.trim();
     if (!existing.gender && input.gender?.trim()) fill.gender = input.gender.trim();
@@ -330,7 +368,11 @@ export async function upsertMember(
       Object.assign(fill, storedIndex(input.handicap as number, kind, "manual"));
     }
     if (Object.keys(fill).length > 0) {
-      await db.member.update({ where: { id: existing.id }, data: fill });
+      // A FIRST NUMBER PUT THERE BY STAFF asks "Also text me" again (Security, 22 Dec, sections 6 and 7): a yes given while
+      // no number was held was not given for this one. The person's own first number, at their own door, keeps it.
+      // (The whole rule, every door, is `textChoiceAfter` on its own branch; whichever lands second keeps that one.)
+      const askedAgain = writer !== "public" && typeof fill.phone === "string" && existing.smsOptIn;
+      await db.member.update({ where: { id: existing.id }, data: { ...fill, smsOptIn: askedAgain ? false : undefined } });
     }
     return existing.id;
   }
@@ -364,9 +406,10 @@ export async function upsertMember(
     data: {
       organizationId,
       name,
-      email,
+      email: newEmail,
       phone: (input.phone ?? "").trim(),
       ghin: newGhin,
+      memberNumber: numberKey(input.memberNumber ?? "") ? (input.memberNumber ?? "").trim() : "",
       handicapBodyId: theirBody,
       homeClub: (input.homeClub ?? "").trim(),
       gender: (input.gender ?? "").trim(),
@@ -379,9 +422,9 @@ export async function upsertMember(
     })
     .catch(async (err: unknown) => {
       const duplicateAddress =
-        !!email && typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
+        !!newEmail && typeof err === "object" && err !== null && (err as { code?: string }).code === "P2002";
       if (!duplicateAddress) throw err;
-      const winner = await db.member.findFirst({ where: { organizationId, email }, select: { id: true } });
+      const winner = await db.member.findFirst({ where: { organizationId, email: newEmail }, select: { id: true } });
       if (!winner) throw err;
       return winner;
     });

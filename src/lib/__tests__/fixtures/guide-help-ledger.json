@@ -191,7 +191,7 @@
 {"k":"guide:field:steps:whoever uses the link is emailed a 6-digit","t":"whoever uses the link is emailed a 6-digit code and types it back before they are entered, so nobody can enter","w":64},
 {"k":"guide:field:steps:share it from invite players: edit the message,","t":"share it from invite players: edit the message, then whatsapp, sms, share…, copy message or copy link.","w":17},
 {"k":"guide:field:steps:under pending approval, press accept or decline. beyond","t":"under pending approval, press accept or decline. beyond capacity, entries go to the waitlist and are promoted ","w":23},
-{"k":"guide:field:list:remove someone with × (or select several and","t":"remove someone with × (or select several and delete n selected). a player who has already played is withdrawn ","w":62},
+{"k":"guide:field:list:remove someone with × (or select several and","t":"remove someone with × (or select several and delete n selected). a player who has already played is withdrawn ","w":96},
 {"k":"guide:field:h:on the day: withdrawals and late entries","t":"on the day: withdrawals and late entries","w":7},
 {"k":"guide:field:where:set up → entries, once the tournament is","t":"set up → entries, once the tournament is launched","w":9},
 {"k":"guide:field:steps:the banner reads under way and says what","t":"the banner reads under way and says what is still open. an assistant can do all of this as well as the {organi","w":40},
@@ -1413,5 +1413,6 @@
 {"k":"guide:faq:faq:create, save event or publish says it did not go through","t":"Create, Save event or Publish says it did not go through","w":11},
 {"k":"guide:faq:faq:create, save event or publish says it did not go through:answer:the line beside the button says why, and ~4ae9d741a9","t":"the line beside the button says why, and what you typed is still on the screen. no signal when you pressed: no","w":128},
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~90125fd5b9","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":79},
-{"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263}
+{"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263},
+{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":132}
 ]
