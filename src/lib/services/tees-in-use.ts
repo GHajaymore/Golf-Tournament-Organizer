@@ -212,11 +212,14 @@ export async function roundsThatKeepTheirTees(
     if (!round?.playing) continue;
     const was: PlayedAt = { stage: s, event };
     const course = courseIdPlayed(was);
-    const there = keptNone && course === newCourse;
+    // The rounds that NAME the set's course: the ones `putTheSetOnItsRounds` writes (by `Stage.courseId`), so the words say what is written.
+    const there = keptNone && s.courseId === newCourse;
     if (round.hasResult) leave.push(s.id);
     if (s.teeId) {
       excused.push(s.id);
-      if (there) lines.push({ round: round.label, set: nameOf(s.teeId), because: { started: false, own: true } });
+      // Started wins where both apply (section 6).
+      const own: KeptBecause = round.hasResult ? { started: true } : { started: false, own: true };
+      if (there) lines.push({ round: round.label, set: nameOf(s.teeId), because: own });
       continue;
     }
     const now: PlayedAt = { stage: s, event: after };

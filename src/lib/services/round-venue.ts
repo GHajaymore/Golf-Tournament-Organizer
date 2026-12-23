@@ -6,7 +6,7 @@ import { isWholeCard } from "../courses";
 import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
-import { teeForPlay } from "./handicaps";
+import { keepsNoSet, teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
@@ -164,6 +164,9 @@ async function everyFigureFrozen(
  * other course, chosen there or first in its list, and the Handicap Index is played as it is (D19-29-FOR-21, 22 Dec 2026): 20.6 was
  * given 29 off the second course's Blue, against the first course's par 71, where 21 is right. A set chosen at the other course still
  * goes on the rounds played there first, as below. With no other course nothing is written: the round has no other set to find.
+ * ONCE MARKED, NOTHING HERE WRITES OVER IT, whatever course is in hand (the Principal Engineer's second read of #1892, C1): the course
+ * with no tees unticked, a course with sets as the one venue and a third course arriving wrote that venue's first set, White, over
+ * the mark, and a round naming no course was 26 for 21, rated in the member's record at a course nobody played.
  *
  * A SET SOMEBODY CHOSE AT ANOTHER COURSE GOES ON THE ROUNDS PLAYED THERE FIRST. The tournament has room for one set, so the one kept
  * here takes its place, and those rounds were found off it: Blue at the second course was 28 strokes and became White's 25. Written on
@@ -176,8 +179,10 @@ export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: str
   if (!event) return;
   const sets = await db.tee.findMany({ where: { courseId }, orderBy: [{ position: "asc" }, { name: "asc" }] });
   const using = teeForPlay(sets, { eventDefaultTeeId: event.defaultTeeId }, courseId);
-  const keptNone = event.defaultTeeKept && event.defaultTeeId === null;
-  if (using === null ? !othersToo || keptNone : using === event.defaultTeeId) return;
+  // A tournament that keeps no set keeps none at every door: a course with sets arriving later never writes over the mark.
+  const keptNone = keepsNoSet(event);
+  if (keptNone) return;
+  if (using === null ? !othersToo : using === event.defaultTeeId) return;
   const chosen = chosenEventTee(event);
   const set = chosen === null ? null : await db.tee.findUnique({ where: { id: chosen }, select: { courseId: true } });
   if (chosen !== null && set) await putTheSetOnItsRounds(db, eventId, set.courseId, chosen, []);
