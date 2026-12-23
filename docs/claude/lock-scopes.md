@@ -248,7 +248,10 @@ what:
   card is an INSERT, and its foreign key takes the event `FOR KEY SHARE` by itself. Taken after the match, that met a draw
   the wrong way round (the draw holds the event and waits for the match; the card holds the match and waits for the event), and
   the database ended one of the two. Two cards share both rows and never wait for each other; a card waits for a press that
-  called `lockEventFirst`, and then finds the match as that press left it;
+  called `lockEventFirst`, and then finds the match as that press left it. A wait that runs out (P2028), or a card the database
+  ended (40P01), is answered at a player's two doors (`savePlayMatchCard`, `keepMyMatchCard`) in the busy sentence and with NO card,
+  so the phone keeps its copy and sends it again: both doors return what they catch, and a returned message is not hidden in
+  production as a thrown one is. The order itself is held by `event-lock-is-taken-first.test.ts`;
 - **the draw itself** goes through `redrawMatchSides` (`services/round-cards.ts`) in a transaction that called
   `lockEventFirst`, for a round's one match and for a knockout's play-off for third: it holds the match row, and a match
   somebody has begun stands (Rule 20.2e(2)).
