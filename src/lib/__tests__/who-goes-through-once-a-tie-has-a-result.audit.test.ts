@@ -657,6 +657,12 @@ describe("n: scored by hand, the setting the draw was made with is written down,
     });
   });
 
+  it("a tie's first result writes the draw down again: the setting it was made with stays with it", async () => {
+    const t = await published("scored by hand");
+    await aResult(t);
+    expect({ stored: await club.stored(t), setting: await setting(t) }).toEqual({ stored: FOUR, setting: { by: "overall", top: 4 } });
+  });
+
   /** `bracketDrawWas` is the tie a late report from an old page is read against: the last draw of OTHER players, and never this one again. */
   it("Top 4 to Top 8, then to Top 9 of a field of eight: the draw kept as the one before is the four, through both", async () => {
     const t = await published("scored by hand");
