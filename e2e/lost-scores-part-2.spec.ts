@@ -27,6 +27,10 @@ import { prisma, makeClub, dropClub, makeEvent, signInWith, dayIn, CARD_PARS, ty
  *                    another keeps a Best Ball side's cards, a whole round each with no signal; the page is closed; with the
  *                    signal back the page is opened again, every hole is still there and said to be unsaved, and Save puts
  *                    each card at the club, whole. And finishing a round on the device that holds typing asks first (B10).
+ *                    Run of 22 Dec on main: the stroke cards both came back, and that row was red by its own reading (it
+ *                    looked at the "Not saved yet" line while a save was still out, when the line is not drawn). Of the
+ *                    Best Ball cards only the first came back: a real loss, so that row is RED. The same loss without a
+ *                    browser is `kept-side-cards-come-back.test.tsx`.
  *
  * THE GOLF RULING of 22 Dec (Golf Product Lead, `golf-ruling-lost-scores-part-2`) settles the words and the screens:
  *   Q1  the newest PRESS wins, never the newest arrival. Where the club holds the player's own newer press nothing is said
@@ -676,16 +680,21 @@ test.describe("N-C2C: staff and team cards keep every score with no signal", () 
       watchPageErrors(page, errs, "the helper, again");
       await new ScoreEntryPage(page).open(ids.medalRound);
       const notSaved = page.locator("[data-not-saved]");
+      const save = page.getByRole("button", { name: /^Save scorecard/ });
       // Opened again with the signal back, before any Save: the same words, for both cards.
       await expect(notSaved, "opened again, the line under the card does not say what is waiting").toContainText(waiting, { timeout: 20_000 });
       for (const [n, who] of [p1, p2].entries()) {
         await pickPlayer(page, who);
         for (const [i, s] of typedFor(n).entries()) await expect(deskHole(page, i), `${who.name}'s hole ${i + 1} was lost when the page closed`).toHaveValue(String(s));
-        // The page's own word: a card already sent by an earlier press is not pressed for again.
-        if (await notSaved.filter({ hasText: who.name }).count()) await page.getByRole("button", { name: /^Save scorecard/ }).click();
+        // The "Not saved yet" line is not drawn while a save is out, so it is read only when Save can be pressed again.
+        await expect(save, "the save before this one never ended").toBeEnabled({ timeout: 30_000 });
+        await expect(notSaved, `${who.name}'s card is not said to be unsaved before it is saved`).toContainText(who.name, { timeout: 20_000 });
+        await save.click();
         await expect
           .poll(() => strokesOf("scorecard", ids.medalRound, who.id), { timeout: 30_000, message: `${who.name}'s card did not reach the club whole, once` })
           .toEqual([typedFor(n)]);
+        await expect(save, `${who.name}'s card is at the club and its save never ended`).toBeEnabled({ timeout: 30_000 });
+        await expect(notSaved.filter({ hasText: who.name }), `${who.name}'s card is at the club and is still said to be unsaved`).toHaveCount(0, { timeout: 20_000 });
       }
       await expect(notSaved, "everything is at the club and the screen still says it is not").toHaveCount(0, { timeout: 20_000 });
       expect(errs.filter((e) => !/Load failed|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED/.test(e))).toEqual([]);
@@ -694,7 +703,8 @@ test.describe("N-C2C: staff and team cards keep every score with no signal", () 
     }
   });
 
-  test("CONTROL (by Save): a second helper keeps a Best Ball card for each side with no signal, closes the page, and with the signal back both reach the club once", async ({ browser, baseURL }, testInfo) => {
+  // Main puts only the first kept card back, and takes the others off the device: they are blank, and nobody is told.
+  test("RED: a second helper keeps a Best Ball card for each side with no signal, closes the page, and with the signal back both are still there and reach the club once", async ({ browser, baseURL }, testInfo) => {
     walked(testInfo.project.name);
     test.setTimeout(240_000);
     const [m1, , m3] = people.medal;
@@ -740,10 +750,13 @@ test.describe("N-C2C: staff and team cards keep every score with no signal", () 
       }
       await expect(page.locator("[data-not-saved]").first(), "opened again, the kept cards are not said to be unsaved").toContainText(waiting);
       for (const { who, side, n } of cards) {
-        if ((await strokesOf("teamScorecard", ids.bestBall, who.id)).length === 0) await sideSave(page, side).click();
+        // The button reads "Saving…" while a save is out, and the "Not saved yet" line is not drawn: "Save card" is a save ended.
+        await expect(sideSave(page, side), "the save before this one never ended").toBeEnabled({ timeout: 30_000 });
+        await sideSave(page, side).click();
         await expect
           .poll(() => strokesOf("teamScorecard", ids.bestBall, who.id), { timeout: 30_000, message: `${who.name}'s card did not reach the club whole, once` })
           .toEqual([typedFor(n)]);
+        await expect(sideSave(page, side), `${who.name}'s card is at the club and its save never ended`).toBeEnabled({ timeout: 30_000 });
       }
       await expect(page.locator("[data-not-saved]"), "everything is at the club and the screen still says it is not").toHaveCount(0, { timeout: 20_000 });
       expect(errs.filter((e) => !/Load failed|Failed to fetch|NetworkError|ERR_INTERNET_DISCONNECTED/.test(e))).toEqual([]);
