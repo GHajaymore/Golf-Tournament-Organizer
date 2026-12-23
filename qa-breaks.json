@@ -1,0 +1,325 @@
+[
+  {
+    "what": "P1 cure: a free tournament's lifespan read at midnight in London again (a club west of London loses its fourteenth day)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone && \"UTC\", dayPlus(beganOn, LIFESPAN_DAYS));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P1 cure: completing keeps it 15 x 24 hours from the press again, not through the whole of the club's C+15",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 1));",
+    "to": "  const fifteen = new Date(now.getTime() + KEPT_AFTER_COMPLETE_DAYS * 86_400_000 + 0 * Number(!!timeZone));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P1 cure: the day a result was first seen is read in London, not at the club",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "    ...(resultSeenAt ? [clubToday(timeZone, resultSeenAt)] : []),",
+    "to": "    ...(resultSeenAt ? [clubToday(\"UTC\", resultSeenAt)] : []),",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ]
+  },
+  {
+    "what": "P1 cure: a clock stamped before the cure (mid-day) is read as its stored instant, not the start of the club's next day (it goes up to a day early)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(clubToday(timeZone, new Date(closesAt.getTime() - 1)), 1));",
+    "to": "  return new Date(closesAt.getTime() + 0 * Number(!!timeZone));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ]
+  },
+  {
+    "what": "P1 cure: the completed tournament's home no longer names the day it is deleted",
+    "file": "src/components/LifecycleBar.tsx",
+    "from": "              {closesOn ? `Completed and read-only. Deleted on ${closesOn}.` : \"Completed and read-only, then deleted.\"}",
+    "to": "              {closesOn ? `Completed and read-only until ${closesOn}.` : \"Completed and read-only, then deleted.\"}",
+    "unit": [
+      "src/lib/__tests__/render.test.tsx"
+    ],
+    "spec": "e2e/a-free-event-names-its-closing-day.spec.ts"
+  },
+  {
+    "what": "P2 cure: a score reaching the console's doors no longer buys a casual round its day (R1, R3, R5)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (event.expiresAt) await scoreReachedTheRound(event.id, new Date());",
+    "to": "  if (event.expiresAt && !event.expiresAt) await scoreReachedTheRound(event.id, new Date());",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ],
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P2 cure: a late save shortens a casual round's day instead of only ever moving it on",
+    "file": "src/lib/services/casual-day.ts",
+    "from": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null, lt: until } }, data: { expiresAt: until } });",
+    "to": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null } }, data: { expiresAt: until } });",
+    "audit": [
+      "src/lib/__tests__/a-score-buys-a-casual-round-its-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: a score gives a TOURNAMENT an expiry (the sweep could then delete it)",
+    "file": "src/lib/services/casual-day.ts",
+    "from": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null, lt: until } }, data: { expiresAt: until } });",
+    "to": "  await prisma.event.updateMany({ where: { id: eventId }, data: { expiresAt: until } });",
+    "audit": [
+      "src/lib/__tests__/a-score-buys-a-casual-round-its-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: a round code's card (savePlayCard) no longer buys the round its day",
+    "file": "src/app/actions/play.ts",
+    "from": "  await scoreReachedTheRound(session.eventId, new Date());",
+    "nth": 3,
+    "to": "  void session.eventId;",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: CSV import no longer buys a casual round its day",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await scoreReachedTheRound(eventId, new Date());",
+    "nth": 1,
+    "to": "  void eventId;",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: a match hole saved on a swept round throws again (R4)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (await roundSweptUnder(\"match\", matchId)) return { ok: false, error: ROUND_DELETED_LINE };",
+    "to": "  if ((await roundSweptUnder(\"match\", matchId)) && matchId === \"\") return { ok: false, error: ROUND_DELETED_LINE };",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: a card saved on a swept round throws again (R4, P2-S2)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (await roundSweptUnder(\"stage\", stageId)) {",
+    "to": "  if ((await roundSweptUnder(\"stage\", stageId)) && stageId === \"\") {",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ],
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P2 cure: an entry answered 'round deleted' is retried again (PC)",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  if (s.gone) return false;",
+    "nth": 1,
+    "to": "  if (s.gone) return s.gone;",
+    "unit": [
+      "src/lib/domain/__tests__/pending-card-round-deleted.test.ts"
+    ]
+  },
+  {
+    "what": "P2 cure: Done leaves the deleted round's scores in the phone's store",
+    "file": "src/components/RoundGoneOnPhone.tsx",
+    "from": "    for (const key of keys) window.localStorage.removeItem(key);",
+    "to": "    for (const key of keys) void key;",
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "P2 cure: the casual round says its day runs from set-up again (W1)",
+    "file": "src/lib/domain/round-expiry.ts",
+    "from": "  return `This round is temporary — it's deleted once nobody has scored on it for about a day. ${remedy}`;",
+    "to": "  return `This round is temporary — it's deleted about a day after it was set up. ${remedy}`;",
+    "unit": [
+      "src/lib/__tests__/a-casual-round-says-its-day-runs-from-the-last-score.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure: the Admin count is not asked (the last Admin of a club with no Commissioner gets out: D1-D4)",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  return input.adminCount <= 1;",
+    "to": "  return input.adminCount <= 0;",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure (Dc-G8): Admins are counted even when the club has a Commissioner",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (input.commissionerCount > 0) return false;",
+    "to": "  if (input.commissionerCount > 99) return false;",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure: the refusal speaks to somebody else as 'you', and to the presser as 'this'",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "    return { ok: false, reason: targetIsActor ? LAST_ADMIN_OWN_ROW : LAST_ADMIN_OTHER };",
+    "to": "    return { ok: false, reason: targetIsActor ? LAST_ADMIN_OTHER : LAST_ADMIN_OWN_ROW };",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure: Leave asks the rule only of a Commissioner again (D3, D5)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v: MembershipVerdict = runsTheClub(fresh.role)",
+    "to": "    const v: MembershipVerdict = fresh.role === \"owner\"",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure: deleting an account asks only about the clubs one is Commissioner of (D4, D6)",
+    "file": "src/lib/services/account-deletion.ts",
+    "from": "    where: { userId, role: { in: [\"owner\", \"admin\"] } },",
+    "to": "    where: { userId, role: { in: [\"owner\"] } },",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure: the Admin count is read outside the transaction that writes (a race: caught when the presses overlap; the guard catches the read itself)",
+    "file": "src/app/actions/organization.ts",
+    "from": "  const adminCount = await tx.organizationMember.count({ where: { organizationId, role: \"admin\" } });",
+    "to": "  const adminCount = await prisma.organizationMember.count({ where: { organizationId, role: \"admin\" } });",
+    "unit": [
+      "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 cure (D-S): the last Admin's Member choice is greyed instead of refused in words at the press",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: 2, targetIsActor: false });",
+    "to": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: staff.filter((p) => p.orgRole === \"admin\").length, targetIsActor: false });",
+    "spec": "e2e/a-clubs-last-admin-is-kept.spec.ts"
+  },
+  {
+    "what": "P1 controls, re-pointed at the cure's lines (the Test Engineer's from-lines are gone): a free tournament is kept one day past its fourteen",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS + 1));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P1 controls, re-pointed: a free tournament is removed a whole day early everywhere",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS - 1));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P1 controls G6, G7, re-pointed: a COMPLETED free tournament is kept a day longer, into C+17",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 1));",
+    "to": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 2));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D8 (two presses land together): Add staff answers for the person as they were when the Admin pressed, not as they are when it writes (the club's only Admin is made a Member)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, ",
+    "to": "    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? ",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-an-admin-when-two-presses-land-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D9 (two presses land together): Leave decides whether to ask the rule from the leaver as they were when they pressed (a Member made the only Admin meanwhile gets out)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v: MembershipVerdict = runsTheClub(",
+    "to": "    const v: MembershipVerdict = runsTheClub(mine.role) && runsTheClub(",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-an-admin-when-two-presses-land-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P2 controls: the casual-round sweep never deletes (a round outlives its day; a late score finds the round still there)",
+    "file": "src/lib/services/round-sweep.ts",
+    "from": "  return (await purgeEvents({ id, expiresAt: { not: null, lte: now } })) > 0;",
+    "to": "  return (await purgeEvents({ id: \"\", expiresAt: { not: null, lte: now } })) > 0;",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 controls: a club Admin may no longer change anybody's role, their own included",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (!actorIsCommissioner && actorRole !== \"admin\") {",
+    "to": "  if (!actorIsCommissioner) {",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 controls: the only Admin of a club with no Commissioner can no longer appoint one (the way out is shut)",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (touchesCommissioner && !actorIsCommissioner && !ownerless) {",
+    "to": "  if (touchesCommissioner && !actorIsCommissioner && (!ownerless || ownerless)) {",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 controls G2, G4, G8: leaving a club fails for everybody (G8: the only Admin of a club WITH a Commissioner can no longer leave)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    await tx.organizationMember.delete({ where: { id: fresh.id } });",
+    "to": "    await tx.organizationMember.delete({ where: { id: \"\" } });",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 controls G3, G8: deleting an account fails for everybody (G8: the only Admin of a club WITH a Commissioner can no longer delete their account)",
+    "file": "src/lib/services/account-deletion.ts",
+    "from": "        await tx.user.delete({ where: { id: userId } });",
+    "to": "        await tx.user.delete({ where: { id: \"\" } });",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 controls: staff changes no longer run Serializable, so two at once can both go through (a race: caught only when the presses overlap)",
+    "file": "src/app/actions/organization.ts",
+    "from": "const SERIALIZABLE = { isolationLevel: \"Serializable\" as const };",
+    "to": "const SERIALIZABLE = { isolationLevel: \"ReadCommitted\" as const };",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  }
+]
