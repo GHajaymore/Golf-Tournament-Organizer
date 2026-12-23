@@ -15,6 +15,7 @@ import { useCaughtUp } from "./useAction";
 import { useSeenFigures } from "./useStoredFacts";
 import { SeenLine } from "./SeenLine";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { typedCardIsKept } from "@/lib/courses";
 import { StickySave } from "./StickySave";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -683,12 +684,15 @@ export function EventSetupClient({
               const inherited = !stored ? false : initial.courseId !== stored.courseId || initial.course !== stored.course;
               const mine = (fact: string) => seen.isTyped(fact) || (fact === "course" && inherited);
               const sentFacts = ["name", "playKind", "datesTentative", "format", "course", "city", "address", "playerCountMode", "days"].filter(mine);
-              /** A new venue drops the event's own card (`saveEvent`): what the club holds of the course once this is stored. */
-              const movesVenue = sent.courseId !== heldNow.courseId || sent.course !== heldNow.course;
+              /** The event's own card once this is stored: kept or dropped by the club's one rule (`typedCardIsKept`), the venue as the door reads it. */
+              const cardStored = !heldNow.card || typedCardIsKept(
+                { course: heldNow.course, courseId: heldNow.courseId || null, customPars: heldNow.card.pars, customStrokeIndex: heldNow.card.strokeIndex },
+                { course: sent.courseMode === "open" ? "" : sent.course, courseId: sent.courseMode === "open" ? null : sent.courseId || null, open: sent.courseMode === "open" },
+              ) ? heldNow.card : { pars: "", strokeIndex: "" };
               const asStored: Record<string, unknown> = {
                 name, playKind: sent.playKind, datesTentative: sent.datesTentative, format: sent.format, city: sent.city, address: sent.address,
                 playerCountMode: sent.playerCountMode,
-                course: { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(heldNow.card ? { card: movesVenue ? { pars: "", strokeIndex: "" } : heldNow.card } : {}) },
+                course: { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(cardStored ? { card: cardStored } : {}) },
                 // As the club will hold them: a blank last day is a one-day event, no first day is no days (`daysToKeep`).
                 days: sent.startOn ? { startOn: sent.startOn, endOn: sent.endOn || sent.startOn } : { startOn: "", endOn: "" },
               };
@@ -725,7 +729,7 @@ export function EventSetupClient({
                 setKnown((was) => ({
                   ...was,
                   ...(sentFacts.includes("course")
-                    ? { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(heldNow.card && (sent.courseId !== heldNow.courseId || sent.course !== heldNow.course) ? { card: { pars: "", strokeIndex: "" } } : {}) }
+                    ? { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(cardStored ? { card: cardStored } : {}) }
                     : {}),
                   ...(sentFacts.includes("days") && result.kept ? { startOn: result.kept.startOn, endOn: result.kept.endOn } : {}),
                   ...(sentFacts.includes("format") ? { format: sent.format } : {}),

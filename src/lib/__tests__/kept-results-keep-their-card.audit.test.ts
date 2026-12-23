@@ -386,7 +386,8 @@ describe("1 and 4. Keep, where the course had no card and the tournament plays i
     expect(await drawn(t), "CONTROL: drawn on the typed card before the press").toEqual(on(TYPED, ON_TYPED));
     await signIn(t.eventId);
 
-    expect(await applySourceCard(courseId, "keep-history"), "CONTROL: the press is taken").toMatchObject({ ok: true });
+    // Check source compared a course that holds no card.
+    expect(await applySourceCard(courseId, "keep-history", { saw: { pars: [], strokeIndex: [] } }), "CONTROL: the press is taken").toMatchObject({ ok: true });
     expect.soft(await typedCardOf(t.eventId), "STORED: the tournament's typed card was not kept").toEqual(typedColumns(TYPED));
     expect.soft(await drawn(t), "DRAWN: the kept results moved to another card").toEqual(on(TYPED, ON_TYPED));
   });

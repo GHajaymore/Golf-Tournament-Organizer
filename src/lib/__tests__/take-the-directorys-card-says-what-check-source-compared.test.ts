@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { afterKeepWords } from "@/lib/domain/card-corrected-words";
 import { readSource } from "./source";
 import { noticeTakeShows } from "./the-notice-take-shows";
 
@@ -81,8 +82,8 @@ describe("every press of Take the directory's card says what Check source compar
 /*
  * THE SCREEN'S HALF OF LB-S3 AND LB-S3b (Golf, "Check source wording, 23 Dec"): a rule 4 answer (`already: true`) is one sentence
  * for both ways of getting there, a resend after a lost answer or another organizer who took the card first, because the door
- * cannot tell them apart. So it claims neither: no "now", no "marked as checked by you", and no "The rounds already played keep the
- * card they were scored on." (this press kept or re-scored nothing). Where the directory has no stroke index the existing sentence
+ * cannot tell them apart. So it claims neither: no "now", no "marked as checked by you", and nothing of what `afterKeepWords` says of the
+ * rounds that keep their card (this press kept or re-scored nothing). Where the directory has no stroke index the existing sentence
  * is already true of both and stays, without the keep-history tail. The screen's own expression is run (`the-notice-take-shows.ts`).
  */
 describe("Take the directory's card, answered 'already held': the screen claims no change it did not make (Check source wording, 23 Dec)", () => {
@@ -97,7 +98,7 @@ describe("Take the directory's card, answered 'already held': the screen claims 
       expect(notice, "a press that wrote and stamped nothing claims a change, a check or a kept card").toBe(ALREADY);
       expect(notice).not.toMatch(/\bnow\b/);
       expect(notice).not.toMatch(/checked by you/);
-      expect(notice).not.toMatch(/keep the card they were scored on/);
+      expect(notice).not.toContain(afterKeepWords({}));
     });
 
     it(`LB-S3s-i already held, the directory with no stroke index, pressed ${played ?? "first (ask)"}: the no-index sentence and no keep-history tail`, () => {
@@ -112,10 +113,10 @@ describe("Take the directory's card, answered 'already held': the screen claims 
 
   it("LB-S3s CONTROL a press that wrote the card with keep history chosen still says the rounds played keep their card, with or without the directory's index", () => {
     expect(straight(noticeTakeShows({}, "keep-history", "Brackenholm"))).toBe(
-      "Brackenholm now matches the directory. The rounds already played keep the card they were scored on.",
+      "Brackenholm now matches the directory. Every round with a score in it keeps the card it was scored on.",
     );
     expect(straight(noticeTakeShows({ keptOwnIndex: true }, "keep-history", "Brackenholm"))).toBe(
-      `${NO_INDEX} The rounds already played keep the card they were scored on.`,
+      `${NO_INDEX} Every round with a score in it keeps the card it was scored on.`,
     );
   });
 });

@@ -296,6 +296,10 @@ handicap readers became one (counted off the diff, not the inventory). The four
   through `matchMayBeAt` (`services/match-course-saved.ts`, behind `matchPlayedAt`). Whoever reaches several tournaments at once locks
   them all first, in one order: `holdEveryTournamentAt` (`services/tournaments-at-a-course.ts`). Which set of tees anybody was scored
   off is worked as the board works it: `scoredOffTheSet` (`services/set-of-tees-in-use.ts`).
+- **Whether a tournament's own typed card is kept when its course is saved** (23 Dec 2026): `typedCardIsKept` in
+  `lib/courses.ts`. A typed course only given another name keeps its card; any other move drops it. Asked by the save
+  (`detailsAnswer`) and by Event setup, which must know what the club holds after a press whose answer never came.
+  `a-lost-save-typed-over-event-setup-and-play-settings.test.tsx` renames a typed course twice.
 - **A side's playing handicap** (step 4, 2026-11-04): `sideHandicapFromPartners`
   in `services/teams.ts` — Appendix C of the partners who play
   (`partnersWhoPlay`), each at the exact figure, with `withdrawn` REQUIRED of

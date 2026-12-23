@@ -414,7 +414,7 @@ describe("Take the directory's card says what Check source compared, and is refu
     expect(notice, "the screen does not say the ruling's sentence for a card already held").toBe(ALREADY);
     expect(notice).not.toMatch(/checked by you/);
     expect(notice).not.toMatch(/now matches/);
-    expect(notice).not.toMatch(/keep the card they were scored on/);
+    expect(notice).not.toMatch(/keeps? the card (they were|it was) scored on/);
   });
 
   it("LB-S3b another organizer took the directory's card first; this secretary, whose list was drawn before, presses Take: Saved, `already`, nothing written, the stamp still theirs, the same sentence", async () => {

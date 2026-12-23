@@ -310,7 +310,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
   // Two things land between her question and her press: another desk's correction of the card, and the first cards of zz autumn's
   // match there. Asked the question again, she would answer it, and her next press would read the other desk's card as the old one and
   // write hers over it without her ever being told it had changed. So the card having moved is said first, and nothing is asked.
-  it.each(doors)("the old card kept, corrected %s, while somebody else's card and another tournament's first match land: told the card changed, not asked again", async (_, save) => {
+  it.each(doors)("the old card kept, corrected %s, while somebody else's card and another tournament's first match land: told the card changed, not asked again", async (_, save, refused) => {
     secondTournament();
     const m2 = fake.db.Match.find((m) => m.id === "m2")!;
     const itsCards = fake.db.MatchScorecard.filter((c) => c.matchId === "m2");
@@ -325,7 +325,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
       Object.assign(m2, { holes: FOURTH, scoreStatus: "confirmed" });
       fake.db.MatchScorecard.push(...itsCards);
     };
-    expect(await save("keep-history")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(await save("keep-history")).toEqual(refused);
     expect(landed, "fixture: both landed after the question's list was made").toBe(true);
     expect(fake.db.Course[0].strokeIndex).toBe(theirs);
     for (const id of ["e", "e2"]) expect(fake.db.Event.find((e) => e.id === id)).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });

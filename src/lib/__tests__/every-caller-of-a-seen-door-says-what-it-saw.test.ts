@@ -215,7 +215,7 @@ const handsOnSaw = (args: string): boolean => /(?<![\w$.])saw(?![\w$]|\s*:)/.tes
  */
 function inAHooksSend(src: string, call: Call): boolean {
   for (const hook of hookNames(src)) {
-    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${hook.replace(/\$/g, "\\$")}\\??\\.(?:press|leave)\\(`, "g"))) {
+    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${hook.replace(/[\\$]/g, "\\$&")}\\??\\.(?:press|leave)\\(`, "g"))) {
       const open = m.index! + m[0].length - 1;
       const span = bracketed(src, open);
       if (call.at <= open || call.at >= open + span.length) continue;

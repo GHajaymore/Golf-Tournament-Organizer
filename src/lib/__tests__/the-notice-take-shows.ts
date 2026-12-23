@@ -1,4 +1,5 @@
 import { runInNewContext } from "node:vm";
+import { afterKeepWords } from "@/lib/domain/card-corrected-words";
 import { readSource } from "./source";
 
 /**
@@ -7,6 +8,8 @@ import { readSource } from "./source";
  * the screen's row (`take-the-directorys-card-says-what-check-source-compared.test.ts`) and the real-rows rows LB-S3 and LB-S3b
  * (`a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts`), so the sentence asserted there is the one the real answer
  * draws on the screen, and never a copy of it written into a test.
+ *
+ * The kept rounds' sentence is `afterKeepWords`, which the screen imports, handed in as itself.
  *
  * `played` is what the screen pressed with: nothing on the first press ("ask"), else the organizer's answer about played rounds.
  */
@@ -18,5 +21,5 @@ export function noticeTakeShows(res: TakeAnswer, played: "keep-history" | "resco
   if (!found) {
     throw new Error("CourseLibrary.tsx no longer builds Take the directory's card's notice as `const taken = …; setNotice([taken …`: read the screen again and re-aim this helper");
   }
-  return String(runInNewContext(`(${found[1]})`, { res, played, courseName }));
+  return String(runInNewContext(`(${found[1]})`, { res, played, courseName, afterKeepWords }));
 }

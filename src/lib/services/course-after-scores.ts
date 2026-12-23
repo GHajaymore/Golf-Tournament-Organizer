@@ -1,5 +1,5 @@
 import "server-only";
-import { isWholeCard, parseHoleArray } from "../courses";
+import { isWholeCard, parseHoleArray, typedCardIsKept } from "../courses";
 import {
   A_CARD_TYPED_BY_HAND,
   TOURNAMENT_HAS_ITS_COURSES,
@@ -433,8 +433,7 @@ export async function detailsAnswer(db: LockDb, t: TournamentRead, asked: Detail
   const onTheRecord = t.published || anyScore;
 
   const moved = said.course !== asked.course || said.courseId !== asked.courseId;
-  const hasTyped = isWholeCard(said.customPars, said.customStrokeIndex);
-  if (moved && said.courseId === null && asked.courseId === null && !asked.open && hasTyped && asked.course.trim() !== "") {
+  if (moved && typedCardIsKept(said, asked)) {
     const scored = read.some((r) => r.round.scored && r.before.from === TYPED);
     const line = onTheRecord ? ({ action: "course.renamed", detail: courseRenamedLine(said.course, asked.course, scored) } as const) : null;
     return { dropTheTypedCard: false, keep: null, said: scored ? "" : TYPED_CARD_KEPT, line };
