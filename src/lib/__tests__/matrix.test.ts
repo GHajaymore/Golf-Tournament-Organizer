@@ -8217,6 +8217,7 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
   const owed = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, teePolicy = "own", flightTee = new Map<string, string>(), basis = NET) =>
     teesOwedFact({
       teePolicy,
+      keepsNoSet: false,
       eventTeeId,
       eventCourseId: "c",
       open: false,

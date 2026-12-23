@@ -44,7 +44,7 @@ import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
-import { teesInPlayFor } from "./handicaps";
+import { keepsNoSet, teesInPlayFor } from "./handicaps";
 import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
@@ -531,12 +531,19 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
      * one rule; here are its rows. Only for an event with a round off a handicap (`needTees`), like the unrated-tees fact.
      */
     const teeRows = inPlay.get(id);
+    // A tournament that keeps no set (`keepsNoSet`): a round naming no course is played where nothing is rated.
+    const noSet = keepsNoSet(event);
     const teesOwed = teeRows
       ? teesOwedFact({
+          keepsNoSet: noSet,
           teePolicy: event.teePolicy,
           eventTeeId: chosenEventTee(event),
           // With two courses and none named the event is at neither; a set kept for it still says where it is played from.
-          eventCourseId: teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null),
+          // A tournament that keeps no set is at its STORED course only: the one-venue fallback is not where a round naming none is
+          // priced (`teesForRound`), so its round is owed its course first (`courseOwedFact`), never tees on Event details.
+          eventCourseId: noSet
+            ? event.courseId
+            : (teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null)),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
