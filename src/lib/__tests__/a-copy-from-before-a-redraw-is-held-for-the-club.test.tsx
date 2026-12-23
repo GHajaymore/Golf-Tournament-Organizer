@@ -559,9 +559,9 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     { on: "My match", door: "me" as const, made: "e1" },
     { on: "the round code", door: "code" as const, made: "e1|s1" },
   ];
-  /** What a copy says beyond its cells, its read, its pair and where it was made. */
+  /** What a copy says beyond its cells, its read (and whether that read is a Final result: `over`), its pair and where it was made. */
   const saysOf = (key: string) => {
-    const { strokes, read, seen, names, madeIn, ...rest } = JSON.parse(phone.kept.get(key) ?? "{}") as Record<string, unknown>;
+    const { strokes, read, over: _over, seen, names, madeIn, ...rest } = JSON.parse(phone.kept.get(key) ?? "{}") as Record<string, unknown>;
     expect([strokes, read, seen, names].every(Array.isArray), "CONTROL: the copy is on the phone, with its pair").toBe(true);
     return { madeIn, rest };
   };

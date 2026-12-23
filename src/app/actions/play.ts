@@ -26,13 +26,14 @@ import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-
 import { matchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { notTaken } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
-import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { blanksOverAReplacedResult, scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
 import { asDrawn, cleanSeen, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
@@ -68,6 +69,8 @@ import { scoreReachedTheRound } from "@/lib/services/casual-day";
 export interface ClaimResult {
   ok: boolean;
   error?: string;
+  /** Not ok, and the club may hold the card all the same: it failed once the card was in (`notTaken`). */
+  mayHold?: boolean;
   /**
    * What a save left on the server, read back from the row it wrote — the
    * honest card's "Sent" is measured against this, never against the card
@@ -83,6 +86,8 @@ export interface ClaimResult {
   theirs?: CardCell[];
   /** A match's holes as its row holds them, after a save or beside a refusal: another phone's hole is taken in from here. */
   holes?: Array<"A" | "B" | "H" | null>;
+  /** Refused, because the Final result this phone read has since been replaced: the match as it stands (`writeTappedHoles`). */
+  replaced?: Array<"A" | "B" | "H" | null>;
   /**
    * On a round kept by ONE SCORER PER GROUP: the epoch this phone now holds
    * as its group's scorer, to send with its next save (`keeperGate`). Absent
@@ -136,6 +141,12 @@ export interface PlaySaveOptions {
   read?: CardCell[];
   /** The same for a match kept by tapping who won each hole (`savePlayMatchHoles`), or saved as a result (`savePlayMatchResult`): the holes this phone last heard. */
   readHoles?: Array<"A" | "B" | "H" | null>;
+  /**
+   * Every match this phone knows the club may hold, for a Final result (`savePlayMatchResult` only): what it read, and the
+   * holes it sent over that with no answer yet. One card was not enough: a hole tapped over a result and taken off was the
+   * phone's own, and the club asked about it. A page from before 19 Dec 2026 sends `readHoles`. Checked by `resultOver`.
+   */
+  startedFrom?: Array<Array<"A" | "B" | "H" | null>>;
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
@@ -433,7 +444,7 @@ export async function savePlayMatchHoles(
     });
     if (!wrote.ok) {
       const told = wrote.redrawn || wrote.gone ? await drawnAgainAtTheCode(session, matchId, entered) : null;
-      return told ?? { ok: false, error: wrote.error, ...(wrote.holes ? { holes: wrote.holes } : {}) };
+      return told ?? { ok: false, error: wrote.error, ...(wrote.holes ? { holes: wrote.holes } : {}), ...(wrote.replaced ? { replaced: wrote.replaced } : {}) };
     }
     await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
@@ -441,6 +452,8 @@ export async function savePlayMatchHoles(
     revalidatePath("/", "layout");
     return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
+
+  if (blanksOverAReplacedResult(match, clean)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
 
   // Over when one side is up more holes than are left (Rule 3.2a(3)), as the
   // console's path asks it: "every hole filled" kept a match won 5&4 from ever
@@ -595,7 +608,7 @@ export async function savePlayMatchResult(
   if (!written.ok) return { ok: false, error: written.error };
   const holes = written.holes;
   // Over holes (or a result) this phone has not seen, the person is asked first (`resultOver`).
-  const startedFrom = opts?.readHoles === undefined ? undefined : [opts.readHoles];
+  const startedFrom: unknown = opts?.startedFrom !== undefined ? opts.startedFrom : opts?.readHoles === undefined ? undefined : [opts.readHoles];
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
@@ -780,7 +793,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     // not allowed and a locked card, exactly as it did inside the console
     // action. This surface reports rather than crashes: the message is written
     // for a player standing on the 18th green, not for a stack trace.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
+    return notTaken(e, "Couldn't save that card.");
   }
   await takeBackAwardsIfChanged(session.eventId, session.stageId, stood, SCORE_CORRECTED, session.playerName);
 
@@ -1015,8 +1028,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   } catch (e) {
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
     if (e instanceof ClubNotTold) throw e;
-    // A net round with no course card, said by the deriver in words.
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't save that card." };
+    // A net round with no course card, said by the deriver in words. The card itself is in by then, and the answer says so.
+    return notTaken(e, "Couldn't save that card.");
   }
 
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);

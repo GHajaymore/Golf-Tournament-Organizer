@@ -39,6 +39,7 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { createSession, setActiveEvent } from "@/lib/auth";
+import { LOCKED_CARD_REFUSAL } from "@/lib/domain/card-approval";
 import {
   saveScorecard,
   disputeScorecard,
@@ -234,7 +235,7 @@ describe("S2 — an approved scorecard is the committee's", () => {
     // Not a permissions failure dressed up: the same session writes the same
     // round freely the moment the approval is lifted, in the next test.
     await signIn("player");
-    await expect(certifyScorecard(cardStageId, playerAId)).rejects.toThrow(/approved/i);
+    expect(await certifyScorecard(cardStageId, playerAId)).toEqual({ ok: false, error: LOCKED_CARD_REFUSAL });
   });
 
   it("takes the correction once an organizer reopens the card", async () => {
@@ -327,7 +328,7 @@ describe("S3 — disputing is not a back door to un-approving", () => {
 
     for (const who of ["player", "assistant"] as const) {
       await signIn(who);
-      await expect(disputeScorecard(cardStageId, playerAId), who).rejects.toThrow(/approved/i);
+      expect(await disputeScorecard(cardStageId, playerAId), who).toEqual({ ok: false, error: LOCKED_CARD_REFUSAL });
       const card = await storedCard();
       expect(card.status, who).toBe("approved");
       expect(card.approvedBy, who).toBe(COMMITTEE);

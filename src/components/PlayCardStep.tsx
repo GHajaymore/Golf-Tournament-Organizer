@@ -19,7 +19,8 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalWords } from "@/lib/domain/pending-card";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, setAsideWords } from "@/lib/domain/pending-card";
+import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
 /**
@@ -152,22 +153,28 @@ export function PlayCardStep(props: PlayProps) {
    * surface that is the whole point of keeping it, so it is picked up where it
    * was left, and goes by itself. Where the club holds another score for one of
    * those holes the player is asked (`takeUp`): the copy may be from before the
-   * committee's correction.
+   * committee's correction. A card already SIGNED sends nothing before the answer,
+   * and asks again if the page is opened first. A hole cleared here shows the club's
+   * score again, and is named and not sent until it is pressed (`reopen`).
    */
-  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, settle: settleCard } = cardQueue;
+  const { recovered: cardRecovered, recoveredOver: cardRecoveredOver, clearRecovered: clearCardRecovered, takeUp, reopen, forgetSent, settle: settleCard } = cardQueue;
   useEffect(() => {
-    if (!cardRecovered) return;
     // A phone following the group keeps nothing to send: what it had left was
     // never saved, and sending it now would write over the scorer's card.
     if (following) {
-      clearCardRecovered();
+      forgetSent();
+      if (cardRecovered) clearCardRecovered();
       return;
     }
-    const back = Array.from({ length: holeCount0 }, (_, i) => cardRecovered[i] ?? drawnCard[i] ?? null);
+    if (!cardRecovered) return;
+    const had = cardRecoveredOver ?? [];
+    const { card: back, asked } = reopen(cardRecovered, had, certified);
+    // Not signed, it is the send that asks. While a signed card's question stands, what the club held then stays kept.
+    const first = certified ? asked : [];
     putCard(back);
-    clearCardRecovered();
-    takeUp(back, cardRecoveredOver ?? []);
-  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, putCard, holeCount0, following, drawnCard]);
+    clearCardRecovered(first.length > 0);
+    takeUp(back, had, first);
+  }, [cardRecovered, cardRecoveredOver, clearCardRecovered, takeUp, reopen, forgetSent, putCard, following, certified]);
 
   /**
    * THE CARD MOVED TO ANOTHER PHONE: this one's unsent holes are forgotten —
@@ -179,6 +186,7 @@ export function PlayCardStep(props: PlayProps) {
   useEffect(() => {
     if (refusedBy === null) return;
     settleCard(drawnCard);
+    forgetSent();
     forgetUnsent(props.stageId ?? "play", [
       props.playerId ?? "code",
       ...(props.partners ?? []).map((p) => p.id),
@@ -245,7 +253,7 @@ export function PlayCardStep(props: PlayProps) {
       try {
         saved = await cardQueue.saveNow();
       } catch (e) {
-        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : refusalWords(e instanceof Error ? e.message : "") || "Couldn't save that card.");
+        setError(noSignal(e) ? NOT_SIGNED_NO_SIGNAL : scoreRefusalWords(e) || "Couldn't save that card.");
         return;
       }
       // Signing says these scores are right (Rule 3.3b), so the player reads what the club changed before they sign it.
@@ -264,6 +272,7 @@ export function PlayCardStep(props: PlayProps) {
         return;
       }
       setClubChanged("");
+      cardQueue.signed();
       setCertified(true);
     });
   };
@@ -286,7 +295,7 @@ export function PlayCardStep(props: PlayProps) {
     putCard(next);
     setClubChanged("");
     // Onto the phone now, to the server a moment later.
-    cardQueue.push(next);
+    cardQueue.pressed(hole, next);
   };
 
   /**
@@ -444,6 +453,12 @@ export function PlayCardStep(props: PlayProps) {
             {clubChanged}
           </p>
         )}
+        {/* Its own line, which a press on another hole does not take away: it stays until this hole is pressed. */}
+        {setAsideWords(cardQueue.aside, null, props.firstHole ?? 1).map((line) => (
+          <p key={line} role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+            {line}
+          </p>
+        ))}
 
         {/* Where the card is — the same words the signed-in card uses, and the
             same words as the marks on each hole above. */}

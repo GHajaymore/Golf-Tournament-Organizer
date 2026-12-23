@@ -205,6 +205,32 @@ describe("a four-ball's own ball (the team-side branch)", () => {
   });
 });
 
+/**
+ * STORED, THEN NOT WORKED OUT (19 Dec 2026). A net round whose course card has no stroke index: the card goes in, and who won each
+ * hole cannot be said. The answer is a refusal, and the phone took it as one that wrote nothing.
+ */
+describe("a card stored, and the match then not worked out", () => {
+  it("the answer says the club may hold the card; a refusal that wrote nothing does not", async () => {
+    play = { eventId, stageId: matchStage, playerId: bea, playerName: `${TAG} bea`, roundLabel: "Round 1" };
+    await given(FRONT);
+    const { customStrokeIndex } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { customStrokeIndex: true } });
+    await prisma.stage.update({ where: { id: matchStage }, data: { scoringBasis: "net" } });
+    await prisma.event.update({ where: { id: eventId }, data: { customStrokeIndex: JSON.stringify(new Array(18).fill(0)) } });
+    try {
+      const res = await savePlayMatchCard(matchId, withHole(FRONT, 9, 5), { read: FRONT });
+      expect((await stored())[9], "CONTROL: the card was stored").toBe(5);
+      expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/course card/), mayHold: true });
+      const changed = await savePlayMatchCard(matchId, withHole(FRONT, 9, 6), { read: FRONT });
+      expect((await stored())[9], "CONTROL: nothing was written").toBe(5);
+      expect(changed.ok).toBe(false);
+      expect(changed).not.toHaveProperty("mayHold");
+    } finally {
+      await prisma.stage.update({ where: { id: matchStage }, data: { scoringBasis: "gross" } });
+      await prisma.event.update({ where: { id: eventId }, data: { customStrokeIndex } });
+    }
+  });
+});
+
 describe("the phone sends what it read (wiring)", () => {
   it("both match-card saves in PlayMatchStep name `read`", () => {
     const src = readSource("src/components/PlayMatchStep.tsx");

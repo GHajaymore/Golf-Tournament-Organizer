@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { derivedKey } from "@/lib/auth";
 import { generateLinkCode } from "@/lib/codes";
 import { isGuest } from "@/lib/domain/entry-standing";
+import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { lastPlayDay, passRefusal, type PassRefusal, type PassStatus } from "@/lib/domain/player-link";
 import { dayAtClubForEvent, zoneOfEvent } from "@/lib/services/club-clock";
 import { clubToday } from "@/lib/domain/club-clock";
@@ -293,6 +294,21 @@ export async function livePass(passId: string, heldVersion: number): Promise<Liv
   if (!pass || pass.player.eventId !== pass.eventId) return null;
   if (await refusalFor(pass, pass.player, heldVersion)) return null;
   return { passId: pass.id, version: pass.version, playerId: pass.player.id, eventId: pass.eventId, name: pass.player.name, status: pass.player.status };
+}
+
+/**
+ * WHY A CARD THIS LINK HELD IS REFUSED, when the answer is its player: the status the entry left the field with ("withdrawn",
+ * "disqualified"), or null for any other dead link (19 Dec 2026). Withdrawing ends the link, so the phone was told to open it again.
+ * Only for the version this browser holds and the event asked about, and only of the link's own entry: a link that was turned off or
+ * replaced says nothing of whoever holds the place now.
+ */
+export async function leftThroughLink(passId: string, heldVersion: number, eventId: string): Promise<string | null> {
+  const pass = await prisma.playerPass.findUnique({
+    where: { id: passId },
+    select: { version: true, revokedAt: true, eventId: true, createdAt: true, rotatedAt: true, player: { select: ENTRY } },
+  });
+  if (!pass || pass.eventId !== eventId || pass.player.eventId !== eventId || !hasLeftTheField(pass.player.status)) return null;
+  return (await refusalFor(pass, pass.player, heldVersion)) === "left" ? pass.player.status : null;
 }
 
 /**

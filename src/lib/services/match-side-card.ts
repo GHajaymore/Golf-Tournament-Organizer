@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { asDrawn, STAMPED, STAMPED_NEW, type Sides } from "@/lib/domain/drawn-as-seen";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { cleanStrokes } from "@/lib/domain/score-payload";
+import { ScoreRefused } from "@/lib/domain/score-refusal";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
@@ -66,7 +67,7 @@ export async function writeMatchSideCard(input: SideCard & { stageId: string; re
   const { eventId, stageId, matchId, slot, readCard, holes, firstHole = 1 } = input;
   const key = { matchId_slot: { matchId, slot } };
   const read = readCard === undefined ? null : cleanStrokes(readCard, holes);
-  if (readCard !== undefined && !read) throw new Error("The card you started from is not a scorecard. Reload the page and try again.");
+  if (readCard !== undefined && !read) throw new ScoreRefused("The card you started from is not a scorecard. Reload the page and try again.");
   // What the row held, asked only until the round's day is marked (`markScoreDay`): a card merely sent again is not a day of play.
   const unmarked = !scoreDayMarked(stageId);
   const held: Card | null = unmarked ? cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } })) : null;

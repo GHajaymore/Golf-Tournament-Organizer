@@ -25,6 +25,7 @@ const { applyMatchResult, importScores, keepMyMatchHoles, keepMyMatchResult, sav
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { marginToHoles } = await import("@/lib/domain/match");
 const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { NO_NINES, resultOnlyColumn } = await import("@/lib/domain/result-only");
 
 let eventId = "";
 let stageId = "";
@@ -73,7 +74,8 @@ const row = async () => {
 const staff = () => (signedIn = { eventId, email: `${TAG}.desk@example.invalid`.toLowerCase(), viewRole: "admin", name: "Desk", role: "admin" });
 
 const DOORS = {
-  "the round code": (read: HoleResult[]) => savePlayMatchResult(matchId, "A", "3&2", { readHoles: read }),
+  "the round code": (read: HoleResult[]) => savePlayMatchResult(matchId, "A", "3&2", { startedFrom: [read] }),
+  "the round code, a page from before 19 Dec 2026": (read: HoleResult[]) => savePlayMatchResult(matchId, "A", "3&2", { readHoles: read }),
   "the player app": (read: HoleResult[]) => keepMyMatchResult(matchId, "A", "3&2", null, [read]),
   "the desk": (read: HoleResult[]) => (staff(), applyMatchResult(matchId, "A", "3&2", null, [read])),
 };
@@ -91,6 +93,36 @@ describe.each(Object.entries(DOORS))("%s", (_door, save) => {
     await prisma.match.update({ where: { id: matchId }, data: { attestedBy: JSON.stringify([ids[1]]) } });
     expect((await save(FOUR)).ok).toBe(true);
     expect((await row()).attestedBy).toEqual([ids[1]]);
+  });
+});
+
+/**
+ * THE RESULT GOES BACK OVER THIS PHONE'S OWN HOLE (19 Dec 2026). Ann taps the 1st over a 3&2 and takes it off. The hole had
+ * landed, so the club holds it and not the result, and her phone sends the result again naming both. The round code passed on
+ * only the first, so she was asked about her own tap and the 3&2 was gone. By hand: she knew both, so the 3&2 is written.
+ */
+const LISTS: Array<[string, (from: unknown) => Promise<{ ok: boolean }>]> = [
+  ["the round code", (from) => savePlayMatchResult(matchId, "A", "3&2", { startedFrom: from as never })],
+  ["the player app", (from) => keepMyMatchResult(matchId, "A", "3&2", null, from as never)],
+  ["the desk", (from) => (staff(), applyMatchResult(matchId, "A", "3&2", null, from as never))],
+];
+describe.each(LISTS)("%s: every card this phone may have left at the club", (_door, save) => {
+  const RESULT = marginToHoles("A", "3&2", 18);
+  const ONE: HoleResult[] = ["B", ...new Array(17).fill(n)];
+  beforeEach(async () => {
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(ONE), resultOnly: resultOnlyColumn(RESULT, NO_NINES) } });
+  });
+  it("the result and the hole sent over it are both named, so the result goes back", async () => {
+    expect(await save([RESULT]), "CONTROL: the result alone is not what the club holds").toMatchObject({ ok: false, changed: { holes: ONE, result: false } });
+    expect((await row()).holes).toEqual(ONE);
+    expect((await save([RESULT, ONE])).ok).toBe(true);
+    expect((await row()).holes).toEqual(RESULT);
+  });
+  it("anything that is not one to twenty cards has read nothing: the person is asked, and nothing is written", async () => {
+    for (const from of [ONE, [], null, "B", [ONE, "B"], [ONE, [1]], new Array(21).fill(ONE)]) {
+      expect(await save(from), JSON.stringify(from)?.slice(0, 60)).toMatchObject({ ok: false, changed: { holes: ONE } });
+    }
+    expect((await row()).holes).toEqual(ONE);
   });
 });
 

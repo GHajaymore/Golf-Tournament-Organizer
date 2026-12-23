@@ -162,6 +162,7 @@ async function answered(press: () => Promise<Answer>): Promise<Answer> {
  */
 const NOT_A_REASON = [
   /^Match not found\.$/,
+  /^This match is not in the event that is open/,
   /^Couldn't save\.$/,
   /something went wrong/i,
   /^You can only enter scores for your own match\.$/,

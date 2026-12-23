@@ -1,15 +1,15 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useStateHere } from "./useStateHere";
 import { HoleByHoleCard, type CardPlayer } from "@/components/HoleByHoleCard";
 import { saveScorecard } from "@/app/actions/tournament";
 import { useClubCard, type ClubAnswer } from "@/components/useClubCard";
-import { cardRevision, combineHoleSyncs, keptCardChanged, keptHolesOver, type HoleSync, type SyncStatus } from "@/lib/domain/pending-card";
+import { cardRevision, combineHoleSyncs, setAsideWords, type HoleSync, type SyncStatus } from "@/lib/domain/pending-card";
+import type { AsideHole } from "@/lib/domain/club-card";
 import { takenInWords, type TakenIn } from "@/lib/domain/card-write";
-import { holeNumber } from "@/lib/domain/hole-number";
 import type { PinSheet } from "@/lib/domain/pin-sheet";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
-import { figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { isPartnerCardSigned } from "@/lib/domain/card-approval";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
 
@@ -111,7 +111,9 @@ type GroupScoringProps = {
  * HOLES THIS PHONE NEVER SENT ARE PUT BACK (11 Dec 2026). This component goes
  * when the player looks at Me or the full card, and with the page. What it had
  * not sent is still in the phone's store, and is taken up the next time it is
- * drawn (`keptHolesOver`): before, the next press for that partner wrote over it.
+ * drawn (`reopen`): before, the next press for that partner wrote over it. Where
+ * the club has another score the club's is shown, and the hole is named under the
+ * card until somebody presses it: the page put that score there, and nobody sent it.
  *
  * Saving a partner's card is allowed by `saveScorecard` for the foursome on
  * the round's published tee sheet and nobody else; signing it is not.
@@ -148,11 +150,17 @@ function GroupCards({
   /** Where each partner's holes are, as their own queue reports it. */
   const [partnerSync, setPartnerSync] = useState<Record<string, HoleSync[]>>({});
   const [notes, setNotes] = useStateHere<Record<string, string>>({});
+  /** The holes set aside on each partner's card, as their own queue reports them: named until they are pressed. */
+  const [asides, setAsides] = useState<Record<string, AsideHole<KeptHole>[]>>({});
+  /** Each partner's queue, for a press on one of their holes: it is told which hole, and the card goes. */
+  const presses = useRef<Record<string, (hole: number, card: KeptHole[]) => void>>({});
 
   const report = useCallback((id: string, s: SyncStatus, holesNow: HoleSync[]) => {
     setStatuses((prev) => (prev[id]?.label === s.label && prev[id]?.tone === s.tone ? prev : { ...prev, [id]: s }));
     setPartnerSync((prev) => ((prev[id] ?? []).join(",") === holesNow.join(",") ? prev : { ...prev, [id]: holesNow }));
   }, []);
+  const reportAside = useCallback((id: string, aside: AsideHole<KeptHole>[]) =>
+    setAsides((prev) => ((prev[id] ?? []).length + aside.length === 0 ? prev : { ...prev, [id]: aside })), []);
   // ONE MARK A HOLE FOR THE GROUP: "Sent" only when every card on it is sent (`combineHoleSyncs`).
   const groupSync = combineHoleSyncs([mySync, ...partners.map((p) => partnerSync[p.id] ?? [])], holes);
   // The partners' cards as of this instant: a save's answer may come between a press and the render that shows it.
@@ -168,15 +176,6 @@ function GroupCards({
     setNotes((prev) => ({ ...prev, [id]: takenInWords(`${name.split(" ")[0]}’s`, taken.changed, firstHole, then) }));
   }, [putCard, setNotes, firstHole]);
 
-  const takeKept = useCallback((id: string, name: string, card: KeptHole[], said: string[]) => {
-    putCard(id, card);
-    if (said.length === 0) return;
-    setNotes((prev) => ({
-      ...prev,
-      [id]: `${name.split(" ")[0]}: this phone had another score, not sent, for hole ${said.join(", ")}. The club’s is shown. Check it.`,
-    }));
-  }, [putCard, setNotes]);
-
   const setHole = (playerId: string, hole: number, value: KeptHole) => {
     if (playerId === me.id) {
       onSetMine(hole, value);
@@ -189,6 +188,7 @@ function GroupCards({
     const next = [...(cardsNow.current[playerId] ?? [])];
     next[hole] = value;
     putCard(playerId, next);
+    presses.current[playerId]?.(hole, next);
   };
 
   return (
@@ -200,12 +200,13 @@ function GroupCards({
           partner={p}
           strokes={cards[p.id]}
           shown={() => cardsNow.current[p.id] ?? []}
+          presses={presses}
           holding={holding(figuresOf(cards[p.id] ?? []))}
           save={savePartner}
           onStatus={report}
           onTheirs={takeTheirs}
-          onKept={takeKept}
-          firstHole={firstHole}
+          onKept={putCard}
+          onAside={reportAside}
         />
       ))}
 
@@ -265,6 +266,11 @@ function GroupCards({
                 {notes[p.id]}
               </span>
             )}
+            {setAsideWords(asides[p.id] ?? [], p.name.split(" ")[0], firstHole).map((line) => (
+              <span key={line} role="status" style={{ display: "block", color: "var(--color-text)" }}>
+                {line}
+              </span>
+            ))}
           </li>
         ))}
       </ul>
@@ -282,39 +288,31 @@ function PartnerQueue({
   partner,
   strokes,
   shown,
+  presses,
   holding,
   save,
   onStatus,
   onTheirs,
   onKept,
-  firstHole,
+  onAside,
 }: {
   stageId: string;
   partner: GroupPartner;
   strokes: KeptHole[] | undefined;
   /** The same card as of this instant, a press not yet drawn included. */
   shown: () => KeptHole[];
+  /** Where this card's queue is told of a press on one of its holes. */
+  presses: RefObject<Record<string, (hole: number, card: KeptHole[]) => void>>;
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
   onStatus: (id: string, s: SyncStatus, holes: HoleSync[]) => void;
   onTheirs: (id: string, name: string, taken: TakenIn) => void;
-  /** The card with this phone's unsent holes put back, and each kept score that was not, as "3 (7)". */
-  onKept: (id: string, name: string, card: KeptHole[], said: string[]) => void;
-  firstHole: number;
+  /** The card with this phone's unsent holes put back. */
+  onKept: (id: string, card: KeptHole[]) => void;
+  /** The holes set aside on it, each time they change. */
+  onAside: (id: string, aside: AsideHole<KeptHole>[]) => void;
 }) {
-  /**
-   * The card as THIS PHONE last knew it — loaded, or last HANDED TO THE QUEUE.
-   * What "changed" is measured against, and deliberately not the club's revision:
-   * for a partner with no card the server's is "no card", which no card of any
-   * length matches, so their blank card was sent the moment this view opened.
-   * See `keptCardChanged`.
-   *
-   * Not "last sent": a score put back before the save went then matched the
-   * card before it, was never handed on, and the wrong one was sent.
-   */
-  const known = useRef(cardRevision(strokes ?? []));
-
   const [drawn] = useState(() => [...(strokes ?? [])]);
   const [drawnFor] = useState<DrawnFor>(() => ({ stageId, playerId: partner.id }));
   const queue = useClubCard({
@@ -327,40 +325,36 @@ function PartnerQueue({
     write: (card, read, revision) =>
       save ? save(stageId, partner.id, card, revision, read) : saveSignedIn(stageId, partner.id, card, revision, drawnFor),
     shown,
-    take: (taken) => {
-      // Handed to the queue, where there is any of it to send, by `useClubCard`: not a change to send again.
-      known.current = cardRevision(taken.card);
-      onTheirs(partner.id, partner.name, taken);
-    },
+    take: (taken) => onTheirs(partner.id, partner.name, taken),
   });
 
-  const { push, recovered, recoveredOver, clearRecovered } = queue;
+  const { push, recovered, recoveredOver, clearRecovered, aside, pressed } = queue;
+  // Through a ref: both are made anew at every render, and the copy is taken up once.
+  const club = useRef({ inDoubt: queue.inDoubt, reopen: queue.reopen });
+  club.current = { inDoubt: queue.inDoubt, reopen: queue.reopen };
+  /**
+   * A card goes when one of its holes is PRESSED, and the queue is told which. It was sent whenever the card on the screen had
+   * changed, so a press on the figure the page itself had put there sent nothing, and nobody could say which hole was pressed.
+   * A card nobody presses is not sent: a partner's blank one was, the moment this view opened (11 Oct 2026).
+   */
   useEffect(() => {
-    // Only a card that has CHANGED on this phone is worth sending — which
-    // skips the card as loaded (a partner's blank one included), and the
-    // partner's own card after taking it.
-    if (!strokes || !keptCardChanged(strokes, known.current)) return;
-    known.current = cardRevision(strokes);
-    push(strokes);
-  }, [strokes, push]);
+    presses.current[partner.id] = pressed;
+  }, [presses, partner.id, pressed]);
 
   useEffect(() => {
     if (!recovered) return;
-    const club = strokes ?? [];
     const signed = isPartnerCardSigned(partner.status);
-    const { card, differs } = keptHolesOver(Array.isArray(recovered) ? recovered : [], club, club.length, recoveredOver ?? []);
-    // A signed card takes nothing from here, so a hole it lacks is said as well as one it has another score for.
-    const notPut = signed ? card.flatMap((v, i) => (v !== null && !sameAnswer(v, club[i]) ? [i] : [])).concat(differs) : differs;
-    const said = [...new Set(notPut)].sort((a, b) => a - b).map((i) => `${holeNumber(i, firstHole)} (${holeWords(recovered[i])})`);
-    const now = signed ? [...club] : card;
+    const { card } = club.current.reopen(Array.isArray(recovered) ? recovered : [], recoveredOver ?? [], signed);
     // The old copy goes and the new one is kept in the same breath: never a moment with neither.
     clearRecovered();
-    if (cardRevision(now) !== cardRevision(club)) {
-      known.current = cardRevision(now);
-      push(now);
-    }
-    onKept(partner.id, partner.name, now, said);
-  }, [recovered, recoveredOver, clearRecovered, push, strokes, onKept, firstHole, partner.id, partner.name, partner.status]);
+    // The same as the club's, with a hole an older save may still change: it goes as well (20 Dec 2026).
+    if (cardRevision(card) !== cardRevision(drawn) || (!signed && club.current.inDoubt(card))) push(card);
+    onKept(partner.id, card);
+  }, [recovered, recoveredOver, clearRecovered, push, drawn, onKept, partner.id, partner.status]);
+
+  useEffect(() => {
+    onAside(partner.id, aside);
+  }, [aside, onAside, partner.id]);
 
   // Joined, so the effect below fires when a hole's state changes and not on every render.
   const holesKey = queue.holes.join(",");

@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 
 /**
  * TWO PHONES ON ONE MATCH, ON REAL ROWS (C2, 12 Dec 2026).
@@ -58,7 +58,9 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlay
 const { prisma } = await import("@/lib/db");
 const { keepMyMatchHoles, saveMatchScorecard, saveTeamScorecard } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles } = await import("@/app/actions/play");
-const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { marginToHoles } = await import("@/lib/domain/match");
+const { NO_NINES, resultOnlyColumn } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
@@ -149,10 +151,10 @@ async function clubHolds(holes: Won[], scoreStatus = "pending") {
 const tapRow = () => prisma.match.findUniqueOrThrow({ where: { id: tapMatch } });
 const tapped = async () => JSON.parse((await tapRow()).holes) as Won[];
 
-type Door = { name: string; as: (who: string) => void; save: (sent: Won[], read: Won[]) => Promise<{ ok: boolean; error?: string; holes?: Won[] }> };
+type Door = { name: string; as: (who: string) => void; save: (sent: Won[], read: Won[]) => Promise<{ ok: boolean; error?: string; holes?: Won[]; replaced?: Won[] }>; older: (sent: Won[]) => Promise<{ ok: boolean; error?: string }> };
 const doors: Door[] = [
-  { name: "the round code", as: withCode, save: (sent, read) => savePlayMatchHoles(tapMatch, sent, { readHoles: read }) },
-  { name: "the player app", as: asPlayer, save: (sent, read) => keepMyMatchHoles(tapMatch, sent, read) },
+  { name: "the round code", as: withCode, save: (sent, read) => savePlayMatchHoles(tapMatch, sent, { readHoles: read }), older: (sent) => savePlayMatchHoles(tapMatch, sent) },
+  { name: "the player app", as: asPlayer, save: (sent, read) => keepMyMatchHoles(tapMatch, sent, read), older: (sent) => keepMyMatchHoles(tapMatch, sent) },
 ];
 
 describe.each(doors)("a match kept by tapping, through $name", ({ as, save }) => {
@@ -210,6 +212,68 @@ describe.each(doors)("a match kept by tapping, through $name", ({ as, save }) =>
       expect((await save(won("A", "B"), read as Won[])).ok, JSON.stringify(read)).toBe(false);
     }
     expect(await tapped()).toEqual(won("A"));
+  });
+});
+
+/**
+ * A PHONE STILL SHOWS A FINAL RESULT THAT ANOTHER PHONE HAS PUT HOLES OVER (19 Dec 2026). Its card is blank, and 3&2 is written
+ * out as thirteen halves and three wins, so against that read every hole it never tapped is a hole taken off: where the club held
+ * what the result had there, the blank was written. By hand: nothing is written, and the match as it stands comes back.
+ */
+describe.each(doors)("a Final result this phone read, with another phone's holes there since, through $name", ({ as, save, older }) => {
+  const RESULT = marginToHoles("A", "3&2", 18) as Won[];
+  const THEIRS = won(null, null, "H");
+  const one = (hole: number, v: Won) => NONE.map((_, i) => (i === hole - 1 ? v : null));
+  const markOf = (card: Won[]) => resultOnlyColumn(card, NO_NINES);
+  const clubHas = async (holes: Won[], resultOnly: string) => {
+    await clubHolds(holes);
+    await prisma.match.update({ where: { id: tapMatch }, data: { resultOnly } });
+  };
+  beforeEach(() => as("ann"));
+  afterEach(async () => void (await prisma.match.update({ where: { id: tapMatch }, data: { resultOnly: "" } })));
+
+  const MARKS: Array<[string, string]> = [
+    ["the result it read", markOf(RESULT)],
+    ["another result typed after it", markOf(marginToHoles("B", "1 UP", 18) as Won[])],
+    ["no result any more", ""],
+  ];
+  const TAPS: Array<[string, Won[]]> = [
+    ["a hole given what the result had there", one(14, "A")],
+    ["the hole they halved, won here", one(3, "B")],
+    ["a hole nobody has", one(1, "B")],
+  ];
+  it.each(MARKS.flatMap(([was, mark]) => TAPS.map(([what, sent]) => [what, was, sent, mark] as const)))(
+    "%s, over %s: nothing is written, and the match as it stands comes back",
+    async (_what, _was, sent, mark) => {
+      expect([RESULT[2], RESULT[13]], "CONTROL: 3&2 is written out with the 3rd halved and the 14th won by A").toEqual(["H", "A"]);
+      await clubHas(THEIRS, mark);
+      expect(await save(sent, RESULT)).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: THEIRS });
+      expect(await tapRow()).toMatchObject({ holes: JSON.stringify(THEIRS), enteredById: "", resultOnly: mark });
+      // And the phone goes on from that match: its own tap goes in, and theirs stays.
+      const both = THEIRS.map((h, i) => sent[i] ?? h);
+      expect(await save(both, THEIRS)).toMatchObject({ ok: true, holes: both });
+      expect(await tapped()).toEqual(both);
+    },
+  );
+
+  it("CONTROL: its own tap, landed with its answer lost and sent again: taken, and nothing is written", async () => {
+    await clubHas(one(14, "A"), markOf(RESULT));
+    expect(await save(one(14, "A"), RESULT)).toMatchObject({ ok: true, holes: one(14, "A") });
+    expect(await tapRow()).toMatchObject({ holes: JSON.stringify(one(14, "A")), enteredById: "" });
+  });
+
+  it("CONTROL: the result still stands, so the first tap replaces it whole", async () => {
+    await clubHas(RESULT, markOf(RESULT));
+    expect(await save(one(1, "B"), RESULT)).toMatchObject({ ok: true, holes: one(1, "B") });
+    expect(await tapped()).toEqual(one(1, "B"));
+  });
+
+  it("an older page that does not say what it read: a card without their hole is refused in words, and one that has it is taken", async () => {
+    await clubHas(THEIRS, markOf(RESULT));
+    expect(await older(one(1, "B"))).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(await tapped()).toEqual(THEIRS);
+    expect(await older(won("B", null, "H"))).toMatchObject({ ok: true });
+    expect(await tapped()).toEqual(won("B", null, "H"));
   });
 });
 

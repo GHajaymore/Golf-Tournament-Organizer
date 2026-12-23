@@ -30,6 +30,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const { saveScorecard, certifyScorecard, disputeScorecard } = await import("@/app/actions/tournament");
+const { DISQUALIFIED_WORDS, WITHDRAWN_WORDS } = await import("@/lib/domain/score-refusal");
 
 let eventId = "";
 let stageId = "";
@@ -140,10 +141,35 @@ describe("a player keeping score for their group", () => {
     expect(await cardOf(ids.gone)).toBeNull();
   });
 
+  /**
+   * WITHDRAWN WHILE THEIR PHONE HELD THE CARD (19 Dec 2026). They were told "You can only enter your own scorecard", about
+   * their own scorecard. Every press on it says what happened, and nothing is written.
+   */
+  it.each([["withdrawn", WITHDRAWN_WORDS], ["disqualified", DISQUALIFIED_WORDS]])("a player who was %s is told so, on a hole, a signature and a flag", async (status, words) => {
+    await prisma.player.update({ where: { id: ids.gone }, data: { status } });
+    session = { eventId, email: email("gone"), viewRole: "player", name: "gone", role: "player" };
+    try {
+      await expect(saveScorecard(stageId, ids.gone, NINE)).rejects.toThrow(words);
+      expect(await certifyScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
+      expect(await disputeScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
+      // Somebody who has gone keeps nobody's card either, and is told the same true thing.
+      await expect(saveScorecard(stageId, ids.partner, NINE)).rejects.toThrow(words);
+      expect(await prisma.scorecard.count({ where: { stageId } })).toBe(0);
+    } finally {
+      await prisma.player.update({ where: { id: ids.gone }, data: { status: "withdrawn" } });
+    }
+  });
+
+  it("CONTROL: a partner is not told that somebody else was withdrawn", async () => {
+    const said = await saveScorecard(stageId, ids.gone, NINE).then(() => "", (e: Error) => e.message);
+    expect(said).toMatch(/group you were drawn with/);
+    expect(said).not.toMatch(/withdrawn|disqualified/i);
+  });
+
   it("may not certify or dispute the partner's card it kept", async () => {
     await saveScorecard(stageId, ids.partner, NINE);
-    await expect(certifyScorecard(stageId, ids.partner)).rejects.toThrow(/own scorecard/);
-    await expect(disputeScorecard(stageId, ids.partner)).rejects.toThrow(/own scorecard/);
+    expect(await certifyScorecard(stageId, ids.partner)).toEqual({ ok: false, error: expect.stringMatching(/own scorecard/) });
+    expect(await disputeScorecard(stageId, ids.partner)).toEqual({ ok: false, error: expect.stringMatching(/own scorecard/) });
     expect((await cardOf(ids.partner))!.status).toBe("entered");
   });
 
@@ -157,7 +183,7 @@ describe("a player keeping score for their group", () => {
     for (const status of ["certified", "disputed"]) {
       await prisma.scorecard.updateMany({ where: { stageId, playerId: ids.partner }, data: { status } });
       const changed = [5, ...NINE.slice(1)];
-      await expect(saveScorecard(stageId, ids.partner, changed), status).rejects.toThrow(/has signed this card/);
+      await expect(saveScorecard(stageId, ids.partner, changed), status).rejects.toThrow(/has already signed or flagged this card, so nothing was saved/);
       const card = (await cardOf(ids.partner))!;
       expect(card.status, `${status}: the signature was taken off`).toBe(status);
       expect(JSON.parse(card.strokes), `${status}: the score was changed`).toEqual(NINE);

@@ -287,6 +287,7 @@ export function fileCardsNotTakenWords(input: { was: PairNames; now: PairNames; 
 export function typedForAnOldPairWords(input: { was: PairNames | null; word: string; now: PairNames; held: readonly SentPress[] }): string {
   const { was } = input;
   const each = input.held.flatMap((sent) => {
+    if (sent.kind === "result") return [`a final result, ${resultSaid(sent.winner, sent.margin, was ?? ON_ITS_CARD)}`];
     if ((sent.kind !== "holes" && sent.kind !== "strokes") || sent.changed.length === 0) return [];
     if (sent.kind === "holes") return [sent.changed.map((h) => holeSaid(h, was ?? ON_ITS_CARD)).join(", ")];
     return [`${was && sent.whose ? `${sent.whose}'s scores` : "scores"}, ${sent.changed.map(strokesSaid).join(", ")}`];

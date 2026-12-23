@@ -121,8 +121,8 @@ export function PlayMatchStep(props: PlayProps) {
     return res;
   };
   const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null, startedFrom?: HoleResult[][], seen?: Sides, madeIn?: string) => {
-    // The Nassau's nines where the form asked them (QS2).
-    const res = await savePlayMatchResult(matchId, winner, margin, { ...keeperOpts(), readHoles: startedFrom?.[0], seen, madeIn }, nines);
+    // The Nassau's nines where the form asked them (QS2). Every card it may have left at the club goes, not only the first.
+    const res = await savePlayMatchResult(matchId, winner, margin, { ...keeperOpts(), startedFrom, seen, madeIn }, nines);
     heardKeeper(res);
     return res;
   };

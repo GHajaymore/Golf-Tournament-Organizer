@@ -49,7 +49,9 @@ import { addCupMatch } from "@/app/actions/cup";
 import { savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 import { keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard, clearMatch, confirmMatch, reopenMatch, saveTeamScorecard } from "@/app/actions/tournament";
 import { ROUND_CLOSED_REFUSAL } from "@/lib/services/scorecard-write";
-import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { DISPUTED_MATCH_REFUSAL, MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { marginToHoles } from "@/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-CLOSED-TAPS";
@@ -171,7 +173,8 @@ beforeEach(async () => {
   for (const s of [stages.holes, stages.cards]) {
     await prisma.match.updateMany({
       where: { eventId, stageId: s },
-      data: { holes: JSON.stringify(PARS.map(() => null)), scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "", attestedBy: "[]", enteredBy: "", enteredById: "" },
+      // `resultOnly` with them: a result typed in one row was still marked in the next.
+      data: { holes: JSON.stringify(PARS.map(() => null)), resultOnly: "", scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "", attestedBy: "[]", enteredBy: "", enteredById: "" },
     });
   }
   await prisma.teamScorecard.deleteMany({ where: { stageId: stages.medal } });
@@ -360,7 +363,10 @@ describe("a result the committee signed off takes no player's write", () => {
  */
 describe("a player's late save and a result in dispute, or one that confirmed itself", () => {
   const A_DAY_AND_MORE = 25 * 60 * 60 * 1000;
-  const WON = JSON.stringify(PARS.map((_, h) => (h < 10 ? "A" : null)));
+  const TEN_UP = PARS.map((_, h) => (h < 10 ? ("A" as const) : null));
+  const WON = JSON.stringify(TEN_UP);
+  /** The card put right on a phone that shows those ten holes: every page since 12 Dec 2026 says what it read. */
+  const putRight = (id: string) => savePlayMatchHoles(id, tapped("B"), { readHoles: TEN_UP });
   const approvedBy = (scoreApproval: "staff" | "players", shape = "series") =>
     prisma.event.update({ where: { id: eventId }, data: { scoreApproval, shape } });
   const put = async (id: string, scoreStatus: "pending" | "disputed", scoredAt: Date, holes?: string) => {
@@ -405,10 +411,10 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     const m = await matchIn(stages.holes);
     await asCode("a1", stages.holes);
     await put(m.id, "pending", yesterday(), WON);
-    expect(await savePlayMatchHoles(m.id, tapped("B")), "the committee approves here").toMatchObject({ ok: true });
+    expect(await putRight(m.id), "the committee approves here").toMatchObject({ ok: true });
     await approvedBy("players");
     await put(m.id, "pending", new Date(), WON);
-    expect(await savePlayMatchHoles(m.id, tapped("B")), "the day is not up").toMatchObject({ ok: true });
+    expect(await putRight(m.id), "the day is not up").toMatchObject({ ok: true });
   });
 
   it("CONTROL: on a casual round friends may correct a score at any time", async () => {
@@ -416,8 +422,32 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     await approvedBy("players", "match");
     await put(m.id, "pending", yesterday(), WON);
     await asCode("a1", stages.holes);
-    expect(await savePlayMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
+    expect(await putRight(m.id)).toMatchObject({ ok: true });
     expect((await snapshot(m.id)).holes).toBe(JSON.stringify(tapped("B")));
+  });
+
+  it("a page from before 12 Dec 2026 does not say what it read: its blanks take no hole off where a typed result has been replaced, and a page of today is taken", async () => {
+    const m = await matchIn(stages.holes);
+    await asCode("a1", stages.holes);
+    const marked = (resultOnly: string) => prisma.match.update({ where: { id: m.id }, data: { resultOnly } });
+    // Phoned in as 3&2, then ten holes tapped over it. The older page may still show the result, over a blank card.
+    const stood = await put(m.id, "pending", new Date(), WON);
+    await marked(resultOnlyColumn(marginToHoles("B", "3&2", 18), NO_NINES));
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "one hole sent, nine blank over the club's").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(await snapshot(m.id), "the ten holes stand").toEqual(stood);
+    // And a page that says it read the 3&2: refused, and handed the holes that took its place, or the phone has nothing to ask about.
+    expect(await savePlayMatchHoles(m.id, tapped("B"), { readHoles: marginToHoles("B", "3&2", 18) }), "the answer does not say what the club holds now").toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: TEN_UP });
+    expect(await snapshot(m.id), "and the ten holes still stand").toEqual(stood);
+    expect(await putRight(m.id), "the same card from a page that says it read the ten").toMatchObject({ ok: true });
+    expect((await snapshot(m.id)).holes).toBe(JSON.stringify(tapped("B")));
+
+    await put(m.id, "pending", new Date(), WON);
+    await marked("");
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "CONTROL: no result was ever typed, so the older page is taken as before").toMatchObject({ ok: true });
+
+    await put(m.id, "pending", new Date(), WON);
+    await marked(JSON.stringify({ worked: marginToHoles("B", "3&2", 18) }));
+    expect(await savePlayMatchHoles(m.id, tapped("B")), "a mark of another kind is not a typed result").toMatchObject({ ok: true });
   });
 
   it("a concession is let off: a day later, where players approve, a late hole and a typed result are taken; in dispute it is refused", async () => {
@@ -459,7 +489,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     await put(m.id, "disputed", new Date(), WON);
     expect(await reopenMatch(m.id), "Reopen").toEqual({ ok: true });
     await asCode("a1", stages.holes);
-    expect(await savePlayMatchHoles(m.id, tapped("B")), "reopened, the players may enter it").toMatchObject({ ok: true });
+    expect(await putRight(m.id), "reopened, the players may enter it").toMatchObject({ ok: true });
   });
 
   it("a result that confirmed itself is the players' again once an organizer reopens it", async () => {
@@ -469,7 +499,7 @@ describe("a player's late save and a result in dispute, or one that confirmed it
     await signIn("org");
     expect(await reopenMatch(m.id)).toEqual({ ok: true });
     await asCode("a1", stages.holes);
-    expect(await savePlayMatchHoles(m.id, tapped("B"))).toMatchObject({ ok: true });
+    expect(await putRight(m.id)).toMatchObject({ ok: true });
   });
 
   it("where players approve, the other side's Confirm still ends a dispute", async () => {
