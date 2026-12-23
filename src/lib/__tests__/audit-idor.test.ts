@@ -276,6 +276,12 @@ const EXEMPT: Record<string, string> = {
     "keepStandingTees(access.organizationId, ...) reads it as prisma.course.findFirst({ where: { id: courseId, organizationId } }) with the gate's own club and writes only the row that came back, so another club's course is refused in words; the scope check is one frame down, in the one writer the create will share, and is pressed in standard-tees.test.tsx and standing-tees.audit.test.ts",
   "standard-tees.ts:setStandingTees:teeId":
     "held to that same course's own sets by standingTeeRefusal before the write: an id that is not one of them (another club's included) is refused in words, pressed in the same two files",
+  "courses.ts:chooseCoursePlayed:stageId":
+    "planFor in services/round-course-put-right.ts reads it as prisma.stage.findFirst({ where: { id: stageId, eventId } }) with the gate's own event before anything else, and refuses in words when nothing comes back — the scope check is one frame down, pressed in a-round-scored-with-no-course-is-put-right.audit.test.ts",
+  "courses.ts:chooseCoursePlayed:courseId":
+    "the same frame reads it as prisma.course.findFirst({ where: { id: courseId, organizationId } }) with the gate's own club, so another club's course is refused in words, pressed in the same file",
+  "courses.ts:chooseCoursePlayed:teeId":
+    "held to that same course's own rated sets (`rated.find`) and refused when it is not one of them, then asked of venueAsked as every round's tees are; pressed in the same file",
   "messaging.ts:startDirectThread:playerIds":
     "openDirectThreadWithPlayers(ctx, playerIds) re-queries every id as prisma.player.findMany({ id in, eventId: ctx.eventId }) and refuses unless every one came back — the scope check is one frame down, pinned by messaging.audit.test.ts",
 };

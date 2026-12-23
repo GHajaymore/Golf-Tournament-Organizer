@@ -115,7 +115,7 @@ export interface EventDetailsProps {
   rounds: RoundCode[];
 }
 
-type Answer = { ok: boolean; error?: string; said?: string };
+type Answer = { ok: boolean; error?: string; said?: string; roundsKept?: true };
 
 const placeOf = (e: { course: string; courseId: string; city: string; address: string }) => ({ course: e.course, courseId: e.courseId, city: e.city, address: e.address });
 const signInOf = (s: TournamentSettings) => ({ playerAccess: s.playerAccess, attendanceMode: s.attendanceMode });
@@ -280,6 +280,8 @@ export function EventDetails(p: EventDetailsProps) {
     const { course: called, courseId, city, address } = course.draft;
     const kept = await details({ place: placeOf({ course: called.trim(), courseId, city, address }), courseMode: "fixed" });
     if (!kept.ok) return kept;
+    // Rounds with scores stayed where they were played, so the tournament has both courses now, and `said` says which is where.
+    if (kept.roundsKept) return kept;
     // One course is one course: the one it was on is not left behind as a second.
     const only = courseId ? [courseId] : [];
     if (!facts.unsure("venues") && now.venues.every((id) => only.includes(id))) return kept;

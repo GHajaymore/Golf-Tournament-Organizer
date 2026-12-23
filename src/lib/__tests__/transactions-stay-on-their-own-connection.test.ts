@@ -303,7 +303,7 @@ function scopesIn(src: string, file: string): Scope[] {
     const open = m.index + m[0].length - 1;
     const close = closerOf(src, open);
     const args = src.slice(open + 1, close);
-    const cb = /^\s*async\s*\(\s*([\w$]+)\s*(?::[^)]*)?\)\s*=>/.exec(args);
+    const cb = /^\s*async\s*\(\s*([\w$]+)\s*(?::[^)]*)?\)\s*(?::\s*Promise<(?:[^=]|=(?!>))*>\s*)?=>/.exec(args);
     if (!cb) continue; // the batch form, `$transaction([ … ])`, holds no callback
     const arrowAt = open + 1 + cb[0].length - 2;
     const { body, at, expression } = arrowBody(src, arrowAt);
@@ -473,6 +473,8 @@ describe("a transaction stays on its own connection", () => {
         "src/app/actions/tournament.ts",
         "src/app/actions/owner.ts",
         "src/app/actions/courses.ts",
+        "src/lib/services/corrected-card.ts",
+        "src/lib/services/match-played-at.ts",
         "src/app/actions/player-index.ts",
       ]),
     );
@@ -518,6 +520,24 @@ describe("the control: the scanner sees each shape it bans", () => {
       }`);
     expect(offences.map((o) => o.why)).toEqual([expect.stringContaining("names the bare `prisma`"), expect.stringContaining("awaits something that is not on `tx`")]);
     expect(offences[0].where).toBe("planted.ts:5");
+  });
+
+  it("DIRECT — the same in a callback that says what it answers with, its client typed or not", () => {
+    // Twenty transactions were written so, and not one of them was read (20 Dec 2026).
+    for (const param of ["tx", "tx: Prisma.TransactionClient"]) {
+      const { scopes, offences } = plant(`
+        export async function f(eventId: string) {
+          return prisma.$transaction(
+            async (${param}): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> => {
+              const rows = await prisma.player.findMany({ where: { eventId } });
+              return { ok: true, names: rows.map((r) => r.name) };
+            },
+            { maxWait: 5_000, timeout: 15_000 },
+          );
+        }`);
+      expect(scopes.filter((s) => s.label.includes("$transaction")), param).toHaveLength(1);
+      expect(new Set(offences.map((o) => o.why.split(" ").slice(0, 2).join(" "))), param).toEqual(new Set(["names the", "awaits something"]));
+    }
   });
 
   it("INDIRECT — a helper awaited inside the callback without the client", () => {

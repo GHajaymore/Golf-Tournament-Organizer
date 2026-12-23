@@ -18,6 +18,11 @@ import { PrismaClient } from "@prisma/client";
  * The same rule `Player.handicap` already follows: a venue is a live record,
  * the card a round was scored against is history.
  *
+ * THE COURSE IS NO LONGER DELETED (golf ruling of 20 Dec 2026). Its card used to
+ * be copied onto the tournament and the course removed. A copied card has no
+ * tees, so a late entry was given 21 strokes where everybody else had 26. Now
+ * the deletion is refused, and the rows below ask for that.
+ *
  *   npx vitest run --config vitest.audit.config.ts
  */
 
@@ -48,6 +53,7 @@ const SI = Array.from({ length: 18 }, (_, i) => i + 1);
 let orgId = "";
 let courseId = "";
 let pickedId = "";
+let unplayedId = "";
 let ownCardId = "";
 
 async function cleanup() {
@@ -99,11 +105,23 @@ beforeAll(async () => {
   });
   await prisma.scorecard.create({ data: { eventId: pickedId, stageId: round.id, playerId: golfer.id, strokes: JSON.stringify(new Array(18).fill(4)) } });
 
-  // And one that points at the same course but carries its own card, which
-  // must not be overwritten.
+  // And one that points at a course nobody has scored on, and carries its own
+  // card, which must not be overwritten. (It was at the course above until the
+  // ruling of 20 Dec 2026: that one is not deleted any more.)
+  const unplayed = await prisma.course.create({
+    data: {
+      organizationId: orgId,
+      name: `${TAG}-Unplayed`,
+      city: "",
+      pars: JSON.stringify(PARS),
+      yards: JSON.stringify(YARDS),
+      strokeIndex: JSON.stringify(SI),
+    },
+  });
+  unplayedId = unplayed.id;
   const own = await prisma.event.create({
     data: newEvent("own", {
-      courseId,
+      courseId: unplayedId,
       customPars: JSON.stringify(new Array(18).fill(3)),
       customYards: JSON.stringify(new Array(18).fill(150)),
       customStrokeIndex: JSON.stringify(SI),
@@ -137,14 +155,17 @@ const cardOf = async (id: string) => {
 
 describe("removing a venue from the library", () => {
   it("resolves the card before the delete, so the test can tell", async () => {
-    // The precondition. Without it, "18 pars afterwards" could mean the delete
-    // did nothing at all.
+    // The precondition: without it, "18 pars afterwards" would say nothing.
     expect((await cardOf(pickedId)).pars).toHaveLength(18);
   });
 
-  it("leaves a tournament played there still scoring against its card", async () => {
-    const res = await deleteClubCourse(courseId);
-    expect(res.ok, res.error ?? "").toBe(true);
+  it("is refused where a tournament was played there, which still scores against its card", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, which was to delete
+    // the course and copy its card onto the tournament.
+    expect(await deleteClubCourse(courseId)).toEqual({
+      ok: false,
+      error: `Stroke Play Round of ${TAG} picked was played here, and its scores are worked out from this card. Nothing was removed. You can rename the course instead.`,
+    });
 
     const after = await cardOf(pickedId);
     expect(after.pars, "the card went with the venue").toHaveLength(18);
@@ -155,16 +176,21 @@ describe("removing a venue from the library", () => {
     ).toHaveLength(18);
   });
 
-  it("really did remove the course", async () => {
-    // Snapshotting must not have quietly become "keep the course".
-    expect(await prisma.course.findUnique({ where: { id: courseId } })).toBeNull();
+  it("really did keep the course, and the tournament still names it", async () => {
+    // The ruling of 20 Dec 2026 replaced the old answer, "the reference is
+    // gone; the card is not". Refusing and removing it anyway would be worst.
+    expect(await prisma.course.findUnique({ where: { id: courseId } })).not.toBeNull();
     const ev = await prisma.event.findUnique({ where: { id: pickedId } });
-    expect(ev!.courseId, "the reference is gone; the card is not").toBeNull();
+    expect({ courseId: ev!.courseId, customPars: ev!.customPars }, "named, and no card copied onto it").toEqual({ courseId, customPars: "" });
   });
 
   it("does not overwrite an event that had a card of its own", async () => {
     // A deliberate custom card outranks the club's. Overwriting it would be
-    // the delete deciding it knows better than the organizer.
+    // the delete deciding it knows better than the organizer. Nobody has
+    // scored on this course, so it goes, as before the ruling of 20 Dec 2026.
+    const res = await deleteClubCourse(unplayedId);
+    expect(res.ok, res.error ?? "").toBe(true);
+    expect(await prisma.course.findUnique({ where: { id: unplayedId } })).toBeNull();
     const own = await cardOf(ownCardId);
     expect(own.pars[0], "the event's own par was replaced by the club's").toBe(3);
   });
@@ -173,7 +199,7 @@ describe("removing a venue from the library", () => {
 /**
  * A ROUND PLAYED HERE IS REFUSED, BECAUSE THERE IS NOWHERE TO PUT ITS CARD.
  *
- * The snapshot above saves EVENTS, which carry card fields. A Stage does not:
+ * An EVENT carries card fields. A Stage does not:
  * `courseForRound` falls back to the event's course, so deleting the venue of
  * one round in a rotating league re-scores that round against a DIFFERENT
  * course. Measured on a two-course league — par 5 / stroke index 10 before,

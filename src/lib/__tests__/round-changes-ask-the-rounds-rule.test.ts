@@ -28,6 +28,8 @@ function body(file: string, name: string): string {
 }
 
 const FIRST_WRITE = /prisma\.\w+\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\(/;
+/** The same, or through a transaction's own client: a flight's tees are written under the tournament's lock (20 Dec 2026). */
+const FIRST_WRITE_OR_LOCKED = /(?:prisma|tx)\.\w+\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\(/;
 
 /** A term of one round — allowance, split, basis: asked, refusal and question returned, then recomputed and logged after the write. */
 const TERM_SITES: Record<string, string> = { setStageAllowance: TEAMS, setStageAllowanceWeights: TEAMS, setStageScoringBasis: TOURNAMENT };
@@ -93,7 +95,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
     it(`${name} asks the rule across every round before it writes, and re-freezes nothing`, () => {
       const b = body(file, name);
       expect(b).toMatch(/const refused = \([^)]+\?\? null\) !== \(teeId \?\? null\) \? await acrossRoundsRefusal\(eventId, \{ kind: "field-tees" \}\) : null;\s*if \(refused\) return \{ ok: false, error: refused \};/);
-      expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.search(FIRST_WRITE));
+      expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.search(FIRST_WRITE_OR_LOCKED));
       expect(b).not.toMatch(/afterTermChange|force/);
     });
   }

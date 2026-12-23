@@ -16,7 +16,8 @@ import { readSource } from "./source";
  */
 
 const WRITE = /\btx\.(match|team)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\b/;
-const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock)\(/;
+/** `holdEveryTournamentAt` locks each tournament at a course, in order, before it answers: asserted below of the helper itself. */
+const LOCKED = /\b(lockEventFirst|redrawRefusalUnderLock|holdEveryTournamentAt)\(/;
 
 /** The body of every interactive transaction in `src`: from `$transaction(async (tx` to its matching close. */
 export function transactionBodies(src: string): string[] {
@@ -66,9 +67,14 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
   "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+  // A casual round's match is cut from the course whose card is corrected, with every tournament at the course locked.
+  "src/lib/services/card-kept.ts": ["keepACasualRoundsCard"],
 };
 
-/** The calls of `name` in some source that are not inside a transaction body that locked the Event before them. */
+/**
+ * The calls of `name` in some source that are not inside a transaction body that locked the Event before them, nor inside the write
+ * handed to `takeBackAwardsWith`, which holds the lock before it begins.
+ */
 export function callsWithoutTheLock(src: string, name: string): number {
   const call = new RegExp(`(?<!function )\\b${name}\\(`, "g");
   const all = [...src.matchAll(call)].length;
@@ -76,7 +82,8 @@ export function callsWithoutTheLock(src: string, name: string): number {
     const l = body.search(LOCKED);
     return n + [...body.matchAll(call)].filter((m) => l !== -1 && l < m.index!).length;
   }, 0);
-  return all - held;
+  const handed = writesHandedOver(src).reduce((n, body) => n + [...(body.split(/\basync\s*\(\s*tx\b/)[1] ?? "").matchAll(call)].length, 0);
+  return all - held - handed;
 }
 
 function files(dir: string): string[] {
@@ -138,6 +145,8 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     }
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await seat(tx); await lockEventFirst(tx, id); }); await seat(db);", "seat"), "CONTROL").toBe(2);
     expect(callsWithoutTheLock("await prisma.$transaction(async (tx) => { await lockEventFirst(tx, id); await seat(tx); });", "seat"), "CONTROL").toBe(0);
+    expect(callsWithoutTheLock("await takeBackAwardsWith(e, C, async (tx) => { await seat(tx); }); await seat(db);", "seat"), "CONTROL: only what is handed over").toBe(1);
+    expect(callsWithoutTheLock("await takeBackAwardsWith(e, await seat(db), async (tx) => {});", "seat"), "CONTROL: an argument is worked before the lock").toBe(1);
     // The helper that runs them takes the lock before anything else in its transaction, and then the write.
     const [own] = transactionBodies(readSource("src/lib/services/confirm-again.ts")).filter((b) => /await write\(tx\)/.test(b));
     expect(own.search(LOCKED)).toBeGreaterThan(-1);
@@ -150,12 +159,22 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
   it("\"Keep those results\" keeps the tees only with the Event locked (19 Dec 2026)", () => {
     // Not on the list above: `roundsKeepTheOnlyCourse` asks it in its own file, on the transaction it is handed. Here, the press that
     // begins its own: tees chosen between the keeping and the cut were written over.
-    const courses = readSource("src/app/actions/courses.ts");
-    expect(courses).toContain("keepTheSetInUse(");
-    expect(callsWithoutTheLock(courses, "keepTheSetInUse")).toBe(0);
+    const card = readSource("src/lib/services/corrected-card.ts");
+    expect(card).toContain("keepTheSetInUse(");
+    expect(callsWithoutTheLock(card, "keepTheSetInUse")).toBe(0);
     // And the set chosen where the tournament keeps no set ("Keeps no set", 23 Dec): it writes rounds and matches, with the Event locked.
+    const courses = readSource("src/app/actions/courses.ts");
     expect(courses).toContain("putTheSetOnItsRounds(");
     expect(callsWithoutTheLock(courses, "putTheSetOnItsRounds")).toBe(0);
+  });
+
+  it("holding every tournament at a course locks each Event before it answers (20 Dec 2026)", () => {
+    const held = readSource("src/lib/services/tournaments-at-a-course.ts").split("export async function holdEveryTournamentAt(")[1].split(/\n\}\r?\n/)[0];
+    const lock = held.search(/\bawait lockEventFirst\(tx, /);
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(held.search(/\breturn\b/));
+    expect(transactionBodies("await prisma.$transaction(async (tx) => { await holdEveryTournamentAt(tx, c); await tx.match.deleteMany({}); });").map(writesBeforeEventLock), "CONTROL").toEqual([false]);
+    expect(transactionBodies("await prisma.$transaction(async (tx) => { await tx.match.deleteMany({}); await holdEveryTournamentAt(tx, c); });").map(writesBeforeEventLock), "CONTROL: too late").toEqual([true]);
   });
 
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {

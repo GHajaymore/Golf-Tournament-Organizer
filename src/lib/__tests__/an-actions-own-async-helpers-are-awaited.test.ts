@@ -21,11 +21,20 @@ import { readSource } from "./source";
  * apart by looking at the call. So the rule is read off the DECLARATION: a
  * helper declared `async function name(` in an action file is never called
  * as a bare statement.
+ *
+ * Two parts of `courses.ts` moved to files of their own on 20 Dec 2026, and this rule stopped seeing them. They are read with
+ * the action files, what they export is a helper wherever it is called, and so is the door's `refresh`, which is handed to them.
  */
 const DIR = "src/app/actions";
+const BESIDE = ["src/lib/services/corrected-card.ts", "src/lib/services/match-played-at.ts"];
 
-function bareCallsOfAsyncHelpers(src: string): string[] {
-  const helpers = [...src.matchAll(/(?:^|\n)\s*async function (\w+)\(/g)].map((m) => m[1]);
+/** The async functions a file of those two hands to the doors. */
+const exportedBy = (src: string): string[] => [...src.matchAll(/(?:^|\n)export async function (\w+)\(/g)].map((m) => m[1]);
+
+function bareCallsOfAsyncHelpers(src: string, handed: readonly string[] = []): string[] {
+  const own = [...src.matchAll(/(?:^|\n)\s*async function (\w+)\(/g)].map((m) => m[1]);
+  const given = [...src.matchAll(/[(,]\s*(\w+): Refresh\b/g)].map((m) => m[1]);
+  const helpers = [...new Set([...own, ...given, ...handed])];
   const found: string[] = [];
   for (const name of helpers) {
     for (const line of src.split("\n")) {
@@ -52,8 +61,19 @@ describe("an action file's own async helper is awaited", () => {
   });
 
   it("no action file calls one of its own async helpers as a bare statement", () => {
-    const bad = files.flatMap((f) => bareCallsOfAsyncHelpers(readSource(join(DIR, f))).map((b) => `${f} — ${b}`));
+    const handed = BESIDE.flatMap((f) => exportedBy(readSource(f)));
+    expect(handed, "what the doors call in the two files").toEqual(expect.arrayContaining(["settlePlayedCards", "writeScoringCard", "matchPlayedAt", "matchLeavesItsCourse"]));
+    const bad = [...files.map((f) => join(DIR, f)), ...BESIDE].flatMap((f) => bareCallsOfAsyncHelpers(readSource(f), handed).map((b) => `${f} — ${b}`));
     expect(bad, bad.join("\n")).toEqual([]);
+  });
+
+  it("control: a service's export left floating in a door is caught, and so is the refresh it was handed", () => {
+    const service = "export async function zzPut(id: string, refresh: Refresh): Promise<void> {\n  refresh();\n}\n";
+    expect(bareCallsOfAsyncHelpers(service)).toEqual(["refresh: refresh();"]);
+    expect(bareCallsOfAsyncHelpers(service.replace("  refresh();", "  await refresh();"))).toEqual([]);
+    const door = "export async function zzDoor() {\n  zzPut(id, refresh);\n}\n";
+    expect(bareCallsOfAsyncHelpers(door, exportedBy(service))).toEqual(["zzPut: zzPut(id, refresh);"]);
+    expect(bareCallsOfAsyncHelpers(door.replace("  zzPut", "  await zzPut"), exportedBy(service))).toEqual([]);
   });
 
   it("control: the line that shipped is caught, and the awaited one is not", () => {

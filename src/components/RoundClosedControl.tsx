@@ -30,6 +30,7 @@ export function RoundClosedControl({
   stageId,
   closed,
   kind,
+  tickGoes,
   infoBehind,
   lockedBecause = "",
 }: {
@@ -39,6 +40,8 @@ export function RoundClosedControl({
   closed: boolean;
   /** REQUIRED: the words the round speaks (`closingKind`) — a points round changes nobody's position, a match round has no card or place. */
   kind: ClosingKind;
+  /** REQUIRED: whether the tick goes once the round is opened (`tickGoesWhenOpened`), so the words say what unticking does. */
+  tickGoes: boolean;
   /**
    * REQUIRED (R12): the redesigned Score entry says what closing does behind an ⓘ and keeps one short line beside the
    * tick; the old Rounds screen draws the whole paragraph exactly as it always did. The words are the same either way
@@ -47,7 +50,7 @@ export function RoundClosedControl({
   infoBehind: boolean;
 }) {
   const { pending, error, setError, startTransition } = useAction();
-  const words = closingWords(kind);
+  const words = closingWords(kind, tickGoes);
   /** The server's question — a card not yet approved or signed (`roundCloseCheck`) — while it is open. */
   const [asking, setAsking] = useState("");
   /** What closing it did to a knockout's draw (`drawAskedWords`), or "". */

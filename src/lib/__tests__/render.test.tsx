@@ -9223,6 +9223,43 @@ describe("naming the venue while entering scores", () => {
     expect(src).not.toMatch(/(?<![\w-])hidden=/);
     expect(src).toContain('{!(knownTees.length > 0 && teeId !== "") && (');
   });
+
+  describe("a match with no course to its name, on Score entry (19 Dec 2026)", () => {
+    const eighteen = <T,>(value: T) => new Array<T>(18).fill(value);
+    const unscored: EntryMatch = {
+      id: "m1", aId: "a", bId: "b", aName: "Ann Doyle", bName: "Bob Ellery", aHandicap: 21, bHandicap: 10, groupName: "", round: 1,
+      label: "Round 1", holes: eighteen(null), status: "pending", aStrokes: eighteen(null), bStrokes: eighteen(null), venueNeeded: true,
+    };
+    const screen = (match: EntryMatch, isStaff = true) =>
+      render(<ScoreEntryClient matches={[match]} format="Match Play" isStaff={isStaff} netMode openCourse courseLibrary={LIBRARY} />);
+    const ASKS = "Where was this played?";
+    const BEFORE = "scored until we know the venue";
+    const BESIDE = "the strokes and the result stay as they are";
+
+    it("one nobody has scored is asked first, and draws no card", () => {
+      const html = screen(unscored);
+      expect(html).toContain(ASKS);
+      expect(html).toContain(BEFORE);
+      expect(html).not.toContain(BESIDE);
+    });
+
+    it.each<[string, Partial<EntryMatch>]>([
+      ["a hole tapped", { holes: ["A", ...eighteen(null).slice(1)] }],
+      ["one side's strokes", { aStrokes: [5, ...eighteen(null).slice(1)] }],
+      ["a concession", { forfeitedBy: "b" }],
+    ])("one with a result keeps it on the screen, and the course is asked beneath it (%s)", (_what, over) => {
+      const html = screen({ ...unscored, ...over });
+      expect(html, "the question stood in place of the result").not.toContain(BEFORE);
+      expect(html).toContain("strokes given by handicap");
+      expect(html.indexOf(BESIDE), "the course can no longer be named").toBeGreaterThan(html.indexOf("strokes given by handicap"));
+    });
+
+    it("a result the committee has approved is not a player's to name a course for", () => {
+      const approved = { ...unscored, holes: ["A" as const, ...eighteen(null).slice(1)], status: "confirmed" };
+      expect(screen(approved, false)).not.toContain(ASKS);
+      expect(screen(approved)).toContain(BESIDE);
+    });
+  });
 });
 
 describe("a stored course that has no card", () => {

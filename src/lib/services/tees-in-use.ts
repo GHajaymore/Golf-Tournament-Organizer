@@ -126,9 +126,9 @@ function teesOfRound(
   flightTee: Map<string, string | null>,
 ): { roundTee: string | null; teeOf: (p: { teeId: string | null; groupId: string | null; gender: string }) => string | null } {
   const at: PlayedAt = { stage, event };
-  const here = teesForRound(tees, at);
-  const course = courseIdPlayed(at);
   const chain: TeeChain = { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId };
+  const here = teesForRound(tees, at, [stage.teeId, event.defaultTeeId]);
+  const course = courseIdPlayed(at);
   const roundTee = teeForPlay(here, chain, course);
   const playingAt = course ?? (roundTee ? here.find((t) => t.id === roundTee)?.courseId : undefined);
   const onThisCourse = (id: string) => !playingAt || here.find((t) => t.id === id)?.courseId === playingAt;
@@ -229,9 +229,9 @@ export async function roundsThatKeepTheirTees(
     }
     const now: PlayedAt = { stage: s, event: after };
     if (!course && courseModeOf(event.courseMode) === "open") continue;
-    const before = teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course);
+    const before = teeForPlay(teesForRound(tees, was, [event.defaultTeeId]), { eventDefaultTeeId: event.defaultTeeId }, course);
     // Kept none: only a round at the set's course moves, onto the set; every other round, and the mark, stay as they are.
-    const next = keptNone ? (there ? teeId : before) : teeForPlay(teesForRound(tees, now), { eventDefaultTeeId: teeId }, courseIdPlayed(now));
+    const next = keptNone ? (there ? teeId : before) : teeForPlay(teesForRound(tees, now, [teeId]), { eventDefaultTeeId: teeId }, courseIdPlayed(now));
     const elsewhere = !!course && !!teeId && newCourse !== course;
     if (before === next) excused.push(s.id);
     if (keptNone && before === null) onTheIndex.push(round.label);
@@ -288,7 +288,7 @@ export async function playedFromDoor(eventId: string): Promise<string | null> {
     if (!course && courseModeOf(event.courseMode) === "open") return false;
     // Kept no set ("Keeps no set", 23 Dec): no choice moves a round where no set is rated, so a started one is left on the Handicap
     // Index by every set the box offers, and a started one with a set keeps it, as above.
-    return keepsNoSet(event) || teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;
+    return keepsNoSet(event) || teeForPlay(teesForRound(tees, was, [event.defaultTeeId]), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;
   };
   const excused = stages.filter(keptWhateverIsChosen).map((s) => s.id);
   const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };

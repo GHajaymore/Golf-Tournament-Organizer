@@ -120,6 +120,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Tap a box there and type the score. It replaces what was there.",
       "No buttons at all? Your club is keeping the cards.",
       "Can't save a score? The event may not be published to players yet. Ask your {organizer}.",
+      "No course chosen for the round? Write your scores down and ask your {organizer}.",
+      "The app says an earlier round is closed? Ask your {organizer} to open it, then choose your course again.",
       "Then follow the round on the board.",
     ],
   },
@@ -240,6 +242,9 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Ask them before your net score is final.",
       "The committee may correct a round's allowance after you play.",
       "Your Net and the board are then worked out again.",
+      "Round scored before its course was chosen? Strokes are worked out again.",
+      "Your card then says the old figure and the new one.",
+      "The scores you entered do not change.",
     ],
   },
   {

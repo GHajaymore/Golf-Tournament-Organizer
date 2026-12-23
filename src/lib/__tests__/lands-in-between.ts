@@ -1,0 +1,28 @@
+/**
+ * THE OTHER PHONE'S WRITE, MADE TO LAND BETWEEN A SAVE'S READ AND ITS WRITE (20 Dec 2026), for the audit tests that stage it.
+ *
+ * They run it from a hook on the app's own match write. A card's save first holds the match's row and writes what it keeps of
+ * the match, in one transaction, and works the match from its cards after that has committed. A landing staged inside that
+ * transaction waits for the row the save holds, while the save waits for the hook: neither moves until the transaction's
+ * 20 seconds are up, and the save answers "busy". No two phones can do that. The save waits for nothing the other phone has,
+ * and the other phone waits only until the card is stored. So the staging passes that write over, and lands before the next.
+ */
+
+/** Every column a card's own save writes on the match while it holds the row, unless it puts the entry back. */
+const KEPT_WITH_THE_CARD = ["under", "resultOnly"];
+export const keptWithTheCard = (data: object): boolean => Object.keys(data).every((column) => KEPT_WITH_THE_CARD.includes(column));
+
+/** What a landing is given. On its own it takes milliseconds. */
+const LANDS_WITHIN = 5_000;
+/** Runs the other phone's write, and fails in words if it is waiting for the very save it is staged in. */
+export async function landsFreely(run: () => Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error("STAGING: the other phone's write is waiting for the save it was staged in, which no phone can do. Land it before another write.")), LANDS_WITHIN);
+  });
+  try {
+    await Promise.race([run(), waited]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

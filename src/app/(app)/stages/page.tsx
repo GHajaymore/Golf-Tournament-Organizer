@@ -17,6 +17,9 @@ import { entitlementForEvent } from "@/lib/services/entitlements";
 import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
 import { RoundsCard, type CupSettingsView, type RoundsCardExtras } from "@/components/rounds/RoundsCard";
+import { ChoosePlayedCourse } from "@/components/rounds/ChoosePlayedCourse";
+import { roundsToPutRight } from "@/lib/services/course-not-chosen";
+import { coursesToChoose } from "@/lib/services/round-course-put-right";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
 import { roundDrawHref } from "@/lib/domain/round-draw-door";
 import { cupSettingsPlace } from "@/lib/domain/draw-sections";
@@ -610,6 +613,12 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
       })()
     : null;
 
+  // A ROUND SCORED WITH NO COURSE, above the rounds on either screen. The same gate as the venue pickers: staff, and a club to ask.
+  const playedCourse =
+    (session.viewRole === "admin" || session.viewRole === "assistant") && state.event.organizationId ? (
+      <ChoosePlayedCourse key={`played-${session.eventId}`} rounds={await coursesToChoose(session.eventId, state.event.organizationId, await roundsToPutRight(state))} />
+    ) : null;
+
   // What either Rounds screen is handed, written once.
   const roundsEl = (
       <StagesClient
@@ -695,7 +704,14 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
    * ROUNDS & FORMATS IN THE NEW LOOK (RD-08): one card, and nothing of the old screen round it. No second title, no notices card, no
    * lock banner and no set-up footer: the card's lines say what is owed, its lock note says what is fixed, its dock says what is next.
    */
-  if (cardExtras) return <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />;
+  if (cardExtras) {
+    return (
+      <>
+        {playedCourse}
+        <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+      </>
+    );
+  }
 
   // The words above the rounds, the same on either screen.
   const subtitle =
@@ -759,6 +775,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           open={rounds.locks.some((l) => l.by === "launch") ? ROUNDS_UNDER_WAY : null}
           heading={underWayHeading(told?.status.play)}
         />
+      {playedCourse}
       {/* A way IN to the builder rather than an alternative to it — whatever
           it proposes lands as ordinary rounds on the cards below, editable
           like any other. That is why it sits above them.

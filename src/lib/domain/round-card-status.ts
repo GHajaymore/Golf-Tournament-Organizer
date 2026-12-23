@@ -46,6 +46,18 @@ export interface CardSource {
   unchecked: boolean;
 }
 
+/** Can this round be scored off this card? A gross round needs par only; every other basis allocates strokes by stroke index. */
+const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (round.scoringBasis === "gross" || c.hasIndex);
+
+/**
+ * DOES THE ANSWER LIE WITH THE ROUND'S OWN MATCHES, each naming its course? Only where the round needs a card, names no venue of its
+ * own, the tournament has no card it can use, and players do not choose as they score. `roundCardLines` reads the matches for these
+ * rounds and no other, so a round with its course costs no read of them.
+ */
+export function asksItsMatches({ round, roundVenue, eventCard, openCourse }: { round: ScoringShape; roundVenue: CardSource | null; eventCard: CardSource | null; openCourse: boolean }): boolean {
+  return needsCourseData([round]) && !openCourse && roundVenue === null && !usableFor(round)(eventCard);
+}
+
 export function roundCardStatus(input: {
   round: ScoringShape;
   /**
@@ -57,42 +69,42 @@ export function roundCardStatus(input: {
   /** What the tournament resolves to when the round names no venue. */
   eventCard: CardSource | null;
   /**
-   * Venues attached to the tournament that carry a card. A round OF MATCHES with
-   * no venue of its own in a multi-venue tournament is scored per match against
-   * one of these, exactly as score entry allows — so it is not refused for them.
+   * The course each match drawn in this round names for itself, null where a match names none. NULL for a round returned on cards
+   * (`filedOnMatches`): it has no match to name a course for it. Looked into only where `asksItsMatches` says so.
+   *
+   * EVERY match has to name one (19 Dec 2026). That the tournament HAS courses with a card was enough, so a round of matches was
+   * published with nobody saying which of two it was at, and each match was then scored off the first set of tees in the list.
    */
-  cardedVenues: number;
-  /** Of those, the venues whose stroke index is real: what a net or Stableford round can use. */
-  indexedVenues: number;
-  /**
-   * Somebody is drawn against somebody (`isHeadToHead`), so a match can name its own course. A round returned on cards has no
-   * match to name one: with two courses on the tournament and neither chosen for it, it was called ready and had no card at all.
-   */
-  playedInMatches: boolean;
+  matchVenues: readonly (CardSource | null)[] | null;
+  /** Several courses on the tournament, none of them its own, and this round names none (`courseAnswer`). */
+  unchosen: boolean;
   /** "Players choose" — the venue is named per match at scoring time. */
   openCourse: boolean;
 }): RoundCardStatus {
   if (!needsCourseData([input.round])) return "not-needed";
-  if (input.openCourse) return "ready";
+  // Where players choose, each match names its course as it is scored. A round of cards has no match to ask, so once the tournament
+  // has several courses somebody has to say which: it was called ready, and its first card was taken with no course at all.
+  if (input.openCourse) return input.matchVenues === null && input.unchosen ? "missing" : "ready";
 
-  // A gross round needs par only; every other basis allocates strokes by stroke index.
-  const needsIndex = input.round.scoringBasis !== "gross";
-  const usable = (c: CardSource | null) => !!c?.hasCard && (!needsIndex || c.hasIndex);
-
-  const source = input.roundVenue ?? input.eventCard;
-  if (input.roundVenue) {
-    if (!usable(input.roundVenue)) return "missing";
-  } else if (!usable(input.eventCard)) {
-    return input.playedInMatches && (needsIndex ? input.indexedVenues : input.cardedVenues) > 0 ? "ready" : "missing";
+  const usable = usableFor(input.round);
+  if (asksItsMatches(input)) {
+    const matches = input.matchVenues ?? [];
+    return matches.length > 0 && matches.every(usable) ? "ready" : "missing";
   }
-  return source?.unchecked ? "unchecked" : "ready";
+  if (input.roundVenue && !usable(input.roundVenue)) return "missing";
+  return (input.roundVenue ?? input.eventCard)?.unchecked ? "unchecked" : "ready";
 }
 
 /**
  * The sentence a move refuses with, once the tournament is published: launch's question (`roundCardStatus`) asked again,
  * because a round moved to a course with no card is scored on the tournament's own card, which nobody played.
+ *
+ * `asksAnOrganizer`: a player or an assistant is moving his match on Score entry, and neither has the course library.
  */
-export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard): string {
+export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard, asksAnOrganizer = false): string {
+  if (asksAnOrganizer) {
+    return `${label} stays where it is: ${course} has no pars and stroke index yet. Ask an Organizer to add its card in Event details → Courses, then choose the course again.`;
+  }
   if (unchosen) return `${label} stays where it is: the tournament has more than one course, so choose this round's by name.`;
   return `${label} stays where it is: ${course || "the tournament's own course"} has no course card its format can score against — par and stroke index. Add the card in the course library on Event details, then choose the course again.`;
 }

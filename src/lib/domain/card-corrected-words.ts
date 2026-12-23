@@ -1,13 +1,33 @@
+import { joinedNames } from "./side-name";
+
 /**
- * WHAT THE COURSES SCREEN SAYS OF MATCHES A CORRECTED CARD DID NOT WORK AGAIN (H13-2, 18 Dec 2026), for both ways to change
- * a card: the editor's Save and the directory's card. Two different things, so two sentences: work still to finish, which the
- * same press finishes, and tournaments that are completed or in a lapsed club's archive, whose results nobody changes as they are.
+ * WHAT THE COURSES SCREEN SAYS WHEN A CARD SOMETHING WAS SCORED ON IS CORRECTED, before the press and after it, for both ways to change
+ * a card: the editor's Save and the directory's card. One place for each sentence, so the two doors cannot come to say different things.
  */
+
+/** A completed or archived tournament scored on the course. The server says which ones, and what Re-score moves in it. */
+export interface TournamentLeft {
+  name: string;
+  why: "completed" | "archived";
+  /** False where Re-score changes nothing in it. Otherwise why its card cannot be kept, so all but its match results are worked out again. */
+  moves: false | "away" | "no-card";
+}
+
+/** What a corrected card left, named: work still to finish, and the tournaments that are over or in a lapsed club's archive. */
 export interface CardCorrected {
   /** "zz cup, Round 2: A v B", or a round whose prizes and draw were not settled. */
   notFinished?: string[];
-  /** Completed or archived tournaments whose match results stay as they were. */
-  leftAsTheyWere?: string[];
+  leftAsTheyWere?: TournamentLeft[];
+  /** The results were kept, and a round still to play is on the corrected card. */
+  stillToPlay?: boolean;
+}
+
+/** The tournaments whose old card cannot be kept, by why. */
+export interface CannotKeep {
+  /** A round or a match was played there away from the tournament's own course, and carries no card of its own. */
+  away: string[];
+  /** Scored with no course card, so there is no old one. */
+  noCard: string[];
 }
 
 /** The card is saved and some of the work is not done: which, and that the same press finishes it. Empty when all is done. */
@@ -16,10 +36,65 @@ export function notFinishedWords({ notFinished = [] }: CardCorrected, press: str
   return `The card is saved, but this could not be worked again just now: ${notFinished.join("; ")}. Press ${press} again to finish it.`;
 }
 
-/** The completed and archived tournaments left as they were, and the way to change one. Empty when there is none. */
+/** The results were kept: what is on which card now. */
+export function afterKeepWords({ stillToPlay }: CardCorrected): string {
+  return `Every round with a score in it keeps the card it was scored on.${stillToPlay ? " Rounds still to play use the corrected card." : ""}`;
+}
+
+/** Why Keep is not offered, and what to press instead. `refused` is the answer to Keep sent anyway. Empty when every card can be kept. */
+export function cannotKeepWords({ away, noCard }: CannotKeep, refused = false): string {
+  const said: string[] = [];
+  if (noCard.length > 0) {
+    const one = noCard.length === 1;
+    said.push(
+      `${joinedNames(noCard)} ${one ? "was" : "were"} scored with no course card, so ${one ? "it has" : "they have"} no old card to keep.${refused ? " Nothing was saved." : ""} Re-score gives ${one ? "it" : "them"} this card. To leave every result as it is, add this card as a new course instead.`,
+    );
+  }
+  if (away.length > 0) {
+    const one = away.length === 1;
+    said.push(
+      `${joinedNames(away)} ${one ? "was played on this course away from its own course, so it" : "were played on this course away from their own course, so they"} cannot keep the old card. Re-score ${one ? "it" : "them"}, or add the corrected card as a new course.`,
+    );
+  }
+  return said.join(" ");
+}
+
+/** The same sentence said once for every tournament it is true of. */
+function oneForAll(left: readonly TournamentLeft[], words: (names: string, one: boolean, t: TournamentLeft) => string, same: (t: TournamentLeft) => string): string[] {
+  const groups = new Map<string, TournamentLeft[]>();
+  for (const t of left) groups.set(same(t), [...(groups.get(same(t)) ?? []), t]);
+  return [...groups.values()].map((g) => words(joinedNames(g.map((t) => t.name)), g.length === 1, g[0]));
+}
+
+/** In the question: what Re-score does in each tournament that is over, or archived. One sentence or more for each kind. */
+export function staysWords(stays: readonly TournamentLeft[] = []): string[] {
+  return oneForAll(
+    stays,
+    (names, one, { why, moves }) => {
+      const [is, its, it] = one ? ["is", "its", "it"] : ["are", "their", "they"];
+      if (moves === false) {
+        const same = `${names} ${is} ${why}, so ${its} results, prizes, side games and season points stay as they are`;
+        return why === "archived"
+          ? `${same}.`
+          : `${same}, on the card ${it} ${one ? "was" : "were"} played on. If that card was wrong on the day, reopen the tournament first.`;
+      }
+      const Its = one ? "Its" : "Their";
+      const away = moves === "away" ? `, but ${it} ${one ? "was" : "were"} played on this course away from ${its} own course` : "";
+      return `${names} ${is} ${why}${away}. ${Its} match results stay. ${Its} other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.`;
+    },
+    (t) => `${t.why} ${t.moves}`,
+  );
+}
+
+/** After the press: the tournaments that are over, or archived, and what became of them. Empty when there is none. */
 export function leftAsTheyWereWords({ leftAsTheyWere = [] }: CardCorrected): string {
-  if (leftAsTheyWere.length === 0) return "";
-  return leftAsTheyWere.length === 1
-    ? `${leftAsTheyWere[0]} is completed or archived, so its match results stay as they were. To change them: if it is completed, reopen it and save those match cards again. If it is only archived, save this course again once the club has renewed.`
-    : `These tournaments are completed or archived, so their match results stay as they were: ${leftAsTheyWere.join("; ")}. To change them: if one is completed, reopen it and save those match cards again. If one is only archived, save this course again once the club has renewed.`;
+  return oneForAll(
+    leftAsTheyWere,
+    (names, one, { why, moves }) => {
+      if (moves === false) return `Nothing changed in ${names}: ${one ? "it is" : "they are"} ${why}.`;
+      const Its = one ? "Its" : "Their";
+      return `${names} ${one ? "is" : "are"} ${why}. ${Its} match results stay as they were. ${Its} other results, prizes and side games are now worked out on the new card.`;
+    },
+    (t) => `${t.why} ${t.moves !== false}`,
+  ).join(" ");
 }

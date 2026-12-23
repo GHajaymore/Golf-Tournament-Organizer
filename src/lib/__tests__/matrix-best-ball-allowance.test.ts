@@ -519,7 +519,7 @@ describe("F-1515-5: a Stableford round's figure for a side of four is the stroke
  * the four-ball figure it began at.
  */
 describe("teamAllowanceShort says what the board prices", () => {
-  const bb = { format: "Best Ball", type: "Stroke Play", handicapAllowance: 0 };
+  const bb = { format: "Best Ball", type: STROKE, handicapAllowance: 0 };
   it("a four and a three, best 1: each size its figure, largest first", () => {
     const sides = [{ size: 3, pct: 85 }, { size: 4, pct: 75 }, { size: 4, pct: 75 }];
     expect(teamAllowanceShort(bb, { sizes: [3, 4, 4], countBest: 1, pinned: false, sides })).toBe("75% for sides of 4, 85% for sides of 3");

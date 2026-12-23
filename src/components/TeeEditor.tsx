@@ -339,9 +339,10 @@ export function TeeEditor({
                           the course rating and slope, which is what every
                           course handicap on it is calculated from.
 
-                          The note says what `deleteTee` ACTUALLY does: a set a
-                          tournament plays from, or was played from, is refused
-                          in words (H13-12, `removalRefusalFor`), since every
+                          The note says what `deleteTee` ACTUALLY does: a set
+                          scores were played off is refused (`scoredOffTheSet`),
+                          and so is a set a tournament plays from or is set to
+                          play from (H13-12, `removalRefusalFor`), since every
                           link to it would empty itself and the round move to
                           the next set with nothing said. */}
                       <ConfirmButton
@@ -386,7 +387,7 @@ export function TeeEditor({
       )}
 
       {error && !(errorFromSave && editing && canEdit) && (
-        <p className="form-error" role="alert">
+        <p className="form-error" role="alert" ref={bringIntoView}>
           {error}
         </p>
       )}

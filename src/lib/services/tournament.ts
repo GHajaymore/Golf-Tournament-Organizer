@@ -1630,7 +1630,7 @@ export async function loadEventStateUncached(
   for (const s of stages) {
     // Only the sets at the round's course, on the card it is scored on: `teesForRound`, as every other reader of it.
     const at: PlayedAt = { stage: s, event };
-    const here = teesForRound(tees, at);
+    const here = teesForRound(tees, at, [s.teeId, event?.defaultTeeId]);
     const stageChain: TeeChain = { stageTeeId: s.teeId, eventDefaultTeeId: event?.defaultTeeId };
     const stageTee = teeForPlay(here, stageChain, courseIdPlayed(at));
     courseHcpByStage.set(
@@ -1675,7 +1675,7 @@ export async function loadEventStateUncached(
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
     const at: PlayedAt = { match: m, stage: stage ?? null, event };
-    const here = teesForRound(tees, at);
+    const here = teesForRound(tees, at, [m.teeId, stage?.teeId, event?.defaultTeeId]);
     // The match's chain is written out in the `teeForPlay` call, as every pricer of a match writes it: that is how the sweep of
     // them (`a-match-elsewhere-is-priced-one-way.test.ts`) finds this one and holds it to `playersInMatch`.
     const matchTee = teeForPlay(here, { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId }, courseIdPlayed(at));

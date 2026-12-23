@@ -43,6 +43,7 @@ import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
 import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
+import { isWholeCard } from "../courses";
 import { roundsMissingCards } from "./round-card-lines";
 import { keepsNoSet, teesInPlayFor } from "./handicaps";
 import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
@@ -53,6 +54,9 @@ import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament
 import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
+
+/** A pot or a side game with something to play for: a stake, or what is played for instead of one. One switched off keeps its row at 0. */
+export const SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
 
 /**
  * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
@@ -320,6 +324,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       endOn: true,
       course: true,
       customPars: true,
+      customStrokeIndex: true,
       shape: true,
       status: true,
       completedAt: true,
@@ -425,13 +430,12 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
   // ONE batch of tee reads for every tournament that has a round off a handicap
   // (not one query per tournament), resolved by the one tee resolver.
   // A net skins pot or a low net with something to play for uses a handicap on a gross round too (GP-2).
-  const somethingToPlayFor = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
   const netGameOn = new Set(
     opts.setupChecks
       ? (
           await Promise.all([
-            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...somethingToPlayFor }, select: { stageId: true } }),
-            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...somethingToPlayFor }, select: { stageId: true } }),
+            db.skinsPot.findMany({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } }),
+            db.sideGame.findMany({ where: { ...inEvents, kind: "low-net", ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } }),
           ])
         )
           .flat()
@@ -544,6 +548,9 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
           eventCourseId: noSet
             ? event.courseId
             : (teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null)),
+          // A typed card says where an unmarked tournament is priced only once tees say so; a tournament that keeps no set has no
+          // tournament's tees to choose, so its card never asks for them (F-A: it could not be published).
+          typedCard: !noSet && !teeRows.courseId && isWholeCard(event.customPars, event.customStrokeIndex),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
