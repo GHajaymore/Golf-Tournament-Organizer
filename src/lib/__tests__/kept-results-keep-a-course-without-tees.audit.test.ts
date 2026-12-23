@@ -717,7 +717,7 @@ describe("K15-K17: the second read of the cure (C1, C2, C3)", () => {
 });
 
 /** Event details' Save dates, a week ahead of the club's day: the date Publish asks for, by the press that writes it. */
-async function datedOnEventDetails(t: Made): Promise<void> {
+async function datedOnEventDetails(_t: Made): Promise<void> {
   const { timeZone } = await prisma.organization.findUniqueOrThrow({ where: { id: f.org }, select: { timeZone: true } });
   const [y, m, d] = clubToday(timeZone).split("-").map(Number);
   const day = new Date(Date.UTC(y, m - 1, d + 7, 12)).toISOString().slice(0, 10);
