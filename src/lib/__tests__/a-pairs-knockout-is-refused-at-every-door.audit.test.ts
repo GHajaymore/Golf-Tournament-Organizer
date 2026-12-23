@@ -20,8 +20,8 @@ import { PrismaClient } from "@prisma/client";
  *   Publish                          a stored pairs knockout with its sides is not published; singles is   CONTROL
  *   Copy last event                  the copy is kept as it was (never silently rewritten) and its Publish is refused
  *   the draw's backstop (ruling §3)  a tie's result on an unpublished pairs knockout refused, by the draw    CONTROL
- *                                    and by To play, and no draw frozen; singles recorded; one published
- *                                    before the ruling is not touched
+ *                                    and by To play, and no draw frozen; one already held is not changed and may be taken
+ *                                    back; singles recorded; one published before the ruling is not touched
  *
  * Written before the cure, from the ruling's words. RED TODAY: every refusal row (each door accepts a pairs knockout).
  * The controls are green today and must stay green.
@@ -350,6 +350,19 @@ describe("the draw's backstop: no tie result freezes an unpublished pairs knocko
     expect(res, "a tie result was recorded on a pairs knockout from To play").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
     expect(await resultsOf(id)).toBe(0);
     expect((await drawOf(id)).bracketDraw).toBe("");
+  });
+
+  it("a result an unpublished pairs knockout already holds is not changed to the other player, and can still be taken back", async () => {
+    const { id, tie, seen } = await knockout("Held Pairs", PAIRS_BRACKET);
+    // The result as the draw took it before the cure: recorded by the same press while the row stood published, then a draft again.
+    await prisma.event.update({ where: { id }, data: { status: "live", launchedAt: new Date() } });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen)).toEqual({ ok: true });
+    await prisma.event.update({ where: { id }, data: { status: "draft", launchedAt: null } });
+    // A changed result does not pass through the one write of a first result, so the draw's own door asks.
+    expect(await setBracketWinner(tie.key, tie.b.playerId!, seen), "a pairs knockout's result was changed").toEqual({ ok: false, error: PAIRS_KNOCKOUT });
+    expect((await prisma.bracketWinner.findFirstOrThrow({ where: { eventId: id }, select: { winnerId: true } })).winnerId).toBe(tie.a.playerId);
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, seen), "taking a result back was refused").toEqual({ ok: true });
+    expect(await resultsOf(id)).toBe(0);
   });
 
   it("CONTROL · a singles knockout's tie is recorded on the draw, and its draw is frozen by it", async () => {
