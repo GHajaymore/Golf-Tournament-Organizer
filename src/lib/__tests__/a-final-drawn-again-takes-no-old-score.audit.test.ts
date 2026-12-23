@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as pendingCard from "@/lib/domain/pending-card";
@@ -81,7 +82,12 @@ vi.mock("@/lib/db", async () => {
 const TAG = "zz-final-again";
 const at = (who: string) => `${TAG}.${who}@example.invalid`.toLowerCase();
 const session = { eventId: "", email: at("secretary"), viewRole: "admin", name: `${TAG} secretary`, role: "admin", userId: `${TAG}-user`, accountId: "" };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+/**
+ * A PRESS STARTED BESIDE ANOTHER KEEPS ITS OWN SESSION (`start`), as each request does in the app. The rows name who is
+ * pressing on the one object above; read late, by a press still waiting its turn, it would name whoever pressed after it.
+ */
+const request = new AsyncLocalStorage<typeof session>();
+vi.mock("@/lib/auth", () => ({ getSession: async () => request.getStore() ?? session, setActiveEvent: async () => {} }));
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
@@ -256,7 +262,7 @@ async function somebodyWaits(): Promise<boolean> {
 type Racer<T> = { done: Promise<T>; settled: boolean };
 function start<T>(press: () => Promise<T>): Racer<T> {
   const r = { settled: false } as Racer<T>;
-  r.done = press().finally(() => {
+  r.done = request.run({ ...session }, press).finally(() => {
     r.settled = true;
   });
   r.done.catch(() => {});
