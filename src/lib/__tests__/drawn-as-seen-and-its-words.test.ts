@@ -213,6 +213,37 @@ describe("row 56: holesListed and matchWord by hand (1A, 1-f and 1-g; RED on mai
 });
 
 /**
+ * ROW 43's PICK-UP (ruled 23 Dec, the ruling on PR 2's questions, section 5). No door can be asked: a singles card refuses a
+ * pick-up, and a match of sides is never drawn again in place. So the club's line is asked of the words alone.
+ *
+ * THE ONE ADAPTER: the design writes `sentForAnOldPairWords({ who, sent, was, now })` and the shape of `sent`, not the
+ * shape of `was` and `now`, nor how the match word goes in. Assumed: the two names of each pair, and `match: "final"`. A
+ * builder whose words take another shape changes this function and nothing else.
+ */
+type SentStrokes = { kind: "strokes"; changed: { hole: number; strokes: number | "P" | null }[]; whose: string };
+function clubsLine(sent: SentStrokes): string {
+  expect(typeof words.sentForAnOldPairWords, "card-write.ts has no sentForAnOldPairWords (1A: the club's line)").toBe("function");
+  return (words.sentForAnOldPairWords as (input: Record<string, unknown>) => string)({
+    who: "zz-Ann", sent, was: { a: "zz-Ann", b: "zz-Bea" }, now: { a: "zz-Cat", b: "zz-Ann" }, match: "final",
+  });
+}
+describe("row 43: the club's line for a stroke card, by hand (1-d; RED on main: sentForAnOldPairWords does not exist)", () => {
+  const CARDS: { why: string; changed: SentStrokes["changed"]; line: string }[] = [
+    {
+      why: "a pick-up is said, never left out and never a score", changed: [{ hole: 1, strokes: 5 }, { hole: 2, strokes: 4 }, { hole: 3, strokes: "P" }],
+      line: "zz-Ann's phone sent zz-Ann's scores, hole 1: 5, hole 2: 4, hole 3: picked up, for zz-Ann v zz-Bea, after the final was drawn again as zz-Cat v zz-Ann. They were not saved.",
+    },
+    {
+      why: "the same card with a score there (CONTROL: the line is not one fixed sentence)", changed: [{ hole: 1, strokes: 5 }, { hole: 2, strokes: 4 }, { hole: 3, strokes: 6 }],
+      line: "zz-Ann's phone sent zz-Ann's scores, hole 1: 5, hole 2: 4, hole 3: 6, for zz-Ann v zz-Bea, after the final was drawn again as zz-Cat v zz-Ann. They were not saved.",
+    },
+  ];
+  it.each(CARDS)("$why", ({ changed, line }) => {
+    expect(clubsLine({ kind: "strokes", changed, whose: "zz-Ann" }).replace(/’/g, "'")).toBe(line);
+  });
+});
+
+/**
  * Row 57: no sentence of 1A is assembled outside its two homes. The fragments are ones only 1A's sentences hold (each
  * absent from main's tree today, by `git grep`, 23 Dec). "side A" is NOT swept over the whole tree as the design's row
  * words it: it is on screen today in ten files for team sides (`MatchKeeper.tsx`, `guide-steps.ts`, `cup.ts`, ...), so

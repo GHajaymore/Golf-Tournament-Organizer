@@ -1,10 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as pendingCard from "@/lib/domain/pending-card";
-import { readSource } from "./source";
+import { readSource, readVerbatim } from "./source";
 
 /**
  * 3-c, HARD CASES WRITTEN BEFORE THE BUILD (Test Engineer, 23 Dec 2026): A PLAY-OFF FOR THIRD TAKEN DOWN, AND A PHONE
@@ -375,13 +375,14 @@ describe("P2. a copy made in another event is not shelved (RED on main)", () => 
 
 /**
  * P3. A SWEEP OF SOURCE (comments out, `readSource`). Held: the six player doors, what they save through, and each look-up
- * they reach on the way to a refusal. The three round-code doors hold the round as well, in their own bodies. Not held here:
- * `clearsConcession`, `deriveMatchFromItsCards`, `recomputeTeamMatch` and the two card readers beside them, which read again
- * a match the door has already found.
+ * they reach on the way to a refusal; and the desk's two that write a match by its id, a concession and Clear. The three
+ * round-code doors hold the round as well, in their own bodies. Not held here: `clearsConcession`, `deriveMatchFromItsCards`,
+ * `recomputeTeamMatch` and the two card readers beside them, which read again a match the door has already found. If a later
+ * change calls one of them BEFORE a door's look-up, it joins the list.
  */
 const MATCH_DOORS: { file: string; names: string[]; code?: true }[] = [
   { file: "src/app/actions/play.ts", names: ["savePlayMatchHoles", "savePlayMatchResult", "savePlayMatchCard"], code: true },
-  { file: "src/app/actions/tournament.ts", names: ["keepMyMatchHoles", "keepMyMatchResult", "keepMyMatchCard", "saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "saveTeamScorecard"] },
+  { file: "src/app/actions/tournament.ts", names: ["keepMyMatchHoles", "keepMyMatchResult", "keepMyMatchCard", "saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "saveTeamScorecard", "forfeitMatch", "clearMatch"] },
   { file: "src/lib/services/match-membership.ts", names: ["assertOwnMatch", "mayWriteMatch"] },
   { file: "src/lib/services/tapped-holes-write.ts", names: ["writeTappedHoles"] },
   { file: "src/lib/services/match-side-card.ts", names: ["writeMatchSideCard"] },
@@ -614,6 +615,38 @@ describe("rows 10, 11 and 44: a play-off for third drawn again after a semi-fina
     expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again and you are no longer in it: it is now ${w.is}\\. Your ["“]hole 1 won by ${w.dee}["”] was not saved, and the club has been told\\.$`, "i"));
     await w.blankFor("Cal's phone's hole 1");
     expect((await w.lines()).filter((l) => new RegExp(`^${w.cal}['’]s phone sent hole 1 won by ${w.dee} for ${w.was}, `, "i").test(l))).toHaveLength(1);
+  });
+
+  /**
+   * ROW 21's OTHER CASE (the ruling on PR 2's questions, section 6; 23 Dec). A play-off for third drawn again BEFORE this
+   * shipped left a line of its own ("The play-off for third is now ...") that names no match, so A075 must mark it by that
+   * line. Unmarked, a save with no pair from a page still showing Dee v Cal would be taken onto Dee v Bob. The migration's
+   * own SQL is run, scoped to this row's two events, on the row as the database held it the moment before.
+   */
+  it("21. A075 marks a play-off for third drawn again before it shipped, and no other match; run twice, the same; Dee's save with no pair is then refused (RED on main)", async () => {
+    const dir = join(process.cwd(), "prisma", "migrations");
+    const folder = readdirSync(dir).find((f) => /^A075_/.test(f));
+    expect(folder, "no prisma/migrations/A075_* folder (design section 2: A075_a_redrawn_match_remembers_its_sides)").toBeDefined();
+    // Verbatim: this SQL is RUN, not searched.
+    const updates = [...readVerbatim("prisma", "migrations", folder!, "migration.sql").matchAll(/UPDATE "Match" (?:AS )?(\w+)\s+SET "drawnFrom"[^;]*?\bWHERE\b([^;]*);/g)];
+    expect(updates.length, "A075 has no backfill UPDATE of the form the design wrote").toBeGreaterThan(0);
+    const never = await playoff();
+    const w = await drawnAgainInPlace();
+    expect((await w.lines()).filter((l) => l.startsWith("The play-off for third is now ")), "CONTROL: the line the backfill reads is not there").toHaveLength(1);
+    const ours = `'${w.eventId}', '${never.eventId}'`;
+    const [column] = await watch.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'Match' AND column_name = 'drawnFrom'`;
+    expect(column?.n ?? 0, '"Match"."drawnFrom" does not exist: A075 is not applied').toBe(1);
+    await watch.$executeRawUnsafe(`UPDATE "Match" SET "drawnFrom" = '' WHERE "eventId" IN (${ours})`);
+    for (let i = 0; i < 2; i += 1) {
+      for (const [sql, alias, where] of updates) await watch.$executeRawUnsafe(sql.slice(0, sql.length - where.length - 1) + ` ${alias}."eventId" IN (${ours}) AND (${where}\n);`);
+      const marked = await watch.$queryRawUnsafe<{ id: string; drawnFrom: string }[]>(`SELECT id, "drawnFrom" FROM "Match" WHERE "eventId" IN (${ours}) AND "drawnFrom" <> ''`);
+      expect(marked, `run ${i + 1}: not the drawn-again play-off, and it alone, marked "sides unknown"`).toEqual([{ id: w.oldId, drawnFrom: '[{"a":"","b":"","at":""}]' }]);
+    }
+    asDee(w, "me");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won(w.deeWon), NONE));
+    expect(res.ok, "a save with no pair, from a page that may still show Dee v Cal, was TAKEN for the match against Bob").toBe(false);
+    expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again: it is now ${w.is}\\. Hole 1 was not saved, and the club has been told\\.$`, "i"));
+    await w.blankFor("the save with no pair");
   });
 
   const DESK: { row: string; press: (w: Playoff) => Promise<Answer>; what: (dee: string) => string }[] = [
