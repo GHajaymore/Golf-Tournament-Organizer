@@ -138,6 +138,9 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
     () =>
       prisma.$transaction(async (tx): Promise<Hidden> => {
         await lockEventFirst(tx, eventId);
+        // Completing the tournament holds this row, so this press may have waited for it: asked again, as Replace asks it.
+        const completed = await refuseIfCompleted(eventId, "teeSheet", "change the tee sheet", tx);
+        if (completed) return { ok: false, error: completed.error };
         const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });
         const was = parseTeeSheet(now?.teeSheet ?? "");
         if (was) {

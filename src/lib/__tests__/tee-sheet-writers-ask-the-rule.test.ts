@@ -63,6 +63,7 @@ export function hidesItsOwnWay(src: string): string[] {
 const HIDES_IN_ORDER = [
   /prisma\.\$transaction\(async \(tx\)/,
   /await lockEventFirst\(tx, eventId\)/,
+  /await refuseIfCompleted\(eventId, "teeSheet", "change the tee sheet", tx\)/,
   /await tx\.stage\.findFirst\(/,
   /await slotLocksFor\(eventId, stageId, \w+, tx\)/,
   /shownSheetStays\(/,
@@ -135,12 +136,14 @@ describe("a shown sheet is hidden one way, and the groups are asked under the lo
 
   it("CONTROL: groups asked before the lock, off the transaction, or after the write are seen", () => {
     const [open, lock, read, ask] = ["prisma.$transaction(async (tx) => {", "await lockEventFirst(tx, eventId);", "const now = await tx.stage.findFirst({});", "const locks = await slotLocksFor(eventId, stageId, was, tx);"];
+    const over = 'const completed = await refuseIfCompleted(eventId, "teeSheet", "change the tee sheet", tx);';
     const [says, back, write] = ["const stays = shownSheetStays(locks);", "if (stays) return { ok: false, error: stays };", "await showSheet(tx, eventId, stageId, false);"];
-    const good = [open, lock, read, ask, says, back, write];
+    const good = [open, lock, over, read, ask, says, back, write];
     expect(outOfOrder(good.join("\n"))).toEqual([]);
-    expect(outOfOrder([open, read, ask, lock, says, back, write].join("\n"))).not.toEqual([]);
-    expect(outOfOrder(good.join("\n").replace("was, tx)", "was)"))).toEqual([3]);
-    expect(outOfOrder([open, lock, read, ask, says, write, back].join("\n"))).toEqual([6]);
-    expect(outOfOrder([open, read, ask, says, back, write].join("\n"))).toContain(1);
+    expect(outOfOrder([open, over, read, ask, lock, says, back, write].join("\n"))).not.toEqual([]);
+    expect(outOfOrder(good.join("\n").replace("was, tx)", "was)"))).toEqual([4]);
+    expect(outOfOrder(good.join("\n").replace(over, "")), "completion not asked again").toEqual([2]);
+    expect(outOfOrder([open, lock, over, read, ask, says, write, back].join("\n"))).toEqual([7]);
+    expect(outOfOrder([open, over, read, ask, says, back, write].join("\n"))).toContain(1);
   });
 });
