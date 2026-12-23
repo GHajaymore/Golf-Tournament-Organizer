@@ -144,7 +144,8 @@ describe("each of the two refusals of an entry's index redraws the row, or says 
   });
 
   it("U5h-2 9.8 typed on the row showing 18h 12.4; another organizer's nine-hole 12.4 lands between the club's read of the entry and its write: refused, and the row is told the nine-hole 12.4", async () => {
-    let landed: "in between" | "held off" | "not staged" = "not staged";
+    // Asserted, not annotated: `landed` is set inside the gap's closure, so a literal start would narrow it to "not staged" below.
+    let landed = "not staged" as "in between" | "held off" | "not staged";
     gap.id = ids.player;
     gap.at = (phase, operation) => {
       if (landed !== "not staged" || phase !== "after" || !["findFirst", "findFirstOrThrow", "findUnique", "findUniqueOrThrow"].includes(operation)) return null;
