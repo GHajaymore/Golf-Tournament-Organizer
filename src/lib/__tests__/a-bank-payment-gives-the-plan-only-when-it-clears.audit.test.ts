@@ -286,11 +286,23 @@ function partsOf(node: unknown, out: Part[] = []): Part[] {
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'" };
+/**
+ * Markup with every comment and tag taken out, the strip repeated until nothing changes, so no tag can survive by being
+ * split across another (CodeQL js/incomplete-multi-character-sanitization). React's static markup escapes `<` in text
+ * and attributes, so for what this file renders the first pass already takes everything and the repeat finds nothing.
+ */
+function withoutTags(html: string): string {
+  let text = html;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "");
+  }
+  return text;
+}
+
 /** The words of some markup as a person reads them: tags gone, entities read, one space between words. */
 function textOf(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<[^>]+>/g, "")
+  return withoutTags(html)
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
     .replace(/&([a-z]+);/gi, (whole: string, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
