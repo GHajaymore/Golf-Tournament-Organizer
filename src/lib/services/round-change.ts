@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { clubToday } from "../domain/club-clock";
 import { cutsMadeAfter } from "../domain/cut-ready";
@@ -17,10 +18,10 @@ import {
 } from "../domain/round-change";
 import type { TournamentFacts } from "../domain/tournament-status";
 import { logAudit } from "./action-shared";
-import { zoneOfEvent } from "./club-clock";
+import { zoneOfEvent, zoneOfEventOn } from "./club-clock";
 import { enteredCardCount } from "./round-cards";
 import { freezeRoundHandicaps, roundHandicapsFor } from "./round-handicap";
-import { tournamentFactsFor } from "./tournament-facts";
+import { tournamentFactsFor, tournamentStatusUnderLock } from "./tournament-facts";
 
 /**
  * THE SERVER'S DOOR TO THE ONE ROUNDS-AND-FORMAT RULE (`domain/round-change.ts`,
@@ -45,6 +46,13 @@ import { tournamentFactsFor } from "./tournament-facts";
  *
  * The facts are the state machine's own (`tournamentFactsFor`), told the club's
  * day, never the server's.
+ *
+ * A TEE CHANGE THAT REACHES EVERY ROUND IS ASKED TWICE (F-R6, 23 Dec 2026): before
+ * the transaction, the quick answer; and again behind the Event lock, on the
+ * transaction (`acrossRoundsRefusalUnderLock`), so a first card (or a side's)
+ * that landed in between is seen. A first card's row waits behind the lock, so
+ * the ask under it is the one that decides. The tournament's, a flight's and a
+ * player's tees, and the tee policy (`saveTournamentSettings`).
  */
 export async function roundsFactsFor(eventId: string): Promise<(Pick<TournamentFacts, "status" | "rounds"> & { cutsMade: Set<string> }) | null> {
   const [facts, stages] = await Promise.all([
@@ -114,11 +122,52 @@ export async function roundRefusal(eventId: string, stageId: string, ask: RoundC
  * sentence, or null. The action asks it (`setEventDefaultTee`, `setFlightTee`,
  * `setPlayerTee`), and Tournament details draws Played from with it before it
  * is pressed.
+ *
+ * `excused`: the rounds the change leaves as they are, which are not asked. The tournament's tees name them (N6f, the Golf
+ * Product Lead, 22 Dec): a round that has started keeps its set (`roundsThatKeepTheirTees`), so it is no longer a reason to
+ * refuse. Every other caller excuses none.
  */
-export async function acrossRoundsRefusal(eventId: string, ask: Extract<RoundChangeAsk, { kind: "field-tees" | "day" }>): Promise<string | null> {
+export async function acrossRoundsRefusal(
+  eventId: string,
+  ask: Extract<RoundChangeAsk, { kind: "field-tees" | "day" }>,
+  excused: readonly string[] = [],
+): Promise<string | null> {
   const facts = await roundsFactsFor(eventId);
   if (!facts) return null;
-  const v = acrossRounds(facts, ask, facts.cutsMade);
+  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };
+  const v = acrossRounds(asked, ask, facts.cutsMade);
+  return v.ok ? null : v.says;
+}
+
+/**
+ * `roundsFactsFor`, read on the caller's transaction under its Event lock (`tournamentStatusUnderLock`): never from the
+ * request's cache, which would give back the answer read before the lock for the whole request.
+ */
+async function roundsFactsOn(tx: Prisma.TransactionClient, eventId: string): Promise<(Pick<TournamentFacts, "status" | "rounds"> & { cutsMade: Set<string> }) | null> {
+  const today = clubToday(await zoneOfEventOn(tx, eventId));
+  const [told, stages] = await Promise.all([
+    tournamentStatusUnderLock(tx, eventId, today),
+    tx.stage.findMany({ where: { eventId }, select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true } }),
+  ]);
+  return told ? { status: told.facts.status, rounds: told.facts.rounds, cutsMade: cutsMadeAfter(stages) } : null;
+}
+
+/**
+ * `acrossRoundsRefusal`, ASKED AGAIN BEHIND THE EVENT LOCK (F-R6, 23 Dec 2026): the caller has taken `lockEventFirst` on `tx`
+ * and written nothing yet. A first card (or a side's) that landed since the ask outside the lock is a round started here, and
+ * the change is refused in the rule's own words; one that comes after waits for the lock, and then freezes off what was saved.
+ * `excused` as `acrossRoundsRefusal`'s.
+ */
+export async function acrossRoundsRefusalUnderLock(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  ask: Extract<RoundChangeAsk, { kind: "field-tees" | "day" }>,
+  excused: readonly string[] = [],
+): Promise<string | null> {
+  const facts = await roundsFactsOn(tx, eventId);
+  if (!facts) return null;
+  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };
+  const v = acrossRounds(asked, ask, facts.cutsMade);
   return v.ok ? null : v.says;
 }
 

@@ -476,3 +476,17 @@ The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-round
   prize places are read from it.
 - With no round picked the board, the television and the phone's Board tab open on a stand-alone round in play, under
   `ownRoundHeading`, with Overall one press away; with none in play, on the overall (`withBoardRound`).
+
+## A result is recorded on the tie the person saw (n14, 23 Dec 2026)
+
+A place in the draw is not a tie. Every knockout door is sent the two players its page drew and records only while
+that place still holds them, under the event's lock: otherwise it names the tie as it is now and records nothing
+(Q2: never "record it again", which invites recording a match nobody played). A press with no pair is refused as out
+of date. A report a player has filed counts as PLAYED (Q3) until the club approves it or sets it aside: the close and
+a corrected card keep the draw for it and say which ties were reported; the arrangement and the flights wait for it.
+Setting a report aside asks the draw again. A report whose tie changed is set aside on Approve, on the record (Q4).
+The doors that move the draw or the flights, and Undo on Score entry, decide on what they read AFTER the event's lock,
+never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts` and
+`a-draw-moves-only-under-the-event-lock.audit.test.ts`; the database's half is migration A074. **A roll-back of
+production to a build from before A074 refuses every knockout result where a draw has changed** (the old build names
+no tie and the trigger stays): drop the trigger first (`docs/claude/migrations.md`, the A074 section).

@@ -44,6 +44,18 @@ export const READ_BUDGETS = {
     ceiling: { Event: 17, Organization: 10, Player: 9, OrganizationMember: 8, Stage: 7, Account: 4, Course: 3, Group: 3, Scorecard: 3, Subscription: 3, User: 3, AuditLog: 2, BracketWinner: 2, EventCourse: 2, Match: 2, MatchScorecard: 2, Member: 2, SideGame: 2, SkinsPot: 2, Team: 2, TeamScorecard: 2, Announcement: 1, BracketReport: 1, Contest: 1, PlatformSetting: 1, Prize: 1, RoundHandicap: 1, Tee: 1 },
     hardTop: 97,
   },
+  // The same size of tournament with Round 1 scored on a card typed for it: what is asked of a course only once there are scores on its
+  // card. Counted by CI on its first run (20 Dec 2026). The dashboard is the one above with one AuditLog read more, 98.
+  "scored-dashboard": {
+    what: "the organizer's dashboard, with a round scored on a typed card",
+    ceiling: { Event: 17, Organization: 10, Player: 9, OrganizationMember: 8, Stage: 7, Account: 4, AuditLog: 3, Course: 3, Group: 3, Scorecard: 3, Subscription: 3, User: 3, BracketWinner: 2, EventCourse: 2, Match: 2, MatchScorecard: 2, Member: 2, SideGame: 2, SkinsPot: 2, Team: 2, TeamScorecard: 2, Announcement: 1, BracketReport: 1, Contest: 1, PlatformSetting: 1, Prize: 1, RoundHandicap: 1, Tee: 1 },
+    hardTop: 98,
+  },
+  "scored-entry": {
+    what: "Score entry of a round scored on a typed card (/entry)",
+    ceiling: { Event: 19, Stage: 14, Player: 13, Organization: 8, Scorecard: 8, Course: 6, Group: 6, EventCourse: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
+    hardTop: 126,
+  },
 } as const satisfies Record<string, ReadBudget>;
 
 export type CountedScreen = keyof typeof READ_BUDGETS;

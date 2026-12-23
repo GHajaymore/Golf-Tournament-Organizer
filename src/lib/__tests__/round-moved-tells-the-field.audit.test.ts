@@ -12,7 +12,7 @@ import { PrismaClient } from "@prisma/client";
  *
  *   after launch, a move    one notice per reachable entry, an account and a
  *                           guest's link alike, in the club's words, tag
- *                           `moved-<stageId>`, a tap opens Today; and the
+ *                           `moved-<stageId>`, a tap opens this event; and the
  *                           organizer's confirmation says how many cannot be reached
  *   clearing the day        tells ("no longer on")
  *   a first dating          tells nobody
@@ -69,6 +69,7 @@ vi.mock("@/lib/domain/event-days", async (original) => {
 
 import { createSession } from "@/lib/auth";
 import { ensurePass } from "@/lib/services/player-link";
+import { openEventPath } from "@/lib/domain/event-address";
 import { setStagePlayedOn, setTournamentDates } from "@/app/actions/tournament";
 
 const prisma = new PrismaClient();
@@ -164,7 +165,7 @@ describe("a moved round tells the field", () => {
     for (const t of titles()) {
       expect(t.title).toMatch(/^Round 1 has moved to /);
       expect(t.tag, "a quick correction must replace the first notice").toBe(`moved-${stageId}`);
-      expect(t.url).toBe("/me");
+      expect(t.url, "the tap does not open this event").toBe(openEventPath(eventId));
     }
     // The organizer is told how many could not be reached: the member with no email.
     expect(res.said).toContain("1 player has notices off. Tell them in person.");

@@ -188,6 +188,8 @@ export function roundStepOf(f: RoundChangeFacts): RoundStep {
  * THE ROUND'S RESULTS ARE FILED AS MATCHES — somebody drawn against somebody
  * in a format the match engine scores (`roundIsStroke`, both halves). A round
  * robin set to Stroke Play is a medal and files cards.
+ *
+ * Where a round ALREADY PLAYED kept its scores is `filedOnMatches` (`stage-types.ts`): an older round can differ from its type.
  */
 export function filesMatches(round: Pick<RoundChangeRound, "type" | "format">): boolean {
   return !roundIsStroke(round.type, round.format);

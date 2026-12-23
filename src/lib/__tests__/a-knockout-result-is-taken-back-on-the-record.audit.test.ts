@@ -177,9 +177,9 @@ describe("every knockout result is on the record, from what to what", () => {
   it("the bracket's tap records, changes and takes back on the record: who, and from what to what", async () => {
     const { eventId, view } = await seed();
     const [first] = view.rounds[0].matches;
-    expect((await setBracketWinner(first.key, first.a.playerId!)).ok).toBe(true);
-    expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
-    expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     expect(await rows(eventId)).toEqual([]);
     const lines = await prisma.auditLog.findMany({ where: { eventId, action: { not: SCORE_DAY_ACTION } }, orderBy: { createdAt: "asc" }, select: { actor: true, action: true, detail: true } });
     expect(lines).toEqual([
@@ -200,7 +200,7 @@ describe("a margin belongs to its winner", () => {
     const [first] = view.rounds[0].matches;
     await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "3&2" });
     // "B beat A 3&2" would be a false result: 3&2 was A's.
-    expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: first.b.playerId, result: "" }]);
 
     expect(await setBracketResult(first.key, "2 up", first.b.playerId!)).toEqual({ ok: true });
@@ -246,7 +246,7 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     const said = `Play-off for third: ${first.b.name} v ${second.a.name} has been played, between this tie's loser and the other semi-final's. Take its result back first with Change result on the play-off's card, then change this one.`;
     expect(await undoTieResult({ key: first.key, players: pairOf(first) })).toEqual({ ok: false, error: said, heldBy: "third-place", undoes: 1 });
     expect(await undoTieResult({ key: second.key, players: pairOf(second) })).toEqual({ ok: false, error: said, heldBy: "third-place", undoes: 1 });
-    expect(await setBracketWinner(second.key, second.a.playerId!)).toEqual({ ok: false, error: said });
+    expect(await setBracketWinner(second.key, second.a.playerId!, [second.a.playerId!, second.b.playerId!])).toEqual({ ok: false, error: said });
     expect(await rows(eventId)).toEqual(before);
 
     // The way out, by the play-off card's Change result (`clearMatch`): then the semi-final can be put right.
@@ -257,7 +257,7 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
   it("an unplayed play-off follows a CHANGED semi-final, and is taken down when a semi-final is taken back", async () => {
     const { eventId, stageId, first, second, playoff } = await withPlayoff();
     // Semi-final 1 changed on the draw: 4 beats 1, so the play-off is 1 v 2.
-    expect((await setBracketWinner(first.key, first.b.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     const redrawn = (await playoff())!;
     expect([redrawn.playerAId, redrawn.playerBId].sort()).toEqual([first.a.playerId!, second.a.playerId!].sort());
     // Taken back on Score entry: no beaten semi-finalist from it, so no play-off.
@@ -278,8 +278,8 @@ describe("the bracket's tap, under the same rule", () => {
   it("takes a result back on the record while its winner has not played on", async () => {
     const { eventId, view } = await seed();
     const [first] = view.rounds[0].matches;
-    expect((await setBracketWinner(first.key, first.a.playerId!)).ok).toBe(true);
-    expect((await setBracketWinner(first.key, first.a.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     expect(await rows(eventId)).toEqual([]);
     expect((await undoLines(eventId)).map((l) => l.detail)).toEqual([
       `Semi-finals: ${first.a.name} beat ${first.b.name}: taken back on the draw`,
@@ -289,16 +289,16 @@ describe("the bracket's tap, under the same rule", () => {
   it("refuses to take back or change a result once the tie it fed has one", async () => {
     const { eventId, view } = await seed();
     const [first, second] = view.rounds[0].matches;
-    await setBracketWinner(first.key, first.a.playerId!);
-    await setBracketWinner(second.key, second.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
+    await setBracketWinner(second.key, second.a.playerId!, [second.a.playerId!, second.b.playerId!]);
     const final = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0];
-    await setBracketWinner(final.key, second.a.playerId!);
+    await setBracketWinner(final.key, second.a.playerId!, [final.a.playerId!, final.b.playerId!]);
     const before = await rows(eventId);
 
-    const back = await setBracketWinner(first.key, first.a.playerId!);
+    const back = await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
     expect(back.ok).toBe(false);
     expect(back.error).toMatch(/^Final: .* already has a result, and this tie's winner played in it\. Take that result back first with Change result/);
-    const change = await setBracketWinner(first.key, first.b.playerId!);
+    const change = await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!]);
     expect(change.ok).toBe(false);
     expect(await rows(eventId)).toEqual(before);
     expect(await undoLines(eventId)).toEqual([]);

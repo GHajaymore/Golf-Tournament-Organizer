@@ -1238,6 +1238,13 @@ model Event {
    */
   bracketDraw      String  @default("")
   /**
+   * THE DRAW AS IT WAS BEFORE IT WAS LAST CHANGED (n14, A074, 23 Dec 2026): `bracketDraw` as it stood the last time a
+   * non-empty draw was replaced. Written by the database itself (trigger `event_keeps_the_draw_it_had`), so a build that
+   * does not know this column still leaves the record. Non-empty means the draw HAS changed: a result written with no
+   * tie (`BracketWinner.players` "") is then refused (TQ014), and Approve reads a report filed before A074 against it.
+   */
+  bracketDrawWas   String  @default("")
+  /**
    * FIRST PLACE SETTLED BY A PLAY-OFF (ruling 1, 14 Dec 2026): a JSON list, one
    * entry for each first place the committee says a play-off decided. Which one
    * (the tournament, or a flight's id), who won it, who was level, the rounds
@@ -2630,6 +2637,11 @@ model BracketWinner {
   key      String
   winnerId String
   result   String @default("") // recorded match result, e.g. "3&2"
+  /// THE TIE THE RESULT WAS RECORDED ON, "a|b" (n14, A074, 23 Dec 2026): the two players at `key` when it was written,
+  /// under the event's lock (`tieWriteUnderLock`). "" on a row written before A074. The database refuses a row with
+  /// none on a tournament whose draw has changed (trigger `bracket_winner_names_its_tie`, SQLSTATE TQ014), so a build
+  /// that does not know this column cannot record a result against a tie it never saw.
+  players  String @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
@@ -2658,6 +2670,10 @@ model BracketReport {
   reportedById String
   reportedBy   String   @default("")
   createdAt    DateTime @default(now())
+  /// THE TIE AS THE CLUB READ IT WHEN THE REPORT WAS FILED, "a|b" (n14, A074, 23 Dec 2026): the reporter's page sent
+  /// the two players it drew, and the report was taken only while that place still held them, under the event's lock.
+  /// Approve records it only on that tie. "" on a report filed before A074: Approve then asks `Event.bracketDrawWas`.
+  players      String   @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
@@ -2963,6 +2979,11 @@ model RoundHandicap {
    * changes afterwards. An organizer who changes their mind after cards are in
    * has changed their mind; a played round is not a thing anyone gets to change
    * their mind about.
+   *
+   * ONE EXCEPTION, for this and every `frozen…` column below (19 Dec 2026): a
+   * round scored with NO course was never worked at one, so when whoever runs
+   * it chooses the course it was played on, the figures are worked there, once,
+   * from `frozenIndex` (`services/round-course-put-right.ts`). `frozenAt` stays.
    */
   frozen   Int?
   frozenAt DateTime?

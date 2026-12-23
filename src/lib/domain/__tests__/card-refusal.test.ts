@@ -174,9 +174,17 @@ describe("every path that stores a card uses it", () => {
       "CLEARS the event’s card when the venue changes, never writes one — blank hole arrays are the absence of a card, and refusing to blank one would keep the previous course’s stroke index on a tournament that has moved",
     "tournament.ts:cloneEvent":
       "copies a card already stored on the event it is cloning, which was checked when it was first written; re-refusing it would make an old tournament un-copyable",
-    "courses.ts:deleteClubCourse":
-      "snapshots the card off the COURSE being deleted onto the events scored against it, so their to-par and stroke index survive the venue — same shape as cloneEvent: the card passed cardRefusal in saveClubCourse when it was stored, and re-refusing it here would make a course whose card predates a later rule impossible to remove",
   };
+
+  /** Is a card's stroke index written here? `strokeIndex: true` is a column asked for (in a `select`), which is a read. */
+  const writesACard = (body: string): boolean => /strokeIndex:\s*(?!true\b)\S|customStrokeIndex/.test(body);
+
+  it("CONTROL: a card that is read is not a writer, and one that is written is, beside a read of it too", () => {
+    const read = "const rows = await prisma.course.findMany({ where: { id }, select: { id: true, pars: true, strokeIndex: true } });";
+    expect(writesACard(read)).toBe(false);
+    expect(writesACard(`${read}\nawait prisma.course.update({ where: { id }, data: { pars, strokeIndex: JSON.stringify(index) } });`)).toBe(true);
+    expect(writesACard("await tx.event.update({ where: { id }, data: { customPars: pars, customStrokeIndex: index } });")).toBe(true);
+  });
 
   it("has not grown a card writer this sweep does not know about", () => {
     // The honest limit of the test above: it can only check what it is told
@@ -191,7 +199,7 @@ describe("every path that stores a card uses it", () => {
         const name = m[1];
         const next = src.indexOf("\nexport ", m.index! + 1);
         const body = src.slice(m.index!, next === -1 ? undefined : next);
-        const writes = /strokeIndex:\s|customStrokeIndex/.test(body);
+        const writes = writesACard(body);
         const checks = /cardRefusal\(|parseCard\(/.test(body);
         const exempt = EXEMPT[`${f}:${name}`];
         if (writes && !checks && !known.includes(name) && !exempt) suspects.push(`${f}:${name}`);
@@ -199,6 +207,28 @@ describe("every path that stores a card uses it", () => {
     }
     expect(suspects, "these write a card without checking one").toEqual([]);
   });
+
+  /**
+   * A SERVICE THAT WRITES A CARD, named here with why it runs no check of its own: the sweep above reads only the actions. The reason
+   * is pinned, not only written: every stroke index it sets is copied from a card already stored, never made from what was pressed.
+   */
+  const SERVICE_WRITERS: Record<string, { why: string; copies: RegExp[] }> = {
+    "card-kept.ts": {
+      why: "keeps the card a tournament's results were scored on, as the course held it before the correction: a copy of the stored card, which was checked when it was first written",
+      copies: [/^customStrokeIndex: keeping\.card\.strokeIndex$/, /^strokeIndex: course\.strokeIndex$/],
+    },
+  };
+
+  for (const [file, { copies }] of Object.entries(SERVICE_WRITERS)) {
+    it(`services/${file} writes a card only by copying a stored one`, () => {
+      const src = stripComments(readFileSync(join(process.cwd(), "src", "lib", "services", file), "utf8"));
+      expect(writesACard(src), `${file} no longer writes a card: take it off this list`).toBe(true);
+      // A type (`strokeIndex: string`) and a column asked for (`strokeIndex: true`) are not a value written.
+      const written = [...src.matchAll(/(?:customStrokeIndex|strokeIndex):\s*(?!true\b|string\b)[^,;}\s]+/g)].map((m) => m[0]);
+      expect(written.length, `${file}: nothing read`).toBeGreaterThan(0);
+      for (const w of written) expect(copies.some((c) => c.test(w)), `${file} writes "${w}", which is not a copy of a stored card`).toBe(true);
+    });
+  }
 });
 describe("an absent stroke index is not a scrambled one", () => {
   const PARS18 = [4, 4, 3, 5, 4, 3, 5, 3, 4, 5, 3, 3, 4, 5, 4, 5, 4, 4];

@@ -61,7 +61,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { formatDayAt } from "@/lib/domain/locale";
-import { scoreEntryAsksWhere } from "@/lib/domain/venue";
+import { asksWhereBeforeScoring, scoreEntryAsksWhere } from "@/lib/domain/venue";
 
 /**
  * The three ways a match gets written down, as the screen offers them.
@@ -897,6 +897,8 @@ export function ScoreEntryClient({
     );
   }
 
+  // Scored, and no course to its name: the result stays on the screen, and the question is asked beneath it.
+  const scoredNowhere = openCourse && active.venueNeeded === true && !asksWhereBeforeScoring(active);
   const aStrokes = aStrokesById[active.id] ?? active.aStrokes;
   const bStrokes = bStrokesById[active.id] ?? active.bStrokes;
 
@@ -1543,7 +1545,7 @@ export function ScoreEntryClient({
         </div>
         )}
 
-        {openCourse && active.venueNeeded ? (
+        {openCourse && asksWhereBeforeScoring(active) ? (
           <div ref={entryRef} style={{ scrollMarginTop: 60 }}>
             <VenuePrompt
               key={active.id}
@@ -1729,7 +1731,8 @@ export function ScoreEntryClient({
             {/* The casual screen's heading already says "level" or "off
                 handicaps", and the dots on the card show where the shots fall. */}
             {!casual && (
-            <span className={`tag ${netMode ? "tag-accent" : "tag-neutral"}`} style={{ fontSize: 13 }}>
+            // It wraps: on one line, as a tag is, the gross words are wider than a phone 320 wide, and the whole screen slid sideways.
+            <span className={`tag ${netMode ? "tag-accent" : "tag-neutral"}`} style={{ fontSize: 13, whiteSpace: "normal", maxWidth: "100%" }}>
               <Icon name={netMode ? "ph ph-percent" : "ph ph-flag-checkered"} />{" "}
               {netMode ? "Net scoring — strokes given by handicap" : "Gross scoring — lowest strokes wins the hole"}
             </span>
@@ -1743,7 +1746,8 @@ export function ScoreEntryClient({
                 the club has. It used to need two venues on the tournament,
                 so a one-course event could not record that a pairing moved. */}
             {/* Not on a casual round: one match, played where it was set up. */}
-            {!casual && scoreEntryAsksWhere({ onlyForOpenCourse: playedAtOnlyOpen, openCourse }) && (venues.length > 1 || courseLibrary.some((c) => !venues.some((v) => v.id === c.id))) &&
+            {/* Nor where the question is asked beneath the card (`scoredNowhere`): one question, one place. */}
+            {!casual && !scoredNowhere && scoreEntryAsksWhere({ onlyForOpenCourse: playedAtOnlyOpen, openCourse }) && (venues.length > 1 || courseLibrary.some((c) => !venues.some((v) => v.id === c.id))) &&
               /**
                * THE TOURNAMENT ALREADY DECIDED WHERE THIS IS PLAYED.
                *
@@ -2442,6 +2446,17 @@ export function ScoreEntryClient({
             </div>
           ))}
         </div>
+        )}
+        {scoredNowhere && (isStaff || active.status !== "confirmed") && (
+          <VenuePrompt
+            key={`where-${active.id}`}
+            matchId={active.id}
+            holes={holes.length || 18}
+            library={courseLibrary}
+            aName={active.aName}
+            bName={active.bName}
+            scored
+          />
         )}
       </div>
     </>

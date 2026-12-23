@@ -66,7 +66,7 @@ export async function notifyTeeTimesPublished(opts: {
         const body = `${round}${when}${hole} · ${event}`;
         // One tag per stage per player collapses a quick correction into a
         // single, latest notification rather than a stack of them.
-        return sendPushTo(keys, { title, body, url: "/me", tag: `tee-${opts.stageId}` }, { eventId: opts.eventId });
+        return sendPushTo(keys, { title, body, tag: `tee-${opts.stageId}` }, { eventId: opts.eventId });
       }),
     );
   } catch (e) {
@@ -90,7 +90,7 @@ export async function notifyTeeSheetTakenBack(opts: { eventId: string; stageId: 
       players.map((p) => {
         const keys = whoKeysForEntry(p);
         if (keys.length === 0) return Promise.resolve();
-        return sendPushTo(keys, { title, body, url: "/me", tag: `tee-${opts.stageId}` }, { eventId: opts.eventId });
+        return sendPushTo(keys, { title, body, tag: `tee-${opts.stageId}` }, { eventId: opts.eventId });
       }),
     );
   } catch (e) {

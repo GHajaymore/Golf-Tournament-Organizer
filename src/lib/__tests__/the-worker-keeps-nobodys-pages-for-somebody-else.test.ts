@@ -262,3 +262,58 @@ describe("a phone that already has the old cache on it", () => {
     expect(typeof sw.handlers.fetch, "a worker with no fetch handler is not installable on some browsers").toBe("function");
   });
 });
+
+describe("a tapped alert", () => {
+  /** From the alert arriving to the tap: where the worker takes an open page, or the page it opens. */
+  async function tapped(sent: object, openPages: number): Promise<string[]> {
+    const went: string[] = [];
+    const handlers: Record<string, (event: unknown) => void> = {};
+    let shown: { data?: unknown } = {};
+    const pages = Array.from({ length: openPages }, (_, i) => ({
+      focus: () => Promise.resolve(),
+      navigate: (to: string) => {
+        went.push(`page ${i + 1} taken to ${to}`);
+        return Promise.resolve();
+      },
+    }));
+    const self = {
+      addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
+      skipWaiting: () => {},
+      clients: {
+        claim: () => Promise.resolve(),
+        matchAll: () => Promise.resolve(pages),
+        openWindow: (to: string) => {
+          went.push(`opened ${to}`);
+          return Promise.resolve();
+        },
+      },
+      location: { origin: ORIGIN },
+      registration: {
+        showNotification: (_title: string, options: { data?: unknown }) => {
+          shown = options;
+          return Promise.resolve();
+        },
+      },
+    };
+    vm.runInNewContext(SOURCE, { self, caches: fakeCaches(new Disk()), fetch: () => Promise.reject(new TypeError("Failed to fetch")), Response, URL, Promise, console });
+    let done: Promise<unknown> = Promise.resolve();
+    const waitUntil = (p: Promise<unknown>) => void (done = p);
+    handlers.push({ data: { json: () => sent }, waitUntil });
+    await done;
+    handlers.notificationclick({ notification: { data: shown.data, close: () => {} }, waitUntil });
+    await done;
+    return went;
+  }
+
+  const ALERT = { title: "Play is suspended", body: "Zz Medal", url: "/open/zzevent1" };
+
+  it("opens the address the alert carries, in the open page or a new one", async () => {
+    expect(await tapped(ALERT, 2)).toEqual(["page 1 taken to /open/zzevent1"]);
+    expect(await tapped(ALERT, 0)).toEqual(["opened /open/zzevent1"]);
+  });
+
+  it("an alert sent before alerts named their event still opens Today", async () => {
+    expect(await tapped({ ...ALERT, url: "/me" }, 0)).toEqual(["opened /me"]);
+    expect(await tapped({ title: "Play is suspended" }, 1)).toEqual(["page 1 taken to /me"]);
+  });
+});
