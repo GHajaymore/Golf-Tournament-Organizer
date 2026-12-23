@@ -66,3 +66,14 @@ Every redesigned set-up room is made of the parts in `src/components/room/`. Mea
 - **`RoomState`**: empty, waiting (with `loading`, four blank ruled lines), refused, locked.
 - **Cost.** `themeCss` works out only what it draws, and a ramp once solved is kept (`theme-css-does-no-extra-work.test.ts` counts the shades tried). The frame that draws above a room sets `--r-above` when its height changes.
 - **A block nobody draws yet** is listed with the room it is written for (`WAITS_FOR_ROOM` in `domain-is-reachable.test.ts`) and fails the day that room is switched on without it. A sample on `/styleguide` does not count as drawn.
+
+## A button that says a name wraps (23 Dec 2026)
+
+`.btn` is `white-space: nowrap`: right for "Save", wrong for "Replace <player>", which pushes a 320px page sideways. A name is never cut short with an ellipsis on a button that acts on a person, because two members can share their first 25 letters. So:
+
+- **`btn btn-name`** for a button, link or tick label whose words carry a player, club, tournament or round. It keeps its own width, stops at its column and wraps inside itself; one line looks like any `.btn`, and it is 48px under a finger. **`btn-block`** where the button has its column to itself. Never both, and never on `.btn` itself (about 700 uses that must stay on one line).
+- **Only in a row that wraps, a column or a grid.** In a table cell, a row that cannot wrap or a fixed width (`btn-icon` is 34px), `overflow-wrap: anywhere` squeezes the words to single letters.
+- **The label is one piece.** Text beside a `<span>` is two flex items and wraps as two columns: put both in one `<span>`. An icon beside it is fine.
+- **An inline `minHeight` beats the class**: write 48 or nothing.
+- **`ConfirmButton` takes `saysAName`** when either press says a name; without it the second press stays on one line, as it must in a table row.
+- `a-button-that-says-a-name-wraps.test.ts` sweeps every screen and lists each exemption with its reason. It cannot see a name that arrives as `.label`: pin that one by hand.

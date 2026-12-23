@@ -79,12 +79,16 @@ export type ChampionSuggestion =
       choices?: FinishingPosition[];
     };
 
+/** Who settles a tie at the top, and how: said by the refusal below and by the board's own card. */
+export const TIE_IS_THE_COMMITTEES =
+  "The committee decides this one — a countback, a play-off, or a shared title.";
+
 /** What each refusal means, in the words a committee needs. */
 export const CHAMPION_REFUSAL: Record<NoChampionReason, string> = {
   "not-completed":
     "This tournament hasn't finished. A winner goes on the board when the club says the tournament is over.",
   "no-results": "Nobody has a place on Results, so nobody can be named.",
-  tied: "Two or more players finished level. The committee decides this one — a countback, a play-off, or a shared title.",
+  tied: `Two or more players finished level. ${TIE_IS_THE_COMMITTEES}`,
   shared: "They share first place. A play-off is recorded on Results.",
   unconfirmed: "Nobody has confirmed this result yet.",
   vacant: "Nobody who won it holds a place in the results. The committee decides who has the title.",

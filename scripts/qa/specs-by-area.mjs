@@ -626,6 +626,8 @@ export const FULL_ONLY = [
   "e2e/seo.spec.ts",
   "e2e/setup-checklist-outlives-the-field.spec.ts",
   "e2e/shared-costs.spec.ts",
+  // D19-BILL-SPLIT hard cases (22 Dec 2026): a bill split by percent is split as typed, refused in words when it is not 100%.
+  "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
   "e2e/side-bet-named-winner.spec.ts",
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
@@ -639,6 +641,8 @@ export const FULL_ONLY = [
   "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
+  // N-C2C (23 Dec 2026): two sides' cards typed with no signal both come back when the page is opened again, and each reaches the club once.
+  "e2e/kept-side-cards-come-back.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/staff-kept-cards.spec.ts",

@@ -22,8 +22,8 @@ export async function gamesOffTheCard(db: LockDb, eventId: string, stageIds: str
   const players = await db.player.findMany({ where: { eventId }, select: { id: true, status: true } });
   const everybody = players.map((p) => p.id);
   const field = players.filter((p) => p.status === "confirmed").map((p) => p.id);
-  const add = (game: { stageId: string; groupKey: string }, label: string, mode: PotEntryMode, decisions: readonly PotDecision[]) => {
-    const audience = potAudience(game.groupKey, stages.find((s) => s.id === game.stageId)?.teeSheet ?? "", field);
+  const add = (game: { stageId: string; groupKey: string; agreedWith: readonly string[] }, label: string, mode: PotEntryMode, decisions: readonly PotDecision[]) => {
+    const audience = potAudience(game, stages.find((s) => s.id === game.stageId)?.teeSheet ?? "", field);
     const { entrants, pending } = potMembership(mode, audience, decisions, everybody);
     if (entrants.length + pending.length === 0) return;
     found.set(game.stageId, [...(found.get(game.stageId) ?? []), game.groupKey ? `${game.groupKey} — ${label}` : label]);
@@ -32,7 +32,7 @@ export async function gamesOffTheCard(db: LockDb, eventId: string, stageIds: str
     const games = await db.sideGame.findMany({
       where: { ...where, kind },
       orderBy,
-      select: { stageId: true, groupKey: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
+      select: { stageId: true, groupKey: true, agreedWith: true, entryMode: true, entrants: { select: { playerId: true, confirmed: true, excluded: true } } },
     });
     for (const g of games) add(g, DERIVED_LABEL[kind], isPotEntryMode(g.entryMode) ? g.entryMode : "opt-in", g.entrants);
   }
@@ -43,7 +43,8 @@ export async function gamesOffTheCard(db: LockDb, eventId: string, stageIds: str
   });
   for (const pot of netSkins) {
     const label = skinsGameLabel(true, isSkinsScope(pot.scope) ? pot.scope : "full", stages.find((s) => s.id === pot.stageId)?.holes ?? 18);
-    add(pot, label, "opt-in", pot.entrants.map((e) => ({ ...e, excluded: false })));
+    // A skins pot is ticked in by name: nobody is agreed on it but the people with a stake (`groupOfGame`).
+    add({ ...pot, agreedWith: [] }, label, "opt-in", pot.entrants.map((e) => ({ ...e, excluded: false })));
   }
   return found;
 }

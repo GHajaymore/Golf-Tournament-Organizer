@@ -219,7 +219,7 @@ export async function saveTeeSheet(
     });
   }
 
-  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: before, next: clean });
+  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: before, next: clean });
   await refresh();
   return warning ? { ok: true, warning } : { ok: true };
 }
@@ -282,7 +282,7 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
   }
 
   // Taking an announced sheet back is the one change here that a published sheet has to say.
-  const warning = !published && edge ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null }) : null;
+  const warning = !published && edge ? await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: parseTeeSheet(stage.teeSheet ?? ""), next: null }) : null;
   await refresh();
   return warning ? { ok: true, warning } : { ok: true };
 }
@@ -373,7 +373,7 @@ export async function placeInTeeGroup(
     });
   }
 
-  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: sheet, next });
+  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: sheet, next });
   await refresh();
   const when = placed.group.time ? `, off at ${placed.group.time}` : "";
   return { ok: true, said: `${player.name} is in ${placed.group.name || "the group"}${when}.${warning ? ` ${warning}` : ""}` };
@@ -498,7 +498,7 @@ export async function moveInTeeSheet(
     });
   }
 
-  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId) }, { previous: sheet, next });
+  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: await labelOf(session.eventId, stageId), stageId }, { previous: sheet, next });
   await refresh();
   const saved = settled.removed.length ? `The sheet is saved. ${settled.removed.join(", ")} removed (no players left).` : "The sheet is saved with your changes.";
   return { ok: true, said: warning ? `${saved} ${warning}` : saved };
@@ -808,7 +808,7 @@ export async function replaceInTeeSheet(
     });
   }
 
-  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: roundLabel(stages, stageId) }, { previous: sheet, next: result.next });
+  const warning = await afterTeeSheetChange(session.eventId, verdict, { label: roundLabel(stages, stageId), stageId }, { previous: sheet, next: result.next });
   await refresh();
   const where = result.time ? `${result.groupName}, ${result.time}` : result.groupName;
   // A withdrawn entry has no way in, as with the Withdraw press (an address still used by somebody in the field is kept).

@@ -3,6 +3,9 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
+import { live } from "./live";
+import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
 /**
  * THE HONOURS BOARD: A CHAMPION PUT ON IT, AND TAKEN OFF.
@@ -31,8 +34,9 @@ import { seed, teardown } from "../scripts/seed-club.mjs";
  *                                      the first draft of this test had it
  *                                      wrong, and expected a lock here)
  *
- * WHAT IT CANNOT SEE: a tie at the top, which the committee settles by picking
- * a name. `honours.test.ts` holds that refusal; the seeded club has no tie.
+ * WHAT IT CANNOT SEE: what a tie at the top writes, which the committee settles by picking
+ * a name. `honours.test.ts` holds that refusal; the seeded club has no tie. (The last test here
+ * draws one, on a club of its own, to measure its buttons at 320.)
  */
 
 const prisma = new PrismaClient();
@@ -243,4 +247,54 @@ test("the season table holds who finished, in the board's order, on the season's
   }
 
   expect(errors, "a screen threw").toEqual([]);
+});
+
+/**
+ * A TITLE LEVEL ON MATCH POINTS, ON A SCREEN 320 WIDE (QA, 23 Dec 2026). The honours board names everybody who is level in a
+ * sentence, asks on a button of fixed words ("Choose who won"; it used to say every name itself, about 50 characters where 35 fit),
+ * then draws one button a player ("A won"), which carries the name and wraps. A round robin of two who halved their only match is
+ * level on every step (1/2 point each, no hole won), so nobody is first by any result and the choice is the committee's. Measured,
+ * never settled: no winner is pressed. The club is its own (`zz-wide-honours`), dropped in the `finally`.
+ */
+test("the buttons that decide a shared title between two long names stay on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(120_000);
+  const mark = "zz-wide-honours";
+  const own = await makeClub(mark);
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, stages, players, flights } = await makeEvent(own, "Winter Singles", {
+      status: "completed",
+      stages: [{ type: "Round Robin", format: "Match Play", scoringBasis: "gross" }],
+      players: 2,
+      flights: 1,
+      event: { format: "match", completedAt: new Date() },
+    });
+    for (const [i, p] of players.entries()) await prisma.player.update({ where: { id: p.id }, data: { name: LONG_NAMES[i], handicap: 9 } });
+    await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: players[0].id, playerBId: players[1].id,
+        holes: JSON.stringify(new Array(18).fill("H")), scoreStatus: "confirmed",
+      },
+    });
+    await signIn(ctx, baseURL!, own, event.id);
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 320, height: 568 });
+    const board = await open(page);
+    // Which of the two is named first is the table's order, and not what is asked here.
+    const sentence = board.getByText(/finished level\. The committee decides this one/);
+    for (const name of LONG_NAMES) await expect(sentence, "the names came off the button and are not in the sentence above it").toContainText(name);
+    const decide = board.getByRole("button", { name: "Choose who won", exact: true });
+    await expect(decide, "a title level on match points is not the committee's to decide").toBeVisible();
+    // The sentence too: nothing on the page is past the edge.
+    await expectButtonInsideTheEdge(page, "Choose who won", "Seasons & honours, a shared title");
+
+    await live(decide);
+    await decide.click();
+    for (const name of LONG_NAMES) await expect(board.locator("button.btn", { hasText: `${name} won` }), `${name} is not offered as the winner`).toBeVisible();
+    await expectButtonInsideTheEdge(page, " won", "Seasons & honours, deciding a shared title");
+  } finally {
+    await ctx.close();
+    await dropClub(mark);
+  }
 });

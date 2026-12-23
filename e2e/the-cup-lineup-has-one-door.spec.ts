@@ -2,7 +2,7 @@ import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, signIn, gotoStages, openRound } from "./rounds-fixture";
 import { live } from "./live";
-import { pageSidewaysPx } from "./overflow";
+import { overflowing, pageSidewaysPx, softlyInsideTheEdge } from "./overflow";
 
 /**
  * A TEAM CUP'S LINEUP IS CHANGED ON TEAM CUP, AND EVERY OTHER SCREEN SAYS SO (H10, 14 Dec 2026), as its secretary meets it
@@ -115,3 +115,39 @@ test("the secretary finds the lineup on Team cup only, is asked before a new for
 async function expectFits(page: Page) {
   expect(await pageSidewaysPx(page), "the screen scrolls sideways").toBeLessThanOrEqual(1);
 }
+
+/**
+ * THE CUP'S SESSIONS, AS LINKS ON SCORE ENTRY, ON A SCREEN 320 WIDE (QA, 23 Dec 2026). Each says the session's name and how it is
+ * played, and a name may be 24 characters (`SESSION_NAME_MAX`): "Saturday morning matches · Four-Ball" is 36. That is at the edge,
+ * so it is measured as an ordinary club writes it AND in capitals, as a club that shouts its programme does; a red says which.
+ * Nothing is pressed. Its own club (`zz-wide-sessions`), dropped in the `finally`.
+ */
+test("the links between a cup's sessions stay on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(120_000);
+  const mark = "zz-wide-sessions";
+  const club = await makeClub(mark);
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, stages } = await makeEvent(club, "Autumn Cup", {
+      status: "live",
+      stages: [{ type: "Team Session", format: "Four-Ball" }, { type: "Team Session", format: "Foursomes" }],
+      players: 4,
+      flights: 2,
+      event: { format: "match" },
+    });
+    const names = ["Saturday morning matches", "SUNDAY AFTERNOON MATCHES"];
+    for (const [i, s] of stages.entries()) await prisma.stage.update({ where: { id: s.id }, data: { description: names[i] } });
+    await signIn(ctx, baseURL!, club, event.id);
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(`/entry?round=${stages[0].id}&bust=${Date.now()}`);
+    const nav = page.getByRole("navigation", { name: "Cup sessions" });
+    await expect(nav.getByRole("link"), "Score entry does not list both sessions").toHaveCount(2);
+    for (const name of names) await softlyInsideTheEdge(page, name, "Score entry, a cup's sessions", '[aria-label="Cup sessions"]');
+    expect(await overflowing(page), "Score entry of a cup: something runs past the edge").toEqual([]);
+  } finally {
+    await ctx.close();
+    await dropClub(mark);
+  }
+});

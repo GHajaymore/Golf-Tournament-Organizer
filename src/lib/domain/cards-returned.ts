@@ -42,6 +42,16 @@ function holesWithAStroke(json: string): number {
   }
 }
 
+/**
+ * IS A CARD WITH THIS STATUS RETURNED (Rule 3.3b; Golf Pro, walk A, 6 Dec 2026, WA-2b): signed by the marker and the
+ * player (`certified`) or accepted by the committee (`approved`). An `entered` card is only written down and can still
+ * change; a `disputed` one waits on a ruling. The one reading of a stored status, for this list and for the money
+ * (`roundStrokes`, which hands it to `cardHoldsTheMoney`).
+ */
+export function isReturnedStatus(status: string | null | undefined): boolean {
+  return status === "certified" || status === "approved";
+}
+
 export function cardsReturned(
   field: ReadonlyArray<{ id: string; name: string }>,
   cards: ReadonlyArray<{ playerId: string; status: string; strokes: string }>,
@@ -54,7 +64,7 @@ export function cardsReturned(
     if (markedOut.has(p.id)) continue;
     const c = byPlayer.get(p.id);
     const holes = c ? holesWithAStroke(c.strokes) : 0;
-    if (c && hasAnyStroke(c.strokes) && (c.status === "certified" || c.status === "approved")) {
+    if (c && hasAnyStroke(c.strokes) && isReturnedStatus(c.status)) {
       returned.push({ id: p.id, name: p.name, state: "returned", holes });
     } else if (c && hasAnyStroke(c.strokes)) {
       notReturned.push({ id: p.id, name: p.name, state: c.status === "disputed" ? "disputed" : "writing", holes });

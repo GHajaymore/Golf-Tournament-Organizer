@@ -53,6 +53,7 @@ export function MissingCards({
               label="Withdrew"
               title={`${p.name} withdrew`}
               confirmLabel={`Yes, ${p.name} withdrew`}
+              saysAName
               icon="sign-out"
               note="Out of the rest of the event too."
               disabled={pending || !!door}

@@ -80,6 +80,23 @@ describe("a status move is asked of the machine", () => {
     expect(unplayed.asks.complete).toBeNull();
   });
 
+  /**
+   * P-NASSAU-ASK (Golf Product Lead, Q2 of 18 Dec 2026; words final 22 Dec, Q4): Make results final closes every open round,
+   * so it halves a Nassau nine nobody finished, and asks first, in its own words, before anything else it asks.
+   */
+  it("a nine completing halves is said first, in the ruled words, with the round's label", () => {
+    const over = playedOut(FAMILY_FIXTURES.stroke());
+    const asks = (f: typeof over) => tournamentStatus(f).asks.complete;
+    expect(asks({ ...over, halvedNines: [{ label: "Round 1", count: 1 }] })).toBe(
+      "1 match in Round 1 has a nine unfinished: making the results final halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first.",
+    );
+    expect(asks({ ...over, halvedNines: [{ label: "Round 1", count: 1 }, { label: "Round 2", count: 2 }], unwonContests: ["Best shirt"] })).toBe(
+      "3 matches in Rounds 1 and 2 have a nine unfinished: making the results final halves each one, so nobody wins those nines in a Nassau. If one side gave it up, give the other side the holes left first. Nobody is named as the winner of Best shirt, so every stake in it goes back. You can still name a winner afterwards.",
+    );
+    // CONTROL: none to halve, nothing asked.
+    expect(asks({ ...over, halvedNines: [] })).toBeNull();
+  });
+
   it("the question is asked whatever the button of the moment — a live league's button may be a day to set", () => {
     const league = launched(FAMILY_FIXTURES.league());
     const weeks = league.rounds.map((r, i) => ({ ...r, hasResult: i === 0, closed: i === 0, scheduled: i !== 1 }));
@@ -254,14 +271,14 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
   it("unfinished back nines: ASKED, with how many will be halved and the forfeit first", () => {
     const base = { staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, unwonContests: [] as string[] };
     expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 1 })).toEqual({
-      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
+      ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Close Week 2 anyway?",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", halvedNines: 3 })).toEqual({
-      ask: "3 matches have a nine unfinished: closing Week 2 halves each one. If one side walked off, give the other side the holes left first. Close Week 2 anyway?",
+      ask: "3 matches have a nine unfinished: closing Week 2 halves each one, so nobody wins those nines in a Nassau. If one side gave it up, give the other side the holes left first. Close Week 2 anyway?",
     });
     // With a card outstanding too, one question says both: one press must not answer something never shown.
     expect(roundCloseCheck({ ...base, label: "Week 2", unsigned: ["Sam Reed"], halvedNines: 1 })).toEqual({
-      ask: "1 match has a nine unfinished: closing Week 2 halves it. If one side walked off, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
+      ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
   });
@@ -290,7 +307,7 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
     const base = { label: "Round 1", staffApproves: true, unsigned: ["Sam Reed"], disputed: 0, played: true, halvedNines: 0, unwonContests: ["Long drive"] };
     // With a nine to halve too, one question says all three.
     expect(roundCloseCheck({ ...base, unsigned: [], halvedNines: 1 })).toEqual({
-      ask: "1 match has a nine unfinished: closing Round 1 halves it. If one side walked off, give the other side the holes left first. Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.",
+      ask: "1 match has a nine unfinished: closing Round 1 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.",
     });
     const goesBack = "Nobody is named as the winner of Long drive, so every stake in it goes back.";
     expect(roundCloseCheck(base)).toEqual({

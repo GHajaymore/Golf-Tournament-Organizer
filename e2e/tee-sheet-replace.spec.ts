@@ -2,6 +2,8 @@ import { test, expect, type Page } from "./coverage";
 import { seedTeeTimesDay, dropTeeTimesDay, withTeeTimes, type TeeTimesDay } from "./console/teeTimes";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, sessionOf, signInWith, signIn, addDays, dayIn, NAMES, type Club } from "./rounds-fixture";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
  * "REPLACE …" ON A TEE-SHEET SLOT — a no-show, a last-minute cancellation (B43).
@@ -219,4 +221,50 @@ test.describe("@redesign replacing a player on Tee times & draw", () => {
       await expect(screen.section("draw").getByRole("button", { name: `Replace ${out.name}`, exact: true })).toHaveCount(0);
     });
   });
+});
+
+/**
+ * "REPLACE <NAME>" ON A SCREEN 320 WIDE (QA, 23 Dec 2026): the panel's own button carries the absentee's whole name on a plain
+ * `.btn` that never wraps. Opened, measured, and not pressed: nobody is replaced. Its own club (`zz-wide-replace`).
+ */
+test("the button that replaces a player with a long name stays on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(120_000);
+  const mark = "zz-wide-replace";
+  const club = await makeClub(mark, { timeZone: ZONE });
+  const context = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, stages, players } = await makeEvent(club, "Thursday League", {
+      status: "live",
+      stages: [{ playedOn: addDays(dayIn(ZONE), 1) }],
+      players: 5,
+      event: { attendanceMode: "opt-out" },
+    });
+    const out = LONG_NAMES[0];
+    await prisma.player.update({ where: { id: players[0].id }, data: { name: out } });
+    await prisma.stage.update({
+      where: { id: stages[0].id },
+      data: {
+        teeSheetPublished: true,
+        teeSheet: JSON.stringify({
+          savedAt: new Date().toISOString(),
+          startType: "tee",
+          groups: [{ name: "Group 1", startHole: 1, time: "6:30 PM", playerIds: players.slice(0, 4).map((p) => p.id) }],
+        }),
+      },
+    });
+    await signIn(context, baseURL!, club, event.id);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 320, height: 568 });
+    // The closed button says "Replace…" and is named for the player; the panel's own says the name, and that is the one measured.
+    const opener = page.locator(`button[aria-label="Replace ${out}"]`);
+    await open(page, stages[0].id, opener);
+    await live(opener);
+    await opener.click();
+    await expect(page.locator("button.btn", { hasText: `Replace ${out}` }), "the panel did not open on its button").toBeVisible();
+    await expectButtonInsideTheEdge(page, `Replace ${out}`, "Tee times & draw, replacing a player");
+  } finally {
+    await context.close();
+    await dropClub(mark);
+  }
 });

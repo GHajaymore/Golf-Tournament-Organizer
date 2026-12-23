@@ -174,8 +174,9 @@ beforeAll(async () => {
 
   stroke = await finishedRound("stroke", "Stroke Play", async ({ eventId, stageId, ids }) => {
     for (const playerId of ids) {
+      // Signed (D19-MONEY-RETURNED): a card only entered holds the round's money, which is not what this file asks.
       await prisma.scorecard.create({
-        data: { eventId, stageId, playerId, strokes: FULL_CARD },
+        data: { eventId, stageId, playerId, strokes: FULL_CARD, status: "certified" },
       });
     }
   });

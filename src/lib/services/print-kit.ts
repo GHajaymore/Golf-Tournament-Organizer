@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { screenName } from "@/lib/nav";
-import { roundLabel } from "@/lib/domain/round-label";
+import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { teeNamesForRound, teesForEvent, teeForPlay, roundCourseHandicaps, flightTeeByPlayer } from "@/lib/services/handicaps";
 import { bestBallSheetFacts, roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
@@ -360,7 +360,7 @@ export async function printKit(
 
   const rounds = playingStages(state.stages);
   const roundName = (s: { id: string; description?: string | null; type?: string | null }) =>
-    s.type === TEAM_SESSION && s.description?.trim() ? s.description.trim() : roundLabel(rounds, s.id) || "Round";
+    s.type === TEAM_SESSION ? roundKicker(s.description, roundLabel(rounds, s.id) || "Round") : roundLabel(rounds, s.id) || "Round";
   const stage =
     rounds.find((s) => s.id === opts.stageId) ?? state.nextUnplayedRound ?? state.boardStage ?? rounds[0] ?? null;
 

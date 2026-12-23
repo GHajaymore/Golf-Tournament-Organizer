@@ -45,7 +45,7 @@ export interface PotResult {
   readonly shares: readonly PotShare[];
   /** Everybody in the pot and the skins he holds so far, in play or settled. Golf, not money, so it never waits. */
   readonly skinsByPlayer: readonly { playerId: string; skins: number }[];
-  /** True while any hole is still unplayed or an entrant's card is in dispute, so the sheet is provisional. */
+  /** True while any hole is still unplayed or an entrant's card can still change (disputed, or not returned yet), so the sheet is provisional. */
   provisional: boolean;
 }
 
@@ -121,8 +121,11 @@ export function skinsPot(
   playerIds: string[],
   /** Holes at least one entrant has still to return — see `holesUnplayedIn`. */
   holesUnplayed = 0,
-  /** An entrant's card is in dispute on an open round: its strokes can still change, every hole in or not. */
-  cardInDispute = false,
+  /**
+   * An entrant's card can still change on an open round, every hole in or not: it is in dispute, or it is not returned yet
+   * (`cardHoldsTheMoney`, Golf Product Lead, 22 Dec 2026, Q2). The service says which, for the words.
+   */
+  cardCanStillChange = false,
 ): PotResult {
   const stake = Math.max(0, Math.round(buyInCents));
   const players = [...new Set(playerIds)];
@@ -131,7 +134,7 @@ export function skinsPot(
   const claimedSkins = outcome.standings.reduce((a, s) => a + s.skins, 0);
   const unclaimedSkins = Math.max(0, outcome.unclaimed);
   const skinsOf = new Map(outcome.standings.map((s) => [s.playerId, s.skins]));
-  const provisional = holesUnplayed > 0 || cardInDispute;
+  const provisional = holesUnplayed > 0 || cardCanStillChange;
 
   // Divided by the skins actually WON, so the week goes out in full. Holes
   // that were tied and never won are not a share of the pot going begging —

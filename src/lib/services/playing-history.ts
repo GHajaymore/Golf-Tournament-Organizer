@@ -177,7 +177,7 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
     whoPlayed(eventId, db),
     db.sideGame.findMany({
       where: { eventId, entryMode: "opt-out", kind: { notIn: ["nassau", "match"] } },
-      select: { id: true, stageId: true, groupKey: true, ...own },
+      select: { id: true, stageId: true, groupKey: true, agreedWith: true, ...own },
     }),
     db.contest.findMany({ where: { eventId, entryMode: "opt-out" }, select: { id: true, stageId: true, ...own } }),
   ]);
@@ -192,7 +192,7 @@ export async function keepDefaultStakes(eventId: string, playerId: string, db: D
       ])
     : [[], []];
   const toKeep = unsaid.filter(
-    (g) => g.groupKey === "" || potAudience(g.groupKey, sheets.find((s) => s.id === g.stageId)?.teeSheet ?? "", field.map((p) => p.id)).includes(playerId),
+    (g) => g.groupKey === "" || potAudience(g, sheets.find((s) => s.id === g.stageId)?.teeSheet ?? "", field.map((p) => p.id)).includes(playerId),
   );
   // One across the whole outing is played by anybody who played in it.
   const inAny = [...played.values()].some((ids) => ids.has(playerId));

@@ -29,6 +29,7 @@ export function ConfirmButton({
   icon = "trash",
   keepLabel = "Keep",
   note,
+  saysAName = false,
   disabled = false,
   className = "btn btn-icon",
   style,
@@ -52,6 +53,11 @@ export function ConfirmButton({
    * these were sitting in `no-tooltip-refusals`' known-debt list.
    */
   note?: string;
+  /**
+   * Set when either press says a name (a player, a club, a team): both then take `btn-name` and wrap, so a long name
+   * cannot push a phone's page sideways. Only in a row that wraps; the short ones in a table's row stay on one line.
+   */
+  saysAName?: boolean;
   disabled?: boolean;
   className?: string;
   style?: React.CSSProperties;
@@ -75,8 +81,8 @@ export function ConfirmButton({
       <>
         <button
           type="button"
-          className="btn touch-target"
-          style={{ fontSize: 13, color: "var(--color-danger)", whiteSpace: "nowrap" }}
+          className={saysAName ? "btn btn-name touch-target" : "btn touch-target"}
+          style={{ fontSize: 13, color: "var(--color-danger)", whiteSpace: saysAName ? undefined : "nowrap" }}
           disabled={disabled}
           onClick={() => {
             setArmed(false);
@@ -106,7 +112,7 @@ export function ConfirmButton({
   return (
     <button
       type="button"
-      className={className}
+      className={saysAName ? `${className} btn-name` : className}
       title={title}
       aria-label={label ? undefined : title}
       disabled={disabled}

@@ -3,6 +3,7 @@ import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, finishPlay, type 
 import { ResultsPage } from "./console/results";
 import { statusCard } from "./end-early";
 import { prisma } from "./rounds-fixture";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
  * @redesign: CLOSING A ROUND WHERE THE CARDS ARE (R12). On the redesigned Score entry the round's close section holds the cards
@@ -121,4 +122,37 @@ test.describe("@redesign closing a round where the cards are", () => {
       await expect(results.releaseCard()).toContainText("The results are final");
     });
   });
+});
+
+/**
+ * "YES, <PLAYER> WITHDREW" ON A SCREEN 320 WIDE (QA, 23 Dec 2026): the second press of a `ConfirmButton`, which no sweep of buttons
+ * sees, because the name is handed to it as a prop. The words round the name leave room for about 20 letters of it. Armed,
+ * measured, and not pressed: nobody is withdrawn. Its own club (`zz-rd-withdrew-wide`), dropped in the `finally`.
+ */
+test("the second press that withdraws a player with a long name stays on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(120_000);
+  const mark = "zz-rd-withdrew-wide";
+  const day = await seedScoreEntryDay(mark, ZONE);
+  try {
+    const name = LONG_NAMES[0];
+    await prisma.player.update({ where: { id: day.missing.id }, data: { name } });
+    await withScoreEntry(
+      browser,
+      baseURL!,
+      testInfo,
+      day,
+      async (screen, page) => {
+        const line = screen.missingLine(await screen.openClose(), day.missing.id);
+        const first = line.getByRole("button", { name: "Withdrew", exact: true });
+        await first.click();
+        await expect(line.getByRole("button", { name: `Yes, ${name} withdrew` }), "the first press did not ask").toBeVisible();
+        await expect(line.getByRole("button", { name: "Keep", exact: true })).toBeVisible();
+        await expectButtonInsideTheEdge(page, `Yes, ${name} withdrew`, "Score entry, closing a round with a card missing");
+      },
+      { width: 320, height: 568 },
+    );
+  } finally {
+    await dropScoreEntryDay(mark);
+  }
 });

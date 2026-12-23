@@ -161,9 +161,9 @@ export function PlayMatchStep(props: PlayProps) {
             <button
               key={b.id}
               type="button"
-              className={b.id === shown ? "btn btn-primary" : "btn btn-secondary"}
+              className={`btn btn-name ${b.id === shown ? "btn-primary" : "btn-secondary"}`}
               aria-pressed={b.id === shown}
-              style={{ minHeight: 44 }}
+              style={{ minHeight: 48 }}
               onClick={() => setBall(b.id)}
             >
               {b.name}
