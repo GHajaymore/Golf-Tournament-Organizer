@@ -41,7 +41,7 @@ import { readSource } from "./source";
 
 /* ── What stands in ────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-type Tapped = { onPick?: (hole: number, v: HoleResult) => void };
+type Tapped = { holes?: HoleResult[]; onPick?: (hole: number, v: HoleResult) => void };
 type Struck = { onSet: (id: string, hole: number, v: number) => void };
 const drawn = vi.hoisted(() => ({ holes: null as unknown, strokes: null as unknown }));
 vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.holes = p), null) }));
@@ -489,6 +489,7 @@ describe.each<[Door]>([["me"], ["code"]])("whose it is, %s", (door) => {
     await open(createElement(Fragment, null, page(door, "ann", ["m1"]), card("holes", { door, on: "ann", pair: ["cat", "ann"], drawnAgain: true })));
     expect(phone.text(), "CONTROL: the card does not say it waits for the club").toContain("before the final was drawn again");
     expect(phone.text(), "said twice on one screen").not.toContain(NOT_SENT);
+    expect((drawn.holes as Tapped).holes, "Ann's hole against Bea was laid on the new final's card, where side A is Cat").toEqual(BLANK);
     expect(club.heard, "sent by both").toHaveLength(1);
     expect(club.heard[0].seen).toEqual(["ann", "bea"]);
   });
