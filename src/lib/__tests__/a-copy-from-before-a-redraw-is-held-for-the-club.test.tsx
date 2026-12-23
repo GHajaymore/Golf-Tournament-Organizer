@@ -154,8 +154,11 @@ function hearThePage(): void {
 const fire = (type: "online" | "offline") => act(() => heard.get(type)?.forEach((f) => f({ type })));
 /** Every status line on the screen (`role="status"`), as the person reads it. */
 const statusLines = () => phone.box.all().filter((x) => x.getAttribute("role") === "status").map((x) => x.textContent);
-/** The pair each call was handed: the LAST argument (design 4.1, `MatchCardSave` gains `seen` last). */
-const pairOf = (call: unknown[]) => (call.length > 3 ? call[call.length - 1] : undefined) ?? null;
+/**
+ * The pair each call was handed: the one LIST after the match, the card and the read (design 4.1, `MatchCardSave` gains
+ * `seen`). Found by what it is, not by being last: a save also says where its copy was made, and that is a word, not a list.
+ */
+const pairOf = (call: unknown[]) => call.slice(3).find((sent) => Array.isArray(sent)) ?? null;
 /** The final as the page draws it NOW, after the redraw: Cat v Ann. */
 const match = {
   id: "m1", aId: "cat", bId: "ann", aName: "zz-Cat", bName: "zz-Ann", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "",
