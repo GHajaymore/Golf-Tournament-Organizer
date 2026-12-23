@@ -59,7 +59,8 @@ import {
  *   names     an outsider is told the name, never the game (SB-1e); a group's name is the group's (SB-1g); a name other people's
  *             skins hold is theirs (SB-1p)
  *   people    an id not in this round makes no game (SB-1k); a player's start has him in it (SB-1n, 1r) and names only people
- *             already under that name IN THAT STORE (SB-1m, 1o-x; the control SB-1o); a made-up id is answered first (SB-1s)
+ *             already under that name IN THAT STORE (SB-1m, 1o-x; the control SB-1o); a made-up id is answered first (SB-1s); a STAFF
+ *             start may name nobody, and makes each door's game with nobody in it (SB-1r-s)
  *   (c)       on a completed tournament the lock comes first, whatever stands and whoever presses (SB-K1 to K5; K1c reopened)
  *   (d)       a press that says neither is refused in its own words, nothing written (SB-N1 to N4)
  *   removed   a stake typed over a game removed meanwhile: `Removed on another screen. ...`; typed again, started (SG-RM1, RM2)
@@ -422,6 +423,28 @@ describe("the start form (`SideBetStart`): a game already standing under that na
     expect(said.ok).toBe(false);
     expect(said.error ?? "").toMatch(NEEDS_YOU);
     expect(await gameUnder(prisma, club, "birdies")).toBeNull();
+  });
+
+  // The Principal Engineer's review of the piece D build, F3: a staff start naming nobody is a nested create of NO people. The door
+  // allows it (staff may start a game and tick people in later), so the game is made, and made empty, at both doors.
+  it("SB-1r-s the secretary starts Larch four's Birdie pot at $20, and its skins at $8, naming NOBODY: each started, saved, with nobody in it", async () => {
+    session = club.session;
+    const logged = { side: await lines(prisma, club.event, "sidegame.save"), skins: await lines(prisma, club.event, "skins.pot") };
+    const side = await press.start("birdies", 2000, "", []);
+    expect(side.ok, `a staff start naming nobody was refused at the side game door: ${side.error ?? ""}`).toBe(true);
+    const game = await gameUnder(prisma, club, "birdies");
+    expect(game, "the side game a staff start naming nobody made is not stored, or not empty").toMatchObject({ id: side.id, buyInCents: 2000, stakeNote: "", in: [], asked: [] });
+    // $20 x nobody in it: nothing in the pot yet.
+    expect(potCents(game?.buyInCents ?? 0, game?.in.length ?? 0)).toBe(0);
+    const skins = await press.startSkins(800, "", []);
+    expect(skins.ok, `a staff start naming nobody was refused at the skins door: ${skins.error ?? ""}`).toBe(true);
+    const after = await potUnder(prisma, club);
+    expect(after.pot, "the skins pot a staff start naming nobody made is not stored, or not empty").toMatchObject({ id: skins.id, buyInCents: 800, stakeNote: "", in: [] });
+    expect(after.pots, "not one Larch four skins pot").toBe(1);
+    expect(
+      { side: await lines(prisma, club.event, "sidegame.save"), skins: await lines(prisma, club.event, "skins.pot") },
+      "each start is not ONE audit line",
+    ).toEqual({ side: logged.side + 1, skins: logged.skins + 1 });
   });
 
   it("SB-1s p0's list holds p1 and a made-up id, and not herself: answered as an id not in this round, never as 'has you in it'", async () => {
