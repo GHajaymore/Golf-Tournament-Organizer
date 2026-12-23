@@ -87,8 +87,68 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
       /const refused =\s*\(was\?\.defaultTeeId \?\? null\) !== \(teeId \?\? null\) \? await acrossRoundsRefusal\(eventId, \{ kind: "field-tees" \}, excused\) : null;\s*if \(refused\) return \{ ok: false, error: refused \};/,
     );
     expect(b.indexOf("roundsThatKeepTheirTees(")).toBeLessThan(b.indexOf("acrossRoundsRefusal("));
-    expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.search(FIRST_WRITE));
+    // Its writes are made on its own transaction, the Event locked first (F-R6, 23 Dec 2026): the ask comes before every one of them.
+    const write = b.search(FIRST_WRITE_OR_LOCKED);
+    expect(write, "setEventDefaultTee writes nothing").toBeGreaterThan(-1);
+    expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(write);
     expect(b).not.toMatch(/afterTermChange|force/);
+  });
+
+  /**
+   * ASKED AGAIN BEHIND THE EVENT LOCK (F-R6, 23 Dec 2026): a first card (or a side's) that lands between the ask outside and the write
+   * would be written over, the round frozen off the set it had. So each door that moves the tees of every round asks the rule outside,
+   * then takes `lockEventFirst` on its transaction, asks `acrossRoundsRefusalUnderLock` on that same `tx` — the same question, under
+   * the same condition, the same rounds excused — returns its refusal, and only then writes. Real rows:
+   * `a-tee-press-and-a-first-card-meet.audit.test.ts`. Read to the next `\nexport `: settings.ts says "export" inside a comment.
+   */
+  const wholeBody = (file: string, name: string): string => {
+    const src = readSource(file);
+    const at = src.indexOf(`export async function ${name}(`);
+    expect(at, `${name} is not in ${file}`).toBeGreaterThan(-1);
+    const next = src.indexOf("\nexport ", at + 1);
+    return src.slice(at, next === -1 ? undefined : next);
+  };
+  const OUTSIDE = /const refused =\s*(\([^)]+\?\? null\) !== \(teeId \?\? null\)) \? await acrossRoundsRefusal\(eventId, \{ kind: "field-tees" \}(, excused)?\) : null;/;
+  const UNDER =
+    /const frozen = (\([^)]+\?\? null\) !== \(teeId \?\? null\)) \? await acrossRoundsRefusalUnderLock\(tx, eventId, \{ kind: "field-tees" \}(, excused)?\) : null;\s*if \(frozen\) return \{ ok: false, error: frozen \};/;
+  for (const name of ["setEventDefaultTee", ...Object.keys(FIELD_TEE_SITES)]) {
+    it(`${name} asks the rule again behind the Event lock, on its transaction, before it writes`, () => {
+      const b = wholeBody(COURSES, name);
+      const outside = OUTSIDE.exec(b);
+      const under = UNDER.exec(b);
+      expect(outside, `${name} no longer asks outside the lock`).not.toBeNull();
+      expect(under, `${name} does not ask again behind the lock, or drops its refusal`).not.toBeNull();
+      expect(under![1], "asked under another condition behind the lock").toBe(outside![1]);
+      expect(under![2] ?? "", "other rounds excused behind the lock").toBe(outside![2] ?? "");
+      if (name === "setEventDefaultTee") expect(under![2], "the rounds that keep their own set are excused behind the lock too").toBe(", excused");
+      const opens = b.indexOf("prisma.$transaction(");
+      const lock = b.indexOf("await lockEventFirst(tx, eventId);");
+      const write = b.search(FIRST_WRITE_OR_LOCKED);
+      expect(opens, `${name} opens no transaction`).toBeGreaterThan(-1);
+      expect(write, `${name} writes nothing`).toBeGreaterThan(-1);
+      expect(outside!.index, "asked outside before the transaction opens").toBeLessThan(opens);
+      expect(opens).toBeLessThan(lock);
+      expect(lock, "asked again before the lock is taken").toBeLessThan(under!.index);
+      expect(under!.index, "written before it is asked again").toBeLessThan(write);
+      if (name === "setEventDefaultTee") expect(under!.index).toBeLessThan(b.indexOf("putTheSetOnItsRounds(tx, "));
+    });
+  }
+
+  it("saveTournamentSettings asks a change of tee policy again behind the Event lock, and returns what it says", () => {
+    const b = wholeBody("src/app/actions/settings.ts", "saveTournamentSettings");
+    const outside = /const teeRefusal = (next\.teePolicy !== cleanSettings\(event\)\.teePolicy) \? await acrossRoundsRefusal\(eventId, \{ kind: "field-tees" \}\) : null;\s*if \(teeRefusal\) return \{ ok: false, error: teeRefusal \};/.exec(b);
+    const moves = /const policyMoves = ([^;]+);/.exec(b);
+    expect(outside, "the policy is no longer asked outside the lock").not.toBeNull();
+    expect(moves?.[1], "asked under another condition behind the lock").toBe(outside![1]);
+    const under =
+      /changeWithinLimit\(eventId, \{ attendanceMode: next\.attendanceMode \}, async \(tx\)[^=]*=> \{\s*if \(policyMoves\) \{\s*await lockEventFirst\(tx, eventId\);\s*const frozen = await acrossRoundsRefusalUnderLock\(tx, eventId, \{ kind: "field-tees" \}\);\s*if \(frozen\) return frozen;\s*\}\s*await tx\.event\.update\(/.exec(
+        b,
+      );
+    expect(under, "the write does not lock and ask again before it writes").not.toBeNull();
+    expect(outside!.index).toBeLessThan(under!.index);
+    expect(b.search(FIRST_WRITE_OR_LOCKED), "written before it is asked again").toBeGreaterThan(under!.index);
+    // What the transaction refused is said, never dropped as a Saved.
+    expect(b).toMatch(/if \(!saved\.ok\) return \{ ok: false, error: saved\.error \};\s*if \(saved\.value\) return \{ ok: false, error: saved\.value \};/);
   });
 
   for (const [name, file] of Object.entries(FIELD_TEE_SITES)) {
