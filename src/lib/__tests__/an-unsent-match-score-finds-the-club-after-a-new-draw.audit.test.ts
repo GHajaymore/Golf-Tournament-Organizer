@@ -6,14 +6,18 @@ import { PrismaClient } from "@prisma/client";
 /**
  * AN UNSENT SCORE FOR A MATCH THE PAGE NO LONGER DRAWS, ON REAL ROWS (Test Engineer, 23 Dec 2026, before the build).
  *
- * Two halves the phone's own file (the same name, `.test.tsx`) cannot hold:
+ * What the phone's own file (the same name, `.test.tsx`) cannot hold:
  *
  *   1. WHAT THE CLUB IS TOLD. The block only sends the copy as it was made; that the club then writes a line, and tells Bea
- *      she is no longer in the final, is the doors' own work and is there already. CONTROL: green on the base, at all four
- *      doors a copy can go through. If one of them asked "is she in this match?" first, every stranded copy would end as a
- *      card kept on her phone and the committee would never hear of it.
- *   2. WHICH MATCHES THE PAGE SAYS ARE BEA'S (`mine`). Every one it knows of, not the one it draws and not only those it
- *      may show: a copy for a match she still has is its own card's to send. RED on the base: the pages say nothing.
+ *      she is no longer in the final, is the doors' own work and is there already. CONTROL: green on the base at three of the
+ *      four doors a copy can go through. If one of them asked "is she in this match?" first, every stranded copy would end as a
+ *      card kept on her phone and the committee would never hear of it. The fourth, a TAPPED card at the round code, is RED: the
+ *      app chose the name that phone is open under, so the phone is told of "this phone's" hole and the club of "a phone at
+ *      the round code" (Golf, 23 Dec evening, sections 3a and 4).
+ *   2. WHICH REFUSALS ARE ONLY FOR NOW (Golf 3c): the eight returns the phone waits on instead of putting the card away.
+ *   3. WHAT EACH PAGE SAYS IT KNOWS. `mine`: every match of Bea's, not the one it draws and not only those it may show: a copy
+ *      for a match she still has is its own card's to send. `offered`, at the round code: the round's matches with their pairs
+ *      and who can be chosen by name, which is how the phone knows a match is gone. RED on the base: the pages say neither.
  *
  * Bea keeps the final, Ann v Bea (Ann side A). The rule then names Cat and Ann, and the secretary draws it again.
  * Invented names, `@example.invalid`, every row under one mark and deleted after.
@@ -50,6 +54,7 @@ const asBea = () => void Object.assign(session, { email: at("bea"), role: "playe
 async function cleanup() {
   const clubs = await prisma.organization.findMany({ where: { name: { startsWith: TAG } }, select: { id: true } });
   await prisma.event.deleteMany({ where: { organizationId: { in: clubs.map((c) => c.id) } } });
+  await prisma.course.deleteMany({ where: { organizationId: { in: clubs.map((c) => c.id) } } });
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 beforeAll(cleanup, 60_000);
@@ -106,36 +111,50 @@ async function final(keptBy: "holes" | "cards" = "holes") {
     expect([now.playerAId, now.playerBId], "CONTROL: drawn again as Cat v Ann").toEqual([ids.cat, ids.ann]);
   };
   /** Another round of the same tournament, with matches in it. */
-  const round = async (type: string, lineupPublished: boolean, pairs: Array<[string, string]>) => {
-    const s = await prisma.stage.create({ data: { eventId, position: 1, type, format: "Match Play", holes: 18, scoringBasis: "gross", scoreInput: "hole-results", lineupPublished } });
+  const round = async (type: string, lineupPublished: boolean, pairs: Array<[string, string]>, by: "holes" | "cards" = "holes") => {
+    const scoreInput = by === "cards" ? "gross-cards" : "hole-results";
+    const s = await prisma.stage.create({ data: { eventId, position: 1, type, format: "Match Play", holes: 18, scoringBasis: "gross", scoreInput, lineupPublished } });
     const matches: string[] = [];
     for (const [a, b] of pairs) matches.push((await prisma.match.create({ data: { eventId, stageId: s.id, groupId: group.id, round: 1, playerAId: a, playerBId: b, holes: JSON.stringify(NONE) } })).id);
     return { stageId: s.id, matches };
   };
-  const beaAtTheCode = (stageId = stage.id) => void (play = { eventId, stageId, playerId: ids.bea, playerName: `${TAG} bea`, roundLabel: "Final" });
-  return { eventId, stageId: stage.id, matchId: match.id, ids, drawAgain, round, beaAtTheCode };
+  const atTheCode = (who: "ann" | "bea" | "cat", stageId = stage.id) => void (play = { eventId, stageId, playerId: ids[who], playerName: `${TAG} ${who}`, roundLabel: "Final" });
+  const beaAtTheCode = (stageId = stage.id) => atTheCode("bea", stageId);
+  return { orgId: org.id, eventId, stageId: stage.id, matchId: match.id, ids, drawAgain, round, atTheCode, beaAtTheCode };
 }
 type Final = Awaited<ReturnType<typeof final>>;
 
+/** Every mark an answer carries, by name: what decides whether the phone keeps its copy, forgets it or waits. */
+const marksOn = (res: Answer): string[] => {
+  const said = res as Answer & { stopped?: unknown; wait?: unknown };
+  return [...(said.forGood ? ["forGood"] : []), ...(said.stopped !== undefined ? ["stopped"] : []), ...(said.wait !== undefined ? [`wait: ${String(said.wait)}`] : [])];
+};
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const [ANN, BEA, CAT] = ["ann", "bea", "cat"].map((who) => literal(`${TAG} ${who}`));
 /** The ruling's sentence for a player no longer in it, and the club's line for a send that says its pair. */
 const toldBea = (what: string) => new RegExp(`^This final was drawn again and you are no longer in it: it is now ${CAT} v ${ANN}\\. ${what} not saved, and the club has been told\\.$`, "i");
 const clubsLine = (what: string, ends: string) => new RegExp(`^${BEA}['’]s phone sent ${what} for ${ANN} v ${BEA}, after the final was drawn again as ${CAT} v ${ANN}\\. ${ends} not saved\\.$`, "i");
+/** Any club line for a refused press, in both its first words. */
+const PHONE_SENT = /phone (?:at the round code )?sent/i;
+/** A tapped card at the round code: nobody knows who held the phone, so it is told of "this phone's" and the club of no name. */
+const HOLES_AT_THE_CODE = {
+  told: new RegExp(`^This final was drawn again: it is now ${CAT} v ${ANN}\\. This phone['’]s ["“]hole 1 won by ${ANN}["”] was not saved, and the club has been told\\.$`, "i"),
+  line: new RegExp(`^A phone at the round code sent hole 1 won by ${ANN} for ${ANN} v ${BEA}, after the final was drawn again as ${CAT} v ${ANN}\\. It was not saved\\.$`, "i"),
+};
 const HOLES = { told: toldBea(`Your ["“]hole 1 won by ${ANN}["”] was`), line: clubsLine(`hole 1 won by ${ANN}`, "It was") };
 const SCORES = { told: toldBea("Your scores for holes 1 and 2 were"), line: clubsLine(`${BEA}['’]s scores, hole 1: 5, hole 2: 4,`, "They were") };
 const ONE_WON: Won[] = NONE.map((_, i) => (i === 0 ? "A" : null));
 const TWO_SCORES = BLANK.map((_, i) => (i === 0 ? 5 : i === 1 ? 4 : null));
 
-describe("the copy as it was made, sent by Bea after the redraw (CONTROL: green on the base, at all four doors)", () => {
+describe("the copy as it was made, sent by Bea after the redraw (CONTROL: green on the base, but for the round code's tapped card: RED)", () => {
   type Row = { door: string; keptBy: "holes" | "cards"; says: { told: RegExp; line: RegExp }; send: (w: Final, seen: [string, string]) => Promise<Answer> };
   const ROWS: Row[] = [
     { door: "My match, tapped", keptBy: "holes", says: HOLES, send: (w, seen) => keepMyMatchHoles(w.matchId, ONE_WON, NONE, seen, w.eventId) as Promise<Answer> },
     { door: "My match, her strokes", keptBy: "cards", says: SCORES, send: (w, seen) => keepMyMatchCard(w.matchId, TWO_SCORES, BLANK, seen, w.eventId) as Promise<Answer> },
-    { door: "the round code, tapped", keptBy: "holes", says: HOLES, send: (w, seen) => savePlayMatchHoles(w.matchId, ONE_WON, { readHoles: NONE, seen, madeIn: `${w.eventId}|${w.stageId}` }) as Promise<Answer> },
+    { door: "the round code, tapped", keptBy: "holes", says: HOLES_AT_THE_CODE, send: (w, seen) => savePlayMatchHoles(w.matchId, ONE_WON, { readHoles: NONE, seen, madeIn: `${w.eventId}|${w.stageId}` }) as Promise<Answer> },
     { door: "the round code, her strokes", keptBy: "cards", says: SCORES, send: (w, seen) => savePlayMatchCard(w.matchId, TWO_SCORES, { read: BLANK, seen, madeIn: `${w.eventId}|${w.stageId}` }) as Promise<Answer> },
   ];
-  it.each(ROWS)("$door: told she is no longer in it, for good; ONE club line naming her phone, what it held and Ann v Bea; nothing on Cat v Ann; the same send again adds no line", async ({ keptBy, says, send }) => {
+  it.each(ROWS)("$door: told in the ruled words, for good; ONE club line with what it held and Ann v Bea; nothing on Cat v Ann; the same send again adds no line", async ({ keptBy, says, send }) => {
     const w = await final(keptBy);
     await w.drawAgain();
     asBea();
@@ -146,13 +165,134 @@ describe("the copy as it was made, sent by Bea after the redraw (CONTROL: green 
       expect(res.error, `the ${time} send is not answered in the ruling's words`).toMatch(says.told);
       expect(res.forGood, `the ${time} send is not marked as the last word: the phone would keep the card and say nobody was told`).toBe(true);
     }
-    const lines = (await prisma.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail).filter((d) => /phone sent/i.test(d));
+    const lines = (await prisma.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail).filter((d) => PHONE_SENT.test(d));
     expect(lines, "not ONE line in Recent changes").toHaveLength(1);
     expect(lines[0]).toMatch(says.line);
     const now = await prisma.match.findUniqueOrThrow({ where: { id: w.matchId } });
     expect(JSON.parse(now.holes), "Bea's hole is on Cat v Ann").toEqual(NONE);
     const cards = await prisma.matchScorecard.findMany({ where: { matchId: w.matchId }, select: { strokes: true } });
     expect(cards.filter((c) => (JSON.parse(c.strokes) as unknown[]).some((v) => v !== null)), "Bea's strokes are on Cat v Ann").toEqual([]);
+  });
+});
+
+const clubLines = async (w: Final) => (await prisma.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail).filter((d) => PHONE_SENT.test(d));
+
+/**
+ * S4b (Golf 3a). By hand: a tapped match opens at the round code as its first player, so two phones that kept Ann v Bea are both
+ * "Ann", in the final before and after; and a phone whose new match was opened first is "Cat". One hole, one answer, one line.
+ */
+it("S4b. the round code, tapped, the final drawn again without Bea: whatever name the phone is open under, the same answer with no 'you', and ONE club line naming nobody's phone (RED on the base)", async () => {
+  const w = await final();
+  await w.drawAgain();
+  for (const who of ["ann", "cat"] as const) {
+    w.atTheCode(who);
+    const res = (await savePlayMatchHoles(w.matchId, ONE_WON, { readHoles: NONE, seen: [w.ids.ann, w.ids.bea], madeIn: `${w.eventId}|${w.stageId}` })) as Answer;
+    expect(res.ok, `opened as ${who}: TAKEN for Cat v Ann`).toBe(false);
+    expect(res.error, `opened as ${who}`).toMatch(HOLES_AT_THE_CODE.told);
+    expect(res.forGood).toBe(true);
+  }
+  const lines = await clubLines(w);
+  expect(lines, "one hole, told to the club once for each name the phone was opened under").toHaveLength(1);
+  expect(lines[0], "a phone nobody named is said to be somebody's").toMatch(HOLES_AT_THE_CODE.line);
+  expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: w.matchId } })).holes), "laid on the new final").toEqual(NONE);
+});
+
+/**
+ * A MATCH OF TWO SIDES. The pair on the copy is two TEAM ids, and the match keeps them when a partner is changed, so the copy is not
+ * "for a pair before": Bea is off her side, and the door says so. No mark, so the phone keeps the card with Remove, and no line.
+ */
+describe("a match of sides, Bea's place on her side given to Cat (CONTROL: green on the base, at all four doors)", () => {
+  type Pair = [string, string];
+  const SIDES: Array<{ door: string; keptBy: "holes" | "cards"; send: (w: Final, matchId: string, seen: Pair, stageId: string) => Promise<Answer> }> = [
+    { door: "My match, tapped", keptBy: "holes", send: (w, m, seen) => keepMyMatchHoles(m, ONE_WON, NONE, seen, w.eventId) as Promise<Answer> },
+    { door: "My match, strokes", keptBy: "cards", send: (w, m, seen) => keepMyMatchCard(m, TWO_SCORES, BLANK, seen, w.eventId) as Promise<Answer> },
+    { door: "the round code, tapped", keptBy: "holes", send: (w, m, seen, s) => savePlayMatchHoles(m, ONE_WON, { readHoles: NONE, seen, madeIn: `${w.eventId}|${s}` }) as Promise<Answer> },
+    { door: "the round code, strokes", keptBy: "cards", send: (w, m, seen, s) => savePlayMatchCard(m, TWO_SCORES, { read: BLANK, seen, madeIn: `${w.eventId}|${s}` }) as Promise<Answer> },
+  ];
+  it.each(SIDES)("$door: refused as not her match, with no mark and no club line; nothing on the match", async ({ keptBy, send }) => {
+    const w = await final();
+    const { stageId, matches } = await w.round("Team Session", true, [["", ""]], keptBy);
+    const side = async (name: string, playerId: string) =>
+      (await prisma.team.create({ data: { eventId: w.eventId, stageId, name: `${TAG} ${name}`, members: { create: [{ playerId, position: 0 }] } } })).id;
+    const seen: Pair = [await side("reds", w.ids.ann), await side("blues", w.ids.bea)];
+    await prisma.match.update({ where: { id: matches[0] }, data: { teamAId: seen[0], teamBId: seen[1] } });
+    await prisma.teamMember.updateMany({ where: { teamId: seen[1], playerId: w.ids.bea }, data: { playerId: w.ids.cat } });
+    asBea();
+    w.beaAtTheCode(stageId);
+    const res = await send(w, matches[0], seen, stageId);
+    expect(res.ok, "a player off the side wrote its match").toBe(false);
+    expect(res.error).toBe("You can only enter scores for your own match.");
+    expect(marksOn(res), "a mark the club did not earn: nobody was told").toEqual([]);
+    expect(await clubLines(w)).toEqual([]);
+    expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: matches[0] } })).holes)).toEqual(NONE);
+  });
+});
+
+/**
+ * ONLY FOR NOW (Golf 3c; the design's answer 5, eight returns of `play.ts`). Each is asked before the door gets as far as the draw, so
+ * without the mark a card the club would have written a line for tomorrow is put away today as "Not saved". The club ARCHIVED is not
+ * one of them: for a player that is the last word this year, so it is a kept card, and nothing is sent again.
+ */
+describe.each<["holes" | "cards"]>([["holes"], ["cards"]])("which refusals at the round code are only for now, a final kept by %s", (keptBy) => {
+  const send = (w: Final, matchId: string, stageId: string) => {
+    const opts = { seen: [w.ids.ann, w.ids.bea] as [string, string], madeIn: `${w.eventId}|${stageId}` };
+    return (keptBy === "holes" ? savePlayMatchHoles(matchId, ONE_WON, { ...opts, readHoles: NONE }) : savePlayMatchCard(matchId, TWO_SCORES, { ...opts, read: BLANK })) as Promise<Answer>;
+  };
+  type State = { state: string; says: RegExp; marks: string[]; make: (w: Final) => Promise<{ matchId: string; stageId: string } | null> };
+  const STATES: State[] = [
+    {
+      state: "RED on the base: the code's session has ended", says: /^Your session expired\. Enter the round code again\.$/, marks: ["wait: code"],
+      make: async () => {
+        play = null;
+        return null;
+      },
+    },
+    {
+      state: "RED on the base: the tournament is not published yet", says: /play hasn['’]t started/, marks: ["wait: later"],
+      make: async (w) => {
+        await prisma.event.update({ where: { id: w.eventId }, data: { status: "draft", launchedAt: null } });
+        return null;
+      },
+    },
+    {
+      state: "RED on the base: two courses, and none chosen for the round", says: /^Scores can['’]t go in yet, because no course has been chosen for /, marks: ["wait: later"],
+      make: async (w) => {
+        for (const name of ["Old", "New"]) {
+          const course = await prisma.course.create({
+            data: { organizationId: w.orgId, name: `${TAG} ${name}`, pars: JSON.stringify(PARS), yards: JSON.stringify(new Array(18).fill(380)), strokeIndex: JSON.stringify(PARS.map((_, i) => i + 1)) },
+          });
+          await prisma.eventCourse.create({ data: { eventId: w.eventId, courseId: course.id } });
+        }
+        await prisma.event.update({ where: { id: w.eventId }, data: { course: "", customPars: "", customStrokeIndex: "" } });
+        // Gross match play needs no card at all: net needs its stroke index.
+        await prisma.stage.update({ where: { id: w.stageId }, data: { scoringBasis: "net" } });
+        return null;
+      },
+    },
+    {
+      state: "RED on the base: a cup lineup not announced", says: /^This session['’]s lineup hasn['’]t been announced yet/, marks: ["wait: later"],
+      make: async (w) => {
+        const cup = await w.round("Team Session", false, [[w.ids.ann, w.ids.bea]], keptBy);
+        w.beaAtTheCode(cup.stageId);
+        return { matchId: cup.matches[0], stageId: cup.stageId };
+      },
+    },
+    {
+      state: "CONTROL, green on the base: the club is archived, which waits for nothing", says: /^This tournament is paused: the club['’]s subscription ended on /, marks: [],
+      make: async (w) => {
+        await prisma.event.update({ where: { id: w.eventId }, data: { archivedAt: new Date() } });
+        return null;
+      },
+    },
+  ];
+  it.each(STATES)("$state", async ({ says, marks, make }) => {
+    const w = await final(keptBy);
+    w.beaAtTheCode();
+    const at = (await make(w)) ?? { matchId: w.matchId, stageId: w.stageId };
+    const res = await send(w, at.matchId, at.stageId);
+    expect(res.ok).toBe(false);
+    expect(res.error, "CONTROL: not this refusal, so its mark says nothing").toMatch(says);
+    expect(marksOn(res)).toEqual(marks);
   });
 });
 
@@ -166,11 +306,22 @@ function partsOf(node: unknown, out: ReactElement<Record<string, unknown>>[] = [
   }
   return out;
 }
-/** THE ONE ADAPTER: what each page tells the block of whose matches it knows (`mine`), sorted; it fails where the page says nothing. */
-function mineOf(drawn: unknown, door: "me" | "code"): string[] {
+/** THE ONE ADAPTER: what each page hands the block, `mine` and `offered`; each fails where the page says nothing. */
+function blockOf(drawn: unknown, door: "me" | "code"): Record<string, unknown> | undefined {
   const parts = partsOf(drawn);
   const block = door === "me" ? parts.find((p) => p.type === KeptCards)?.props : (parts.find((p) => p.type === PlayClient)?.props.keptCards as Record<string, unknown> | undefined);
   expect(block, "CONTROL: the page draws the kept cards").toBeDefined();
+  return block;
+}
+/** The round's list as the round code's page hands it: "<match> <first> <second>", and who can be chosen by name. */
+function offeredBy(drawn: unknown): { matches: string[]; players: string[] } | null {
+  const offered = blockOf(drawn, "code")?.offered as { matches: Array<{ id: string; seen: [string, string] }>; players: string[] } | null | undefined;
+  expect(offered, "the page does not tell the block what the round's list offers (Golf, section 4: how the phone knows a match is gone)").toBeDefined();
+  return offered ? { matches: offered.matches.map((m) => [m.id, ...m.seen].join(" ")).sort(), players: [...offered.players].sort() } : null;
+}
+/** Whose matches the page knows, sorted. */
+function mineOf(drawn: unknown, door: "me" | "code"): string[] {
+  const block = blockOf(drawn, door);
   expect(Array.isArray(block?.mine), "the page does not tell the block which matches are Bea's (design, section 1: `mine`)").toBe(true);
   return [...(block?.mine as string[])].sort();
 }
@@ -217,5 +368,40 @@ describe("which matches each page says are Bea's (RED on the base: neither page 
     expect(mineOf(await myMatch(), "me"), "My match calls a match she still has nobody's").toEqual(cup.matches);
     w.beaAtTheCode(cup.stageId);
     expect(mineOf(await playPage(), "code"), "the round code calls a match she still has nobody's").toEqual(cup.matches);
+  });
+
+  it("the round code, one phone keeping the group: the group's matches are the phone's while it keeps them, and no longer when another phone does", async () => {
+    const w = await final();
+    const pool = await w.round("Round Robin", true, [[w.ids.bea, w.ids.cat], [w.ids.ann, w.ids.cat]]);
+    const group = [w.ids.ann, w.ids.bea, w.ids.cat];
+    const teeSheet = JSON.stringify({ savedAt: new Date().toISOString(), startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: group }] });
+    await prisma.stage.update({ where: { id: pool.stageId }, data: { scoreKeeping: "group", teeSheet, teeSheetPublished: true } });
+    const groupKey = `tee:${[...group].sort().join(",")}`;
+    const keeper = await prisma.scoringKeeper.create({ data: { eventId: w.eventId, stageId: pool.stageId, groupKey, playerId: w.ids.bea } });
+    w.beaAtTheCode(pool.stageId);
+    expect(mineOf(await playPage(), "code"), "a card this phone is keeping would be sent behind its back").toEqual([...pool.matches].sort());
+    await prisma.scoringKeeper.update({ where: { id: keeper.id }, data: { playerId: w.ids.cat, epoch: 2 } });
+    expect(mineOf(await playPage(), "code"), "another phone keeps the group now").toEqual([pool.matches[0]]);
+  });
+});
+
+describe("what the round code's page says the round's list offers (RED on the base: it says nothing)", () => {
+  it("every match of the round with its pair as it is drawn NOW, not only this player's; and who can be chosen by name, not somebody who has left the field", async () => {
+    const w = await final();
+    w.atTheCode("cat");
+    expect(offeredBy(await playPage()), "Cat is in no match yet, and the list holds Ann v Bea").toEqual({ matches: [`${w.matchId} ${w.ids.ann} ${w.ids.bea}`], players: [w.ids.ann, w.ids.bea, w.ids.cat].sort() });
+    await w.drawAgain();
+    await prisma.player.update({ where: { id: w.ids.bea }, data: { status: "withdrawn" } });
+    w.atTheCode("cat");
+    expect(offeredBy(await playPage())).toEqual({ matches: [`${w.matchId} ${w.ids.cat} ${w.ids.ann}`], players: [w.ids.ann, w.ids.cat].sort() });
+  });
+
+  it("a cup lineup not announced: no list, and nothing the page hands the phone names a match that is not Bea's", async () => {
+    const w = await final();
+    const cup = await w.round("Team Session", false, [[w.ids.ann, w.ids.bea], [w.ids.ann, w.ids.cat]]);
+    w.beaAtTheCode(cup.stageId);
+    const drawn = await playPage();
+    expect(offeredBy(drawn)).toBeNull();
+    expect(JSON.stringify(blockOf(drawn, "code")), "the lineup is readable in the page before it is announced").not.toMatch(new RegExp([cup.matches[1], w.ids.ann, w.ids.cat].join("|")));
   });
 });

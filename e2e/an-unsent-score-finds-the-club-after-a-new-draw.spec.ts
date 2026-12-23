@@ -22,11 +22,17 @@ import { expectFitsAt320, buttonFaults, pageSidewaysPx, LONG_NAMES } from "./ove
  *
  * By both doors, on a phone 393 wide and one 320 wide. Whose phone it is differs: signed in it is Bea's, and the redraw
  * drops Bea; at the round code a tapped match opens as its FIRST player, whoever holds the phone (`groupNeedsName`), so
- * there the redraw drops Ann.
+ * there only the redraw that drops Ann leaves the phone with no match (S4). With Bea dropped the phone is still Ann's, and the
+ * card itself says it and sends it (S4b: the component and database rows of the same name).
+ *
+ * Nobody chose the name at the round code, so there the answer says "this phone's" and never "you" or "your", and the club's
+ * line says "A phone at the round code" and names nobody (Golf, 23 Dec evening, section 3a).
  *
  * Its own throwaway club for each, invented names, `@example.invalid`, dropped in a `finally`.
- * WHAT IT CANNOT SEE: a stroke card, a refusal with no line, another player on the phone, a full store (component rows in
- * `an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx`), and a page opened with no signal (no page is kept).
+ * WHAT IT CANNOT SEE: a stroke card, a refusal with no line, another player on the phone, a full store, the club taking it after all, a
+ * refusal that is only for now (component rows in `an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx`). And a page
+ * OPENED with no signal, which nobody can see: the worker keeps four static files and no page (`public/sw.js`), so "with or without
+ * signal" is true of a page already open.
  */
 
 const WALKED = ["phone", "small-phone"];
@@ -86,12 +92,26 @@ async function theFinal(mark: string, [ann, bea]: readonly [string, string], lea
 }
 type Final = Awaited<ReturnType<typeof theFinal>>;
 
-type Door = { name: string; leaves: 0 | 1; /** What the page says with no match on it. */ noMatch: RegExp; open: (page: Page, w: Final, baseURL: string) => Promise<void> };
+type Door = {
+  name: string;
+  leaves: 0 | 1;
+  /** What the title says of the player the redraw drops. */
+  drops: string;
+  /** What the page says with no match on it. */
+  noMatch: RegExp;
+  /** The door's own sentence, and the first words of the club's line. */
+  told: (w: Final) => RegExp;
+  sender: (w: Final) => string;
+  open: (page: Page, w: Final, baseURL: string) => Promise<void>;
+};
 const DOORS: Record<"me" | "code", Door> = {
   me: {
     name: "My match",
     leaves: 1,
+    drops: "without Bea, whose phone it is",
     noMatch: /^You have no match to keep in this tournament\./,
+    told: (w) => new RegExp(`^This final was drawn again and you are no longer in it: it is now ${w.now}\\. Your ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
+    sender: (w) => `${w.player}['’]s phone`,
     open: async (page, w, baseURL) => {
       const { session } = await memberSession(w.eventId, w.email, w.player);
       await signInWith(page.context(), baseURL, session, w.eventId);
@@ -101,7 +121,10 @@ const DOORS: Record<"me" | "code", Door> = {
   code: {
     name: "the round code's page",
     leaves: 0,
+    drops: "without Ann, the player the page is opened as whoever holds the phone (S4)",
     noMatch: /^No match for you in /,
+    told: (w) => new RegExp(`^This final was drawn again: it is now ${w.now}\\. This phone['’]s ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
+    sender: () => "A phone at the round code",
     open: async (page, w) => {
       await page.goto("/play");
       await expect(page.getByLabel("Your code"), "/play has not drawn its code box").toBeEnabled({ timeout: 20_000 });
@@ -158,7 +181,7 @@ async function drawAgain(rounds: Page, w: Final) {
 
 for (const which of ["me", "code"] as const) {
   const door = DOORS[which];
-  test(`${door.name}: a hole entered with no signal, the final drawn again without its player: shown, sent once, the club told, Got it`, async ({ browser, baseURL }, testInfo) => {
+  test(`${door.name}: a hole entered with no signal, the final drawn again ${door.drops}: shown, sent once, the club told, Got it`, async ({ browser, baseURL }, testInfo) => {
     test.skip(!WALKED.includes(testInfo.project.name), "walked on a phone 393 wide and one 320 wide");
     const mark = markFor(which, testInfo.project.name);
     const phone = await phoneOf(browser, testInfo.project.use, baseURL!);
@@ -201,7 +224,7 @@ for (const which of ["me", "code"] as const) {
       signal.answer();
       const told = page.getByText(TOLD, { exact: true });
       await expect(told, "the club's answer is not shown").toBeVisible({ timeout: 40_000 });
-      const sentence = new RegExp(`^This final was drawn again and you are no longer in it: it is now ${w.now}\\. Your ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`);
+      const sentence = door.told(w);
       await expect(page.getByText(sentence), "not the door's own sentence").toBeVisible();
       await expect(waiting, "still said as not sent").toHaveCount(0);
       signal.is = "fine";
@@ -213,7 +236,7 @@ for (const which of ["me", "code"] as const) {
       expect(await buttonFaults(page, "Got it")).toEqual([]);
 
       // The club is told: by name, on the final's place and in Recent changes, and nothing is on the new final.
-      const line = new RegExp(`${w.player}['’]s phone sent hole 1 won by Zz Ann for ${w.pair}, after the final was drawn again as ${w.now}\\. It was not saved\\.`);
+      const line = new RegExp(`${door.sender(w)} sent hole 1 won by Zz Ann for ${w.pair}, after the final was drawn again as ${w.now}\\. It was not saved\\.`);
       await gotoStages(rounds);
       const card = await openRound(rounds, w.stageId);
       await expect(card.getByText(line).first(), "Rounds does not say what the phone held").toBeVisible();
