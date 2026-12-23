@@ -5,6 +5,7 @@ import { seedOrganizer, teardownOrganizer, medalEmail, memberSession } from "./o
 import { pressRadio } from "./press-radio";
 import { expectLaunched } from "./end-early";
 import { statusFixture, prisma } from "./status-fixture";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
  * A PLAYER REPORTS THEIR OWN KNOCKOUT TIE, AND THE COMMITTEE APPROVES IT.
@@ -287,6 +288,34 @@ test("the secretary records, undoes, approves and changes knockout results on Sc
       expect(over).toBeLessThanOrEqual(0);
     });
     expect(errors).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
+
+/**
+ * "<NAME> WON" ON SCORE ENTRY'S LIST OF TIES, ON A SCREEN 320 WIDE (QA, 23 Dec 2026): each of the two buttons carries a player's
+ * whole name at 15px on a plain `.btn`. Its style asks for `overflow-wrap: anywhere`, which does nothing under the class's
+ * `white-space: nowrap`. The first tie is 1 v 4 off the seeds, both with long names. Measured, not pressed: no result is recorded.
+ * Its own club (`zz-status-ko-names-*`), deleted in the `finally`.
+ */
+test("the two buttons that record who won a tie stay on a screen 320 wide when the names are long", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(120_000);
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "ko-names",
+    players: 4,
+    event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", status: "live" },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+  });
+  try {
+    for (const [i, seed] of [1, 4].entries()) await prisma.player.updateMany({ where: { eventId: f.eventId, seed }, data: { name: LONG_NAMES[i] } });
+    const page = await f.ctx.newPage();
+    await page.setViewportSize({ width: 320, height: 568 });
+    const tie = page.locator('[data-tie="winners-0-0"]');
+    await open(page, `/entry?round=${f.stageIds[0]}`, tie);
+    for (const name of LONG_NAMES) await expect(tie.locator("button.btn", { hasText: `${name} won` }), `${name} is not in the first tie`).toBeVisible();
+    await expectButtonInsideTheEdge(page, " won", "Score entry, a knockout's ties");
   } finally {
     await f.done();
   }

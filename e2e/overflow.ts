@@ -79,3 +79,74 @@ export async function expectFitsAt320(page: Page, screen: Locator, where: string
 export async function pageSidewaysPx(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
+
+/** Two invented people with names as long as double-barrelled ones run: 40 and 42 characters, half of what the app takes (`PERSON_NAME_MAX`). */
+export const LONG_NAMES = ["Zz Maria-Magdalena Fitzgerald-Montgomery", "Zz Bartholomew Featherstone-Ravenscroft Jr"] as const;
+
+/**
+ * HOW FAR ONE BUTTON THAT SAYS A NAME RUNS PAST THE EDGE, measured, with the sentence that says so (QA, 23 Dec 2026).
+ *
+ * A plain `.btn` is `white-space: nowrap`, so its words are as wide as the name in them. `overflowing` sees the button's
+ * box and not its words, and words centred in a box that was held to its column spill out of BOTH sides of it; so this
+ * measures the box and the words, and both edges. The edge is the screen's, or that of whatever clips the button on the
+ * way up. A button inside something that scrolls sideways is not past it, the same exemption as `overflowing`.
+ *
+ * `words` finds the button by what it SAYS (never its aria-label); of several, the one furthest out is answered for. None
+ * drawn is an error, never a pass. Read in one `page.evaluate`, not through a named locator (Firefox, B183).
+ */
+export async function buttonPastTheEdge(page: Page, words: string): Promise<{ past: number; said: string }> {
+  const found = await page.evaluate((wanted) => {
+    const tidy = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+    const vw = document.documentElement.clientWidth;
+    const buttons = [...document.querySelectorAll<HTMLElement>(".btn")].filter(
+      (b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== "hidden" && tidy(b.textContent).includes(wanted),
+    );
+    const each = buttons.map((b) => {
+      let left = 0;
+      let right = vw;
+      let scrolls = false;
+      for (let n = b.parentElement; n && n !== document.body; n = n.parentElement) {
+        const ox = getComputedStyle(n).overflowX;
+        if (ox === "auto" || ox === "scroll") {
+          scrolls = true;
+          break;
+        }
+        if (ox === "hidden" || ox === "clip") {
+          const r = n.getBoundingClientRect();
+          left = Math.max(left, r.left);
+          right = Math.min(right, r.right);
+        }
+      }
+      const box = b.getBoundingClientRect();
+      // Words the button itself cuts short (an ellipsis) are not past its edge.
+      const cuts = [b, ...b.querySelectorAll("*")].some((el) => el instanceof HTMLElement && getComputedStyle(el).overflowX !== "visible");
+      const range = document.createRange();
+      range.selectNodeContents(b);
+      const text = cuts ? box : range.getBoundingClientRect();
+      const says = tidy(b.textContent);
+      const rightBy = scrolls ? 0 : Math.max(0, Math.round(Math.max(box.right, text.right) - right));
+      const leftBy = scrolls ? 0 : Math.max(0, Math.round(left - Math.min(box.left, text.left)));
+      const fits = Math.max(0, says.length - Math.ceil((rightBy + leftBy) / (text.width / Math.max(1, says.length))));
+      return { says, rightBy, leftBy, fits, vw };
+    });
+    return each.sort((a, b) => Math.max(b.rightBy, b.leftBy) - Math.max(a.rightBy, a.leftBy))[0] ?? null;
+  }, words);
+  if (!found) throw new Error(`no button on the screen says "${words}", so nothing was measured`);
+  const past = Math.max(found.rightBy, found.leftBy);
+  const left = found.leftBy > 0 ? ` and ${found.leftBy}px past the left one` : "";
+  return {
+    // A pixel either way is rounding, as in `overflowing`.
+    past: past <= 1 ? 0 : past,
+    said:
+      `the button "${found.says}" (${found.says.length} characters) runs ${found.rightBy}px past the right edge${left} ` +
+      `of a screen ${found.vw}px wide; about ${found.fits} characters would fit on its one line`,
+  };
+}
+
+/** That button is whole on the screen, and then nothing else is past the edge either. The button first, so a failure names it. */
+export async function expectButtonInsideTheEdge(page: Page, words: string, where: string): Promise<void> {
+  const { past, said } = await buttonPastTheEdge(page, words);
+  expect(past, `${where}: ${said}`).toBe(0);
+  expect(await overflowing(page), `${where}: the button "${words}" fits, and something else runs past the edge`).toEqual([]);
+  expect(await pageSidewaysPx(page), `${where}: the button "${words}" fits, and the page scrolls sideways`).toBeLessThanOrEqual(0);
+}
