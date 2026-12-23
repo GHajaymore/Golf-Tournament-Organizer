@@ -154,8 +154,14 @@ function onItsCard<T extends TeeWithCard>(here: T[], all: readonly T[], at: Play
 /**
  * The same, for a ROSTER with no round in hand (the flights, the event-wide figures): every set is kept, since none
  * is at the wrong course, and those at the tournament's own course carry the card the tournament is scored on.
+ *
+ * NAMING NO COURSE, AND KEEPING NO SET (`keepsNoSet`; the Golf Product Lead, 23 Dec 2026, "roster tees keeps no set"): the kept card
+ * belongs to the course with no tees and prices no set, ever. Every set comes back as loaded, on its own course's card: 20.6 naming
+ * Blue 74.9 / 137 at a par-72 course is 28, the figure a round there gives him, never 29 off the kept par 71. A card TYPED for a
+ * tournament that does keep a set is still the card its sets are priced on (H13-3, H13-4).
  */
 export function teesForRoster<T extends TeeWithCard>(tees: readonly T[], event: PlayedAt["event"]): T[] {
+  if (!event?.courseId && keepsNoSet(event)) return [...tees];
   const home = event?.courseId ?? null;
   const scored = onItsCard(tees.filter((t) => home === null || t.courseId === home), tees, { stage: null, event });
   const atHome = new Map(scored.map((t) => [t.id, t]));
