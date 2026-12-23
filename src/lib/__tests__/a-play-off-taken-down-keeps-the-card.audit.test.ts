@@ -177,13 +177,18 @@ async function playoff(keptBy: "holes" | "cards" = "holes") {
   const seen = [made.playerAId ?? "", made.playerBId ?? ""];
   /** Dee's hole, A-relative as everything stored: "A" if Dee is side A. */
   const deeWon: Won = made.playerAId === ids.dee ? "A" : "B";
-  const takeDown = async () => {
+  /** The secretary at THIS tournament: a row that builds two of them presses in each. */
+  const atItsDesk = () => {
     asStaff();
+    session.eventId = eventId;
+  };
+  const takeDown = async () => {
+    atItsDesk();
     expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok, "CONTROL: the second semi-final was taken back").toBe(true);
   };
   /** The bracket's press on the other name: Cal beat Bob after all, so the beaten two are Dee and BOB. */
   const changeSemi = async () => {
-    asStaff();
+    atItsDesk();
     return setBracketWinner(second.key, ids.cal, pairOf(second));
   };
   /** The play-off as it is NOW, found by its round: its sides, its holes and any strokes on its cards. */
@@ -208,6 +213,7 @@ function asDee(w: Playoff, via: "me" | "code"): void {
   if (via === "me") {
     play = null;
     asPlayer("dee");
+    session.eventId = w.eventId;
   } else {
     play = { eventId: w.eventId, stageId: w.stageId, playerId: w.ids.dee, playerName: `${TAG} dee`, roundLabel: "Play-off for third" };
   }
