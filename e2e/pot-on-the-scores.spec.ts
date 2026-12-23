@@ -108,8 +108,11 @@ test("a birdie pot is staked, asked into, paid into, refused removal with money 
 
     // ── the organizer takes the money ───────────────────────────────────────
     let block = await pot();
-    await expect(block).toContainText(/Asked to join — take their money \(1\)/i);
-    await block.getByRole("button", { name: `${me.name} · $5.00` }).click();
+    // Golf, 23 Dec ("Piece D: four more" 2): a tick puts somebody in the game; TourneyHQ takes nobody's money, so the words never say so.
+    await expect(block).toContainText(/Asked to join \(1\)/);
+    await expect(block, "the asked-to-join block still speaks of taking money").not.toContainText(/take their money/i);
+    await expect(block).toContainText("They are not in the game until you tick them in.");
+    await block.getByRole("button", { name: `Tick in ${me.name}`, exact: true }).click();
     await expect.poll(async () => (await newGames())[0]?.entrants.map((e) => e.confirmed), { timeout: 20_000, message: "taking the money did not put the player in the pot" }).toEqual([true]);
     mine = await line(phone);
     await expect(mine.getByRole("button"), "the player's screen does not say they are in").toHaveText(/^You(’|')re in$/);
