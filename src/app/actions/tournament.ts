@@ -287,6 +287,7 @@ import {
   sameFigure,
   savedKeeping,
   typedOverUnseen,
+  type Saw,
   type SeenFact,
 } from "@/lib/domain/seen-figure";
 import { onlyWritten, pressAsSeen, sawOf } from "@/lib/services/seen-press";
@@ -1093,7 +1094,7 @@ export interface SignupPatch {
   email?: string;
   phone?: string;
   /** What the box showed when the typing began, by fact (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
-  saw?: { handicap?: unknown; handicapType?: unknown; email?: unknown };
+  saw?: Saw;
 }
 
 /**
@@ -1881,7 +1882,7 @@ export async function saveEvent(data: {
    * What the person saw of each decision when they began changing it, by fact (`courseId`, `card` for the event's own card as
    * `{ pars, strokeIndex }`, `startOn`/`endOn`, `format`, `playerCountMode`): `domain/seen-figure.ts`.
    */
-  saw?: Record<string, unknown>;
+  saw?: Saw;
 }): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -2696,7 +2697,7 @@ export async function setTournamentDates(
   endOn: string,
   tentative: boolean,
   /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
-  seen?: { saw?: Record<string, unknown> },
+  seen?: { saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -5551,7 +5552,7 @@ export async function setBracketResult(
   result: string,
   winnerId: string,
   /** `saw`: the margin the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
-  seen?: { saw?: { result?: unknown } },
+  seen?: { saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -7302,7 +7303,7 @@ async function prizeRefusal(eventId: string, held: number, typed: number | undef
 export async function updatePrize(
   prizeId: string,
   /** `saw`: the amount the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
-  data: { category?: string; detail?: string; amount?: number; saw?: { amount?: unknown } },
+  data: { category?: string; detail?: string; amount?: number; saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
@@ -8129,7 +8130,7 @@ export async function saveEntryTerms(data: {
   regDeadline?: string;
   capacity?: number;
   /** What the card showed of each term when the person began changing it (`regOpens`, `regDeadline`, `capacity`): D19-UNTOUCHED-BOX. */
-  saw?: Record<string, unknown>;
+  saw?: Saw;
 }): Promise<EntryTermsAnswer> {
   const eventId = await requireAdminEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the entry terms");

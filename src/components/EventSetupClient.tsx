@@ -178,7 +178,9 @@ export function EventSetupClient({
   // not a timed flash — it only reads "Save event" when something has
   // actually changed since the last save (or since load).
   const [savedSnapshot, setSavedSnapshot] = useState<EventForm>(initial);
-  const isDirty = JSON.stringify(f) !== JSON.stringify(savedSnapshot);
+  // And after a save whose answer never came, the form OWES the club what it sent (`seen.unsure`): "unchanged" from the last
+  // snapshot is not what the club holds, so a figure put back is still to be saved (the Golf Product Lead's ruling of 23 Dec, R6).
+  const isDirty = JSON.stringify(f) !== JSON.stringify(savedSnapshot) || seen.unsure();
 
   // Course selector: a preset name, "__other" (manual entry), "__open" (no
   // fixed course), or "" (none yet). The open mode is checked first because
@@ -218,7 +220,8 @@ export function EventSetupClient({
   const datesDirty =
     f.startOn !== savedDates.startOn ||
     f.endOn !== savedDates.endOn ||
-    f.datesTentative !== savedDates.datesTentative;
+    f.datesTentative !== savedDates.datesTentative ||
+    seen.unsure("days");
 
   const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => {
     const fact = FACT_OF[k];
@@ -407,18 +410,15 @@ export function EventSetupClient({
               setDatesSaid(null);
               setSaveSaid("");
               const sent = f;
-              // The days decide the event: they go with what the person saw of them (D19-UNTOUCHED-BOX).
-              const saw = seen.saw("days", shownOf("days")) as Record<string, unknown>;
-              const result: Awaited<ReturnType<typeof setTournamentDates>> = await inWords(() =>
-                setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, { saw }),
+              // The days decide the event: the hook hands the door what the person saw of them (D19-UNTOUCHED-BOX), and hears the answer.
+              const result: Awaited<ReturnType<typeof setTournamentDates>> = await seen.press(
+                { sent: { days: { startOn: sent.startOn, endOn: sent.endOn } }, shown: { days: shownOf("days") } },
+                (saw) => setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, { saw }),
               );
               if (!result.ok || !result.kept) {
-                const changed = "changed" in result ? result.changed : undefined;
-                if (changed || saysChangedElsewhere(result.error)) seen.tookNow("days", changed ? { startOn: changed.startOn, endOn: changed.endOn } : undefined);
                 setDatesSaid({ refused: true, words: result.error ?? "Those dates weren't saved. Try again." });
                 return;
               }
-              seen.settle(["days"]);
               setKnown((was) => ({ ...was, startOn: result.kept!.startOn, endOn: result.kept!.endOn }));
               // The boxes, the sentence and "what is stored" all take what the SERVER kept, never what was sent.
               const kept = onlyDays(result.kept);
@@ -679,14 +679,21 @@ export function EventSetupClient({
               const inherited = !stored ? false : initial.courseId !== stored.courseId || initial.course !== stored.course;
               const mine = (fact: string) => seen.isTyped(fact) || (fact === "course" && inherited);
               const sentFacts = ["name", "playKind", "datesTentative", "format", "course", "city", "address", "playerCountMode", "days"].filter(mine);
-              const saw = {
-                ...(seen.saw("course", shownOf("course")) as Record<string, unknown>),
-                ...(seen.saw("days", shownOf("days")) as Record<string, unknown>),
-                format: seen.saw("format", shownOf("format")),
-                playerCountMode: seen.saw("playerCountMode", shownOf("playerCountMode")),
+              /** A new venue drops the event's own card (`saveEvent`): what the club holds of the course once this is stored. */
+              const movesVenue = sent.courseId !== heldNow.courseId || sent.course !== heldNow.course;
+              const asStored: Record<string, unknown> = {
+                name, playKind: sent.playKind, datesTentative: sent.datesTentative, format: sent.format, city: sent.city, address: sent.address,
+                playerCountMode: sent.playerCountMode,
+                course: { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(heldNow.card ? { card: movesVenue ? { pars: "", strokeIndex: "" } : heldNow.card } : {}) },
+                days: { startOn: sent.startOn, endOn: sent.endOn },
+              };
+              const what = {
+                sent: Object.fromEntries(sentFacts.map((fact) => [fact, asStored[fact]])),
+                shown: { course: shownOf("course"), days: shownOf("days"), format: shownOf("format"), playerCountMode: shownOf("playerCountMode") },
               };
               startTransition(async () => {
-                const result: Awaited<ReturnType<typeof saveEvent>> = await inWords(async () => caughtUp(await saveEvent({
+                // The hook hands the door what was seen of every decision, and hears the answer.
+                const result: Awaited<ReturnType<typeof saveEvent>> = await seen.press(what, async (saw) => caughtUp(await saveEvent({
                   ...(mine("name") ? { name } : {}),
                   ...(mine("playKind") ? { playKind: sent.playKind } : {}),
                   ...(mine("datesTentative") ? { datesTentative: sent.datesTentative } : {}),
@@ -702,18 +709,13 @@ export function EventSetupClient({
                 if (!result.ok) {
                   const changed = "changed" in result ? result.changed : undefined;
                   if (changed || saysChangedElsewhere(result.error)) {
-                    // What the club named is what the person has now seen; what they changed stays on the form.
-                    if (!changed) for (const fact of ["course", "days", "format", "playerCountMode"]) seen.tookNow(fact);
-                    else if ("courseId" in changed) seen.tookNow("course", { course: changed.course, courseId: changed.courseId, courseMode: changed.courseMode, card: changed.card });
-                    else if ("startOn" in changed) seen.tookNow("days", { startOn: changed.startOn, endOn: changed.endOn });
-                    else for (const [fact, now] of Object.entries(changed)) seen.tookNow(fact, now);
+                    // What the club named is what the person has now seen (the hook took it); what they changed stays on the form.
                     setSeenWords(result.error ?? null);
                     return;
                   }
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;
                 }
-                seen.settle(sentFacts);
                 setKnown((was) => ({
                   ...was,
                   ...(mine("course")

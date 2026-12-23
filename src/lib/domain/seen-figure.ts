@@ -10,6 +10,10 @@
  *      began typing (`saw`). If the club holds something else, the WHOLE press is refused, the figure now held is named in words and
  *      handed back as data (`changed`), and the screen takes it as the figure now seen. The next press is judged exactly like a
  *      first one, so there is no "force": a third screen that moves it again is refused again (N6).
+ *      AFTER A LOST ANSWER (the Golf Product Lead's ruling of 23 Dec 2026, R1 to R6): what a press saw is the figure the club was
+ *      last KNOWN to hold and every figure this person sent since whose answer never came, the newest first (`Saw` a list). The
+ *      club holding any ONE of them, whole (R4), is seen; anything else is refused as above. How the list moves with each answer is
+ *      `seenAfter`, the one place, used by both hooks.
  *   3. A plain text fact (a name, a note, a phone) is written as typed.
  *   4. A fact sent as the club already holds it is Saved and writes nothing: a resend after a lost answer, a double tap (N1).
  *   5. Facts that are one decision are judged together (`parts`): a course and its own card, the first and last day, an expense's
@@ -54,34 +58,73 @@ export const sameFigure = (fact: SeenFact, part: string, a: unknown, b: unknown)
 const has = (o: Record<string, unknown> | undefined, key: string): boolean =>
   !!o && Object.prototype.hasOwnProperty.call(o, key) && o[key] !== undefined;
 
+/** One record of what a press saw: a figure by part. */
+export type SawRecord = Record<string, unknown>;
+/** What a press saw: one record, or after a lost answer several, the newest first (R1). A list of one travels as the record. */
+export type Saw = SawRecord | readonly SawRecord[];
+/** The most records a press carries, or a door reads. */
+export const SEEN_MOST = 8;
+
+/** Every record a press says it saw, the newest first; undefined when it says nothing. */
+const recordsOf = (saw: Saw | undefined): readonly SawRecord[] | undefined =>
+  saw === undefined ? undefined : Array.isArray(saw) ? (saw as readonly SawRecord[]) : [saw as SawRecord];
+
 /**
  * The verdict on one press. `held`: what the club holds now, read in the same step as the write that follows. `sent`: what the
- * press asks to store. `saw`: the figures the person saw, or undefined when the press says nothing of them.
+ * press asks to store. `saw`: the figures the person saw (a record, or a list of records the newest first), or undefined when the
+ * press says nothing of them.
  */
 export function judgePress(
   facts: readonly SeenFact[],
   held: Record<string, unknown>,
   sent: Record<string, unknown>,
-  saw: Record<string, unknown> | undefined,
+  saw: Saw | undefined,
 ): Judged {
+  const seen = recordsOf(saw);
   const write: string[] = [];
   const kept: string[] = [];
   for (const fact of facts) {
     const sentParts = fact.parts.filter((p) => has(sent, p));
-    const sawParts = fact.parts.filter((p) => has(saw, p));
-    const moved = (p: string) => !sameFigure(fact, p, saw![p], held[p]);
+    // The parts this press says it saw of this fact, as its newest record names them.
+    const sawParts = fact.parts.filter((p) => has(seen?.[0], p));
+    /** R2 and R4: the club holds ONE record seen in every part named, never a part from each. */
+    const heldIsSeen = sawParts.length === 0 || seen!.some((rec) => sawParts.every((p) => has(rec, p) && sameFigure(fact, p, rec[p], held[p])));
     if (sentParts.length === 0) {
-      if (sawParts.some(moved)) kept.push(fact.name);
+      if (!heldIsSeen) kept.push(fact.name);
       continue;
     }
     const differ = sentParts.filter((p) => !sameFigure(fact, p, sent[p], held[p]));
     if (differ.length === 0) continue; // rule 4: the club holds it already
-    if (fact.decides && sawParts.some(moved)) {
+    if (fact.decides && !heldIsSeen) {
       return { ok: false, fact: fact.name, changed: Object.fromEntries(fact.parts.map((p) => [p, held[p] ?? null])) };
     }
     write.push(...sentParts);
   }
   return { ok: true, write, kept };
+}
+
+/**
+ * How a press of a fact was answered, for what the next press of it has seen. `yes`: stored. `changed`: refused by rule 2, naming
+ * the figure held. `no`: anything else the club or the phone said (a lock, out of range, a page out of date, never left the phone).
+ * `lost`: the answer never came, or could not be read (`mayHaveGoneThrough`).
+ */
+export type SeenAnswer = "yes" | "changed" | "no" | "lost";
+
+/**
+ * WHAT THE NEXT PRESS OF A FACT HAS SEEN, after `answer` to one that sent `sent` having seen `list` (newest first): R1 to R3, the
+ * one place, used by both hooks. A yes carries nothing (the next change begins over what the box shows); a refusal that names the
+ * figure held leaves that figure alone (N6), one that names none leaves the list; any other answer moves nothing; a lost answer
+ * puts the figure sent first, each figure once (as it is written out), at most `SEEN_MOST`, ALWAYS keeping the last: the figure
+ * last known, which on one bar with nothing reaching the club is the one it holds.
+ */
+export function seenAfter<V>(list: readonly V[], sent: V, answer: SeenAnswer, held?: V): readonly V[] | undefined {
+  if (answer === "yes") return undefined;
+  if (answer === "changed") return held === undefined ? list : [held];
+  if (answer === "no") return list;
+  const all = [sent, ...list];
+  const written = all.map((v) => JSON.stringify(v));
+  const once = all.filter((_v, i) => written.indexOf(written[i]) === i);
+  return once.length <= SEEN_MOST ? once : [...once.slice(0, SEEN_MOST - 1), once[once.length - 1]];
 }
 
 /* THE WORDS, once (ruling Q1-Q4 and rule 6): plain, never "error", drawn in the information style with role="status". */

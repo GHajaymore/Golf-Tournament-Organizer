@@ -25,6 +25,7 @@ import { Icon } from "./Icon";
 import { StickySave } from "./StickySave";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
+import { inWords } from "@/lib/press-in-words";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 import { Choice, Group } from "./SettingsChoice";
@@ -138,7 +139,8 @@ export function PlaySettings({
   // half of it kept.
   // Only while this card draws the tees: Event's own Save keeps them when it does, and a stale copy here would write them back.
   const teeDirty = isTournament && teesHere && teeId !== defaultTeeId;
-  const dirty = playSettingsDirty(form, { ...settings, ...yes }, { teesHere, howInHere, shareHere }) || teeDirty;
+  // After a save whose answer never came the card OWES the club what it sent (`seen.unsure`): a choice put back is still to be saved.
+  const dirty = playSettingsDirty(form, { ...settings, ...yes }, { teesHere, howInHere, shareHere }) || teeDirty || seen.unsure();
 
   const set = <K extends keyof TournamentSettings>(key: K, value: TournamentSettings[K]) => {
     seen.typed(key, form[key]);
@@ -152,28 +154,28 @@ export function PlaySettings({
     // The choices made here, and what the person saw of the tee policy when they chose it (it decides every Course Handicap).
     const keys = (Object.keys(chosen) as (keyof TournamentSettings)[]).filter((k) => seen.isTyped(k));
     const mine = Object.fromEntries(keys.map((k) => [k, form[k]])) as Partial<TournamentSettings>;
-    const saw = seen.isTyped("teePolicy") ? { saw: { teePolicy: seen.saw("teePolicy", settings.teePolicy) } } : {};
+    // The policy as the card shows the club's, when it was chosen here: nothing is said of one nobody chose.
+    const shown = seen.isTyped("teePolicy") ? { teePolicy: { ...settings, ...yes }.teePolicy } : {};
     startTransition(async () => {
+      // Every press is caught: an answer that never came keeps the card, and what was chosen on it (no error screen).
       const result = isTournament
-        ? await saveTournamentSettings({ ...playSettingsToSave(mine, { teesHere, howInHere, shareHere }), ...saw })
-        : await saveOrganizationDefaults(form);
+        ? await seen.press({ sent: { ...mine }, shown }, (saw) => saveTournamentSettings({ ...playSettingsToSave(mine, { teesHere, howInHere, shareHere }), ...(saw ? { saw } : {}) }))
+        : await inWords(() => saveOrganizationDefaults(form));
       if (!result.ok) {
-        // Chosen over a policy another screen changed: the choice stays on the card, and the policy named is the one now seen.
-        const changed = "changed" in result ? (result.changed as Partial<TournamentSettings> | undefined) : undefined;
-        if (changed || saysChangedElsewhere(result.error)) {
-          seen.tookNow("teePolicy", changed?.teePolicy);
-          setSeenWords(result.error ?? null);
-        } else setError(result.error ?? "Couldn't save.");
+        // Chosen over a policy another screen changed: the choice stays on the card, and the policy named is the one now seen (the
+        // hook took it). An answer that never came, or any other refusal, is said in its own words.
+        const changed = "changed" in result ? result.changed : undefined;
+        if (changed || saysChangedElsewhere(result.error)) setSeenWords(result.error ?? null);
+        else setError(result.error ?? "Couldn't save.");
         return;
       }
-      seen.settle(keys);
       setYes((was) => ({ ...was, ...mine }));
       setChosen((was) => Object.fromEntries(Object.entries(was).filter(([k]) => !keys.includes(k as keyof TournamentSettings))));
       // The tee is an id rather than a settings enum, so it takes its own
       // action — but the same button, and it reports its own failure rather
       // than letting a half-save look like a whole one.
       if (teeDirty) {
-        const teeResult = await setEventDefaultTee(teeId);
+        const teeResult = await inWords(() => setEventDefaultTee(teeId));
         if (!teeResult.ok) {
           setError(teeResult.error ?? "Couldn't save the tees.");
           return;

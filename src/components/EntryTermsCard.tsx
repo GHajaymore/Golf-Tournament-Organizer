@@ -8,8 +8,9 @@ import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { isOtherEventError, pressFailure } from "@/lib/domain/shown-event";
+import { pressFailure } from "@/lib/domain/shown-event";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
 
 /**
  * ENTRY TERMS — ONE PLACE FOR "ARE ENTRIES OPEN, UNTIL WHEN, HOW MANY, WITH
@@ -136,38 +137,42 @@ export function EntryTermsCard({
       setSaidSaved(false);
       setLines({});
       const sent = ["regOpens", "regDeadline", "capacity"].filter((f) => seen.isTyped(f));
-      const saw = { regOpens: seen.saw("regOpens", opens), regDeadline: seen.saw("regDeadline", closes), capacity: seen.saw("capacity", cap) };
       const mine = (fact: string) => sent.includes(fact);
       const shown = { opens, closes, cap };
+      // Only the terms changed here travel: a term nobody touched is not sent.
       const pressed = { opens: mine("regOpens") ? opens : undefined, closes: mine("regDeadline") ? closes : undefined, cap: mine("capacity") ? cap : undefined };
-      try {
-        // Only the terms changed here travel: a term nobody touched is not sent.
-        const { opens, closes, cap } = pressed;
-        const res = caughtUp(await facts.send({ terms: shown }, () => saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap, saw })));
-        const changed = res.changed ?? {};
-        if (!res.ok) {
-          if (!res.changed && !saysChangedElsewhere(res.error)) {
-            setError(res.error ?? "That didn’t save. Try again.");
-            return;
-          }
-          // Typed over a figure another screen changed: that box goes back to the figure held, with the card's line beside it, and
-          // the person's other changes stay as they typed them. Typing it again is typing over what they can now see.
-          for (const fact of Object.keys(changed)) seen.forget(fact);
-          setEdit((was) => Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), was));
-          const refused = Object.keys(changed)[0] ?? sent[0] ?? "capacity";
-          setLines({ [refused]: res.error ?? "" });
+      const typedNow = { regOpens: pressed.opens, regDeadline: pressed.closes, capacity: pressed.cap };
+      // The hook hands the door what was seen of every term, and hears the answer: one lost, the figure sent may be the club's.
+      const res = await seen.press(
+        { sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact))), shown: { regOpens: opens, regDeadline: closes, capacity: cap } },
+        async (saw) => {
+          const { opens, closes, cap } = pressed;
+          return caughtUp(await facts.send({ terms: shown }, () => saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap, saw })));
+        },
+      );
+      if ("failed" in res) {
+        // No answer the card can read: the club may hold what was sent, or a page out of date or no signal says its own words.
+        setError(mayHaveGoneThrough(res.failed) ? FORM_MAY_NOT_HAVE_SAVED : res.error);
+        return;
+      }
+      const changed = res.changed ?? {};
+      if (!res.ok) {
+        if (!res.changed && !saysChangedElsewhere(res.error)) {
+          setError(res.error ?? "That didn’t save. Try again.");
           return;
         }
-        seen.settle(sent);
-        // A term this press did not send, changed elsewhere, is shown as the club holds it, and said beside its box.
-        setEdit(Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), {}));
-        setLines(res.lines ?? {});
-        setSaidSaved(true);
-      } catch (e) {
-        // Its answer lost, the club may hold what was sent: typed over, that is the person's own figure, not another screen's.
-        if (!isOtherEventError(e)) seen.lost(sent);
-        setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
+        // Typed over a figure another screen changed: that box goes back to the figure held, with the card's line beside it, and
+        // the person's other changes stay as they typed them. Typing it again is typing over what they can now see.
+        for (const fact of Object.keys(changed)) seen.forget(fact);
+        setEdit((was) => Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), was));
+        const refused = Object.keys(changed)[0] ?? sent[0] ?? "capacity";
+        setLines({ [refused]: res.error ?? "" });
+        return;
       }
+      // A term this press did not send, changed elsewhere, is shown as the club holds it, and said beside its box.
+      setEdit(Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), {}));
+      setLines(res.lines ?? {});
+      setSaidSaved(true);
     });
 
   const tone = entries.open ? "var(--color-accent-200)" : "var(--color-danger)";

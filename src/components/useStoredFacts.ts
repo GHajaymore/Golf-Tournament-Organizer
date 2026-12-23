@@ -1,6 +1,8 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isOtherEventError, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { seenAfter, type Saw, type SawRecord } from "@/lib/domain/seen-figure";
+import { inWords, mayHaveGoneThrough, type PressFailure, type PressSays } from "@/lib/press-in-words";
 import {
   answeredNo,
   answeredYes,
@@ -44,67 +46,109 @@ export interface StoredFacts<F extends object> {
 
 const text = (value: unknown): string => JSON.stringify(value) ?? "";
 
+/** What a door that judges what was seen answers. */
+type SeenAnswered = { ok: boolean; error?: string; changed?: Record<string, unknown> };
+
 /**
  * WHAT THE PERSON SAW OF EACH FACT THEY CHANGED (D19-UNTOUCHED-BOX; the rule is `domain/seen-figure.ts`). A form tells it when a
  * fact is changed (`typed`, with what that box showed at that moment, the first change only); a press then sends ONLY the facts
- * typed, each with the figure seen (`saw`), and the rest as the screen shows them, so the club can say what it kept. A yes settles
- * what was sent; a refusal names the figure now held (`changed`), and that is what the person has now seen, so the next press is
- * judged exactly like a first one: never a force.
+ * typed, and the hook hands the door what was seen of every decision (`saw`), so the club can say what it kept.
+ *
+ * THE HOOK OWNS THE SEND (the Golf Product Lead's ruling of 23 Dec 2026, R1 to R6, and its finding 1: "It should not be possible
+ * for a caller to forget"). `press` is the only way to a `saw`: it builds it, runs the press through `inWords`, and hears every
+ * answer, moving what was seen by `seenAfter`. A yes settles what was sent. A refusal that names the figure held makes that the
+ * only figure seen, so the next press is judged exactly like a first one: never a force. An answer that never came puts the figure
+ * sent beside the ones seen, so the person's own lost save, typed over, is never refused as another screen's; and the form OWES the
+ * club that fact (`unsure`) until an answer comes, so it never says Saved over a figure nobody knows.
  */
 export interface SeenFigures {
-  /** This fact was changed here, over what its box was showing. */
+  /** This fact was changed here, over what its box was showing. The first change only. */
   typed: (fact: string, showing: unknown) => void;
   isTyped: (fact: string) => boolean;
-  /** What the person saw of `fact`: what its box showed when they began changing it, else what it shows now. */
-  saw: (fact: string, showingNow: unknown) => unknown;
-  /** A yes for these: they are the club's now, and typed no more. */
-  settle: (facts: readonly string[]) => void;
-  /** A refusal named what is held: seen now. No figure: the person has seen whatever the screen shows at the next press. */
-  tookNow: (fact: string, held?: unknown) => void;
-  /** Changed back: the box is the club's again, not typed. */
+  /** A box put back to the club's figure after a refusal named it: not typed any more. */
   forget: (fact: string) => void;
+  /** A press of one of these went, its answer never came, and none has come since. No names: any fact. The form OWES it. */
+  unsure: (...facts: readonly string[]) => boolean;
   /**
-   * A press of these went and its answer was lost, so the club may hold what it sent. Sent again with nothing typed, it repeats what
-   * that press saw; typed in again, it is a new change over what the box shows then, as a box that is left begins one
-   * (`useTypedBoxes`). Without it the person's own lost save, typed over, is refused as another screen's.
+   * THE ONLY WAY TO A DOOR THAT JUDGES WHAT WAS SEEN. `sent`: each fact this press sends, as the club will hold it if it is
+   * stored. `shown`: each DECISION fact of the form as the screen shows the club's figure now (a fact not typed says that). A fact
+   * that is one decision is a plain object of its parts ({ startOn, endOn }); any other value goes under the fact's name. `act` is
+   * handed `saw` (undefined when `shown` is empty) and is run through `inWords`: it never throws on to React.
    */
-  lost: (facts: readonly string[]) => void;
+  press: <R extends SeenAnswered>(
+    what: { sent: Readonly<Record<string, unknown>>; shown: Readonly<Record<string, unknown>> },
+    act: (saw: Saw | undefined) => Promise<R>,
+    says?: PressSays,
+  ) => Promise<R | { ok: false; error: string; lock?: undefined; failed: PressFailure }>;
 }
 
-const SHOWN_AT_PRESS = Symbol("shown at the press");
+/** A fact that is one decision is its parts; any other is one figure under its own name. Nothing is no part. */
+const isParts = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const partsOf = (fact: string, value: unknown): SawRecord =>
+  Object.fromEntries(Object.entries(isParts(value) ? value : { [fact]: value }).filter(([, v]) => v !== undefined));
 
 export function useSeenFigures(): SeenFigures {
-  // Only events write it, never a screen being drawn, and nothing is drawn from it.
-  const seen = useRef(new Map<string, unknown>());
-  /** Facts whose last press went and was never answered: the next typing in one begins a new change. */
-  const unanswered = useRef(new Set<string>());
+  // Only events write these, never a screen being drawn. `seen`: each fact typed, every figure the club may hold, the newest first.
+  const seen = useRef(new Map<string, readonly unknown[]>());
+  /** Facts whose last press went and was never answered. */
+  const owed = useRef(new Set<string>());
+  /** Drawn again when what is owed moves, so a form's Save follows `unsure`. */
+  const [, redraw] = useState(0);
   return useMemo<SeenFigures>(
     () => ({
       typed: (fact, showing) => {
-        if (!seen.current.has(fact) || unanswered.current.has(fact)) seen.current.set(fact, showing);
-        unanswered.current.delete(fact);
+        if (!seen.current.has(fact)) seen.current.set(fact, [showing]);
       },
       isTyped: (fact) => seen.current.has(fact),
-      saw: (fact, showingNow) => {
-        const was = seen.current.has(fact) ? seen.current.get(fact) : showingNow;
-        return was === SHOWN_AT_PRESS ? showingNow : was;
-      },
-      settle: (facts) => {
-        for (const fact of facts) {
-          seen.current.delete(fact);
-          unanswered.current.delete(fact);
-        }
-      },
-      tookNow: (fact, held) => {
-        unanswered.current.delete(fact);
-        if (seen.current.has(fact)) seen.current.set(fact, held === undefined ? SHOWN_AT_PRESS : held);
-      },
       forget: (fact) => {
         seen.current.delete(fact);
-        unanswered.current.delete(fact);
+        if (owed.current.delete(fact)) redraw((n) => n + 1);
       },
-      lost: (facts) => {
-        for (const fact of facts) if (seen.current.has(fact)) unanswered.current.add(fact);
+      unsure: (...facts) => (facts.length === 0 ? owed.current.size > 0 : facts.some((fact) => owed.current.has(fact))),
+      press: async (what, act, says) => {
+        const facts = [...new Set([...Object.keys(what.sent), ...Object.keys(what.shown)])];
+        // A fact sent and never typed (a venue the event only inherits) says what the screen shows at the press, as it always did.
+        const lists = new Map<string, readonly unknown[]>(facts.map((fact) => [fact, seen.current.get(fact) ?? (fact in what.shown ? [what.shown[fact]] : [])]));
+        const decisions = Object.keys(what.shown);
+        const most = Math.max(0, ...decisions.map((fact) => lists.get(fact)!.length));
+        const records: SawRecord[] = [];
+        for (let i = 0; i < most; i++) {
+          records.push(Object.assign({}, ...decisions.map((fact) => {
+            const list = lists.get(fact)!;
+            return partsOf(fact, list[Math.min(i, list.length - 1)]);
+          })) as SawRecord);
+        }
+        const saw: Saw | undefined = records.length === 0 ? undefined : records.length === 1 ? records[0] : records;
+
+        const answered = await inWords(() => act(saw), says);
+        const answer: SeenAnswered | { ok: false; error: string; failed: PressFailure } = answered;
+        const sent = Object.keys(what.sent);
+        if (answer.ok) {
+          for (const fact of sent) {
+            seen.current.delete(fact);
+            owed.current.delete(fact);
+          }
+        } else if ("changed" in answer && answer.changed) {
+          // A refusal by rule 2 that names the figure held: that is the only figure seen of each fact it names (N6).
+          const changed = answer.changed;
+          for (const fact of sent) {
+            const shape = what.shown[fact] ?? lists.get(fact)![0];
+            const keys = isParts(shape) ? Object.keys(shape).filter((k) => k in changed) : fact in changed ? [fact] : [];
+            if (keys.length === 0) continue;
+            const held = isParts(shape) ? Object.fromEntries(keys.map((k) => [k, changed[k]])) : changed[fact];
+            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], "changed", held) ?? []);
+            owed.current.delete(fact);
+          }
+        } else if ("failed" in answer && mayHaveGoneThrough(answer.failed)) {
+          // The answer never came: the club may hold what was sent, or still what was seen (R1).
+          for (const fact of sent) {
+            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], "lost") ?? []);
+            owed.current.add(fact);
+          }
+        }
+        // Anything else (a lock, a page out of date, a press that never left the phone, rule 2 words with no figure) moves nothing.
+        redraw((n) => n + 1);
+        return answered;
       },
     }),
     [],

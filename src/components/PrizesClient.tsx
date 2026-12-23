@@ -255,7 +255,7 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (amounts.leave(p.id, typed, (saw) => updatePrize(p.id, { amount: typed, saw: { amount: saw } }))) press();
+          if (amounts.leave(p.id, typed, (saw) => updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) }))) press();
         }}
       />
     );

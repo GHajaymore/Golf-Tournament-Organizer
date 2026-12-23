@@ -130,7 +130,7 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       saidAfterPress(() => answered(read));
       // With the result the box showed when the typing began: one another screen changed meanwhile is refused in words.
       const sent = boxes.leave(row, typed, async (saw) => {
-        const res = await setBracketResult(m.key, typed, m.winnerId ?? "", { saw: { result: saw } });
+        const res = await setBracketResult(m.key, typed, m.winnerId ?? "", { saw: saw((result) => ({ result })) });
         if (res?.ok) setSavedRow(row);
         return res;
       });

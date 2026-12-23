@@ -319,7 +319,7 @@ export function CasualRoundPanel({
                   // A refusal, or an answer that never came, is said in this player's row (`notSaved`, below).
                   const sent = handicaps.leave(p.id, indexFigure(read.value), async (saw) => {
                     // With the index the box showed when the typing began: one another screen changed meanwhile is refused in words.
-                    const res = await updateSignup(p.id, { handicap: read.value, saw: { handicap: indexSeen(saw) } });
+                    const res = await updateSignup(p.id, { handicap: read.value, saw: saw((shown) => ({ handicap: indexSeen(shown) })) });
                     if (res?.ok) router.refresh();
                     return res;
                   });

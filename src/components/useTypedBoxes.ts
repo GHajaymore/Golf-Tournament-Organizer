@@ -4,7 +4,8 @@ import { inWords, useCaughtUp } from "./useAction";
 import type { SaveQueue } from "./useSaveQueue";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { isOtherEventError } from "@/lib/domain/shown-event";
-import { changedElsewhere, saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { changedElsewhere, saysChangedElsewhere, seenAfter, type Saw, type SawRecord } from "@/lib/domain/seen-figure";
+import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import {
   answeredChanged,
   answeredNo,
@@ -68,10 +69,12 @@ export interface TypedBoxes<V> {
   typing: (row: string) => (e: { currentTarget: HTMLInputElement }) => void;
   /**
    * The box was left with this in it. Nothing typed since it was last settled: never sent (only what a person typed travels),
-   * unless it is a press still to be settled. Typed: sent, in its turn, unless the club is known to hold it, with `saw`, the figure
-   * the box showed when the typing began. True when it is sent.
+   * unless it is a press still to be settled. Typed: sent, in its turn, unless the club is known to hold it, with `saw`: the figure
+   * the box showed when the typing began, and after an answer that never came every figure the club may hold, the newest first
+   * (R1). The screen can only map it into the door's record (`saw((amount) => ({ amount }))`), never read or build it. True when
+   * it is sent.
    */
-  leave: (row: string, typed: V, send: (saw: V | undefined) => Promise<Answer>) => boolean;
+  leave: (row: string, typed: V, send: (saw: SawBy<V>) => Promise<Answer>) => boolean;
   /**
    * The information line beside the box, or null: another screen changed it while the person was in it (Q1, Q4), or what they typed
    * was refused because they never saw the figure now held (Q2). Drawn with role="status", never as an alert.
@@ -94,6 +97,12 @@ export interface TypedBoxes<V> {
   /** The person has answered what `notKept` said of this row. */
   forget: (row: string) => void;
 }
+
+/**
+ * What a box's press saw, as the door's record of each figure: `as` makes one record of one figure, and the hook hands back the
+ * record, or after a lost answer the list of them, the newest first. Undefined: nothing was seen to say.
+ */
+export type SawBy<V> = (as: (figure: V) => SawRecord) => Saw | undefined;
 
 /** The one figure a refusal names, when it names one a box can hold. */
 function onlyFigure<V>(changed: Record<string, unknown>): V | undefined {
@@ -119,9 +128,12 @@ export function useTypedBoxes<V extends string | number>(
   const lastShown = useRef(new WeakMap<HTMLInputElement, V>());
   /** The rows typed in since they were last settled, and the figure the box showed when the typing began. */
   const typedOver = useRef(new Map<string, V>());
-  /** What each press on its way saw, in the order sent (beside `onWay`); and what the last one not settled saw. */
-  const sawOnWay = useRef(new Map<string, (V | undefined)[]>());
-  const sawUnsettled = useRef(new Map<string, V | undefined>());
+  /**
+   * What each press on its way saw, in the order sent (beside `onWay`); and what the last one not settled saw. Each is every figure
+   * the club may hold, the newest first (`seenAfter`); empty: nothing seen to say.
+   */
+  const sawOnWay = useRef(new Map<string, (readonly V[])[]>());
+  const sawUnsettled = useRef(new Map<string, readonly V[]>());
   /** The line beside each box: another screen's figure (`refused` false), or a press refused for a figure never seen. */
   const [lines, setLines] = useState<ReadonlyMap<string, { words: string; refused: boolean }>>(() => new Map());
   const sayLine = (row: string, line: { words: string; refused: boolean } | null) =>
@@ -181,29 +193,33 @@ export function useTypedBoxes<V extends string | number>(
   for (const [row, typed] of unsent) notKept.set(row, typed);
 
   /** Sends it and keeps the answer. What cannot be read as an answer is said, and thrown on: a sign-in redirect arrives that way. */
-  const save = async (row: string, send: (saw: V | undefined) => Promise<Answer>) => {
-    const saw = (sawOnWay.current.get(row) ?? []).shift();
-    const unsettled = () => sawUnsettled.current.set(row, saw);
+  const save = async (row: string, typed: V, send: (saw: SawBy<V>) => Promise<Answer>) => {
+    // Every figure the club may hold, the newest first (R1): one, unless an answer was lost before this press.
+    const list = (sawOnWay.current.get(row) ?? []).shift() ?? [];
+    /** Any answer but a yes or a refusal naming the figure held (a lock, a figure out of range, no signal): what was seen stays (R3). */
+    const unsettled = () => sawUnsettled.current.set(row, list);
+    /** The answer never came: the club may hold what was sent, or what was seen (R1). */
+    const lostNow = () => sawUnsettled.current.set(row, seenAfter(list, typed, "lost") ?? []);
     let lost = false;
     const asked = async () => {
       try {
-        return await send(saw);
+        return await send((as) => (list.length === 0 ? undefined : list.length === 1 ? as(list[0]) : list.map(as)));
       } catch (e) {
         lost = !isOtherEventError(e); // that one is the club's own no: nothing was changed
         throw e;
       }
     };
-    let answer: Answer | undefined;
+    let answer: Answer | { ok: false; error: string; failed: PressFailure } | undefined;
     try {
       answer = await inWords(asked);
     } catch (e) {
-      unsettled();
+      lostNow();
       keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
       throw e;
     }
     // Next answers with nothing at all when a redirect brought no screen with it. Nothing is not a yes.
     if (!answer) {
-      unsettled();
+      lostNow();
       return keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
     }
     caughtUp(answer);
@@ -213,16 +229,20 @@ export function useTypedBoxes<V extends string | number>(
       return keep(row, answeredYes(now(row), shownFor(row)));
     }
     if (lost) {
-      unsettled();
-      return keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));
+      // It may have gone through (`mayHaveGoneThrough`): the box's own sentence, "Leave the box again to send it" (Golf, 23 Dec, a),
+      // and the figure sent may be the club's. Anything else (no signal when it was left, signed out) keeps `inWords`' sentence.
+      const unsure = "failed" in answer && mayHaveGoneThrough(answer.failed);
+      if (unsure) lostNow();
+      else unsettled();
+      return keep(row, answerLost(now(row), unsure ? MAY_NOT_HAVE_SAVED : (answer.error ?? MAY_NOT_HAVE_SAVED)));
     }
     // Refused because the club holds a figure the person never saw (rule 2): the figure it names, else (an answer that names none,
     // in the words of that refusal) the one the club is known to hold (what it said yes to, else the screen now up), when that is
     // not the one the press saw. Any other refusal (a lock, a figure out of range) is said in its own words only, keeps the typing
     // and leaves what was seen where it was (the review of 23 Dec, item 6; Golf, "Three sentences, 23 Dec", 3).
-    const named = answer.changed ? heldAs(answer.changed) : undefined;
+    const named = "changed" in answer && answer.changed ? heldAs(answer.changed) : undefined;
     const known = boxKnown(now(row), shownFor(row));
-    const held = named !== undefined ? named : saysChangedElsewhere(answer.error) && saw !== undefined && saw !== known ? known : undefined;
+    const held = named !== undefined ? named : saysChangedElsewhere(answer.error) && list.length > 0 && !list.includes(known) ? known : undefined;
     if (held === undefined) {
       unsettled();
       return keep(row, answeredNo(now(row), answer.error ?? "That didn't save."));
@@ -289,12 +309,17 @@ export function useTypedBoxes<V extends string | number>(
       } else sayLine(row, null);
       for (const el of els) lastShown.current.set(el, read(el)); // what it shows now it has been left
       // A press typed now saw what the box showed when the typing began; one sent again repeats the press it stands for.
+      // After a press whose answer has not come, or never came, the figure it sent is one the club may hold too (R1).
       const was = now(row);
-      const saw = typedHere ? seen : was.onWay.length > 0 ? (sawOnWay.current.get(row) ?? []).at(-1) : sawUnsettled.current.get(row);
-      sawOnWay.current.set(row, [...(sawOnWay.current.get(row) ?? []), saw]);
+      const onWayList = sawOnWay.current.get(row)?.at(-1);
+      const before = was.onWay.length > 0 && onWayList ? seenAfter(onWayList, was.onWay[was.onWay.length - 1], "lost") : sawUnsettled.current.get(row);
+      const list: readonly V[] = typedHere
+        ? (before && before.length > 0 ? before : seen === undefined ? [] : [seen])
+        : (was.onWay.length > 0 ? (onWayList ?? []) : (sawUnsettled.current.get(row) ?? []));
+      sawOnWay.current.set(row, [...(sawOnWay.current.get(row) ?? []), list]);
       const left = boxLeft(now(row), typed, shownFor(row));
       keep(row, left.box, saidAfterPress);
-      if (left.send) queue.run(queue.tag(row, () => save(row, send)));
+      if (left.send) queue.run(queue.tag(row, () => save(row, typed, send)));
       else sawOnWay.current.get(row)?.pop();
       return left.send;
     },
