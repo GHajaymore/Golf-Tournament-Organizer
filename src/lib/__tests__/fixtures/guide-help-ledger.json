@@ -45,7 +45,7 @@
 {"k":"guide:create:steps:see your tournament shows here is your tournament","t":"see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the ","w":40},
 {"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":157},
 {"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":270},
-{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":287},
+{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":300},
 {"k":"guide:create:steps:confirm, then create the draft. the tournament is","t":"confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit","w":30},
 {"k":"guide:create:tip:left for you, on purpose: the entries, flights","t":"left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entri","w":48},
 {"k":"guide:create:tip:a hole the round's card has no par","t":"a hole the round's card has no par for scores no stableford points, and on a round played off handicap a hole ","w":152},
@@ -236,7 +236,7 @@
 {"k":"guide:draw:steps:change a saved sheet without a re-draw: under","t":"change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g","w":270},
 {"k":"guide:draw:steps:replace a player who will not play (a","t":"replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t","w":504},
 {"k":"guide:draw:steps:a late entry or a reserve who moved","t":"a late entry or a reserve who moved in has no group yet: not in a group yet lists them over the saved sheet. c","w":92},
-{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":76},
+{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":93},
 {"k":"guide:draw:h:print kit","t":"print kit","w":2},
 {"k":"guide:draw:where:the round in play → print kit (or","t":"the round in play → print kit (or print… on the tee sheet and the team cup)","w":18},
 {"k":"guide:draw:steps:choose the round, and paper: a4 or us","t":"choose the round, and paper: a4 or us letter (it starts on your club's country). every card is the normal scor","w":43},
@@ -1421,5 +1421,7 @@
 {"k":"help:strokes:your card then says the old","t":"your card then says the old figure and the new one.","w":11},
 {"k":"help:strokes:the scores you entered do not","t":"the scores you entered do not change.","w":7},
 {"k":"redesign:rounds:rounds:p:a round that needs a course and has","t":"a round that needs a course and has none takes no scores: score entry says so and leads here. if a round was s","w":118},
-{"k":"help:card:the app says an earlier round","t":"the app says an earlier round is closed? ask your {organizer} to open it, then choose your course again.","w":19}
+{"k":"help:card:the app says an earlier round","t":"the app says an earlier round is closed? ask your {organizer} to open it, then choose your course again.","w":19},
+{"k":"help:suspended:tap the alert. it opens the","t":"tap the alert. it opens the event it is about.","w":10},
+{"k":"help:suspended:not in that event any more?","t":"not in that event any more? it says so.","w":9}
 ]

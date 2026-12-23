@@ -472,7 +472,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "A late entry or a reserve who moved in has no group yet: **Not in a group yet** lists them over the saved sheet. Choose a group with room (fewer than four) and press [[Put in group]]. A group already out on the course is marked **teed off** and listed last; whether a late arrival may join it is the Committee's call. Nobody else moves and no time changes; on a published sheet only that player is told their time. Moving a player who is already in a group is a re-draw.",
         ],
       },
-      { kind: "tip", text: "On publish each player gets “Your tee time is set” (or “has changed”) on their phone and sees their group on Today. [[Unpublish]] hides it again without losing the draw, and sends each of them one alert, “Your tee time is being changed”. Until you publish the sheet again, Home and the bar above every screen offer **Publish Round 1’s tee times**. To print the cards and signs for the round, press [[Print…]] under the sheet." },
+      { kind: "tip", text: "On publish each player gets “Your tee time is set” (or “has changed”) on their phone and sees their group on Today. A tap on the alert opens this event on the player’s phone, even with another one open. [[Unpublish]] hides it again without losing the draw, and sends each of them one alert, “Your tee time is being changed”. Until you publish the sheet again, Home and the bar above every screen offer **Publish Round 1’s tee times**. To print the cards and signs for the round, press [[Print…]] under the sheet." },
       { kind: "h", text: "Print kit" },
       { kind: "where", text: "The round in play → Print kit (or [[Print…]] on Tee times & draw and the Team cup)" },
       {

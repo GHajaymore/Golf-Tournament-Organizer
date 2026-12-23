@@ -139,6 +139,14 @@ describe("nothing but the marketing pages invites indexing", () => {
     expect(robots).toMatch(/isProductionSite\(\)/);
   });
 
+  it("robots.txt does not refuse the picture a shared link shows", () => {
+    // A rule is the START of an address, so "/open" without its last slash also refuses /opengraph-image.
+    const robots = stripComments(read("app", "robots.ts"));
+    const refused = [...(/disallow:\s*\[([\s\S]*?)\]/.exec(robots)?.[1] ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(refused, "CONTROL: the list was not read, or no longer holds where an alert lands").toContain("/open/");
+    expect(refused.filter((rule) => "/opengraph-image".startsWith(rule))).toEqual([]);
+  });
+
   it("no canonical is declared on the root layout", () => {
     /**
      * A canonical says "THIS url is the real one for this content", and Next
