@@ -12,6 +12,8 @@ name: Weekly round
 # change touched, so a change's round no longer waits on them. Sunday 03:00 UTC,
 # an hour after the nightly round, so the two never share the machines.
 #
+# The `mutation-all` job below ratchets every floor (the nightly holds 8).
+#
 # Gates nothing: it does not deploy. A finding here is a finding like any other,
 # read from this run's summary.
 
@@ -45,3 +47,68 @@ jobs:
       countries: trio
       crawl: "off"
     secrets: inherit
+
+  # THE WHOLE MUTATION RATCHET, ONCE A WEEK (F-1691-1, QA gate on #1691, 9 Dec 2026).
+  # The nightly ratchets only the 8 arithmetic modules (`mutation` layer, scripts/qa/layers.mjs);
+  # the other floors in mutation-baseline.json were held by no machine. This runs the
+  # same script with the same flags but `--scope=all`, so a floor that drops makes THIS run red,
+  # exactly as the nightly's does (the script exits non-zero: RATCHET FAILED).
+  #
+  # Time, from the measured figures (docs/foundation-pass-2026-10-23.md, layers.mjs `mutation`):
+  # the whole set (27 modules then) is 5,144 mutants; the nightly's cold run was 1,371 mutants in 51 min at
+  # concurrency 4 (2.2 s a mutant) plus 5 min of dry run, so a COLD all-scope run is about
+  # 5,144 x 2.2 s = 190 min + 5 = ~195 min. The step gets 255 minutes and the job 270, which
+  # leaves the cache save and the report upload (always-run steps) their 15 minutes after a hung
+  # step is cut off. A week with the incremental file kept re-tests only what changed (the
+  # nightly's 10-17 min for a few modules; a week of changes is a few times that).
+  mutation-all:
+    name: Mutation ratchet, every module
+    runs-on: ubuntu-latest
+    timeout-minutes: 270
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          # StrykerJS 10 needs Node 22, as the nightly's part does.
+          node-version: "22"
+      - name: Take the last week's mutation results
+        # Its own cache name: the nightly's file holds the arithmetic mutants only, and sharing a
+        # prefix would hand whichever saved last to the other.
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-weekly-all-${{ github.run_id }}
+          restore-keys: stryker-weekly-all-
+      - name: Mutation ratchet (all)
+        timeout-minutes: 255
+        run: node scripts/mutation.mjs --scope=all --ratchet --quiet --concurrency 4
+      - name: Keep this week's mutation results
+        if: always() && hashFiles('reports/stryker-incremental.json') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-weekly-all-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the mutation report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report-all
+          path: reports/mutation/
+          retention-days: 14
+          overwrite: true

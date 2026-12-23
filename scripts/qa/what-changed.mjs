@@ -29,6 +29,18 @@ import { appId, changedBetween } from "./app-id.mjs";
 import { pathsFromStatusLines } from "./changed-paths.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { unplacedSpecLines } from "./unplaced-specs.mjs";
+import { loweredFloorLines, loweredFloors } from "./lowered-floors.mjs";
+
+/** mutation-baseline.json as `ref` holds it (null when the ref has none), and as the working tree holds it. */
+function baselineAt(ref) {
+  const r = spawnSync("git", ["show", `${ref}:mutation-baseline.json`], { encoding: "utf8" });
+  if (r.status !== 0) return null;
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    return null;
+  }
+}
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
@@ -79,6 +91,17 @@ const before = appId(from);
 const after = appId("HEAD");
 for (const l of unplaced) console.log(l);
 if (unplaced.length) console.log("");
+// A floor that fell (F-1691-2): read from the base and from the working tree, so an uncommitted edit shows too.
+if (!given) {
+  const was = baselineAt(from);
+  let now = null;
+  try {
+    now = JSON.parse(readFileSync("mutation-baseline.json", "utf8"));
+  } catch {
+    now = null;
+  }
+  if (was && now) for (const l of loweredFloorLines(loweredFloors(was, now))) console.log(l);
+}
 console.log(`THIS CHANGE IS: ${TIERS[highest].name}`);
 console.log(`IT NEEDS: ${TIERS[highest].needs}`);
 console.log("");
