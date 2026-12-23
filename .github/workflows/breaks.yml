@@ -1,13 +1,16 @@
 name: Breaks
 
-# PROVING THE TESTS BY BREAKING THE APP, EACH BREAK ON A MACHINE OF ITS OWN.
+# PROVING THE TESTS BY BREAKING THE APP, ONE BREAK AT A TIME, A FEW TO A MACHINE.
 #
 # A test is only worth its green if the app, broken, turns it red. For a
 # browser test that takes a build per break, and done one after another on the
 # machine the app is written on, eighteen breaks took eighty-five minutes and
-# held its working tree the whole time (2026-10-13). Here every break in a list
-# gets its own runner and its own database, and the whole list takes about as
-# long as its slowest break: ten to fifteen minutes.
+# held its working tree the whole time (2026-10-13). Here the list is cut into
+# batches, side by side: at most eight breaks of unit and database tests to a
+# machine, or three once a browser test is among them. Until 2026-12-18 every
+# break had a machine of its own, and getting it ready was over half the time.
+# Between two breaks the code, the build and the database are put back and
+# CHECKED, and one that cannot be tried on a clean machine is DID NOT RUN.
 #
 # HOW TO ASK FOR ONE
 #   1. commit the work under test (a break is judged against that commit);
@@ -17,12 +20,14 @@ name: Breaks
 #   3. push that branch. It is thrown away afterwards and never merged, which
 #      is why the list is not kept anywhere a pull request would carry it.
 #
-#   plan      reads the list into one job per break
+#   plan      reads the list into one job per batch
 #   baseline  runs every test the list names with NOTHING broken: if they are
 #             already red, a break "caught" by them proves nothing
-#   break     applies ONE break, runs the tests it names, and is green only if
-#             a test went red — so a red job here is a break the tests MISSED
-#   verdict   adds them up as this run's summary
+#   break     applies the breaks of its batch ONE AT A TIME, runs the tests each
+#             names, and is green only if a test went red for every one of them —
+#             so a red job here holds a break the tests MISSED
+#   verdict   adds up the BREAKS, not the jobs, against the list: every one
+#             reported by name and caught, or it is red
 #
 # It gates nothing. The count goes in the pull request, with every break that
 # was not caught explained.
@@ -54,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      breaks: ${{ steps.plan.outputs.breaks }}
+      batches: ${{ steps.plan.outputs.batches }}
       count: ${{ steps.plan.outputs.count }}
       browser: ${{ steps.plan.outputs.browser }}
     steps:
@@ -65,9 +70,10 @@ jobs:
       - name: Read the list
         id: plan
         run: |
-          BREAKS=$(node scripts/qa/breaks.mjs --plan qa-breaks.json)
-          echo "breaks=$BREAKS" >> "$GITHUB_OUTPUT"
-          echo "count=$(node -e 'console.log(JSON.parse(process.argv[1]).length)' "$BREAKS")" >> "$GITHUB_OUTPUT"
+          BATCHES=$(node scripts/qa/breaks.mjs --plan qa-breaks.json)
+          echo "batches=$BATCHES" >> "$GITHUB_OUTPUT"
+          # How many BREAKS the list holds: the verdict counts those, whatever machines they shared.
+          echo "count=$(node scripts/qa/breaks.mjs --plan --count qa-breaks.json)" >> "$GITHUB_OUTPUT"
           echo "browser=$(node scripts/qa/breaks.mjs --plan --browser qa-breaks.json)" >> "$GITHUB_OUTPUT"
 
   baseline:
@@ -113,14 +119,15 @@ jobs:
           retention-days: 7
 
   break:
-    name: ${{ matrix.break.index }} · ${{ matrix.break.what }}
+    name: ${{ matrix.batch.title }}
     needs: plan
     runs-on: ubuntu-latest
+    # breaks.mjs stops by itself at 35 minutes (BATCH_MINUTES), so what it did is still written down.
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        break: ${{ fromJson(needs.plan.outputs.breaks) }}
+        batch: ${{ fromJson(needs.plan.outputs.batches) }}
     # Playwright's official image at EXACTLY the locked @playwright/test version: the browser and
     # its system libraries are in it, so no apt runs here (see ci.yml).
     container:
@@ -143,18 +150,18 @@ jobs:
         with:
           database-host: postgres
       - name: Check the image holds the browser, for a break a browser test is to catch
-        if: matrix.break.browser != ''
+        if: matrix.batch.browser != ''
         run: node scripts/ci/check-browsers-present.mjs chromium
       - name: Break the app, and ask the tests
         env:
           AUTH_SECRET: breaks-e2e-secret
-        # Green when a test went red. Red when the tests missed it, or the break proved nothing.
-        run: node scripts/qa/breaks.mjs --run=${{ matrix.break.index }} qa-breaks.json
+        # Green when a test went red for every break here. Red when one was missed, or proved nothing.
+        run: node scripts/qa/breaks.mjs --run-batch=${{ matrix.batch.batch }} qa-breaks.json
       - name: Hand on what happened
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: break-${{ matrix.break.index }}
+          name: break-batch-${{ matrix.batch.batch }}
           path: .qa/breaks/
           include-hidden-files: true
           retention-days: 7
@@ -176,4 +183,4 @@ jobs:
           pattern: break-*
           path: results
       - name: Add them up
-        run: node scripts/qa/breaks.mjs --verdict results --expect=${{ needs.plan.outputs.count }}
+        run: node scripts/qa/breaks.mjs --verdict results qa-breaks.json --expect=${{ needs.plan.outputs.count }}
