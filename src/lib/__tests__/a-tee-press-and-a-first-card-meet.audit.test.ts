@@ -53,6 +53,14 @@ import { randomBytes } from "node:crypto";
  * CONTROLS, green today and after it: R1H, and the "card first" and "no card" rows of each door, and R1-team's "side card
  * first". Rows are this file's, under `zz-tee-press-meets-a-card`, deleted by the mark in a `finally`.
  *
+ * ADDED FROM THE PRINCIPAL ENGINEER'S REVIEW OF THE BUILD (23 Dec 2026):
+ *   R3-two   a two-round medal: Round 1 carded before the press (excused, it keeps White, N6f) and Round 2's first card landing at
+ *            the lock. The one row with a round excused AND another started in the window, so an ask behind the lock that waves
+ *            everything through whenever something is excused is seen. Green on the build.
+ *   R3-gone  the set is removed by another desk (`deleteTee`) after the press's checks and before its lock (F3). Answered in the
+ *            door's own words for a set that is not there, nothing written, never a raw throw (P2003, the tournament written
+ *            onto a set that is gone). RED until the press asks for the set again behind the lock.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts
  */
 type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
@@ -154,7 +162,7 @@ vi.mock("@/lib/services/round-cards", async (importOriginal) => {
   };
 });
 
-const { setEventDefaultTee, setFlightTee, setPlayerTee } = await import("@/app/actions/courses");
+const { deleteTee, setEventDefaultTee, setFlightTee, setPlayerTee } = await import("@/app/actions/courses");
 const { saveTournamentSettings } = await import("@/app/actions/settings");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { writeTeamCard } = await import("@/lib/services/team-card-write");
@@ -178,6 +186,10 @@ const OFF_BLUE = byTheRule(124, 735, 139, CARD_PAR);
 const DANS_CARD = PARS.map((p) => p + 1);
 /** The rounds rule's own words for a scored round of cards (`teesFrozenWords`, option C), as the screen says them. */
 const FROZEN_WORDS = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
+/** The same words for Round 2 of a two-round medal (R3-two). */
+const ROUND_2_FROZEN_WORDS = "Round 2’s handicaps were frozen off its tees at its first card. Clear Round 2’s scores on Score entry first.";
+/** The tee doors' own words for a set that is not at the tournament's course (R3-gone): what a set removed meanwhile is told. */
+const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
 
 type Policy = "own" | "flight" | "one";
 type Answer = { ok: boolean; error: string; said: string };
@@ -197,6 +209,8 @@ async function cleanup() {
 interface Made {
   event: string;
   round: string;
+  /** Round 2 of a two-round medal ("" in a one-day medal). */
+  round2: string;
   dan: string;
   /** Dan's flight ("" where the tournament has none). */
   flight: string;
@@ -209,9 +223,10 @@ interface Made {
 /**
  * A live one-day medal at one course, the tournament's tees White, no card yet. White and Blue; Dan 12.4 is the field, on no set of
  * his own and, under "flight", in a flight that claims none. So before any press Dan is off White, and Round 1 would freeze him at 13.
- * `format` is Round 1's (a Stroke Play Round either way, so its results are cards, never matches).
+ * `format` is Round 1's (a Stroke Play Round either way, so its results are cards, never matches). `rounds` 2 adds Round 2, a
+ * second Stroke Play Round on the same course and terms, with no tees of its own and no card.
  */
-async function medal(policy: Policy, format = "Stroke Play"): Promise<Made> {
+async function medal(policy: Policy, format = "Stroke Play", rounds = 1): Promise<Made> {
   made += 1;
   const course = await prisma.course.create({
     data: {
@@ -234,6 +249,12 @@ async function medal(policy: Policy, format = "Stroke Play"): Promise<Made> {
   const round = await prisma.stage.create({
     data: { eventId: event.id, position: 0, type: "Stroke Play Round", format, holes: 18, scoringBasis: "net", handicapAllowance: 100 },
   });
+  const round2 =
+    rounds > 1
+      ? (await prisma.stage.create({
+          data: { eventId: event.id, position: 1, type: "Stroke Play Round", format, holes: 18, scoringBasis: "net", handicapAllowance: 100 },
+        })).id
+      : "";
   const flight = policy === "flight" ? (await prisma.group.create({ data: { eventId: event.id, name: `${TAG} Flight A`, position: 0 } })).id : "";
   const dan = await prisma.player.create({
     data: {
@@ -243,13 +264,13 @@ async function medal(policy: Policy, format = "Stroke Play"): Promise<Made> {
   });
   await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
   session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: event.id, role: "admin", viewRole: "admin" };
-  return { event: event.id, round: round.id, dan: dan.id, flight, white: white.id, blue: blue.id, side: "" };
+  return { event: event.id, round: round.id, round2, dan: dan.id, flight, white: white.id, blue: blue.id, side: "" };
 }
 
-/** Dan's first card, through the sink every card door writes through: the card, then the round's freeze (`writeScorecard`). */
-async function firstCard(t: Made): Promise<unknown> {
+/** Dan's first card in a round (Round 1 unless told), through the sink every card door writes through: the card, then the round's freeze (`writeScorecard`). */
+async function firstCard(t: Made, stageId: string = t.round): Promise<unknown> {
   const event = await prisma.event.findUniqueOrThrow({ where: { id: t.event } });
-  return writeScorecard({ eventId: t.event, stageId: t.round, playerId: t.dan, strokes: DANS_CARD, settings: settingsOf(event), role: "admin" });
+  return writeScorecard({ eventId: t.event, stageId, playerId: t.dan, strokes: DANS_CARD, settings: settingsOf(event), role: "admin" });
 }
 
 /**
@@ -273,12 +294,12 @@ async function firstSideCard(t: Made): Promise<unknown> {
 }
 
 const answered = (r: Pressed): Answer => ({ ok: r.ok, error: r.error ?? "", said: r.said ?? "" });
-/** What Round 1 froze Dan at: his Course Handicap off the tees he was on at its first card. Null before any card. */
-const frozenOf = async (t: Made) =>
-  (await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId: t.round, playerId: t.dan } }, select: { frozen: true } }))?.frozen ?? null;
-/** The set written on Round 1 itself (a round that keeps its tees, N6f). */
-const roundKeeps = async (t: Made) => (await prisma.stage.findUniqueOrThrow({ where: { id: t.round }, select: { teeId: true } })).teeId;
-const strokes = async (t: Made) => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.round);
+/** What a round (Round 1 unless told) froze Dan at: his Course Handicap off the tees he was on at its first card. Null before any card. */
+const frozenOf = async (t: Made, stageId: string = t.round) =>
+  (await prisma.roundHandicap.findUnique({ where: { stageId_playerId: { stageId, playerId: t.dan } }, select: { frozen: true } }))?.frozen ?? null;
+/** The set written on the round itself (Round 1 unless told; a round that keeps its tees, N6f). */
+const roundKeeps = async (t: Made, stageId: string = t.round) => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeId: true } })).teeId;
+const strokes = async (t: Made, stageId: string = t.round) => (await loadEventState(t.event))!.strokeHandicapFor(t.dan, stageId);
 
 /** One of the three doors: who presses it, the level it writes, and what that level held before. */
 interface Door {
@@ -504,6 +525,52 @@ describe("F-R6: the tournament's tees while the medal's first card lands", () =>
     expect(res.said, "said where the press was").toContain("Round 1 keeps White, because it has started.");
     expect(await roundKeeps(t), "Round 1 keeps White, written on it").toBe(t.white);
     await honest(TOURNAMENT, t, res);
+  });
+
+  it("R3-two: Round 1, carded first, is excused; Round 2's first card lands as the press takes the lock: refused naming Round 2, and nothing moves", async () => {
+    const t = await medal(TOURNAMENT.policy, "Stroke Play", 2);
+    expect(await firstCard(t)).toMatchObject({ ok: true });
+    expect(await frozenOf(t), `fixture: Round 1 froze Dan off White (${OFF_WHITE})`).toBe(OFF_WHITE);
+    expect(await frozenOf(t, t.round2), "fixture: Round 2 has no card yet, so nothing is frozen there").toBeNull();
+    const res = await pressAsTheCardLands(TOURNAMENT, t, "at-the-lock", (m) => firstCard(m, m.round2));
+    // Round 1 is excused (it keeps White); Round 2 is not, and its first card landed after the ask outside the lock.
+    expect(res.ok, `told Saved (${res.said}): Round 2's first card landed before the lock, and the tournament's tees were written over it`).toBe(false);
+    expect(res, "refused in the rounds rule's own words, naming Round 2, never Round 1 (excused)").toEqual({ ok: false, error: ROUND_2_FROZEN_WORDS, said: "" });
+    expect(await TOURNAMENT.setOn(t), "a refused press moves nothing: the tournament is still on White").toBe(t.white);
+    expect(await roundKeeps(t), "a refused press writes nothing on Round 1").toBeNull();
+    expect(await roundKeeps(t, t.round2), "a refused press writes nothing on Round 2").toBeNull();
+    expect(await frozenOf(t), `Round 1 stays frozen off White (${OFF_WHITE})`).toBe(OFF_WHITE);
+    expect(await frozenOf(t, t.round2), `Round 2 was frozen off White (${OFF_WHITE}) at its first card`).toBe(OFF_WHITE);
+    expect(await strokes(t), "the board prices Round 1 as it was frozen").toBe(OFF_WHITE);
+    expect(await strokes(t, t.round2), "the board prices Round 2 as it was frozen").toBe(OFF_WHITE);
+  });
+
+  it("R3-gone: Blue is removed after the press's checks and before its lock: told those tees aren't on the course, nothing written, never a raw throw", async () => {
+    const t = await medal(TOURNAMENT.policy);
+    lands.ran = 0;
+    lands.waited = false;
+    lands.failed = "";
+    lands.answer = null;
+    // Another desk removes Blue through the app's own door: nothing names it and nobody scored off it, so it goes.
+    lands.card = { eventId: t.event, at: "at-the-lock", press: () => deleteTee(t.blue) };
+    let res: Answer = { ok: true, error: "", said: "" };
+    let thrown = "";
+    try {
+      res = answered(await TOURNAMENT.press(t));
+    } catch (e) {
+      thrown = (e instanceof Error ? e.message : String(e)).slice(0, 400);
+    } finally {
+      lands.card = null;
+    }
+    expect(lands.failed, "the staging's own fault, no finding").toBe("");
+    expect(lands.ran, "fixture: Blue was removed as the press took the Event lock, after its checks").toBe(1);
+    expect(await lands.answer, "fixture: the other desk removed Blue").toEqual({ ok: true });
+    expect(await prisma.tee.count({ where: { id: t.blue } }), "fixture: Blue is gone").toBe(0);
+    expect(thrown, "answered in words, never a raw throw (P2003: the tournament written onto a set that is gone)").toBe("");
+    expect(res, "told those tees aren't on the tournament's course").toEqual({ ok: false, error: NOT_ON_THIS_COURSE, said: "" });
+    expect(await TOURNAMENT.setOn(t), "nothing written: the tournament is still on White").toBe(t.white);
+    expect(await roundKeeps(t), "nothing written on Round 1").toBeNull();
+    expect(await strokes(t), `Dan is still off White (${OFF_WHITE})`).toBe(OFF_WHITE);
   });
 
   it("R3 CONTROL, no card: the press saves, and the first card then freezes Dan off Blue", async () => {
