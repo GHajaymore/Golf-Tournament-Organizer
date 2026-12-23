@@ -30,6 +30,11 @@ import { act, pressable } from "./pressable";
  * 3-c) stops the retry, MOVES the copy out of the send queue into `notTakenKey`, and the chip and the line read "Not
  * saved". Every new name (`notTakenKey`, the `kept` prop) is reached through the adapters below, so main reports which one
  * is missing rather than failing to compile.
+ *
+ * A SAVE SAYS WHERE ITS COPY WAS MADE (rows M1 to M5, 23 Dec, the ruling on PR 2's questions, section 8.3). Without them a
+ * phone that never says it passes every server row, because the presses there send it by hand. Ids by hand: this page's event
+ * is e1 and its round s1; the copy's are e0 and s0. My match says the event ("e1"); the round code says the event, a bar and
+ * the round ("e1|s1"); /entry says nothing.
  */
 type Drawn = { holes: HoleResult[]; onPick?: (hole: number, v: HoleResult) => void };
 type Struck = { cards: { me: unknown[] }; onSet: (id: string, hole: number, v: number) => void };
@@ -56,13 +61,18 @@ vi.mock("@/components/HoleByHoleCard", async () => {
   };
 });
 /** The round code's wrapper (R4): its three saves reach this file's club; its shell and group bar are stood in for. */
-const roundCode = vi.hoisted(() => ({ save: (async () => ({ ok: true })) as (...args: unknown[]) => Promise<unknown> }));
-vi.mock("@/app/actions/play", () => ({
-  savePlayMatchHoles: (...args: unknown[]) => roundCode.save(...args),
-  savePlayMatchResult: (...args: unknown[]) => roundCode.save(...args),
-  savePlayMatchCard: (...args: unknown[]) => roundCode.save(...args),
-  leavePlay: async () => {},
+const roundCode = vi.hoisted(() => ({
+  save: (async () => ({ ok: true })) as (...args: unknown[]) => Promise<unknown>,
+  /** Which of the three was called, and the options it was handed (M4): the club sees the same call whichever it is. */
+  sent: [] as Array<{ door: "holes" | "result" | "card"; opts: Record<string, unknown> }>,
 }));
+vi.mock("@/app/actions/play", () => {
+  const door = (name: "holes" | "result" | "card", optsAt: number) => (...args: unknown[]) => {
+    roundCode.sent.push({ door: name, opts: (args[optsAt] ?? {}) as Record<string, unknown> });
+    return roundCode.save(...args);
+  };
+  return { savePlayMatchHoles: door("holes", 2), savePlayMatchResult: door("result", 3), savePlayMatchCard: door("card", 2), leavePlay: async () => {} };
+});
 vi.mock("@/components/PlayShell", async () => {
   const { createElement: h, Fragment: F } = await import("react");
   return { Shell: (p: { children?: ReactNode }) => h(F, null, p.children) };
@@ -159,6 +169,8 @@ const statusLines = () => phone.box.all().filter((x) => x.getAttribute("role") =
  * `seen`). Found by what it is, not by being last: a save also says where its copy was made, and that is a word, not a list.
  */
 const pairOf = (call: unknown[]) => call.slice(3).find((sent) => Array.isArray(sent)) ?? null;
+/** Where the copy was made, found the same way: the one WORD after the match, the card and the read; null where none was sent. */
+const madeInOfCall = (call: unknown[]) => call.slice(3).find((sent) => typeof sent === "string") ?? null;
 /** The final as the page draws it NOW, after the redraw: Cat v Ann. */
 const match = {
   id: "m1", aId: "cat", bId: "ann", aName: "zz-Cat", bName: "zz-Ann", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "",
@@ -179,14 +191,15 @@ type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; stageId:
 const keptBy = (playerId: string, door: KeptBy["door"] = "me"): KeptBy => ({ door, playerId, eventId: "e1", stageId: "s1", matchWord: "final" });
 /** THE ONE ADAPTER: the keeper with the page's sides, whether the match was drawn again (design 4.1) and `kept` (REQUIRED props). */
 const Keeper = MatchKeeper as unknown as ComponentType<Record<string, unknown>>;
-const keeper = (shown: typeof match = match, by: KeptBy = keptBy("ann")) =>
+const keeper = (shown: typeof match = match, by: KeptBy | null = keptBy("ann"), saveResult: (...args: unknown[]) => unknown = vi.fn()) =>
   createElement(Keeper, {
-    match: shown, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", saveHoles: save, saveResult: vi.fn(),
+    match: shown, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", saveHoles: save, saveResult,
     sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true, kept: by,
   });
-async function open(copy: string | null, answer: Answer, shown: typeof match = match, by: KeptBy = keptBy("ann"), refuse?: (key: string) => boolean) {
+async function open(copy: string | null, answer: Answer, shown: typeof match = match, by: KeptBy | null = keptBy("ann"), refuse?: (key: string) => boolean) {
   club = { calls: [], answer };
   roundCode.save = save;
+  roundCode.sent = [];
   phone = await pressable(createElement("i"));
   wholeStore(phone.kept, refuse);
   hearThePage();
@@ -195,11 +208,20 @@ async function open(copy: string | null, answer: Answer, shown: typeof match = m
   await wait(1_000);
 }
 const blank = () => (drawn.now as Drawn).holes.every((h) => h === null);
+/** The Final result form, as the person fills it in: side A won by 3&2 (a result six holes can hold), and Save result. */
+function pressResult(): void {
+  const inputs = (name: string) => phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === name);
+  phone.fire(inputs("playmode")[1], "onChange");
+  phone.fire(inputs("playwinner")[0], "onChange");
+  phone.fire(phone.find("By how much", (x) => x.nodeName === "INPUT" && String(x.props.placeholder ?? "").includes("3&2")), "onChange", { target: { value: "3&2" } });
+  phone.press(phone.button("Save result"));
+}
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   phone?.close();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("row 32 (S1): a copy made on Ann v Bea, found on Cat v Ann's page (RED on main)", () => {
@@ -333,6 +355,32 @@ describe("rows 34 and 36: every push carries the pair; a refusal WITHOUT forGood
     expect(pairOf(club.calls[0])).toEqual(["cat", "ann"]);
   });
 
+  it("34. a result met holes entered somewhere else, and the person kept theirs: this phone's own hole goes with the page's pair (RED on main)", async () => {
+    // Ann taps hole 1 (side B) with no signal. Another phone gives hole 2, halved. She phones in a result; the club says the
+    // match has moved on; she answers No to replacing it. The club's hole 2 comes onto her card with her hole 1, and that card
+    // is sent: hers of Cat v Ann, so with Cat v Ann.
+    await open(null, "offline");
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (words: string) => {
+      asked.push(words);
+      return asked.length === 1; // Yes to "This replaces the 1 hole already entered"; No to replacing the other phone's hole.
+    });
+    phone.show(keeper(match, keptBy("ann"), async () => {
+      club.answer = "ok";
+      return { ok: false, error: "zz-entered somewhere else", changed: { holes: [n, "H", n, n, n, n], result: false } };
+    }));
+    tap(1, "B");
+    await wait(1_000);
+    pressResult();
+    const before = club.calls.length;
+    await wait(RETRY_EVERY_MS + 5_000);
+    expect(asked, "CONTROL: the person was asked twice: over their own hole, then over the other phone's").toHaveLength(2);
+    const after = club.calls.slice(before);
+    const last = after[after.length - 1];
+    expect(last?.[1], "CONTROL: hole 1 of this phone and hole 2 of the other went as one card").toEqual(["B", "H", n, n, n, n]);
+    for (const call of after) expect(pairOf(call), "the card put together with the other phone's holes was sent with no pair (`goOn` pushed it bare)").toEqual(["cat", "ann"]);
+  });
+
   it("36. CONTROL: a refusal with no forGood stays in the queue and goes again (green on main, stays green)", async () => {
     await open(null, "refused");
     tap(1, "B");
@@ -340,6 +388,146 @@ describe("rows 34 and 36: every push carries the pair; a refusal WITHOUT forGood
     expect(club.calls.length, "CONTROL: the tap was sent").toBe(1);
     await wait(RETRY_EVERY_MS * 4 + 5_000);
     expect(club.calls.length, "a refusal the club may yet take was dropped: only forGood leaves the queue").toBeGreaterThan(1);
+  });
+});
+
+/** A copy made somewhere else: the final as Ann v Bea, in event e0 (at its round code: round s0). */
+const madeElsewhere = (madeIn?: string) =>
+  JSON.stringify({ strokes: ["A", "H", "B", n, n, n], read: [n, n, n, n, n, n], seen: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"], ...(madeIn === undefined ? {} : { madeIn }) });
+
+describe("rows M1 to M5: a save says where its copy was made (RED on main)", () => {
+  it.each([
+    { on: "My match", door: "me" as const, made: "e1" },
+    { on: "the round code", door: "code" as const, made: "e1|s1" },
+  ])("M1. a tap on this page ($on): the save and the copy on the phone both say $made", async ({ door, made }) => {
+    await open(null, "offline", match, keptBy("ann", door));
+    tap(1, "B");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap was sent").toBeGreaterThan(0);
+    for (const call of club.calls) expect(madeInOfCall(call), "a save does not say where its copy was made").toBe(made);
+    const copy = JSON.parse(phone.kept.get(KEY) ?? "{}") as { madeIn?: unknown };
+    expect(copy.madeIn, "the copy on the phone does not say where it was made: a reload would lose it").toBe(made);
+  });
+
+  it("M2. a copy made elsewhere is sent with its OWN word, never this page's", async () => {
+    await open(madeElsewhere("e0"), "offline");
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect(madeInOfCall(call), "the page's own was sent for a copy made elsewhere").not.toBe("e1");
+      expect(madeInOfCall(call), "a copy that says where it was made was sent without saying so").toBe("e0");
+    }
+  });
+
+  it("M2b. a copy that does not say (made before this shipped) is sent with none, never this page's", async () => {
+    await open(madeElsewhere(), "offline");
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect(pairOf(call), "CONTROL: it is the copy that was sent").toEqual(["ann", "bea"]);
+      expect(madeInOfCall(call), "a copy that did not say was given the page's").toBeNull();
+    }
+  });
+
+  /** The stroke card's page for Ann, on Cat v Ann, with what this phone holds under her card's key. */
+  async function strokePage(copy: string | null) {
+    await open(null, "offline");
+    if (copy !== null) phone.kept.set(pendingKey("s1", "ann:m1"), copy);
+    const Stroke = MatchStrokeKeeper as unknown as ComponentType<Record<string, unknown>>;
+    phone.show(createElement("i"));
+    phone.show(
+      createElement(Stroke, {
+        match, card: { strokes: [n, n, n, n, n, n], shots: [0, 0, 0, 0, 0, 0], sideBall: false, pickUps: false },
+        holes: 6, pars: [4, 4, 4, 4, 4, 4], yards: [], strokeIndex: [1, 2, 3, 4, 5, 6], firstHole: 1, stageId: "s1",
+        holderId: "ann", holderName: "zz-Ann", save, kept: keptBy("ann"),
+        sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true,
+      }),
+    );
+    await wait(1_000);
+  }
+  const STROKES_ELSEWHERE = { strokes: [5, 4, 5, n, n, n], read: [n, n, n, n, n, n], seen: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"] };
+
+  it("M3. the stroke card: a tap says this page; a copy made elsewhere says its own; one that does not say is sent with none", async () => {
+    await strokePage(null);
+    act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the stroke was sent").toBeGreaterThan(0);
+    for (const call of club.calls) expect(madeInOfCall(call), "a stroke card's save does not say where its copy was made").toBe("e1");
+    phone.close();
+
+    await strokePage(JSON.stringify({ ...STROKES_ELSEWHERE, madeIn: "e0" }));
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect(madeInOfCall(call), "the page's own was sent for a stroke card made elsewhere").not.toBe("e1");
+      expect(madeInOfCall(call), "a stroke card that says where it was made was sent without saying so").toBe("e0");
+    }
+    phone.close();
+
+    await strokePage(JSON.stringify(STROKES_ELSEWHERE));
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) expect(madeInOfCall(call), "a stroke card that did not say was given the page's").toBeNull();
+  });
+
+  /** The round code's page for Ann on Cat v Ann: event e1, round s1, with what this phone holds. */
+  async function roundCodePage(kept: Record<string, string>, more: Record<string, unknown> = {}) {
+    await open(null, "offline", match, keptBy("ann", "code"));
+    phone.show(createElement("i"));
+    phone.kept.clear();
+    for (const [key, copy] of Object.entries(kept)) phone.kept.set(key, copy);
+    club.calls = [];
+    roundCode.sent = [];
+    const Step = PlayMatchStep as unknown as ComponentType<Record<string, unknown>>;
+    phone.show(
+      createElement(Step, {
+        stage: "score", match, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", playerId: "ann", playerName: "zz-Ann",
+        roundLabel: "Final", eventName: "zz-Club", eventId: "e1",
+        sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true, ...more,
+      }),
+    );
+    await wait(1_000);
+  }
+  const strokeCard = { strokes: [n, n, n, n, n, n], shots: [0, 0, 0, 0, 0, 0], sideBall: false, pickUps: false };
+  const saysAll = (door: "holes" | "result" | "card", made: string, why: string) => {
+    const sent = roundCode.sent.filter((s) => s.door === door);
+    expect(sent.length, `CONTROL: the round code's ${door} save was called`).toBeGreaterThan(0);
+    for (const s of sent) expect(s.opts.madeIn, why).toBe(made);
+  };
+
+  it("M4. the round code hands on the copy's own word: the holes", async () => {
+    await roundCodePage({ [KEY]: madeElsewhere("e0|s0") });
+    saysAll("holes", "e0|s0", "the round code's holes do not say where their copy was made");
+  });
+
+  it("M4. the round code hands on the copy's own word: one player's stroke card", async () => {
+    await roundCodePage({ [pendingKey("s1", "ann:m1")]: JSON.stringify({ ...STROKES_ELSEWHERE, madeIn: "e0|s0" }) }, { strokeCard });
+    saysAll("card", "e0|s0", "the round code's stroke card does not say where its copy was made");
+  });
+
+  it("M4. the round code hands on the copy's own word: every ball a group's scorer keeps", async () => {
+    await roundCodePage({ [pendingKey("s1", "ann:m1")]: JSON.stringify({ ...STROKES_ELSEWHERE, madeIn: "e0|s0" }) }, {
+      strokeCard,
+      group: { members: [], me: "ann", keeperId: "ann", keeperName: "zz-Ann", epoch: 1 },
+      strokeBalls: [{ id: "cat", name: "zz-Cat", card: strokeCard }, { id: "ann", name: "zz-Ann", card: strokeCard }],
+    });
+    saysAll("card", "e0|s0", "a ball the group's scorer keeps does not say where its copy was made");
+    expect(roundCode.sent.filter((s) => s.door === "card").map((s) => s.opts.playerId), "CONTROL: it is the scorer's own-ball wrapper that was called").toContain("ann");
+  });
+
+  it("M4. a Final result is pressed on this page, outside the queue: it says THIS page (e1|s1)", async () => {
+    await roundCodePage({});
+    club.answer = "ok";
+    pressResult();
+    await wait(1_000);
+    saysAll("result", "e1|s1", "the round code's result does not say where it was pressed");
+  });
+
+  it("M5. /entry keeps no copy for anybody (kept: null): no save says where it was made", async () => {
+    await open(null, "offline", match, null);
+    tap(1, "B");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect(pairOf(call), "CONTROL: the pair still goes from /entry").toEqual(["cat", "ann"]);
+      expect(madeInOfCall(call), "/entry sent the page's event: it keeps no copy, and has nowhere to name").toBeNull();
+    }
   });
 });
 
