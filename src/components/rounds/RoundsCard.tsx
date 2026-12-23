@@ -596,6 +596,17 @@ export function RoundsCard(p: RoundsCardProps) {
   };
 
   // ---- scoring and allowance: which rounds, and what the change does to cards already in
+  /**
+   * A refusal named the figure the club holds now (`changed`): that is what the person has now seen of the fact, so the next press of
+   * any control on the line says it saw THAT (`tookNow`) and is judged exactly like a first one. Never the figure the page was drawn
+   * with, which stays on the screen until it is read again: pressed again before then, "press it again to replace it" must be true
+   * (F1, 23 Dec 2026). A third screen's change after the refusal is still refused, naming the newer figure. `isTyped` decides nothing
+   * for these facts, so keeping one here sends nothing of itself; a yes settles it, and putting the line back forgets it.
+   */
+  const tookHeld = (fact: string, held: unknown) => {
+    seen.typed(fact, held);
+    seen.tookNow(fact, held);
+  };
   const resetTerm = () => {
     setTerm(null);
     // Changed back: each round's allowance box is the club's again, not typed.
@@ -656,7 +667,8 @@ export function RoundsCard(p: RoundsCardProps) {
       const answer = await setStageAllowance(r.id, to, force, { saw, by });
       if (answer.ok) seen.settle([fact]);
       else if (answer.changed?.allowance !== undefined) {
-        seen.forget(fact);
+        // Seen now: the next press, by any control on the line, says it saw the figure named (`tookHeld`).
+        tookHeld(fact, answer.changed?.allowance);
         setTerm((was) => (was?.row === "allowance" ? { ...was, pick: null, typed: "" } : was));
       }
       return answer;
@@ -665,13 +677,19 @@ export function RoundsCard(p: RoundsCardProps) {
   /**
    * A side's round put back on its format's own split as the step after its figure, with the committee's split the line showed (as
    * stored, [] for none): judged as the allowance is, so a split another screen changed since is refused, never cleared unseen.
+   * A refusal's split (`changed.weights`) is seen from then on (`tookHeld`), so the same button pressed again clears what it named.
    */
   const shownSplit = (r: CardRound): readonly number[] => {
     const side = stageOf(r.id)?.teamScoring;
     return side?.sharesOverridden && side.shares ? side.shares : [];
   };
-  const clearSplit = (r: CardRound, by: PressKind): Promise<Sent> =>
-    setStageAllowanceWeights(r.id, [], false, { saw: { weights: seen.saw(`${r.id} split`, shownSplit(r)) }, by });
+  const clearSplit = async (r: CardRound, by: PressKind): Promise<Sent> => {
+    const fact = `${r.id} split`;
+    const answer = await setStageAllowanceWeights(r.id, [], false, { saw: { weights: seen.saw(`${r.id} split`, shownSplit(r)) }, by });
+    if (answer.ok) seen.settle([fact]);
+    else if (answer.changed?.weights !== undefined) tookHeld(fact, answer.changed?.weights);
+    return answer;
+  };
   const firstShare = shareAim.changes[0];
   /** The rounds changed share one standard figure: the standard choice says it. Else it is each round's own. */
   const standardShare = recommended > 0 && firstShare ? firstShare : null;
