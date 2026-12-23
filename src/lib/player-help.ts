@@ -85,6 +85,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Phone in your pocket with alerts off? You are not told.",
       "To turn alerts on, open Today and find Get tee-time alerts.",
       "Tap Turn on. They cover play suspended too.",
+      "Tap the alert. It opens the event it is about.",
+      "Not in that event any more? It says so.",
       "On an iPhone, alerts need TourneyHQ on your Home Screen.",
       "Tap Share, then Add to Home Screen. Turn alerts on there.",
       "Handing your phone to somebody? Sign out first. Your alerts leave with you.",
