@@ -253,11 +253,16 @@ export async function addOrganizationMember(email: string, name: string, roleInp
    */
   const adder = await getSession();
   const verdict = await serially(async (tx) => {
-    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? null, role, sameAddress(adder?.email, cleanEmail));
+    // The person's role is re-read here: the one read above is outside the write, and only says whether this is new.
+    const fresh = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, fresh?.role ?? null, role, sameAddress(adder?.email, cleanEmail));
     if (!v.ok) return v;
     // Adding somebody already on the list with a lesser role is making them a Member by another door.
     const ended =
-      runsTheClub(existingMembership?.role) && !runsTheClub(role)
+      runsTheClub(fresh?.role) && !runsTheClub(role)
         ? await endSeatsWith(tx, org.organizationId, cleanEmail, adder, `was made a ${orgRoleName(role)} of the club`)
         : NOTHING_ENDED;
     if (!ended.ok) return ended;
@@ -958,10 +963,18 @@ export async function leaveOrganization(organizationId: unknown, heirMemberId?: 
   if (!mine) return { ok: false, error: "You are not on that club's staff." };
 
   // The same rule as removing anybody, asked inside the transaction that deletes.
+  let roleWhenLeaving: string = mine.role;
   const left = await serially(async (tx) => {
+    // The leaver's role is re-read here: the one read above is outside the write.
+    const fresh = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: session.userId } },
+      select: { id: true, role: true },
+    });
+    if (!fresh) return { ok: false as const, reason: "You are not on that club's staff." };
+    roleWhenLeaving = fresh.role;
     // A Member or Guest may always leave; only the LAST Commissioner is kept, and the last Admin of a club with none.
-    const v: MembershipVerdict = runsTheClub(mine.role)
-      ? await askMembershipRule(tx, organizationId, session.email, mine.role, null, true)
+    const v: MembershipVerdict = runsTheClub(fresh.role)
+      ? await askMembershipRule(tx, organizationId, session.email, fresh.role, null, true)
       : { ok: true };
     if (!v.ok) return v;
     const { alone } = await seatsHeldAt(organizationId, session.email, tx);
@@ -975,13 +988,13 @@ export async function leaveOrganization(organizationId: unknown, heirMemberId?: 
       heir = { email: chosen.email, name: chosen.name };
     }
     await endStaffAccess(tx, organizationId, session.email, { heir, actor: session.name || session.email, because: "left the club" });
-    await tx.organizationMember.delete({ where: { id: mine.id } });
+    await tx.organizationMember.delete({ where: { id: fresh.id } });
     return { ok: true as const };
   });
   if (!left.ok) {
     return {
       ok: false,
-      error: mine.role === "owner" && left.reason.startsWith("This is the only")
+      error: roleWhenLeaving === "owner" && left.reason.startsWith("This is the only")
         ? "You are this club's only Commissioner — make somebody else a Commissioner first."
         : left.reason === LAST_ADMIN_OWN_ROW
           ? LAST_ADMIN_LEAVING
