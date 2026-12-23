@@ -28,8 +28,9 @@ import { CARD_PARS, NAMES, centre, dayIn, dropClub, makeClub, makeEvent, memberS
  *                    untick, a correction, clear Round 1, a correction, choose the course. She ends at that course with no scores.
  *   one round kept   Round 1 is scored at the tournament's own course and Round 2 is to play. On a screen 320 wide she chooses another course on
  *                    Event details: one press, and the same line says Round 1 stays and Round 2 has moved (the ruling of 20 Dec 2026, row 40).
- *   120 players      on a screen 320 wide, all in a flight with tees of its own: the question names every one of them, both its buttons can
- *                    still be pressed, and Not now leaves the strokes and the round as they were.
+ *   120 players      on a screen 320 wide, all in a flight with tees of its own, at a course whose name is longer than the screen: the
+ *                    question names every one of them, nothing runs past the edge (its "Yes, use <course>" included), both its buttons
+ *                    can still be pressed, and Not now leaves the strokes and the round as they were.
  *
  * BY HAND (Rules of Handicapping 6.1a), White 72.1 / 128 on a par of 71: index x 128 / 113 + 1.1, rounded once.
  *   6.0  7.896  8      9.4  11.748  12      12.8  15.599  16      16.2  19.450  19
@@ -168,6 +169,12 @@ const holeOneBox = (page: Page): Locator =>
     .or(page.getByLabel(`Hole 1, par ${CARD_PARS[0]}`, { exact: true }))
     .first();
 
+/** Nothing on the page runs past its right edge, and the page does not scroll sideways (the screen is 320 wide). */
+const nothingPastTheEdge = async (page: Page, when: string) => {
+  expect(await overflowing(page), `${when}: something runs past the edge at 320px`).toEqual([]);
+  expect(await pageSidewaysPx(page), `${when}: the page scrolls sideways at 320px`).toBeLessThanOrEqual(0);
+};
+
 test.describe.configure({ timeout: 180_000 });
 test.afterAll(async () => {
   await prisma.$disconnect();
@@ -301,6 +308,10 @@ test("with 120 players on a screen 320 wide both answers can be pressed, and Not
   let ctx: BrowserContext | null = null;
   try {
     const t = await medalOnTwoCourses(mark);
+    // A club's name as long as they run, and the answer "Yes, use <course>" carries it: about 100 characters at 13.5px, twice the
+    // width of a 320 screen on every browser. With "<mark> Ardmore" it fitted Chromium by a few pixels and failed Firefox (nightly, 23 Dec).
+    const course = `${mark} Royal Upper Hollinsmere Golf & Country Club – Championship Course`;
+    await prisma.course.update({ where: { id: t.ardmore.id }, data: { name: course } });
     await aFieldOf120(t);
     const asItStands = async () => ({
       round: await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true, teeId: true } }),
@@ -316,13 +327,13 @@ test("with 120 players on a screen 320 wide both answers can be pressed, and Not
     watchPageErrors(page, errors, "secretary");
     const ask = page.getByRole("region", { name: "The course Round 1 was played on" });
     const which = ask.getByLabel("Course and tees Round 1 was played from");
-    const yes = ask.getByRole("button", { name: `Yes, use ${t.ardmore.name}` });
+    const yes = ask.getByRole("button", { name: `Yes, use ${course}` });
     const notNow = ask.getByRole("button", { name: "Not now", exact: true });
 
     await test.step("the question names every player whose flight decides the tees", async () => {
       await page.goto(`/stages?bust=${Date.now()}`);
       await live(which);
-      await which.selectOption({ label: `${t.ardmore.name}, White tees` });
+      await which.selectOption({ label: `${course}, White tees` });
       await ask.getByRole("button", { name: "See what changes" }).click();
       const strokes = ask.getByText("120 players' strokes change:");
       await expect(strokes, "nothing was asked").toBeVisible({ timeout: 30_000 });
@@ -331,6 +342,11 @@ test("with 120 players on a screen 320 wide both answers can be pressed, and Not
       const flights = ask.getByText("The flights for Round 1 were not kept, so today's flights decide the tees: White for ");
       await expect(flights).toContainText("If that is not where they played from, choose Not now.");
       for (const name of [NAMES[0], "Zz Golfer 5", "Zz Golfer 120"]) await expect(flights).toContainText(name);
+    });
+
+    await test.step("with the question open and its names unfolded, nothing runs past the edge", async () => {
+      await expect(yes, "the answer is not drawn").toBeVisible();
+      await nothingPastTheEdge(page, "the question open, 120 names unfolded");
     });
 
     await test.step("under all of it, both buttons come into view whole and take a press", async () => {
@@ -452,10 +468,6 @@ test("Score entry's course prompt fits a screen 320 wide, its boxes folded and o
     const screen = new ScoreEntryPage(page);
     const main = page.getByRole("main");
     const city = main.getByLabel("City", { exact: true });
-    const nothingPastTheEdge = async (when: string) => {
-      expect(await overflowing(page), `${when}: something runs past the edge at 320px`).toEqual([]);
-      expect(await pageSidewaysPx(page), `${when}: the page scrolls sideways at 320px`).toBeLessThanOrEqual(0);
-    };
 
     await test.step("with the card's boxes folded", async () => {
       await screen.open(two);
@@ -476,17 +488,17 @@ test("Score entry's course prompt fits a screen 320 wide, its boxes folded and o
       await main.getByText("Or type the card in by hand", { exact: true }).click();
       const ninth = main.getByLabel("Par, hole 9", { exact: true });
       await expect(ninth, "the boxes did not open").toBeVisible();
-      await nothingPastTheEdge("the card's boxes open");
+      await nothingPastTheEdge(page, "the card's boxes open");
       await ninth.scrollIntoViewIfNeeded();
       await expect(ninth, "the ninth hole's box cannot be reached").toBeInViewport({ ratio: 0.9 });
-      await nothingPastTheEdge("at the ninth hole");
+      await nothingPastTheEdge(page, "at the ninth hole");
     });
 
     await test.step("Round 2's line takes a press, and what it opens fits too", async () => {
       await expect(screen.closeLine()).toContainText("Round 2 is closed");
       const section = await screen.openClose();
       await expect(screen.finishedTick(section)).toBeChecked();
-      await nothingPastTheEdge("the closed round's section open");
+      await nothingPastTheEdge(page, "the closed round's section open");
     });
     expect(errors).toEqual([]);
   } finally {
