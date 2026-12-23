@@ -1,0 +1,46 @@
+name: Check (corrected card)
+# Throwaway: one machine, only the corrected-card rows. Put on a check/** branch by run-corrected-card.sh, never merged.
+on:
+  push:
+    branches: ["check/corrected-card*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: The corrected-card rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host --user 1001
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        id: app
+        with:
+          database-host: postgres
+      - name: Types
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npx tsc --noEmit
+      - name: A corrected card meets a close or a busy tournament (12 rows, 5 RED expected on main)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts --reporter=verbose
