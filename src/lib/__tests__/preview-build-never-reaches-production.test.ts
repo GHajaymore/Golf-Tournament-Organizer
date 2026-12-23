@@ -40,6 +40,8 @@ const RUN_BY_A_PERSON_OR_CI = new Set([
   "load-board.mjs",
   "look-at-screens.mjs",
   "migrate-sqlite-to-postgres.ts",
+  // Its database step runs on GitHub only: `batchRefusal` refuses any database but the runner's own tourneyhq_ci on localhost.
+  "qa/breaks.mjs",
   "repair-player-identity.ts",
   "report-carrier-groups.mjs",
   "rmstage-report-orphan-cards.mjs",
