@@ -6,7 +6,9 @@ import type { RoundCtx } from "./use-round-ctx";
 export function RoundCourseTees({ ctx }: { ctx: RoundCtx }) {
   const { stage, venues, canSetVenue, holes, courseId, nine, nineMayStayOpen, doors, shut, pending, refused, commitVenue, teePick, commitTees } = ctx;
   const tees = stage.tees ?? null;
-  const asksHere = holes === 9 || venues.length > 1 || tees !== null;
+  // A round owed its course (23 Dec 2026) is asked here whatever the number of courses: one left is still the committee's choice.
+  const owesCourse = stage.courseOwed ?? null;
+  const asksHere = holes === 9 || venues.length > 1 || tees !== null || owesCourse !== null;
   return (
     <>
 {/* Which nine, when the round is 9 holes. Front and back have their own
@@ -44,7 +46,7 @@ export function RoundCourseTees({ ctx }: { ctx: RoundCtx }) {
 
         {/* Only where the tournament rotates venues. One course means the
             whole event is played there and asking would be noise. */}
-        {venues.length > 1 && (
+        {(venues.length > 1 || owesCourse !== null) && (
           <div style={{ minWidth: 200 }}>
             <CoursePicker
               label="Course"
@@ -58,10 +60,16 @@ export function RoundCourseTees({ ctx }: { ctx: RoundCtx }) {
               options={venues}
               value={courseId ?? ""}
               disabled={pending || !canSetVenue || shut("round-tees")}
-              noneLabel="Same as the tournament"
+              // A tournament that names no course has no "same as" to offer: the blank is said as it is.
+              noneLabel={owesCourse !== null ? "Not set" : "Same as the tournament"}
               onChange={(id) => commitVenue(id || null, nine)}
             />
           </div>
+        )}
+        {owesCourse !== null && (
+          <p className="text-muted" style={{ margin: 0, fontSize: 13, flexBasis: "100%", gridColumn: "1 / -1", minWidth: 0 }}>
+            {owesCourse}
+          </p>
         )}
         {/* THE ROUND'S OWN TEES (RD-39), where the event's do not answer for it: a round at another course, or the round
             publishing is waiting on. Handicaps are worked from the tees played, so the blank says whose they are. */}

@@ -24,7 +24,7 @@
  * are about to become one "Setting up" step (G1), and launch asks the same of
  * all of them.
  */
-import { launchRefusal, type LaunchFacts, type TeesOwed } from "./phase-gate";
+import { launchRefusal, type CourseOwed, type LaunchFacts, type TeesOwed } from "./phase-gate";
 import type { SetupFacts, SetupStep } from "./setup-flow";
 import type { RoundWithoutCard } from "./round-card-status";
 import { isRated, isRatedSet, ladiesTeeFor, ladiesTeeOn, teeIdFor } from "./handicap";
@@ -45,6 +45,8 @@ export type LaunchSource = SetupFacts & {
   unratedTees: UnratedTees | null;
   /** The rounds whose tees nobody chose — `teesOwedFact`; null when every player has a set. */
   teesOwed: TeesOwed | null;
+  /** The rounds owed their course — `courseOwedFact`; null when none is. REQUIRED, so a builder cannot publish over it. */
+  courseOwed: CourseOwed | null;
 };
 
 /** THE ONE BUILDER of `LaunchFacts`. */
@@ -71,6 +73,7 @@ export function launchFactsFrom(f: LaunchSource): LaunchFacts {
         : f.rounds.filter((r) => r.drawsPairings && !r.cutFed && r.matches === 0).map((r) => r.label),
     flightsMade: f.groups > 0,
     teesOwed: f.teesOwed,
+    courseOwed: f.courseOwed,
   };
 }
 
@@ -114,6 +117,11 @@ export interface TeesRound {
  */
 export function teesOwedFact(input: {
   teePolicy: string;
+  /**
+   * The tournament keeps no set (`keepsNoSet`, `services/handicaps.ts`): it has no tournament's tees, so whatever tees are owed are
+   * the round's own, chosen on Rounds & formats, never on Event details (the Golf Product Lead, 23 Dec 2026).
+   */
+  keepsNoSet: boolean;
   /** `Event.defaultTeeId`. */
   eventTeeId: string | null;
   /** The course the event is played at: its own, else its one venue; null when there is none. */
@@ -138,7 +146,7 @@ export function teesOwedFact(input: {
     return { round, courseId, here: courseId ? setsAt(courseId) : [] };
   });
   const owed = played.filter(({ round, courseId, here }) => {
-    if ((round.scoringBasis === "gross" && !round.netGame) || isManualFormat(round.format) || round.settled) return false;
+    if (!roundAsksAHandicap(round)) return false;
     const rated = here.filter(isRatedSet);
     if (!courseId || rated.length === 0) return false;
     const onThisCourse = (id: string) => here.some((t) => t.id === id);
@@ -151,8 +159,64 @@ export function teesOwedFact(input: {
   const spoken = input.eventTeeId !== null && played.some(({ here }) => here.some((t) => t.id === input.eventTeeId));
   return {
     rounds: owed.map(({ round }) => ({ id: round.id, label: round.label })),
-    on: input.eventShut || spoken ? "round" : "event",
+    // A tournament that keeps no set has no tournament's tees to answer it with: the round's own are asked for.
+    on: input.keepsNoSet || input.eventShut || spoken ? "round" : "event",
   };
+}
+
+/**
+ * DOES THIS ROUND USE A HANDICAP THAT IS STILL TO BE WORKED OUT — the one test, for the tees rule and the course rule alike. Not a
+ * gross round with no net side game, not a committee's own format (no handicap is used), and not a round played or shut (its
+ * handicaps were frozen at its first card).
+ */
+export function roundAsksAHandicap(round: TeesRound): boolean {
+  return !((round.scoringBasis === "gross" && !round.netGame) || isManualFormat(round.format) || round.settled);
+}
+
+/**
+ * WHICH ROUNDS ARE OWED THEIR COURSE — the one rule (the Golf Product Lead, 23 Dec 2026, "publish asks course"). A round is owed
+ * its course when ALL of these hold:
+ *
+ *   the tournament keeps no set                 (`keepsNoSet`: a round naming no course is played where nothing is rated)
+ *   neither it nor the round names a course     (`Event.courseId` AS STORED; a round at a course the tournament is not
+ *                                               attached to was nulled by the builder, so it counts as naming none)
+ *   the players do not choose their course
+ *   the tournament is not completed
+ *   it has at least one course, EVERY one rated (a course with no rated set would price the round off the index anyway,
+ *                                               and the unrated warning already says so)
+ *   the round uses a handicap and has not      (`roundAsksAHandicap`, the tees rule's own test)
+ *   started
+ *   the card refusal does not already name it  (`cardOwed`, by round id: one sentence per round)
+ *
+ * Asked with nobody entered too: a course does not wait for the field. The app never names the course itself. Pure: the
+ * builder (`tournament-facts.ts`) hands it the rows, the same rounds `teesOwedFact` is handed.
+ */
+export function courseOwedFact(input: {
+  /** `keepsNoSet(event)` (`services/handicaps.ts`), asked by the builder; never worked out again here. */
+  keepsNoSet: boolean;
+  /** `Event.courseId` AS STORED, never the one-venue fallback: the pricer reads the stored one (`courseIdPlayed`). */
+  eventCourseId: string | null;
+  /** The players arrange their own course. */
+  open: boolean;
+  /** The tournament is completed (`isFinished`). */
+  finished: boolean;
+  /** Every course on the tournament. */
+  venues: readonly string[];
+  /** Every set on those courses. */
+  sets: readonly TeeLike[];
+  /** The playing rounds, in play order: the rows `teesOwedFact` is handed. */
+  rounds: readonly TeesRound[];
+  /** The rounds the card refusal already names, by id. */
+  cardOwed: ReadonlySet<string>;
+}): CourseOwed | null {
+  if (!input.keepsNoSet) return null;
+  if (input.eventCourseId !== null) return null;
+  if (input.open) return null;
+  if (input.finished) return null;
+  if (input.venues.length === 0) return null;
+  if (input.venues.some((v) => !input.sets.some((t) => t.courseId === v && isRatedSet(t)))) return null;
+  const owed = input.rounds.filter((round) => round.courseId === null && roundAsksAHandicap(round) && !input.cardOwed.has(round.id));
+  return owed.length === 0 ? null : { rounds: owed.map((round) => ({ id: round.id, label: round.label })) };
 }
 
 /**

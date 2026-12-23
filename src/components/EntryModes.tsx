@@ -89,6 +89,8 @@ export interface EntryRound {
    * `setStageCourse` refuses from), so Tees is drawn shut, not offered and refused.
    */
   teesDoor: string | null;
+  /** The round is owed its course (`courseOwedFact`): Played at's blank reads "Not set". Optional: absent is not owed. */
+  courseOwed?: boolean;
   /**
    * The card this round will actually be scored against, and whether that
    * card exists.
@@ -486,6 +488,7 @@ export function EntryModes({
           teeId={round.teeId}
           inheritedTeeName={round.inheritedTeeName}
           teesDoor={round.teesDoor}
+          courseOwed={round.courseOwed ?? false}
           // Staff, as `setStageCourse` is (Ajay, 2026-09-27) — an assistant
           // sets the course and tees; only the directory search stays the
           // organizer's, since it spends the shared lookup allowance.

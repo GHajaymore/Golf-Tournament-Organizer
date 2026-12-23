@@ -6,7 +6,7 @@ import { isWholeCard } from "../courses";
 import { filedOnMatches } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { cleanNine } from "./course-resolution";
-import { teeForPlay } from "./handicaps";
+import { keepsNoSet, teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
@@ -81,7 +81,7 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
   if (venues.length !== 1) return;
   const only = venues[0].courseId;
   if (adding.every((id) => id === only)) return;
-  if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only);
+  if (isWholeCard(event.customPars, event.customStrokeIndex)) return keepTheSetInUse(tx, eventId, only, true);
   if (courseModeOf(event.courseMode) === "open") return whatWasPlayedKeeps(tx, eventId, only, moving);
   const following = { eventId, courseId: null, ...(moving === null ? {} : { id: { not: moving } }) };
   await tx.stage.updateMany({ where: following, data: { courseId: only } });
@@ -157,7 +157,16 @@ async function everyFigureFrozen(
  * tees chosen on Event details afterwards: Blue was stored, and the field went on playing off White, 22 strokes for 26. On the
  * tournament it is the last one asked: a choice made later takes its place, a round added later has it, and a round whose own tees
  * somebody chose keeps them. Marked as kept (`defaultTeeKept`), since nobody chose it: publishing still asks (`chosenEventTee`).
- * Nothing is written where a set somebody chose is at this course, or where the course has none.
+ * Nothing is written where a set somebody chose is at this course.
+ *
+ * WHERE THE COURSE HAS NO SET, and `othersToo` (another course is on the tournament, or is being put on it), NONE IS KEPT, and that
+ * is written down too: `defaultTeeKept` with no `defaultTeeId` (`keepsNoSet`). A round that names no course then reads no set at the
+ * other course, chosen there or first in its list, and the Handicap Index is played as it is (D19-29-FOR-21, 22 Dec 2026): 20.6 was
+ * given 29 off the second course's Blue, against the first course's par 71, where 21 is right. A set chosen at the other course still
+ * goes on the rounds played there first, as below. With no other course nothing is written: the round has no other set to find.
+ * ONCE MARKED, NOTHING HERE WRITES OVER IT, whatever course is in hand (the Principal Engineer's second read of #1892, C1): the course
+ * with no tees unticked, a course with sets as the one venue and a third course arriving wrote that venue's first set, White, over
+ * the mark, and a round naming no course was 26 for 21, rated in the member's record at a course nobody played.
  *
  * A SET SOMEBODY CHOSE AT ANOTHER COURSE GOES ON THE ROUNDS PLAYED THERE FIRST. The tournament has room for one set, so the one kept
  * here takes its place, and those rounds were found off it: Blue at the second course was 28 strokes and became White's 25. Written on
@@ -165,21 +174,37 @@ async function everyFigureFrozen(
  * that only kept its course (`courseKept`: its strokes are the round's frozen ones), and a match whose round is played there too
  * reads its round's.
  */
-export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string): Promise<void> {
+export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: string, othersToo: boolean): Promise<void> {
   const event = await db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
   if (!event) return;
   const sets = await db.tee.findMany({ where: { courseId }, orderBy: [{ position: "asc" }, { name: "asc" }] });
   const using = teeForPlay(sets, { eventDefaultTeeId: event.defaultTeeId }, courseId);
-  if (using === null || using === event.defaultTeeId) return;
+  // A tournament that keeps no set keeps none at every door: a course with sets arriving later never writes over the mark.
+  const keptNone = keepsNoSet(event);
+  if (keptNone) return;
+  if (using === null ? !othersToo : using === event.defaultTeeId) return;
   const chosen = chosenEventTee(event);
   const set = chosen === null ? null : await db.tee.findUnique({ where: { id: chosen }, select: { courseId: true } });
-  if (set) {
-    const there = await db.stage.findMany({ where: { eventId, courseId: set.courseId }, select: { id: true } });
-    await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });
-    const elsewhere = { courseKept: false, stageId: { notIn: there.map((s) => s.id) } };
-    await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });
-  }
+  if (chosen !== null && set) await putTheSetOnItsRounds(db, eventId, set.courseId, chosen, []);
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
+}
+
+/**
+ * A SET WRITTEN ON THE ROUNDS AND MATCHES PLAYED AT ITS COURSE that have no tees of their own: the one write of it, for the two
+ * presses that need it. `keepTheSetInUse`, where the tournament has room for one set and a set somebody chose elsewhere must not be
+ * lost; and `setEventDefaultTee` where the tournament keeps no set (the Golf Product Lead, 23 Dec, "Keeps no set", 3): the set
+ * chosen goes on the rounds at its course and the tournament's mark is left as it is.
+ *
+ * Never over tees a round or a match has of its own, nor on a match that only kept its course (`courseKept`: its strokes are the
+ * round's frozen ones); a match whose round is played there too reads its round's. `leave` are the rounds left as they are, their
+ * matches with them: a round that has started keeps the set it started with for every match in it (section 6). REQUIRED, `[]`
+ * where none is. On the caller's transaction, with the Event locked.
+ */
+export async function putTheSetOnItsRounds(db: LockDb, eventId: string, courseId: string, teeId: string, leave: readonly string[]): Promise<void> {
+  const there = await db.stage.findMany({ where: { eventId, courseId }, select: { id: true } });
+  await db.stage.updateMany({ where: { eventId, courseId, teeId: null, id: { notIn: [...leave] } }, data: { teeId } });
+  const elsewhere = { courseKept: false, stageId: { notIn: [...there.map((s) => s.id), ...leave] } };
+  await db.match.updateMany({ where: { eventId, courseId, teeId: null, ...elsewhere }, data: { teeId } });
 }
 
 /** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */

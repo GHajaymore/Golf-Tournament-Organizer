@@ -454,7 +454,10 @@ export function nextLineOf(e: NextLineInput): NextLine | null {
   const { next } = e;
   const job = next.job;
   if (next.phase === "complete" && job.key !== "share") return null;
-  const base = { key: job.key, eventId: e.eventId, eventName: e.name, phase: next.phase, phaseWord: next.phaseWord, text: job.text, due: e.due, roundId: job.roundId };
+  // ANOTHER tournament's line says the gate's sentence where a set-up job carries it (a round owed its course: its own Now says
+  // the step's words). Set-up jobs only: a refused final's text is its chip and its refusal the machine's, and that line keeps its words.
+  const text = job.key === "setup" && job.refusal ? job.refusal : job.text;
+  const base = { key: job.key, eventId: e.eventId, eventName: e.name, phase: next.phase, phaseWord: next.phaseWord, text, due: e.due, roundId: job.roundId };
   const none = { action: null, href: null, quiet: true };
   const door = job.door;
   if (door.kind === "none") return { ...base, ...none };

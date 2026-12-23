@@ -33,7 +33,7 @@ const FIRST_WRITE = /prisma\.\w+\.(create|createMany|update|updateMany|delete|de
 const TERM_SITES: Record<string, string> = { setStageAllowance: TEAMS, setStageAllowanceWeights: TEAMS, setStageScoringBasis: TOURNAMENT };
 
 /** A tee change that reaches every round. */
-const FIELD_TEE_SITES: Record<string, string> = { setEventDefaultTee: COURSES, setFlightTee: COURSES, setPlayerTee: COURSES };
+const FIELD_TEE_SITES: Record<string, string> = { setFlightTee: COURSES, setPlayerTee: COURSES };
 
 describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () => {
   for (const [name, file] of Object.entries(TERM_SITES)) {
@@ -70,6 +70,23 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
     expect(b.search(FIRST_WRITE)).toBe(-1);
     expect(b.indexOf("writeRoundVenue(tx, ")).toBeGreaterThan(b.indexOf("roundRefusal("));
     expect(b).not.toMatch(/afterTermChange|beforeTermChange|needsConfirm: true/);
+  });
+
+  /**
+   * THE TOURNAMENT'S TEES ask the rule of every round they still reach (N6f, the Golf Product Lead, 22 Dec): the rounds that keep
+   * their own set, or whose set does not move, are excused (`roundsThatKeepTheirTees`), and are found BEFORE the rule is asked.
+   */
+  it("setEventDefaultTee asks the rule across every round it still reaches before it writes, and re-freezes nothing", () => {
+    const b = body(COURSES, "setEventDefaultTee");
+    expect(b).toMatch(/const \{ keeps, excused, said, noSet \} = await roundsThatKeepTheirTees\(eventId, teeId\);/);
+    // Where the tournament keeps no set ("Keeps no set", 23 Dec) the set goes on the rounds at its course: that write is after the rule too.
+    expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.indexOf("putTheSetOnItsRounds("));
+    expect(b).toMatch(
+      /const refused =\s*\(was\?\.defaultTeeId \?\? null\) !== \(teeId \?\? null\) \? await acrossRoundsRefusal\(eventId, \{ kind: "field-tees" \}, excused\) : null;\s*if \(refused\) return \{ ok: false, error: refused \};/,
+    );
+    expect(b.indexOf("roundsThatKeepTheirTees(")).toBeLessThan(b.indexOf("acrossRoundsRefusal("));
+    expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.search(FIRST_WRITE));
+    expect(b).not.toMatch(/afterTermChange|force/);
   });
 
   for (const [name, file] of Object.entries(FIELD_TEE_SITES)) {

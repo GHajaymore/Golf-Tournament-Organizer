@@ -153,6 +153,9 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     const courses = readSource("src/app/actions/courses.ts");
     expect(courses).toContain("keepTheSetInUse(");
     expect(callsWithoutTheLock(courses, "keepTheSetInUse")).toBe(0);
+    // And the set chosen where the tournament keeps no set ("Keeps no set", 23 Dec): it writes rounds and matches, with the Event locked.
+    expect(courses).toContain("putTheSetOnItsRounds(");
+    expect(callsWithoutTheLock(courses, "putTheSetOnItsRounds")).toBe(0);
   });
 
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {

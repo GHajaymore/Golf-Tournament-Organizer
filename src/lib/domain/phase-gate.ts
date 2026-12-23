@@ -90,6 +90,52 @@ export interface LaunchFacts {
    * Required, so a caller that forgets it fails to compile instead of publishing over a guess (RD-39).
    */
   teesOwed: TeesOwed | null;
+  /**
+   * The rounds owed their course (`courseOwedFact`, the Golf Product Lead, 23 Dec 2026): a tournament that keeps no set, a round
+   * naming no course, every course on it rated. Asked after the card refusal and before the tees. Built only by `launchFactsFrom`,
+   * whose `LaunchSource` holds it REQUIRED. Required here too, so a caller that forgets it fails to compile instead of publishing
+   * over a guess.
+   */
+  courseOwed: CourseOwed | null;
+}
+
+/**
+ * A ROUND OWED ITS COURSE (`courseOwedFact` in `launch-check.ts` is the one rule): the rounds, in play order. The app never names
+ * the course itself: choosing it moves the round off the kept card onto that course's pars, stroke index and tees.
+ */
+export interface CourseOwed {
+  rounds: readonly { id: string; label: string }[];
+}
+
+/** "Round 2", "Round 2 and Round 3", "Round 1, Round 2 and Round 3", or past three "Round 2 and 4 more". A blank label reads "A round". */
+function courseRounds(owed: CourseOwed): { names: string; one: boolean } {
+  const labels = owed.rounds.map((r) => r.label || "A round");
+  const names = labels.length > 3 ? `${labels[0]} and ${labels.length - 1} more` : andList(labels);
+  return { names, one: labels.length === 1 };
+}
+
+/**
+ * PUBLISHING ASKS A ROUND NAMING NO COURSE FOR ITS COURSE (the Golf Product Lead, 23 Dec 2026). Once every course of the tournament
+ * is rated, a round played "nowhere" gives its field the Handicap Index as it is (Rules of Handicapping 6.1 work a Course Handicap
+ * from the tees played), and those strokes freeze at the first card. The words are the ruled ones.
+ */
+export function courseRefusal(owed: CourseOwed | null): string | null {
+  if (!owed || owed.rounds.length === 0) return null;
+  const { names, one } = courseRounds(owed);
+  return one
+    ? `${names} has no course, so its players would get strokes off the Handicap Index as it is. Choose its course on Rounds & formats before publishing.`
+    : `${names} have no course, so their players would get strokes off the Handicap Index as it is. Choose each one's course on Rounds & formats before publishing.`;
+}
+
+/** The round's own line under its **Course**, before and after publishing, while it is owed its course. */
+export function courseOwedLine(label: string): string {
+  return `No course chosen, so ${label || "the round"}'s players get strokes off the Handicap Index as it is.`;
+}
+
+/** The step bar's reason on Rounds & formats while the course is what the gate refuses on. */
+export function courseStepWords(owed: CourseOwed): string {
+  const { names, one } = courseRounds(owed);
+  return `${names} ${one ? "has" : "have"} no course chosen.`;
 }
 
 /**
@@ -170,8 +216,11 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * first tee, which is the worst moment to find out. Only par and stroke
    * index decide this; an unchecked card, missing distances or unrated tees
    * are warnings elsewhere and never stop a launch.
+   *
+   * Then a round owed its course (23 Dec 2026), BEFORE the tees: the course decides which tees can be asked for. A round the
+   * card refusal names is never named by the course one (`courseOwedFact` is handed them).
    */
-  return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);
+  return missingCardsRefusal(facts.missingCards) ?? courseRefusal(facts.courseOwed) ?? teesRefusal(facts.teesOwed);
 }
 
 export interface PlayFacts {

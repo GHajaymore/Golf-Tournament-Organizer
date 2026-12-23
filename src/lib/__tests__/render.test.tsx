@@ -3192,6 +3192,23 @@ describe("where this round was played", () => {
     expect(html).toContain("Bushwood (inherited)");
   });
 
+  it("PC28: a round owed its course reads Not set, never a course the tournament does not name", async () => {
+    /**
+     * Golf's ruling, 23 Dec 2026 ("publishing asks a round that names no course for its course"): while a round is owed its
+     * course (`courseOwedFact`: the tournament keeps no set and names no course), the blank of Played at on Score entry says
+     * "Not set". The venue the page resolved is not the tournament's, so "<course> (inherited)" there is untrue. The same
+     * panel with nothing owed is the control: it still names what the blank inherits.
+     */
+    const owed = await venue({ venues: twoVenues, courseOwed: true });
+    expect(owed, "the panel is drawn at all").toContain('role="combobox"');
+    expect(owed).toContain("Not set");
+    expect(owed).not.toContain("Bushwood (inherited)");
+
+    const notOwed = await venue({ venues: twoVenues, courseOwed: false });
+    expect(notOwed, "CONTROL: nothing owed still names the inherited course").toContain("Bushwood (inherited)");
+    expect(notOwed).not.toContain("Not set");
+  });
+
   it("offers the club's other courses when the tournament has only one venue", async () => {
     /**
      * The picker used to hide entirely below two venues, so a round's venue
@@ -7676,6 +7693,28 @@ describe("play settings name one thing per heading", () => {
     const open = draw(null);
     expect(box(open), "Played from is shut with nothing refusing it").not.toMatch(/\sdisabled=""/);
     expect(open).not.toContain("frozen off its tees");
+  });
+
+  it("a medal under way (N6f): Played from OPEN, who may play other tees SHUT with the rounds rule's sentence under it", async () => {
+    const { PlaySettings } = await import("@/components/PlaySettings");
+    const FROZEN = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
+    const tees = [tee("t1", "Blue", "Bushwood"), tee("t2", "White", "Bushwood")];
+    const html = render(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      <PlaySettings mode="tournament" settings={settings as any} canEdit howInHere shareHere teesHere tees={tees as any} teesDoor={FROZEN} playedFromDoor={null} />,
+    );
+    const at = html.indexOf('id="default-tee"');
+    const box = html.slice(html.lastIndexOf("<select", at), html.indexOf(">", at) + 1);
+    expect(box, "Played from is shut, though the started round keeps its tees").not.toMatch(/\sdisabled=""/);
+    expect(box, "Played from points at a reason it does not have").not.toContain("aria-describedby");
+    const caption = html.indexOf(">Who may play other tees<");
+    expect(caption, "who may play other tees is not drawn").toBeGreaterThan(-1);
+    expect(html).toContain(FROZEN);
+    expect(html.indexOf(FROZEN), "the reason is not said under the choice it shuts").toBeGreaterThan(caption);
+    // The policy's own radios: between its caption and the sentence under it.
+    const policy = html.slice(caption, html.indexOf(FROZEN)).match(/<input[^>]*type="radio"[^>]*>/g) ?? [];
+    expect(policy, "who may play other tees draws its three choices").toHaveLength(3);
+    for (const r of policy) expect(r, "who may play other tees is offered after a round's first card").toMatch(/\sdisabled=""/);
   });
 
   it("says Required before publishing beside Played from while the machine's mark is on it, and nothing otherwise (RD-39)", async () => {

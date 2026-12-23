@@ -1,7 +1,7 @@
 import { hasLeftTheField } from "../domain/left-the-field";
 import "server-only";
 import { cache } from "react";
-import { courseIdPlayed, roundTeeId, teeForPlay, teeRatingsOf, teesForRoster, teesForRound, TEE_CARD, type PlayedAt } from "./handicaps";
+import { chosenTeeFor, courseIdPlayed, rosterTeeId, teeForPlay, teeRatingsOf, teesForRoster, teesForRound, TEE_CARD, type PlayedAt, type TeeChain } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { matchIsDone } from "../domain/absent-pair";
 import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
@@ -1559,8 +1559,8 @@ export async function loadEventStateUncached(
   // another venue is judged, and whose card it is rated for, which the ladies' default reads. It was a copy of that
   // function here; the sets it is handed are the roster's, and each round's and match's own below.
   const teeRatings = teeRatingsOf(teesForRoster(tees, event));
-  // The tournament choice, falling back to first-by-position.
-  const defaultTeeId = roundTeeId(tees, event?.defaultTeeId);
+  // The tournament choice, falling back to first-by-position; none where it keeps no set (the Handicap Index, `rosterTeeId`).
+  const defaultTeeId = rosterTeeId(tees, event);
   // Both conversions, so every consumer takes the one its own round calls
   // for. One map keyed to the first round's hole count meant a tournament
   // mixing an 18-hole round with a 9-hole one converted every handicap on
@@ -1631,10 +1631,14 @@ export async function loadEventStateUncached(
     // Only the sets at the round's course, on the card it is scored on: `teesForRound`, as every other reader of it.
     const at: PlayedAt = { stage: s, event };
     const here = teesForRound(tees, at);
-    const stageTee = teeForPlay(here, { stageTeeId: s.teeId, eventDefaultTeeId: event?.defaultTeeId }, courseIdPlayed(at));
+    const stageChain: TeeChain = { stageTeeId: s.teeId, eventDefaultTeeId: event?.defaultTeeId };
+    const stageTee = teeForPlay(here, stageChain, courseIdPlayed(at));
     courseHcpByStage.set(
       s.id,
-      courseHandicapMap(withFlightTee, teeRatingsOf(here), stageTee, holesPlayed(s.holes), teePolicy, fieldForPar),
+      courseHandicapMap(
+        withFlightTee, teeRatingsOf(here), stageTee, holesPlayed(s.holes), teePolicy, fieldForPar,
+        chosenTeeFor(here, stageChain, courseIdPlayed(at)),
+      ),
     );
   }
   /**
@@ -1662,24 +1666,24 @@ export async function loadEventStateUncached(
   const courseHcpByMatch = new Map<string, CourseHandicaps>();
   // With each Best Ball player's side figure (S7, PE M1): the board's rule, so every reader of this state agrees.
   const roundHandicapBy = await eventRoundHandicapRows(eventId, stages, roundHandicaps, db);
+  /** The course a round is played on, which a match naming that course and no tees of its own is played at too (n7). */
+  const roundCourseOf = (stageId: string) => courseIdPlayed({ stage: stages.find((s) => s.id === stageId) ?? null, event });
   /** A player's row as ONE MATCH reads it: worked again from the index the round froze, where the match is elsewhere. */
   const rowInMatch = (m: { stageId: string } & MatchPlace, playerId: string) =>
-    rowForMatch(roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)), m) ?? null;
+    rowForMatch(roundHandicapBy.get(roundHandicapKey(m.stageId, playerId)), m, roundCourseOf(m.stageId)) ?? null;
   for (const m of matches) {
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
     const at: PlayedAt = { match: m, stage: stage ?? null, event };
     const here = teesForRound(tees, at);
-    const matchTee = teeForPlay(
-      here,
-      { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId },
-      courseIdPlayed(at),
-    );
+    const matchChain: TeeChain = { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId };
+    const matchTee = teeForPlay(here, matchChain, courseIdPlayed(at));
     courseHcpByMatch.set(
       m.id,
       courseHandicapMap(
-        playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m).players,
+        playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m, roundCourseOf(m.stageId)).players,
         teeRatingsOf(here), matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar,
+        chosenTeeFor(here, matchChain, courseIdPlayed(at)),
       ),
     );
   }

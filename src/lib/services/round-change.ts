@@ -114,11 +114,20 @@ export async function roundRefusal(eventId: string, stageId: string, ask: RoundC
  * sentence, or null. The action asks it (`setEventDefaultTee`, `setFlightTee`,
  * `setPlayerTee`), and Tournament details draws Played from with it before it
  * is pressed.
+ *
+ * `excused`: the rounds the change leaves as they are, which are not asked. The tournament's tees name them (N6f, the Golf
+ * Product Lead, 22 Dec): a round that has started keeps its set (`roundsThatKeepTheirTees`), so it is no longer a reason to
+ * refuse. Every other caller excuses none.
  */
-export async function acrossRoundsRefusal(eventId: string, ask: Extract<RoundChangeAsk, { kind: "field-tees" | "day" }>): Promise<string | null> {
+export async function acrossRoundsRefusal(
+  eventId: string,
+  ask: Extract<RoundChangeAsk, { kind: "field-tees" | "day" }>,
+  excused: readonly string[] = [],
+): Promise<string | null> {
   const facts = await roundsFactsFor(eventId);
   if (!facts) return null;
-  const v = acrossRounds(facts, ask, facts.cutsMade);
+  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };
+  const v = acrossRounds(asked, ask, facts.cutsMade);
   return v.ok ? null : v.says;
 }
 

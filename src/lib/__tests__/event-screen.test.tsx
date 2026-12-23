@@ -84,6 +84,8 @@ const base = (read: Partial<EventRowsInput> = {}, over: Partial<EventDetailsProp
     locks: [],
     correction: null,
     teesDoor: x.teesDoor,
+    // Both doors the same here unless a test says otherwise: the one-door split is held by event-rows.test.ts (N6f).
+    playedFromDoor: x.teesDoor,
     isAdmin: true,
     mayKeepTees: true,
     dock: { line: { lead: "Next:", says: "add your players." }, press: { label: "Go to Entries", href: "/registration" } },

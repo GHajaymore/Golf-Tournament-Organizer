@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   CORE_ROWS,
+  EACH_ROUNDS_OWN,
+  KEEPS_NO_SET_DETAIL,
   MORE_ROWS,
   NO_TEES_HERE,
   NO_TEES_TO_CHOOSE,
+  OTHER_TEES_FIXED,
   PUBLISHED_DATES,
   PUBLISHED_NOTE,
   SAVE_WORDS,
   SAVED_WORDS,
   STAFF_NOTE,
+  STARTED_ROUND_KEEPS_TEES,
   TEES_FIXED,
-  TEES_OPEN_UNTIL,
   customiseTitle,
   eventBand,
   eventDock,
@@ -146,10 +149,30 @@ describe("the tees line, state by state", () => {
     expect(rows({ ...event({ courseId: "", course: "Barrow Vale" }), venueIds: [], teeCourses: [], defaultTeeId: null }).tees.press).toEqual({ word: "Add course", href: "/courses" });
   });
 
-  it("after publishing they stay open until the first score, and say so; once shut they do not promise it", () => {
-    expect(rows({ published: true }).tees.detail).toContain(TEES_OPEN_UNTIL);
-    expect(rows({ published: true, teesDoor: "Round 1 has cards." }).tees.detail).not.toContain(TEES_OPEN_UNTIL);
+  it("after publishing, Played from says a round that has started keeps its tees, before a card and after one; shut, it does not", () => {
+    expect(rows({ published: true }).tees.detail).toContain(STARTED_ROUND_KEEPS_TEES);
+    // A medal's first card shuts who may play other tees (`teesDoor`), not Played from (N6f): the sentence is still true.
+    expect(rows({ published: true, teesDoor: "Round 1 has cards." }).tees.detail).toContain(STARTED_ROUND_KEEPS_TEES);
+    expect(rows({ published: true, teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed." }).tees.detail).not.toContain(STARTED_ROUND_KEEPS_TEES);
+    expect(rows({ published: false }).tees.detail, "a draft has nothing started and nothing published").not.toContain(STARTED_ROUND_KEEPS_TEES);
     expect(rows({ published: true, teesOwed: true, defaultTeeId: null, teesDoor: "Round 1 has cards." }).tees.asks, "a shut line still asks").toBe(false);
+  });
+
+  it("a tournament that keeps no set: each round's own, the index where no set is rated, never 'Not chosen yet' (Keeps no set, 23 Dec)", () => {
+    // The first course has a card and no tees; the second rates White and Blue. The tournament keeps no set (`keepsNoSet`).
+    const second = { id: "c2", name: "Hollins Moss", standingTeeId: null, tees: [tee("w2", "White", "any", 72.9, 131, "c2"), tee("b2", "Blue", "men", 74.9, 137, "c2")] };
+    const noSet = { keepsNoSet: true, defaultTeeId: null, venueIds: ["c1", "c2"], teeCourses: [course(null, []), second] };
+    const t = rows(noSet).tees;
+    expect(t).toMatchObject({ answer: EACH_ROUNDS_OWN, detail: KEEPS_NO_SET_DETAIL, value: "", chosenId: "", asks: false, dflt: null });
+    expect(t.answer).not.toBe("Not chosen yet");
+    // The other course's sets stay offered, each named with its course: a short cut for every round played there.
+    expect(t.choices.map((c) => c.id)).toContain("b2");
+    for (const c of t.choices) expect(c.note).toMatch(/ · Hollins Moss$/);
+    // Asked only where publishing waits (a round naming the second course with no tees), and the published sentence joins it.
+    expect(rows({ ...noSet, teesOwed: true }).tees.asks).toBe(true);
+    expect(rows({ ...noSet, published: true }).tees.detail).toBe(`${KEEPS_NO_SET_DETAIL}. ${STARTED_ROUND_KEEPS_TEES}`);
+    // CONTROL: the same courses without the mark are the plain two-course box.
+    expect(rows({ ...noSet, keepsNoSet: false }).tees.answer).toBe("Not chosen yet");
   });
 });
 
@@ -233,32 +256,39 @@ const lock = (over: Partial<ScopeLock> = {}): ScopeLock => ({
 
 describe("what is fixed, and why, each reason once", () => {
   it("published: the name, the course and what they decide are fixed; the date, the days, the tees and the settings are not", () => {
-    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: null, isAdmin: true });
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: null, playedFromDoor: null, isAdmin: true });
     expect(notes).toEqual([{ id: "details", says: PUBLISHED_NOTE, wayOut: "correction" }]);
     expect([...CORE_ROWS, ...MORE_ROWS].filter((r) => lockOf(r) !== null)).toEqual(["name", "course", "kind", "courses", "result"]);
   });
 
-  it("the first score: the tees and who may play others, with the rounds rule's own sentence", () => {
-    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", isAdmin: true });
+  it("both doors shut (a started round with no one set to keep): the tees and who may play others, with the rounds rule's own sentence", () => {
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", playedFromDoor: "Round 1 has cards.", isAdmin: true });
     expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "The tees are fixed. Change them only if they are wrong. Round 1 has cards."]);
     expect(TEES_FIXED).toBe("The tees are fixed. Change them only if they are wrong.");
     expect([lockOf("tees"), lockOf("other-tees"), lockOf("date")]).toEqual(["tees", "tees", null]);
   });
 
+  it("the first card of a medal (N6f): who may play other tees is shut with the sentence; the tournament's tees stay open, for the rounds not yet started", () => {
+    const { notes, lockOf } = eventLocks({ locks: [lock()], teesDoor: "Round 1 has cards.", playedFromDoor: null, isAdmin: true });
+    expect(notes.map((n) => n.says)).toEqual([PUBLISHED_NOTE, "Who may play other tees is fixed. Round 1 has cards."]);
+    expect(OTHER_TEES_FIXED).toBe("Who may play other tees is fixed.");
+    expect([lockOf("tees"), lockOf("other-tees"), lockOf("date")]).toEqual([null, "tees", null]);
+  });
+
   it("completed: one reason for both, and its own way out, never a correction", () => {
     const reopen = { says: "Reopen it on the dashboard", href: "/dashboard" };
-    const { notes, lockOf } = eventLocks({ locks: [lock({ by: "completed", because: "Locked because the tournament is completed.", wayOut: reopen, correctable: false })], teesDoor: "The tournament is completed.", isAdmin: true });
+    const { notes, lockOf } = eventLocks({ locks: [lock({ by: "completed", because: "Locked because the tournament is completed.", wayOut: reopen, correctable: false })], teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed.", isAdmin: true });
     expect(notes).toEqual([{ id: "details", says: "Locked because the tournament is completed.", wayOut: reopen }]);
-    expect(lockOf("tees")).toBe("details");
+    expect([lockOf("tees"), lockOf("other-tees")]).toEqual(["details", "details"]);
   });
 
   it("anybody else on the staff is told who can, and is offered no press that would be refused", () => {
-    const { notes } = eventLocks({ locks: [lock()], teesDoor: null, isAdmin: false });
+    const { notes } = eventLocks({ locks: [lock()], teesDoor: null, playedFromDoor: null, isAdmin: false });
     expect(notes.every((n) => n.wayOut === null)).toBe(true);
     expect(notes[0].says).toContain("Only the Organizer can make a committee correction.");
     expect(notes.at(-1)?.says).toBe(STAFF_NOTE);
-    expect(eventLocks({ locks: [], teesDoor: null, isAdmin: false }).notes.map((n) => n.id)).toEqual(["staff"]);
-    expect(eventLocks({ locks: [], teesDoor: null, isAdmin: true }).notes).toEqual([]);
+    expect(eventLocks({ locks: [], teesDoor: null, playedFromDoor: null, isAdmin: false }).notes.map((n) => n.id)).toEqual(["staff"]);
+    expect(eventLocks({ locks: [], teesDoor: null, playedFromDoor: null, isAdmin: true }).notes).toEqual([]);
   });
 });
 

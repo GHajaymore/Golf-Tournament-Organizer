@@ -1,4 +1,5 @@
 import type { GuideVariant } from "@/lib/guide/redesign";
+import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 
 /**
  * THE GUIDE'S WORDS FOR ROUNDS & FORMATS AS REDESIGNED (R4), drawn only while the screen is shown (`guideFor`). It takes the
@@ -17,7 +18,7 @@ export const ROUNDS_GUIDE: GuideVariant = {
       title: "Rounds and formats",
       blocks: [
         { kind: "where", text: "Set up → Rounds & formats" },
-        { kind: "p", text: "Each round is one column with the same rows in the same order: **Day**, **Course** (only when the event has more than one course, or the round is nine holes, where the tee is chosen), **Format**, **Holes** and **Handicap**. A round that is still being set up shows how many of its settings are in place (“2 of 3 set”); a round that has begun shows its state instead." },
+        { kind: "p", text: `Each round is one column with the same rows in the same order: **Day**, **Course** (only when the event has more than one course, when the round is nine holes, where the tee is chosen, or when the round still needs its course), **Format**, **Holes** and **Handicap**. A round that is still being set up shows how many of its settings are in place (“2 of 3 set”); a round that has begun shows its state instead. A round with no course cannot be given tees, so its players would play off the Handicap Index as it is. Where that is so, **${LAUNCH_WORDS.act}** waits until you choose the round's course under **Course**.` },
         { kind: "h", text: "The event's scoring, once" },
         { kind: "p", text: "The **Scoring** card above the rounds says whether players may enter their own scores and who keeps the card in each round. The answer to **Can players enter scores?** is the event's: when players may not, the committee keeps every card, whatever a round says. **Change** beside **Can players enter scores?** opens Players & scoring on Event. **Change** beside **Who keeps the card** sets the event's answer (one scorer per group, each player their own, or the organizer from paper cards): every round that still follows the event and has no scores moves with it, and every round you add after that starts with it. A round that keeps the card differently reads **This round only** under the answer. A round that has scores, or where players have already entered their own, stays as it was, and the card says which and why." },
         { kind: "h", text: "A team cup's settings" },
