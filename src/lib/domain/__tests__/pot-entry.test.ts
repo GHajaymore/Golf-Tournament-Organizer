@@ -72,7 +72,7 @@ describe("a paid stake outlives its payer withdrawing", () => {
 
   it("does not chase somebody who left without paying", () => {
     // An unpaid ask is not money the organizer holds, and a departed player on
-    // the "take their money" list is a bill nobody will collect.
+    // the "Asked to join" list is a stake nobody will hand over.
     const m = potMembership("opt-in", field, [d("gone", { confirmed: false })], roster);
     expect(m.entrants).toEqual([]);
     expect(m.pending).toEqual([]);

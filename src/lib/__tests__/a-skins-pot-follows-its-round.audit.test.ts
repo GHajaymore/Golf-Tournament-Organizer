@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
 import { LEVEL, WHO, moneyClub, type Who } from "./money-fixture";
 
 /**
@@ -45,7 +47,7 @@ async function night(nine: "front" | "back", holes = 9, scope = "full") {
   session.eventId = e.eventId;
   await prisma.player.update({ where: { id: e.id.Bea }, data: { handicap: 4.6 } });
   const round = await e.stage({ holes, nine, scoringBasis: "net" });
-  expect(await saveSkinsPot(round, { buyInCents: 900, net: true, scope })).toMatchObject({ ok: true });
+  expect(await saveSkinsPot(round, { buyInCents: 900, net: true, scope, ...NOTHING_SEEN })).toMatchObject({ ok: true });
   expect(await setSkinsEntrants(round, true, scope, WHO.map((w) => e.id[w]))).toEqual({ ok: true });
   const mine = async (w: Who | "Eve") => {
     const view = await moneyFor(e.eventId, e.email(w));

@@ -361,7 +361,7 @@
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
-{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":68},
+{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":73},
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":153},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":56},
@@ -1420,9 +1420,12 @@
 {"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”","t":"“… were changed on another screen. Look again before saving.”","w":10},
 {"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”:answer:somebody else saved part of the same thing ~3077266af1","t":"somebody else saved part of the same thing while your screen was open: a course's pars or stroke indexes, say,","w":159},
 {"k":"guide:money:list:a round's money is final once every hole","t":"a round's money is final once every hole is in and every card is returned, or once you close the round. until ","w":53},
-{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":55},
+{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":71},
 {"k":"help:money:games pay once every card is","t":"games pay once every card is signed or approved. closing the round pays too.","w":14},
 {"k":"help:money:a casual round pays once every","t":"a casual round pays once every hole is in.","w":9},
 {"k":"help:money:a new tee sheet never moves","t":"a new tee sheet never moves a group's game to other people.","w":12},
-{"k":"help:money:splitting a cost by percent? use","t":"splitting a cost by percent? use up to 2 decimal places.","w":11}
+{"k":"help:money:splitting a cost by percent? use","t":"splitting a cost by percent? use up to 2 decimal places.","w":11},
+{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~3fc7038712","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":115},
+{"k":"help:money:starting a side game? you're in","t":"starting a side game? you're in it. your {organizer} adds the rest.","w":12},
+{"k":"help:money:your group already has that game?","t":"your group already has that game? change it on side games.","w":11}
 ]

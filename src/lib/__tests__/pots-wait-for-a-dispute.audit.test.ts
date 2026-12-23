@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
+/** What a stake box showed when the typing began: the stake and the note beside it (one fact). */
+const seenAt = (buyInCents: number, stakeNote = "") => ({ saw: { buyInCents, stakeNote } });
 
 /**
  * "FINAL ONLY, NEVER LIVE" WHILE A SCORE IS IN DISPUTE (11 Dec 2026), and the
@@ -417,20 +421,20 @@ describe("a card pot on a round with one card for the side", () => {
     session = { eventId: r.eventId, email: "zz-pots-wait@example.invalid", viewRole: "admin", name: "organizer" };
     const no = { ok: false, error: expect.stringContaining("This Four-Ball round keeps one card for the side") };
     for (const { kind } of CARD_POTS) {
-      expect(await saveSideGame(r.stageId, kind, 1000), kind).toMatchObject(no);
-      expect(await saveSideGame(r.stageId, kind, 0, "", "a pint"), `${kind} for a pint`).toMatchObject(no);
+      expect(await saveSideGame(r.stageId, kind, 1000, "", undefined, NOTHING_SEEN), kind).toMatchObject(no);
+      expect(await saveSideGame(r.stageId, kind, 0, "", "a pint", NOTHING_SEEN), `${kind} for a pint`).toMatchObject(no);
     }
-    expect(await saveSkinsPot(r.stageId, { buyInCents: 1000, net: false, scope: "full" })).toMatchObject(no);
+    expect(await saveSkinsPot(r.stageId, { buyInCents: 1000, net: false, scope: "full", ...NOTHING_SEEN })).toMatchObject(no);
     expect(await prisma.sideGame.count({ where: { stageId: r.stageId } })).toBe(0);
     expect(await prisma.skinsPot.count({ where: { stageId: r.stageId } })).toBe(0);
 
     // Staked while each player kept a card, and the round set to one card a side afterwards.
     const id = await game(r, "birdies");
-    expect((await saveSideGame(r.stageId, "birdies", 0)).ok).toBe(true);
+    expect((await saveSideGame(r.stageId, "birdies", 0, "", undefined, seenAt(1000))).ok).toBe(true);
     expect((await prisma.sideGame.findUniqueOrThrow({ where: { id } })).buyInCents).toBe(0);
 
     await prisma.stage.update({ where: { id: r.stageId }, data: { scoreInput: "per-player" } });
-    expect((await saveSideGame(r.stageId, "birdies", 1000)).ok, "CONTROL: each player's own card takes the pot").toBe(true);
+    expect((await saveSideGame(r.stageId, "birdies", 1000, "", undefined, seenAt(0))).ok, "CONTROL: each player's own card takes the pot").toBe(true);
     session = null;
   });
 

@@ -70,8 +70,9 @@ describe("a named side bet that is not skins", () => {
 
   it("the card saves a price under the bet's name, not the field's", () => {
     const card = readSource("src/components/ContestsClient.tsx");
-    expect(card).toContain("saveSideGame(stageId, row.kind, cents, groupKey)");
-    expect(card, "re-prices the field's game from a named bet's card").not.toContain("saveSideGame(stageId, row.kind, cents))");
+    // Under the card's own name (the fourth place), with what the box showed when the typing began (piece D: `{ saw }`).
+    expect(card).toMatch(/saveSideGame\(stageId, row\.kind, cents, groupKey, undefined, \{ saw: /);
+    expect(card, "re-prices the field's game from a named bet's card").not.toMatch(/saveSideGame\(stageId, row\.kind, cents(\)|, "")/);
   });
 
   it("the group screen loads every named game on the round and hands each card its name", () => {

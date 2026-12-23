@@ -9,7 +9,7 @@ const { SideBetStart } = await import("@/components/SideBetStart");
 
 /** WA-37: a control shut by the money lock carries the lock mark beside it (the banner says why); an open one does not. */
 describe("Start a side game on a completed tournament", () => {
-  const draw = (locked: boolean) => renderToStaticMarkup(<SideBetStart stageId="s1" field={[{ id: "a", name: "Zz Player" }]} taken={[]} locked={locked} />);
+  const draw = (locked: boolean) => renderToStaticMarkup(<SideBetStart stageId="s1" field={[{ id: "a", name: "Zz Player" }]} taken={[]} locked={locked} asPlayer={false} />);
 
   it("is disabled and carries the lock mark", () => {
     const html = draw(true);

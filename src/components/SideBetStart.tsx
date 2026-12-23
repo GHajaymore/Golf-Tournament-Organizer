@@ -1,8 +1,8 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
-import { saveSideGame, setSideGameEntrants } from "@/app/actions/side-games";
+import { saveSkinsPot } from "@/app/actions/skins";
+import { saveSideGame } from "@/app/actions/side-games";
 import { DERIVED_LABEL, DERIVED_HELP } from "@/lib/domain/derived-games";
 import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
@@ -13,6 +13,8 @@ import { ScopeLockMark } from "./ScopeLockBanner";
 import { useCaughtUp } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { MoreInfo } from "./MoreInfo";
+import RoomLink from "./RoomLink";
+import { roomOf, type WhereToChange } from "@/lib/domain/game-press";
 
 /**
  * A bet between whoever wants in, across whatever fourballs they are in.
@@ -33,8 +35,25 @@ import { MoreInfo } from "./MoreInfo";
  * it settles, carries and pays exactly like every other pot, and lands in the
  * same one number per player at the end.
  *
+ * ONE PRESS (piece D: the Principal Engineer's "one press" design and its Amendment; Golf's "Gaps decided" (a) and "Piece D:
+ * consent and wording", 23 Dec 2026): the game AND the people ticked travel together (`{ start: { playerIds } }`), written all or
+ * nothing, so there is no "Started it, but couldn't add everyone". A start over a game already standing under that name is refused at
+ * the door, in one sentence ending with the room that game's box is in, drawn here as a link.
+ *
+ * A PLAYER starts it with himself in, ticked and fixed, and may tick only people who already hold a row under EXACTLY that name in
+ * the store of the kind chosen (`under`): what the door counts as their own word. Nobody else is offered, so the form never offers a
+ * tick the door refuses. Staff are offered the field, as before.
+ *
  * The app works the money out and writes it down. It never moves it.
  */
+
+/** The line under a player's list (Golf, "Piece D: consent and wording" 1). */
+const PLAYER_LINE = "You start it with yourself in. The organizer can add anybody else.";
+/** What a player is told when it is started (the design, A1). */
+const STARTED_YOU_ARE_IN = "Started. You\u2019re in.";
+
+/** The people of one game the viewer is shown, under its name, by the store it is kept in (the design, A2). */
+export type PeopleUnder = { name: string; store: "skins" | "side"; people: string[] };
 
 /**
  * What can be started here, and nothing else.
@@ -81,7 +100,22 @@ export function SideBetStart({
    */
   groups = [],
   locked = false,
+  asPlayer,
+  playerId,
+  under = [],
 }: {
+  /**
+   * Who is starting it: a player (`/me/money`, and Side games seen as a player) starts it with himself in and is offered only the
+   * people of `under`; staff are offered the field. Required, so no page can forget to say which.
+   */
+  asPlayer: boolean;
+  /** The player's own entry, when `asPlayer`: the form is not drawn for a player without one (he could not be in it). */
+  playerId?: string;
+  /**
+   * The people of each game the viewer is SHOWN on this round, by name and store, already cut to the field. A game he is not shown
+   * gives the form nothing: no name, no count, no people.
+   */
+  under?: PeopleUnder[];
   /**
    * The games' definitions are shut (the machine's `money` lock: a completed tournament, drawn by
    * `ScopeLockBanner` on the screen): a game cannot be started. Reopen is the way out.
@@ -98,6 +132,9 @@ export function SideBetStart({
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
   const [error, setError] = useState("");
+  /** The room a refusal names, as a link: where this person has the box of the game standing under that name. */
+  const [where, setWhere] = useState<WhereToChange | null>(null);
+  const [started, setStarted] = useState(false);
   const [name, setName] = useState("");
   const [game, setGame] = useState<string>("skins");
   const [buyIn, setBuyIn] = useState("5");
@@ -120,11 +157,24 @@ export function SideBetStart({
   // rule lives in domain/bet-name so this and the server cannot disagree.
   const held = nameHold(trimmed, game, taken);
   const clash = !!held;
-  // Two people minimum: a game against yourself has no one to win it from, and
-  // every hole would carry to the end and pay you back your stake.
-  const valid = trimmed.length > 0 && !clash && picked.size > 1;
-
   const byId = new Map(field.map((p) => [p.id, p]));
+  /**
+   * A player's offer: the people of a game under EXACTLY the name typed (the door matches exactly; `nameHold`'s case-blind match is
+   * for the clash only), in the store of the kind chosen, in the field, and never himself.
+   */
+  const store = game === "skins" ? "skins" : "side";
+  const offered = asPlayer
+    ? [...new Set(under.filter((u) => u.store === store && u.name === trimmed).flatMap((u) => u.people))]
+        .filter((id) => id !== playerId)
+        .map((id) => byId.get(id))
+        .filter((p): p is { id: string; name: string } => !!p)
+    : [];
+  const me = asPlayer && playerId ? byId.get(playerId) ?? null : null;
+  /** Who the press names: a player himself and whoever of his offer he ticked; staff whoever they ticked. */
+  const naming = asPlayer && playerId ? [playerId, ...offered.filter((p) => picked.has(p.id)).map((p) => p.id)] : [...picked];
+  // Two people minimum for staff: a game against yourself has no one to win it from, and every hole would carry to the end and pay
+  // you back your stake. A player starts it with himself in; the others put their own names down and he ticks them in.
+  const valid = trimmed.length > 0 && !clash && (asPlayer ? naming.length > 0 : picked.size > 1);
 
   /**
    * The picker, laid out the way the round is.
@@ -170,6 +220,7 @@ export function SideBetStart({
 
   const create = () => {
     setError("");
+    setWhere(null);
     startTransition(async () => {
       const parsed = parse(buyIn);
       /**
@@ -183,46 +234,25 @@ export function SideBetStart({
       const forOther = stakeKind === "other";
       const cents = forOther ? 0 : Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
       const note = forOther ? stakeNote.trim() || "Not for money" : "";
-      const ids = [...picked];
+      const ids = naming;
 
       // Two different stores because they are two different games, not one
       // with a flag: a skins pot carries and a birdie pot does not, and the
       // arithmetic for each lives with its own rows. The name is the same
-      // group key either way, which is what makes them settle together.
-      if (game === "skins") {
-        const made = caughtUp(
-          await saveSkinsPot(stageId, {
-            buyInCents: cents,
-            net: true,
-            scope: "full",
-            groupKey: trimmed,
-            stakeNote: note,
-          }),
-        );
-        if (!made.ok) {
-          setError(made.error ?? "Couldn't start that.");
-          return;
-        }
-        // Named in a second call, which is also the moment the bet stops being
-        // open to everyone and belongs to the people in it.
-        const entered = await setSkinsEntrants(stageId, true, "full", ids, trimmed);
-        if (!entered.ok) {
-          setError(entered.error ?? "Started it, but couldn't add everyone.");
-          return;
-        }
-      } else {
-        const made = caughtUp(await saveSideGame(stageId, game, cents, trimmed, note));
-        if (!made.ok || !made.id) {
-          setError(made.error ?? "Couldn't start that.");
-          return;
-        }
-        const entered = await setSideGameEntrants(made.id, ids);
-        if (!entered.ok) {
-          setError(entered.error ?? "Started it, but couldn't add everyone.");
-          return;
-        }
+      // group key either way, which is what makes them settle together. Either
+      // way ONE press: the game and the people in it, or neither.
+      const made = caughtUp(
+        game === "skins"
+          ? await saveSkinsPot(stageId, { buyInCents: cents, net: true, scope: "full", groupKey: trimmed, stakeNote: note, start: { playerIds: ids } })
+          : await saveSideGame(stageId, game, cents, trimmed, note, { start: { playerIds: ids } }),
+      );
+      if (!made.ok) {
+        setError(made.error ?? "Couldn't start that.");
+        setWhere(made.where ?? null);
+        return;
       }
 
+      setStarted(asPlayer);
       setOpen(false);
       setName("");
       setStakeNote("");
@@ -231,15 +261,26 @@ export function SideBetStart({
     });
   };
 
+  // A player with no entry of his own could not be in a game he starts: the page draws no form for him, and neither does this.
+  if (asPlayer && !me) return null;
+
   if (!open) {
     return (
       <>
+      {started && (
+        <p role="status" style={{ fontSize: 13, margin: "16px 0 0" }}>
+          <Icon name="check-circle" /> {STARTED_YOU_ARE_IN}
+        </p>
+      )}
       <button
         type="button"
         className="btn btn-secondary touch-target"
         style={{ marginTop: 16, alignSelf: "flex-start" }}
         disabled={locked}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setStarted(false);
+          setOpen(true);
+        }}
       >
         <Icon name="plus" /> Start a side game
       </button>
@@ -364,6 +405,21 @@ export function SideBetStart({
 
       <div>
         <span className="card-kicker">Who is in</span>
+        {asPlayer && me ? (
+          <>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+              {/* His own name, ticked and fixed: a game he starts has him in it. */}
+              <PersonChip name={me.name} on disabled onClick={() => {}} />
+              {offered.map((p) => (
+                <PersonChip key={p.id} name={p.name} on={picked.has(p.id)} onClick={() => toggle(p.id)} />
+              ))}
+            </div>
+            <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
+              {PLAYER_LINE}
+            </p>
+          </>
+        ) : (
+          <>
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
           {buckets.map((b, i) => {
             const ids = b.players.map((p) => p.id);
@@ -410,11 +466,13 @@ export function SideBetStart({
         <MoreInfo short="Two players or ten, from any group." style={{ marginTop: 8 }}>
           Once there are names in it, only the people in it can change it.
         </MoreInfo>
+          </>
+        )}
       </div>
 
       {error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
-          <Icon name="warning-circle" /> {error}
+          <Icon name="warning-circle" /> <Refusal words={error} where={where} />
         </p>
       )}
 
@@ -429,9 +487,26 @@ export function SideBetStart({
           disabled={pending || locked || !valid}
           onClick={create}
         >
-          {picked.size > 1 ? `Start it with ${picked.size}` : "Pick at least two"}
+          {asPlayer ? (naming.length > 1 ? `Start it with ${naming.length}` : "Start it") : picked.size > 1 ? `Start it with ${picked.size}` : "Pick at least two"}
         </button>
       </div>
     </section>
+  );
+}
+
+/**
+ * A refusal in words, its room a link when the door named one (`where`): "… Change it on Side games." with "Side games" the way
+ * there. The words are the door's, whole; only the room is drawn as a link, and only where it is said.
+ */
+function Refusal({ words, where }: { words: string; where: WhereToChange | null }) {
+  const room = where ? roomOf(where) : "";
+  const at = where ? words.lastIndexOf(room) : -1;
+  if (!where || at < 0) return <>{words}</>;
+  return (
+    <>
+      {words.slice(0, at)}
+      <RoomLink href={where.href}>{room}</RoomLink>
+      {words.slice(at + room.length)}
+    </>
   );
 }

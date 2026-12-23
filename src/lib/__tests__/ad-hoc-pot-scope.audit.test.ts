@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
 
 /**
  * A player cannot stake the field in a bet they invented.
@@ -130,13 +132,14 @@ describe("a player inventing a bet", () => {
       net: true,
       scope: "full",
       groupKey: KEY,
+      ...NOTHING_SEEN,
     });
     expect(res.ok, res.error ?? "").toBe(true);
   });
 
   it("may put THEMSELVES in it", async () => {
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
     const res = await setSkinsEntrants(stageId, true, "full", [player.chancer], KEY);
     expect(res.ok, res.error ?? "").toBe(true);
     expect(await stakedIn()).toEqual([player.chancer]);
@@ -147,7 +150,7 @@ describe("a player inventing a bet", () => {
      * The attack, in full. £500 a head, every confirmed player named.
      */
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
 
     const everyone = WHO.map((w) => player[w]);
     const res = await setSkinsEntrants(stageId, true, "full", everyone, KEY);
@@ -160,7 +163,7 @@ describe("a player inventing a bet", () => {
     // A refusal that had already written half the rows would be worse than
     // no check: the money is what matters, not the message.
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
     await setSkinsEntrants(stageId, true, "full", WHO.map((w) => player[w]), KEY);
 
     expect(await stakedIn()).toEqual([]);
@@ -168,7 +171,7 @@ describe("a player inventing a bet", () => {
 
   it("cannot slip one stranger in beside themselves", async () => {
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 50000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
     const res = await setSkinsEntrants(stageId, true, "full", [player.chancer, player.ann], KEY);
     expect(res.ok).toBe(false);
     expect(await stakedIn()).toEqual([]);
@@ -184,7 +187,7 @@ describe("six friends who actually want the bet", () => {
      * is for, and `requestSkinsEntry` only ever writes its own caller.
      */
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
 
     for (const who of ["mark", "ann"]) {
       await signIn(who);
@@ -206,7 +209,7 @@ describe("six friends who actually want the bet", () => {
 
   it("still refuses the one who never asked", async () => {
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
     await signIn("mark");
     await requestSkinsEntry(stageId, true, "full", KEY, true);
 
@@ -230,7 +233,7 @@ describe("the organizer", () => {
       data: { role: "admin" },
     });
     await signIn("chancer");
-    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY });
+    await saveSkinsPot(stageId, { buyInCents: 2000, net: true, scope: "full", groupKey: KEY, ...NOTHING_SEEN });
 
     const res = await setSkinsEntrants(stageId, true, "full", WHO.map((w) => player[w]), KEY);
     expect(res.ok, res.error ?? "").toBe(true);

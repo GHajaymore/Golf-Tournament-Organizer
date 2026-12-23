@@ -32,8 +32,12 @@ const walk = (dir: string): string[] =>
     return /\.(ts|tsx)$/.test(p) && !p.endsWith(".d.ts") ? [p.replace(/\\/g, "/")] : [];
   });
 
-/** Each door, and the word its press says what was seen with. */
-const DOORS: Record<string, "saw" | "expectedFrom"> = {
+/**
+ * Each door, and the word its press says what was seen with. The two money doors of piece D take one of two presses (`GamePress`): a
+ * stake box or the skins card says what it saw (`saw`); the start form says it starts (`start`), which saw nothing there by
+ * definition and is refused over a game standing under that name, so it counts as saying it (the design, section 5).
+ */
+const DOORS: Record<string, "saw" | "expectedFrom" | "saw|start"> = {
   updatePrize: "saw",
   setBracketResult: "saw",
   updateSignup: "saw",
@@ -48,6 +52,8 @@ const DOORS: Record<string, "saw" | "expectedFrom"> = {
   // Take the directory's card: what Check source compared (Golf, "Two more, 23 Dec", 1; the PE's design of 23 Dec).
   applySourceCard: "saw",
   setPlayerIndex: "expectedFrom",
+  saveSideGame: "saw|start",
+  saveSkinsPot: "saw|start",
 };
 
 /** From the opening bracket at `from` to the one that closes it. */
@@ -134,7 +140,7 @@ function seenText(src: string, call: Call): string {
   return [call.args, ...defined].join("\n");
 }
 /** Says what was seen at all. */
-const saysSeen = (src: string, call: Call): boolean => new RegExp(`\\b${DOORS[call.door]}\\b`).test(seenText(src, call));
+const saysSeen = (src: string, call: Call): boolean => new RegExp(`\\b(?:${DOORS[call.door]})\\b`).test(seenText(src, call));
 
 /** The rows a screen draws, by the names its rows are given: a field read off one AT THE PRESS is the row as last drawn. */
 const ROW = /^(p|m|e|r|t|c|row|entry|player|member|line|prize|tee|course|tie|match|expense)$/;
@@ -142,7 +148,7 @@ const ROW = /^(p|m|e|r|t|c|row|entry|player|member|line|prize|tee|course|tie|mat
 function readOffTheRow(src: string, call: Call): string[] {
   const word = DOORS[call.door];
   const text = seenText(src, call);
-  const values = [...text.matchAll(new RegExp(`\\b${word}\\s*:\\s*`, "g"))].map((m) => {
+  const values = [...text.matchAll(new RegExp(`\\b(?:${word})\\s*:\\s*`, "g"))].map((m) => {
     const from = m.index! + m[0].length;
     return text[from] === "{" ? bracketed(text, from) : valueAt(text, from);
   });
@@ -240,6 +246,10 @@ describe("every caller of a door that judges what was seen says what its person 
       ["src/components/CourseLibrary.tsx", "applySourceCard"],
       ["src/components/RegistrationClient.tsx", "updateSignup"],
       ["src/components/RoundHandicaps.tsx", "setPlayerIndex"],
+      ["src/components/ContestsClient.tsx", "saveSideGame"],
+      ["src/components/SkinsPotClient.tsx", "saveSkinsPot"],
+      ["src/components/SideBetStart.tsx", "saveSideGame"],
+      ["src/components/SideBetStart.tsx", "saveSkinsPot"],
     ])
       expect(calls.some((c) => c.file === file && c.door === door), `${file} calls ${door}`).toBe(true);
   });

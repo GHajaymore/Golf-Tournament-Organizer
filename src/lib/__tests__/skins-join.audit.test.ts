@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): here, the $20 the card showed.
 
 /**
  * Asking to get in on a skins pot.
@@ -176,6 +177,7 @@ describe("a player from another fourball asking into a bet", () => {
       net: true,
       scope: "full",
       groupKey: ADHOC,
+      saw: { buyInCents: 2000, stakeNote: "" },
     });
     expect(r).toMatchObject({ ok: false });
     const pot = await prisma.skinsPot.findFirst({

@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
+/** What a stake box showed when the typing began: the stake and the note beside it (one fact). */
+const seenAt = (buyInCents: number, stakeNote = "") => ({ saw: { buyInCents, stakeNote } });
 
 /**
  * A NINE-HOLE ROUND HAS ONE SKINS GAME, WHATEVER "HOLES" SAYS (sweep 1, d8,
@@ -75,9 +79,10 @@ const pots = (stageId: string) =>
 describe("skins on a nine-hole round", () => {
   for (const key of ["back", "open"] as const) {
     it(`is one game however "Holes" is set — a ${key === "back" ? "back-nine" : "nine-hole"} round`, async () => {
-      expect((await saveSkinsPot(stage[key], { buyInCents: 200, net: false, scope: "full" })).ok).toBe(true);
-      expect((await saveSkinsPot(stage[key], { buyInCents: 300, net: false, scope: "front" })).ok).toBe(true);
-      expect((await saveSkinsPot(stage[key], { buyInCents: 500, net: false, scope: "back" })).ok).toBe(true);
+      // Each Save is made from the card as the last one left it: nothing there, then the $2, then the $3.
+      expect((await saveSkinsPot(stage[key], { buyInCents: 200, net: false, scope: "full", ...NOTHING_SEEN })).ok).toBe(true);
+      expect((await saveSkinsPot(stage[key], { buyInCents: 300, net: false, scope: "front", ...seenAt(200) })).ok).toBe(true);
+      expect((await saveSkinsPot(stage[key], { buyInCents: 500, net: false, scope: "back", ...seenAt(300) })).ok).toBe(true);
       const found = await pots(stage[key]);
       expect(found, "the same nine holes, saved as three separate games").toHaveLength(1);
       // The last save is an edit of the one game, not a new one beside it.
@@ -86,13 +91,13 @@ describe("skins on a nine-hole round", () => {
   }
 
   it("still keeps gross and net apart — those are different games on the same nine", async () => {
-    await saveSkinsPot(stage.back, { buyInCents: 100, net: true, scope: "front" });
+    await saveSkinsPot(stage.back, { buyInCents: 100, net: true, scope: "front", ...NOTHING_SEEN });
     const found = await pots(stage.back);
     expect(found.map((p) => p.net).sort()).toEqual([false, true]);
   });
 
   it("CONTROL: an eighteen-hole round keeps a game for each set of holes", async () => {
-    for (const scope of ["full", "front", "back"]) await saveSkinsPot(stage.eighteen, { buyInCents: 200, net: false, scope });
+    for (const scope of ["full", "front", "back"]) await saveSkinsPot(stage.eighteen, { buyInCents: 200, net: false, scope, ...NOTHING_SEEN });
     expect((await pots(stage.eighteen)).map((p) => p.scope)).toEqual(["back", "front", "full"]);
   });
 
