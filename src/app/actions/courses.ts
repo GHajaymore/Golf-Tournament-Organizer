@@ -1150,14 +1150,16 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
     });
     if (!tee) return { ok: false, error: "Those tees aren't on this tournament's course." };
   }
-  // The tournament's tees reach every round (J12, PR 7b): refused while a scored round of cards would be reached (option C, 8 Nov).
   const was = await prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
   // "None chosen", said of tees the app kept and nobody chose, is what is stored already. The set stays in use.
   if (!teeId && was?.defaultTeeKept) return { ok: true };
-  const refused = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
+  // A round that has started, or one at another course, keeps the tees it had (n6, N6f): written on the round, and said.
+  const { keeps, excused, said } = await roundsThatKeepTheirTees(eventId, teeId);
+  // The tournament's tees reach every round (J12, PR 7b), and are asked of the rounds they still reach: a round that keeps its
+  // own, or whose set does not move, is excused, so a started medal no longer refuses them (N6f; option C, 8 Nov, otherwise).
+  const refused =
+    (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }, excused) : null;
   if (refused) return { ok: false, error: refused };
-  // A round that has started, or one at another course, keeps the tees it had (n6): written on the round, and said.
-  const { keeps, said } = await roundsThatKeepTheirTees(eventId, teeId);
   await prisma.$transaction([
     ...keeps.map((k) => prisma.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } })),
     prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } }),

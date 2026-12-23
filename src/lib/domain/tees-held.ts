@@ -21,12 +21,40 @@ export interface PlayedOff {
   event: string;
 }
 
+/** What holds a set it was never played off, most general first: the cure is at that link (the Golf Product Lead, 22 Dec, D12). */
+export type Holder =
+  | { kind: "tournament"; event: string }
+  | { kind: "round"; event: string; round: string }
+  | { kind: "match"; event: string; round: string }
+  | { kind: "flight"; event: string; flight: string }
+  | { kind: "player"; event: string; player: string };
+
+const HOLDER_ORDER: readonly Holder["kind"][] = ["tournament", "round", "match", "flight", "player"];
+
+/** Who holds it, as the sentence names it, and what the secretary chooses other tees for. */
+function holderWords(h: Holder): { who: string; cure: string } {
+  switch (h.kind) {
+    case "tournament":
+      return { who: h.event, cure: h.event };
+    case "round":
+      return { who: `${h.round} of ${h.event}`, cure: h.round };
+    case "match":
+      return { who: `A match in ${h.round} of ${h.event}`, cure: "that match" };
+    case "flight":
+      return { who: `${h.flight} of ${h.event}`, cure: h.flight };
+    case "player":
+      return { who: `${h.player} in ${h.event}`, cure: h.player };
+  }
+}
+
 /**
- * WHY A SET CANNOT BE REMOVED, or null where nothing holds it. `played`: the rounds already played off it. `named`: the
- * tournaments that are set to play off it (a link names it, or the field is priced off it), by name, each once. Where both
- * apply, the played sentence only. A set is never removed in silence from under a tournament (the Golf Product Lead, 22 Dec, 2).
+ * WHY A SET CANNOT BE REMOVED, or null where nothing holds it. `played`: the rounds a score was made in off it. `holders`: what
+ * is set to play off it, a tournament (it names the set, or its field is priced off it), a round, a match, a flight or a
+ * player. Where both apply, the played sentence only. Otherwise the sentence names the holder the cure is at, not the
+ * tournament whose own tees may be quite other (the Golf Product Lead, 22 Dec, D12 and D12b); more than one, the first in
+ * that order and how many more. A set is never removed in silence from under a tournament (22 Dec, 2).
  */
-export function removalRefusal(played: readonly PlayedOff[], named: readonly string[]): string | null {
+export function removalRefusal(played: readonly PlayedOff[], holders: readonly Holder[]): string | null {
   if (played.length === 1) {
     return `${played[0].round} of ${played[0].event} was played off these tees, so they cannot be removed. You can rename them.`;
   }
@@ -34,14 +62,17 @@ export function removalRefusal(played: readonly PlayedOff[], named: readonly str
     const events = [...new Set(played.map((p) => p.event))];
     return `${played.length} rounds of ${listed(events)} were played off these tees, so they cannot be removed. You can rename them.`;
   }
-  const events = [...new Set(named)];
-  if (events.length === 1) {
-    return `${events[0]} is set to play off these tees, so they cannot be removed. Choose other tees for ${events[0]} first.`;
-  }
-  if (events.length > 1) {
-    return `${listed(events)} are set to play off these tees, so they cannot be removed. Choose other tees for them first.`;
-  }
-  return null;
+  const seen = new Set<string>();
+  const each = HOLDER_ORDER.flatMap((kind) => holders.filter((h) => h.kind === kind)).filter((h) => {
+    const key = JSON.stringify(h);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (each.length === 0) return null;
+  const { who, cure } = holderWords(each[0]);
+  if (each.length === 1) return `${who} is set to play off these tees, so they cannot be removed. Choose other tees for ${cure} first.`;
+  return `${who} and ${each.length - 1} more are set to play off these tees, so they cannot be removed. Choose other tees for them first.`;
 }
 
 /** The remove question's note, true of every set: what it once said ("their tee reference is cleared") is no longer what happens. */
@@ -53,23 +84,48 @@ export const STANDARD_TEES_NOTE = (course: string) => `These are ${course}'s sta
 /** Why a round keeps the tees it had when the tournament's are changed. */
 export type KeptBecause = { started: true } | { started: false; course: string };
 
-/** One round that keeps its tees: "Round 1 keeps White, because it has started." */
-export function keepsLine(round: string, set: string, because: KeptBecause): string {
-  return because.started
-    ? `${round} keeps ${set}, because it has started.`
-    : `${round} keeps ${set}, because it is played at ${because.course}.`;
+/** One round that keeps its tees: its label ("Round 1"), the set it keeps, and why. */
+export interface KeptRound {
+  round: string;
+  set: string;
+  because: KeptBecause;
+}
+
+/** "Rounds 1 and 2" where every label is "Round N"; otherwise the labels listed ("Round 1 and the Final"). */
+function roundsNamed(labels: readonly string[]): string {
+  const numbers = labels.map((l) => /^Round (\d+)$/.exec(l)?.[1] ?? null);
+  return numbers.every((n) => n !== null) ? `Rounds ${listed(numbers.map((n) => n ?? ""))}` : listed(labels);
 }
 
 /**
- * THE ANSWER TO THE TOURNAMENT'S TEES PRESS where a round keeps its own: "Saved: Yellow from Round 2." and one line per round
- * that keeps them. `set` is the new set's name, null where the choice was cleared; `from` the first round that takes it, null
- * where every round there is keeps its own: then no round is named that does not exist ("Saved: Yellow.", the second read of
- * 22 Dec, 4a).
+ * The lines for the rounds that keep their tees, rounds keeping one set for one reason said together: "Round 1 keeps White,
+ * because it has started." and "Rounds 1 and 2 keep White, because they have started." (the Golf Product Lead, 22 Dec, 4a).
  */
-export function teesSavedFrom(set: string | null, from: string | null, kept: readonly string[]): string {
+function keepsLines(kept: readonly KeptRound[]): string[] {
+  const groups: { set: string; because: KeptBecause; rounds: string[] }[] = [];
+  for (const k of kept) {
+    const same = groups.find((g) => g.set === k.set && JSON.stringify(g.because) === JSON.stringify(k.because));
+    if (same) same.rounds.push(k.round);
+    else groups.push({ set: k.set, because: k.because, rounds: [k.round] });
+  }
+  return groups.map((g) => {
+    const one = g.rounds.length === 1;
+    const who = one ? g.rounds[0] : roundsNamed(g.rounds);
+    const why = g.because.started ? (one ? "it has started" : "they have started") : `${one ? "it is" : "they are"} played at ${g.because.course}`;
+    return `${who} ${one ? "keeps" : "keep"} ${g.set}, because ${why}.`;
+  });
+}
+
+/**
+ * THE ANSWER TO THE TOURNAMENT'S TEES PRESS where a round keeps its own: "Saved: Yellow from Round 2." and a line for the rounds
+ * that keep theirs. `set` is the new set's name, null where the choice was cleared; `from` the first round that takes it. Null
+ * where every round there is keeps its own: then the new set changes nothing played today, and the words say what it is for,
+ * "Saved: Blue, for any round added later." (never "Saved: Blue." alone, which reads as Round 1 now on Blue; 22 Dec, 4a).
+ */
+export function teesSavedFrom(set: string | null, from: string | null, kept: readonly KeptRound[]): string {
   const what = set ?? "no tees chosen";
-  const head = from ? `Saved: ${what} from ${from}.` : `Saved: ${what}.`;
-  return [head, ...kept].join(" ");
+  const head = from ? `Saved: ${what} from ${from}.` : `Saved: ${what}, for any round added later.`;
+  return [head, ...keepsLines(kept)].join(" ");
 }
 
 /** The figures as the club holds them and as they were typed agree: the same Course Rating to a tenth, the same Slope. */

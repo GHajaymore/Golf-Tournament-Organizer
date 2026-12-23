@@ -4,7 +4,7 @@ import { ladiesTeeFor, ladiesTeeOn, teeIdFor } from "../domain/handicap";
 import { matchResultStored } from "../domain/committee-figure";
 import { roundLabel } from "../domain/round-label";
 import { courseModeOf } from "../domain/venue";
-import { keepsLine, removalRefusal, teesSavedFrom, type PlayedOff } from "../domain/tees-held";
+import { removalRefusal, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
 import { playedOnBy } from "./courses";
 import { chosenTeeFor, courseIdPlayed, EVENT_CARD, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
 import { hasAStroke } from "./round-cards";
@@ -37,10 +37,10 @@ const teesOf = (where: { course: ReturnType<typeof playedOnBy> } | { courseId: {
 export async function removalRefusalFor(tee: { id: string; courseId: string }): Promise<string | null> {
   const [byEvent, byStage, byMatch, byGroup, byPlayer] = await Promise.all([
     prisma.event.findMany({ where: { defaultTeeId: tee.id }, select: { id: true } }),
-    prisma.stage.findMany({ where: { teeId: tee.id }, select: { eventId: true } }),
-    prisma.match.findMany({ where: { teeId: tee.id }, select: { eventId: true } }),
-    prisma.group.findMany({ where: { teeId: tee.id }, select: { eventId: true } }),
-    prisma.player.findMany({ where: { teeId: tee.id }, select: { eventId: true } }),
+    prisma.stage.findMany({ where: { teeId: tee.id }, select: { id: true, eventId: true } }),
+    prisma.match.findMany({ where: { teeId: tee.id }, select: { eventId: true, stageId: true } }),
+    prisma.group.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
+    prisma.player.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
   ]);
   const named = new Set([...byEvent.map((e) => e.id), ...[...byStage, ...byMatch, ...byGroup, ...byPlayer].map((r) => r.eventId)]);
   const events = await prisma.event.findMany({
@@ -68,7 +68,7 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
   const isPlayed = (m: (typeof matches)[number]) => matchResultStored(m) || m.matchScorecards.some((c) => hasAStroke(c.strokes));
 
   const played: PlayedOff[] = [];
-  const holding: string[] = [];
+  const holders: Holder[] = [];
   for (const e of events) {
     const mine = new Set([...venues.filter((v) => v.eventId === e.id).map((v) => v.courseId), ...(e.courseId ? [e.courseId] : [])]);
     const here = sets.filter((t) => mine.has(t.courseId));
@@ -95,9 +95,21 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
         (roundTee === tee.id && teamCards.some((c) => c.stageId === s.id && hasAStroke(c.strokes)));
       if (scoredOffIt) played.push({ round: roundLabel(rounds, s.id) || "A round", event: e.name });
     }
-    if (named.has(e.id) || (priced && e.status !== "draft")) holding.push(e.name);
+    /**
+     * WHAT HOLDS IT, named where the cure is (D12, D12b): the tournament where it names the set, or where its field is priced
+     * off it past draft with no lower link to name; else each round, match, flight and player that names it.
+     */
+    const label = (stageId: string) => roundLabel(rounds, stageId) || "A round";
+    const lower: Holder[] = [
+      ...byStage.filter((r) => r.eventId === e.id).map((r): Holder => ({ kind: "round", event: e.name, round: label(r.id) })),
+      ...byMatch.filter((m) => m.eventId === e.id).map((m): Holder => ({ kind: "match", event: e.name, round: label(m.stageId) })),
+      ...byGroup.filter((g) => g.eventId === e.id).map((g): Holder => ({ kind: "flight", event: e.name, flight: g.name })),
+      ...byPlayer.filter((x) => x.eventId === e.id).map((x): Holder => ({ kind: "player", event: e.name, player: x.name })),
+    ];
+    const itself = e.defaultTeeId === tee.id || (priced && e.status !== "draft" && lower.length === 0);
+    holders.push(...(itself ? [{ kind: "tournament", event: e.name } as const] : []), ...lower);
   }
-  return removalRefusal(played, holding);
+  return removalRefusal(played, holders);
 }
 
 /** The set a round is played off, and the set each player in its field is priced off, worked as the board works it. */
@@ -141,25 +153,39 @@ export interface RoundKeeps {
  *
  * NOT ASKED where players choose their course and the round names none: such a round has no one set to keep, each match being
  * found where it is played, and what was played there already keeps its course and the strokes the round froze (`courseKept`).
+ *
+ * A MEDAL TOO (N6f, the Golf Product Lead, 22 Dec): one card in is enough, and the round keeps its set for the whole field, the
+ * cards in, the players still out and anybody let in afterwards, since it is written on the round. `excused` is every round
+ * the press leaves as it is, kept, on tees of its own, or whose set does not move: the rounds rule (`field-tees`) is asked of
+ * the rest only, so a started round is no longer a reason to refuse. A started round whose set would move and is not kept
+ * (players choose, no course named) still refuses, in main's words.
  */
-export async function roundsThatKeepTheirTees(eventId: string, teeId: string | null): Promise<{ keeps: RoundKeeps[]; said: string | null }> {
+export async function roundsThatKeepTheirTees(
+  eventId: string,
+  teeId: string | null,
+): Promise<{ keeps: RoundKeeps[]; excused: string[]; said: string | null }> {
   const [event, stages, tees, facts] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
     teesOf({ course: playedOnBy(eventId) }),
     roundsFactsFor(eventId),
   ]);
-  if (!event || !facts) return { keeps: [], said: null };
+  if (!event || !facts) return { keeps: [], excused: [], said: null };
   const courses = await prisma.course.findMany({ where: { id: { in: [...new Set(tees.map((t) => t.courseId))] } }, select: { id: true, name: true } });
   const nameOf = (id: string) => tees.find((t) => t.id === id)?.name ?? "";
   const after = { ...event, defaultTeeId: teeId, defaultTeeKept: false };
   const newCourse = teeId ? (tees.find((t) => t.id === teeId)?.courseId ?? null) : null;
   const keeps: RoundKeeps[] = [];
-  const lines: string[] = [];
+  const excused: string[] = [];
+  const lines: KeptRound[] = [];
   let from: string | null = null;
   for (const s of stages) {
     const round = facts.rounds.find((r) => r.id === s.id);
-    if (!round?.playing || s.teeId) continue;
+    if (!round?.playing) continue;
+    if (s.teeId) {
+      excused.push(s.id);
+      continue;
+    }
     const was: PlayedAt = { stage: s, event };
     const now: PlayedAt = { stage: s, event: after };
     const course = courseIdPlayed(was);
@@ -167,13 +193,16 @@ export async function roundsThatKeepTheirTees(eventId: string, teeId: string | n
     const before = teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course);
     const next = teeForPlay(teesForRound(tees, now), { eventDefaultTeeId: teeId }, courseIdPlayed(now));
     const elsewhere = !!course && !!teeId && newCourse !== course;
+    if (before === next) excused.push(s.id);
     if (before && before !== next && (round.hasResult || elsewhere)) {
       keeps.push({ stageId: s.id, teeId: before });
+      excused.push(s.id);
       const at = courses.find((c) => c.id === course)?.name ?? "";
-      lines.push(keepsLine(round.label, nameOf(before), round.hasResult ? { started: true } : { started: false, course: at }));
+      const because: KeptBecause = round.hasResult ? { started: true } : { started: false, course: at };
+      lines.push({ round: round.label, set: nameOf(before), because });
     } else if (from === null && (teeId ? next === teeId : before !== next)) {
       from = round.label;
     }
   }
-  return { keeps, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null };
+  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null };
 }

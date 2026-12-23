@@ -187,9 +187,8 @@ describe("a launched tournament's rounds, judged by what a change would invalida
     const event = await prisma.event.findUniqueOrThrow({ where: { id: ids.event } });
     const frozenBefore = await frozenOf(ids.medal);
     const linesBefore = await prisma.auditLog.count({ where: { eventId: ids.event, action: "round.recomputed" } });
-    // A player's, the tournament's, and the scored round's own — the last with force too.
+    // A player's and the scored round's own, the last with force too. The TOURNAMENT's are taken since N6f (below).
     expect(await setPlayerTee(players[0], ids.yellow)).toEqual({ ok: false, error: words });
-    expect(await setEventDefaultTee(ids.yellow)).toEqual({ ok: false, error: words });
     for (const force of [false, true]) {
       expect(await setStageCourse(ids.medal, event.courseId, undefined, force, ids.yellow)).toEqual({ ok: false, error: words });
     }
@@ -198,6 +197,27 @@ describe("a launched tournament's rounds, judged by what a change would invalida
     expect((await stageOf(ids.medal))?.teeId ?? null).toBeNull();
     expect(await frozenOf(ids.medal), "a refused tee change re-froze the round").toEqual(frozenBefore);
     expect(await prisma.auditLog.count({ where: { eventId: ids.event, action: "round.recomputed" } })).toBe(linesBefore);
+  });
+
+  /**
+   * N6f (the Golf Product Lead, 22 Dec): the TOURNAMENT's tees are taken with Round 1 scored and Round 2's matches under way.
+   * The new set is for the rounds not yet started; the two started rounds keep White, written on them, and nothing in them is
+   * worked again or re-frozen. Put back afterwards, so the rows below are read as the fixture made them.
+   */
+  it("the tournament's tees after play: taken, the started rounds keep White, and nothing is re-frozen", async () => {
+    const frozenBefore = await frozenOf(ids.medal);
+    const linesBefore = await prisma.auditLog.count({ where: { eventId: ids.event, action: "round.recomputed" } });
+    try {
+      const res = await setEventDefaultTee(ids.yellow);
+      expect(res, res.error).toMatchObject({ ok: true, said: "Saved: Yellow from Round 3. Rounds 1 and 2 keep White, because they have started." });
+      expect((await prisma.event.findUniqueOrThrow({ where: { id: ids.event } })).defaultTeeId).toBe(ids.yellow);
+      expect([(await stageOf(ids.medal))?.teeId, (await stageOf(ids.matches))?.teeId, (await stageOf(ids.later))?.teeId ?? null]).toEqual([ids.white, ids.white, null]);
+      expect(await frozenOf(ids.medal), "the press re-froze a started round").toEqual(frozenBefore);
+      expect(await prisma.auditLog.count({ where: { eventId: ids.event, action: "round.recomputed" } })).toBe(linesBefore);
+    } finally {
+      await prisma.stage.updateMany({ where: { id: { in: [ids.medal, ids.matches] } }, data: { teeId: null } });
+      await prisma.event.update({ where: { id: ids.event }, data: { defaultTeeId: ids.white, defaultTeeKept: false } });
+    }
   });
 
   it("an unscored round still takes its own tees, and is frozen off them later as any round is", async () => {

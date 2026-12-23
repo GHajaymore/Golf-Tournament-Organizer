@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { keepsLine, removalRefusal, sameFigures, teesSavedFrom, typedTeesRefusal } from "../domain/tees-held";
+import { removalRefusal, sameFigures, teesSavedFrom, typedTeesRefusal, type KeptRound } from "../domain/tees-held";
 
 /**
- * THE WORDS OF ROUND E, THE TEES (the Golf Product Lead's ruling of 22 Dec 2026, and the second read's corrections 2 and 4a),
- * as ruled, letter for letter. The facts behind them are asserted on real rows in the five hard-case audit files.
+ * THE WORDS OF ROUND E, THE TEES (the Golf Product Lead's rulings of 22 Dec 2026: sections 1, 2 and 6, and "N6f and 4(a)",
+ * D12 and D12b), as ruled, letter for letter. The facts behind them are asserted on real rows in the hard-case audit files.
  */
+const EVENT = "zz Spring Medal";
+const started = (round: string, set = "White"): KeptRound => ({ round, set, because: { started: true } });
+
 describe("the tees a tournament holds: the ruled sentences", () => {
   it("H13-9: the club's figures first, under the club's name for the set, then what was typed", () => {
     expect(typedTeesRefusal("Hollow Links", { name: "White", courseRating: 70.1, slopeRating: 125 }, { courseRating: 75.6, slopeRating: 134 })).toBe(
@@ -15,37 +18,47 @@ describe("the tees a tournament holds: the ruled sentences", () => {
     expect(sameFigures({ courseRating: 70.1, slopeRating: 125 }, { courseRating: 71.4, slopeRating: 125 })).toBe(false);
   });
 
-  it("H13-12: played, one round and several; set to play, one tournament and several; nothing holds it", () => {
-    expect(removalRefusal([{ round: "Round 1", event: "Spring Medal" }], ["Spring Medal"])).toBe(
-      "Round 1 of Spring Medal was played off these tees, so they cannot be removed. You can rename them.",
+  it("H13-12: played, one round and several", () => {
+    expect(removalRefusal([{ round: "Round 1", event: EVENT }], [{ kind: "tournament", event: EVENT }])).toBe(
+      `Round 1 of ${EVENT} was played off these tees, so they cannot be removed. You can rename them.`,
     );
+    const three = [
+      { round: "Round 1", event: EVENT },
+      { round: "Round 2", event: EVENT },
+      { round: "Round 1", event: "zz Club Cup" },
+    ];
+    expect(removalRefusal(three, [])).toBe(`3 rounds of ${EVENT} and zz Club Cup were played off these tees, so they cannot be removed. You can rename them.`);
+  });
+
+  it("D8, D12, D12b: never played off, the sentence names the holder the cure is at", () => {
+    const setToPlay = (who: string, cure: string) => `${who} is set to play off these tees, so they cannot be removed. Choose other tees for ${cure} first.`;
+    expect(removalRefusal([], [{ kind: "tournament", event: EVENT }])).toBe(setToPlay(EVENT, EVENT));
+    expect(removalRefusal([], [{ kind: "round", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`Round 2 of ${EVENT}`, "Round 2"));
+    expect(removalRefusal([], [{ kind: "match", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`A match in Round 2 of ${EVENT}`, "that match"));
+    expect(removalRefusal([], [{ kind: "flight", event: EVENT, flight: "Flight A" }])).toBe(setToPlay(`Flight A of ${EVENT}`, "Flight A"));
+    expect(removalRefusal([], [{ kind: "player", event: EVENT, player: "Dan" }])).toBe(setToPlay(`Dan in ${EVENT}`, "Dan"));
+    // More than one: the first in the ruled order (tournament, round, match, flight, player), then how many more.
     expect(
       removalRefusal(
-        [
-          { round: "Round 1", event: "Spring Medal" },
-          { round: "Round 2", event: "Spring Medal" },
-          { round: "Round 1", event: "Club Cup" },
-        ],
         [],
+        [
+          { kind: "player", event: EVENT, player: "Dan" },
+          { kind: "round", event: EVENT, round: "Round 2" },
+          { kind: "match", event: EVENT, round: "Round 2" },
+        ],
       ),
-    ).toBe("3 rounds of Spring Medal and Club Cup were played off these tees, so they cannot be removed. You can rename them.");
-    // D12: named, never played off, beside other scores: the set-to-play sentence, never the played one.
-    expect(removalRefusal([], ["Spring Medal"])).toBe(
-      "Spring Medal is set to play off these tees, so they cannot be removed. Choose other tees for Spring Medal first.",
-    );
-    expect(removalRefusal([], ["Spring Medal", "Club Cup"])).toBe(
-      "Spring Medal and Club Cup are set to play off these tees, so they cannot be removed. Choose other tees for them first.",
-    );
+    ).toBe(`Round 2 of ${EVENT} and 2 more are set to play off these tees, so they cannot be removed. Choose other tees for them first.`);
     expect(removalRefusal([], [])).toBeNull();
   });
 
-  it("n6: the new set and the round it starts from, and each round that keeps its own; no later round, none named", () => {
-    expect(teesSavedFrom("Yellow", "Round 2", [keepsLine("Round 1", "White", { started: true })])).toBe(
-      "Saved: Yellow from Round 2. Round 1 keeps White, because it has started.",
+  it("n6 and 4(a): the new set and the round it starts from, or what it is for where no round is left to start", () => {
+    expect(teesSavedFrom("Blue", "Round 2", [started("Round 1")])).toBe("Saved: Blue from Round 2. Round 1 keeps White, because it has started.");
+    expect(teesSavedFrom("Blue", null, [started("Round 1")])).toBe("Saved: Blue, for any round added later. Round 1 keeps White, because it has started.");
+    expect(teesSavedFrom("Blue", null, [started("Round 1"), started("Round 2")])).toBe(
+      "Saved: Blue, for any round added later. Rounds 1 and 2 keep White, because they have started.",
     );
-    expect(keepsLine("Round 3", "White", { started: false, course: "Hollow Links" })).toBe("Round 3 keeps White, because it is played at Hollow Links.");
-    expect(teesSavedFrom("Yellow", null, [keepsLine("Round 1", "White", { started: true })])).toBe(
-      "Saved: Yellow. Round 1 keeps White, because it has started.",
+    expect(teesSavedFrom("Yellow", "Round 2", [{ round: "Round 3", set: "White", because: { started: false, course: "Hollow Links" } }])).toBe(
+      "Saved: Yellow from Round 2. Round 3 keeps White, because it is played at Hollow Links.",
     );
   });
 });
