@@ -240,6 +240,38 @@ describe("H13-12, every state (the Golf Product Lead, 22 Dec): a draft or a comp
     );
   });
 
+  /**
+   * D12 (second read of the ruling, 22 Dec, correction 2): the "played" sentence only where a scored round, match or
+   * card actually used this set. A live tournament on Blue has day one in OFF BLUE; White is named only by something
+   * not yet played. "Round 1 ... was played off these tees ... You can rename them" would be untrue and hide the cure,
+   * so the refusal IS the "set to play" sentence, even though the tournament has other scores.
+   */
+  const setToPlay = (t: Made) => `${t.name} is set to play off these tees, so they cannot be removed. Choose other tees for ${t.name} first.`;
+  const dayOneOffBlue = async (t: Made) => {
+    await dayOneIn(t);
+    expect(await (await loadEventState(t.event))!.strokeHandicapFor(t.dan, t.one), "the fixture: day one is in off Blue").toBe(OFF_BLUE);
+  };
+
+  it("D12: live on Blue, day one in off Blue, White named only by day two (not yet played): refused, 'is set to play off these tees', never 'was played'", async () => {
+    const t = await medal({ tees: "blue" });
+    await dayOneOffBlue(t);
+    await prisma.stage.update({ where: { id: t.two }, data: { teeId: t.white } });
+    await refusedAndUnmoved(t, () => dayTwo(t), setToPlay(t));
+  });
+
+  it("D12b: live on Blue, day one in off Blue, White named only by a match still to play: refused, 'is set to play off these tees', never 'was played'", async () => {
+    const t = await medal({ tees: "blue", roundTwo: "matches" });
+    await dayOneOffBlue(t);
+    const eli = await prisma.player.create({
+      data: { eventId: t.event, name: `${TAG} Eli`, email: `${TAG}-eli-${made}-${RUN}@example.invalid`, seed: 2, status: "confirmed", handicap: 20.6, gender: "M" },
+    });
+    const flight = await prisma.group.create({ data: { eventId: t.event, name: `${TAG} flight`, position: 0 } });
+    const m = await prisma.match.create({
+      data: { eventId: t.event, stageId: t.two, groupId: flight.id, round: 1, playerAId: t.dan, playerBId: eli.id, holes: "[]", teeId: t.white },
+    });
+    await refusedAndUnmoved(t, async () => (await loadEventState(t.event))!.matchHandicapFor(t.dan, m.id), setToPlay(t));
+  });
+
   it("CONTROL: a draft reaching White only by the fallback (nobody chose, nothing priced): removed", async () => {
     const t = await medal({ tees: "none", draft: true });
     expect(await dayTwo(t), "the fixture: the fallback is White").toBe(OFF_WHITE);

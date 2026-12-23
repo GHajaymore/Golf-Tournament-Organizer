@@ -257,6 +257,49 @@ describe("n6: new tournament tees do not reach a round of matches already under 
     expect([state.strokeHandicapFor(cal.id, two.id), state.strokeHandicapFor(dan.id, two.id)]).toEqual([off(152, BLUE), off(81, BLUE)]);
     saysRoundOneKeepsWhite(res, "Blue");
   });
+
+  /**
+   * N6f, the same question in stroke play (second read of the ruling, 22 Dec, correction 3): in a medal the whole field
+   * plays one course set-up, so a round under way keeps its tees for the players still to come in, not only for the
+   * cards already returned. ONE course, Round 1 a medal on the tournament's White; Cal's card is in, Dan is still out;
+   * the tournament's tees are then set to Blue. By hand (6.1a, par 71, 100%):
+   *   Dan 8.1 off White 70.1 / 125: 8.1 x 125 = 1012.5; / 113 = 8.960; - 0.9 = 8.060  ->  8 (what he keeps)
+   *   Dan 8.1 off Blue  73.5 / 139: 8.1 x 139 = 1125.9; / 113 = 9.964; + 2.5 = 12.464 ->  12 (the wrong answer)
+   * The press may be taken (then the answer says Round 1 keeps White) or refused (then the refusal names Round 1 and
+   * the tournament stays on White); either way Dan plays 8, before and after his own card comes in.
+   */
+  it("a medal under way, Cal's card in, the tournament's tees set to Blue: Dan, still out, keeps 8 off White (not 12 off Blue), and the answer names Round 1", async () => {
+    const ardmore = await course("medal links", [["White", WHITE], ["Blue", BLUE]]);
+    const e = await event({ courseId: ardmore.id, defaultTeeId: ardmore.set.White }, [ardmore.id]);
+    const one = await prisma.stage.create({
+      data: { eventId: e, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100 },
+    });
+    const [cal, dan] = [await golfer(e, "Cal", 15.2, 1), await golfer(e, "Dan", 8.1, 2)];
+    /** A card returned, and the round frozen at it, as the save door does. */
+    const cardIn = async (playerId: string) => {
+      await prisma.scorecard.create({ data: { eventId: e, stageId: one.id, playerId, strokes: JSON.stringify(new Array(18).fill(5)) } });
+      await freezeRoundHandicaps(e, one.id);
+    };
+    const roundOneNow = async () => {
+      const state = (await loadEventState(e))!;
+      return [state.strokeHandicapFor(cal.id, one.id), state.strokeHandicapFor(dan.id, one.id)];
+    };
+    const KEPT = [off(152, WHITE), off(81, WHITE)];
+    await cardIn(cal.id);
+    expect(await roundOneNow(), "the fixture: Round 1 off White, Cal's card in (16), Dan still out (8)").toEqual(KEPT);
+    const res = await setEventDefaultTee(ardmore.set.Blue);
+    const tournamentTees = (await prisma.event.findUniqueOrThrow({ where: { id: e }, select: { defaultTeeId: true } })).defaultTeeId;
+    if (res.ok) {
+      expect(tournamentTees, "the press was answered ok but the tournament's tees did not change").toBe(ardmore.set.Blue);
+      expect(said(res), "the press was taken in silence: nothing says Round 1 keeps White").toContain("Round 1 keeps White, because it has started.");
+    } else {
+      expect(tournamentTees, "the press was refused but the tournament's tees changed").toBe(ardmore.set.White);
+      expect(res.error ?? "", "the refusal does not name the round under way").toContain("Round 1");
+    }
+    expect(await roundOneNow(), `Round 1 moved off White while under way: Dan, still out, given ${off(81, BLUE)} off Blue`).toEqual(KEPT);
+    await cardIn(dan.id);
+    expect(await roundOneNow(), "Dan's own card, in after the press, was priced off other tees than Cal's").toEqual(KEPT);
+  });
 });
 
 describe("n7: a match worked again from the frozen index is priced off the tees the player had when the round froze", () => {
