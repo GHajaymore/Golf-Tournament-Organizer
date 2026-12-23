@@ -1,0 +1,255 @@
+[
+  {
+    "what": "KW1 a disqualified player's card is no longer dropped (C5: Cat's birdies on 1 and 2 win skins)",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "if (dq.length === 0) return out;",
+    "to": "if (dq.length >= 0) return out;",
+    "audit": [
+      "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KW2 the pot counts only players still in the field, so a withdrawn payer's stake leaves it (C1, C2)",
+    "file": "src/lib/services/skins-pot.ts",
+    "from": "const inPot = players.filter((p) => entrantIds.includes(p.id));",
+    "to": "const inPot = players.filter((p) => entrantIds.includes(p.id) && p.status === \"confirmed\");",
+    "audit": [
+      "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KW3 Save who paid in accepts anybody in the tournament, so a withdrawn non-payer is put into the pot (C4)",
+    "file": "src/app/actions/skins.ts",
+    "from": "where: { id: { in: [...new Set(playerIds)] }, eventId, status: \"confirmed\" },",
+    "to": "where: { id: { in: [...new Set(playerIds)] }, eventId },",
+    "audit": [
+      "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KW4 unticking is not recorded: Save who paid in no longer removes a confirmed stake left out of the list (C3)",
+    "file": "src/app/actions/skins.ts",
+    "from": "where: { potId: pot.id, OR: [{ confirmed: true }, { playerId: { in: ids } }] },",
+    "to": "where: { potId: pot.id, playerId: { in: ids } },",
+    "audit": [
+      "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KW5 the odd cent goes to the SMALLER remainder (C2: Cat 334, Ann 3666)",
+    "file": "src/lib/domain/money.ts",
+    "from": ".sort((a, b) => b.rem - a.rem || a.i - b.i);",
+    "to": ".sort((a, b) => a.rem - b.rem || a.i - b.i);",
+    "audit": [
+      "src/lib/__tests__/a-withdrawn-payer-keeps-the-skins-stake-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KR1 every hole returned never releases an open round (C1, C2, C3 and the casual R-C8 pay nothing)",
+    "file": "src/lib/domain/money-layout.ts",
+    "from": "return input.holesReturned >= input.holeCount;",
+    "to": "return input.holesReturned > input.holeCount;",
+    "audit": [
+      "src/lib/__tests__/money-waits-for-returned-cards-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KR2 a hole counts as returned when SOME card has it (C6: Dot's blank 18th no longer holds the pot)",
+    "file": "src/lib/services/expenses.ts",
+    "from": "const played = forStage.length > 0 && forStage.every((c) => {",
+    "to": "const played = forStage.length > 0 && forStage.some((c) => {",
+    "audit": [
+      "src/lib/__tests__/money-waits-for-returned-cards-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KS1 an open round's skins pot always has a hole still to play, so returned cards and a casual round never release it (S2, S4)",
+    "file": "src/lib/services/skins-pot.ts",
+    "from": "      : holesUnplayedIn(",
+    "to": "      : 1 + holesUnplayedIn(",
+    "audit": [
+      "src/lib/__tests__/money-waits-for-returned-cards-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KS2 a skins pot pays every entrant back alike, whoever won the skins (S2, S3, S4: Ann $0.00, not +$30.00)",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "      ? players.map((id) => skinsOf.get(id) ?? 0)",
+    "to": "      ? players.map(() => 1)",
+    "audit": [
+      "src/lib/__tests__/money-waits-for-returned-cards-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KS3 one blank hole no longer holds an open skins pot (S5 pays, and its card stops saying a hole has no score)",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "const provisional = holesUnplayed > 0 || cardCanStillChange;",
+    "to": "const provisional = holesUnplayed > 1 || cardCanStillChange;",
+    "audit": [
+      "src/lib/__tests__/money-waits-for-returned-cards-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KD1 a group's game is read off the wrong group on the sheet (C1, C2, C3)",
+    "file": "src/lib/domain/pot-audience.ts",
+    "from": "const group = parseTeeSheet(teeSheetJson ?? \"\")?.groups.find((g) => g.name === key);",
+    "to": "const group = parseTeeSheet(teeSheetJson ?? \"\")?.groups.find((g) => g.name !== key);",
+    "audit": [
+      "src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KD2 a no-show who never paid is charged an everyone-in game (C5)",
+    "file": "src/lib/domain/pot-entry.ts",
+    "from": "if (!row && played && !played.has(id)) continue;",
+    "to": "if (!row && played && !played.has(id) && id === \"\") continue;",
+    "audit": [
+      "src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KD3 a stake the organizer recorded no longer counts in an everyone-in game (C4 Fay, C6 Dot)",
+    "file": "src/lib/domain/pot-entry.ts",
+    "from": "if (!row || row.confirmed) entrants.push(id);",
+    "to": "if (!row) entrants.push(id);",
+    "audit": [
+      "src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KD4 the field's own game leaves out its first player (C7)",
+    "file": "src/lib/domain/pot-audience.ts",
+    "from": "if (!key) return fieldIds;",
+    "to": "if (!key) return fieldIds.slice(1);",
+    "audit": [
+      "src/lib/__tests__/a-redraw-keeps-a-group-game-with-its-people-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KN1 a Nassau league's four-ball match is not counted (N23 asks nothing)",
+    "file": "src/lib/domain/nines-the-close-halves.ts",
+    "from": "  return m.forfeitedBy === \"\" && storedNineUnfinished(m, startHole);",
+    "to": "  return m.forfeitedBy === \"\" && m.teamAId === \"\" && storedNineUnfinished(m, startHole);",
+    "audit": [
+      "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KN2 the count's words drift (N23: \"1 match have\")",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "\"1 match has\"",
+    "to": "\"1 match have\"",
+    "audit": [
+      "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KN3 closing a played round always asks, with nothing to ask about (N22, N22b, N24, N24b, N25, N25b, N29, N33)",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "if (!nines && !goesBack) return null;",
+    "to": "if (!nines && !goesBack && !r.played) return null;",
+    "audit": [
+      "src/lib/__tests__/an-unfinished-nassau-nine-is-asked-about-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KB1 the form never says a percent split is off, and lets it be saved (CONTROL 60 / 30)",
+    "file": "src/components/MoneyClient.tsx",
+    "from": "const percentOff = splitMode === \"percent\" ? PERCENT_WHOLE - percentTotal : 0;",
+    "to": "const percentOff = splitMode === \"percent\" ? (PERCENT_WHOLE - percentTotal) * 0 : 0;",
+    "spec": "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
+    "project": "desktop",
+    "grep": "CONTROL"
+  },
+  {
+    "what": "KB2 the server squashes every weight to 1, so 60 / 40 is stored as an even split (CONTROL whole percentages)",
+    "file": "src/app/actions/expenses.ts",
+    "from": "const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(PERCENT_WHOLE, Math.round(s.weight))) : 0;",
+    "to": "const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(1, Math.round(s.weight))) : 0;",
+    "spec": "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
+    "project": "desktop",
+    "grep": "CONTROL"
+  },
+  {
+    "what": "KB3 the server gives a 0% box a share of the bill (CONTROL P9: the two at 0% owe money; CONTROL whole percentages moves by more than $40.00)",
+    "file": "src/app/actions/expenses.ts",
+    "from": "const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(PERCENT_WHOLE, Math.round(s.weight))) : 0;",
+    "to": "const weight = Number.isFinite(s.weight) ? Math.max(1, Math.min(PERCENT_WHOLE, Math.round(s.weight))) : 0;",
+    "spec": "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
+    "project": "desktop",
+    "grep": "CONTROL"
+  },
+  {
+    "what": "KM1 an entered card never holds the money: every hole in pays an open round (the returned-card matrix)",
+    "file": "src/lib/domain/money-layout.ts",
+    "from": "  return input.cardsSigned && !input.returned;",
+    "to": "  return input.cardsSigned && !input.returned && input.returned;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts",
+      "src/lib/__tests__/matrix-skins-final-is-the-close.test.ts"
+    ]
+  },
+  {
+    "what": "KD5 a redraw writes nobody down, so the game goes to whoever has the group's name now (pot-audience rows)",
+    "file": "src/lib/domain/pot-audience.ts",
+    "from": "  return same ? null : [...before.playerIds];",
+    "to": "  return same ? null : null;",
+    "unit": [
+      "src/lib/domain/__tests__/pot-audience.test.ts"
+    ]
+  },
+  {
+    "what": "KD6 an agreed game is read off the sheet again, not from its people (pot-audience rows)",
+    "file": "src/lib/domain/pot-audience.ts",
+    "from": "  if (game.agreedWith.length > 0) return game.agreedWith;",
+    "to": "  if (game.agreedWith.length > 99) return game.agreedWith;",
+    "unit": [
+      "src/lib/domain/__tests__/pot-audience.test.ts"
+    ]
+  },
+  {
+    "what": "KN4 a group's own Nassau is counted on every match of the round (the Nassau close matrix)",
+    "file": "src/lib/domain/nines-the-close-halves.ts",
+    "from": "  const fieldWide = input.leagueNassau || groups.some((g) => g === null);",
+    "to": "  const fieldWide = input.leagueNassau || groups.length > 0;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "KN5 a Nassau with nothing staked is asked about (the Nassau close matrix)",
+    "file": "src/lib/domain/nines-the-close-halves.ts",
+    "from": "  const staked = input.nassaus.filter((g) => g.buyInCents > 0 || (g.stakeNote ?? \"\").trim() !== \"\");",
+    "to": "  const staked = input.nassaus.filter((g) => g.buyInCents >= 0 || (g.stakeNote ?? \"\").trim() !== \"\");",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "KN6 Make results final says the close's words, not its own (N31's sentence, unit rows)",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "  const who = where ? `${one ? \"1 match\" : `${count} matches`} in ${where} ${one ? \"has\" : \"have\"}` : one ? \"1 match has\" : `${count} matches have`;",
+    "to": "  const who = where && \"\" ? `${one ? \"1 match\" : `${count} matches`} in ${where} ${one ? \"has\" : \"have\"}` : one ? \"1 match has\" : `${count} matches have`;",
+    "unit": [
+      "src/lib/domain/__tests__/tournament-status-actions.test.ts"
+    ]
+  },
+  {
+    "what": "KP1 a third decimal place is taken (the percent box rows)",
+    "file": "src/lib/domain/percent-split.ts",
+    "from": "  if (kept.length > 2) return { kind: \"refused\", says: THIRD_DECIMAL_PLACE };",
+    "to": "  if (kept.length > 3) return { kind: \"refused\", says: THIRD_DECIMAL_PLACE };",
+    "unit": [
+      "src/lib/domain/__tests__/percent-split.test.ts"
+    ]
+  },
+  {
+    "what": "KP2 the total's line drops its decimals: 0.4% is said as 0% (the percent box rows)",
+    "file": "src/lib/domain/percent-split.ts",
+    "from": "latinDigits({ minimumFractionDigits: 0, maximumFractionDigits: 2 })",
+    "to": "latinDigits({ minimumFractionDigits: 0, maximumFractionDigits: 0 })",
+    "unit": [
+      "src/lib/domain/__tests__/percent-split.test.ts"
+    ]
+  }
+]
