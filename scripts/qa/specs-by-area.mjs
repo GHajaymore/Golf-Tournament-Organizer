@@ -97,6 +97,8 @@ export const AREAS = {
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
       // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
       "e2e/the-knockout-draw-stays.spec.ts",
+      // 23 Dec 2026: a draw owed a check after a correction met a busy tournament: the line and Check the draw, for staff alone.
+      "e2e/a-draw-owed-a-check.spec.ts",
       // 20 Dec 2026: how many go through is changed once the draw is out: the answer on three screens, and the refusal.
       "e2e/who-goes-through-on-a-published-draw.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
