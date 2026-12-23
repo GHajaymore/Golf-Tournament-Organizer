@@ -551,7 +551,7 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
 
   const existing = await prisma.expense.findFirst({
     where: { id: expenseId, eventId },
-    select: { id: true, createdBy: true, amountCents: true, description: true, ...EXPENSE_HELD },
+    select: { id: true, createdBy: true, ...EXPENSE_HELD },
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
   const changing = await outsiderRefusal(eventId, session.email, isStaff);
