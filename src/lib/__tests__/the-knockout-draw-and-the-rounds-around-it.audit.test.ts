@@ -16,7 +16,8 @@ import { PrismaClient } from "@prisma/client";
  *      cleared, nobody holds a place and the draw is kept;
  *   h  after a round scored by hand the players go by handicap, lowest first, level handicaps in their order of entry, and
  *      somebody with no handicap last (the same Lead's second ruling, 20 Dec 2026): eight whose handicaps do NOT rise as entered;
- *   h5 a round robin that WAS played, players level on points parted on the lower handicap index against their order of entry;
+ *   h5 a round robin that WAS played, players level on points parted on the lower handicap index against their order of entry,
+ *      where the club's own tie-breakers say so; on the tie-breakers nobody has changed the index only orders them, and the draw waits;
  *   n1 a medal scored net, or gross and net, sends in its four lowest NET scores, whichever round the board stands on;
  *   n2 two corrections saved together: the draw is made on both, and one does not write over the other's with old scores;
  *   n3 after a round scored by hand, so many from EACH FLIGHT go through, drawn by handicap across the flights;
@@ -508,22 +509,34 @@ describe.each(FORMATS)("the order of a draw after a round scored by hand (a %s t
  * below, does reach that step, but its handicaps rise in the order of entry, so the step and the order of entry give one answer. Here the
  * matches are played and the handicaps run AGAINST the order of entry, and the close writes the draw down.
  *
- * Three flights of three, entered Ann, Bea, Cal, Dan, Eve, Fay, Gus, Hal, Ivy; Top 4 overall; the tie-breakers as a new tournament has
- * them (head-to-head, holes won less lost, fewest holes lost, lower handicap index). In each flight the first named beats both others and
- * the second beats the third, every match won on every hole. A win is two points: Ann, Dan and Gus 4; Bea, Eve and Hal 2; the rest 0.
+ * Three flights of three, entered Ann, Bea, Cal, Dan, Eve, Fay, Gus, Hal, Ivy; Top 4 overall. In each flight the first named beats both
+ * others and the second beats the third, every match won on every hole. A win is two points: Ann, Dan and Gus 4; Bea, Eve and Hal 2; the
+ * rest 0.
+ *
+ * WHOSE TIE-BREAKERS. The index DECIDES only where the club has set its own steps (`rankPlayers` in `domain/standings.ts`, Ajay,
+ * 2026-09-15): `lower-handicap` is the last of the column's own default, so a chain still equal to `DEFAULT_TIEBREAKERS` is one nobody
+ * chose, and there the index ORDERS level players without parting them, and they share the place. So h5 is played twice: on the club's
+ * own steps, the four a new tournament has with "most wins" put in (which parts none of these players), and, as its CONTROL, on the
+ * four nobody has changed.
  *
  * WORKED BY HAND. Ann, Dan and Gus never met, and each won both his matches on every hole: level on every step but the index, and Gus
  * 4.1, Dan 9.4, Ann 15.2 puts them Gus, Dan, Ann. Bea, Eve and Hal never met, and each won one and lost one on every hole: level the same
- * way for the one place left, which Hal on 7.7 takes from Bea on 12.6 and Eve on 18.3. First plays fourth, second plays third: Gus v Hal,
- * Dan v Ann. Taken by the order of entry instead it would be Ann, Dan, Gus and Bea: Ann v Bea, Dan v Gus, and Hal left out.
+ * way for the one place left. On the club's steps Hal on 7.7 takes it from Bea on 12.6 and Eve on 18.3; first plays fourth, second plays
+ * third: Gus v Hal, Dan v Ann, and the close writes that draw down. Taken by the order of entry instead it would be Ann, Dan, Gus and Bea:
+ * Ann v Bea, Dan v Gus, and Hal left out. On the steps nobody changed, Hal, Bea and Eve share fourth place in that order: they are level
+ * for the last place, and the close writes no draw until it is settled (`keepPublishedDraw`), whatever the Bracket shows meanwhile.
  */
 describe.each(FORMATS)("level on points in a round robin that was played, parted on the lower handicap index (a %s tournament)", (format) => {
   const FLIGHTS = [["Ann", "Bea", "Cal"], ["Dan", "Eve", "Fay"], ["Gus", "Hal", "Ivy"]] as const;
   const FIGURES: Record<string, number> = { Ann: 15.2, Bea: 12.6, Cal: 22.0, Dan: 9.4, Eve: 18.3, Fay: 26.5, Gus: 4.1, Hal: 7.7, Ivy: 30.1 };
+  /** The club's own steps: written out here and not imported, as the committee would tick them. */
+  const THE_CLUBS_STEPS = ["head-to-head", "most-wins", "holes-won-ratio", "fewest-holes-lost", "lower-handicap"];
+  const NOBODY_CHANGED = ["head-to-head", "holes-won-ratio", "fewest-holes-lost", "lower-handicap"];
 
-  it("h5: the round robin is closed: Gus, Dan, Ann and Hal go through in that order, and the draw is Gus v Hal and Dan v Ann", async () => {
+  /** The round robin played as above, Top 4 overall on `steps`, and closed. */
+  async function playedAndClosed(steps: string[]) {
     const t = await tournament(format, [roundRobin({ playedOn: clubDayFrom(-1) }), knockout(3)], { flights: FLIGHTS, figures: FIGURES });
-    await rows.event.update({ where: { id: t.eventId }, data: { qualifyMode: "overall", qualifyOverall: 4 } });
+    await rows.event.update({ where: { id: t.eventId }, data: { qualifyMode: "overall", qualifyOverall: 4, tiebreakers: JSON.stringify(steps) } });
     for (const [flight, [first, second, third]] of FLIGHTS.entries()) {
       await beat(t, 0, flight, first, second, 1);
       await beat(t, 0, flight, first, third, 2);
@@ -532,9 +545,27 @@ describe.each(FORMATS)("level on points in a round robin that was played, parted
     await close(t, 0);
     const state = (await loadEventStateUncached(t.eventId))!;
     const through: readonly { name: string; points: number | null }[] = (await bracketViewFor(state, { isStaff: true })).qualification?.qualifiers ?? [];
-    expect({ through: through.map((r) => `${short(r.name)} ${r.points}`), ...(await firstRound(t)) }).toEqual({
+    return {
+      through: through.map((r) => `${short(r.name)} ${r.points}`),
+      level: levelForTheLastPlace(state).map((names) => names.map(short)),
+      ...(await firstRound(t)),
+    };
+  }
+
+  it("h5: on the club's own tie-breakers the round robin is closed: Gus, Dan, Ann and Hal go through in that order, and the draw is Gus v Hal and Dan v Ann", async () => {
+    expect(await playedAndClosed(THE_CLUBS_STEPS)).toEqual({
       through: ["Gus 4", "Dan 4", "Ann 4", "Hal 2"],
+      // Nobody is asked about once a draw is written down (`drawFrozen`): what is written down is the answer.
+      level: [],
       ties: ["Dan v Ann", "Gus v Hal"], byes: [], stored: ["Gus", "Dan", "Ann", "Hal"],
+    });
+  });
+
+  it("CONTROL h5: on the tie-breakers nobody changed, Hal, Bea and Eve share the last place in the index's order, and no draw is written down", async () => {
+    expect(await playedAndClosed(NOBODY_CHANGED)).toEqual({
+      through: ["Gus 4", "Dan 4", "Ann 4", "Hal 2"],
+      level: [["Hal", "Bea", "Eve"]],
+      ties: ["Dan v Ann", "Gus v Hal"], byes: [], stored: [],
     });
   });
 });
