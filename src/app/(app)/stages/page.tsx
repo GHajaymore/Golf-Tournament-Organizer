@@ -23,6 +23,7 @@ import { cupSettingsPlace } from "@/lib/domain/draw-sections";
 import { cupBoard } from "@/lib/services/cup";
 
 import { inheritedRoundTee } from "@/lib/domain/inherited-tee";
+import { courseOwedLine, courseRefusal } from "@/lib/domain/phase-gate";
 import { roundLabel, roundOrWeekLabel, roundWordFor } from "@/lib/domain/round-label";
 import { FINAL_SAYS, held, roundOwesDay, roundsBand, roundsDock, rowAskedFor, type CardRound } from "@/lib/domain/rounds-rows";
 import { eventBand } from "@/lib/domain/event-rows";
@@ -193,6 +194,8 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   // Every set on the event's courses, and the rounds publishing waits on for theirs (RD-39): which rounds ask their own tees.
   const eventSets = await teesForEvent(session.eventId);
   const teesOwed = told?.facts.teesOwed ?? null;
+  // The rounds owed their course (`courseOwedFact`): each says so under its Course, before and after publishing.
+  const courseOwed = told?.facts.courseOwed ?? null;
 
   // League sign-up, resolved per round for the counts on each card. Declared
   // before the map that reads them — they used to sit below it, so every
@@ -378,6 +381,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
       sets: eventSets,
       owed: teesOwed?.on === "round" && teesOwed.rounds.some((r) => r.id === s.id),
     }),
+    courseOwed: (() => {
+      const owes = courseOwed?.rounds.find((r) => r.id === s.id);
+      return owes ? courseOwedLine(owes.label) : null;
+    })(),
     // What the rounds rule says of this round (J12, PR 7b) — the machine's own facts, so the
     // controls and the actions behind them answer alike.
     doors: (() => {
@@ -400,6 +407,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
   const missingCardsNote = settingUp
     ? missingCardsNotice(await roundsMissingCards(session.eventId))
     : null;
+  /**
+   * A ROUND OWED ITS COURSE, said at the top before publishing only (23 Dec 2026), in the gate's sentence. Never beside the card
+   * notice: where a card is also missing that notice shows, and the round's own line under its Course still says it.
+   */
+  const courseNote = settingUp && courseOwed && !missingCardsNote ? { title: "A round has no course chosen", words: courseRefusal(courseOwed) ?? "" } : null;
   const venueRows = await prisma.course.findMany({
     where: { ...playedOnBy(session.eventId) },
     // Provenance with the name: this is the screen that decides which card a
@@ -562,9 +574,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
         const drawRoom = knockout ? drawHref[knockout.id] : "/stages";
 
         const library = shown.has("courses") ? "/courses" : "/event#courses";
-        const says: { key: string; words: string; href?: string; go?: string }[] = [
+        const says: { key: string; title?: string; words: string; href?: string; go?: string }[] = [
           ...(scoring ? [{ key: "scoring", words: `The Scoring setting does not match these rounds. ${scoring.message}`, href: "/event", go: "Go to Event details" }] : []),
           ...(missingCardsNote ? [{ key: "cards", words: missingCardsNote.words, ...(missingCardsNote.library ? { href: library, go: "Go to Courses" } : {}) }] : []),
+          ...(courseNote ? [{ key: "course", title: courseNote.title, words: courseNote.words }] : []),
           ...(handicapWarning && !missingCardsNote ? [{ key: "handicaps", words: `${handicapWarning} Add tees with a rating and slope under the course.`, href: library, go: "Go to Courses" }] : []),
           ...(parNotice ? [{ key: "frozen-par", words: parNotice }] : []),
         ];
@@ -596,6 +609,11 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           dated,
           notes: says.map((n) => (
             <div key={n.key} className="cr-extra" data-rounds-note={n.key}>
+              {n.title && (
+                <p>
+                  <strong>{n.title}</strong>
+                </p>
+              )}
               <p>{n.words}</p>
               {n.href && (
                 <Link className="r-press" href={n.href}>
@@ -826,6 +844,10 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
                   </>
                 ),
               }]
+            : []),
+          // A round owed its course, put right on its own card below (23 Dec 2026). On the timeline the strip says the refusal.
+          ...(courseNote && !timeline
+            ? [{ key: "course", tone: "block" as const, title: courseNote.title, body: <>{courseNote.words}</> }]
             : []),
           // SAID ONCE (2 Nov): on the timeline each undated round is already a "Needs you" line
           // with what it costs the players ("Round 3 has no date — players cannot see when they

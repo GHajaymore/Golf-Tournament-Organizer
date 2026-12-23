@@ -32,7 +32,7 @@
  */
 
 import { launchCheck, type LaunchCheck, type UnratedTees } from "./launch-check";
-import type { TeesOwed } from "./phase-gate";
+import type { CourseOwed, TeesOwed } from "./phase-gate";
 import type { RoundWithoutCard } from "./round-card-status";
 
 /**
@@ -191,6 +191,11 @@ export interface SetupFacts {
    * while the event's own tees would answer it. Optional, nothing owed when absent; `tournament-facts.ts` builds it.
    */
   teesOwed?: TeesOwed | null;
+  /**
+   * The rounds owed their course (`courseOwedFact`, 23 Dec 2026): Publish refuses it, after the card refusal and before the tees.
+   * Event details is never held for it. Optional, nothing owed when absent; `tournament-facts.ts` builds it.
+   */
+  courseOwed?: CourseOwed | null;
   /**
    * The bracket is the tournament's first round, so the whole field is drawn
    * and there is nothing for flights to decide. See the `grouping` step.
@@ -680,7 +685,7 @@ export function setupFlow(facts: SetupFacts, labelFor: (href: string) => string)
   const readyToLaunch = complete && !facts.launched;
   // The launch gate's verdict from these facts and these steps — see launch-check.ts.
   const launch = launchCheck(
-    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null, teesOwed: facts.teesOwed ?? null },
+    { ...facts, playingRounds: facts.playingRounds ?? facts.rounds.length, missingCards: facts.missingCards ?? [], unratedTees: facts.unratedTees ?? null, teesOwed: facts.teesOwed ?? null, courseOwed: facts.courseOwed ?? null },
     steps,
     labelFor,
   );

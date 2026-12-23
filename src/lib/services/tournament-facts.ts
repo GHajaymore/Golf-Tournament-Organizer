@@ -44,8 +44,8 @@ import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
 import { roundsMissingCards } from "./round-card-lines";
-import { teesInPlayFor } from "./handicaps";
-import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-check";
+import { keepsNoSet, teesInPlayFor } from "./handicaps";
+import { courseOwedFact, teesOwedFact, unratedTeesFact, hasTypedCard, type TeesRound } from "../domain/launch-check";
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
@@ -531,31 +531,49 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
      * one rule; here are its rows. Only for an event with a round off a handicap (`needTees`), like the unrated-tees fact.
      */
     const teeRows = inPlay.get(id);
+    // A tournament that keeps no set (`keepsNoSet`): a round naming no course is played where nothing is rated.
+    const noSet = keepsNoSet(event);
+    // The playing rounds as both rules read them, built ONCE: the tees rule and the course rule are handed the same rows.
+    const teesRounds: TeesRound[] = teeRows
+      ? stages
+          .filter((s) => isPlayingRound(s.type))
+          .map((s) => ({
+            id: s.id,
+            label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
+            format: s.format,
+            scoringBasis: s.scoringBasis,
+            netGame: netGameOn.has(s.id),
+            // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
+            courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
+            teeId: s.teeId,
+            settled: played.has(s.id) || s.closedAt != null,
+          }))
+      : [];
     const teesOwed = teeRows
       ? teesOwedFact({
+          keepsNoSet: noSet,
           teePolicy: event.teePolicy,
           eventTeeId: chosenEventTee(event),
           // With two courses and none named the event is at neither; a set kept for it still says where it is played from.
-          eventCourseId: teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null),
+          // A tournament that keeps no set is at its STORED course only: the one-venue fallback is not where a round naming none is
+          // priced (`teesForRound`), so its round is owed its course first (`courseOwedFact`), never tees on Event details.
+          eventCourseId: noSet
+            ? event.courseId
+            : (teeRows.courseId ?? (event.defaultTeeKept ? (teeRows.sets.find((t) => t.id === event.defaultTeeId)?.courseId ?? null) : null)),
           open: teeRows.open,
           // The rounds rule's own answer: the event's tees are shut once a round of cards has been scored off them.
           eventShut: !acrossRounds({ status: event.status, rounds }, { kind: "field-tees" }, new Set()).ok,
-          rounds: stages
-            .filter((s) => isPlayingRound(s.type))
-            .map((s) => ({
-              id: s.id,
-              label: roundOrWeekLabel(stages, s.id, leagueOf(event)),
-              format: s.format,
-              scoringBasis: s.scoringBasis,
-              netGame: netGameOn.has(s.id),
-              // A round at a course this event is not attached to is played at the event's (`roundCardLines`).
-              courseId: s.courseId && teeRows.venues.includes(s.courseId) ? s.courseId : null,
-              teeId: s.teeId,
-              settled: played.has(s.id) || s.closedAt != null,
-            })),
+          rounds: teesRounds,
           field: teeRows.field,
           sets: teeRows.sets,
         })
+      : null;
+    /**
+     * A ROUND OWED ITS COURSE (the Golf Product Lead, 23 Dec 2026): `courseOwedFact` is the one rule; here are its rows, the same
+     * rounds the tees rule reads, and the rounds the card refusal already names so none is named twice.
+     */
+    const courseOwed = teeRows
+      ? courseOwedFact({ keepsNoSet: noSet, eventCourseId: event.courseId, open: teeRows.open, finished: isFinished(event.status), venues: teeRows.venues, sets: teeRows.sets, rounds: teesRounds, cardOwed: new Set((missing.get(id) ?? []).map((c) => c.stageId)) })
       : null;
 
     const hasCup = stages.some((s) => s.type === "Team Session");
@@ -585,6 +603,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         cup: hasCup ? { flights: groups, unplaced } : null,
         rounds,
         teesOwed,
+        courseOwed,
         missingCards: missing.get(id) ?? [],
         unratedTees: unratedOf.get(id) ?? null,
         needsStrokes: needsStrokesFact(strokesOf.get(id) ?? []),

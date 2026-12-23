@@ -3,7 +3,7 @@ import { screenMetadata } from "@/lib/screen-metadata";
 import { requireScreen } from "@/lib/page-helpers";
 import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
-import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
+import { completionLockFor, scopeLockFor, tournamentStatusFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
 import { roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
 import { leagueOf } from "@/lib/domain/league-of";
@@ -1059,6 +1059,13 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
    */
   const teeDoors = isStaff ? await roundRefusalsFor(session.eventId, { kind: "round-tees" }) : new Map<string, string>();
   /**
+   * THE ROUNDS OWED THEIR COURSE (`courseOwedFact`, 23 Dec 2026), so Played at's blank says "Not set" and never names a course the
+   * tournament does not. The machine's facts, request-cached: the layout's context bar read them for this draw already.
+   */
+  const courseOwedHere = new Set(
+    isStaff && !casualRound ? ((await tournamentStatusFor(session.eventId, state.today))?.facts.courseOwed?.rounds.map((r) => r.id) ?? []) : [],
+  );
+  /**
    * THE KNOCKOUT AS A LIST OF TIES, for staff (cut 3, 2026-11-14): reported ties
    * first, then ties to play, then decided ones, every flight included
    * (`bracketDraws`). Read once; the knockout round below carries it.
@@ -1310,6 +1317,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         courseId: stage.courseId ?? "",
         teeId: stage.teeId ?? "",
         teesDoor: teeDoors.get(stage.id) ?? null,
+        courseOwed: courseOwedHere.has(stage.id),
         /**
          * WHAT "THE TOURNAMENT'S" TEES ARE, for the picker's inherit option.
          *

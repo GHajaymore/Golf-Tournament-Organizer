@@ -26,6 +26,11 @@ export type RoundCardStatus = "not-needed" | "ready" | "unchecked" | "missing";
 
 /** A round without its card, as the sentences below are told of it. */
 export interface RoundWithoutCard {
+  /**
+   * WHICH round, where the reader knows it (`roundsMissingCards` always does): the course rule names no round the card
+   * refusal already names (`courseOwedFact`'s `cardOwed`). Optional: the sentences below are told of a round by its label.
+   */
+  stageId?: string;
   label: string;
   course: string;
   /** The tournament has more than one course and no course of its own, and this round names none: what it needs is a choice, not a card. */

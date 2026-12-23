@@ -169,9 +169,18 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
           />
         </>
       )}
-      {!whereShut && venues.length > 1 && (
-        <CoursePicker label="Course" searchDirectory={false} options={venues} value={draft.courseId ?? ""} noneLabel="Same as the tournament" onChange={(id) => onChange({ ...draft, courseId: id || null })} />
+      {/* A round owed its course (23 Dec 2026) is asked whatever the number of courses, and its blank is said as it is. */}
+      {!whereShut && (venues.length > 1 || !!stage.courseOwed) && (
+        <CoursePicker
+          label="Course"
+          searchDirectory={false}
+          options={venues}
+          value={draft.courseId ?? ""}
+          noneLabel={stage.courseOwed ? "Not set" : "Same as the tournament"}
+          onChange={(id) => onChange({ ...draft, courseId: id || null })}
+        />
       )}
+      {stage.courseOwed && <Note>{stage.courseOwed}</Note>}
       {!whereShut && tees && !courseMoved && (
         <div data-round-tees={stage.id}>
           <label className="cr-label" htmlFor={`${fid}-tees`}>

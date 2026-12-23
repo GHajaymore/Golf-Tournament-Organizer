@@ -37,7 +37,7 @@ import { formatDay, formatDayAt } from "./locale";
 import { setupFlow, type SetupFacts, type SetupFlow, type SetupStep } from "./setup-flow";
 import { needsStrokesWarning, unratedTeesTodo, type LaunchCheck, type UnratedTees } from "./launch-check";
 import { SINK_LIVE, needsFigureTodo, type NeedsStrokes } from "./committee-figure";
-import { completingCheckFor, finishRefusal, playRefusal, reopenedCutRefusal, statusMove, teesRefusal, type TeesOwed } from "./phase-gate";
+import { completingCheckFor, courseRefusal, courseStepWords, finishRefusal, playRefusal, reopenedCutRefusal, statusMove, teesRefusal, type CourseOwed, type TeesOwed } from "./phase-gate";
 import { finalDecided, type BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
@@ -169,6 +169,11 @@ export interface TournamentFacts {
   unratedTees?: UnratedTees | null;
   /** The rounds whose tees nobody chose (`teesOwedFact`, RD-39): publishing is refused while there is one. */
   teesOwed?: TeesOwed | null;
+  /**
+   * The rounds owed their course (`courseOwedFact`, 23 Dec 2026): publishing is refused while there is one, and the round's line
+   * on Rounds & formats says it before and after publishing. Optional as `teesOwed` is; the one builder is `tournament-facts.ts`.
+   */
+  courseOwed?: CourseOwed | null;
   /** Players with no handicap index in a net round, with no strokes yet (`needsStrokesFact`); a launch warning and a to-do only. */
   needsStrokes?: NeedsStrokes | null;
   /** A knockout's draws and its play-off for third; null when there is no Bracket Stage. */
@@ -233,8 +238,11 @@ export interface StatusStep {
   done: boolean;
   /** While this step is open, launch is refused. Optional steps never hold. */
   holds: boolean;
-  /** What Event details holds for, its dates or its tees, so each field wears only its own mark (`setup-field.ts`). Null on any other step. */
-  holdsOn?: "dates" | "tees" | null;
+  /**
+   * What Event details holds for, its dates or its tees, so each field wears only its own mark (`setup-field.ts`); on Rounds &
+   * formats, "course" while it holds for a round owed its course (`courseOwedFact`). Null on any other step.
+   */
+  holdsOn?: "dates" | "tees" | "course" | null;
   /**
    * OPEN, AND NOTHING WAITS FOR IT (panel 8.2, "Shown, optional"): a medal's
    * flights ("Optional — one field"), the money answer, a second round's day,
@@ -507,6 +515,7 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
     missingCards: f.missingCards,
     unratedTees: f.unratedTees ?? null,
     teesOwed: f.teesOwed ?? null,
+    courseOwed: f.courseOwed ?? null,
     straightKnockout: isStraightKnockout(f.rounds),
     moneyAnswered: f.moneyAnswered,
     launched: isLaunched(f.status),
@@ -611,6 +620,16 @@ export function teesWayOut(owed: TeesOwed): WayOut {
 }
 
 /**
+ * THE WAY TO CHOOSE A ROUND'S COURSE, beside the course refusal (23 Dec 2026): the first round owed it, opened on Rounds & formats,
+ * in the shape `teesWayOut` has. `/stages` is a job screen, so What's next's line has its button too.
+ */
+export function courseWayOut(owed: CourseOwed): WayOut {
+  const first = owed.rounds[0];
+  const whose = first?.label ? `${first.label}’s` : "the round’s";
+  return { says: `Choose ${whose} course on ${screenName("/stages")}`, href: first ? `/stages?round=${encodeURIComponent(first.id)}` : "/stages" };
+}
+
+/**
  * WHAT HOLDS LAUNCH BEYOND TODAY'S GATE — the Golf Pro's "changes from today"
  * (panel 8.2), each with its refusal. Today's own refusals come first and in
  * today's words, through `setupFlow(...).launch`.
@@ -679,7 +698,14 @@ function familyHolds(f: TournamentFacts, family: Family): Hold[] {
  * is not shown Flights at all (8.2: "Not shown"), where today it is held on
  * "No flights yet" (D1c).
  */
-function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null, holds: Hold[], teesRefused: TeesOwed | null): StatusStep[] {
+function judgedSteps(
+  f: TournamentFacts,
+  family: Family,
+  flow: SetupFlow | null,
+  holds: Hold[],
+  teesRefused: TeesOwed | null,
+  courseRefused: CourseOwed | null,
+): StatusStep[] {
   if (!flow) return [];
   const playing = f.rounds.filter((r) => r.playing);
   const extra = (href: string) => holds.some((h) => h.href === href);
@@ -709,6 +735,8 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
       f.rounds.some((r) => !r.scorable) ||
       f.missingCards.length > 0 ||
       drawOnRounds ||
+      // A round owed its course is chosen on its own card here; Event details is never held for it.
+      courseRefused !== null ||
       teesRefused?.on === "round" ||
       extra("/stages"),
     registration: f.confirmed < 1 || extra("/registration"),
@@ -760,6 +788,9 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
         ].join(" ");
       } else if (holdsNow && drawOnRounds && otherwiseReady && !extra("/stages")) {
         missing = `${andList(undrawnRounds.map((r) => r.label || "A round"))} ${undrawnRounds.length === 1 ? "has" : "have"} no pairings — generate them on ${undrawnRounds.length === 1 ? "its" : "their"} round.`;
+      } else if (holdsNow && courseRefused) {
+        // The course before the tees: the course decides which tees can be asked for.
+        missing = courseStepWords(courseRefused);
       } else if (holdsNow && teesRefused?.on === "round") {
         missing = `${andList(teesRefused.rounds.map((r) => r.label || "A round"))} ${teesRefused.rounds.length === 1 ? "has" : "have"} no tees chosen.`;
       } else if (holdsNow && family === "league") {
@@ -786,7 +817,16 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
     }
     // A step that holds launch is never done.
     if (holdsNow) done = false;
-    const holdsOn = s.key !== "event" || !holdsNow ? null : f.dated ? ("tees" as const) : ("dates" as const);
+    // Rounds & formats says when it holds for a round's course, so What's next offers that round's way out (23 Dec 2026).
+    const holdsOn = !holdsNow
+      ? null
+      : s.key === "event"
+        ? f.dated
+          ? ("tees" as const)
+          : ("dates" as const)
+        : s.key === "stages" && courseRefused
+          ? ("course" as const)
+          : null;
     return { key: s.key, href: s.href, label: s.label, question: s.question, missing, done, holds: holdsNow, holdsOn, optional: !done && !holdsNow };
   });
 }
@@ -1234,7 +1274,9 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
   const todayLaunch = flow?.launch ?? null;
   // The tees owed, where they ARE what the gate refuses on: its earlier refusals come first, with their own ways out.
   const teesRefused = !launched && f.teesOwed && todayLaunch?.refusal === teesRefusal(f.teesOwed) ? f.teesOwed : null;
-  const steps = judgedSteps(f, family, flow, holds, teesRefused);
+  // The course owed, likewise only where it IS the gate's refusal; after publishing nothing holds for it (the round's line says it).
+  const courseRefused = !launched && f.courseOwed && todayLaunch?.refusal === courseRefusal(f.courseOwed) ? f.courseOwed : null;
+  const steps = judgedSteps(f, family, flow, holds, teesRefused, courseRefused);
   const current = launched ? null : (steps.find((s) => s.holds) ?? null);
   // Today's gate first, in today's words; then the panel's new holds, the one on the current step first.
   const refusalLaunch = launched
@@ -1279,11 +1321,13 @@ export function tournamentStatus(f: TournamentFacts): TournamentStatus {
         disabledBecause: enabled ? null : refusals.launch,
         wayOut: enabled
           ? null
-          : teesRefused
-            ? teesWayOut(teesRefused)
-            : current
-              ? { says: `Open ${current.label}`, href: current.href }
-              : { says: "Open the dashboard", href: DASHBOARD },
+          : courseRefused
+            ? courseWayOut(courseRefused)
+            : teesRefused
+              ? teesWayOut(teesRefused)
+              : current
+                ? { says: `Open ${current.label}`, href: current.href }
+                : { says: "Open the dashboard", href: DASHBOARD },
         asks: null,
       };
     } else {

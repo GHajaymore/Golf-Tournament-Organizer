@@ -577,6 +577,10 @@ export function eventNext(input: EventNextInput): EventNext | null {
         ? { ...base, key: "waiting", text: entriesClosesWords ? `Waits for entries to close ${entriesClosesWords}` : "Waits for entries to close", action: null, door: none, quiet: true, stop }
         : { ...base, key: "draw", text: s.reason || "Make the draw and save the tee times", action: "Make the draw", door: go(s.href), stop };
     }
+    // A round owed its course (Golf, 23 Dec 2026): the job is the gate's sentence, and its button the machine's way out, which
+    // opens that round. Asked of the step's own hold (`holdsOn`), never worked out here.
+    const courseWay = s.key === "setup-rounds" && stepOf("rounds")?.holdsOn === "course" && next?.kind === "launch" && !next.enabled ? next.wayOut : null;
+    if (courseWay) return { ...base, key: "setup", text: next?.disabledBecause ?? s.reason, action: courseWay.says, door: go(courseWay.href), stop };
     if (s.group === "setup") return { ...base, key: "setup", text: s.reason, action: `Open ${s.label}`, door: go(s.href), stop };
 
     if (s.group === "play") return playJob(s, stop);

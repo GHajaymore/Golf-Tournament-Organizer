@@ -34,7 +34,7 @@ type Input = Parameters<typeof teesOwedFact>[0];
 const r1 = { id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", netGame: false, courseId: null, teeId: null, settled: false };
 const r2 = { ...r1, id: "r2", label: "Round 2" };
 const owed = (over: Partial<Input> = {}) =>
-  teesOwedFact({ teePolicy: "own", eventTeeId: null, eventCourseId: "home", open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
+  teesOwedFact({ teePolicy: "own", keepsNoSet: false, eventTeeId: null, eventCourseId: "home", open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
 const onEvent = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "event" });
 const onRound = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "round" });
 

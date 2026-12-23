@@ -52,6 +52,7 @@ export function RoundVenue({
   casual = false,
   teesDoor,
   pickersHere = true,
+  courseOwed = false,
 }: {
   stageId: string;
   /**
@@ -65,6 +66,11 @@ export function RoundVenue({
   teesDoor: string | null;
   /** False on the redesigned Score entry for a fixed course (`scoreEntryAsksWhere`): the "Played at" picker is not drawn there (the round's Tees stay: they can still be set here until a card is in). Optional in the type because the old render tests build this without it and may not be edited. */
   pickersHere?: boolean;
+  /**
+   * The round is owed its course (`courseOwedFact`, 23 Dec 2026): the tournament keeps no set and names no course, so the blank of
+   * Played at is "Not set", never "<course> (inherited)". Optional in the type for the reason `pickersHere` is; the entry page passes it.
+   */
+  courseOwed?: boolean;
   /** The venue set on the round itself. "" means it inherits. */
   courseId: string;
   /** Every venue this tournament may be played on. */
@@ -306,7 +312,8 @@ export function RoundVenue({
           showCardNote={!missingCard && !noVenue}
           // Empty means inherit, and the label names what that resolves to,
           // so a blank is never presented as "nowhere".
-          noneLabel={venue ? `${venue.name} (inherited)` : "Not set"}
+          // A round owed its course inherits none: the tournament names no course (`courseOwedFact`).
+          noneLabel={venue && !courseOwed ? `${venue.name} (inherited)` : "Not set"}
           hint="The card this whole round is scored against."
           onChange={(id) =>
             startTransition(async () => {
