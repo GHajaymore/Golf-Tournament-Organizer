@@ -64,10 +64,15 @@ async function reload(copies: Record<string, string>, scoreInput?: string) {
   desk.show(page(scoreInput));
   await act(async () => {});
 }
-/** One keystroke for the new pair: the first "Halved" on the card, if the card lets it be pressed. */
-function typeOnce() {
-  const first = desk!.box.all().find((x) => x.nodeName === "BUTTON" && x.textContent === "Halved");
-  if (first && !first.props.disabled) act(() => (first.props.onClick as ((e: unknown) => void) | undefined)?.({ currentTarget: first }));
+/**
+ * One keystroke for the new pair: hole 1's half on the card (the desk's card writes it "½" and names it "Hole 1 halved"),
+ * if the card lets it be pressed. Answers whether it was: a press that found nothing to press proves nothing.
+ */
+function typeOnce(): boolean {
+  const first = desk!.box.all().find((x) => x.nodeName === "BUTTON" && x.getAttribute("aria-label") === "Hole 1 halved");
+  if (!first || first.props.disabled || !first.props.onClick) return false;
+  act(() => (first.props.onClick as (e: unknown) => void)({ currentTarget: first }));
+  return true;
 }
 
 afterEach(() => {
@@ -101,7 +106,7 @@ describe("row 54 (4.2-a): Score entry, typing kept for Ann v Bea, the final now 
     await act(async () => {});
     for (const k of IDS) expect(desk!.kept.has(k), `Got it left ${k} on this computer`).toBe(false);
     expect(desk!.text(), "the words stay after Got it").not.toContain("was not put back");
-    typeOnce();
+    expect(typeOnce(), "Got it did not open the card: hole 1 cannot be entered for Cat v Ann").toBe(true);
     await act(async () => {});
     const after = desk!.kept.get(HOLES_KEY);
     // Kept only while unsaved (the stand-in club answers ok at once); if it is kept, it is the NEW pair's.
