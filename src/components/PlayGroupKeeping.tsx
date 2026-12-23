@@ -171,7 +171,7 @@ export function KeepingBar({
           {handing && asking === null && (
             <div role="group" aria-label="Hand the card to" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {others.map((m) => (
-                <button key={m.id} type="button" className="btn btn-secondary" style={{ minHeight: 44 }} onClick={() => setAsking({ to: m.id, name: m.name })}>
+                <button key={m.id} type="button" className="btn btn-name btn-secondary" style={{ minHeight: 48 }} onClick={() => setAsking({ to: m.id, name: m.name })}>
                   {m.name}
                 </button>
               ))}
@@ -184,7 +184,7 @@ export function KeepingBar({
             <div role="group" aria-label="Hand over the card" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <p style={{ margin: 0, fontSize: 15 }}>{handOverQuestion(asking.name)}</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => handTo(asking.to)}>
+                <button type="button" className="btn btn-name btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => handTo(asking.to)}>
                   {pending ? "Handing over…" : `Yes, hand it to ${asking.name.split(" ")[0]}`}
                 </button>
                 <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(null)}>

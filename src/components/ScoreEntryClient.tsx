@@ -2435,6 +2435,7 @@ export function ScoreEntryClient({
                     style={{ fontSize: 13 }}
                     icon="flag"
                     label={`${side.label} concedes`}
+                    saysAName
                     title={`Record that ${side.label} conceded`}
                     confirmLabel="Record it"
                     note="Settles the match without a card. It can be undone."

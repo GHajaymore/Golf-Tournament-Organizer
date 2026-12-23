@@ -280,7 +280,7 @@ export function HonoursBoard({
               ) : p.suggestion.reason === "tied" ? (
                 <>
                   <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-                    {CHAMPION_REFUSAL.tied}
+                    <b style={{ overflowWrap: "anywhere" }}>{namesOf(p.suggestion.tied)}</b> finished level. The committee decides this one — a countback, a play-off, or a shared title.
                   </p>
                   {pickFor === p.eventId ? (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -288,7 +288,7 @@ export function HonoursBoard({
                         <button
                           key={t.playerId}
                           type="button"
-                          className="btn btn-secondary"
+                          className="btn btn-name btn-secondary"
                           style={{ fontSize: 13 }}
                           disabled={busy}
                           onClick={() => confirm(p.eventId, t.playerId)}
@@ -312,8 +312,7 @@ export function HonoursBoard({
                       style={{ fontSize: 13, alignSelf: "flex-start" }}
                       onClick={() => setPickFor(p.eventId)}
                     >
-                      <Icon name="scales" /> Decide between{" "}
-                      {p.suggestion.tied.map((t) => t.name).join(" and ")}
+                      <Icon name="scales" /> Choose who won
                     </button>
                   )}
                 </>

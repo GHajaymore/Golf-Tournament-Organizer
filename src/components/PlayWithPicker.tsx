@@ -62,7 +62,7 @@ export function PlayWithPicker({
                 return (
                   <label
                     key={p.id}
-                    className={on ? "btn btn-primary" : "btn btn-ghost"}
+                    className={`btn btn-name ${on ? "btn-primary" : "btn-ghost"}`}
                     style={{ fontSize: 13, minHeight: "var(--tap-min, 40px)", cursor: "pointer" }}
                   >
                     <input

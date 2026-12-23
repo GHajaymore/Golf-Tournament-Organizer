@@ -795,7 +795,7 @@ export function RosterClient({
             {hasTournament && (
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-name btn-primary"
                 style={{ marginLeft: "auto" }}
                 disabled={pending || !!fieldLocked || addable.length === 0}
                 onClick={addSelectedToEvent}
