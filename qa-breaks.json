@@ -1,0 +1,21 @@
+[
+  {
+    "what": "W1-spec the answer \"Yes, use <course>\" on The course Round 1 was played on is a plain .btn again: white-space nowrap keeps a long course name on one line and the page scrolls sideways at 320",
+    "file": "src/components/rounds/ChoosePlayedCourse.tsx",
+    "from": "<button type=\"button\" className=\"btn btn-primary btn-block\" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>",
+    "to": "<button type=\"button\" className=\"btn btn-primary\" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>",
+    "note": "Split from W1 at QA gate 1 for #1900 (a break is caught when ANY test it names fails, so the guard alone could have caught W1 with the spec green). This one names the browser spec ONLY. landsWithBuild: true. Anchored on ChoosePlayedCourse.tsx:99 (btn-block on the Yes button); whatever lets that button's label wrap is taken out, the button otherwise as built. Desktop Chromium on purpose: the spec sets 320 wide on every project, so a red there shows the cure is not Firefox-only. Expected red: the spec at 'the question open, 120 names unfolded: something runs past the edge at 320px' naming btn btn-primary 'Yes, use zz-nocourse-field-desktop Royal Upper Hollinsmere'.",
+    "spec": "e2e/a-round-with-no-course.spec.ts",
+    "grep": "with 120 players on a screen 320 wide"
+  },
+  {
+    "what": "W1-guard the answer \"Yes, use <course>\" on The course Round 1 was played on is a plain .btn again: white-space nowrap keeps a long course name on one line and the page scrolls sideways at 320",
+    "file": "src/components/rounds/ChoosePlayedCourse.tsx",
+    "from": "<button type=\"button\" className=\"btn btn-primary btn-block\" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>",
+    "to": "<button type=\"button\" className=\"btn btn-primary\" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>",
+    "note": "Split from W1 at QA gate 1 for #1900: the same break as W1-spec, naming the unit guard ONLY, so each test's catch is proven on its own. Expected red: the unit guard with src/components/rounds/ChoosePlayedCourse.tsx: 1 outside NOT_YET_LOOKED_AT.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  }
+]
