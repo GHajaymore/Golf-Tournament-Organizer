@@ -35,8 +35,8 @@ import { readSource, readVerbatim } from "./source";
  */
 
 type Fires = (model: string, operation: string, args: unknown) => boolean;
-/** One-shot: the first query that `when` matches runs `run` to its end, then goes on (R10). */
-const raced = vi.hoisted(() => ({ arms: [] as { when: Fires; run: () => Promise<void> }[], ran: 0 }));
+/** One-shot: the first query that `when` matches runs `run` to its end, then goes on (R10); or, with `after`, is answered first (F1). */
+const raced = vi.hoisted(() => ({ arms: [] as { when: Fires; run: () => Promise<void>; after?: true }[], ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
   return {
@@ -48,6 +48,11 @@ vi.mock("@/lib/db", async () => {
             if (at >= 0) {
               const [arm] = raced.arms.splice(at, 1);
               raced.ran += 1;
+              if (arm.after) {
+                const done = await query(args);
+                await arm.run();
+                return done;
+              }
               await arm.run();
             }
             return query(args);
@@ -385,7 +390,7 @@ const MATCH_DOORS: { file: string; names: string[]; code?: true }[] = [
   { file: "src/app/actions/tournament.ts", names: ["keepMyMatchHoles", "keepMyMatchResult", "keepMyMatchCard", "saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "saveTeamScorecard", "forfeitMatch", "clearMatch"] },
   { file: "src/lib/services/match-membership.ts", names: ["assertOwnMatch", "mayWriteMatch"] },
   { file: "src/lib/services/tapped-holes-write.ts", names: ["writeTappedHoles"] },
-  { file: "src/lib/services/match-side-card.ts", names: ["writeMatchSideCard"] },
+  { file: "src/lib/services/match-side-card.ts", names: ["writeMatchSideCard", "putSideCard"] },
   { file: "src/lib/services/match-from-cards.ts", names: ["storeFromCards"] },
   { file: "src/lib/services/final-result.ts", names: ["landedMeanwhile"] },
 ];
@@ -662,5 +667,116 @@ describe("rows 10, 11 and 44: a play-off for third drawn again after a semi-fina
     expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again since this page was opened: it is now ${w.is}\\. ${what(w.dee)}$`, "i"));
     await w.blankFor(row);
     expect((await w.lines()).filter((l) => /phone sent/i.test(l)), "the desk is the club: it writes no line about itself").toEqual([]);
+  });
+});
+
+/**
+ * F1 (the code review, 23 Dec 2026): THE PLAY-OFF FOLLOWS A SEMI-FINAL THAT IS ALREADY SAVED. By hand: Bob beat Cal, so third is
+ * Dee v Cal; the secretary puts it right, Cal beat Bob, so the beaten two are Dee and BOB. The result is written and recorded
+ * first, and the play-off is moved after it, behind the event's lock. So somebody else's save holding that lock must not turn
+ * a change that WAS made into a failure, and must not leave the play-off on Dee v Cal with nobody told.
+ *
+ * The other press is a real transaction. The semi-final's own write needs the same lock, so it takes the event's row only once
+ * that write has committed: just after its line on the record ("knockout.result"), which the app writes next. The app's wait on
+ * the row runs out after 3 s. It is let go in the first row once a SECOND wait is seen (so the first ran out), and in the second
+ * only when no wait has been seen for a second: whatever the number of tries, they are spent.
+ */
+describe("F1: the event is held by another save just as a changed semi-final's play-off is moved", () => {
+  /** Worded here by hand, never read from the app. */
+  const NOT_CHECKED = "The play-off for third could not be checked after a semi-final was changed. Open Rounds to check who plays it";
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
+  type OtherSave = { pid: number; letGo: () => void; ended: Promise<void> };
+  /** Another save of this event, holding its row until told to let go (60 s at most: the database then ends it). */
+  async function holdsTheEvent(eventId: string): Promise<OtherSave> {
+    const save: OtherSave = { pid: 0, letGo: () => {}, ended: Promise.resolve() };
+    const until = new Promise<void>((res) => {
+      save.letGo = res;
+    });
+    await new Promise<void>((taken, failed) => {
+      save.ended = watch.$transaction(
+        async (tx) => {
+          const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          save.pid = me.pid;
+          await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+          taken();
+          await until;
+        },
+        { maxWait: 5_000, timeout: 60_000 },
+      );
+      save.ended.catch(failed);
+    });
+    return save;
+  }
+  /** How many separate waits for the event's row the other save has met: until there are `enough`, or the app has stopped waiting, or it has answered. */
+  async function waitsSeen(other: OtherSave, press: Racer, enough: number): Promise<number> {
+    const waits = new Set<string>();
+    let last = Date.now();
+    const end = Date.now() + 40_000;
+    while (Date.now() < end) {
+      const blocked = await watch.$queryRaw<{ query: string; since: string }[]>`
+        SELECT a.query, a.xact_start::text AS since FROM pg_stat_activity a WHERE ${other.pid}::int = ANY(pg_blocking_pids(a.pid))`;
+      // The app's own lines on the record wait on that row too (they belong to the event): they are not tries.
+      const tries = blocked.filter((b) => b.query.includes('"Event"') && b.query.includes("FOR UPDATE"));
+      for (const t of tries) waits.add(t.since);
+      if (tries.length > 0) last = Date.now();
+      if (press.settled || waits.size >= enough || (waits.size > 0 && Date.now() - last > 1_000)) return waits.size;
+      await pause(50);
+    }
+    throw new Error("TIMEOUT: the changed semi-final neither waited for the event nor answered within 40 s");
+  }
+  async function changedWhileHeld(w: Playoff, letGoAt: number): Promise<{ res: Answer; waits: number }> {
+    const other: { save?: OtherSave } = {};
+    const told: { res?: Answer } = {};
+    raced.ran = 0;
+    raced.arms.push({
+      after: true,
+      when: (model, op, args) => model === "AuditLog" && op === "create" && (args as { data?: { action?: unknown } } | undefined)?.data?.action === "knockout.result",
+      run: async () => {
+        other.save = await holdsTheEvent(w.eventId);
+      },
+    });
+    const press = start(async () => {
+      told.res = await answered(w.changeSemi);
+    });
+    try {
+      const end = Date.now() + 20_000;
+      while (!other.save && !press.settled && Date.now() < end) await pause(25);
+      expect(other.save, "nothing held the event once the semi-final was on the record: this step did not run").toBeDefined();
+      const waits = await waitsSeen(other.save!, press, letGoAt);
+      other.save!.letGo();
+      await press.done;
+      return { res: told.res!, waits };
+    } finally {
+      raced.arms.length = 0;
+      other.save?.letGo();
+      await other.save?.ended.catch(() => {});
+      await press.done;
+    }
+  }
+  const semiFinalWonByCal = async (w: Playoff) => (await watch.bracketWinner.findMany({ where: { eventId: w.eventId, winnerId: w.ids.cal } })).length;
+  const inAnyOrder = (sides: readonly (string | null)[] | undefined) => [...(sides ?? [])].sort();
+
+  it("let go while the app is still trying: the press is ok, the play-off is Dee v Bob, and no line says it was not checked", async () => {
+    const w = await playoff();
+    const { res, waits } = await changedWhileHeld(w, 2);
+    expect(res, "a semi-final that WAS changed is answered as a failure").toMatchObject({ ok: true });
+    expect(waits, "CONTROL: the first try had run out and a second was waiting when the event was let go").toBe(2);
+    expect(await semiFinalWonByCal(w), "CONTROL: the semi-final's new winner is Cal").toBe(1);
+    expect(inAnyOrder((await w.now())?.sides), "the play-off for third was left on Dee v Cal, who won his semi-final").toEqual(inAnyOrder([w.ids.dee, w.ids.bob]));
+    const lines = await w.lines();
+    expect(lines.filter((l) => /^The play-off for third is now /.test(l)), "the redraw is not on the record, once").toHaveLength(1);
+    expect(lines.filter((l) => l === NOT_CHECKED), "it was checked, and the record says it was not").toEqual([]);
+  });
+
+  it("held past every try: the press is still ok, Cal is stored as the semi-final's winner, and ONE line says the play-off was not checked", async () => {
+    const w = await playoff();
+    const { res, waits } = await changedWhileHeld(w, Number.POSITIVE_INFINITY);
+    expect(waits, "CONTROL: the app never waited for the held event: this step did not run").toBeGreaterThan(0);
+    expect(res, "a semi-final that WAS changed is answered as a failure").toMatchObject({ ok: true });
+    expect(await semiFinalWonByCal(w), "the semi-final's new winner is not stored").toBe(1);
+    expect((await w.now())?.sides, "CONTROL: the play-off could not be moved while the event was held").toEqual(w.seen);
+    const lines = await w.lines();
+    expect(lines.filter((l) => l === NOT_CHECKED), `the play-off still shows the old pair and nothing says so: ${JSON.stringify(lines)}`).toHaveLength(1);
+    expect(lines.filter((l) => /^The play-off for third is now /.test(l)), "the record says it moved, and it did not").toEqual([]);
   });
 });
