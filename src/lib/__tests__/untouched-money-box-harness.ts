@@ -31,6 +31,10 @@ export const byId = (screen: Screen, id: string) => the(screen, `#${id}`, (n) =>
 export const byIdEnding = (screen: Screen, end: string) => the(screen, `#…${end}`, (n) => (n.getAttribute("id") ?? "").endsWith(end));
 export const buttonSaying = (screen: Screen, words: string) =>
   the(screen, `button "${words}"`, (n) => n.nodeName === "BUTTON" && n.textContent.trim() === words);
+const NBSP = String.fromCharCode(160);
+/** A button by the name a person or a screen reader has for it (its label, else its words), however its words are held on one line. */
+export const saying = (screen: Screen, words: string) =>
+  the(screen, `button "${words}"`, (n) => n.nodeName === "BUTTON" && (n.getAttribute("aria-label") ?? n.textContent).split(NBSP).join(" ").trim() === words);
 
 /** The keyboard goes into the box. */
 export async function enter(el: Pressable) {

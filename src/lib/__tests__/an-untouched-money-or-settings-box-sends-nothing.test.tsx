@@ -5,6 +5,7 @@ const club = vi.hoisted(() => {
   const sent: { door: string; args: unknown[] }[] = [];
   const doors = () =>
     new Proxy({} as Record<string, unknown>, {
+      has: () => true,
       get: (_t, key) =>
         typeof key === "string" && key !== "then"
           ? async (...args: unknown[]) => {
@@ -19,6 +20,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/money",
+  redirect: () => {},
+  notFound: () => {},
 }));
 vi.mock("@/components/scope-lock-focus", () => ({ SCOPE_LOCK_BANNER_ID: "scope-lock-banner", focusScopeLockBanner: () => {} })); // it watches the page
 vi.mock("@/lib/bring-into-view", async (original) => ({ ...(await original<typeof import("@/lib/bring-into-view")>()), bringIntoView: () => {} })); // it measures the page, and this one is not laid out
@@ -31,15 +34,26 @@ vi.mock("@/app/actions/contests", () => club.doors());
 vi.mock("@/app/actions/money-setup", () => club.doors());
 vi.mock("@/app/actions/bet-name", () => club.doors());
 vi.mock("@/app/actions/tournament", () => club.doors());
+// Rounds & formats (`RoundsCard`) presses these too, and reads nothing from the database here.
+vi.mock("@/app/actions/attendance", () => club.doors());
+vi.mock("@/app/actions/committee-figure", () => club.doors());
+vi.mock("@/app/actions/courses", () => club.doors());
+vi.mock("@/app/actions/rounds", () => club.doors());
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+// A plain link: `next/link` watches the window, and there is none here.
+vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React.ComponentProps<"a">) => <a {...rest}>{children}</a> }));
 
 import { ContestsClient, type SideGameView } from "@/components/ContestsClient";
 import { SkinsPotClient, type SkinsView } from "@/components/SkinsPotClient";
 import { CupTile } from "@/components/CupTile";
 import { LeagueSettings } from "@/components/LeagueSettings";
 import { RoundAllowance } from "@/components/RoundAllowance";
+import { RoundTeamScoring } from "@/components/RoundTeamScoring";
+import { RoundsCard, type CupSettingsView } from "@/components/rounds/RoundsCard";
+import { round, roundsProps, stagesOf } from "./rounds-card-fixture";
 import { DERIVED_LABEL } from "@/lib/domain/derived-games";
 import { seenIn } from "./a-press-says-what-it-saw";
-import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButton, submit, typeInto, type Screen } from "./untouched-money-box-harness";
+import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButton, saying, settled, submit, the, typeInto, type Screen } from "./untouched-money-box-harness";
 
 /**
  * A BOX NOBODY TYPED IN SENDS NOTHING, AND A TYPED ONE SAYS WHAT ITS PERSON SAW: THE FIVE MONEY AND SETTINGS SCREENS OF PIECE D
@@ -65,6 +79,15 @@ import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButto
  *   Allowance line (`setStageAllowance`)    RA-1 A opens Change at 100%, B's 90% is redrawn, A presses Save untouched: 100% is not sent
  *                                           RA-2 A types 75 over the 100 the box showed: the press says it saw 100
  *
+ * And from the Golf Product Lead's ruling of 23 Dec ("Piece D, Fable"):
+ *   a stake's saw is the stake AND its note  SM-2, SP-2 the press says the note A saw (none) beside the figure
+ *   another nine is another pot              SP-1 holds with the same holes; SP-S2 B's $10 redrawn, Front 9 chosen, Save untouched:
+ *                                                the new pot starts at the $10 on screen (the control SP-S1: at $5, the $5)
+ *   a Save sends no note                     SP-NT1 on a pot played for a pint, Save untouched sends no buy-in without the note
+ *   every screen pressing these doors        RC-1 Rounds & formats: 15 typed, the holder (one `cup` fact with the points today) not
+ *                                                sent; RC-2 Rounds & formats: 75 over 100 says it saw 100; RT-1 a team round's
+ *                                                allowance (`RoundTeamScoring`), the same
+ *
  * RED on main, every row, and the first failing line is the fault: today each screen posts every figure it was drawn with, and says
  * nothing of what was seen. The controls (a box typed in IS sent, as typed; a box nobody typed in with nobody else's change sends
  * nothing already) are `an-untouched-money-or-settings-box-sends-nothing-controls.test.tsx`, green on main.
@@ -84,11 +107,11 @@ const game = (kind: string, cents: number): SideGameView => ({
 const money = (birdies: number, lowNet: number) => (
   <ContestsClient roundLabel="Round 1" stageId="s1" headToHead={false} contests={[]} sideGames={[game("birdies", birdies), game("low-net", lowNet)]} field={FIELD} />
 );
-const potView = (cents: number): SkinsView => ({
-  buyInCents: cents, stakeNote: "", net: true, scope: "full", roundHoles: 18, entrantIds: FIELD.map((f) => f.id), pendingIds: [], field: FIELD,
+const potView = (cents: number, stakeNote = ""): SkinsView => ({
+  buyInCents: cents, stakeNote, net: true, scope: "full", roundHoles: 18, entrantIds: FIELD.map((f) => f.id), pendingIds: [], field: FIELD,
   result: null, inDispute: false, transfers: [], nameById: Object.fromEntries(FIELD.map((f) => [f.id, f.name])), holes: [],
 });
-const skins = (cents: number) => <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={potView(cents)} />;
+const skins = (cents: number, stakeNote = "") => <SkinsPotClient rounds={[{ stageId: "s1", label: "Round 1" }]} activeStageId="s1" view={potView(cents, stakeNote)} />;
 const TEAMS: [{ id: string; name: string }, { id: string; name: string }] = [{ id: "larch", name: "zz Larch" }, { id: "rowan", name: "zz Rowan" }];
 const cup = (points: number, holder: string) => (
   <CupTile teams={TEAMS} pointsToWin={points} holder={holder} locked={false} lockWhy={null} pending={false} run={(fn) => void fn()} />
@@ -136,11 +159,14 @@ describe("the Money screen's stake box: money, rule 1 and rule 2", () => {
     const [press] = pressesTo("saveSideGame");
     expect(press?.[2], "the $20 typed was not sent").toBe(2000);
     expect(seenIn(press ?? [], "buyInCents"), "the stake goes to the club without the $10 A saw when typing began").toBe(1000);
+    // Golf, 23 Dec, piece D 1: what A saw of a stake is the stake AND its note (none here), one fact.
+    expect(seenIn(press ?? [], "stakeNote"), "the press does not say what A saw of the note: a figure alone cannot say it saw a pint").toBe("");
   });
 });
 
 describe("the skins card's Save: money, rule 1 and rule 2", () => {
-  it("SP-1 B's $10 buy-in is redrawn on A's screen; A presses Save with the buy-in untouched: the $5 it opened with is not sent", async () => {
+  // SP-1 holds while the holes are unchanged (Golf, 23 Dec, piece D 2): another nine is a new pot, and carries the buy-in on screen (SP-S2).
+  it("SP-1 B's $10 buy-in is redrawn on A's screen; A presses Save with the buy-in untouched and the same holes: the $5 it opened with is not sent", async () => {
     screen = await draw(skins(500));
     screen.show(skins(1000));
     await pressButton(screen, buttonSaying(screen, "Save"));
@@ -157,6 +183,27 @@ describe("the skins card's Save: money, rule 1 and rule 2", () => {
     const [press] = pressesTo("saveSkinsPot");
     expect((press?.[1] as { buyInCents?: number } | undefined)?.buyInCents, "the $8 typed was not sent").toBe(800);
     expect(seenIn(press ?? [], "buyInCents"), "the buy-in goes to the club without the $5 A saw").toBe(500);
+    expect(seenIn(press ?? [], "stakeNote"), "the press does not say what A saw of the note").toBe("");
+  });
+
+  it("SP-S2 B's $10 buy-in is redrawn on A's card; A chooses Front 9 and presses Save, the buy-in untouched: the new pot is started at $10, never the $5", async () => {
+    screen = await draw(skins(500));
+    screen.show(skins(1000));
+    const holes = byIdEnding(screen, "-holes");
+    await typeInto(holes, "front");
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const front = pressesTo("saveSkinsPot").filter((a) => (a[1] as { scope?: string } | undefined)?.scope === "front");
+    expect(front.map((a) => (a[1] as { buyInCents?: number }).buyInCents), "the Front 9 pot was started at the $5 the card first drew, not the $10 it shows").toEqual([1000]);
+  });
+
+  it("SP-NT1 the pot is played for a pint; A presses Save with nothing typed: no press carries a buy-in without the note, so the pint cannot be wiped", async () => {
+    screen = await draw(skins(0, "a pint"));
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const noteless = pressesTo("saveSkinsPot").filter((a) => {
+      const sent = (a[1] ?? {}) as { buyInCents?: number; stakeNote?: string };
+      return sent.buyInCents !== undefined && sent.stakeNote === undefined;
+    });
+    expect(noteless, "Save sent the $0 nobody typed with no note, which the door reads as no note: the pint is wiped").toEqual([]);
   });
 });
 
@@ -191,6 +238,50 @@ describe("the cup tile: points to win and the holder are two facts", () => {
     await submit(screen);
     const [press] = pressesTo("setCupSettings");
     expect(seenIn(press ?? [], "pointsToWin"), "the points to win go to the club without the 14½ A saw").toBe(14.5);
+  });
+});
+
+describe("Rounds & formats (`RoundsCard`): the same two doors, cured with the rest (Golf, 23 Dec, piece D 8)", () => {
+  const SESSION = [round(1, { type: "Team Session", format: "Four-Ball", label: "Session 1" })];
+  const cupLine = (cup: CupSettingsView) => <RoundsCard {...roundsProps(SESSION, { cup, asked: "to-win", unit: "Session" })} />;
+
+  it("RC-1 another screen made Rowan the holder; A, on Rounds & formats, types 15 points to win and saves: the holder A never chose is not sent", async () => {
+    screen = await draw(cupLine({ teams: TEAMS, pointsToWin: 14.5, holder: "" }));
+    const points = the(screen, "the points to win box", (n) => n.nodeName === "INPUT" && n.props.placeholder === "More than half");
+    await enter(points);
+    await typeInto(points, "15");
+    await pressButton(screen, saying(screen, "Save the cup"));
+    const [press] = pressesTo("setCupSettings");
+    expect(press?.[0], "the 15 typed was not sent").toBe(15);
+    expect(holderIn(press ?? []), "the card sent the holder it was drawn with (nobody) as part of one cup fact, over Rowan").toBeUndefined();
+    expect(seenIn(press ?? [], "pointsToWin"), "the points to win go to the club without the 14½ A saw").toBe(14.5);
+  });
+
+  it("RC-2 A's round is at 100%; A chooses another figure, types 75 and saves: the press says A saw 100 (the club, holding 90, refuses it: AL-R2)", async () => {
+    screen = await draw(<RoundsCard {...roundsProps([round(1, { share: 100 })], { asked: "allowance" })} />);
+    screen.fire(the(screen, "the answer other", (n) => n.nodeName === "INPUT" && n.props.type === "radio" && n.props.value === "other"), "onChange");
+    await settled();
+    const box = the(screen, "the percent box", (n) => n.nodeName === "INPUT" && n.props.inputMode === "numeric");
+    await enter(box);
+    await typeInto(box, "75");
+    await pressButton(screen, saying(screen, "Save allowance"));
+    const [press] = pressesTo("setStageAllowance");
+    expect(press?.[1], "the 75 typed was not sent").toBe(75);
+    expect(seenIn(press ?? [], "allowance"), "the allowance goes to the club without the 100% A saw").toBe(100);
+  });
+});
+
+describe("a team round's allowance (`RoundTeamScoring`): the same door (Golf, 23 Dec, piece D 8)", () => {
+  it("RT-1 a four-ball at 100%; A presses Change, types 75 and saves: the press says A saw 100 (the club, holding 90, refuses it: AL-R2)", async () => {
+    screen = await draw(<RoundTeamScoring stageId="r1" info={stagesOf([round(1, { format: "Four-Ball", share: 100 })])[0].teamScoring!} />);
+    await pressButton(screen, buttonSaying(screen, "Change"));
+    const box = byLabel(screen, "Handicap allowance percent");
+    await enter(box);
+    await typeInto(box, "75");
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const [press] = pressesTo("setStageAllowance");
+    expect(press?.[1], "the 75 typed was not sent").toBe(75);
+    expect(seenIn(press ?? [], "allowance"), "the team allowance goes to the club without the 100% A saw").toBe(100);
   });
 });
 

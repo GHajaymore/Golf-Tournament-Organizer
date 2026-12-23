@@ -5,6 +5,7 @@ const club = vi.hoisted(() => {
   const sent: { door: string; args: unknown[] }[] = [];
   const doors = () =>
     new Proxy({} as Record<string, unknown>, {
+      has: () => true,
       get: (_t, key) =>
         typeof key === "string" && key !== "then"
           ? async (...args: unknown[]) => {
@@ -19,6 +20,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/money",
+  redirect: () => {},
+  notFound: () => {},
 }));
 vi.mock("@/components/scope-lock-focus", () => ({ SCOPE_LOCK_BANNER_ID: "scope-lock-banner", focusScopeLockBanner: () => {} })); // it watches the page
 vi.mock("@/lib/bring-into-view", async (original) => ({ ...(await original<typeof import("@/lib/bring-into-view")>()), bringIntoView: () => {} })); // it measures the page, and this one is not laid out
@@ -31,14 +34,25 @@ vi.mock("@/app/actions/contests", () => club.doors());
 vi.mock("@/app/actions/money-setup", () => club.doors());
 vi.mock("@/app/actions/bet-name", () => club.doors());
 vi.mock("@/app/actions/tournament", () => club.doors());
+// Rounds & formats (`RoundsCard`) presses these too, and reads nothing from the database here.
+vi.mock("@/app/actions/attendance", () => club.doors());
+vi.mock("@/app/actions/committee-figure", () => club.doors());
+vi.mock("@/app/actions/courses", () => club.doors());
+vi.mock("@/app/actions/rounds", () => club.doors());
+vi.mock("@/lib/db", () => ({ prisma: {} }));
+// A plain link: `next/link` watches the window, and there is none here.
+vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React.ComponentProps<"a">) => <a {...rest}>{children}</a> }));
 
 import { ContestsClient, type SideGameView } from "@/components/ContestsClient";
 import { SkinsPotClient, type SkinsView } from "@/components/SkinsPotClient";
 import { CupTile } from "@/components/CupTile";
 import { LeagueSettings } from "@/components/LeagueSettings";
 import { RoundAllowance } from "@/components/RoundAllowance";
+import { RoundTeamScoring } from "@/components/RoundTeamScoring";
+import { RoundsCard, type CupSettingsView } from "@/components/rounds/RoundsCard";
+import { round, roundsProps, stagesOf } from "./rounds-card-fixture";
 import { DERIVED_LABEL } from "@/lib/domain/derived-games";
-import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButton, submit, typeInto, type Screen } from "./untouched-money-box-harness";
+import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButton, saying, submit, the, typeInto, type Screen } from "./untouched-money-box-harness";
 
 /**
  * THE CONTROLS FOR THE FIVE MONEY AND SETTINGS SCREENS OF PIECE D (D19-UNTOUCHED-BOX): what the cure must keep doing. GREEN on main,
@@ -103,6 +117,14 @@ describe("a box A typed in is sent, as typed", () => {
     expect(press?.[1]).toMatchObject({ buyInCents: 800, net: true, scope: "full" });
   });
 
+  it("SP-S1 Skins: Front 9 chosen with the $5 buy-in untouched and Save pressed: a new Front 9 pot is started at the $5 on screen (Golf, 23 Dec, piece D 2)", async () => {
+    screen = await draw(skins(500));
+    await typeInto(byIdEnding(screen, "-holes"), "front");
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const [press] = pressesTo("saveSkinsPot");
+    expect(press?.[1], "another nine is a new pot, a create: the buy-in on screen goes with it").toMatchObject({ buyInCents: 500, net: true, scope: "front" });
+  });
+
   it("CT-C1 Cup: 15 typed and Rowan chosen are both sent", async () => {
     screen = await draw(cup(14.5, ""));
     const points = byId(screen, "cup-target");
@@ -133,6 +155,30 @@ describe("a box A typed in is sent, as typed", () => {
     await pressButton(screen, buttonSaying(screen, "Save"));
     const [press] = pressesTo("setStageAllowance");
     expect([press?.[0], press?.[1]]).toEqual(["s1", 75]);
+  });
+
+  it("RC-C1 Rounds & formats: 15 points to win typed and Save the cup pressed: 15 is sent", async () => {
+    const cupLine = (cup: CupSettingsView) => (
+      <RoundsCard {...roundsProps([round(1, { type: "Team Session", format: "Four-Ball", label: "Session 1" })], { cup, asked: "to-win", unit: "Session" })} />
+    );
+    screen = await draw(cupLine({ teams: TEAMS, pointsToWin: 14.5, holder: "" }));
+    const points = the(screen, "the points to win box", (n) => n.nodeName === "INPUT" && n.props.placeholder === "More than half");
+    await enter(points);
+    await typeInto(points, "15");
+    await pressButton(screen, saying(screen, "Save the cup"));
+    const [press] = pressesTo("setCupSettings");
+    expect(press?.[0]).toBe(15);
+  });
+
+  it("RT-C1 a team round's allowance: Change, 75 typed, Save: 75 is sent for the round", async () => {
+    screen = await draw(<RoundTeamScoring stageId="r1" info={stagesOf([round(1, { format: "Four-Ball", share: 100 })])[0].teamScoring!} />);
+    await pressButton(screen, buttonSaying(screen, "Change"));
+    const box = byLabel(screen, "Handicap allowance percent");
+    await enter(box);
+    await typeInto(box, "75");
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const [press] = pressesTo("setStageAllowance");
+    expect([press?.[0], press?.[1]]).toEqual(["r1", 75]);
   });
 });
 

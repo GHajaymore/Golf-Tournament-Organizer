@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { absenceWritten, type AbsentPairAnswer } from "@/lib/domain/absent-pair";
 import { saw, type Seen } from "./a-press-says-what-it-saw";
 
 /**
@@ -25,6 +26,22 @@ export const DRAWN = {
 } as const;
 export const INDEX = 12.4;
 export const TEE = { courseRating: 71.2, slopeRating: 131, par: 71 };
+/** A fourball's own game, started on the start form (`SideBetStart`): its name is its group key. Two of the three are in it. */
+export const LARCH_FOUR = "Larch four";
+
+/**
+ * WHAT A PERSON SAW OF A STAKE OR A BUY-IN IS THE STAKE AND ITS NOTE (the Golf Product Lead's ruling, "Piece D, Fable, 23 Dec", 1):
+ * a game carries money or a note ("for a pint"), never both, so the two are ONE fact, "what it is played for", and a figure in cents
+ * alone cannot say "saw a pint". Every press of the two money doors says what it saw through this, in the door's own units (cents,
+ * the note as stored). The builder changes this and `NOTHING_THERE` to the shape chosen, and no row changes.
+ */
+export const stakeSeen = (buyInCents: number, stakeNote = ""): Seen => ({ buyInCents, stakeNote });
+/**
+ * What a press that STARTS a game saw of it: nothing there (ruling 1, the start form; ruling 2, a skins card's new holes). Nothing is
+ * held, so nothing is compared and the figure on screen travels as the create; a game that does stand there was not seen, and the
+ * start is refused naming it. If the builder says "nothing there" as the absence of a saw, change it here, never in a row.
+ */
+export const NOTHING_THERE: Seen = { buyInCents: null, stakeNote: null };
 
 export interface Club {
   org: string;
@@ -40,6 +57,8 @@ export interface Club {
   league: string;
   session: Record<string, string>;
   leagueSession: Record<string, string>;
+  /** The first of the three, a player in Larch four's own game: the person who starts a fourball's game on the start form. */
+  playerSession: Record<string, string>;
 }
 
 export async function scrubClub(prisma: PrismaClient, mark: string) {
@@ -100,29 +119,108 @@ export async function makeClub(prisma: PrismaClient, mark: string, run: string):
     org, event, stage, players, birdies, lowNet, pot, larch, rowan, leagueOrg, league,
     session: { eventId: event, email, viewRole: "admin", name: `${mark} secretary`, role: "admin", userId: user.id, accountId: "" },
     leagueSession: { eventId: league, email: `${mark}-league-${run}@example.invalid`, viewRole: "admin", name: `${mark} organizer`, role: "admin" },
+    playerSession: { eventId: event, email: `${mark}-p0-${run}@example.invalid`, viewRole: "player", name: `${mark} Perpetua Hollowell`, role: "player", userId: "", accountId: "" },
   };
+}
+
+/** Larch four's own game of `kind`, standing as another screen started it: the first two players in it. */
+export async function larchFourGame(prisma: PrismaClient, c: Club, kind: "birdies" | "low-net", buyInCents: number, stakeNote = "") {
+  return (
+    await prisma.sideGame.create({
+      data: {
+        eventId: c.event, stageId: c.stage, kind, groupKey: LARCH_FOUR, buyInCents, stakeNote,
+        entrants: { create: c.players.slice(0, 2).map((playerId) => ({ playerId })) },
+      },
+    })
+  ).id;
+}
+
+/** A game of `kind` under Larch four's name on this round, as stored (null when there is none). */
+export async function larchFourHeld(prisma: PrismaClient, c: Club, kind: "birdies" | "low-net") {
+  const game = await prisma.sideGame.findFirst({
+    where: { stageId: c.stage, kind, groupKey: LARCH_FOUR },
+    select: { buyInCents: true, stakeNote: true, entrants: { select: { playerId: true } } },
+  });
+  return game ? { buyInCents: game.buyInCents, stakeNote: game.stakeNote, entrants: game.entrants.length } : null;
+}
+
+/** The field's net skins pot at these holes, as stored (null when there is none). */
+export async function potAt(prisma: PrismaClient, c: Club, scope: "full" | "front" | "back") {
+  const pot = await prisma.skinsPot.findFirst({
+    where: { stageId: c.stage, net: true, scope, groupKey: "" },
+    select: { buyInCents: true, stakeNote: true, entrants: { select: { playerId: true } } },
+  });
+  return pot ? { buyInCents: pot.buyInCents, stakeNote: pot.stakeNote, entrants: pot.entrants.length } : null;
 }
 
 /** Everything back to what the secretary's screen was drawn with. */
 export async function drawn(prisma: PrismaClient, c: Club) {
+  // What a row made beside the drawn ones goes first: a fourball's game, a pot at other holes, a card, a frozen handicap, a re-score line.
+  await prisma.sideGame.deleteMany({ where: { stageId: c.stage, groupKey: { not: "" } } });
+  await prisma.skinsPot.deleteMany({ where: { stageId: c.stage, id: { not: c.pot } } });
+  await prisma.scorecard.deleteMany({ where: { stageId: c.stage } });
+  await prisma.roundHandicap.deleteMany({ where: { stageId: c.stage } });
+  await prisma.auditLog.deleteMany({ where: { eventId: c.event, action: "round.recomputed" } });
   await prisma.stage.update({ where: { id: c.stage }, data: { handicapAllowance: DRAWN.allowance } });
   await prisma.sideGame.update({ where: { id: c.birdies }, data: { buyInCents: DRAWN.birdies, stakeNote: "" } });
   await prisma.sideGame.update({ where: { id: c.lowNet }, data: { buyInCents: DRAWN.lowNet, stakeNote: "" } });
   await prisma.skinsPot.update({ where: { id: c.pot }, data: { buyInCents: DRAWN.skins, stakeNote: "" } });
   await prisma.event.update({ where: { id: c.event }, data: { cupPointsToWin: DRAWN.cupPoints, cupHolderGroupId: DRAWN.holder } });
+  // The league's week, its clubs, pairs, match and prize are made by the one row that needs them (`leagueWeek`), and go here.
+  await prisma.prize.deleteMany({ where: { eventId: c.league } });
+  await prisma.stage.deleteMany({ where: { eventId: c.league } });
+  await prisma.player.deleteMany({ where: { eventId: c.league } });
+  await prisma.group.deleteMany({ where: { eventId: c.league } });
   await prisma.event.update({
     where: { id: c.league },
-    data: { leaguePoints: DRAWN.league.points, leagueMatchBonus: DRAWN.league.matchBonus, leaguePairs: DRAWN.league.pairs, leaguePlayoffClubs: DRAWN.league.playoffs },
+    data: {
+      leaguePoints: DRAWN.league.points, leagueMatchBonus: DRAWN.league.matchBonus, leaguePairs: DRAWN.league.pairs, leaguePlayoffClubs: DRAWN.league.playoffs,
+      leagueAbsentPair: "",
+    },
   });
+}
+
+/**
+ * A LEAGUE WEEK WITH A MATCH MARKED "DID NOT TURN UP" AND A PRIZE AWARDED (LG-R6): two clubs, a pair each, one match between them
+ * whose second pair did not turn up, written as the league's answer `absentAs` writes it (`absenceWritten`, the app's own writer, so
+ * the match reads back as the app reads it), and a prize given to a player of the first club. The week is still going, so a change
+ * of the answer would judge this match again.
+ */
+export async function leagueWeek(prisma: PrismaClient, c: Club, mark: string, absentAs: AbsentPairAnswer) {
+  const week = (
+    await prisma.stage.create({ data: { eventId: c.league, position: 0, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross", matchKeptBy: "holes" } })
+  ).id;
+  const clubs: string[] = [];
+  const players: string[] = [];
+  const pairs: string[] = [];
+  for (const n of [0, 1]) {
+    const club = (await prisma.group.create({ data: { eventId: c.league, name: `${mark} league club ${n}`, position: n } })).id;
+    clubs.push(club);
+    players.push(
+      (
+        await prisma.player.create({
+          data: { eventId: c.league, name: `${mark} Oriel Fenwick ${n}`, email: `${mark}-league-p${n}@example.invalid`, handicap: 10, seed: n + 1, status: "confirmed", groupId: club },
+        })
+      ).id,
+    );
+    pairs.push((await prisma.team.create({ data: { eventId: c.league, stageId: week, name: `${mark} pair ${n}`, clubGroupId: club } })).id);
+  }
+  const match = (
+    await prisma.match.create({
+      data: { eventId: c.league, stageId: week, groupId: clubs[0], round: 1, playerAId: players[0], playerBId: players[1], teamAId: pairs[0], teamBId: pairs[1], ...absenceWritten(pairs[1], absentAs, 18) },
+    })
+  ).id;
+  const prize = (await prisma.prize.create({ data: { eventId: c.league, category: "Pair of the night", amount: 20, winnerId: players[0] } })).id;
+  return { week, match, prize };
 }
 
 /** What the club holds now, read straight from the rows. */
 export async function held(prisma: PrismaClient, c: Club) {
   const [stage, birdies, lowNet, pot, event, league, birdieIn, potIn] = await Promise.all([
     prisma.stage.findUniqueOrThrow({ where: { id: c.stage }, select: { handicapAllowance: true, format: true, type: true } }),
-    prisma.sideGame.findUniqueOrThrow({ where: { id: c.birdies }, select: { buyInCents: true } }),
+    prisma.sideGame.findUniqueOrThrow({ where: { id: c.birdies }, select: { buyInCents: true, stakeNote: true } }),
     prisma.sideGame.findUniqueOrThrow({ where: { id: c.lowNet }, select: { buyInCents: true } }),
-    prisma.skinsPot.findUniqueOrThrow({ where: { id: c.pot }, select: { buyInCents: true } }),
+    prisma.skinsPot.findUniqueOrThrow({ where: { id: c.pot }, select: { buyInCents: true, stakeNote: true } }),
     prisma.event.findUniqueOrThrow({ where: { id: c.event }, select: { cupPointsToWin: true, cupHolderGroupId: true } }),
     prisma.event.findUniqueOrThrow({ where: { id: c.league }, select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true } }),
     prisma.sideGameEntry.count({ where: { sideGameId: c.birdies, confirmed: true, excluded: false } }),
@@ -132,8 +230,10 @@ export async function held(prisma: PrismaClient, c: Club) {
     allowance: stage.handicapAllowance,
     round: { format: stage.format, type: stage.type },
     birdies: birdies.buyInCents,
+    birdieNote: birdies.stakeNote,
     lowNet: lowNet.buyInCents,
     skins: pot.buyInCents,
+    skinsNote: pot.stakeNote,
     birdieEntrants: birdieIn,
     potEntrants: potIn,
     cup: { points: event.cupPointsToWin, holder: event.cupHolderGroupId },
@@ -158,16 +258,21 @@ const trailing = (seen: Seen | undefined): unknown[] => (seen ? [saw({}, seen)] 
 export const presses = (c: Club, doors: { saveSideGame: unknown; saveSkinsPot: unknown; setCupSettings: unknown; setLeagueSettings: unknown; setStageAllowance: unknown }) => ({
   /** A stake box on Money, left: `saveSideGame(round, kind, cents, group, note)`. The note is not sent (the box has none). */
   stake: (kind: "birdies" | "low-net", cents: number, seen?: Seen) => (doors.saveSideGame as Door)(c.stage, kind, cents, "", undefined, ...trailing(seen)),
-  /** The skins card's Save: the field's net pot over all eighteen. */
-  buyIn: (cents: number | undefined, seen?: Seen) => {
-    const press = { net: true, scope: "full", ...(cents === undefined ? {} : { buyInCents: cents }) };
+  /** The field's game played for something else ("Something else", a note and no money): `saveSideGame(round, kind, 0, "", note)`. */
+  note: (kind: "birdies" | "low-net", note: string, seen?: Seen) => (doors.saveSideGame as Door)(c.stage, kind, 0, "", note, ...trailing(seen)),
+  /** The start form (`SideBetStart`) starting Larch four's own game: a stake, or a note with none, under the fourball's name. */
+  start: (kind: "birdies" | "low-net", cents: number, note: string, seen?: Seen) =>
+    (doors.saveSideGame as Door)(c.stage, kind, cents, LARCH_FOUR, note, ...trailing(seen)),
+  /** The skins card's Save: the field's net pot, over all eighteen unless the card's Holes say otherwise; no buy-in key when none is sent. */
+  buyIn: (cents: number | undefined, seen?: Seen, scope: "full" | "front" | "back" = "full") => {
+    const press = { net: true, scope, ...(cents === undefined ? {} : { buyInCents: cents }) };
     return (doors.saveSkinsPot as Door)(c.stage, seen ? saw(press, seen) : press);
   },
   /** The cup tile's Save: points to win and the holder, either of them left out when not sent. */
   cup: (sent: { pointsToWin?: number; holderGroupId?: string }, seen?: Seen) =>
     (doors.setCupSettings as Door)(sent.pointsToWin, sent.holderGroupId, ...trailing(seen)),
   /** The league's Save league settings: only the keys sent. */
-  league: (sent: { points?: string; matchBonus?: number; pairs?: number; playoffs?: number }, seen?: Seen) =>
+  league: (sent: { points?: string; matchBonus?: number; pairs?: number; playoffs?: number; absentPair?: string }, seen?: Seen) =>
     (doors.setLeagueSettings as Door)(seen ? saw(sent, seen) : sent),
   /** The allowance line's Save (`force` is the answer to "cards are in", nothing else). */
   allowance: (percent: number, force: boolean, seen?: Seen) => (doors.setStageAllowance as Door)(c.stage, percent, force, ...trailing(seen)),
