@@ -814,13 +814,13 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
     where: { id: teeId, course: { organizationId } },
   });
   if (!tee) return { ok: false, error: "Tees not found." };
-  // A SET SOMEBODY'S SCORES WERE PLAYED OFF STAYS (golf ruling, 2026-12-20): asked of every tournament with its course, all of them
-  // locked, so a score landing during the press is seen. Any other set goes: players keep their entry, and the foreign key empties
-  // their teeId rather than deleting anyone.
-  // A SET A TOURNAMENT PLAYS FROM, or is set to play from, is never removed from under it either (H13-12): every link to it empties
-  // itself when it goes, and the round moved, with nothing said, to whatever set came next. Read before the lock; the scores'
-  // sentence, asked under it, is said first where both hold.
-  const inUse = await removalRefusalFor(tee);
+  // REMOVING A SET, ONE RULE (the Golf Product Lead, 23 Dec 2026), both asked under one lock, every tournament with the set's course
+  // held, so a score, or a link to the set, landing during the press is seen:
+  //   1. A SET A SCORE WAS MADE OFF STAYS (`scoredOffTheSet`, the one answer to "was a score made off this set", and its sentence).
+  //   2. A SET NOBODY SCORED OFF STAYS while a tournament of the club's that is not completed names it, or a published one is priced
+  //      off it (H13-12, `removalRefusalFor`, naming the holder the cure is at): every link to it empties itself when it goes, and the
+  //      round moved, with nothing said, to whatever set came next.
+  // Any other set goes, a completed tournament's or a casual round's that only names it included: the foreign key empties their teeId.
   const refused = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -829,6 +829,7 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
           if (held === null) return { ok: false, error: EVENT_BUSY_REFUSAL };
           const why = await scoredOffTheSet(tx, await tournamentsRead(tx, { id: { in: held } }), tee, organizationId);
           if (why) return { ok: false, error: why };
+          const inUse = await removalRefusalFor(tx, tee, organizationId);
           if (inUse) return { ok: false, error: inUse };
           await tx.tee.deleteMany({ where: { id: teeId } });
           return null;
@@ -886,12 +887,15 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
     const { courseId: there, leave } = noSet;
     const written = await refusedIfBusy(
       () =>
-        prisma.$transaction(async (tx) => {
-          await lockEventFirst(tx, eventId);
-          for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
-          await putTheSetOnItsRounds(tx, eventId, there, chosen, leave);
-          return null;
-        }),
+        prisma.$transaction(
+          async (tx) => {
+            await lockEventFirst(tx, eventId);
+            for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
+            await putTheSetOnItsRounds(tx, eventId, there, chosen, leave);
+            return null;
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
       EVENT_BUSY_REFUSAL,
     );
     if (written) return written;

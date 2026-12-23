@@ -16,12 +16,6 @@ function listed(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** One round a tournament PLAYED off the set: its label ("Round 1") and the tournament's name. */
-export interface PlayedOff {
-  round: string;
-  event: string;
-}
-
 /** What holds a set it was never played off, most general first: the cure is at that link (the Golf Product Lead, 22 Dec, D12). */
 export type Holder =
   | { kind: "tournament"; event: string }
@@ -49,20 +43,15 @@ function holderWords(h: Holder): { who: string; cure: string } {
 }
 
 /**
- * WHY A SET CANNOT BE REMOVED, or null where nothing holds it. `played`: the rounds a score was made in off it. `holders`: what
- * is set to play off it, a tournament (it names the set, or its field is priced off it), a round, a match, a flight or a
- * player. Where both apply, the played sentence only. Otherwise the sentence names the holder the cure is at, not the
- * tournament whose own tees may be quite other (the Golf Product Lead, 22 Dec, D12 and D12b); more than one, the first in
- * that order and how many more. A set is never removed in silence from under a tournament (22 Dec, 2).
+ * WHY A SET NOBODY SCORED OFF CANNOT BE REMOVED, or null where nothing holds it. `holders`: what is set to play off it, a
+ * tournament (it names the set, or its field is priced off it), a round, a match, a flight or a player. The sentence names the
+ * holder the cure is at, not the tournament whose own tees may be quite other (the Golf Product Lead, 22 Dec, D12 and D12b);
+ * more than one, the first in that order and how many more. A set is never removed in silence from under a tournament (22 Dec, 2).
+ *
+ * A SET A SCORE WAS MADE OFF has one sentence, from one place: `scoredOffTheSet` (`services/set-of-tees-in-use.ts`), asked first
+ * (the Golf Product Lead, 23 Dec: this file's "was played off these tees" pair is retired).
  */
-export function removalRefusal(played: readonly PlayedOff[], holders: readonly Holder[]): string | null {
-  if (played.length === 1) {
-    return `${played[0].round} of ${played[0].event} was played off these tees, so they cannot be removed. You can rename them.`;
-  }
-  if (played.length > 1) {
-    const events = [...new Set(played.map((p) => p.event))];
-    return `${played.length} rounds of ${listed(events)} were played off these tees, so they cannot be removed. You can rename them.`;
-  }
+export function removalRefusal(holders: readonly Holder[]): string | null {
   const seen = new Set<string>();
   const each = HOLDER_ORDER.flatMap((kind) => holders.filter((h) => h.kind === kind)).filter((h) => {
     const key = JSON.stringify(h);

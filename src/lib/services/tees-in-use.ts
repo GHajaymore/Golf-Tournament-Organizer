@@ -1,16 +1,17 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { ladiesTeeFor, ladiesTeeOn, teeIdFor } from "../domain/handicap";
-import { matchResultStored } from "../domain/committee-figure";
 import { roundLabel } from "../domain/round-label";
 import { courseModeOf } from "../domain/venue";
-import { isLaunched } from "../domain/lifecycle-state";
+import { isFinished, isLaunched } from "../domain/lifecycle-state";
 import { acrossRounds } from "../domain/round-change";
-import { nothingToPutOn, removalRefusal, teesPutOnRounds, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
+import { nothingToPutOn, removalRefusal, teesPutOnRounds, teesSavedFrom, type Holder, type KeptBecause, type KeptRound } from "../domain/tees-held";
+import { isMatch } from "../tournament-shape";
 import { playedOnBy } from "./courses";
 import { chosenTeeFor, courseIdPlayed, EVENT_CARD, keepsNoSet, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
-import { hasAStroke } from "./round-cards";
 import { roundsFactsFor } from "./round-change";
+import { notTheClubs } from "./set-of-tees-in-use";
 
 /**
  * WHICH TEES A TOURNAMENT IS PLAYING, OR PLAYED, FROM — asked before a set is removed, and before the tournament's own tees
@@ -20,87 +21,68 @@ import { roundsFactsFor } from "./round-change";
 
 /** A tee row as the readers below need it: whole, with the card it is scored on. */
 type TeeRow = Awaited<ReturnType<typeof teesOf>>[number];
-const teesOf = (where: { course: ReturnType<typeof playedOnBy> } | { courseId: { in: string[] } }) =>
-  prisma.tee.findMany({ where, include: TEE_CARD, orderBy: [{ position: "asc" }, { name: "asc" }] });
+const teesOf = (db: Prisma.TransactionClient, where: { course: ReturnType<typeof playedOnBy> } | { courseId: { in: string[] } }) =>
+  db.tee.findMany({ where, include: TEE_CARD, orderBy: [{ position: "asc" }, { name: "asc" }] });
 
 /**
- * H13-12: WHY THIS SET CANNOT BE REMOVED, or null where it may be.
+ * H13-12: WHAT HOLDS THIS SET, WHICH NOBODY SCORED OFF, or null where it may go. Asked by `deleteTee` under its lock (`db` is the
+ * transaction that holds every tournament at the set's course), after `scoredOffTheSet`: a set a score was made off is that check's,
+ * in its words, and is never asked here (the Golf Product Lead, 23 Dec, removing tees: one rule for "was a score made off this set").
  *
- * Held (the ruling, 2): (a) any tournament, draft, live or completed, names it on any of the five links (`Event.defaultTeeId`,
- * `teeId` on `Stage`, `Match`, `Group` and `Player`); (b) a tournament published or completed is priced off it, a choice or the
- * fallback, for anybody in its field in any round. A draft that reaches it only by the fallback does not hold it: nothing is
- * priced, and publishing asks for tees anyway. The course's standard tees (`standardTeesFor`) alone do not: they price nothing. Every link to a set
- * empties itself when the set goes (`onDelete: SetNull`), so removing one from under a tournament moved its next round, with
- * nothing said, to whatever set came next: 13 strokes became 18.
+ * Held (the ruling of 22 Dec, 2, as amended on 23 Dec): (a) a tournament of this club's that is not completed (draft, published or
+ * live) names it on any of the five links (`Event.defaultTeeId`, `teeId` on `Stage`, `Match`, `Group` and `Player`); (b) a
+ * published or live one is priced off it, a choice or the fallback, for anybody in its field in any round. A draft that reaches it
+ * only by the fallback does not hold it: nothing is priced, and publishing asks for tees anyway. The course's standard tees
+ * (`standardTeesFor`) alone do not: they price nothing. Every link to a set empties itself when the set goes (`onDelete: SetNull`),
+ * so removing one from under a tournament moved its next round, with nothing said, to whatever set came next: 13 strokes became 18.
  *
- * (c) of the ruling, a set a scored round KEPT, waits for the columns that keep it (the PE's design, piece 1); until then a
- * round played off it is found by (a) or (b), as its tournament's set.
+ * NOT held by a COMPLETED tournament (nothing in it will be played from the set, and its cure would meet the completion lock), nor by
+ * one that is not the club's (`notTheClubs`: a casual round or another organization's, which the secretary cannot reach and may not
+ * be shown the name of). What either scored off the set is `scoredOffTheSet`'s, and holds it there.
  */
-export async function removalRefusalFor(tee: { id: string; courseId: string }): Promise<string | null> {
+export async function removalRefusalFor(db: Prisma.TransactionClient, tee: { id: string; courseId: string }, organizationId: string): Promise<string | null> {
   const [byEvent, byStage, byMatch, byGroup, byPlayer] = await Promise.all([
-    prisma.event.findMany({ where: { defaultTeeId: tee.id }, select: { id: true } }),
-    prisma.stage.findMany({ where: { teeId: tee.id }, select: { id: true, eventId: true } }),
-    prisma.match.findMany({ where: { teeId: tee.id }, select: { eventId: true, stageId: true } }),
+    db.event.findMany({ where: { defaultTeeId: tee.id }, select: { id: true } }),
+    db.stage.findMany({ where: { teeId: tee.id }, select: { id: true, eventId: true } }),
+    db.match.findMany({ where: { teeId: tee.id }, select: { eventId: true, stageId: true } }),
     // The FLIGHTS that name the set, each named in the refusal as the place to choose other tees. Never a match carrier: nobody
     // can choose tees for one (`setFlightTee` refuses it), so a sentence naming it would be a cure nobody could take.
-    prisma.group.findMany({ where: { teeId: tee.id, isCarrier: false }, select: { eventId: true, name: true } }),
-    prisma.player.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
+    db.group.findMany({ where: { teeId: tee.id, isCarrier: false }, select: { eventId: true, name: true } }),
+    db.player.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
   ]);
   const named = new Set([...byEvent.map((e) => e.id), ...[...byStage, ...byMatch, ...byGroup, ...byPlayer].map((r) => r.eventId)]);
-  const events = await prisma.event.findMany({
+  const found = await db.event.findMany({
     where: { OR: [{ id: { in: [...named] } }, { courseId: tee.courseId }, { courses: { some: { courseId: tee.courseId } } }] },
-    select: { id: true, name: true, status: true, teePolicy: true, defaultTeeId: true, ...EVENT_CARD },
+    select: { id: true, name: true, status: true, shape: true, organizationId: true, teePolicy: true, defaultTeeId: true, ...EVENT_CARD },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
+  const events = found.filter((e) => !isFinished(e.status) && !notTheClubs({ casual: isMatch(e.shape), organizationId: e.organizationId }, organizationId));
   if (events.length === 0) return null;
   const ids = events.map((e) => e.id);
-  const [stages, venues, players, groups, matches, cards, teamCards] = await Promise.all([
-    prisma.stage.findMany({ where: { eventId: { in: ids } }, select: { id: true, eventId: true, type: true, position: true, courseId: true, teeId: true } }),
-    prisma.eventCourse.findMany({ where: { eventId: { in: ids } }, select: { eventId: true, courseId: true } }),
-    prisma.player.findMany({ where: { eventId: { in: ids }, status: "confirmed" }, select: { id: true, eventId: true, teeId: true, groupId: true, gender: true } }),
+  const [stages, venues, players, groups, matches] = await Promise.all([
+    db.stage.findMany({ where: { eventId: { in: ids } }, select: { id: true, eventId: true, type: true, position: true, courseId: true, teeId: true } }),
+    db.eventCourse.findMany({ where: { eventId: { in: ids } }, select: { eventId: true, courseId: true } }),
+    db.player.findMany({ where: { eventId: { in: ids }, status: "confirmed" }, select: { id: true, eventId: true, teeId: true, groupId: true, gender: true } }),
     // A `groupId -> teeId` lookup read through `player.groupId`, every row as the board reads it (`handicaps.ts`): allowed by
     // `flights-are-not-carriers.test.ts`, since leaving a carrier out would price a player it holds differently from the board.
-    prisma.group.findMany({ where: { eventId: { in: ids } }, select: { id: true, teeId: true } }),
-    prisma.match.findMany({
-      where: { eventId: { in: ids } },
-      select: { stageId: true, teeId: true, holes: true, forfeitedBy: true, playerAId: true, playerBId: true, matchScorecards: { select: { strokes: true } } },
-    }),
-    prisma.scorecard.findMany({ where: { eventId: { in: ids } }, select: { stageId: true, playerId: true, strokes: true } }),
-    prisma.teamScorecard.findMany({ where: { eventId: { in: ids } }, select: { stageId: true, strokes: true } }),
+    db.group.findMany({ where: { eventId: { in: ids } }, select: { id: true, teeId: true } }),
+    db.match.findMany({ where: { eventId: { in: ids } }, select: { stageId: true, teeId: true } }),
   ]);
   const courseIds = [...new Set([...venues.map((v) => v.courseId), ...events.map((e) => e.courseId).filter((c): c is string => !!c)])];
-  const sets = await teesOf({ courseId: { in: courseIds } });
+  const sets = await teesOf(db, { courseId: { in: courseIds } });
   const flightTee = new Map(groups.map((g) => [g.id, g.teeId]));
-  const isPlayed = (m: (typeof matches)[number]) => matchResultStored(m) || m.matchScorecards.some((c) => hasAStroke(c.strokes));
 
-  const played: PlayedOff[] = [];
   const holders: Holder[] = [];
   for (const e of events) {
     const mine = new Set([...venues.filter((v) => v.eventId === e.id).map((v) => v.courseId), ...(e.courseId ? [e.courseId] : [])]);
     const here = sets.filter((t) => mine.has(t.courseId));
     const rounds = stages.filter((s) => s.eventId === e.id).sort((a, b) => a.position - b.position);
     const field = players.filter((p) => p.eventId === e.id);
-    let priced = false;
-    for (const s of rounds) {
+    // Its field is priced off the set in some round: the round's set, a player's (their own, their flight's, the ladies' rung), a match's.
+    const priced = rounds.some((s) => {
       const { roundTee, teeOf } = teesOfRound(here, s, e, flightTee);
-      const inRound = matches.filter((m) => m.stageId === s.id);
-      const uses = roundTee === tee.id || field.some((p) => teeOf(p) === tee.id) || inRound.some((m) => m.teeId === tee.id);
-      if (!uses) continue;
-      priced = true;
-      /**
-       * PLAYED OFF IT only where a score was actually made off this set (D12, the second read of 22 Dec): a card of a player priced
-       * off it, a played match on it or with a side priced off it, or a team card in a round played off it. A set named only by a
-       * match, a flight or a player still to play is "set to play", even beside other scores: "was played off these tees" would be
-       * untrue, and would hide the cure (choose other tees for it first).
-       */
-      const carded = new Set(cards.filter((c) => c.stageId === s.id && hasAStroke(c.strokes)).map((c) => c.playerId));
-      const sides = inRound.filter((m) => isPlayed(m) && !m.teeId).flatMap((m) => [m.playerAId, m.playerBId]);
-      const scoredOffIt =
-        field.some((p) => (carded.has(p.id) || sides.includes(p.id)) && teeOf(p) === tee.id) ||
-        inRound.some((m) => m.teeId === tee.id && isPlayed(m)) ||
-        (roundTee === tee.id && teamCards.some((c) => c.stageId === s.id && hasAStroke(c.strokes)));
-      if (scoredOffIt) played.push({ round: roundLabel(rounds, s.id) || "A round", event: e.name });
-    }
+      return roundTee === tee.id || field.some((p) => teeOf(p) === tee.id) || matches.some((m) => m.stageId === s.id && m.teeId === tee.id);
+    });
     /**
      * WHAT HOLDS IT, named where the cure is (D12, D12b): the tournament where it names the set, or where its field is priced
      * off it past draft with no lower link to name; else each round, match, flight and player that names it.
@@ -115,7 +97,9 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
     const itself = e.defaultTeeId === tee.id || (priced && isLaunched(e.status) && lower.length === 0);
     holders.push(...(itself ? [{ kind: "tournament", event: e.name } as const] : []), ...lower);
   }
-  return removalRefusal(played, holders);
+  // The words only (`domain/tees-held.ts`, pure): nothing more is read.
+  const refusal = removalRefusal(holders);
+  return refusal;
 }
 
 /** The set a round is played off, and the set each player in its field is priced off, worked as the board works it. */
@@ -194,7 +178,7 @@ export async function roundsThatKeepTheirTees(
   const [event, stages, tees, facts] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
-    teesOf({ course: playedOnBy(eventId) }),
+    teesOf(prisma, { course: playedOnBy(eventId) }),
     roundsFactsFor(eventId),
   ]);
   if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null };
@@ -273,7 +257,7 @@ export async function playedFromDoor(eventId: string): Promise<string | null> {
   const [event, stages, tees, facts] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true } }),
-    teesOf({ course: playedOnBy(eventId) }),
+    teesOf(prisma, { course: playedOnBy(eventId) }),
     roundsFactsFor(eventId),
   ]);
   if (!event || !facts) return null;
