@@ -1,4 +1,4 @@
-import { test, expect } from "./coverage";
+import { test, expect, type Page } from "./coverage";
 import { join } from "node:path";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn } from "./rounds-fixture";
 import { EventScreen } from "./console/event";
@@ -430,13 +430,76 @@ test.describe("@redesign", () => {
     }
   });
 
-  test("a line becomes fixed while it is open: the tees, when the first score lands", async ({ page, context, baseURL }, testInfo) => {
+  /**
+   * THE FIRST SCORE LANDS WHILE A LINE IS OPEN (the Golf Product Lead, 22 Dec 2026, N6f and 4(a); the words of 23 Dec).
+   * The tournament's tees are no longer fixed by a first card: the press is TAKEN, the new set is for the rounds not yet
+   * started, and a round that has started keeps the tees it started with. What a first card still fixes is WHO MAY PLAY
+   * OTHER TEES (`saveTournamentSettings` refuses it), so "a line becomes fixed while it is open" is walked on that line.
+   */
+  const FIXED_WHILE_OPEN = "That line was fixed while you had it open. Your change was not saved.";
+  const PUBLISHED = "The name and the course were fixed when you published.";
+  const POLICY_FIXED = "Who may play other tees is fixed.";
+  const FROZEN = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
+  /** 4(a), word for word: one round, started, none still to start. */
+  const TAKEN_FOR_LATER = "Saved: Blue, for any round added later. Round 1 keeps White, because it has started.";
+  const KEEPS = "A round that has started keeps its tees";
+  /** `twoSets`' sets, and the card they are on (eighteen 4s, par 72), as the fixture writes them. */
+  const SET = { White: { rating: 69.8, slope: 120 }, Blue: { rating: 71.6, slope: 127 } };
+  const CARD_PAR = 72;
+  const INDEX = [6.0, 9.4, 12.8, 16.2];
+  /** Index x Slope / 113 + (CR - par), 100%, rounded once (.5 up), in tenths and whole numbers: no float decides a half. */
+  const byTheRule = (index: number, t: { rating: number; slope: number }) =>
+    Math.floor((2 * (Math.round(index * 10) * t.slope + (Math.round(t.rating * 10) - CARD_PAR * 10) * 113) + 1130) / 2260);
+  /** What Score entry's player picker says each player plays off in one round: "Name (Index 6 · plays off 4)". */
+  const playsOffOn = async (page: Page, stageId: string, names: readonly string[]): Promise<number[]> => {
+    await page.goto(`/entry?round=${stageId}&bust=${Date.now()}`);
+    await expect(page.locator("main h1")).toBeVisible();
+    const options = page.locator(`select[id="${stageId}-entry-player"] option`);
+    await expect(options, "Score entry draws no player picker for this round").toHaveCount(names.length, { timeout: 20_000 });
+    const texts: string[] = [];
+    for (let i = 0; i < names.length; i++) texts.push(((await options.nth(i).textContent()) ?? "").trim());
+    return names.map((name) => {
+      const line = texts.find((t) => t.startsWith(`${name} (`));
+      expect(line, `Score entry does not list ${name}: ${texts.join(" | ")}`).toBeTruthy();
+      const figure = /plays off (\d+)\)$/.exec(line!);
+      expect(figure, `Score entry does not say what ${name} plays off: "${line}"`).not.toBeNull();
+      return Number(figure![1]);
+    });
+  };
+
+  test("the tees changed while their line is open and the first score lands: taken for rounds not yet started, and Round 1 keeps White", async ({ page, context, baseURL }, testInfo) => {
     const mark = markOf("fixed-tees", testInfo.project.name);
     const club = await makeClub(mark);
     try {
       const { event, stages, players } = await makeEvent(club, "Spring Medal", { status: "live", stages: [{ playedOn: day.startOn }], event: { ...day, launchedAt: new Date() } });
-      const { white } = await twoSets(club.orgId, event.id, `${mark} Hollins Moss`);
-      await prisma.event.update({ where: { id: event.id }, data: { defaultTeeId: white.id } });
+      const { white, blue } = await twoSets(club.orgId, event.id, `${mark} Hollins Moss`);
+      // The tournament's card is the course's (par 72), so the figures below cannot depend on which of the two is read.
+      await prisma.event.update({ where: { id: event.id }, data: { defaultTeeId: white.id, customPars: CARD.pars, customStrokeIndex: CARD.strokeIndex } });
+      await prisma.stage.updateMany({ where: { eventId: event.id }, data: { handicapAllowance: 100 } });
+      for (const [i, p] of players.entries()) await prisma.player.update({ where: { id: p.id }, data: { handicap: INDEX[i] } });
+
+      // The fixture, read back rather than assumed.
+      const sets = await prisma.tee.findMany({ where: { id: { in: [white.id, blue.id] } }, orderBy: { position: "asc" } });
+      expect(sets.map((t) => [t.name, t.courseRating, t.slopeRating, t.par]), "the fixture's tees").toEqual([
+        ["White", SET.White.rating, SET.White.slope, CARD_PAR],
+        ["Blue", SET.Blue.rating, SET.Blue.slope, CARD_PAR],
+      ]);
+      expect((JSON.parse(CARD.pars) as number[]).reduce((a, b) => a + b, 0), "the card's par").toBe(CARD_PAR);
+      const field = await prisma.player.findMany({ where: { eventId: event.id }, orderBy: { seed: "asc" } });
+      expect(field.map((p) => [p.handicap, p.teeId, p.gender]), "the fixture's field").toEqual(INDEX.map((i) => [i, null, ""]));
+      const names = field.map((p) => p.name);
+      /**
+       * By hand, Rules of Handicapping 6.1b, 100%, rounded once (.5 up):
+       *   White 69.8 / 120:  6.0 x 120 =  720.0 / 113 =  6.372 - 2.2 =  4.172 -> 4;   9.4: 1128.0 / 113 =  9.982 - 2.2 =  7.782 -> 8
+       *                     12.8: 1536.0 / 113 = 13.593 - 2.2 = 11.393 -> 11;        16.2: 1944.0 / 113 = 17.204 - 2.2 = 15.004 -> 15
+       *   Blue  71.6 / 127:  6.0 x 127 =  762.0 / 113 =  6.743 - 0.4 =  6.343 -> 6;   9.4: 1193.8 / 113 = 10.565 - 0.4 = 10.165 -> 10
+       *                     12.8: 1625.6 / 113 = 14.386 - 0.4 = 13.986 -> 14;        16.2: 2057.4 / 113 = 18.207 - 0.4 = 17.807 -> 18
+       * No figure is within 0.05 of a half, and the two sets differ for every player, so the wrong tees are seen.
+       */
+      const offWhite = INDEX.map((i) => byTheRule(i, SET.White));
+      const offBlue = INDEX.map((i) => byTheRule(i, SET.Blue));
+      expect([offWhite, offBlue], "the figures worked by hand").toEqual([[4, 8, 11, 15], [6, 10, 14, 18]]);
+
       await signIn(context, baseURL!, club, event.id);
       const screen = new EventScreen(page);
       await screen.open();
@@ -444,17 +507,80 @@ test.describe("@redesign", () => {
       await pressRadio(screen.tee("Blue"));
       await expect(screen.save("tees")).toBeVisible();
 
+      // Round 1's first card comes in while she has Blue chosen, and then she presses Save.
       await returnCard(event.id, stages[0].id, players[0].id);
       await screen.save("tees").click();
 
-      await expect(screen.said()).toContainText("That line was fixed while you had it open. Your change was not saved.", { timeout: 20_000 });
-      await expect(screen.row("tees")).toHaveAttribute("data-row-state", "locked");
-      await expect(screen.row("tees")).toContainText("White");
-      await expect(screen.editor("tees")).toHaveCount(0);
+      // TAKEN, and the answer says what Blue is for: no round is left to start, so not "from Round 2" (N6i).
+      await expect(screen.said(), "the press did not say what it did, in the ruled words").toHaveText(`Tees saved for this event. ${TAKEN_FOR_LATER}`, { timeout: 20_000 });
+      await expect(screen.said()).not.toContainText("from Round");
+      await expect(screen.said()).not.toContainText(FIXED_WHILE_OPEN);
+      await expect(screen.editor("tees"), "the line stayed open over a save that was taken").toHaveCount(0);
+      await expect(screen.anySave(), "the dock still offers Save after the line was saved").toHaveCount(0);
+      const kept = await stored(event.id);
+      expect(kept.defaultTeeId, "the tournament's tees were not stored").toBe(blue.id);
+      expect((await prisma.stage.findMany({ where: { eventId: event.id }, select: { teeId: true } })).map((s) => s.teeId), "Round 1 was not kept on White").toEqual([white.id]);
+
+      // A fresh load: the Tees line reads Blue and stays open, with what stays true; WHO MAY PLAY OTHER TEES is what the card fixed.
+      await screen.reload();
+      await expect(screen.row("tees")).toContainText("Blue");
+      await expect(screen.row("tees"), "the Tees row does not say that a round that has started keeps its tees").toContainText(KEEPS);
+      await expect(screen.row("tees"), "the tees were shut by a first card (N6f)").not.toHaveAttribute("data-row-state", "locked");
+      await expect(screen.changePress("tees")).toBeVisible();
+      await expect(screen.lockNotes()).toHaveCount(2);
+      await expect(screen.lockNotes()).toContainText([PUBLISHED, POLICY_FIXED]);
+      await expect(screen.lockNotes().nth(1)).toContainText(FROZEN);
+      await openDisclosure(screen.customise());
+      await expect(screen.row("other-tees")).toHaveAttribute("data-row-state", "locked");
+      await expect(screen.changePress("other-tees")).toHaveCount(0);
+
+      // ROUND 1 KEEPS WHITE on the strokes it shows (off Blue it would be 6, 10, 14 and 18).
+      expect(await playsOffOn(page, stages[0].id, names), "Round 1 moved off the White it started on").toEqual(offWhite);
+
+      // A ROUND ADDED LATER takes Blue. Written as the fixture writes a round, after the press.
+      const later = await prisma.stage.create({
+        data: { eventId: event.id, position: 1, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", playedOn: "2099-06-13", deadline: "", handicapAllowance: 100 },
+      });
+      expect(later.teeId, "the added round was given tees of its own").toBeNull();
+      expect(await playsOffOn(page, later.id, names), "a round added after the press did not take Blue").toEqual(offBlue);
+    } finally {
+      await dropClub(mark).catch(() => {});
+    }
+  });
+
+  test("a line becomes fixed while it is open: who may play other tees, when the first score lands", async ({ page, context, baseURL }, testInfo) => {
+    const mark = markOf("fixed-policy", testInfo.project.name);
+    const club = await makeClub(mark);
+    try {
+      const { event, stages, players } = await makeEvent(club, "Spring Medal", { status: "live", stages: [{ playedOn: day.startOn }], event: { ...day, launchedAt: new Date() } });
+      const { white } = await twoSets(club.orgId, event.id, `${mark} Hollins Moss`);
+      await prisma.event.update({ where: { id: event.id }, data: { defaultTeeId: white.id } });
+      const before = (await stored(event.id)).teePolicy;
+      expect(before, "CONTROL: the policy chosen below is already the stored one").not.toBe("flight");
+      await signIn(context, baseURL!, club, event.id);
+      const screen = new EventScreen(page);
+      await screen.open();
+      await pressRadio((await screen.change("other-tees")).getByRole("radio", { name: "A flight may play its own tees" }));
+      // CONTROL: the dock offers this line's Save until it is fixed.
+      await expect(screen.save("other-tees")).toBeVisible();
+
+      await returnCard(event.id, stages[0].id, players[0].id);
+      await screen.save("other-tees").click();
+
+      await expect(screen.said()).toContainText(FIXED_WHILE_OPEN, { timeout: 20_000 });
+      await expect(screen.row("other-tees")).toHaveAttribute("data-row-state", "locked");
+      await expect(screen.editor("other-tees")).toHaveCount(0);
       await expect(screen.anySave(), "the dock still offers Save for a line nobody can change").toHaveCount(0);
       // Why, once, under the lines: the rounds rule's own sentence beside the publishing one.
       await expect(screen.lockNotes()).toHaveCount(2);
-      expect((await stored(event.id)).defaultTeeId, "a refused save moved the tees under a card").toBe(white.id);
+      await expect(screen.lockNotes().nth(1)).toContainText(POLICY_FIXED);
+      await expect(screen.lockNotes().nth(1)).toContainText(FROZEN);
+      // The tournament's tees are NOT what the card fixed (N6f): that line stays open, on White.
+      await expect(screen.row("tees")).not.toHaveAttribute("data-row-state", "locked");
+      await expect(screen.row("tees")).toContainText("White");
+      const kept = await stored(event.id);
+      expect(kept.teePolicy, "a refused save moved who may play other tees under a card").toBe(before);
+      expect(kept.defaultTeeId).toBe(white.id);
     } finally {
       await dropClub(mark).catch(() => {});
     }

@@ -11,8 +11,9 @@ import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
-import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock } from "@/lib/services/round-change";
 import { changeWithinLimit } from "@/lib/services/event-limit";
+import { lockEventFirst } from "@/lib/services/round-cards";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -104,11 +105,23 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   // as the tee doors in actions/courses.ts refuse (D6). The same value resent is no change, so the whole form may be resent.
   const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (teeRefusal) return { ok: false, error: teeRefusal };
+  const policyMoves = next.teePolicy !== cleanSettings(event).teePolicy;
 
   // A league whose weekly sign-up is turned off, with no league table, is a tournament like any other from here: the plan's
   // limit is asked at that change, before a setting or a code is written. Any other save is never asked it.
-  const saved = await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, (tx) => tx.event.update({ where: { id: eventId }, data: next }));
+  // A change of tee policy takes the Event lock and asks the rounds rule again behind it (F-R6, 23 Dec 2026), whatever the plan:
+  // a first card that landed since the ask above is seen, and refused in the rule's words. Any other save queues behind nobody.
+  const saved = await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, async (tx): Promise<string | null> => {
+    if (policyMoves) {
+      await lockEventFirst(tx, eventId);
+      const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" });
+      if (frozen) return frozen;
+    }
+    await tx.event.update({ where: { id: eventId }, data: next });
+    return null;
+  });
   if (!saved.ok) return { ok: false, error: saved.error };
+  if (saved.value) return { ok: false, error: saved.value };
 
   /**
    * A STATE, NOT A TRANSITION.

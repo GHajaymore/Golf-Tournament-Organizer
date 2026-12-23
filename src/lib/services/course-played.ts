@@ -1,10 +1,13 @@
 import { prisma } from "@/lib/db";
-import { isWholeCard } from "@/lib/courses";
+
+import { needsCourseData } from "@/lib/courses";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { roundKicker } from "@/lib/domain/round-label";
+import { courseAnswer } from "./course-resolution";
 import { enteredCardCount, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
+import { tournamentRead, tournamentsRead } from "./tournament-read";
 
 /**
  * WHICH PLAYED ROUNDS AND MATCHES ARE SCORED ON THIS COURSE CARD.
@@ -78,6 +81,10 @@ export const canKeepHistory = (e: PlayedOnCourse) => e.routes.every((r) => r ===
  * chosen in one place (`saveEvent`, which takes its name, its city and the old card with it and asks the details lock), so this
  * names that place and writes nothing. Event details saves the new course before it sends the list, and so is never refused here.
  *
+ * A COMPLETED TOURNAMENT IS NOT GIVEN ITS COURSE EITHER. One completed with no course, or with several and none chosen, has rounds
+ * that name none; the list leaving it exactly one would have them all read from that card, and its final results with them. An
+ * Organizer reopens it first.
+ *
  * `keep` is every course left on the tournament. Asked on the transaction that takes them off, under the Event lock.
  */
 export async function keepsItsCourse(eventId: string, keep: readonly string[], db: LockDb): Promise<string | null> {
@@ -86,17 +93,21 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     where: { id: eventId },
     select: { status: true, courseId: true, customPars: true, customStrokeIndex: true, courses: { select: { courseId: true } } },
   });
-  const rounds = await db.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, description: true, type: true }, orderBy: { position: "asc" } });
+  const rounds = await db.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, description: true, type: true, format: true, scoringBasis: true }, orderBy: { position: "asc" } });
   const matches = await db.match.findMany({
     where: { eventId, courseId: gone },
     select: { id: true, stageId: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
   });
   const off = (id: string | null): id is string => id !== null && !keep.includes(id);
-  // A tournament that names no course and has no card of its own is scored on its only venue (the "venue" route above).
-  const only = event && !event.courseId && !isWholeCard(event.customPars, event.customStrokeIndex) && event.courses.length === 1 ? event.courses[0].courseId : null;
-  const followed = event?.courseId ?? only;
+  // What a round that names no course is scored on: the tournament's course, or its only venue (the "venue" route above).
+  const answer = event ? courseAnswer({ match: null, round: null, event, venues: event.courses.map((c) => c.courseId) }) : null;
+  const followed = answer?.at === "course" ? answer.courseId : null;
   const atThem = rounds.flatMap((r) => (off(r.courseId ?? followed) ? [{ ...r, courseId: (r.courseId ?? followed)! }] : []));
   const own = event && off(event.courseId) ? event.courseId : null;
+  if (event && isFinished(event.status) && (answer?.at === "none" || answer?.at === "not-chosen")) {
+    const gains = courseAnswer({ match: null, round: null, event, venues: keep }).at === "course";
+    if (gains && rounds.some((r) => (r.courseId === null || off(r.courseId)) && needsCourseData([r]))) return COMPLETED_ROUNDS;
+  }
   if (atThem.length === 0 && matches.length === 0 && !own) return null;
   if (event && isFinished(event.status)) return COMPLETED_ROUNDS;
 
@@ -105,9 +116,17 @@ export async function keepsItsCourse(eventId: string, keep: readonly string[], d
     const r = rounds.find((x) => x.id === id);
     return roundKicker(r?.description, r?.type ?? "this round");
   };
+  // What is SCORED on the round's card, not what is entered in the round: a match that names a course of its own is asked about below.
+  const t = atThem.length > 0 ? await tournamentRead(db, eventId) : null;
   for (const r of atThem) {
-    if ((await enteredCardCount(eventId, r.id, db)) === 0) continue;
+    const read = t?.rounds.find((x) => x.id === r.id);
+    if (!read?.scored) continue;
     const course = await named(r.courseId);
+    const { name, closed } = read;
+    const results = read.knockout ? `${name}'s results on the Bracket` : `${name}'s scores on Score entry`;
+    // A finished round's scores cannot be cleared, so the way out starts by unticking it.
+    if (closed) return `${name} was played at ${course}, and its ${read.knockout ? "results" : "scores"} are worked out from that card. Keep ${course} ticked. If it is the wrong course, untick “This round is finished” on ${name} first. Then clear ${results} and take ${course} off here.`;
+    if (read.knockout) return `${name} was played at ${course}, and its results are worked out from that card. Keep ${course} ticked, or clear ${results} first.`;
     return `${label(r.id)} was played at ${course}, and its scores are worked out from that card. Keep ${course} ticked, or clear that round’s scores on Score entry first.`;
   }
   const [played] = await playedOf(db, matches);
@@ -146,28 +165,31 @@ export async function playedOnCourse(
     wholeEvent.add(e.id);
   }
 
-  // venue: no course and no card of its own, and this is the ONLY venue.
+  // venue: no course and no card of its own, and this is the ONLY venue. A card is par AND stroke index: pars typed alone are none,
+  // and that tournament is scored on this course (19 Dec 2026, it was left out here).
   const byVenue = await db.event.findMany({
-    where: { organizationId, courseId: null, customPars: "", courses: { some: { courseId } } },
-    select: { id: true, name: true, courses: { select: { courseId: true } } },
+    where: { organizationId, courseId: null, courses: { some: { courseId } } },
+    select: { id: true, name: true, courseId: true, customPars: true, customStrokeIndex: true, courses: { select: { courseId: true } } },
   });
   for (const e of byVenue) {
-    if (e.courses.length !== 1) continue;
+    if (courseAnswer({ match: null, round: null, event: e, venues: e.courses.map((c) => c.courseId) }).at !== "course") continue;
     touch(e.id, e.name, "venue");
     wholeEvent.add(e.id);
   }
 
-  // round: a Stage with this course. Played when the round holds a card.
+  // round: a Stage with this course. Played when something in it is scored off the ROUND's card: a match with a course of its own is
+  // counted at that one, and a tie decided on the Bracket was read off no card at all.
   const stages = await db.stage.findMany({
     where: { courseId, event: { organizationId } },
     select: { id: true, eventId: true, event: { select: { name: true } } },
   });
   const countedStages = new Set<string>();
+  const read = stages.length > 0 ? await tournamentsRead(db, { id: { in: [...new Set(stages.map((s) => s.eventId))] } }) : [];
+  const offTheirCard = new Set(read.flatMap((t) => t.rounds.filter((r) => r.scoredOffItsCard).map((r) => r.id)));
   for (const s of stages) {
-    const cards = await enteredCardCount(s.eventId, s.id);
-    if (cards === 0) continue;
+    if (!offTheirCard.has(s.id)) continue;
     countedStages.add(s.id);
-    touch(s.eventId, s.event.name, "round").parts += cards;
+    touch(s.eventId, s.event.name, "round").parts += await enteredCardCount(s.eventId, s.id, db);
   }
 
   // match: a Match with this course. Played as `playedOf` says it: a hole decided, a card, or a side's card filed under it.
@@ -190,7 +212,7 @@ export async function playedOnCourse(
 
   const out: PlayedOnCourse[] = [];
   for (const [id, e] of found) {
-    const cards = wholeEvent.has(id) ? await enteredCardCount(id) : e.parts;
+    const cards = wholeEvent.has(id) ? await enteredCardCount(id, undefined, db) : e.parts;
     if (cards === 0) continue;
     out.push({ id, name: e.name, cards, routes: [...e.routes].sort() });
   }

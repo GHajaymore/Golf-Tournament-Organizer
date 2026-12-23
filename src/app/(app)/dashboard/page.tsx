@@ -41,10 +41,12 @@ import { CopyLastEvent } from "@/components/CopyLastEvent";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { eventNextFor } from "@/lib/services/event-next";
 import { endEarlyOf } from "@/lib/domain/lifecycle-track";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { legacyJobShape, viewOf } from "@/lib/domain/next-press";
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
+import { roundsStillToGetACourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { navForRole, screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
@@ -419,6 +421,10 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * never reaches here — it is sent to its one screen at the top.)
    */
   const orgFacts = isStaff ? await orgSetupFactsFor(session.email, session.name, session.eventId) : null;
+  // Not on a completed tournament: nothing there can be chosen until it is reopened, and Rounds & formats says so.
+  // Scored with no course, and, once published, still to be scored with none: the second is said while there is time to choose it.
+  const noCourse =
+    isStaff && event.status !== "completed" ? [...(await roundsToPutRight(state)), ...(isLaunched(event.status) ? await roundsStillToGetACourse(state) : [])] : [];
   // The secretary's home — the club's jobs and the tournaments a copy may start from.
   const home = isStaff ? await secretaryHomeFor(session) : null;
   const orgSetup = orgFacts ? orgSetupState(orgFacts) : null;
@@ -898,6 +904,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             reviewing: reviewsScores(state.event.shape)
               ? state.reviewing
               : { ...state.reviewing, cards: 0, matches: 0, knockouts: 0, total: 0 },
+            // A round scored with no course: nobody else will ever say so, and its strokes may be wrong.
+            noCourse,
             // The knockout's one round, so its line opens Score entry at that round while that is shown.
             ...(state.stages.filter((s) => isKnockoutRound(s.type)).length === 1
               ? { knockoutRoundId: state.stages.find((s) => isKnockoutRound(s.type))!.id }

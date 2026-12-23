@@ -459,6 +459,9 @@ export function StrokePlayEntry({
             after[id] = heardStored(id, sent, stored);
             // What the record holds now: where a later Locked refusal puts this card back to.
             storedCards.current[id] = stored;
+          } else if (res.refused) {
+            // Nothing to choose between: the words, and what was typed stays typed.
+            failed.push({ id, why: res.refused });
           } else {
             // Said where the press was: both cards go in front of the person.
             setConflict({ id, theirs: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) });

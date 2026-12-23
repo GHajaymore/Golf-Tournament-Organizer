@@ -5,6 +5,8 @@ import { usesExpenses } from "@/lib/services/expenses";
 import { gamesShownTo, moneyShownTo, potsHeldFromPlayers, roundMoneyShownTo, POTS_HELD_FROM_PLAYERS } from "@/lib/services/money-shown";
 import { MoneyClient } from "@/components/MoneyClient";
 import { RoundMoney } from "@/components/RoundMoney";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
 import { MoreInfo } from "@/components/MoreInfo";
 import { prisma } from "@/lib/db";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
@@ -260,6 +262,7 @@ export default async function MoneyPage() {
           player's stake in it is still being played: that is their exposure,
           which CLAUDE.md says a player walking to the first tee wants and must
           keep. Without a ledger the pots ARE the screen, as before. */}
+      {!casual && <CourseChosenNote lines={await sideGamesWorkedAgain(session, session.eventId)} />}
       {(!ledger || liveStake) && <RoundMoney view={rounds} casual={casual} />}
       {ledger ? (
         <MoneyClient

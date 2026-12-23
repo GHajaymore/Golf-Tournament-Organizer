@@ -400,7 +400,7 @@ describe("what the player's money screen says about an opt-out pot", () => {
 
   it("does not read an opt-out DERIVED pot as empty while charging for it", async () => {
     const stage = await prisma.stage.create({
-      data: { eventId, position: 0, type: "Stroke Play", format: "Stroke Play", holes: 18 },
+      data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18 },
     });
     const game = await prisma.sideGame.create({
       data: { eventId, stageId: stage.id, kind: "low-gross", buyInCents: 500, entryMode: "opt-out" },
@@ -420,7 +420,7 @@ describe("what the player's money screen says about an opt-out pot", () => {
 describe("tapping the join button on an opt-out derived pot", () => {
   const freshGame = async (entryMode: "opt-in" | "opt-out") => {
     const stage = await prisma.stage.create({
-      data: { eventId, position: 0, type: "Stroke Play", format: "Stroke Play", holes: 18 },
+      data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18 },
     });
     return prisma.sideGame.create({
       data: { eventId, stageId: stage.id, kind: "birdies", buyInCents: 500, entryMode },

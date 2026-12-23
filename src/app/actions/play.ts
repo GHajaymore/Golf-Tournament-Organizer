@@ -20,6 +20,7 @@ import { checkRateLimit, clearRateLimit } from "@/lib/rate-limit";
 import { clientAddress } from "@/lib/client-address";
 // The machine's play refusal (`refusals.play`, state machine PR 4).
 import { playRefusedBecause, refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-payload";
 import { matchIsOver } from "@/lib/domain/match";
@@ -332,6 +333,8 @@ export async function savePlayMatchHoles(
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards (`matchKeptBy`).
   const keptOnCards = await keptByRefusal(match.stageId, "holes");
   if (keptOnCards) return { ok: false, error: keptOnCards };
@@ -493,6 +496,8 @@ export async function savePlayMatchResult(
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  if (noCourse) return { ok: false, error: noCourse };
   // A round kept on stroke cards takes strokes, not a phoned-in result.
   const keptOnCards = await keptByRefusal(match.stageId, "holes");
   if (keptOnCards) return { ok: false, error: keptOnCards };
@@ -693,6 +698,8 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       pickUps: opts?.pickUps,
       readPickUps: opts?.readPickUps,
     });
+    // Nothing to choose between: the words alone, and the card stays on the phone.
+    if (!result.ok && result.refused) return { ok: false, error: result.refused };
     if (!result.ok) {
       // Said with the holes in dispute and the newer card, so the phone can show
       // what is there now; nothing was written.
@@ -829,6 +836,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  if (noCourse) return { ok: false, error: noCourse };
   // A closed round is refused at the sink, `mayWriteMatch`, below (B128).
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) return { ok: false, error: keptByHoles };

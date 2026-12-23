@@ -275,7 +275,8 @@ export function CourseSetupPrompt({
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => applySaved(c)}
-                style={{ fontSize: 13 }}
+                // A long course name wraps inside its button: `.btn` keeps its words on one line, and the page then slid sideways on a phone.
+                style={{ fontSize: 13, whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%", textAlign: "left", paddingTop: 6, paddingBottom: 6 }}
               >
                 <Icon name="flag-pennant" /> {c.name}
                 {c.city && <span className="text-muted" style={{ marginLeft: 5 }}>{c.city}</span>}

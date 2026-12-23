@@ -197,12 +197,18 @@ describe("nothing reads a skins pot without saying whose it is", () => {
   };
 
   /**
-   * A query that means EVERY pot and reads no figure, by its exact text, with the reason. Not a shape let past: the
-   * fault this sweep is for also began by listing the pots' rounds, so another such query is read before it is placed.
+   * A query that means EVERY pot, by its exact text, with the reason: it reads no figure, or one player's own off his own row. Not a
+   * shape let past: the fault this sweep is for also began by listing the pots' rounds, so another such query is read before it is placed.
    */
-  const ASKS_ONLY_WHICH_ROUNDS: Record<string, string> = {
+  const MEANS_EVERY_POT: Record<string, string> = {
     "src/lib/services/money-recorded.ts({ where: priced, ...one })":
       "which tournaments hold a priced pot, the club's or a group's: either one holds the currency. No pot is read from the answer.",
+    "src/lib/services/round-course-put-right.ts({ where, select: { stageId: true } })":
+      "which rounds given a course hold a pot, the club's or a group's: whether the question says a side game there may move after a payment. No pot is read from the answer.",
+    "src/lib/services/tee-sheet-replace.ts({ where: { eventId, stageId }, select: { buyInCents: true, entrants: { where: { playerId }, select: { confirmed: true } } } })":
+      "one absent player's own stake in each pot he is in, the club's or a group's, said in the record of who took his place. It is read off his row on that pot: nothing is added up, shared out or fetched again.",
+    "src/lib/services/tournament-facts.ts({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } })":
+      "which rounds hold net skins with something to play for, the club's or a group's: either one needs the tees rated. No pot is read from the answer.",
     "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":
       "which rounds a disqualified player has paid into the skins of, the club's or a group's: whether the record says they were worked again. No pot is read from the answer.",
   };
@@ -218,15 +224,16 @@ describe("nothing reads a skins pot without saying whose it is", () => {
         // source cut the `groupKey` off and reported two correct readers as
         // faults. A guard that flags correct code is the one somebody deletes.
         const src = stripComments(readFileSync(file, "utf8"));
-        if (!/prisma\.skinsPot\.(findMany|findFirst)/.test(src)) continue;
+        // Whatever the client is called: a transaction's own (`tx`, `db`) reads the same pots as `prisma`.
+        if (!/\.skinsPot\s*\.\s*(findMany|findFirst)/.test(src)) continue;
         // The query must mention groupKey — either filtering to the club's
         // ("") or selecting it so the caller can pass it on.
-        const calls = src.split(/prisma\.skinsPot\.(?:findMany|findFirst)/).slice(1);
+        const calls = src.split(/\.skinsPot\s*\.\s*(?:findMany|findFirst)/).slice(1);
         for (const call of calls) {
           const head = call.slice(0, 300);
           // `select: { id: true }` existence probes do not read money.
           if (/select:\s*\{\s*id:\s*true\s*\}/.test(head)) continue;
-          const asked = Object.keys(ASKS_ONLY_WHICH_ROUNDS).find((q) => (relative(process.cwd(), file).split("\\").join("/") + head).startsWith(q));
+          const asked = Object.keys(MEANS_EVERY_POT).find((q) => (relative(process.cwd(), file).split("\\").join("/") + head).startsWith(q));
           if (asked) placed.add(asked);
           else if (!/groupKey/.test(head)) {
             offenders.push(file.replace(process.cwd(), ""));
@@ -238,6 +245,6 @@ describe("nothing reads a skins pot without saying whose it is", () => {
       offenders,
       `these read skins pots without deciding whose:\n${offenders.join("\n")}`,
     ).toEqual([]);
-    expect([...placed], "a placed query that is no longer there").toEqual(Object.keys(ASKS_ONLY_WHICH_ROUNDS));
+    expect([...placed], "a placed query that is no longer there").toEqual(Object.keys(MEANS_EVERY_POT));
   });
 });

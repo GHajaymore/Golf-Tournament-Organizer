@@ -34,6 +34,8 @@ import { SectionFold } from "@/components/setup/SectionFold";
 import { fieldGamesHome, prizeTableHalf } from "@/lib/domain/money-parts";
 import { MONEY_MODE_LABEL } from "@/lib/domain/money-mode";
 import { isMatch } from "@/lib/tournament-shape";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
 
 export const metadata = screenMetadata("/prizes");
 
@@ -308,6 +310,7 @@ export default async function PrizesPage({
       {(await potsHeldFromPlayers(session.eventId)) && (
         <p className="text-muted" style={{ fontSize: 14, margin: "0 0 16px", lineHeight: 1.5 }}>{POTS_HELD_FROM_PLAYERS}</p>
       )}
+      <CourseChosenNote lines={isMatch(state.event.shape) ? [] : await sideGamesWorkedAgain(session, session.eventId)} />
       {/* FIRST, AND ONE LINE ON A PHONE (R8a): the answer decides what everything below means. Open until the first answer is
           given; once it is, the fold says it ("Money: …") and the press is one tap away. A change of mode deletes nothing. */}
       {newScreen && moneySetup && (
