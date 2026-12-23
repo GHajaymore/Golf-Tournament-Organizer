@@ -30,6 +30,28 @@ import { randomBytes } from "node:crypto";
  * played), as `unrated-tee`, the reason the panel names. After the press it was rated off the Blue at a course nobody
  * played: a 90 is 113 / 137 x (90 - 74.9) = 12.45, 12.5.
  *
+ * K6-K13, A SET CHOSEN AFTER "NO SET" WAS KEPT (the Principal Engineer's review of #1892, 23 Dec, item 1, SERIOUS; item 2).
+ * The cure marks a tournament that keeps no set (`defaultTeeKept` with no `defaultTeeId`), and choosing a set on Event
+ * details wrote `{ defaultTeeId: <set>, defaultTeeKept: false }`: the mark was gone, a round naming no course was given every
+ * set again, and 20.6 was 29 for 21 once more. The Golf Product Lead, 23 Dec ("Keeps no set"): Rules of Handicapping 6.1, a
+ * Course Handicap comes from the tees of the round played, so such a tournament has no "tournament's tees"; tees belong to
+ * each round, at that round's own course, and THE MARK IS NEVER CLEARED BY CHOOSING A SET. Choosing Blue at the second course
+ * puts it on every round there that has not started and has no tees of its own:
+ *   "Saved: Blue for Round 2 at zz Second Links. Round 1 stays on the Handicap Index, because its course has no tees."
+ * and a round there that has started keeps its own ("Round 2 keeps White, because it has started."). Where no round can take
+ * it, nothing is saved:
+ *   "No round is played at zz Second Links yet, so there is nothing to put on Blue. Name the course on a round first, on Rounds & formats."
+ * A round AT the second course is scored on the second course's own card, par 72 (`courseForMatch`: the round's course
+ * first), so its figures are worked on 72: off Blue 2822.2 / 113 = 24.975; + 2.9 = 27.875 -> 28; off White 2698.6 / 113 =
+ * 23.881; + 0.9 = 24.781 -> 25. (The ruling's K11 says "26 on par 71"; a round that names the second course is not on the
+ * card's par 71, so 25 is the figure here, and the row asserts that it does not move.)
+ * Item 2, the roster (flights, registration, flights made by handicap): none from any set, the Handicap Index as it is.
+ * Asserted through the one roster reader a door reaches, flights made by handicap (Divisions, two flights): 20.6 and 20.4
+ * are 21 and 20 on the index, and TIE off either set at the second course on either par (26 / 26, 29 / 29, 25 / 25,
+ * 28 / 28), so the seed order then puts 20.6 in the lower division with 5.0, where the index puts him with 30.0. (The draw
+ * sorts whole strokes; a draw that sorted the unrounded figure would order them as the index does off any set, and this
+ * row could not see the fault. The registration and flights screens' own figure is not reachable from here.)
+ *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts
@@ -39,7 +61,9 @@ const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveClubCourse, setEventCourses, setEventDefaultTee } = await import("@/app/actions/courses");
+const { saveClubCourse, setEventCourses, setEventDefaultTee, setStageCourse } = await import("@/app/actions/courses");
+const { addStage, clearRoundScores, regenGroups } = await import("@/app/actions/tournament");
+const { setStageAllowance } = await import("@/app/actions/teams");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { memberHandicapRecord } = await import("@/lib/services/handicap-record");
@@ -65,6 +89,10 @@ const PAR_72 = new Array<number>(18).fill(4);
 const BARE_INDEX = 21;
 const OFF_THEIR_BLUE = byTheRule(206, 749, 137, CARD_PAR);
 const OFF_THEIR_WHITE = byTheRule(206, 729, 131, CARD_PAR);
+/** A round AT the second course, on its own card, par 72. */
+const SECOND_PAR = PAR_72.reduce((a, b) => a + b, 0);
+const BLUE_THERE = byTheRule(206, 749, 137, SECOND_PAR);
+const WHITE_THERE = byTheRule(206, 729, 131, SECOND_PAR);
 
 const f = { org: "" };
 let made = 0;
@@ -83,30 +111,39 @@ interface Made {
   first: string;
   firstName: string;
   second: string;
+  secondName: string;
+  white: string;
   blue: string;
   one: string;
   two: string;
+  /** A third round, where asked for (`third`). */
+  three: string | null;
   player: string;
+  /** Where Round 1 is a round of matches: the golfer's match, still to play, against Dan (10.2). */
+  pair: { match: string; dan: string } | null;
 }
 
 /**
  * The first course with a card and no tees; the second with White 72.9 / 131 first and Blue 74.9 / 137 second. A
  * two-round medal, the golfer 20.6. `typedCard`: the tournament has the first course's card typed onto it and names no
- * course (the second door); otherwise the first course is the tournament's own.
+ * course (the second door); otherwise the first course is the tournament's own. `roundOne: "matches"`: Round 1 is a round of
+ * matches instead, Abe beat Ben on the 18th (hole by hole, no card), and the golfer and Dan are still to play. `third`: a
+ * third round, a medal, naming no course until a test names one.
  */
-async function weekend(over: { typedCard?: boolean } = {}): Promise<Made> {
+async function weekend(over: { typedCard?: boolean; roundOne?: "medal" | "matches"; third?: boolean } = {}): Promise<Made> {
   made += 1;
   const firstName = `${TAG} first links ${made}`;
   const first = await prisma.course.create({
     data: { organizationId: f.org, name: firstName, city: "", pars: JSON.stringify(PARS), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(SI) },
   });
+  const secondName = `${TAG} second links ${made}`;
   const second = await prisma.course.create({
     data: {
-      organizationId: f.org, name: `${TAG} second links ${made}`, city: "",
+      organizationId: f.org, name: secondName, city: "",
       pars: JSON.stringify(PAR_72), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
     },
   });
-  await prisma.tee.create({ data: { courseId: second.id, name: `${TAG} White`, courseRating: 72.9, slopeRating: 131, par: 72, position: 0 } });
+  const white = await prisma.tee.create({ data: { courseId: second.id, name: `${TAG} White`, courseRating: 72.9, slopeRating: 131, par: 72, position: 0 } });
   const blue = await prisma.tee.create({ data: { courseId: second.id, name: `${TAG} Blue`, courseRating: 74.9, slopeRating: 137, par: 72, position: 1 } });
   const ownCard = over.typedCard
     ? { course: `${TAG} typed links`, customPars: JSON.stringify(PARS), customYards: JSON.stringify(YARDS), customStrokeIndex: JSON.stringify(SI) }
@@ -119,31 +156,80 @@ async function weekend(over: { typedCard?: boolean } = {}): Promise<Made> {
     },
   });
   await prisma.eventCourse.create({ data: { eventId: event.id, courseId: first.id } });
-  const round = (position: number) =>
+  const round = (position: number, kind: "medal" | "matches" = "medal") =>
     prisma.stage.create({
-      data: { eventId: event.id, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, nine: "full" },
+      data: {
+        eventId: event.id, position, holes: 18, scoringBasis: "net", handicapAllowance: 100, nine: "full",
+        ...(kind === "matches" ? { type: "Round Robin", format: "Match Play" } : { type: "Stroke Play Round", format: "Stroke Play" }),
+      },
     });
-  const one = await round(0);
+  const one = await round(0, over.roundOne ?? "medal");
   const two = await round(1);
-  const player = await prisma.player.create({
-    data: { eventId: event.id, name: `${TAG} golfer`, email: `${TAG}-golfer-${made}-${RUN}@example.invalid`, seed: 1, status: "confirmed", handicap: 20.6 },
-  });
+  const three = over.third ? await round(2) : null;
+  const entrant = (name: string, handicap: number, seed: number) =>
+    prisma.player.create({
+      data: { eventId: event.id, name: `${TAG} ${name}`, email: `${TAG}-${name.toLowerCase()}-${made}-${RUN}@example.invalid`, seed, status: "confirmed", handicap },
+    });
+  const player = await entrant("golfer", 20.6, 1);
+  let pair: Made["pair"] = null;
+  if (over.roundOne === "matches") {
+    const flight = await prisma.group.create({ data: { eventId: event.id, name: `${TAG} flight`, position: 0 } });
+    const [dan, abe, ben] = [await entrant("Dan", 10.2, 2), await entrant("Abe", 12.0, 3), await entrant("Ben", 14.0, 4)];
+    await prisma.match.create({
+      data: { eventId: event.id, stageId: one.id, groupId: flight.id, round: 1, playerAId: abe.id, playerBId: ben.id, holes: JSON.stringify(["A", ...new Array(17).fill("H")]) },
+    });
+    const toPlay = await prisma.match.create({ data: { eventId: event.id, stageId: one.id, groupId: flight.id, round: 1, playerAId: player.id, playerBId: dan.id, holes: "[]" } });
+    pair = { match: toPlay.id, dan: dan.id };
+  }
   await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${TAG} secretary`, role: "admin" } });
   session.current = { email: EMAIL, name: `${TAG} secretary`, eventId: event.id, role: "admin", viewRole: "admin" };
-  return { event: event.id, first: first.id, firstName, second: second.id, blue: blue.id, one: one.id, two: two.id, player: player.id };
+  return {
+    event: event.id, first: first.id, firstName, second: second.id, secondName, white: white.id, blue: blue.id,
+    one: one.id, two: two.id, three: three?.id ?? null, player: player.id, pair,
+  };
 }
 
 const strokes = async (t: Made, round: string) => (await loadEventState(t.event))!.strokeHandicapFor(t.player, round);
-/** Round 1 played: a 90, and the round frozen at that card, as the save door does. */
-async function roundOneIn(t: Made, approved = false) {
+/** A round played by the golfer: a 90, and the round frozen at that card, as the save door does. */
+async function cardIn(t: Made, stageId: string, approved = false) {
   await prisma.scorecard.create({
-    data: { eventId: t.event, stageId: t.one, playerId: t.player, strokes: JSON.stringify(new Array(18).fill(5)), ...(approved ? { status: "approved" } : {}) },
+    data: { eventId: t.event, stageId, playerId: t.player, strokes: JSON.stringify(new Array(18).fill(5)), ...(approved ? { status: "approved" } : {}) },
   });
-  await freezeRoundHandicaps(t.event, t.one);
+  await freezeRoundHandicaps(t.event, stageId);
 }
+/** Round 1 played. */
+const roundOneIn = (t: Made, approved = false) => cardIn(t, t.one, approved);
 /** The first course's card put right, "Keep those results" answered. */
 const keepThose = (t: Made) =>
   saveClubCourse({ id: t.first, name: t.firstName, city: "", pars: CORRECTED, yards: YARDS, strokeIndex: SI, played: "keep-history" });
+
+/** The golfer and Dan, in the match of Round 1 they still have to play. */
+async function pairStrokes(t: Made): Promise<number[]> {
+  const state = (await loadEventState(t.event))!;
+  return [state.matchHandicapFor(t.player, t.pair!.match), state.matchHandicapFor(t.pair!.dan, t.pair!.match)];
+}
+/** What the tournament holds: "keeps no set" is `defaultTeeKept` with no `defaultTeeId`. */
+const markOf = (t: Made) => prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { defaultTeeId: true, defaultTeeKept: true } });
+const KEEPS_NO_SET = { defaultTeeId: null, defaultTeeKept: true };
+const roundTees = async (stageId: string) => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { teeId: true } })).teeId;
+
+type Answer = Awaited<ReturnType<typeof setEventDefaultTee>>;
+/** Every word of a press's answer but its error, whatever field the cure puts them in, as one line. */
+function asOneLine(res: Answer): string {
+  const out: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") out.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  for (const [key, value] of Object.entries(res)) if (key !== "error") walk(value);
+  return out.join(" ").replace(/\s+/g, " ").trim();
+}
+/** The Golf Product Lead, 23 Dec ("Keeps no set", 3): no round at the second course can take Blue, so nothing is saved. */
+const nothingToPutOnBlue = (t: Made) =>
+  `No round is played at ${t.secondName} yet, so there is nothing to put on ${TAG} Blue. Name the course on a round first, on Rounds & formats.`;
+/** The same, the press taken: Blue goes on the rounds there, said with the rounds that stay on the index. */
+const STAYS = "Round 1 stays on the Handicap Index, because its course has no tees.";
 
 beforeAll(async () => {
   await cleanup();
@@ -164,6 +250,30 @@ describe("the figures, worked by hand", () => {
     expect(CORRECTED.reduce((a, b) => a + b, 0)).toBe(CARD_PAR);
     expect([Math.round(20.6), OFF_THEIR_BLUE, OFF_THEIR_WHITE]).toEqual([BARE_INDEX, 29, 26]);
     expect(Math.abs((20.6 * 137) / 113 + (74.9 - 71) - 28.875)).toBeLessThan(0.001);
+  });
+
+  it("a round AT the second course, on its own par 72: 28 off Blue, 25 off White", () => {
+    expect(SECOND_PAR).toBe(72);
+    expect([BLUE_THERE, WHITE_THERE]).toEqual([28, 25]);
+    // The absolute row, in decimals: 20.6 x 137 / 113 + (74.9 - 72) = 27.875.
+    expect(Math.abs((20.6 * 137) / 113 + (74.9 - 72) - 27.875)).toBeLessThan(0.001);
+  });
+
+  it("the roster's pair: 20.6 and 20.4 are 21 and 20 on the index, and tie off either set on either par", () => {
+    // The second course's White and Blue, rating in tenths and slope.
+    const sets: Array<[number, number]> = [[729, 131], [749, 137]];
+    expect([Math.round(20.6), Math.round(20.4)]).toEqual([21, 20]);
+    for (const [rating, slope] of sets) {
+      for (const par of [CARD_PAR, SECOND_PAR]) expect(byTheRule(206, rating, slope, par)).toBe(byTheRule(204, rating, slope, par));
+    }
+    expect([byTheRule(204, 729, 131, CARD_PAR), byTheRule(204, 749, 137, CARD_PAR)]).toEqual([26, 29]);
+    // And 5.0 and 30.0 stay below and above them off any of the four.
+    for (const [rating, slope] of sets) {
+      for (const par of [CARD_PAR, SECOND_PAR]) {
+        expect(byTheRule(50, rating, slope, par)).toBeLessThan(byTheRule(204, rating, slope, par));
+        expect(byTheRule(300, rating, slope, par)).toBeGreaterThan(byTheRule(206, rating, slope, par));
+      }
+    }
   });
 });
 
@@ -225,5 +335,144 @@ describe("D19-29-FOR-21, the second door: a typed card, its only course with no 
     expect(await strokes(t, t.one), "the fixture: the bare index while the first course is the only one").toBe(BARE_INDEX);
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
     expect(await strokes(t, t.one), `26 is the second course's White against the card's par 71 (25 against the set's own par 72): the same fault`).toBe(BARE_INDEX);
+  });
+});
+
+describe("K6-K9: a set chosen after 'no set' was kept, where no round is played at its course: refused, the mark kept, 21", () => {
+  it("K6: the second door (K5's set-up), then Blue chosen: refused in the ruled words, the mark kept, Round 1 21 (it was given 29)", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, "no round names the second course, so there is nothing to put Blue on, and nothing is saved").toMatchObject({ ok: false, error: nothingToPutOnBlue(t) });
+    expect(await markOf(t), "the mark is never cleared by choosing a set").toEqual(KEEPS_NO_SET);
+    expect(await strokes(t, t.one), "29 is the second course's Blue against the card's par 71: the mark was wiped").toBe(BARE_INDEX);
+    expect(await strokes(t, t.two)).toBe(BARE_INDEX);
+    expect([await roundTees(t.one), await roundTees(t.two)], "nothing written on the rounds either").toEqual([null, null]);
+  });
+
+  it("K7: K1's set-up, Round 1's scores cleared after the keeping press, then Blue chosen: refused, Rounds 1 and 2 21", async () => {
+    const t = await weekend();
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    await roundOneIn(t);
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    // The way out the frozen round's refusal gives ("Clear Round 1's scores"), pressed as the secretary would.
+    expect(await clearRoundScores(t.one)).toMatchObject({ ok: true });
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, "with Round 1 cleared nothing started refuses it, and still no round names the second course").toMatchObject({ ok: false, error: nothingToPutOnBlue(t) });
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+    expect([await strokes(t, t.one), await strokes(t, t.two)], "29 and 29 off the second course's Blue: the mark was wiped").toEqual([BARE_INDEX, BARE_INDEX]);
+  });
+
+  it("K8: a round of matches with one result, Keep those results, then Blue chosen: refused, the pair still to play 21 and 10", async () => {
+    const t = await weekend({ roundOne: "matches" });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await pairStrokes(t), "the fixture: the first course has no tees, so both play off the index").toEqual([BARE_INDEX, 10]);
+    const saved = await keepThose(t);
+    expect(saved, saved.error).toMatchObject({ ok: true });
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, "a round of matches never refused the tees; here no round names the second course").toMatchObject({ ok: false, error: nothingToPutOnBlue(t) });
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+    // Dan 10.2 off Blue on par 71: 1397.4 / 113 = 12.367; + 3.9 = 16.267, 16. The golfer: 28.875, 29.
+    expect(await pairStrokes(t), "29 and 16 are the second course's Blue: the matches still to play were moved off the index").toEqual([BARE_INDEX, 10]);
+  });
+
+  it("K9: the member's record, through K8's door: Round 2 played after the refused press is counted out as 'unrated-tee', never rated off Blue", async () => {
+    const t = await weekend({ roundOne: "matches" });
+    const member = await prisma.member.create({
+      data: { organizationId: f.org, name: `${TAG} golfer ${made}`, email: `${TAG}-member-${made}-${RUN}@example.invalid`, handicap: 20.6 },
+    });
+    await prisma.player.update({ where: { id: t.player }, data: { memberId: member.id } });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: false, error: nothingToPutOnBlue(t) });
+    // Round 2, a medal at the first course (it names none), played and approved after the press.
+    await cardIn(t, t.two, true);
+    expect(await strokes(t, t.two), "29 off the second course's Blue").toBe(BARE_INDEX);
+    const r = await memberHandicapRecord(f.org, member.id);
+    // Rated off the second course's Blue: (90 - 74.9) x 113 / 137 = 1706.3 / 137 = 12.455, 12.5, a permanent record.
+    expect({ differentials: r?.differentials ?? null, unratedTee: r?.skipped["unrated-tee"] ?? null }).toEqual({ differentials: [], unratedTee: 1 });
+  });
+});
+
+describe("K10-K13: a set chosen after 'no set' was kept, where a round IS played at its course: on that round, the mark kept", () => {
+  it("K10: Round 2 names the second course; Blue chosen: taken, on Round 2 as its own tees (28 on its par 72), the mark kept, Round 1 21", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    expect(await strokes(t, t.two), "the fixture: Round 2 at the second course, its first set (White) on its own par 72").toBe(WHITE_THERE);
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await markOf(t), "the mark is never cleared by choosing a set: Blue goes on the round, not the tournament").toEqual(KEEPS_NO_SET);
+    expect(await roundTees(t.two), "Round 2 holds Blue as its own tees").toBe(t.blue);
+    expect(await strokes(t, t.two)).toBe(BLUE_THERE);
+    expect(await strokes(t, t.one), "29 is Blue against the card's par 71: the round with no tees was moved onto it").toBe(BARE_INDEX);
+    expect(asOneLine(res), "the answer says where Blue went and who stays on the index").toContain(
+      `Saved: ${TAG} Blue for Round 2 at ${t.secondName}. ${STAYS}`,
+    );
+  });
+
+  it("K11: as K10, and Round 2 at the second course has STARTED on its fallback White: it keeps White (25), Blue goes on Round 3", async () => {
+    const t = await weekend({ typedCard: true, third: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    expect(await setStageCourse(t.three!, t.second)).toMatchObject({ ok: true });
+    await cardIn(t, t.two);
+    // 25 on the second course's own par 72 (24.781); the ruling's "26 on par 71" is not the card this round is scored on.
+    expect(await strokes(t, t.two), "the fixture: Round 2 frozen off White at its first card").toBe(WHITE_THERE);
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+    expect([await roundTees(t.two), await strokes(t, t.two)], "Round 2 keeps the White it started on, unchanged").toEqual([t.white, WHITE_THERE]);
+    expect([await roundTees(t.three!), await strokes(t, t.three!)], "Round 3, not started, takes Blue").toEqual([t.blue, BLUE_THERE]);
+    expect(await strokes(t, t.one)).toBe(BARE_INDEX);
+    const words = asOneLine(res);
+    expect(words).toContain(`Saved: ${TAG} Blue for Round 3 at ${t.secondName}.`);
+    expect(words).toContain(STAYS);
+    expect(words, "section 6's line, unchanged").toContain(`Round 2 keeps ${TAG} White, because it has started.`);
+  });
+
+  it("K12: as K10, then a round ADDED that names no course: 21, never 28 or 29 (the mark survived the press)", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    // Rounds & formats' Add a round, then its allowance line at 100%, as this file's rounds are (a medal recommends 95%).
+    const added = await addStage("Stroke Play Round", { format: "Stroke Play" });
+    expect(added.error, "the fixture: the round is added").toBeUndefined();
+    expect(await setStageAllowance(added.id!, 100)).toMatchObject({ ok: true });
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: added.id! }, select: { courseId: true } })).courseId, "the fixture: it names no course").toBeNull();
+    expect(await strokes(t, added.id!), "29 is Blue on the card's par 71 (28 on its own 72): the tournament had taken Blue").toBe(BARE_INDEX);
+    expect(await strokes(t, t.one)).toBe(BARE_INDEX);
+  });
+
+  it("K13: the roster (flights made by handicap) prices 20.6 at 21, never 26, before and after K10's press", async () => {
+    const t = await weekend({ typedCard: true });
+    const entrant = async (name: string, handicap: number, seed: number) =>
+      (await prisma.player.create({
+        data: { eventId: t.event, name: `${TAG} ${name}`, email: `${TAG}-${name.toLowerCase()}-${made}-${RUN}@example.invalid`, seed, status: "confirmed", handicap },
+      })).id;
+    const yan = await entrant("Yan", 20.4, 2);
+    const zed = await entrant("Zed", 5.0, 3);
+    const wes = await entrant("Wes", 30.0, 4);
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    /**
+     * Divisions, two flights: lowest first. On the index, 5 / 20 / 21 / 30: the golfer (20.6) is drawn with Wes (30.0). Off
+     * either set at the second course the golfer and Yan TIE (the figures row), so seed order puts the golfer with Zed.
+     */
+    const drawn = async () => {
+      expect(await regenGroups("divisions", "count", 2)).toMatchObject({ ok: true });
+      const flightOf = new Map((await prisma.player.findMany({ where: { eventId: t.event }, select: { id: true, groupId: true } })).map((p) => [p.id, p.groupId]));
+      return {
+        flights: new Set(flightOf.values()).size,
+        golferWithWes: flightOf.get(t.player) === flightOf.get(wes),
+        yanWithZed: flightOf.get(yan) === flightOf.get(zed),
+      };
+    };
+    const onTheIndex = { flights: 2, golferWithWes: true, yanWithZed: true };
+    expect(await drawn(), "before the press: 26 and 26 off the second course's White (its first set) put the golfer with Zed").toEqual(onTheIndex);
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    expect(await drawn(), "after the press: 29 and 29 off Blue, the same tie").toEqual(onTheIndex);
   });
 });
