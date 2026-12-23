@@ -96,7 +96,7 @@ export function RoundGoneOnPhone() {
                         disabled
                         aria-label={`${p.name}, hole ${holeNo}${par ? `, par ${par}` : ""}: ${score}`}
                       >
-                        <span style={{ fontSize: 12 }}>{holeNo}</span> <strong>{score}</strong>
+                        <span style={{ fontSize: 13 }}>{holeNo}</span> <strong>{score}</strong>
                       </button>
                     );
                   })}

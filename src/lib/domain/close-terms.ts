@@ -1,5 +1,6 @@
 import { keepsDataForever, PLANS, PAR_ROUND_WINDOW_DAYS, PAR_LIFESPAN_DAYS } from "../plans";
 import { clubDayBegins, clubToday } from "./club-clock";
+import { addDays } from "./round-dates";
 
 /**
  * DOES COMPLETING THIS TOURNAMENT DELETE IT?
@@ -66,11 +67,11 @@ export const ROUND_WINDOW_DAYS = PAR_ROUND_WINDOW_DAYS;
 export const LIFESPAN_DAYS = PAR_LIFESPAN_DAYS;
 const DAY = 24 * 3600 * 1000;
 
-/** A calendar day moved by whole days — calendar arithmetic, never 24-hour blocks (a club's day can be 23 or 25 hours). */
-const dayPlus = (day: string, days: number): string => {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-};
+/**
+ * A calendar day moved by whole days — calendar arithmetic, never 24-hour blocks (a club's day can be 23 or 25 hours).
+ * The one calendar shift the app has (`addDays`, round-dates), never a day cut off an ISO timestamp.
+ */
+const dayPlus = (day: string, days: number): string => addDays(day, days);
 
 /**
  * THE CLUB'S DAY THE GOLF BEGAN, from what can be seen: the earliest round date
