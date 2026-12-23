@@ -1,0 +1,75 @@
+import { judgePress, type SeenFact } from "@/lib/domain/seen-figure";
+
+/**
+ * WHAT A DOOR DOES WITH A PRESS, BEFORE IT WRITES (D19-UNTOUCHED-BOX; `domain/seen-figure.ts` is the rule). Never writes.
+ *
+ * A `"use server"` export is a public endpoint and its types are erased, so `saw` is read here with a boundary check: a plain object
+ * of at most 24 keys, arrays at most 18 long, else it is treated as absent. It is only ever compared, never stored.
+ *
+ * The door's order: who may call, its lock scope, then this, then its own refusals on `whole` (what was not sent filled from what
+ * is held, so a card, a tee or "closes before it opens" is still judged complete), then a write of ONLY `write`, guarded by `guard`
+ * in its WHERE (or under a row lock), so that a figure landed between this read and that write is not written over unseen.
+ */
+export type SeenPress<H extends Record<string, unknown>> =
+  | {
+      ok: true;
+      /** What was sent, over what is held. */
+      whole: H;
+      /** The parts to write; a part not here is not written. */
+      write: readonly string[];
+      /** The held value of every decision part this press writes, for the WHERE of the write. */
+      guard: Partial<H>;
+      /** Facts not sent whose figure changed since the person saw it: the door says it kept them. */
+      kept: readonly string[];
+    }
+  | { ok: false; fact: string; changed: Partial<H> };
+
+const MAX_KEYS = 24;
+const MAX_LIST = 18;
+
+/** `saw` off a press, if it is the shape a screen sends; anything else is a press that says nothing of what it saw. */
+export function sawOf(input: unknown): Record<string, unknown> | undefined {
+  if (!input || typeof input !== "object" || !("saw" in input)) return undefined;
+  const saw = (input as { saw: unknown }).saw;
+  if (!saw || typeof saw !== "object" || Array.isArray(saw)) return undefined;
+  const entries = Object.entries(saw as Record<string, unknown>);
+  if (entries.length > MAX_KEYS) return undefined;
+  const fits = (v: unknown, depth: number): boolean => {
+    if (v === null || ["string", "number", "boolean"].includes(typeof v)) return typeof v !== "string" || v.length <= 2000;
+    if (depth > 2) return false;
+    if (Array.isArray(v)) return v.length <= MAX_LIST && v.every((x) => fits(x, depth + 1));
+    if (typeof v === "object") {
+      const inner = Object.values(v as Record<string, unknown>);
+      return inner.length <= MAX_KEYS && inner.every((x) => fits(x, depth + 1));
+    }
+    return false;
+  };
+  return entries.every(([, v]) => fits(v, 0)) ? (saw as Record<string, unknown>) : undefined;
+}
+
+/** The facts of a press that a door judges: every part it names that the press carries. */
+export function sentOf(facts: readonly SeenFact[], input: unknown): Record<string, unknown> {
+  const sent: Record<string, unknown> = {};
+  if (!input || typeof input !== "object") return sent;
+  for (const fact of facts)
+    for (const part of fact.parts) {
+      const v = (input as Record<string, unknown>)[part];
+      if (Object.prototype.hasOwnProperty.call(input, part) && v !== undefined) sent[part] = v;
+    }
+  return sent;
+}
+
+export function pressAsSeen<H extends Record<string, unknown>>(facts: readonly SeenFact[], held: H, input: unknown): SeenPress<H> {
+  const sent = sentOf(facts, input);
+  const judged = judgePress(facts, held, sent, sawOf(input));
+  if (!judged.ok) return { ok: false, fact: judged.fact, changed: judged.changed as Partial<H> };
+  const decides = new Set(facts.filter((f) => f.decides).flatMap((f) => f.parts));
+  const guard: Partial<H> = {};
+  for (const part of judged.write) if (decides.has(part)) (guard as Record<string, unknown>)[part] = held[part];
+  return { ok: true, whole: { ...held, ...sent } as H, write: judged.write, guard, kept: judged.kept };
+}
+
+/** Only the parts a press writes, of what it would store. */
+export function onlyWritten<T extends Record<string, unknown>>(data: T, write: readonly string[]): Partial<T> {
+  return Object.fromEntries(Object.entries(data).filter(([k]) => write.includes(k))) as Partial<T>;
+}

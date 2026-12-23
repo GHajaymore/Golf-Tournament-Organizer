@@ -50,6 +50,29 @@ export function boxLeft<V>(box: TypedBox<V>, typed: V, stored: V): { box: TypedB
   return { box: withoutWords(box), send: false }; // the box shows what is stored again, so a refusal has nothing left to say
 }
 
+/**
+ * The box was left and NOTHING WAS TYPED in it since it was last settled (told by the input event, never by comparing: the
+ * Golf Product Lead's ruling of 22 Dec 2026, Q1 and Q3). Only what a person typed travels, so it is never sent, unless what it
+ * holds is a press still to be answered or settled (on its way, refused, or an answer lost), which `boxLeft` decides as before.
+ * `changed`: the box still holds a figure the screen has moved on from (another screen saved it), so it is to show `changed`,
+ * and its line says so (Q4).
+ */
+export function boxLeftUntouched<V>(box: TypedBox<V>, inBox: V, stored: V): { box: TypedBox<V>; send: boolean; changed?: V } {
+  if (box.onWay.length > 0 || box.notSaved) return boxLeft(box, inBox, stored);
+  const shows = boxShows(box, stored);
+  return inBox === shows ? { box, send: false } : { box, send: false, changed: shows };
+}
+
+/**
+ * The club said no to the oldest one on its way because what it holds is no longer the figure the person saw (rule 2). `now` is
+ * what it holds, so the box shows that (a box never shows an unsaved figure once left), until a screen that shows it, or a newer
+ * one, is up. `shown` is what the screen says is stored at that moment. Nothing of it is "not saved": the refusal's own line says it.
+ */
+export function answeredChanged<V>(box: TypedBox<V>, now: V, shown: V): TypedBox<V> {
+  const [, ...onWay] = box.onWay;
+  return { onWay, held: { value: now, over: shown } };
+}
+
 /** The box was left with something it does not take, so it goes back to `shows`. What is not known to be stored stays said. */
 export function boxPutBack<V>(box: TypedBox<V>, stored: V): { box: TypedBox<V>; shows: V } {
   const next = box.onWay.length > 0 || box.notSaved?.unsure ? box : withoutWords(box);

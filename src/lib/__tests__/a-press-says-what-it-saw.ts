@@ -4,7 +4,9 @@
  * The ruling: a typed figure that decides a result, a handicap, money or the card is sent WITH the figure the person saw when they
  * began typing, and the club refuses it once, in words naming the new figure, when what it holds is no longer that one. The same
  * figure sent twice is Saved, never refused (rule 4). WHAT is ruled; the shape "what they saw" takes on the way to the club is the
- * Principal Engineer's (HOW), and is not chosen yet.
+ * Principal Engineer's (HOW): CHOSEN 22 Dec 2026 (design section 0, built in `domain/seen-figure.ts` and `services/seen-press.ts`), and
+ * it is the shape below. A door whose facts arrive in one object reads `saw` off that object (`updatePrize(id, { amount, saw })`); a
+ * door with positional arguments takes it as one more trailing object (`setBracketResult(key, result, winner, { saw: { result } })`).
  *
  * So the hard cases written against the ruling build their presses with `saw` and read them with `seenIn`, and nothing else in those
  * files knows the shape. The builder changes THESE TWO FUNCTIONS to the shape chosen, and no row changes. Until then the figures seen

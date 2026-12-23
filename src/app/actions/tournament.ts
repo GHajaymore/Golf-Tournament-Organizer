@@ -80,7 +80,7 @@ import type { Session } from "@/lib/auth";
 
 /** Who writes a score: an account session, or a guest's player link wearing its shape (J39/J40). */
 type ScoreActor = Session & { guest?: GuestIdentity | null };
-import { clubNameClash, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
+import { clubNameClash, currencyForEvent, formattingForEvent, golfTermsForEvent, organizationForNewEvent, settingsForNewEvent } from "@/lib/services/organization";
 import { clubExistsQuestion } from "@/lib/domain/org-name-match";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { accessibleEvents, effectiveAccess } from "@/lib/services/access";
@@ -273,7 +273,9 @@ import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier
 import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
-import { isCurrencyCode } from "@/lib/domain/money-format";
+import { isCurrencyCode, minorUnitDigits, money as moneyWords } from "@/lib/domain/money-format";
+import { lookAgain, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
+import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { forgetTableCutsFrom } from "@/lib/services/cut-record";
@@ -688,6 +690,8 @@ export interface SignupInput {
 export interface SignupResult {
   ok: boolean;
   error?: string;
+  /** Refused because the club holds a figure the person never saw: what it holds (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
   /** After launch: what is left to do for the new entry (a tee time, a flight). */
   said?: string;
 }
@@ -986,6 +990,25 @@ export interface SignupPatch {
   handicapType?: string;
   email?: string;
   phone?: string;
+  /** What the box showed when the typing began, by fact (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
+  saw?: { handicap?: unknown; email?: unknown };
+}
+
+/**
+ * An entry's facts, as a press judges them: the index decides strokes (rule 2); name and phone are plain text (rule 3). The email
+ * hands the entry's sign-in to whoever holds it (`tournament.ts` revokes the old address and grants the new one).
+ */
+const SIGNUP_FACTS: readonly SeenFact[] = [
+  { name: "handicap", parts: ["handicap"], decides: true },
+  { name: "email", parts: ["email"], decides: false, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
+  { name: "name", parts: ["name"], decides: false },
+  { name: "phone", parts: ["phone"], decides: false },
+];
+const signupHeld = (p: { handicap: number; email: string; name: string; phone: string }) => ({ handicap: p.handicap, email: p.email, name: p.name, phone: p.phone });
+/** The refusal of a press typed over a figure the person never saw, in the ruling's words. */
+function signupRefusal(fact: string, player: { name: string; handicap: number; email: string }, patch: SignupPatch): SignupResult {
+  if (fact === "email") return { ok: false, error: lookAgain(`${player.name}'s email`, player.email || "no email"), changed: { email: player.email } };
+  return { ok: false, error: typedOverUnseen(indexFigure(player.handicap), indexFigure(Number(patch.handicap))), changed: { handicap: player.handicap } };
 }
 
 /** Edit an existing player's details in place — e.g. correcting a handicap after import. */
@@ -1063,7 +1086,23 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     data.phone = phone;
   }
   if (Object.keys(data).length === 0) return { ok: true };
-  await prisma.player.update({ where: { id: playerId }, data });
+  // What decides is written only over the figure the person saw (rule 2; the same figure again is Saved, rule 4), and only over
+  // the figure read above: one landed between that read and this write is judged again from a fresh read.
+  const judged = pressAsSeen(SIGNUP_FACTS, signupHeld(player), patch);
+  if (!judged.ok) {
+    await refresh();
+    return signupRefusal(judged.fact, player, patch);
+  }
+  const guard = { ...(data.handicap !== undefined ? { handicap: player.handicap } : {}), ...(data.email !== undefined ? { email: player.email } : {}) };
+  const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
+  if (wrote.count === 0) {
+    const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
+    if (!now) return { ok: false, error: "Player not found." };
+    const again = pressAsSeen(SIGNUP_FACTS, signupHeld(now), patch);
+    await refresh();
+    if (!again.ok) return signupRefusal(again.fact, now, patch);
+    return { ok: false, error: `${now.name}'s details were changed on another screen. Look again before saving.` };
+  }
 
   /**
    * A CASUAL ROUND TAKES THE CORRECTION (2026-10-07).
@@ -5295,23 +5334,46 @@ async function writeBracketWinner(db: Prisma.TransactionClient, eventId: string,
   }
 }
 
+/** A tie's margin, as a press judges it: it decides the result (D19-UNTOUCHED-BOX, rule 2), compared as the club keeps it. */
+const MARGIN_FACTS: readonly SeenFact[] = [{ name: "result", parts: ["result"], decides: true, clean: (_p, v) => cleanMargin(String(v ?? "")) }];
+
 /**
  * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
  * a yes and says "Saved" (`useTypedBoxes`). The winner is asked of the row in the same write, because a margin is one player's win:
  * typed for a winner since changed or taken back, it would be a false result.
  */
-export async function setBracketResult(key: string, result: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
+export async function setBracketResult(
+  key: string,
+  result: string,
+  winnerId: string,
+  /** `saw`: the margin the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
+  seen?: { saw?: { result?: unknown } },
+): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   // Strings, whatever a request sends: an object here would be a filter of its own.
   const [tie, winner] = [String(key), String(winnerId)];
-  const before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
   const now = cleanMargin(result);
-  const moved = await prisma.bracketWinner.updateMany({
-    where: { eventId, key: tie, winnerId: winner },
-    data: { result: now },
-  });
+  const press = { result: now, saw: seen && typeof seen === "object" ? seen.saw : undefined };
+  // The margin decides the result: one typed over a margin the secretary never saw is refused, naming the one held (rule 2), and the
+  // same margin sent again is Saved (rule 4). The held margin is in the WHERE, so one landed between the read and the write is too.
+  let before: { result: string } | null = null;
+  let moved = { count: 0 };
+  for (let attempt = 0; attempt < 2 && moved.count === 0; attempt++) {
+    before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+    if (!before) break; // the winner moved: said below, before any word of a margin
+    const judged = pressAsSeen(MARGIN_FACTS, { result: before.result }, press);
+    if (!judged.ok) {
+      await refresh();
+      return { ok: false, error: typedOverUnseen(before.result || "no result", now || "no result"), changed: { result: before.result } };
+    }
+    if (judged.write.length === 0) return { ok: true }; // the club holds it already
+    moved = await prisma.bracketWinner.updateMany({
+      where: { eventId, key: tie, winnerId: winner, result: before.result },
+      data: { result: now },
+    });
+  }
   if (moved.count === 0)
     return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
   // A margin is part of the result, so changing it is on the record too (review of
@@ -7011,10 +7073,20 @@ export async function addPrize(category: string, amount: number, detail = ""): P
   return { ok: true };
 }
 
+/** A prize line's facts (D19-UNTOUCHED-BOX): its amount decides money (rule 2); its name and detail are plain text (rule 3). */
+const PRIZE_FACTS: readonly SeenFact[] = [
+  { name: "amount", parts: ["amount"], decides: true },
+  { name: "category", parts: ["category"], decides: false },
+  { name: "detail", parts: ["detail"], decides: false },
+];
+/** A prize's amount as the club writes it: `Prize.amount` is in WHOLE units, unlike every other money column. */
+const prizeWords = (amount: number, currency: string) => moneyWords(Math.round(amount * 10 ** minorUnitDigits(currency)), currency);
+
 export async function updatePrize(
   prizeId: string,
-  data: { category?: string; detail?: string; amount?: number },
-): Promise<{ ok: boolean; error?: string }> {
+  /** `saw`: the amount the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
+  data: { category?: string; detail?: string; amount?: number; saw?: { amount?: unknown } },
+): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
   if (locked) return locked;
@@ -7038,7 +7110,24 @@ export async function updatePrize(
     if (badAmount) return { ok: false, error: badAmount };
     patch.amount = sum;
   }
-  const moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId }, data: patch });
+  // The amount decides money: one typed over a figure the secretary never saw is refused, naming the one held (rule 2); the same
+  // amount sent again is Saved (rule 4). The held amount is in the WHERE of the write, so one landed between this read and the
+  // write is refused too, from a fresh read.
+  let moved = { count: 0 };
+  let written: typeof patch = {};
+  for (let attempt = 0; attempt < 2 && moved.count === 0; attempt++) {
+    const held = await prisma.prize.findFirst({ where: { id: prizeId, eventId }, select: { amount: true, category: true, detail: true } });
+    if (!held) break;
+    const seen = pressAsSeen(PRIZE_FACTS, held, { ...patch, saw: data?.saw });
+    if (!seen.ok) {
+      const currency = await currencyForEvent(eventId);
+      await refresh();
+      return { ok: false, error: typedOverUnseen(prizeWords(held.amount, currency), prizeWords(patch.amount ?? 0, currency)), changed: { amount: held.amount } };
+    }
+    written = onlyWritten(patch, seen.write);
+    if (Object.keys(written).length === 0) return { ok: true }; // the club holds it already
+    moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId, ...seen.guard }, data: written });
+  }
   // Only what happened is on the record: a prize that is not this
   // tournament's changes nothing, and used to be logged as edited all the same
   // (the class of `disputeMatch`, 2026-10-11).
@@ -7048,7 +7137,7 @@ export async function updatePrize(
   await logAudit(
     eventId,
     "prize.update",
-    Object.entries(patch).map(([k, v]) => `${k}: ${v}`).join(", ") || "no change",
+    Object.entries(written).map(([k, v]) => `${k}: ${v}`).join(", ") || "no change",
   );
   await refresh();
   return { ok: true };
