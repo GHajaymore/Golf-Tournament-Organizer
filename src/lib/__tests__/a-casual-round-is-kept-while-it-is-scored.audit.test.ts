@@ -30,7 +30,7 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const prisma = new PrismaClient();
-const TAG = "zz-removal-admin-p2";
+const TAG = "zz-removal-admin-p2m";
 const HOST = `${TAG}.host@example.invalid`;
 
 let session: { eventId: string; email: string; viewRole: string; name: string; role: string; userId: string; accountId: string } | null = null;

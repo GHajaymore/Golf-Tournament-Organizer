@@ -52,7 +52,7 @@ import { PrismaClient } from "@prisma/client";
  */
 
 const prisma = new PrismaClient();
-const TAG = "zz-removal-admin-p1";
+const TAG = "zz-removal-admin-p1m";
 const session = { email: "", name: `${TAG} secretary`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
 
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
