@@ -10,11 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *            figure held (`changed`), which is what the person has now seen
  *   else     stored
  *
+ * A round scored by a split (`split`, "60 / 40"; the ruling of 23 Dec 2026, "The allowance refusal on Best Ball and split
+ * rounds"): with no committee figure the split is in force, never a flat figure, so it equals no figure typed; a refusal names
+ * it ("the 60 / 40 split"), Back is "Back to the split", and a figure typed over it is "not saved", never "type it again".
+ *
  * Every other door these screens could press is answered yes and never changes `held`.
  */
 const club = vi.hoisted(() => {
-  const state = { held: 100, recommended: 95, presses: [] as unknown[][] };
-  const inForce = (figure: number) => (figure > 0 ? figure : state.recommended);
+  const state = { held: 100, recommended: 95, split: null as string | null, presses: [] as unknown[][] };
+  const inForce = (figure: number) => (figure > 0 ? `${figure}%` : state.split !== null ? `the ${state.split} split` : `${state.recommended}%`);
   const sawOf = (press: unknown): number | undefined => {
     if (!press || typeof press !== "object" || !("saw" in press)) return undefined;
     const said = (press as { saw?: Record<string, unknown> }).saw?.allowance;
@@ -26,8 +30,11 @@ const club = vi.hoisted(() => {
     const saw = sawOf(args[3]);
     if (inForce(percent) === inForce(state.held)) return { ok: true };
     if (saw !== undefined && saw !== state.held) {
-      const pressed = percent > 0 ? `You typed ${percent}%: type it again to replace it.` : `You pressed Back to ${state.recommended}%: press it again to replace it.`;
-      return { ok: false, error: `Changed to ${inForce(state.held)}% on another screen. ${pressed}`, changed: { allowance: state.held } };
+      const splitHeld = state.held === 0 && state.split !== null;
+      const typed = splitHeld ? `Your ${percent}% was not saved.` : `You typed ${percent}%: type it again to replace it.`;
+      const back = state.split !== null ? "the split" : `${state.recommended}%`;
+      const pressed = percent > 0 ? typed : `You pressed Back to ${back}: press it again to replace it.`;
+      return { ok: false, error: `Changed to ${inForce(state.held)} on another screen. ${pressed}`, changed: { allowance: state.held } };
     }
     state.held = percent;
     return { ok: true };
@@ -60,7 +67,8 @@ import { RoundAllowance } from "@/components/RoundAllowance";
 import { RoundTeamScoring } from "@/components/RoundTeamScoring";
 import { round, stagesOf } from "./rounds-card-fixture";
 import { seenIn } from "./a-press-says-what-it-saw";
-import { buttonSaying, byLabel, draw, pressButton, settled, type Screen } from "./untouched-money-box-harness";
+import { buttonSaying, byLabel, draw, pressButton, settled, typeInto, type Screen } from "./untouched-money-box-harness";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 
 /**
  * PIECE D'S CURE, FINDING 1 (the Principal Engineer's review of 50f807881, 23 Dec 2026): "BACK TO N%" SAYS IT SAW THE FIGURE THE
@@ -85,16 +93,35 @@ import { buttonSaying, byLabel, draw, pressButton, settled, type Screen } from "
  * RED on 50f807881: F1-RA and F1-RT, at their first `seenIn` (the press says 90, the live row). Planted fault for the cure:
  * `opened.current` put back to the prop in `sawNow` / `allowanceSaw`.
  *
+ *   F4c-s   Teams & pairs, Greensomes at a flat 50%: A types 45%, B has gone back to the split, Save is refused; the panel is
+ *           redrawn on the split, which draws no flat box: the refusal's line is still said, nothing on the panel says "type it
+ *           again" (the Golf Product Lead's ruling of 23 Dec 2026, rule 3), and the screens' reader of a refusal
+ *           (`saysChangedElsewhere`) knows the split's new ending. RED on cd437e1a2 at that last: its pattern wants "You typed".
+ *           Planted fault: the line drawn only beside the box (`qa-breaks-piece-d-split-words-2026-12-23.json`).
+ *
  *   npx vitest run piece-d-cure-hard-cases
  */
 
 const ALLOWANCE_BOX = "Handicap allowance percent";
 const line = (figure: number) => <RoundAllowance stageId="s1" info={{ allowance: figure, recommended: 95, overridden: true }} />;
 const team = (share: number) => <RoundTeamScoring stageId="r1" info={stagesOf([round(1, { format: "Four-Ball", share })])[0].teamScoring!} />;
+/** Appendix C, greensomes: 60% of the lower course handicap, 40% of the higher. */
+const GREENSOMES_SPLIT = [60, 40];
+/** What the format stores as its flat figure (`formats.ts`), never used in the arithmetic while the split is in force. */
+const GREENSOMES_FLAT = 100;
+/** The panel as Teams & pairs draws it: the split shown (its loader gives the format's shares), and the committee's flat figure, if any. */
+const greensomes = (share: number) => (
+  <RoundTeamScoring stageId="r1" info={{ ...stagesOf([round(1, { format: "Greensomes", share })])[0].teamScoring!, shares: GREENSOMES_SPLIT }} />
+);
+/** The ruling's sentence for a figure typed over a split back in force (23 Dec, question 1). */
+const SPLIT_REFUSAL = "Changed to the 60 / 40 split on another screen. Your 45% was not saved.";
+/** How many boxes on the screen carry this label (none is an answer here, where `byLabel` fails). */
+const boxesLabelled = (screen: Screen, label: string) => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("aria-label") === label).length;
 
 let screen: Screen;
 beforeEach(() => {
   club.state.presses.length = 0;
+  club.state.split = null;
 });
 afterEach(() => {
   screen?.close();
@@ -166,5 +193,30 @@ describe("F1 Back to N% says what the editor was opened with (a team round's pan
     await pressButton(screen, buttonSaying(screen, "Back to 85%"));
     expect(seenIn(club.state.presses[0] ?? [], "allowance")).toBe(90);
     expect(club.state.held, "A saw 90 and pressed Back to 85%, and it was not stored").toBe(0);
+  });
+});
+
+describe("F4c-s a split round's refusal on Teams & pairs: nobody is told to type again where there is no box", () => {
+  it("F4c-s Greensomes at a flat 50%: A types 45%; B has gone back to the split; Save is refused and the panel redrawn on the split: the line is said, the box is gone, nothing says type it again", async () => {
+    club.state.held = 50;
+    club.state.recommended = GREENSOMES_FLAT;
+    club.state.split = GREENSOMES_SPLIT.join(" / ");
+    screen = await draw(greensomes(50));
+    await pressButton(screen, buttonSaying(screen, "Change"));
+    await typeInto(byLabel(screen, ALLOWANCE_BOX), "45");
+    club.state.held = 0;
+    await pressButton(screen, buttonSaying(screen, "Save"));
+    const [press] = club.state.presses;
+    expect(press?.[1], "Save did not send the 45% typed").toBe(45);
+    expect(seenIn(press ?? [], "allowance"), "the press did not say the flat 50% the box was opened with").toBe(50);
+    expect(club.state.held, "45% was stored over the split B went back to, which A never saw").toBe(0);
+
+    // The redraw the refusal brings: the split in force, no committee figure, so the panel draws no flat line and no box.
+    screen.show(greensomes(0));
+    await settled();
+    expect(boxesLabelled(screen, ALLOWANCE_BOX), "STAGING: the redrawn panel still draws the allowance box, so this proves nothing").toBe(0);
+    expect(screen.text(), "the refusal's line went with the box: A is never told the 45% was not saved").toContain(SPLIT_REFUSAL);
+    expect(screen.text(), "the panel tells A to type again where no box is drawn (23 Dec, rule 3)").not.toMatch(/type it again/i);
+    expect(saysChangedElsewhere(SPLIT_REFUSAL), "the screens' reader of a refusal does not know the split's ending, so a screen handed no `changed` throws the line away").toBe(true);
   });
 });

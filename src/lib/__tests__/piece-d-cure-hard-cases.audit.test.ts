@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
+import { BEST_BALL_KEPT } from "@/lib/round-allowance";
 
 /**
  * PIECE D'S CURE AT THE CLUB: THE ALLOWANCE DOOR (`setStageAllowance`), FINDINGS 2, 3 AND 4 of the Principal Engineer's review of
@@ -35,16 +36,24 @@ import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
  *     Best Ball round says the figure as its card says it (`teamAllowanceShort`)"; finding 4).
  *       F4a   Best Ball, best 1, sides of 4 and 3: A saw the committee's 80%, B took it off, A types 70%: refused naming each
  *             side's own figure, "75% for sides of 4, 85% for sides of 3", never one figure                   RED on 50f807881
- *       F4b   Best Ball: A saw 80%, B stored 60%, A presses Back: the pressed words never say a figure no side would play
- *             ("Back to 85%" while the four plays 75%)                                                         RED on 50f807881
- *       F4c   Greensomes (a split, 60 / 40): A saw a flat 50%, B went back to the split, A types 45%: refused naming the
- *             split, never "100%" (the format's flat figure, which no side plays while the split is in force)    RED on 50f807881
- *       F4d   Greensomes: A saw 50%, B stored 40%, A presses Back to the split: the pressed words are the button's, never
- *             "Back to 100%"                                                                                   RED on 50f807881
+ *       F4a-n Best Ball, sides not drawn: the same press: "Changed to each side's own figure on another screen", never 85%
+ *                                                                                                              RED on cd437e1a2
+ *       F4b   Best Ball: A saw 80%, B stored 60%, A presses Back: the pressed words are the button's own, "Back to each side's
+ *             own figure", never a list of figures no button shows                                             RED on cd437e1a2
+ *       F4b-p Best Ball kept at the figure it began at: the button reads "Back to 85%", and so does the refusal
+ *       F4c   Greensomes (a split, 60 / 40): A saw a flat 50%, B went back to the split, A types 45%: "Changed to the 60 / 40
+ *             split on another screen. Your 45% was not saved.", never "100%", never "type it again"           RED on cd437e1a2
+ *       F4c-w Greensomes with the committee's own split 55 / 45: the same press names "the 55 / 45 split"     RED on cd437e1a2
+ *       F4d   Greensomes: A saw 50%, B stored 40%, A presses Back to the split: "... You pressed Back to the split: ...",
+ *             never "Back to 100%"                                                                             RED on cd437e1a2
+ *       F4e   Greensomes: A saw a FLAT 100%, B went back to the split, A types 90%: refused, the split kept. A flat 100% of
+ *             the combined handicaps and the split are never the same allowance, though `effectiveAllowance` answers 100
+ *             for both, so the press is judged "seen" and 90% is written over a split A never saw            RED on cd437e1a2
  *       F4-C  control: Best Ball with a committee figure held (60%): refused naming 60%, as a flat figure is said everywhere
  *
- * F4c and F4d hold the GUARANTEE (the split named, no flat figure in force that is not), not a sentence: Golf has not ruled the
- * words for a split round (the PE's review, finding 4: "For Golf (not blocking)"), and the PE's exact fix changes Best Ball only.
+ * The F4 sentences are the Golf Product Lead's, exactly ("The allowance refusal on Best Ball and split rounds", 23 Dec 2026): the
+ * first half says what the round plays NOW as its card says it; the second quotes the Back button as it is drawn; and where the
+ * split is back in force Teams & pairs draws no flat box, so nobody is told to type again ("Your 45% was not saved.").
  *
  * The figures, worked by hand from the Rules of Handicapping (2024), not by the app's route:
  *   - Appendix C: individual stroke play 95%; Best Ball at stroke play, a side of 4 counting 1 ball 75%; a side of 3 has no row
@@ -53,8 +62,13 @@ import { COMPLETED_ROUNDS } from "@/lib/domain/round-change";
  *     once, .5 up. Off 12.4, slope 131, rating 71.2, par 71: 12.4 x 131 / 113 = 14.3752, + 0.2 = 14.5752. At 95% 13.8464,
  *     plays off 14; at 90% 13.1177, plays off 13; at 85% 12.3889, plays off 12.
  *
+ *   - Greensomes (Appendix C) for two players off 14.5752 each: 60% x 14.5752 + 40% x 14.5752 = 14.5752, the side plays off 15;
+ *     a flat 90% of the combined 29.1504 is 26.2354, off 26. That is what F4e's 90% written over the split hands the pair.
+ *
  * Planted faults for the cure: the bare `id` WHERE put back for a press judged "already held" (F2a, F2b); the seen judgement moved
- * back above the rounds rule (F3a, F3b); `now` put back to `effectiveAllowance(...)%` for a Best Ball round (F4a).
+ * back above the rounds rule (F3a, F3b); `now` put back to `effectiveAllowance(...)%` for a Best Ball round (F4a). For the split
+ * words (`qa-breaks-piece-d-split-words-2026-12-23.json`): the door's Back words given their own copy (F4b, F4d); the split said
+ * as 100% (F4c, F4c-w, F4e); "type it again" left on the split sentence (F4c, F4c-w, F4e).
  *
  *   npx vitest run --config vitest.audit.config.ts piece-d-cure-hard-cases
  */
@@ -116,6 +130,10 @@ const DRAWN = { medal: 100, bestBall: 80, greensomes: 50 } as const;
 const MEDAL_RECOMMENDED = 95;
 /** 12.4 x 131 / 113 + (71.2 - 71), worked by hand (see the head). */
 const COURSE_HANDICAP = 14.5752;
+/** A committee's own Greensomes split, in place of Appendix C's 60 / 40 (F4c-w). */
+const COMMITTEE_SPLIT = [55, 45];
+/** A flat figure of the whole: full handicap of the side's combined course handicaps (F4e). */
+const FLAT_FULL = 100;
 /** What the medal's players play off at the figure the club holds: the allowance in force, taken exactly, rounded once, .5 up. */
 const playsOff = (stored: number) => Math.floor((COURSE_HANDICAP * (stored > 0 ? stored : MEDAL_RECOMMENDED)) / 100 + 0.5);
 
@@ -123,6 +141,10 @@ interface Club {
   event: string;
   medal: string;
   bestBall: string;
+  /** A Best Ball round kept at the figure it began at (`Stage.bestBallAtChange` "kept"), its sides drawn (F4b-p). */
+  bestBallPinned: string;
+  /** A Best Ball round with no sides drawn yet (F4a-n). */
+  bestBallUndrawn: string;
   greensomes: string;
   session: Record<string, string>;
 }
@@ -155,6 +177,15 @@ async function makeClub(): Promise<Club> {
   const medal = (await stage(0, "Stroke Play", DRAWN.medal)).id;
   const bestBall = (await stage(1, "Best Ball", DRAWN.bestBall, 1)).id;
   const greensomes = (await stage(2, "Greensomes", DRAWN.greensomes)).id;
+  const bestBallPinned = (
+    await plain.stage.create({
+      data: {
+        eventId: event, position: 3, type: "Stroke Play Round", format: "Best Ball", scoringBasis: "net", holes: 18,
+        handicapAllowance: DRAWN.bestBall, countBest: 1, bestBallAtChange: BEST_BALL_KEPT,
+      },
+    })
+  ).id;
+  const bestBallUndrawn = (await stage(4, "Best Ball", DRAWN.bestBall, 1)).id;
   const names = ["Isolde Marchbank", "Corwin Fallowfield", "Wenna Trelawny", "Piran Holloway", "Elowen Brackett", "Tamsin Rook", "Jory Penwarden"];
   const players: string[] = [];
   for (const [seed, name] of names.entries()) {
@@ -166,13 +197,16 @@ async function makeClub(): Promise<Club> {
       ).id,
     );
   }
-  // The Best Ball round's two sides, as drawn: a four and a three, best 1 counting.
-  for (const [n, side] of [players.slice(0, 4), players.slice(4)].entries()) {
-    const team = await plain.team.create({ data: { eventId: event, stageId: bestBall, name: `${MARK} side ${n + 1}`, seed: n + 1 } });
-    await plain.teamMember.createMany({ data: side.map((playerId, position) => ({ teamId: team.id, playerId, position })) });
+  // The two drawn Best Ball rounds' sides, each its own: a four and a three, best 1 counting. The undrawn round has none, and the
+  // club has no tournament-wide sides (`stageId` null) for it to fall back on (`sidesOfRound`).
+  for (const round of [bestBall, bestBallPinned]) {
+    for (const [n, side] of [players.slice(0, 4), players.slice(4)].entries()) {
+      const team = await plain.team.create({ data: { eventId: event, stageId: round, name: `${MARK} side ${n + 1}`, seed: n + 1 } });
+      await plain.teamMember.createMany({ data: side.map((playerId, position) => ({ teamId: team.id, playerId, position })) });
+    }
   }
   return {
-    event, medal, bestBall, greensomes,
+    event, medal, bestBall, bestBallPinned, bestBallUndrawn, greensomes,
     session: { eventId: event, email, viewRole: "admin", name: `${MARK} secretary`, role: "admin", userId: user.id, accountId: "" },
   };
 }
@@ -182,7 +216,9 @@ async function drawn() {
   await plain.event.update({ where: { id: club.event }, data: { status: "draft" } });
   await plain.stage.update({ where: { id: club.medal }, data: { handicapAllowance: DRAWN.medal } });
   await plain.stage.update({ where: { id: club.bestBall }, data: { handicapAllowance: DRAWN.bestBall } });
-  await plain.stage.update({ where: { id: club.greensomes }, data: { handicapAllowance: DRAWN.greensomes } });
+  await plain.stage.update({ where: { id: club.bestBallPinned }, data: { handicapAllowance: DRAWN.bestBall } });
+  await plain.stage.update({ where: { id: club.bestBallUndrawn }, data: { handicapAllowance: DRAWN.bestBall } });
+  await plain.stage.update({ where: { id: club.greensomes }, data: { handicapAllowance: DRAWN.greensomes, allowanceWeights: [] } });
 }
 
 /** Another screen stores this figure, now, before A's press. */
@@ -350,18 +386,43 @@ describe("F4 Best Ball and split rounds: the refusal says the figure as the card
     );
   });
 
-  it("F4b Best Ball: A saw 80%, B stored 60%, A presses Back: refused naming 60%, and the pressed words never say a figure the four would not play", async () => {
+  it("F4a-n Best Ball, sides not drawn: A saw the committee's 80%, B took it off, A types 70%: refused naming each side's own figure, never 85%", async () => {
+    await storedElsewhere(club.bestBallUndrawn, 0);
+    const said = await pressed(club.bestBallUndrawn, 70, DRAWN.bestBall);
+    expect(await heldOn(club.bestBallUndrawn), "70% was stored over B's choice of each side's own figure, which A never saw").toBe(0);
+    expect(said.ok).toBe(false);
+    const words = said.error ?? "";
+    // No side is drawn, so no size is known: each side will play its own figure when it is. The format's one 85% is true of none.
+    expect(words, "not the ruling's sentence for a Best Ball round with no sides drawn (23 Dec)").toBe(
+      "Changed to each side's own figure on another screen. You typed 70%: type it again to replace it.",
+    );
+    expect(words, "the refusal names the format's one figure, which no side drawn later need play").not.toMatch(/\b85 ?%/);
+  });
+
+  it("F4b Best Ball: A saw 80%, B stored 60%, A presses Back: refused naming 60%, in the button's own words", async () => {
     await storedElsewhere(club.bestBall, 60);
     const said = await pressed(club.bestBall, 0, DRAWN.bestBall);
     expect(await heldOn(club.bestBall), "Back took B's 60% off, which A never saw").toBe(60);
     expect(said.ok).toBe(false);
-    // The button reads each side's own figures; "Back to 85%" names one figure while the four would play 75%.
-    expect(said.error ?? "", "the pressed words are not the button's, nor the figures as the card says them").toMatch(
-      /^Changed to 60% on another screen\. You pressed Back to (75% for sides of 4, 85% for sides of 3|each side['’]s own figure): press it again to replace it\.$/,
+    // The button reads "Back to each side's own figure" (`bestBallAllowanceSaid(...).ownFigures`); no button says the figures.
+    expect(said.error ?? "", "the pressed words are not the button's (23 Dec, question 2)").toBe(
+      "Changed to 60% on another screen. You pressed Back to each side's own figure: press it again to replace it.",
     );
   });
 
-  it("F4c Greensomes: A saw a flat 50%, B went back to the split, A types 45%: refused naming the split, never 100%", async () => {
+  it("F4b-p Best Ball kept at the figure it began at: A saw 80%, B stored 60%, A presses Back to 85%: refused naming 60%, and the pressed words are Back to 85%", async () => {
+    await storedElsewhere(club.bestBallPinned, 60);
+    const said = await pressed(club.bestBallPinned, 0, DRAWN.bestBall);
+    expect(await heldOn(club.bestBallPinned), "Back took B's 60% off, which A never saw").toBe(60);
+    expect(said.ok).toBe(false);
+    // A round kept at the figure it began at plays the four-ball stroke play figure, 85% (Appendix C), on every side; its
+    // button reads "Back to 85%", so the refusal quotes that, never "each side's own figure", which that round does not play.
+    expect(said.error ?? "", "the pressed words are not the pinned round's button (23 Dec, question 2)").toBe(
+      "Changed to 60% on another screen. You pressed Back to 85%: press it again to replace it.",
+    );
+  });
+
+  it("F4c Greensomes: A saw a flat 50%, B went back to the split, A types 45%: refused naming the split, never 100%, never 'type it again'", async () => {
     await storedElsewhere(club.greensomes, 0);
     const said = await pressed(club.greensomes, 45, DRAWN.greensomes);
     expect(await heldOn(club.greensomes), "45% was stored over B's return to the split, which A never saw").toBe(0);
@@ -370,7 +431,25 @@ describe("F4 Best Ball and split rounds: the refusal says the figure as the card
     expect(words).toMatch(ANOTHER);
     expect(words, "the refusal names 100%, a flat figure no side plays: the split 60 / 40 is in force").not.toMatch(/\b100 ?%/);
     expect(words, "the refusal does not name the split in force (60 / 40)").toMatch(/60 ?\/ ?40/);
-    expect(words, "the typed half is not the ruling's").toMatch(/ You typed 45%: type it again to replace it\.$/);
+    // Appendix C, greensomes: 60% of the lower course handicap, 40% of the higher. With the split back no flat box is drawn.
+    expect(words, "not the ruling's sentence for a split in force (23 Dec, question 1)").toBe(
+      "Changed to the 60 / 40 split on another screen. Your 45% was not saved.",
+    );
+    expect(said.changed?.allowance, "the refusal does not hand back the split held (0)").toBe(0);
+  });
+
+  it("F4c-w Greensomes with the committee's own 55 / 45: A saw a flat 50%, B took the flat figure off, A types 45%: refused naming the 55 / 45 split", async () => {
+    await plain.stage.update({ where: { id: club.greensomes }, data: { allowanceWeights: COMMITTEE_SPLIT } });
+    await storedElsewhere(club.greensomes, 0);
+    const said = await pressed(club.greensomes, 45, DRAWN.greensomes);
+    expect(await heldOn(club.greensomes), "45% was stored over the committee's split, which A never saw back in force").toBe(0);
+    expect(said.ok).toBe(false);
+    const words = said.error ?? "";
+    // The committee's own split is the one in force (the card's "Handicap split" line), never the format's 60 / 40.
+    expect(words, "the refusal names the format's split, not the committee's").not.toMatch(/60 ?\/ ?40/);
+    expect(words, "not the ruling's sentence for the committee's split (23 Dec, question 1)").toBe(
+      "Changed to the 55 / 45 split on another screen. Your 45% was not saved.",
+    );
   });
 
   it("F4d Greensomes: A saw 50%, B stored 40%, A presses Back to the split: refused naming 40%, in the button's own words", async () => {
@@ -378,9 +457,22 @@ describe("F4 Best Ball and split rounds: the refusal says the figure as the card
     const said = await pressed(club.greensomes, 0, DRAWN.greensomes);
     expect(await heldOn(club.greensomes), "Back to the split took B's 40% off, which A never saw").toBe(40);
     expect(said.ok).toBe(false);
-    expect(said.error ?? "", "the pressed words name a button that does not exist (Back to 100%)").toMatch(
-      /^Changed to 40% on another screen\. You pressed Back to (the split|60 ?\/ ?40): press it again to replace it\.$/,
+    expect(said.error ?? "", "not the ruling's sentence: the pressed words are the button's, Back to the split (23 Dec, question 3)").toBe(
+      "Changed to 40% on another screen. You pressed Back to the split: press it again to replace it.",
     );
+  });
+
+  it("F4e Greensomes: A saw a flat 100%, B went back to the split, A types 90%: refused, the split kept, 90% never written over it", async () => {
+    await storedElsewhere(club.greensomes, 0);
+    const said = await pressed(club.greensomes, 90, FLAT_FULL);
+    // A flat 100% of the combined handicaps and the 60 / 40 split are never the same allowance (the head: the pair off 15 by
+    // the split, off 26 at a flat 90%). Judged as one figure, 100 = 100, the press is "seen" and writes over a split A never saw.
+    expect(await heldOn(club.greensomes), "90% was written over the split B went back to: a flat 100% was judged the same allowance as the split").toBe(0);
+    expect(said.ok, "the press was answered Saved over a split A never saw").toBe(false);
+    expect(said.error ?? "", "not the ruling's sentence for a split in force (23 Dec)").toBe(
+      "Changed to the 60 / 40 split on another screen. Your 90% was not saved.",
+    );
+    expect(said.changed?.allowance, "the refusal does not hand back the split held (0)").toBe(0);
   });
 
   it("F4-C control: Best Ball with a committee figure held: A saw 80%, B stored 60%, A types 70%: refused naming 60%", async () => {
