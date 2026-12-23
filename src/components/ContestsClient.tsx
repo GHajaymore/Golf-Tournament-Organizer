@@ -262,7 +262,7 @@ export function ContestsClient({
    * it then (one fact, Golf's "Piece D, Fable" 1), and a refusal names what the club holds in the line beside it.
    */
   const queue = useSaveQueue();
-  const stakes = useTypedBoxes(new Map(sideGames.map((g) => [g.kind, g.buyInCents] as const)), {
+  const stakes = useTypedBoxes(new Map(DERIVED_ROWS.map((row) => [row.kind, sideGames.find((g) => g.kind === row.kind)?.buyInCents ?? 0] as const)), {
     read: (el) => (el.value.trim() ? parse(el.value) : 0),
     write: (c) => (c ? plain(c) : ""),
     queue,

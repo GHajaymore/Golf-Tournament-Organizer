@@ -122,8 +122,9 @@ only records money and never moves it (hard rule 7).
 **The order a press of the two game doors is judged in** (piece D, 23 Dec 2026). `saveSideGame` and `saveSkinsPot` take ONE press,
 `{ saw }` (a stake changed, with what the box showed) or `{ start: { playerIds } }` (a game started with its players), read by
 `gamePressOf` (`domain/game-press.ts`). Inside `requirePotAccess(stageId, groupKey, { first })`: who is pressing, the event, the
-round and the archive; then the `first` hook, which asks the lock (its verb is "start…" when no game stands under the name, else
-"change…") and refuses an unclear press; then, for a player, the name and whose it is. So a completed tournament answers with
+round and the archive; then the `first` hook, which asks the lock and refuses an unclear press; then, for a player, the name and
+whose it is. No game is read before the lock, so the lock's verb follows the PRESS, never whether a game stands: `{ start }` says
+"start…", and `{ saw }` or an unclear press says "change…". So a completed tournament answers with
 the lock's words before any word about the press or the name. The answer carries `lock` and, when a start meets a game that
 already stands, `where` (`{ says, href }`: Winners & money, or Side games).
 
