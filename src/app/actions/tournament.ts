@@ -3840,7 +3840,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
 
 
 /** What a match's taps are answered (`saveMatchHoles`). */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] } | DrawnAgainRefusal;
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; said?: string } | { ok: false; error: string; holes?: HoleResult[] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -3891,9 +3891,10 @@ export async function saveMatchHoles(
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
       also: await clearsConcession(matchId),
     });
+    let draw = "";
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-      await drawAgainIfClosed(eventId, owner.stageId);
+      await drawAgainIfClosed(eventId, owner.stageId).then((words) => (draw = words));
       await refresh(eventId);
     }
     if (!wrote.ok && wrote.gone) throw new NoSuchMatch();
@@ -3901,7 +3902,7 @@ export async function saveMatchHoles(
       const again = await forThisDraw(press);
       if (!again.ok) return again;
     }
-    return wrote;
+    return wrote.ok ? { ...wrote, ...drawForStaff(session, draw) } : wrote;
   }
   /**
    * A SAVE BASED ON AN OLDER CARD DOES NOT UNDO A NEWER ONE (2026-11-09).
@@ -3941,7 +3942,7 @@ export async function saveMatchHoles(
     }
     // The card arriving IS the card stored: nothing to write, and nothing to
     // send back through approval — a replay must not undo a sign-off either.
-    if (sent === stored) return { ok: true };
+    if (sent === stored) return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };
   } else {
     /**
      * A SAVE THAT DOES NOT SAY WHAT IT STARTED FROM DOES NOT UNDO A SIGN-OFF
@@ -3957,7 +3958,7 @@ export async function saveMatchHoles(
      */
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
     if (verdict === "refuse") throw new Error(SIGNED_OFF_MATCH_REFUSAL);
-    if (verdict === "same") return { ok: true };
+    if (verdict === "same") return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };
   }
   const { startHole } = (await matchStartsFor(eventId))(owner, clean);
   // Where the organizer wants finished cards only, a player can't dribble
@@ -4005,10 +4006,10 @@ export async function saveMatchHoles(
     throw new Error(SIGNED_OFF_MATCH_REFUSAL);
   }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, owner.stageId);
+  const draw = await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /** A stored JSON list, or an empty one where it cannot be read. */
@@ -4083,7 +4084,7 @@ export async function applyMatchResult(
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
-  if (over === "already") return { ok: true };
+  if (over === "already") return { ok: true, ...(await savedAgain(session, eventId, match.stageId)) };
   if (over !== "write") return refusedOver(over);
   /**
    * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4110,9 +4111,9 @@ export async function applyMatchResult(
   }
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /**
@@ -4315,7 +4316,7 @@ export async function forfeitMatch(
   forfeitedBy: string,
   /** The two sides the page drew (a player's or a side's id each), as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string }> {
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   /**
    * Admin only, and audited — because UNDOING a forfeit is a reopen.
    *
@@ -4381,7 +4382,7 @@ export async function forfeitMatch(
         "A team can't be recorded as forfeiting yet — team results aren't aggregated, so it wouldn't count for anything. Enter the concession as a match result instead.",
     };
   }
-  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
+  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true, ...(await savedAgain(press.session, eventId, match.stageId)) };
   // A match already won on its card is over: nothing is left to concede (Rule 3.2b(1)).
   const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
   const { startHole } = (await matchStartsFor(eventId))(match, holes);
@@ -4424,9 +4425,9 @@ export async function forfeitMatch(
     forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || "none"})`,
     { matchId },
   );
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(press.session, draw) };
 }
 
 /**
@@ -4449,7 +4450,7 @@ export async function clearMatch(
   matchId: string,
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string }> {
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const press = { eventId, session, matchId, seen, sent: { kind: "clear" }, from: "desk" } as const;
@@ -4511,9 +4512,9 @@ export async function clearMatch(
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /* ── Stroke play ──────────────────────────────────────────────────────── */
@@ -4741,9 +4742,7 @@ export async function saveScorecard(
     await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));
     await refresh(eventId);
   }
-  // The Committee reads what its correction did to the draw; a player's own save never carries it.
-  if (result.ok && draw && session.role !== "player") return { ...result, said: draw };
-  return result;
+  return result.ok ? { ...result, ...drawForStaff(session, draw) } : result;
 }
 
 /** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
@@ -4839,7 +4838,7 @@ export async function saveMatchScorecard(
   readCard?: (number | null)[],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[] } | DrawnAgainRefusal> {
+): Promise<{ ok: true; said?: string } | { ok: false; error: string; theirs: (number | null)[] } | DrawnAgainRefusal> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const sent: HeldPress = { kind: "strokes", sent: strokes, read: readCard, ball: { slot: slot === "B" ? "B" : "A" } };
@@ -4908,9 +4907,9 @@ export async function saveMatchScorecard(
   // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /**
@@ -5113,14 +5112,14 @@ export async function saveTeamScorecard(
   }
 
   await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, stageId);
+  const draw = await drawAgainIfClosed(eventId, stageId);
   await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
-  return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
+  return readCard === undefined ? { ok: true, ...drawForStaff(session, draw) } : { ok: true, stored: wrote.stored, ...drawForStaff(session, draw) };
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. */
-type TeamSaveAnswer = { ok: boolean; error?: string; stored?: CardCell[]; theirs?: CardCell[] };
+type TeamSaveAnswer = { ok: boolean; error?: string; stored?: CardCell[]; theirs?: CardCell[]; /** What it did to a knockout's draw, for staff alone. */ said?: string };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -5565,6 +5564,22 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
 async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
   return ask(eventId, stageId);
+}
+
+/** What a save did to the draw, on its answer, for the Committee who pressed: a player's own save never carries it. */
+function drawForStaff(session: { role: string }, said: string): { said?: string } {
+  return said && session.role !== "player" ? { said } : {};
+}
+
+/**
+ * The Committee saved what is already there. Nothing is written; but "Save this card again to check it" is what they were told
+ * where the draw could not be checked, so the draw is asked. A player sending the same again has changed nothing, and asks nothing.
+ */
+async function savedAgain(session: { role: string }, eventId: string, stageId: string): Promise<{ said?: string }> {
+  if (session.role === "player") return {};
+  const said = await drawAgainIfClosed(eventId, stageId);
+  await refresh(eventId);
+  return drawForStaff(session, said);
 }
 
 /**

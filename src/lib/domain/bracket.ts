@@ -5,7 +5,7 @@ import type { BracketKind, Player } from "./types";
 import type { RankedPlayer } from "./standings";
 import { isLaunched } from "./lifecycle-state";
 import { completedBefore, KNOCKOUT_PLACES_FROM_THE_DRAW_FROM } from "./rule-dates";
-import { isKnockoutRound, isPlayingRound } from "../stage-types";
+import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "../stage-types";
 
 /** Standard 8-seed pairing order from the handoff: seed 1 plays 8, etc. */
 export const SEED_ORDER_8 = [1, 8, 4, 5, 3, 6, 2, 7];
@@ -539,6 +539,19 @@ export function drawIsPublished(
 }
 
 /**
+ * WHETHER THE SCORES STILL DECIDE THIS DRAW: published, and made from a qualifying round. A division into flights is the
+ * organizer's own, and a straight knockout once written down has nothing before it to change who is in it. The one answer
+ * for asking the draw (`keepPublishedDraw`) and for saying it could not be asked.
+ */
+export function drawFollowsTheScores(
+  event: { status: string; bracketMode: string; bracketDraw: string },
+  /** Every stage, in order. */
+  stages: ReadonlyArray<{ type: string; closedAt: Date | string | null }>,
+): boolean {
+  return event.bracketMode !== "flights" && drawIsPublished(event, stages) && !(event.bracketDraw && isStraightKnockout(stages));
+}
+
+/**
  * WHETHER A PUBLISHED DRAW STILL HOLDS WHO QUALIFIED (QA gate 1 on #1770, 12 Dec 2026): the players still in the field
  * who qualified are the ones drawn, in the same order. Where a player who has left would stand moves nobody, his tie
  * being a walkover wherever he is drawn; if he has lost his qualifying place, whoever has it is not in the draw.
@@ -649,6 +662,33 @@ export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): 
   const said =
     asked === "drawn" || asked === "held" || asked === "kept" || asked === "reported" || asked === "level" ? drawAskedWords(asked, [], reported) : "The draw stands.";
   return `Report set aside. ${said}`;
+}
+
+/**
+ * A SCORE CORRECTED IN A CLOSED ROUND WHILE THE TOURNAMENT WAS BUSY (Golf Product Lead, 23 Dec 2026): the score is in, and the
+ * draw could not be asked. Beside "Saved.", for the staff who pressed.
+ */
+export const DRAW_NOT_CHECKED_WORDS = "The knockout draw could not be checked just now. Save this card again to check it.";
+
+/** Who changed the score: the Committee or a signed-in member, or somebody at the round code, as their round was being closed. */
+export type ScoreCameFrom = "desk" | "round code";
+
+/** The same on the record: whose score it was about, and when the draw is checked. */
+export function drawNotCheckedLine(round: string, from: ScoreCameFrom): string {
+  const after = from === "desk" ? `a card in ${round} was corrected` : `a card for ${round} came in as the round was being closed`;
+  return `The knockout draw could not be checked after ${after}. It is checked at the next corrected card or close of ${round}.`;
+}
+
+/**
+ * A CARD FROM THE ROUND CODE THAT LANDED AS ITS ROUND WAS BEING CLOSED (the same ruling, part 1): counted, never refused, and
+ * the Committee is told on the record, always. Nobody at the desk pressed, so this line does say what to do about it. `said`
+ * is what the draw answered in words, for the answers that have no sentence of their own here.
+ */
+export function cardAsRoundClosedLine(round: string, asked: DrawAsked, said: string): string {
+  const cameIn = `A card for ${round} came in from the round code as the round was being closed.`;
+  if (asked === "drawn") return `${cameIn} It is counted, and the knockout draw has changed.${LOOK_AND_TELL}`;
+  if (asked === "stands") return `${cameIn} It is counted. The draw stands.`;
+  return [cameIn, "It is counted.", said].filter(Boolean).join(" ");
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */

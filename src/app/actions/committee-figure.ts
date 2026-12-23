@@ -9,6 +9,7 @@ import { allowanceToFreezeFor, roundHandicapsFor, roundHasReturnedCard } from "@
 import { netSideGamesFor } from "@/lib/services/committee-figure";
 import { whileSidesStand } from "@/lib/services/round-cards";
 import { sideNamesOf } from "@/lib/services/side-names";
+import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { indexToFreeze } from "@/lib/domain/round-handicap";
 import { roundLabel } from "@/lib/domain/round-label";
@@ -167,6 +168,8 @@ export async function correctRoundStrokes(stageId: unknown, playerId: unknown, s
     "strokes-corrected",
     correctionAuditLine({ name: player.name, round: label, from: before?.frozen ?? null, to: strokes, reason: why }),
   );
+  // The round was open as this was pressed. Closed since, its draw was made on the figure this has just replaced.
+  await drawAgainIfClosed(eventId, stageId);
   revalidatePath("/", "layout");
   boardChanged(eventId);
   return { ok: true };

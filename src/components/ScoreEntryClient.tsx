@@ -767,6 +767,12 @@ function EntryScreen({
    *  action that REFUSED is not an outage, and "check your connection" would
    *  send the scorer looking for the wrong problem. */
   const [saveNote, setSaveNote] = useState("");
+  /** What a save did to a knockout's draw (`said`, for staff alone), read after "Saved.": a card corrected in a closed round. */
+  const [drawNote, setDrawNote] = useState("");
+  const clearNotes = () => {
+    setSaveNote("");
+    setDrawNote("");
+  };
   /** The match as it is now, by name, where that reason was that it had been drawn again: the one press that opens it. */
   const [openAs, setOpenAs] = useState<{ note: string; name: string } | null>(null);
   /** Hears whether a refusal was for a match drawn again. Tied to its words, so the next press's answer takes the button with it. */
@@ -803,7 +809,7 @@ function EntryScreen({
   ) => {
     setNoteAt("venue");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await setMatchCourse(matchId, courseId, nine);
@@ -852,7 +858,7 @@ function EntryScreen({
     outstanding.current += 1;
     setNoteAt("card");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await run();
@@ -865,6 +871,7 @@ function EntryScreen({
           hearOpen(res);
           onOutcome?.("refused");
         } else {
+          if (res && typeof res === "object" && "said" in res && typeof res.said === "string") setDrawNote(res.said);
           onOutcome?.("ok");
         }
       } catch (err) {
@@ -1069,7 +1076,7 @@ function EntryScreen({
      */
     setNoteAt("review");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await confirmMatch(id);
@@ -1099,7 +1106,7 @@ function EntryScreen({
     // the same lie in the other direction.
     setNoteAt("review");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await disputeMatch(id);
@@ -1126,7 +1133,7 @@ function EntryScreen({
     // confirmed match was open again.
     setNoteAt("review");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await reopenMatch(id);
@@ -1162,7 +1169,7 @@ function EntryScreen({
     if (!active) return;
     setNoteAt("card");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     startTransition(async () => {
       try {
         const res = await forfeitMatch(active.id, playerId, seenOf(active.id));
@@ -1172,6 +1179,7 @@ function EntryScreen({
           hearOpen(res);
           return;
         }
+        setDrawNote(res.said ?? "");
         setSaveState("saved");
         // Recording one settles the match; undoing restores whatever the card
         // already said, and a card still being played has nothing signed off.
@@ -1242,7 +1250,7 @@ function EntryScreen({
     // the refusal itself.
     setNoteAt("foot");
     setSaveState("saving");
-    setSaveNote("");
+    clearNotes();
     const id = active.id;
     const seq = ++saveSeq.current;
     startTransition(async () => {
@@ -1263,6 +1271,7 @@ function EntryScreen({
         setBStrokesById((prev) => ({ ...prev, [id]: noStrokes }));
         sideRead.current[`${id}:A`] = sideRead.current[`${id}:B`] = noStrokes;
         setStatus(id, "pending");
+        setDrawNote(res.said ?? "");
         setSaveState("saved");
       } catch {
         // It may have cleared: the next save names the blank card too.
@@ -1299,7 +1308,7 @@ function EntryScreen({
         {/* `saveNote` on success too, not only on failure: a signed
             card that still needs other players is a SUCCESS that is
             not a confirmation, and "Saved" alone would read as one. */}
-        {saveState === "saved" && (<><Icon name="check" /> {saveNote || "Saved"}</>)}
+        {saveState === "saved" && (<><Icon name="check" /> {drawNote ? `${saveNote || "Saved."} ${drawNote}` : saveNote || "Saved"}</>)}
         {saveState === "failed" && (
           <>
             <Icon name="warning-circle" />{" "}

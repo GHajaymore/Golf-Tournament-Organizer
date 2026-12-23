@@ -170,6 +170,8 @@ export function TeamEntryClient({
   const front = Array.from({ length: Math.min(9, holes) }, (_, i) => i);
   const back = Array.from({ length: Math.max(0, holes - 9) }, (_, i) => i + 9);
   const [error, setError] = useState("");
+  /** What the last press's save did to a knockout's draw (`said`, for staff alone): a card corrected in a closed round. */
+  const [drawSaid, setDrawSaid] = useState("");
   const [draft, setDraft] = useState<Record<string, (number | null)[]>>(() => {
     const seed: Record<string, (number | null)[]> = {};
     for (const t of teams) {
@@ -461,9 +463,11 @@ export function TeamEntryClient({
   const saveGroup = () => {
     if (!group) return;
     setError("");
+    setDrawSaid("");
     const from = { draft, picks };
     startTransition(async () => {
       const failed: string[] = [];
+      let draw = "";
       for (const { team, card } of group.rows) {
         const key = keyFor(team.teamId, team.matchId, card.playerId);
         const strokes = draft[key] ?? card.strokes;
@@ -477,10 +481,12 @@ export function TeamEntryClient({
           const res = await saveTeamScorecard(team.teamId, card.playerId, team.matchId, strokes, pickUp ? cardPicks : undefined, readOf(key));
           heard(key, sent, res);
           if (!res.ok) failed.push(`${who}: ${res.error ?? "not saved"}`);
+          if (res.said) draw = res.said;
         } catch (err) {
           failed.push(`${who}: ${noSignal(err) ? NO_SIGNAL_WORDS : "not saved"}`);
         }
       }
+      setDrawSaid(draw);
       if (failed.length) setError(`Not saved — ${failed.join("; ")}`);
       // What the club holds now, another phone's holes included.
       else setSavedDraft(JSON.stringify(group.rows.map(({ team, card }) => readOf(keyFor(team.teamId, team.matchId, card.playerId)))));
@@ -493,11 +499,13 @@ export function TeamEntryClient({
     // an untouched draft must not blank a score somebody already returned.
     const strokes = draft[key] ?? saved;
     setError("");
+    setDrawSaid("");
     const sent = cellsIn({ draft, picks }, key);
     startTransition(async () => {
       try {
         const res = await saveTeamScorecard(teamId, playerId, matchId, strokes, pickUp ? picksFor(key) : undefined, readOf(key));
         heard(key, sent, res);
+        setDrawSaid(res.said ?? "");
         if (!res.ok) setError(res.error ?? "Couldn't save that.");
       } catch (err) {
         setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : "Couldn't save that.");
@@ -515,6 +523,7 @@ export function TeamEntryClient({
     showCells(key, () => cells);
     setConflict(null);
     setError("");
+    setDrawSaid("");
     if (casual) {
       refused.current = "";
       setRetry((n) => n + 1);
@@ -530,6 +539,7 @@ export function TeamEntryClient({
           theirs,
         );
         heard(key, [...cells], res);
+        setDrawSaid(res.said ?? "");
         if (!res.ok) setError(res.error ?? "Couldn't save that.");
       } catch (err) {
         setError(noSignal(err) ? `This card is ${NO_SIGNAL_WORDS}` : "Couldn't save that.");
@@ -560,6 +570,11 @@ export function TeamEntryClient({
       )}
 
       {error && <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>{error}</p>}
+      {drawSaid && (
+        <p role="status" style={{ fontSize: 13, margin: 0, overflowWrap: "anywhere" }}>
+          {error || notSaved.length > 0 ? drawSaid : `Saved. ${drawSaid}`}
+        </p>
+      )}
       {conflict && question && (
         <CardConflict
           kind="opened"
@@ -672,7 +687,7 @@ export function TeamEntryClient({
             casualFoot
           ) : (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, flexWrap: "wrap" }}>
-            {savedDraft === groupDraft && savedDraft !== "" && notSaved.length === 0 && (
+            {savedDraft === groupDraft && savedDraft !== "" && notSaved.length === 0 && !drawSaid && (
               <span role="status" className="text-muted" style={{ fontSize: 13 }}>
                 Saved.
               </span>

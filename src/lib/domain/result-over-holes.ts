@@ -14,7 +14,13 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = { holes: HoleResult[]; result: boolean };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
-export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver } & RefusalMarks;
+export type ResultSaved = {
+  ok: boolean;
+  error?: string;
+  changed?: ResultOver;
+  /** What the save did to a knockout's draw (`drawAgainIfClosed`), for staff alone; absent where nothing changed. */
+  said?: string;
+} & RefusalMarks;
 export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });
 
 /**

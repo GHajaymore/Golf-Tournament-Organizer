@@ -91,6 +91,18 @@ WHO QUALIFIED, or their order, has changed: `whoQualifiedNow` ranks those in the
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
 
+**The question is written down before it is put (23 Dec 2026).** Two ways it was lost. A score landing while its round was being
+closed read the round as open, so the draw was made without it and nobody asked. And an ask that found the tournament busy
+gave up, and nothing remembered it. Now `drawAgainIfClosed` reads the round behind any close of it under way
+(`roundIsClosed`, `FOR SHARE`), marks it (`Stage.drawOwedAt`, A080) and then asks. Only `keepPublishedDraw` with `again` takes a
+mark off, FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
+it, and one written meanwhile stays for the next to ask. Re-opening the round takes no mark off; the next close asks. Busy, the
+staff who pressed read it beside "Saved." and Recent changes keeps a line (`DRAW_NOT_CHECKED_WORDS`, `drawNotCheckedLine`).
+**A card from the round code that lands as its round is being closed is COUNTED** (Golf Product Lead, 23 Dec 2026): the four
+saves in `actions/play.ts` ask as the desk's do, the phone is told nothing of the draw, and Recent changes always says so, in the
+name of "A phone at the round code" (`cardAsRoundClosedLine`). The Committee's strokes for a player with no index ask too.
+Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-corrected-card-asks-the-draw-again.test.ts`.
+
 **Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
 had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
 card changed, and a player had a new opponent. Now the players see the draw they were told while the round is open, and

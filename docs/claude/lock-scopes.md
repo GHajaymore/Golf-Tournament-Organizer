@@ -229,7 +229,11 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
   The number that go through (`refuseWhoGoesThrough`) is refused the same way, in words of its own: turn the report down.
 
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
-closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
+closed round's question queues. **That read and the mark behind it each hold the round's row ALONE** (23 Dec 2026): the read is
+`FOR SHARE` in a transaction of its own, so it waits for a close of that round and for no other score; the mark
+(`Stage.drawOwedAt`) is one bare UPDATE, which needs no lock on the event and so lands while the tournament is busy. Never move
+either into a caller's transaction: a first card holds the event as it is written and a close holds the event and then the
+round, so the two would each wait for the other (40P01). Under READ COMMITTED a transaction that waited on the lock reads what the one before
 it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.
 
 ## A score is for the match its page drew (n13, 23 Dec 2026)
