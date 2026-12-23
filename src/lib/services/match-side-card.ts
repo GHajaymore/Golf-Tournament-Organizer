@@ -34,6 +34,13 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
  * Two sides' cards share the lock and never wait for each other, so only the
  * card is written in here (`putSideCard`): freezing the round and working the
  * result update the match, and stay after the commit.
+ *
+ * THE EVENT BEFORE THE MATCH (lock order B140, as `oneSaveASide` has it). A
+ * side's FIRST card takes the Event row in share by its foreign key, whether
+ * this asks for it or not. Asked for after the match, a card holding the match
+ * and a Draw again holding the event waited for each other until the database
+ * ended one of them (40P01). So the event is taken in share first, and a card
+ * waits for a press in hand before it holds anything that press could want.
  */
 export type SideCardWrite =
   | { ok: true; stored: (number | null)[] }
@@ -73,8 +80,8 @@ export async function writeMatchSideCard(input: SideCard & { stageId: string; re
 }
 
 /**
- * THE ONE WRITER OF A CARD'S ROW: the match held in share, asked for again with the sides the card is for, and the card,
- * its write number moved on (A075), in one short transaction. `read` null writes the card whole.
+ * THE ONE WRITER OF A CARD'S ROW: the event and then the match held in share, the match asked for again with the sides the card
+ * is for, and the card, its write number moved on (A075), in one short transaction. `read` null writes the card whole.
  */
 async function putSideCard(card: SideCard, on: { read: (number | null)[] | null; holes: number; firstHole: number }): Promise<SideCardWrite> {
   const { eventId, matchId, slot, strokes } = card;
@@ -83,6 +90,8 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
   try {
     return await prisma.$transaction(
       async (tx: Prisma.TransactionClient): Promise<SideCardWrite> => {
+        // In this order, and never the other: the note at the top.
+        await tx.$executeRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR KEY SHARE`;
         await tx.$executeRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR SHARE`;
         const match = await tx.match.findFirst({ where: { id: matchId, eventId, ...asDrawn(card.seen, card.teams) }, select: { id: true } });
         if (!match) {

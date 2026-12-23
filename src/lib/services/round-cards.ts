@@ -427,9 +427,9 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  *
  *   Event -> Team (this round's sides) -> Match -> MatchScorecard -> TeamScorecard, each `ORDER BY id`.
  *
- * The score writers do not change and gain no statement: a hole tap's `UPDATE "Match"` already takes that row's lock, and a
- * card INSERT already takes `FOR KEY SHARE` on its parent through the foreign key. So a tap in flight is waited for and then
- * SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
+ * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then
+ * the Match in share before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
+ * flight is waited for and then SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
  * never silently lost). Do not change the order: another order risks a deadlock with a second redraw.
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
  */

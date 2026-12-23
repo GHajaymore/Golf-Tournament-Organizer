@@ -808,7 +808,12 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     } else {
       expect([m.playerAId, m.playerBId]).toEqual([w.ids.ann, w.ids.bea]);
       expect(kept.length, "neither the card nor the redraw: nothing happened").toBeGreaterThan(0);
-      expect(pressed.ok, "Ann's card stands on Ann v Bea, so the redraw must have been refused").toBe(false);
+      // Because the match has begun, and not because the database ended one of two presses that waited for each other (40P01),
+      // which the desk reads as "being saved right now": then it could as well have been Ann's card that was ended.
+      expect(pressed, "Ann's card stands on Ann v Bea, so the redraw is refused for that and nothing else").toEqual({
+        ok: false,
+        error: "This match has begun, so it stands and is not drawn again.",
+      });
     }
   });
 
