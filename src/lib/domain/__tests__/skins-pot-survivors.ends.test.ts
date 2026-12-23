@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  holesUnplayedIn,
   potsOnNewHoles,
   scopeRange,
   SCOPE_LABEL,
@@ -58,5 +59,36 @@ describe("the words a skins pot is named and refused in, read first", () => {
     expect(SKINS_OVER_ALL_EIGHTEEN).toBe(`Skins is now played over all ${holesIn("full")} holes.`);
     expect(SKINS_OVER_ALL_EIGHTEEN).toBe("Skins is now played over all 18 holes.");
     expect(ROUND_IS_THE_BACK_NINE).toBe("This round is now the back nine, as its Skins game is.");
+  });
+});
+
+/**
+ * HOW MANY HOLES OF A POT ARE STILL OUT, read first (2026-12-23).
+ *
+ * Nightly 51289714375 (main ac81c18e5) ended two mutants of `holesUnplayedIn` as plain TIMEOUTS, counted as not caught:
+ * the hole counter run backwards (`h -= 1`, a loop that never ends) and "a card counts as teed off whatever it holds"
+ * (`s != null` made `true`). `skins-pot-is-final.test.ts` holds the second case, but some way into the run. Here each
+ * call is held to a deadline and runs first, so both fail within the first tests, on any machine.
+ *
+ * Worked by hand from skins, not from the loop: a skin is decided BETWEEN the entrants, so a hole is out while anybody who
+ * has teed off has no score on it; an entrant who has not teed off (a card with nothing on it) holds no hole open
+ * (`money-layout.ts`: final only, never live). The holes out are NAMED, and counted from the names.
+ */
+describe("the holes of a skins pot still out, read first", () => {
+  it("one of four on the 7th tee of nine: holes 7, 8 and 9 are out, and the pot waits on all three", () => {
+    const home = [4, 5, 3, 4, 4, 5, 3, 4, 4];
+    const onTheSeventhTee = [5, 4, 4, 4, 3, 5, null, null, null];
+    const holesOut = [7, 8, 9];
+    expect(endsWithin(() => holesUnplayedIn([home, home, home, onTheSeventhTee], 9))).toBe(holesOut.length);
+    expect(endsWithin(() => holesUnplayedIn([home, home, home, onTheSeventhTee], 9))).toBe(3);
+  });
+
+  it("an entrant who has not teed off holds no hole open: two cards home and one empty is nothing out", () => {
+    const home = [4, 5, 3];
+    const notTeedOff = [null, null, null];
+    // Holes 1, 2 and 3 each hold a score from both entrants who teed off: none is out.
+    expect(endsWithin(() => holesUnplayedIn([home, [5, 4, 4], notTeedOff], 3))).toBe(0);
+    // And the same entrant with one hole in has teed off: holes 2 and 3 are now out.
+    expect(endsWithin(() => holesUnplayedIn([home, [5, 4, 4], [4, null, undefined]], 3))).toBe([2, 3].length);
   });
 });
