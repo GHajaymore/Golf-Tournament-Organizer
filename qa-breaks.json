@@ -1,0 +1,11 @@
+[
+ {
+  "what": "RERUN #57 (rewritten again: the early return narrowed `changed` to never below it; now what was scored there is passed over whenever its going would change a round) P2: owed A2: what its going would change is said before what was scored there",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "  if (scored.length > 0) {\n    const { t, round } = scored[0];",
+  "to": "  if (scored.length > 0 && !changed) {\n    const { t, round } = scored[0];",
+  "audit": [
+   "src/lib/__tests__/what-a-course-refusal-says-and-keeps.audit.test.ts"
+  ]
+ }
+]
