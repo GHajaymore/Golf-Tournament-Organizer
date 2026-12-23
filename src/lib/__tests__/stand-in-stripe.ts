@@ -475,6 +475,22 @@ export function renewalDebitStarted(subscriptionId: string): void {
   change(sub.id, { latest_invoice: invoice });
 }
 
+/**
+ * The club pays ONE open bill in Manage billing (Stripe's customer portal), by card: that invoice, its
+ * payment and its intent are paid there and then. The subscription's status is left as Stripe leaves it:
+ * it follows the LATEST invoice, so a renewal still open keeps it `past_due`.
+ */
+export function billPaidInManageBilling(invoiceId: string): void {
+  const invoice = row(invoiceId);
+  if (invoice.object !== "invoice" || invoice.status !== "open") throw new Error(`Nobody can pay ${invoiceId} in Manage billing: it is ${String(invoice.status)}.`);
+  const payment = rows("invoice_payment", (p) => p.invoice === invoiceId && p.is_default === true)[0];
+  const intent = row(String((payment.payment as { payment_intent: string }).payment_intent));
+  const at = tick();
+  change(intent.id, { status: "succeeded", amount_received: intent.amount, last_payment_error: null });
+  change(invoiceId, { status: "paid", amount_paid: invoice.amount_due, amount_remaining: 0, status_transitions: { finalized_at: (invoice.status_transitions as { finalized_at: number }).finalized_at, paid_at: at } });
+  change(payment.id, { status: "paid", amount_paid: payment.amount_requested });
+}
+
 /** Forget the world between test files. */
 export function resetWorld(): void {
   objects.clear();

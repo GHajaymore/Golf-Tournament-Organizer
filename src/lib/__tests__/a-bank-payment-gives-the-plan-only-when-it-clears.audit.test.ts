@@ -67,10 +67,24 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(viewing.search),
 }));
 vi.mock("stripe", async () => ({ default: (await import("./stand-in-stripe")).StandInStripe }));
+/**
+ * M4: TourneyHQ's own owner gives a club a plan on /owner (the real `setClubPlan`). The fixture's owner is an
+ * invented address, made an owner here and nowhere else; every other address is asked of the real list.
+ */
+const TOURNEYHQ_OWNER = vi.hoisted(() => /^zz-audit-delayed-pay-[a-z0-9-]+-tourneyhq-owner@example\.invalid$/);
+vi.mock("@/lib/owner", async (original) => {
+  const real = await original<typeof import("@/lib/owner")>();
+  return {
+    ...real,
+    isOwner: (email: string | null | undefined, allowList?: string) =>
+      TOURNEYHQ_OWNER.test((email ?? "").trim().toLowerCase()) || real.isOwner(email, allowList),
+  };
+});
 
 import { createSession } from "@/lib/auth";
 import { startCheckout, type BillingResult } from "@/app/actions/billing";
 import { deleteClub } from "@/app/actions/club-deletion";
+import { setClubPlan } from "@/app/actions/owner";
 import { POST } from "@/app/api/stripe/webhook/route";
 import { applySubscriptionWrite, handleStripeEvent, type EventDeps } from "@/lib/services/billing";
 import { limitStatus } from "@/lib/services/limits";
@@ -78,6 +92,7 @@ import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
   StandInStripe,
   WEBHOOK_SIGNATURE,
+  billPaidInManageBilling,
   change,
   clubAlreadyPaying,
   debitClears,
@@ -130,6 +145,22 @@ const GONE_THROUGH = "Your payment has gone through, so there is nothing more to
 const PLAN_IS_ON = "Thanks. Your Birdie plan is on.";
 /** The part of (2) that says the plan is still to come. */
 const STILL_TO_COME = "Your plan starts here as soon as it clears";
+/*
+ * M4 (Golf Product Lead, 23 Dec): the two sentences that name Par name the club's CURRENT plan instead, so a
+ * club the TourneyHQ owner put on Eagle (`club`, whose name is Eagle: checked in beforeAll) reads its own plan;
+ * and a club Par's terms do not apply to (`planTermsApply` false, on Par) is not told of limits it is not held to.
+ */
+/** ON_ITS_WAY for a club on an owner-given Eagle. */
+const ON_ITS_WAY_ON_EAGLE =
+  "Payment on its way: your first payment for Birdie is clearing at the bank. Until it clears, the club stays on Eagle and Eagle's limits apply. There is nothing more to pay.";
+/** ON_ITS_WAY for a grandfathered club on Par: no limits clause. */
+const ON_ITS_WAY_NOT_HELD =
+  "Payment on its way: your first payment for Birdie is clearing at the bank. Until it clears, the club stays on Par. There is nothing more to pay.";
+/** FIRST_FAILED for a club on an owner-given Eagle. */
+const FIRST_FAILED_ON_EAGLE =
+  "Your first payment for Birdie didn't go through, so the club is still on Eagle. Pay the open bill in Manage billing (a card is quickest) and Birdie starts when it clears.";
+/** Any "Thanks. Your {Plan} plan is on.", which only a payment that CLEARED may say (M4). */
+const ANY_PLAN_IS_ON = /Thanks\. Your \w+ plan is on\./;
 
 const saved = { key: process.env.STRIPE_SECRET_KEY, secret: process.env.STRIPE_WEBHOOK_SECRET };
 
@@ -410,9 +441,51 @@ async function ownerDeletes(c: Club): Promise<{ deleted: boolean; error: string 
 
 const clubStillThere = async (c: Club) => (await prisma.organization.count({ where: { id: c.orgId } })) === 1;
 
+/**
+ * The webhook's handler as a caller that asks Stripe for the subscription WITHOUT its latest invoice (main's own
+ * route did; a reconcile or a list written later might), applying through the real `applySubscriptionWrite`.
+ */
+async function unexpandedReads(subscription: string): Promise<EventDeps> {
+  const stripe = new StandInStripe();
+  const asked = await stripe.subscriptions.retrieve(subscription);
+  expect(typeof asked.latest_invoice, "the fixture: asked without expand, Stripe names the latest invoice by its id only").toBe("string");
+  return {
+    retrieveSubscription: async (id) => (await stripe.subscriptions.retrieve(id)) as unknown as Awaited<ReturnType<EventDeps["retrieveSubscription"]>>,
+    apply: (write) => applySubscriptionWrite(write),
+  };
+}
+
+/** The club's row before checkout: held to the published terms (a club that joined after them), or grandfathered. */
+const rowBeforeCheckout = (c: Club, planTermsApply: boolean) =>
+  prisma.subscription.create({ data: { organizationId: c.orgId, plan: "free", planTermsApply } });
+
+/** TourneyHQ's owner puts the club on a plan from /owner, by the club's name, as the owner would. */
+async function tourneyHqOwnerGives(c: Club, plan: "club") {
+  const owner = await prisma.user.create({
+    data: { email: email(`${c.who}-tourneyhq-owner`), name: `TourneyHQ owner ${c.who}`, password: "x", emailVerifiedAt: new Date() },
+  });
+  jar.clear();
+  expect(await createSession(owner.id), "the fixture's sign-in was refused").toBe(true);
+  expect(await setClubPlan(`${MARK} ${c.who}`, plan), `the fixture: TourneyHQ's owner could not put the club on ${plan}`).toMatchObject({ ok: true });
+  expect(await planOf(c), `the fixture: the club is on the plan the owner gave it`).toBe(plan);
+}
+
+/** The club's state that a payment which bought nothing must leave exactly as it was, to the millisecond. */
+async function standing(c: Club) {
+  const sub = await subscriptionRow(c);
+  return {
+    plan: await planOf(c),
+    archivedAt: (await archivedAt(c))?.getTime() ?? null,
+    lapsedAt: sub?.lapsedAt?.getTime() ?? null,
+    planTermsApply: sub?.planTermsApply ?? null,
+  };
+}
+
 beforeAll(async () => {
   // The fixture's premise: the ruled words name Society by its own name.
   expect(PLANS.society.name, "the plan these cases pay for is no longer called Birdie: write its name into the ruled words").toBe("Birdie");
+  expect(PLANS.club.name, "the plan M4's owner gives is no longer called Eagle: write its name into the ruled words").toBe("Eagle");
+  expect(PLANS.free.name, "Par is no longer called Par: write its name into the ruled words").toBe("Par");
   process.env.STRIPE_SECRET_KEY = "sk_test_zz_stand_in_not_a_key";
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_zz_stand_in";
   resetWorld();
@@ -435,6 +508,9 @@ afterAll(async () => {
 describe("a club paying for its plan by bank debit", () => {
   it("HC1 (RED ON MAIN): while the first payment is still clearing, the club is not on the plan it has not paid for, and the panel says the payment is on its way", async () => {
     const c = await club("hc1");
+    // A club that joined on the published terms, as every new club does (`createOrganizationWithOwner`): Par's
+    // limits hold it, so the panel must say so. A grandfathered club is told otherwise (M4d, 23 Dec).
+    await rowBeforeCheckout(c, true);
     const debit = await bankDebitOnItsWay(c, "active", true);
     // Stripe retries an event it is not sure arrived: the same news twice changes nothing.
     await stripeSends("checkout.session.completed", debit.atCheckout.page);
@@ -594,10 +670,10 @@ describe("a club paying for its plan by bank debit", () => {
    */
   for (const termsBefore of [true, false]) {
     for (const [row, endsAs] of [["HC4c", "past_due"], ["HC5f", "unpaid"]] as const) {
-      it(`${row} (RED ON MAIN): a first debit that bounced and was never paid, a billing date later (${endsAs}, the latest bill a renewal): no plan, nothing archived, nothing lapses, terms as they were (${termsBefore})`, async () => {
+      it(`${row} (RED ON MAIN): a first debit that bounced and was never paid, a billing date later (${endsAs}, the latest bill a renewal): no plan, nothing archived, nothing lapses, terms as they were (${termsBefore}); the first payment's words, and a Pay refused in them`, async () => {
         const c = await club(`${row.toLowerCase()}-${termsBefore}`);
-        await prisma.subscription.create({ data: { organizationId: c.orgId, plan: "free", planTermsApply: termsBefore } });
-        await firstDebitBouncesThenRenewal(c, endsAs);
+        await rowBeforeCheckout(c, termsBefore);
+        const journey = await firstDebitBouncesThenRenewal(c, endsAs);
         expect(await archivedAt(c), "a club that never paid had its live tournament locked read-only as a lapsed paid club, because the latest bill was a renewal").toBeNull();
         const sub = await subscriptionRow(c);
         expect(sub?.lapsedAt ?? null, "a club that never paid is recorded as a paid plan that lapsed, because the latest bill was a renewal").toBeNull();
@@ -612,9 +688,35 @@ describe("a club paying for its plan by bank debit", () => {
         expect(panel.text, "the fixture: the club settings page drew its plan panel").toContain("Compare plans");
         expect(panel.text, "the panel tells a club that never paid that its subscription ended and its tournaments are read-only").not.toMatch(/subscription ended|kept read-only/i);
         expect(panel.text, "the panel shows the lapsed archive's terms to a club that never had a paid plan").not.toContain(LAPSED_ARCHIVE_TERMS);
+        // Ruled 23 Dec (HC4c/HC5f): never paid is the first-payment state however many bills Stripe has raised since.
+        expect(panel.alerts.join(" | "), "a club that never paid a bill is not told, as an alert in the ruled words, that its first payment failed and it is on Par").toContain(FIRST_FAILED);
+        expect(panel.text, "a club that never paid a bill is told the renewal's 'update the card', as if its plan were on and Stripe would sort it out").not.toContain(RENEWAL_FAILED);
+        const again = await pressPay(c.ownerId);
+        expect(again.ok, "a new payment page was handed out beside a subscription whose bills are still open: the club could be charged twice").toBe(false);
+        expect(openPages(journey.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
+        expect(refusalOf(again), "the secretary is not told, in the ruled words, to pay the first bill in Manage billing rather than start a new one").toBe(FIRST_FAILED_REFUSAL);
       });
     }
   }
+
+  it("HC4d (CONTROL): once HC4c's FIRST bill is paid in Manage billing, the club has paid once: the plan is given, and the open renewal is an ordinary past-due bill with today's renewal words", async () => {
+    // Ruled 23 Dec: no sentence of its own for "two open bills"; the hand-over to the renewal's words needs no code.
+    const c = await club("hc4d");
+    await rowBeforeCheckout(c, true);
+    const journey = await firstDebitBouncesThenRenewal(c, "past_due");
+    billPaidInManageBilling(journey.invoice);
+    await stripeSends("invoice.paid", journey.invoice);
+    expect(
+      [snapshot(journey.subscription).status, snapshot(journey.invoice).status, snapshot(journey.renewal).status],
+      "the fixture: the first bill is paid at Stripe, the renewal still open, the subscription past due",
+    ).toEqual(["past_due", "paid", "open"]);
+    expect(await planOf(c), "the club paid its first bill, but is not on Birdie: a past-due renewal is a reminder, not a lockout (A4)").toBe("society");
+    expect((await subscriptionRow(c))?.status).toBe("past_due");
+    expect(await archivedAt(c)).toBeNull();
+    const panel = await planPanelSeenBy(c.ownerId);
+    expect(panel.alerts.join(" | "), "a club that has paid once and whose renewal is open is not given today's 'update the card' alert").toContain(RENEWAL_FAILED);
+    expect(panel.text, "a club whose first bill is paid is still told its first payment failed").not.toContain("Your first payment for Birdie");
+  });
 
   it("HC11 (RED ON MAIN): read without its latest invoice, the webhook's handler does not give the plan by the subscription's status alone", async () => {
     // Code review of #1891, M1: a reading that cannot see the invoice must fail CLOSED. Today's routes ask
@@ -624,13 +726,7 @@ describe("a club paying for its plan by bank debit", () => {
     // `latest_invoice: "in_zz"` -> plan "club", active) pins the opposite. Left as it is: the builder judges it.
     const c = await club("hc11");
     const debit = await bankDebitOnItsWay(c, "active", false);
-    const stripe = new StandInStripe();
-    const asked = await stripe.subscriptions.retrieve(debit.subscription);
-    expect(typeof asked.latest_invoice, "the fixture: asked without expand, Stripe names the latest invoice by its id only").toBe("string");
-    const withoutInvoice: EventDeps = {
-      retrieveSubscription: async (id) => (await stripe.subscriptions.retrieve(id)) as unknown as Awaited<ReturnType<EventDeps["retrieveSubscription"]>>,
-      apply: (write) => applySubscriptionWrite(write),
-    };
+    const withoutInvoice = await unexpandedReads(debit.subscription);
     await handleStripeEvent({ type: "checkout.session.completed", data: { object: snapshot(debit.page.id) } }, withoutInvoice);
     await handleStripeEvent({ type: "customer.subscription.created", data: { object: snapshot(debit.subscription) } }, withoutInvoice);
     expect(
@@ -809,6 +905,25 @@ describe("paying by card, what the page is asked for and what the panel says, an
     expect(await planOf(c)).toBe("free");
   });
 
+  it("HC11b (CONTROL): a reading that cannot see the invoice fails closed by leaving a paying club's row alone, never by writing Par", async () => {
+    // Ruled 23 Dec, condition (a) on HC11: "closed means the row is LEFT ALONE, not written to Par, so a club
+    // already paying keeps its plan (HC7, HC8 stay green)". HC7's and HC8's renewals, read without the invoice.
+    const { c, subscription } = await payingByDebit("hc11b");
+    const withoutInvoice = await unexpandedReads(subscription);
+    const kept = async () => {
+      const sub = await subscriptionRow(c);
+      return { plan: await planOf(c), lapsedAt: sub?.lapsedAt ?? null, archivedAt: await archivedAt(c), planTermsApply: sub?.planTermsApply ?? null };
+    };
+    const before = await kept();
+    expect(before.plan, "the fixture: the club is paying for Birdie").toBe("society");
+    renewalDebitStarted(subscription);
+    await handleStripeEvent({ type: "customer.subscription.updated", data: { object: snapshot(subscription) } }, withoutInvoice);
+    expect(await kept(), "read without its invoice, a paying club's renewal on its way took its plan, archived it, lapsed it or changed its terms").toEqual(before);
+    debitFails(subscription);
+    await handleStripeEvent({ type: "invoice.payment_failed", data: { object: snapshot(String(snapshot(subscription).latest_invoice)) } }, withoutInvoice);
+    expect(await kept(), "read without its invoice, a paying club whose renewal bounced was put on Par, archived, lapsed or had its terms changed").toEqual(before);
+  });
+
   it("HC5d (RED ON MAIN): a club whose paid plan lapsed stays archived and lapsed while its new first payment clears, and after that payment fails", async () => {
     // Second read, 22 Dec: "no archive and no lapse" for a first payment that never cleared must not be built as
     // "clear the archive and the lapse". Nothing is opened before the money clears, and a failure hands nothing back.
@@ -871,5 +986,91 @@ describe("paying by card, what the page is asked for and what the panel says, an
     expect(attempt.deleted, "after the old subscription's late cancellation, the club could be deleted while its new debit is being taken").toBe(false);
     const later = await planPanelSeenBy(c.ownerId);
     expect(later.statuses.join(" | "), "after the old subscription's late cancellation, the panel no longer says the first payment is on its way").toContain(ON_ITS_WAY);
+  });
+});
+
+/*
+ * M4 (Golf Product Lead, 23 Dec): "an owner-given plan survives a payment that bought nothing. The club keeps
+ * exactly the plan it had before it pressed Pay, while the payment clears and if it never clears. Nothing
+ * archived, no lapse, terms untouched." When the payment DOES clear, the paid plan replaces the given one.
+ * Each club here joined on the published terms (so Eagle's limits hold it), and TourneyHQ's owner put it on
+ * Eagle from /owner before anybody at the club pressed Pay for Birdie.
+ */
+describe("a club on a plan TourneyHQ's owner gave it, paying for another by bank debit", () => {
+  /** A club on the published terms, put on Eagle by TourneyHQ's owner, whose secretary pays for Birdie by debit (news in). */
+  async function givenEagleThenPays(who: string) {
+    const c = await club(who);
+    await rowBeforeCheckout(c, true);
+    await tourneyHqOwnerGives(c, "club");
+    const before = await standing(c);
+    const debit = await bankDebitOnItsWay(c, "active", true);
+    return { c, before, debit };
+  }
+
+  it("M4a (RED ON MAIN): while the payment for Birdie clears, the club stays on the Eagle it was given, and the panel says so in Eagle's name, never Par's", async () => {
+    const { c, before, debit } = await givenEagleThenPays("m4a");
+    expect(rows("payment_intent", (p) => p.id === debit.paymentIntent)[0].status, "the fixture: the debit is on its way").toBe("processing");
+    expect(await planOf(c), "the club lost the Eagle TourneyHQ's owner gave it to a payment that has bought nothing yet").toBe("club");
+    expect(await standing(c), "a payment still clearing changed the club's plan, archive, lapse or terms").toEqual(before);
+    const later = await planPanelSeenBy(c.ownerId);
+    expect(later.statuses.join(" | "), "on a later visit the panel does not say, in the ruled words, that the club stays on Eagle and Eagle's limits apply until the payment clears").toContain(ON_ITS_WAY_ON_EAGLE);
+    const line = later.statuses.find((s) => s.includes("Payment on its way")) ?? "";
+    expect(line, "a club on Eagle is told it stays on Par").not.toMatch(/\bPar\b/);
+    // Back from Stripe: the plan on the row is the owner's gift, not a payment that cleared.
+    const back = await planPanelSeenBy(c.ownerId, "billing=success");
+    expect(back.text, "back from Stripe with the payment still clearing, the panel does not say the ruled return words").toContain(BACK_FROM_STRIPE);
+    expect(back.text, "back from Stripe, a plan the owner gave is announced as if the payment had put it on").not.toMatch(ANY_PLAN_IS_ON);
+  });
+
+  for (const endsAs of ["canceled", "unpaid"] as const) {
+    it(`M4b (RED ON MAIN): the payment for Birdie bounces and Stripe gives up on it (${endsAs}): Eagle at every step, nothing archived, no lapse, terms as before`, async () => {
+      const { c, before, debit } = await givenEagleThenPays(`m4b-${endsAs}`);
+      expect(await standing(c), "while the payment clears, the owner-given Eagle, the archive, the lapse or the terms changed").toEqual(before);
+      debitFails(debit.subscription);
+      await stripeSends("invoice.payment_failed", debit.invoice);
+      await stripeSends("customer.subscription.updated", debit.subscription);
+      await stripeSends("checkout.session.async_payment_failed", debit.page.id);
+      expect(await standing(c), "after the payment for Birdie bounced, the club is not exactly as it was on its owner-given Eagle").toEqual(before);
+      const bounced = await planPanelSeenBy(c.ownerId);
+      expect(bounced.alerts.join(" | "), "the panel does not say, as an alert in the ruled words, that the club is still on Eagle").toContain(FIRST_FAILED_ON_EAGLE);
+      expect(bounced.text, "a first payment that bounced is shown the renewal's 'update the card'").not.toContain(RENEWAL_FAILED);
+      if (endsAs === "canceled") {
+        stripeCancels(debit.subscription);
+        await stripeSends("customer.subscription.deleted", debit.subscription);
+      } else {
+        stripeLeavesUnpaid(debit.subscription);
+        await stripeSends("customer.subscription.updated", debit.subscription);
+      }
+      expect(await standing(c), `after Stripe ${endsAs === "canceled" ? "cancelled" : "left unpaid"} a payment that never cleared, the club lost its owner-given Eagle, or was archived, lapsed or had its terms changed`).toEqual(before);
+      const sub = await subscriptionRow(c);
+      expect(sub?.lapsedAt ?? null, "a club that never paid is recorded as a paid plan that lapsed").toBeNull();
+      const panel = await planPanelSeenBy(c.ownerId);
+      expect(panel.text, "the panel tells a club that never paid that its subscription ended and its tournaments are read-only").not.toMatch(/subscription ended|kept read-only/i);
+      expect(panel.text, "the panel shows the lapsed archive's terms to a club that never had a paid plan").not.toContain(LAPSED_ARCHIVE_TERMS);
+      if (endsAs === "unpaid") {
+        expect(panel.alerts.join(" | "), "unpaid at Stripe, its bill still open: the panel does not say the club is still on Eagle and where to pay").toContain(FIRST_FAILED_ON_EAGLE);
+      }
+    });
+  }
+
+  it("M4c (CONTROL, its plan; the return line is HC10c's): the payment for Birdie clears, and Birdie replaces the owner-given Eagle", async () => {
+    const { c, debit } = await givenEagleThenPays("m4c");
+    debitClears(debit.subscription);
+    await stripeSends("invoice.paid", debit.invoice);
+    expect(await planOf(c), "the club paid for Birdie and the payment cleared, but it is not on Birdie: a gift must not stop a club paying").toBe("society");
+    expect(await subscriptionRow(c)).toMatchObject({ status: "active", providerSubscriptionId: debit.subscription });
+    const back = await planPanelSeenBy(c.ownerId, "billing=success");
+    expect(back.text, "back from Stripe with the paid plan on, the panel does not say, in the ruled words, that Birdie is on").toContain(PLAN_IS_ON);
+    expect(back.text, "the panel names the owner's gift as the plan the payment put on").not.toContain("Your Eagle plan is on");
+  });
+
+  it("M4d (RED ON MAIN): a grandfathered club on Par, its payment for Birdie clearing, is not told of limits it is not held to", async () => {
+    const c = await club("m4d");
+    await rowBeforeCheckout(c, false);
+    await bankDebitOnItsWay(c, "active", true);
+    const later = await planPanelSeenBy(c.ownerId);
+    expect(later.statuses.join(" | "), "the panel does not say, in the ruled words, that the grandfathered club stays on Par while the payment clears").toContain(ON_ITS_WAY_NOT_HELD);
+    expect(later.statuses.join(" | "), "a grandfathered club is told Par's limits apply, though Par's terms do not hold it").not.toMatch(/limits apply/i);
+    expect((await subscriptionRow(c))?.planTermsApply, "a payment still clearing put a grandfathered club on Par's published terms").toBe(false);
   });
 });
