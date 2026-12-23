@@ -485,4 +485,8 @@ that place still holds them, under the event's lock: otherwise it names the tie 
 of date. A report a player has filed counts as PLAYED (Q3) until the club approves it or sets it aside: the close and
 a corrected card keep the draw for it and say which ties were reported; the arrangement and the flights wait for it.
 Setting a report aside asks the draw again. A report whose tie changed is set aside on Approve, on the record (Q4).
-The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts`; the database's half is migration A074.
+The doors that move the draw or the flights, and Undo on Score entry, decide on what they read AFTER the event's lock,
+never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts` and
+`a-draw-moves-only-under-the-event-lock.audit.test.ts`; the database's half is migration A074. **A roll-back of
+production to a build from before A074 refuses every knockout result where a draw has changed** (the old build names
+no tie and the trigger stays): drop the trigger first (`docs/claude/migrations.md`, the A074 section).

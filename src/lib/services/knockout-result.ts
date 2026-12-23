@@ -10,6 +10,7 @@ import {
   drawStillHolds,
   isBracketMode,
   parseBracketDraw,
+  reportsHoldWords,
   serializeBracketDraw,
   setAsideWords,
   tieNotReady,
@@ -22,6 +23,7 @@ import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { drawnAsSeen, sidesRead, sidesWritten, type Sides } from "@/lib/domain/drawn-as-seen";
+import { outOfDateWords } from "@/lib/domain/card-write";
 import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
 import { logAudit, roundWordsFor } from "./action-shared";
@@ -62,6 +64,22 @@ export function reportedTies(state: EventState, keys: readonly string[]): TieNam
   return bracketDraws(state.brackets).flatMap(({ view }) =>
     view.rounds.flatMap((rd) => rd.matches.filter((m) => wanted.has(m.key)).map((m) => ({ a: m.a.name, b: m.b.name }))),
   );
+}
+
+/**
+ * MAY THE DRAW OR ITS ARRANGEMENT MOVE NOW (5.3, second read of the redraw PR, 23 Dec 2026): asked by every door that
+ * moves one (the arrangement, the flights divided, cleared, moved or reseeded) on its transaction, AFTER it has taken
+ * the event's lock, so a report filed while the door was deciding is seen here and not written over. "" where nothing
+ * has been played. A report waiting: 5.3-b's words naming its ties, the names read on the same transaction and only
+ * then. A result: the door's own sentence (`results`).
+ */
+export async function drawHeldUnderLock(tx: Prisma.TransactionClient, eventId: string, what: "draw" | "flights", results: string): Promise<string> {
+  const played = await knockoutHasBeenPlayed(tx, eventId);
+  if (played.reports > 0) {
+    const state = await loadEventStateUncached(eventId, undefined, tx);
+    return reportsHoldWords(state ? reportedTies(state, played.reportKeys) : [], what);
+  }
+  return played.results > 0 ? results : "";
 }
 
 /** An instant as the club's clock reads it, "14:05": a line in Recent changes says when, in the club's own zone. */
@@ -295,12 +313,21 @@ export async function fileTieReportUnderLock(input: {
   );
 }
 
-/** A report from a page drawn before the draw changed: its line, then its answer (5.2-a/b). On the report's transaction. */
+/** No tie the draw has held: nobody on either side. */
+const NO_TIE = ["", ""] as const;
+
+/**
+ * A report from a page drawn before the draw changed: its line, then its answer (5.2-a/b). On the report's transaction.
+ * The line records the draw as held: the tie this place held before the change (`tieInTheDrawBefore`). Where there is
+ * none, the page is out of date (7-b's report sentence) and nothing is written.
+ */
 async function notTakenUnderLock(
   tx: Prisma.TransactionClient,
-  input: { eventId: string; winnerId: string; result: string; seen: Sides; reporterIds: ReadonlySet<string>; actor: string; at: Date; state: EventState; now: BracketMatch },
+  input: { eventId: string; key: string; winnerId: string; result: string; seen: Sides; reporterIds: ReadonlySet<string>; actor: string; at: Date; state: EventState; now: BracketMatch },
 ): Promise<{ ok: false; error: string }> {
-  const [x, y] = input.seen;
+  const before = tieInTheDrawBefore(input.state, input.key);
+  const [x, y] = before && drawnAsSeen({ now: before, seen: input.seen, slotted: false, drawnAgain: true }) ? before : NO_TIE;
+  if (!x) return { ok: false, error: outOfDateWords("report") };
   const reporterId = input.reporterIds.has(x) ? x : input.reporterIds.has(y) ? y : "";
   if (!reporterId) return { ok: false, error: "You can only report a tie you are playing in." };
   if (input.winnerId !== x && input.winnerId !== y) return { ok: false, error: "Choose who won the tie." };

@@ -123,3 +123,11 @@ What a trigger changes about migrations here:
   database, for every job that needs one). A074 is additive, constant defaults, `IF NOT EXISTS`, `CREATE OR REPLACE`
   and `DROP TRIGGER IF EXISTS`: it runs on an empty database and on a populated one, and twice.
 - A new trigger is written the same way, named in its migration's header, and added to that test.
+- **Never roll production back past A074 with the trigger in place.** A Vercel roll-back to a build from before A074
+  leaves `bracket_winner_names_its_tie` in the database, and that build writes results with no tie: every knockout
+  result on a tournament whose draw has changed since A074 is then refused ("Not recorded", no reason given) until the
+  new build is back. To roll back past it, first drop that trigger by hand
+  (`DROP TRIGGER IF EXISTS "bracket_winner_names_its_tie" ON "BracketWinner";`), and when the new build is back put it
+  back with the migration's own `CREATE TRIGGER` statement.
+- Trigger 2 fires on `INSERT OR UPDATE OF "winnerId"` on purpose: the margin's own write (`setBracketResult`, an
+  `updateMany` of `result` alone) names no tie and must not fire it. Do not widen it to every UPDATE.

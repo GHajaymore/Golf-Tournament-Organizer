@@ -7322,6 +7322,9 @@ export async function removeAnnouncement(announcementId: unknown): Promise<{ ok:
   return { ok: true };
 }
 
+/** A knockout with a result is not divided again, nor its arrangement changed (CP 5A): the result is cleared first. */
+const KNOCKOUT_HAS_RESULTS = "This knockout has results. Clear them before changing how the field is divided.";
+
 /**
  * Choose how the knockout is arranged.
  *
@@ -7362,20 +7365,34 @@ export async function setBracketMode(mode: string): Promise<{ ok: boolean; error
    * 5A), so it waits until the results are cleared, in setup and under a
    * correction too. Into or out of flights takes the stored draw with it: a
    * division means nothing to one bracket, and a flat list nothing to flights.
+   *
+   * ASKED UNDER THE EVENT'S LOCK (n14, 5.3, 23 Dec 2026): whether anything has been played, results or a report
+   * waiting, is asked on the write's own transaction after it has taken the lock (`drawHeldUnderLock`), so a result or
+   * a report that lands while this door decides is seen, and the arrangement is left as it was.
    */
   const current = await prisma.event.findUnique({ where: { id: eventId }, select: { bracketMode: true } });
-  if (current && current.bracketMode !== mode && (await prisma.bracketWinner.count({ where: { eventId } })) > 0) {
-    return { ok: false, error: "This knockout has results. Clear them before changing how the field is divided." };
-  }
   if (current && current.bracketMode !== mode && (mode === "flights" || current.bracketMode === "flights")) {
-    const kept = await keepDivision(eventId, { bracketMode: mode, bracketDraw: "" }, "change the bracket’s arrangement");
+    const kept = await keepDivision(eventId, { bracketMode: mode, bracketDraw: "" }, "change the bracket’s arrangement", "draw");
     if ("ok" in kept) return kept;
     await drawAgain(eventId);
     await logAudit(eventId, "knockout.arrangement", `Knockout arrangement set to ${mode}${prizeLinesRecorded(kept)}`);
     await refresh();
     return { ok: true, ...saidOfPrizes(kept) };
   }
-  await prisma.event.update({ where: { id: eventId }, data: { bracketMode: mode } });
+  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const moved = await refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        const was = await tx.event.findUnique({ where: { id: eventId }, select: { bracketMode: true } });
+        const held = was && was.bracketMode !== mode ? await drawHeldUnderLock(tx, eventId, "draw", KNOCKOUT_HAS_RESULTS) : "";
+        if (held) return { ok: false as const, error: held };
+        await tx.event.update({ where: { id: eventId }, data: { bracketMode: mode } });
+        return { ok: true as const };
+      }),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!moved.ok) return moved;
   await refresh();
   return { ok: true };
 }
@@ -7487,9 +7504,26 @@ async function renameFlightAndPrizes(
   });
 }
 
+/**
+ * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
+ * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
+ */
 async function keepFlights(eventId: string, result: FlightPlanResult, said: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string }> {
   if (!result.ok) return { ok: false, error: result.error };
-  await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: serializeFlightPlan(result.plan) } });
+  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const bracketDraw = serializeFlightPlan(result.plan);
+  const kept = await refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        const refused = await drawHeldUnderLock(tx, eventId, "flights", KNOCKOUT_HAS_RESULTS);
+        if (refused) return { ok: false as const, error: refused };
+        await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
+        return { ok: true as const };
+      }),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!kept.ok) return kept;
   await logAudit(eventId, "knockout.flights", said(result.plan));
   await refresh();
   return { ok: true };
@@ -7497,11 +7531,15 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
 
 /**
  * ANOTHER DIVISION OF THE DRAW IN PLACE OF THE ONE STORED, OR NONE, and its prize lines with it: the new flights have names of
- * their own, and a line is tied to its flight by the name (`carryPrizeLines`). One transaction, under the event's lock.
+ * their own, and a line is tied to its flight by the name (`carryPrizeLines`). One transaction, under the event's lock, and
+ * only while nothing has been played: asked again there (`drawHeldUnderLock`, 5.3), in the words of the door (`held`).
  */
-async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string) {
+async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string, held: "draw" | "flights") {
+  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
   return prisma.$transaction(async (tx) => {
     await lockEventForPrizes(tx, eventId);
+    const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
+    if (stopped) return { ok: false as const, error: stopped };
     const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
     if (!("ok" in prizes)) await tx.event.update({ where: { id: eventId }, data });
     return prizes;
@@ -7532,7 +7570,7 @@ export async function divideIntoFlights(criterion: unknown, counts: unknown): Pr
   if (sizes.length > 64) return { ok: false, error: "That is more brackets than a field can be divided into." };
   const result = planFlights(flightEntrants(open.state), criterion, sizes, randomUUID());
   if (!result.ok) return { ok: false, error: result.error };
-  const kept = await keepDivision(open.eventId, { bracketDraw: serializeFlightPlan(result.plan) }, "change the flights");
+  const kept = await keepDivision(open.eventId, { bracketDraw: serializeFlightPlan(result.plan) }, "change the flights", "flights");
   if ("ok" in kept) return kept;
   const { plan } = result;
   await logAudit(open.eventId, "knockout.flights", `Field divided into ${plan.brackets.length} flights (${criterion}): ${shapeOf(plan)}${prizeLinesRecorded(kept)}`);
@@ -7548,7 +7586,7 @@ export async function clearFlights(): Promise<{ ok: boolean; error?: string; sai
   // A report waiting is a tie played (Q3): the flights are not moved under it (5.3-b).
   const held = await reportsHold(open.eventId, "flights");
   if (held) return { ok: false, error: held };
-  const kept = await keepDivision(open.eventId, { bracketDraw: "" }, "change the flights");
+  const kept = await keepDivision(open.eventId, { bracketDraw: "" }, "change the flights", "flights");
   if ("ok" in kept) return kept;
   await logAudit(open.eventId, "knockout.flights", `Flights cleared: the field is undivided${prizeLinesRecorded(kept)}`);
   await refresh();

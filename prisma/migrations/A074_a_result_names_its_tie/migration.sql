@@ -41,7 +41,8 @@ CREATE TRIGGER "event_keeps_the_draw_it_had"
 -- Trigger 2: a knockout result written with no tie ("players" '') on a tournament whose draw has changed is refused,
 -- SQLSTATE TQ014. It takes the event's row lock first (the lock `lockEventFirst` takes), so it waits for a redraw in
 -- flight and reads what it left. A tournament whose draw never changed is not asked: a result recorded there is on
--- the only draw there has been.
+-- the only draw there has been. It fires on UPDATE OF "winnerId" only, on purpose: the margin's own write (an update
+-- of "result" alone) names no tie and must not fire it.
 CREATE OR REPLACE FUNCTION "tq_bracket_winner_names_its_tie"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE

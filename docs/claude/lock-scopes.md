@@ -213,14 +213,17 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 
 - the draw's press, the To play list and an approved report write a FIRST result through `tieWriteUnderLock`
   (`recordTieUnderLock`, `approveTieReportUnderLock`); a changed or taken-back result re-reads the tie under the lock
-  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`);
+  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike;
 - a player's report is filed under the lock (`fileTieReportUnderLock`) and written down with its tie; one from a page
-  drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...");
+  drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...") that
+  records the draw as held;
 - every question that may make the draw again asks `keepPublishedDraw` on a transaction that holds the lock (its
   client is its first, required argument): the close on its own transaction after the mark and the cut, a corrected
   card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
 - a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
-  flights are not changed under it.
+  flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
+  clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
+  transaction after the lock (`drawHeldUnderLock`), so a report or a result that lands while they decide is seen.
 
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
 closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
