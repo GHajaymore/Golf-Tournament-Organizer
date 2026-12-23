@@ -204,3 +204,27 @@ Walked in a browser by `e2e/locked-setup-refuses-in-words.spec.ts` (one control 
 ## Who keeps the card, asked once for the event (R4b-2, A050)
 
 `Event.scoreKeeping` (migration `A050_an_event_says_who_keeps_the_card`) is the answer a NEW round starts with; every round still holds its own (`Stage.scoreKeeping`), so changing the event's answer never moves a round under way. Read only through `eventScoring`; a new round is made with `scoringForNewRound(event)` (`every-stage-create-says-its-scoring.test.ts` refuses a create that spreads the bare shape default). `setEventScoreKeeping` is NOT behind a lock scope, like `setStageScoring` (who may press, never what a score means): it writes the event and, in one transaction, each round that held the previous answer and has no result (`roundsToMoveWith`, results from `roundsWithResultIn`); the late-switch rule is `lateGroupSwitchRefusal`, shared with `setStageScoring`. A round that differs reads as "This round only" (`isRoundException`, derived, never stored). Its button is R4's Scoring tile (listed in `NO_CALLER_YET` until then). Audit: `the-event-tile-moves-only-rounds-that-followed.audit.test.ts`.
+
+## A first result, a report and a new draw meet on one lock (n14, 23 Dec 2026)
+
+A secretary's page drawn before a corrected card made the draw again pressed "Ann won" on Ann v Dee, and the result
+was recorded on whoever held the place: Ann beat Cal, a match nobody played. Every knockout door now sends the two
+players its page drew (`seen`) and is judged under `lockEventFirst`:
+
+- the draw's press, the To play list and an approved report write a FIRST result through `tieWriteUnderLock`
+  (`recordTieUnderLock`, `approveTieReportUnderLock`); a changed or taken-back result re-reads the tie under the lock
+  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike;
+- a player's report is filed under the lock (`fileTieReportUnderLock`) and written down with its tie; one from a page
+  drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...") that
+  records the draw as held;
+- every question that may make the draw again asks `keepPublishedDraw` on a transaction that holds the lock (its
+  client is its first, required argument): the close on its own transaction after the mark and the cut, a corrected
+  card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
+- a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
+  flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
+  clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
+  transaction after the lock (`drawHeldUnderLock`), so a report or a result that lands while they decide is seen.
+
+A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
+closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
+it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.

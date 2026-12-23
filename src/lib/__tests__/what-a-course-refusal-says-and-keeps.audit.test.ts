@@ -385,11 +385,11 @@ async function closedWithNoCourse(want: Wanted, ...rounds: number[]): Promise<Ma
   return t;
 }
 
-/** Four in a knockout on the typed card, and the first tie has its winner, as the Bracket records him. */
+/** Four in a knockout on the typed card, and the first tie has its winner, as the Bracket records him: with the two players its page drew (n14). */
 async function knockoutOnTheTypedCard(): Promise<Made> {
   const t = await tournament({ event: { ...TYPED, bracketMode: "single" }, rounds: [{ type: "Bracket Stage", format: "Match Play" }], golfers: 4 });
   const [tie] = (await stateOf(t)).brackets.winners.rounds[0].matches;
-  expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!)), "fixture: a tie has its winner").toEqual(DONE);
+  expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])), "fixture: a tie has its winner").toEqual(DONE);
   expect(await prisma.bracketWinner.count({ where: { eventId: t.event } }), "fixture: one result").toBe(1);
   return t;
 }
@@ -423,9 +423,9 @@ async function knockoutAtTheFirst() {
   const [tie] = (await stateOf(t)).brackets.winners.rounds[0].matches;
   return { t, decide: () => decideATie(tie) };
 }
-/** A tie has its winner, as the Bracket records him. */
-async function decideATie(tie: { key: string; a: { playerId: string | null } }) {
-  expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!)), "fixture: a tie has its winner").toEqual(DONE);
+/** A tie has its winner, as the Bracket records him: with the two players its page drew (n14). */
+async function decideATie(tie: { key: string; a: { playerId: string | null }; b: { playerId: string | null } }) {
+  expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])), "fixture: a tie has its winner").toEqual(DONE);
 }
 /** The first tie of the first round's knockout is decided, on the rows: the draw as it was made, and who won. */
 async function tieDecidedIn(t: Made) {

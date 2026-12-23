@@ -253,6 +253,8 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
     "last year's draw, made from last year's qualifiers — it holds player ids that belong to the original's field and do not exist in the copy, so carrying it would seed the new knockout with a bracket full of players who are not in the tournament. bracketMode IS carried, because the SHAPE of the knockout is how the club runs it; who was in it is not",
   firstPlacePlayoffs:
     "who won the play-off for first place last year, by player id: a result of the original's, and a copy has no results",
+  bracketDrawWas:
+    "the original's draw as it was before it last changed (A074): last year's player ids, and a record of what happened to that draw. A copy has no draw yet, so it has not changed either: carried, it would say the copy's draw had changed before one was made, and Approve would read a report against a draw the copy never had",
 };
 
 /**

@@ -378,6 +378,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "In a big field it names your flight too.",
       "Played it? Tap [[Report the result]].",
       "The {organizer} confirms it, and the winner moves on.",
+      "Draw changed since your page opened? Your result is not sent on.",
+      "It names your match as it is now. The {organizer} is told.",
       "Lost in the first round? Your plate tie shows here.",
       "Board opens on your tie, then the whole draw.",
       "It shows the strokes, the play-by date and what's next.",
