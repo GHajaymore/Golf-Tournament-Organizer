@@ -18,37 +18,24 @@ describe("the tees a tournament holds: the ruled sentences", () => {
     expect(sameFigures({ courseRating: 70.1, slopeRating: 125 }, { courseRating: 71.4, slopeRating: 125 })).toBe(false);
   });
 
-  it("H13-12: played, one round and several", () => {
-    expect(removalRefusal([{ round: "Round 1", event: EVENT }], [{ kind: "tournament", event: EVENT }])).toBe(
-      `Round 1 of ${EVENT} was played off these tees, so they cannot be removed. You can rename them.`,
-    );
-    const three = [
-      { round: "Round 1", event: EVENT },
-      { round: "Round 2", event: EVENT },
-      { round: "Round 1", event: "zz Club Cup" },
-    ];
-    expect(removalRefusal(three, [])).toBe(`3 rounds of ${EVENT} and zz Club Cup were played off these tees, so they cannot be removed. You can rename them.`);
-  });
-
+  // A set somebody SCORED off has one sentence, from one place (the Golf Product Lead, 23 Dec: #1892's "was played off these
+  // tees" pair is retired): `roundsPlayedOff` / `matchesPlayedOff`, pinned word for word in a-course-under-a-score-is-not-moved.test.ts.
   it("D8, D12, D12b: never played off, the sentence names the holder the cure is at", () => {
     const setToPlay = (who: string, cure: string) => `${who} is set to play off these tees, so they cannot be removed. Choose other tees for ${cure} first.`;
-    expect(removalRefusal([], [{ kind: "tournament", event: EVENT }])).toBe(setToPlay(EVENT, EVENT));
-    expect(removalRefusal([], [{ kind: "round", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`Round 2 of ${EVENT}`, "Round 2"));
-    expect(removalRefusal([], [{ kind: "match", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`A match in Round 2 of ${EVENT}`, "that match"));
-    expect(removalRefusal([], [{ kind: "flight", event: EVENT, flight: "Flight A" }])).toBe(setToPlay(`Flight A of ${EVENT}`, "Flight A"));
-    expect(removalRefusal([], [{ kind: "player", event: EVENT, player: "Dan" }])).toBe(setToPlay(`Dan in ${EVENT}`, "Dan"));
+    expect(removalRefusal([{ kind: "tournament", event: EVENT }])).toBe(setToPlay(EVENT, EVENT));
+    expect(removalRefusal([{ kind: "round", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`Round 2 of ${EVENT}`, "Round 2"));
+    expect(removalRefusal([{ kind: "match", event: EVENT, round: "Round 2" }])).toBe(setToPlay(`A match in Round 2 of ${EVENT}`, "that match"));
+    expect(removalRefusal([{ kind: "flight", event: EVENT, flight: "Flight A" }])).toBe(setToPlay(`Flight A of ${EVENT}`, "Flight A"));
+    expect(removalRefusal([{ kind: "player", event: EVENT, player: "Dan" }])).toBe(setToPlay(`Dan in ${EVENT}`, "Dan"));
     // More than one: the first in the ruled order (tournament, round, match, flight, player), then how many more.
     expect(
-      removalRefusal(
-        [],
-        [
-          { kind: "player", event: EVENT, player: "Dan" },
-          { kind: "round", event: EVENT, round: "Round 2" },
-          { kind: "match", event: EVENT, round: "Round 2" },
-        ],
-      ),
+      removalRefusal([
+        { kind: "player", event: EVENT, player: "Dan" },
+        { kind: "round", event: EVENT, round: "Round 2" },
+        { kind: "match", event: EVENT, round: "Round 2" },
+      ]),
     ).toBe(`Round 2 of ${EVENT} and 2 more are set to play off these tees, so they cannot be removed. Choose other tees for them first.`);
-    expect(removalRefusal([], [])).toBeNull();
+    expect(removalRefusal([])).toBeNull();
   });
 
   it("n6 and 4(a): the new set and the round it starts from, or what it is for where no round is left to start", () => {
