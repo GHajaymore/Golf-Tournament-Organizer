@@ -4,6 +4,7 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { saw } from "./a-press-says-what-it-saw";
 import type { PlayedCardChoice } from "@/lib/domain/course-payload";
 import { directorySourceUrl } from "@/lib/domain/course-directory";
+import { noticeTakeShows } from "./the-notice-take-shows";
 
 /**
  * NO PRESS THAT SAID WHAT IT SAW IS EVER ANSWERED CARD_CHANGED, BY ANY PATH (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling
@@ -21,7 +22,12 @@ import { directorySourceUrl } from "@/lib/domain/course-directory";
  *           and `writeScoringCard` (staged from the mocked directory fetch): the same sentence, `changed` their card, nothing written
  *           (the mapping of the write's CARD_CHANGED, and a second read of the course, are proven by this row alone).
  *   LB-S2   It saw the card the club holds: the directory's card is taken.
- *   LB-S3   Sent again after a lost answer, the club already holding the directory's card: Saved, nothing written (rule 4).
+ *   LB-S3   Sent again after a lost answer, the club already holding the directory's card: Saved, nothing written (rule 4), the
+ *           answer `already: true`, and the screen says exactly "<course> already matches the directory. Nothing was changed." with
+ *           no "now", no "checked by you" and no keep-history tail (Golf, "Check source wording, 23 Dec").
+ *   LB-S3b  Another organizer took the directory's card first (their press the CONTROL: "now matches the directory, and is marked as
+ *           checked by you"); this secretary, whose list was drawn before, presses Take: Saved, `already`, nothing written, the
+ *           checked-by stamp still theirs, the same sentence as LB-S3.
  *   LB-S4   A press that says nothing of what it saw: CARD_CHANGED, word for word (the Principal Engineer's design of 23 Dec); never written.
  *
  * LB-S1 TO LB-S4 (AND LB-S1w) ARE BUILT TO THE PRINCIPAL ENGINEER'S DESIGN of 23 Dec (`design-check-source-saw-2026-12-23.md`):
@@ -136,6 +142,8 @@ const PARS_THEIRS = [4, 5, 3, 4, 4, 4, 4, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
 const LOOK_AGAIN_SI = `The stroke indexes of ${COURSE} were changed on another screen. Look again before saving.`;
 const CHECK_SOURCE_AGAIN = `The card of ${COURSE} was changed on another screen. Check source again before taking the directory's card.`;
 const CARD_CHANGED = "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card.";
+/** Golf, "Check source wording, 23 Dec": a rule 4 answer, however it was reached, word for word. */
+const ALREADY = `${COURSE} already matches the directory. Nothing was changed.`;
 /** The app writes either apostrophe; the ruling's words are compared with straight ones. */
 const straight = (s: string | undefined) => (s ?? "").replace(/[\u2018\u2019]/g, "'");
 
@@ -400,6 +408,47 @@ describe("Take the directory's card says what Check source compared, and is refu
     const said = await takeTheDirectorysCard(ids.course, "ask", compared);
     expect(said.ok, `the same press sent twice was refused, not Saved (rule 4): ${said.error ?? ""}`).toBe(true);
     expect(await stamped(), "a press the club already held wrote the card again (stamped checked anew)").toEqual(before);
+    // Golf, "Check source wording, 23 Dec": the door cannot tell a resend from another organizer who took it first, so it says so.
+    expect(said.already, "a rule 4 answer does not say the club already held the card, so the screen claims a change it never made").toBe(true);
+    const notice = straight(noticeTakeShows(said, undefined, COURSE));
+    expect(notice, "the screen does not say the ruling's sentence for a card already held").toBe(ALREADY);
+    expect(notice).not.toMatch(/checked by you/);
+    expect(notice).not.toMatch(/now matches/);
+    expect(notice).not.toMatch(/keep the card they were scored on/);
+  });
+
+  it("LB-S3b another organizer took the directory's card first; this secretary, whose list was drawn before, presses Take: Saved, `already`, nothing written, the stamp still theirs, the same sentence", async () => {
+    const mine = session;
+    const otherEmail = `${MARK}-other-${RUN}@example.invalid`;
+    const other = await plain.user.create({ data: { email: otherEmail, name: `${MARK} other organizer`, emailVerifiedAt: new Date() } });
+    await plain.organizationMember.create({ data: { organizationId: ids.org, userId: other.id, role: "owner" } });
+    try {
+      // The other organizer ran Check source on the card the club held, and took the directory's card: written, and stamped theirs.
+      session = { ...mine!, email: otherEmail, name: `${MARK} other organizer`, userId: other.id };
+      const theirs = await takeTheDirectorysCard(ids.course, "ask", compared);
+      expect(theirs.ok, `STAGING: the other organizer's press was refused, so nothing was taken first: ${theirs.error ?? ""}`).toBe(true);
+      expect(await card(), "STAGING: the other organizer's press did not take the directory's card").toEqual({ pars: directory.pars, strokeIndex: directory.strokeIndex });
+      // CONTROL: a press that does write says it, and that it was checked by the one who pressed.
+      expect(theirs.already, "a press that wrote the card answered as if the club already held it").toBeFalsy();
+      expect(straight(noticeTakeShows(theirs, undefined, COURSE)), "a press that wrote the card does not say it now matches and was checked by the one who pressed").toBe(
+        `${COURSE} now matches the directory, and is marked as checked by you.`,
+      );
+      const before = await stamped();
+      expect(before.verifiedBy, "STAGING: the other organizer's press is not stamped as theirs").toBe(`${MARK} other organizer`);
+
+      // This secretary's list was drawn before: it compared the club's old card. The club already holds what the press would write.
+      session = mine;
+      const said = await takeTheDirectorysCard(ids.course, "ask", compared);
+      expect(said.ok, `a press the club already holds was refused, not Saved (rule 4): ${said.error ?? ""}`).toBe(true);
+      expect(said.already, "a rule 4 answer does not say the club already held the card").toBe(true);
+      expect(await stamped(), "a press the club already held wrote the card again or stamped it checked by this secretary").toEqual(before);
+      const notice = straight(noticeTakeShows(said, undefined, COURSE));
+      expect(notice, "the screen does not say the ruling's sentence for a card another organizer took first").toBe(ALREADY);
+      expect(notice, "the screen says 'checked by you' over the other organizer's stamp").not.toMatch(/checked by you/);
+      expect(notice).not.toMatch(/now matches/);
+    } finally {
+      session = mine;
+    }
   });
 
   it("LB-S4 a press that says nothing of what it saw (a page open across a release): refused with CARD_CHANGED, word for word; never written", async () => {

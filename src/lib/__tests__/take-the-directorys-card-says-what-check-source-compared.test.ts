@@ -2,6 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readSource } from "./source";
+import { noticeTakeShows } from "./the-notice-take-shows";
 
 /**
  * TAKE THE DIRECTORY'S CARD SAYS WHAT CHECK SOURCE COMPARED, AND NEVER READS IT OFF THE LIBRARY ROW AT THE PRESS (D19-UNTOUCHED-BOX;
@@ -74,5 +75,47 @@ describe("every press of Take the directory's card says what Check source compar
       .filter((c) => /\b(c|course|row)\.(pars|strokeIndex)\b/.test(pressText(readSource(c.file), c)))
       .map((c) => `${c.file}: applySourceCard(${c.args})`);
     expect(offTheRow, "the card seen is read off the library row at the press, which a redraw has already moved").toEqual([]);
+  });
+});
+
+/*
+ * THE SCREEN'S HALF OF LB-S3 AND LB-S3b (Golf, "Check source wording, 23 Dec"): a rule 4 answer (`already: true`) is one sentence
+ * for both ways of getting there, a resend after a lost answer or another organizer who took the card first, because the door
+ * cannot tell them apart. So it claims neither: no "now", no "marked as checked by you", and no "The rounds already played keep the
+ * card they were scored on." (this press kept or re-scored nothing). Where the directory has no stroke index the existing sentence
+ * is already true of both and stays, without the keep-history tail. The screen's own expression is run (`the-notice-take-shows.ts`).
+ */
+describe("Take the directory's card, answered 'already held': the screen claims no change it did not make (Check source wording, 23 Dec)", () => {
+  const straight = (s: string) => s.replace(/[\u2018\u2019]/g, "'");
+  const ALREADY = "Brackenholm already matches the directory. Nothing was changed.";
+  const NO_INDEX = "Brackenholm has the directory's pars. The directory has no stroke index for it, so yours is kept.";
+  const PRESSES = [undefined, "keep-history", "rescore"] as const;
+
+  for (const played of PRESSES) {
+    it(`LB-S3s already held, pressed ${played ?? "first (ask)"}: exactly "${ALREADY}"`, () => {
+      const notice = straight(noticeTakeShows({ already: true }, played, "Brackenholm"));
+      expect(notice, "a press that wrote and stamped nothing claims a change, a check or a kept card").toBe(ALREADY);
+      expect(notice).not.toMatch(/\bnow\b/);
+      expect(notice).not.toMatch(/checked by you/);
+      expect(notice).not.toMatch(/keep the card they were scored on/);
+    });
+
+    it(`LB-S3s-i already held, the directory with no stroke index, pressed ${played ?? "first (ask)"}: the no-index sentence and no keep-history tail`, () => {
+      const notice = straight(noticeTakeShows({ already: true, keptOwnIndex: true }, played, "Brackenholm"));
+      expect(notice, "the no-index sentence is not said whole, or carries a tail this press did nothing for").toBe(NO_INDEX);
+    });
+  }
+
+  it("LB-S3s CONTROL a press that wrote the card still says it now matches, and is marked as checked by you", () => {
+    expect(straight(noticeTakeShows({}, undefined, "Brackenholm"))).toBe("Brackenholm now matches the directory, and is marked as checked by you.");
+  });
+
+  it("LB-S3s CONTROL a press that wrote the card with keep history chosen still says the rounds played keep their card, with or without the directory's index", () => {
+    expect(straight(noticeTakeShows({}, "keep-history", "Brackenholm"))).toBe(
+      "Brackenholm now matches the directory. The rounds already played keep the card they were scored on.",
+    );
+    expect(straight(noticeTakeShows({ keptOwnIndex: true }, "keep-history", "Brackenholm"))).toBe(
+      `${NO_INDEX} The rounds already played keep the card they were scored on.`,
+    );
   });
 });
